@@ -8909,6 +8909,11 @@ pub fn ClientProjectConnections::original_wire(Self) -> String
 pub fn ClientProjectConnections::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 pub fn ClientProjectConnections::salesforce_mock(Self, Int32) -> Result[ClientProjectSalesforceMockEntry, Unit]
 
+pub(all) enum ClientProjectCsvOriginal {
+  CsvWhole(@sourceview_resolution.SourceAcquisition)
+  CsvQuery(@query_planning.QueryRequirement)
+}
+
 pub struct ClientProjectHttpConnection {
   connection_alias : String
   origin : String
@@ -8942,7 +8947,6 @@ pub fn ClientProjectLocalCsvSelection::matches_check(Self, ClientProjectLocalFil
 pub fn ClientProjectLocalCsvSelection::observed_extent_transport(Self, Int64) -> Self?
 pub fn ClientProjectLocalCsvSelection::prepare_response(Self, @client_row_source_host.RowRunResponseBorrow) -> Result[(String, String, @client_row_source_host.LocalCsvWholeResponse), @client_row_source_host.LocalCsvWholeResponseIssue]
 pub fn ClientProjectLocalCsvSelection::read_current(Self, ClientProjectLocalFileCheck, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
-pub fn ClientProjectLocalCsvSelection::source_acquisition(Self) -> @sourceview_resolution.SourceAcquisition
 pub fn ClientProjectLocalCsvSelection::transport(Self) -> @client_row_source_host.LocalCsvPageTransport
 
 pub struct ClientProjectLocalCsvSource {
@@ -8951,6 +8955,7 @@ pub struct ClientProjectLocalCsvSource {
   // private fields
 }
 pub fn ClientProjectLocalCsvSource::bind_input(Self, @client_row_source_host.RowInputAcquisition) -> Result[ClientProjectLocalCsvSelection, @client_row_source_host.LocalCsvWholeResponseIssue]
+pub fn ClientProjectLocalCsvSource::bind_query(Self, @client_row_source_host.RowAcquisition) -> Result[ClientProjectLocalCsvSelection, @client_row_source_host.LocalCsvWholeResponseIssue]
 pub fn ClientProjectLocalCsvSource::declaration(Self) -> @client_row_source_host.RowDeclaration
 
 #derive(Eq, @debug.Debug)
@@ -8985,7 +8990,7 @@ pub struct ClientProjectLocalFileCheck {
   retained_bytes : Int64
   // private fields
 }
-pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(Self, @sourceview_resolution.SourceAcquisition, @execution_authorization.AdmittedAccountConfiguration, String, ClientProjectLocalCsvSourceLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalCsvSourceIssue) -> E) -> Result[ClientProjectLocalCsvSource, E]
+pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(Self, ClientProjectCsvOriginal, @execution_authorization.AdmittedAccountConfiguration, String, ClientProjectLocalCsvSourceLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalCsvSourceIssue) -> E) -> Result[ClientProjectLocalCsvSource, E]
 
 #derive(@debug.Debug)
 pub(all) enum ClientProjectLocalFileCheckIssue {

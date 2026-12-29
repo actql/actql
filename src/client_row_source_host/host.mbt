@@ -431,6 +431,12 @@ pub fn row_acquisition_measures_file_query(value : RowAcquisition) -> Bool {
 }
 
 ///|
+/// The original checked document geometry, if the acquisition has one.
+pub fn row_acquisition_file_page(value : RowAcquisition) -> RowPageLimits? {
+  value.configuration.file_query_page
+}
+
+///|
 /// The selected residual row limit used by this same acquisition's execution.
 pub fn row_acquisition_max_rows(value : RowAcquisition) -> Int32 {
   value.configuration.limits.execution.rows.max_rows

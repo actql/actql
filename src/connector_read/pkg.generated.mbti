@@ -47,6 +47,13 @@ pub(all) struct FileListingPage {
   next_token : String?
 }
 
+pub(all) struct InstalledSource[Profile, Request, Response, KeyedRequest, KeyedResponse, Collection] {
+  collections : Array[Collection]
+  describe : (String) -> Profile?
+  read : async (Request) -> Response noraise
+  read_keyed : async (KeyedRequest) -> KeyedResponse noraise
+}
+
 pub(all) struct KeyedFileContentColumns {
   name : Bool
   media_type : Bool

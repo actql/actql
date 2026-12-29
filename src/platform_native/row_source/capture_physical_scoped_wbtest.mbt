@@ -213,7 +213,12 @@ fn capture_fixture_work(
   // Equal logical declaration bytes never replace the admitted original.
   assert_eq(foreign.catalog_cid, declaration.catalog_cid)
   let refused = prepare_native_relation_file_capture(
-    arena, execution, foreign, requirement, acquisition, "native-file-foreign", selection,
+    arena,
+    execution,
+    foreign,
+    QueryPlan(requirement, acquisition),
+    "native-file-foreign",
+    selection,
     limits,
   )
   guard refused is Err(failure) else {
@@ -224,8 +229,13 @@ fn capture_fixture_work(
   assert_eq(@resources.ledger_usage(ledger), before)
   let owner = capture_fixture_prepared(
     prepare_native_relation_file_capture(
-      arena, execution, declaration, requirement, acquisition, "native-file-original",
-      selection, limits,
+      arena,
+      execution,
+      declaration,
+      QueryPlan(requirement, acquisition),
+      "native-file-original",
+      selection,
+      limits,
     ),
     "positive file prepare",
   )
@@ -348,8 +358,7 @@ fn capture_fixture_partial_work(
       arena,
       execution,
       declaration,
-      requirement,
-      acquisition,
+      QueryPlan(requirement, acquisition),
       "native-file-partial",
       selection,
       capture_fixture_limits(),
@@ -423,8 +432,7 @@ fn capture_fixture_malformed_work(
       arena,
       execution,
       declaration,
-      requirement,
-      acquisition,
+      QueryPlan(requirement, acquisition),
       "native-file-malformed",
       selection,
       capture_fixture_limits(),
@@ -495,8 +503,7 @@ fn capture_fixture_oversized_work(
       arena,
       execution,
       declaration,
-      requirement,
-      acquisition,
+      QueryPlan(requirement, acquisition),
       "native-file-oversized",
       selection,
       capture_fixture_limits(),
@@ -648,8 +655,7 @@ test "finite Native relation file preserves original capture and retires physica
       arena,
       execution,
       declaration,
-      requirement,
-      acquisition,
+      QueryPlan(requirement, acquisition),
       "native-file-unentered",
       selection,
       capture_fixture_limits(),
@@ -816,8 +822,14 @@ fn capture_fixture_whole_work(
   assert_eq(before.reserved_execution_bytes, 0L)
   // Equal logical declaration bytes never replace the admitted original.
   assert_eq(foreign.catalog_cid, declaration.catalog_cid)
-  let refused = prepare_native_relation_file_input_capture(
-    arena, execution, foreign, acquisition, "native-file-foreign", selection, limits,
+  let refused = prepare_native_relation_file_capture(
+    arena,
+    execution,
+    foreign,
+    WholePlan(acquisition),
+    "native-file-foreign",
+    selection,
+    limits,
   )
   guard refused is Err(failure) else {
     fail("foreign declaration unexpectedly acquired a native reader")
@@ -826,8 +838,13 @@ fn capture_fixture_whole_work(
   assert_true(failure.retry_cleanup().unwrap())
   assert_eq(@resources.ledger_usage(ledger), before)
   let owner = capture_fixture_prepared(
-    prepare_native_relation_file_input_capture(
-      arena, execution, declaration, acquisition, "native-file-original", selection,
+    prepare_native_relation_file_capture(
+      arena,
+      execution,
+      declaration,
+      WholePlan(acquisition),
+      "native-file-original",
+      selection,
       limits,
     ),
     "positive file prepare",
@@ -1460,130 +1477,61 @@ fn managed_capture_fixture_work(
   let caller = @resources.reserve_capacity(ledger, bytes, bytes).managed_capture_stage(
     "Native constructor reservation",
   )
-  let (read, capture_owner, before) = if query_original
-    is Some((requirement, acquisition)) {
-    let (read, original_requirement, original_acquisition, _) = @local.begin_installed_managed_capture_source_read(
-      owner, prepared, request, declaration, 0,
-    ).managed_capture_stage("same original Query read slot")
-    assert_true(physical_equal(original_requirement, requirement))
-    assert_true(physical_equal(original_acquisition, acquisition))
-    assert_true(
-      @local.installed_source_read_provider_matches(read, acquisition, provider),
-    )
-    let unchanged = @resources.ledger_usage(ledger)
-    if listing is None {
-      let foreign = native_relation_file_provider_capacity(
-        declaration, selection, file_limits,
-      ).managed_capture_stage("equal foreign Query provider")
-      assert_false(
-        @local.installed_source_read_provider_matches(
-          read, acquisition, foreign,
-        ),
-      )
-      let refused = prepare_native_managed_relation_file_query_capture(
-        arena, physical, declaration, read, acquisition, foreign, "foreign-query-provider",
-        selection, file_limits,
-      )
-      guard refused is Err(failure) else {
-        fail("foreign Query provider opened a child")
-      }
-      assert_true(failure.issue() is ForeignOriginal)
-      assert_true(
-        failure
-        .retry_cleanup()
-        .managed_capture_stage("foreign Query has no owned child"),
-      )
-      assert_eq(@resources.ledger_usage(ledger), unchanged)
+  let original = @local.begin_installed_original_source_read(
+    owner, prepared, request, declaration, 0,
+  ).managed_capture_stage("same original Plan read")
+  let read = @local.installed_original_source_read(original).unwrap()
+  match original {
+    OriginalQueryRead(_, requirement, acquisition, _) => {
+      let (expected, original_acquisition) = query_original.unwrap()
+      assert_true(physical_equal(requirement, expected))
+      assert_true(physical_equal(acquisition, original_acquisition))
     }
-    let capture = match listing {
-      Some(original) =>
-        capture_fixture_prepared(
-          prepare_native_managed_relation_file_query_listing_capture(
-            arena, physical, read, acquisition, original, "same-query-listing",
-          ),
-          "same managed Query listing",
-        )
-      None =>
-        capture_fixture_prepared(
-          prepare_native_managed_relation_file_query_capture(
-            arena,
-            physical,
-            declaration,
-            read,
-            acquisition,
-            provider,
-            "same-query-source",
-            selection,
-            file_limits,
-            prepared_provider~,
-          ),
-          "same managed Query Source",
-        )
-    }
-    (read, capture, unchanged.transferred_bytes)
-  } else {
-    let selected = selected.unwrap()
-    let (read, _, acquisition, same_selected) = @local.begin_installed_managed_whole_source_read(
-      owner, prepared, request, declaration,
-    ).managed_capture_stage("original stage 230")
-    assert_true(physical_equal(same_selected, selected))
-    assert_true(
-      @local.installed_whole_source_read_capacity_matches(
-        read, selected, acquisition, provider,
-      ),
-    )
-    let unchanged = @resources.ledger_usage(ledger)
-    if listing is None {
-      let foreign = native_relation_file_provider_capacity(
-        declaration, selection, file_limits,
-      ).managed_capture_stage("original stage 239")
-      assert_false(
-        @local.installed_whole_source_read_capacity_matches(
-          read, selected, acquisition, foreign,
-        ),
-      )
-      let refused = prepare_native_managed_relation_file_input_capture(
-        arena, physical, declaration, read, selected, foreign, "foreign-provider",
-        selection, file_limits,
-      )
-      guard refused is Err(failure) else {
-        fail("copied provider unexpectedly read a file")
-      }
-      assert_true(failure.issue() is ForeignOriginal)
-      assert_true(
-        failure
-        .retry_cleanup()
-        .managed_capture_stage("foreign provider has no child"),
-      )
-      assert_eq(@resources.ledger_usage(ledger), unchanged)
-    }
-    let capture = match listing {
-      Some(original) =>
-        capture_fixture_prepared(
-          prepare_native_managed_relation_file_listing_capture(
-            arena, physical, read, selected, original, "native-managed-listing-original",
-          ),
-          "same Plan listing prepare",
-        )
-      None =>
-        capture_fixture_prepared(
-          prepare_native_managed_relation_file_input_capture(
-            arena,
-            physical,
-            declaration,
-            read,
-            selected,
-            provider,
-            "native-managed-original",
-            selection,
-            file_limits,
-            prepared_provider~,
-          ),
-          "same Plan file prepare",
-        )
-    }
-    (read, capture, unchanged.transferred_bytes)
+    OriginalWholeRead(_, _, _, capacity) =>
+      assert_true(physical_equal(capacity, selected.unwrap()))
+    SourceOccurrenceMismatch => fail("foreign Source occurrence")
   }
+  assert_true(file_read_provider_matches(original, provider))
+  let unchanged = @resources.ledger_usage(ledger)
+  if listing is None {
+    let foreign = native_relation_file_provider_capacity(
+      declaration, selection, file_limits,
+    ).managed_capture_stage("equal foreign provider")
+    assert_false(file_read_provider_matches(original, foreign))
+    let refused = prepare_native_relation_file_capture(
+      arena,
+      physical,
+      declaration,
+      InstalledPlan(original, foreign, None),
+      "foreign-provider",
+      selection,
+      file_limits,
+    )
+    guard refused is Err(failure) else {
+      fail("copied provider opened a child")
+    }
+    assert_true(failure.issue() is ForeignOriginal)
+    assert_true(
+      failure
+      .retry_cleanup()
+      .managed_capture_stage("foreign provider has no child"),
+    )
+    assert_eq(@resources.ledger_usage(ledger), unchanged)
+  }
+  let capture_owner = capture_fixture_prepared(
+    prepare_native_relation_file_capture(
+      arena,
+      physical,
+      declaration,
+      InstalledPlan(original, provider, listing),
+      "same-managed-source",
+      selection,
+      file_limits,
+      prepared_provider~,
+    ),
+    "same Plan file prepare",
+  )
+  let before = unchanged.transferred_bytes
   if capture_observer is Some(observe) {
     observe(capture_owner)
   }

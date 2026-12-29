@@ -101,3 +101,50 @@ fn file_listing_provider_capacity(
   }
   Some(capacity)
 }
+
+///|
+pub fn NativeRelationFileListingProvider::reference_issuer(
+  self : Self,
+) -> @admitted.ReferenceIssuer {
+  self.issuer
+}
+
+///|
+/// Convert a received, funded file document with the original Ref issuer.
+pub fn NativeRelationFileListingProvider::project_file_listing(
+  self : Self,
+  borrow : @rows.RowRunResponseBorrow,
+  body : Bytes,
+  current~ : () -> Bool = () => true,
+) -> Result[Bytes, NativeRelationFileIssue] {
+  try {
+    let provider = self.physical
+    let capacity = file_listing_provider_capacity(provider, Some(body.length())).unwrap_or_else(() => {
+        raise FileCaptureStop(Capacity)
+      },
+    )
+    file_require(
+      @rows.grow_row_run_response_capacity(borrow, capacity).map_err(issue => {
+        Row(issue)
+      }),
+    )
+    let document = file_require(
+      @rows.admit_relation_document(
+        body,
+        provider.limits.page,
+        provider.limits.max_work,
+      ).map_err(issue => Document(issue)),
+    )
+    defer ignore(@rows.discard_relation_document_original(document))
+    project_native_relation_file_listing_page(provider, document, self.fields, identity => {
+      let issued = (self.issue_resource)(identity)
+      if issued is Ok(_) && !current() {
+        Err(Unavailable)
+      } else {
+        issued
+      }
+    })
+  } catch {
+    FileCaptureStop(issue) => Err(issue)
+  }
+}

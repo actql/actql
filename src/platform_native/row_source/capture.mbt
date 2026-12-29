@@ -50,27 +50,10 @@ priv enum NativeRelationFileAcquisition {
     NativeRelationFilePreparedProvider,
     @admitted.ReferenceIssuer,
   )
-  ManagedFileQueryAcquisition(
-    @rows.RowAcquisition,
-    @local.ClientInstalledSourceRead,
+  InstalledRows(
+    @local.ClientInstalledOriginalSourceRead,
     @execution.ExecutionCapacity,
-  )
-  ManagedFileQueryListingAcquisition(
-    @rows.RowAcquisition,
-    @local.ClientInstalledSourceRead,
-    NativeRelationFileListingProvider,
-  )
-  ManagedFileInputAcquisition(
-    @rows.RowInputAcquisition,
-    @local.ClientInstalledSourceRead,
-    @local.ClientInstalledWholeSourceCapacity,
-    @execution.ExecutionCapacity,
-  )
-  ManagedFileListingAcquisition(
-    @rows.RowInputAcquisition,
-    @local.ClientInstalledSourceRead,
-    @local.ClientInstalledWholeSourceCapacity,
-    NativeRelationFileListingProvider,
+    NativeRelationFileListingProvider?,
   )
 }
 
@@ -120,10 +103,7 @@ struct NativeRelationFileCapture {
   mut bytes : Bytes?
   mut document : @rows.RelationDocument?
   mut target : @rows.RelationTargetDocument?
-  mut query_projection_page : (
-    @rows.RowPageLimits,
-    @rows.RelationDocumentProjectionText?,
-  )?
+  mut query_remainder : @execution.ExecutionCapacity?
   mut charge : @rows.RowPageCharge?
   mut keyed_result : @rows.RowKeyedSourceCapture?
   mut result : @rows.RowSourceCapture?
@@ -269,116 +249,22 @@ fn NativeRelationFileCapture::current(
       physical_equal(original_read, read) &&
       @local.installed_keyed_source_read_acquisition_matches(read, acquisition)
   }
-  if self.acquisition
-    is Some(ManagedFileQueryAcquisition(acquisition, read, provider)) {
-    guard @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
+  if self.acquisition is Some(InstalledRows(selected, provider, _) as original) {
+    guard @local.installed_original_source_read(selected) is Some(read) &&
+      @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
       return false
     }
+    // The parent callback may retire the child. Compare retained originals
+    // after it returns, without borrowing a second physical Read.
     return self.normal_original() &&
       self.failure is None &&
       !(self.phase is Closing) &&
       !(self.phase is Closed) &&
       self.ledger is Some(retained) &&
       physical_equal(retained, ledger) &&
-      self.acquisition
-      is Some(
-        ManagedFileQueryAcquisition(actual, original_read, original_provider),
-      ) &&
-      physical_equal(actual, acquisition) &&
-      physical_equal(original_read, read) &&
-      physical_equal(original_provider, provider) &&
-      @local.installed_source_read_provider_matches(read, acquisition, provider)
-  }
-  if self.acquisition
-    is Some(ManagedFileQueryListingAcquisition(acquisition, read, provider)) {
-    guard @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
-      return false
-    }
-    return self.normal_original() &&
-      self.failure is None &&
-      !(self.phase is Closing) &&
-      !(self.phase is Closed) &&
-      self.ledger is Some(retained) &&
-      physical_equal(retained, ledger) &&
-      self.acquisition
-      is Some(
-        ManagedFileQueryListingAcquisition(
-          actual,
-          original_read,
-          original_provider,
-        ),
-      ) &&
-      physical_equal(actual, acquisition) &&
-      physical_equal(original_read, read) &&
-      physical_equal(original_provider, provider) &&
-      @local.installed_source_read_provider_matches(
-        read,
-        acquisition,
-        provider.capacity,
-      )
-  }
-  if self.acquisition
-    is Some(ManagedFileInputAcquisition(acquisition, read, selected, provider)) {
-    guard @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
-      return false
-    }
-    // Parent currentness can synchronously retire the Native holder. This
-    // final fence observes retained references only, without another callback.
-    return self.normal_original() &&
-      self.failure is None &&
-      !(self.phase is Closing) &&
-      !(self.phase is Closed) &&
-      self.ledger is Some(retained) &&
-      physical_equal(retained, ledger) &&
-      self.acquisition
-      is Some(
-        ManagedFileInputAcquisition(
-          actual,
-          original_read,
-          original_capacity,
-          original_provider,
-        ),
-      ) &&
-      physical_equal(actual, acquisition) &&
-      physical_equal(original_read, read) &&
-      physical_equal(original_capacity, selected) &&
-      physical_equal(original_provider, provider) &&
-      @local.installed_whole_source_read_capacity_matches(
-        read, selected, acquisition, provider,
-      )
-  }
-  if self.acquisition
-    is Some(
-      ManagedFileListingAcquisition(acquisition, read, selected, provider),
-    ) {
-    guard @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
-      return false
-    }
-    return self.normal_original() &&
-      self.failure is None &&
-      !(self.phase is Closing) &&
-      !(self.phase is Closed) &&
-      self.ledger is Some(retained) &&
-      physical_equal(retained, ledger) &&
-      self.acquisition
-      is Some(
-        ManagedFileListingAcquisition(
-          actual,
-          original_read,
-          original_capacity,
-          original_provider,
-        ),
-      ) &&
-      physical_equal(actual, acquisition) &&
-      physical_equal(original_read, read) &&
-      physical_equal(original_capacity, selected) &&
-      physical_equal(original_provider, provider) &&
-      @local.installed_whole_source_read_capacity_matches(
-        read,
-        selected,
-        acquisition,
-        provider.capacity,
-      )
+      self.acquisition is Some(active) &&
+      physical_equal(active, original) &&
+      file_read_provider_matches(selected, provider)
   }
   self.normal_original()
 }
@@ -519,333 +405,154 @@ fn file_capture_selected_input_valid(
 }
 
 ///|
-/// Trusted caller assembly only. The checked inputs and physical execution
-/// were already retained and funded by their Owners. This adapter takes no
-/// caller Ledger, permission callback or Node admission. It reserves its
-/// complete next constructor before opening a Root or receiving file bytes.
+pub(all) enum NativeRelationFilePlan {
+  QueryPlan(@planning.QueryRequirement, @rows.RowAcquisition)
+  WholePlan(@rows.RowInputAcquisition)
+  InstalledPlan(
+    @local.ClientInstalledOriginalSourceRead,
+    @execution.ExecutionCapacity,
+    NativeRelationFileListingProvider?,
+  )
+}
+
+///|
+fn file_read_provider_matches(
+  selected : @local.ClientInstalledOriginalSourceRead,
+  provider : @execution.ExecutionCapacity,
+) -> Bool {
+  match selected {
+    OriginalQueryRead(read, _, acquisition, _) =>
+      @local.installed_source_read_provider_matches(read, acquisition, provider)
+    OriginalWholeRead(read, _, acquisition, capacity) =>
+      @local.installed_whole_source_read_capacity_matches(
+        read, capacity, acquisition, provider,
+      )
+    SourceOccurrenceMismatch => false
+  }
+}
+
+///|
+/// A scoped component supplies its checked acquisition. Installed reads
+/// retain the Plan-selected provider, including the original listing issuer.
 pub fn prepare_native_relation_file_capture(
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
   declaration : @rows.RowDeclaration,
-  requirement : @planning.QueryRequirement,
-  acquisition : @rows.RowAcquisition,
-  nonce : String,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  if !file_capture_text(nonce, 128) ||
-    !native_relation_file_input_valid(selection, limits) ||
-    @rows.row_acquisition_is_listing(acquisition) {
-    return Err({ issue: InvalidInput, owner: None, })
-  }
-  match
-    @rows.check_row_acquisition_original(acquisition, declaration, requirement) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
-  }
-  prepare_native_relation_file_capture_original(
-    arena,
-    execution,
-    declaration,
-    @planning.query_requirement_source(requirement).0,
-    FileQueryAcquisition(acquisition),
-    nonce,
-    selection,
-    limits,
-  )
-}
-
-///|
-/// The acquisition already selected by the installed Run's Query or Whole Plan.
-pub(all) enum NativeManagedFileRowsInput {
-  QueryRows(@rows.RowAcquisition)
-  WholeRows(@local.ClientInstalledWholeSourceCapacity)
-}
-
-///|
-/// Open the rows of a checked File Source with its original provider capacity.
-/// Effects and ordinary computations use the same physical entry.
-pub fn NativeRelationFilePreparedProvider::open_managed_rows(
-  self : Self,
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  declaration : @rows.RowDeclaration,
-  read : @local.ClientInstalledSourceRead,
-  input : NativeManagedFileRowsInput,
-  occurrence : String,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-  root_primitives? : @files.LocalRootPrimitives,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  match input {
-    QueryRows(acquisition) =>
-      prepare_native_managed_relation_file_query_capture(
-        arena,
-        execution,
-        declaration,
-        read,
-        acquisition,
-        self.capacity,
-        occurrence,
-        selection,
-        limits,
-        prepared_provider=Some(self),
-        root_primitives?,
-      )
-    WholeRows(capacity) =>
-      prepare_native_managed_relation_file_input_capture(
-        arena,
-        execution,
-        declaration,
-        read,
-        capacity,
-        self.capacity,
-        occurrence,
-        selection,
-        limits,
-        prepared_provider=Some(self),
-        root_primitives?,
-      )
-  }
-}
-
-///|
-/// Consume a Query read issued by the SAME installed Plan on the Native
-/// execution's original Ledger. No new Run, Root, Ledger or child is issued.
-pub fn prepare_native_managed_relation_file_query_capture(
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  declaration : @rows.RowDeclaration,
-  read : @local.ClientInstalledSourceRead,
-  acquisition : @rows.RowAcquisition,
-  provider : @execution.ExecutionCapacity,
+  plan : NativeRelationFilePlan,
   nonce : String,
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
-  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  if !file_capture_text(nonce, 128) ||
-    !file_capture_selected_input_valid(
-      selection,
-      limits,
-      prepared_query=prepared_provider is Some(_),
-    ) ||
-    @rows.row_acquisition_is_listing(acquisition) ||
-    (
-      @rows.row_acquisition_measures_file_query(acquisition) &&
-      prepared_provider is None
-    ) ||
-    !@local.installed_source_read_provider_matches(read, acquisition, provider) {
-    return Err({ issue: ForeignOriginal, owner: None, })
+  let invalid = Err(NativeRelationFileFailure::{
+    issue: InvalidInput,
+    owner: None,
+  })
+  let foreign = Err(NativeRelationFileFailure::{
+    issue: ForeignOriginal,
+    owner: None,
+  })
+  if !file_capture_text(nonce, 128) {
+    return invalid
   }
-  if prepared_provider is Some(original) &&
-    (
-      !physical_equal(original.declaration, declaration) ||
-      !physical_equal(original.capacity, provider) ||
-      !file_capture_provider_matches(original, selection, limits)
-    ) {
-    return Err({ issue: ForeignOriginal, owner: None, })
+  let (original, data, bounds, prepared, listing) = match plan {
+    InstalledPlan(selected, provider, listing) => {
+      guard file_read_provider_matches(selected, provider) else {
+        return foreign
+      }
+      match listing {
+        Some(value) => {
+          guard physical_equal(value.declaration, declaration) &&
+            physical_equal(value.capacity, provider) else {
+            return foreign
+          }
+          (
+            InstalledRows(selected, provider, listing),
+            value.physical.selection,
+            value.physical.limits,
+            Some(value.physical),
+            true,
+          )
+        }
+        None => {
+          if prepared_provider is Some(value) &&
+            (
+              !physical_equal(value.declaration, declaration) ||
+              !physical_equal(value.capacity, provider) ||
+              !file_capture_provider_matches(value, selection, limits)
+            ) {
+            return foreign
+          }
+          guard file_capture_selected_input_valid(
+            selection,
+            limits,
+            prepared_query=selected is OriginalQueryRead(_) &&
+              prepared_provider is Some(_),
+          ) else {
+            return invalid
+          }
+          (
+            InstalledRows(selected, provider, None),
+            selection,
+            limits,
+            prepared_provider,
+            false,
+          )
+        }
+      }
+    }
+    QueryPlan(_, acquisition) =>
+      (FileQueryAcquisition(acquisition), selection, limits, None, false)
+    WholePlan(acquisition) =>
+      (FileInputAcquisition(acquisition), selection, limits, None, false)
   }
-  let requirement = @rows.row_acquisition_requirement(acquisition)
-  match
-    @rows.check_row_acquisition_original(acquisition, declaration, requirement) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
+  if !(plan is InstalledPlan(_)) &&
+    !native_relation_file_input_valid(selection, limits) {
+    return invalid
+  }
+  let (source, checked) = match plan {
+    QueryPlan(requirement, acquisition)
+    | InstalledPlan(OriginalQueryRead(_, requirement, acquisition, _), _, _) => {
+      if @rows.row_acquisition_is_listing(acquisition) != listing {
+        return invalid
+      }
+      if plan is InstalledPlan(_) &&
+        @rows.row_acquisition_measures_file_query(acquisition) &&
+        prepared is None {
+        return foreign
+      }
+      (
+        @planning.query_requirement_source(requirement).0,
+        @rows.check_row_acquisition_original(
+          acquisition, declaration, requirement,
+        ),
+      )
+    }
+    WholePlan(acquisition)
+    | InstalledPlan(OriginalWholeRead(_, _, acquisition, _), _, _) => {
+      if @rows.row_input_acquisition_is_listing(acquisition) != listing {
+        return invalid
+      }
+      (
+        @rows.row_input_acquisition_facts(acquisition).source_ref,
+        @rows.check_row_input_acquisition_declaration(acquisition, declaration),
+      )
+    }
+    InstalledPlan(SourceOccurrenceMismatch, _, _) => return foreign
+  }
+  if checked is Err(issue) {
+    return Err({ issue: Row(issue), owner: None, })
   }
   prepare_native_relation_file_capture_original(
     arena,
     execution,
     declaration,
-    @planning.query_requirement_source(requirement).0,
-    ManagedFileQueryAcquisition(acquisition, read, provider),
+    source,
+    original,
     nonce,
-    selection,
-    limits,
-    prepared_provider~,
-    root_primitives?,
-  )
-}
-
-///|
-/// Listing uses its original issuer, clock and supplementary reservation;
-/// Query selection never turns it into a raw row or whole-input acquisition.
-pub fn prepare_native_managed_relation_file_query_listing_capture(
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  read : @local.ClientInstalledSourceRead,
-  acquisition : @rows.RowAcquisition,
-  provider : NativeRelationFileListingProvider,
-  nonce : String,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  if !file_capture_text(nonce, 128) ||
-    !@rows.row_acquisition_is_listing(acquisition) ||
-    !@local.installed_source_read_provider_matches(
-      read,
-      acquisition,
-      provider.capacity,
-    ) {
-    return Err({ issue: ForeignOriginal, owner: None, })
-  }
-  let requirement = @rows.row_acquisition_requirement(acquisition)
-  match
-    @rows.check_row_acquisition_original(
-      acquisition,
-      provider.declaration,
-      requirement,
-    ) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
-  }
-  prepare_native_relation_file_capture_original(
-    arena,
-    execution,
-    provider.declaration,
-    @planning.query_requirement_source(requirement).0,
-    ManagedFileQueryListingAcquisition(acquisition, read, provider),
-    nonce,
-    provider.physical.selection,
-    provider.physical.limits,
-    prepared_provider=Some(provider.physical),
-  )
-}
-
-///|
-/// Open the original whole-Source acquisition on the SAME entered Native
-/// execution/Ledger. Its owner retains every partial file/response through ACK.
-/// The caller still supplies its actual checked Plan and current read authority.
-pub fn prepare_native_relation_file_input_capture(
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  declaration : @rows.RowDeclaration,
-  acquisition : @rows.RowInputAcquisition,
-  nonce : String,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  if !file_capture_text(nonce, 128) ||
-    !native_relation_file_input_valid(selection, limits) ||
-    @rows.row_input_acquisition_is_listing(acquisition) {
-    return Err({ issue: InvalidInput, owner: None, })
-  }
-  match
-    @rows.check_row_input_acquisition_declaration(acquisition, declaration) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
-  }
-  prepare_native_relation_file_capture_original(
-    arena,
-    execution,
-    declaration,
-    @rows.row_input_acquisition_facts(acquisition).source_ref,
-    FileInputAcquisition(acquisition),
-    nonce,
-    selection,
-    limits,
-  )
-}
-
-///|
-/// Consume the SAME Plan-selected read/acquisition/provider and the Native
-/// execution's original Ledger. No read, Run, Root or accounting view is issued.
-/// The caller retains the read with its managed Run before calling this entry.
-pub fn prepare_native_managed_relation_file_input_capture(
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  declaration : @rows.RowDeclaration,
-  read : @local.ClientInstalledSourceRead,
-  selected : @local.ClientInstalledWholeSourceCapacity,
-  provider : @execution.ExecutionCapacity,
-  nonce : String,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-  prepared_provider~ : NativeRelationFilePreparedProvider? = None,
-  root_primitives? : @files.LocalRootPrimitives,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  if prepared_provider is Some(original) &&
-    (
-      !physical_equal(original.declaration, declaration) ||
-      !physical_equal(original.capacity, provider) ||
-      !file_capture_provider_matches(original, selection, limits)
-    ) {
-    return Err({ issue: ForeignOriginal, owner: None, })
-  }
-  let acquisition = @local.installed_whole_source_acquisition(selected)
-  if !file_capture_text(nonce, 128) ||
-    !file_capture_selected_input_valid(selection, limits) ||
-    @rows.row_input_acquisition_is_listing(acquisition) {
-    return Err({ issue: InvalidInput, owner: None, })
-  }
-  if !@local.installed_whole_source_read_capacity_matches(
-      read, selected, acquisition, provider,
-    ) {
-    return Err({ issue: ForeignOriginal, owner: None, })
-  }
-  match
-    @rows.check_row_input_acquisition_declaration(acquisition, declaration) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
-  }
-  prepare_native_relation_file_capture_original(
-    arena,
-    execution,
-    declaration,
-    @rows.row_input_acquisition_facts(acquisition).source_ref,
-    ManagedFileInputAcquisition(acquisition, read, selected, provider),
-    nonce,
-    selection,
-    limits,
-    prepared_provider~,
-    root_primitives?,
-  )
-}
-
-///|
-/// Consume the SAME checked listing read and Plan provider. The Source's
-/// issuer is retained by its installation owner, not manufactured from rows.
-/// A bound Host clock drives ordinary advance. Without one, the explicit
-/// advance_listing protocol requires elapsed DATA from the original Host clock.
-pub fn prepare_native_managed_relation_file_listing_capture(
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  read : @local.ClientInstalledSourceRead,
-  selected : @local.ClientInstalledWholeSourceCapacity,
-  provider : NativeRelationFileListingProvider,
-  nonce : String,
-  root_primitives? : @files.LocalRootPrimitives,
-) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
-  let acquisition = @local.installed_whole_source_acquisition(selected)
-  if !file_capture_text(nonce, 128) ||
-    !@rows.row_input_acquisition_is_listing(acquisition) {
-    return Err({ issue: InvalidInput, owner: None, })
-  }
-  if !@local.installed_whole_source_read_capacity_matches(
-      read,
-      selected,
-      acquisition,
-      provider.capacity,
-    ) {
-    return Err({ issue: ForeignOriginal, owner: None, })
-  }
-  match
-    @rows.check_row_input_acquisition_declaration(
-      acquisition,
-      provider.declaration,
-    ) {
-    Err(issue) => return Err({ issue: Row(issue), owner: None, })
-    Ok(_) => ()
-  }
-  prepare_native_relation_file_capture_original(
-    arena,
-    execution,
-    provider.declaration,
-    @rows.row_input_acquisition_facts(acquisition).source_ref,
-    ManagedFileListingAcquisition(acquisition, read, selected, provider),
-    nonce,
-    provider.physical.selection,
-    provider.physical.limits,
-    prepared_provider=Some(provider.physical),
-    root_primitives?,
+    data,
+    bounds,
+    prepared_provider=prepared,
   )
 }
 
@@ -864,8 +571,7 @@ fn prepare_native_relation_file_capture_original(
   root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   let listing = match original {
-    ManagedFileListingAcquisition(_, _, _, _)
-    | ManagedFileQueryListingAcquisition(_, _, _) => true
+    InstalledRows(_, _, Some(_)) => true
     _ => false
   }
   let ledger = match arena.borrow_domain_retained_execution_ledger(execution) {
@@ -919,7 +625,7 @@ fn prepare_native_relation_file_capture_original(
     bytes: None,
     document: None,
     target: None,
-    query_projection_page: None,
+    query_remainder: None,
     charge: None,
     keyed_result: None,
     result: None,
@@ -938,8 +644,7 @@ fn prepare_native_relation_file_capture_original(
     let public_resource = match original {
       ManagedFileKeyedAcquisition(acquisition, _, _, _) =>
         @rows.row_keyed_acquisition_resource(acquisition)
-      ManagedFileListingAcquisition(_, _, _, listing)
-      | ManagedFileQueryListingAcquisition(_, _, listing) => listing.resource
+      InstalledRows(_, _, Some(listing)) => listing.resource
       _ => selected.resource
     }
     guard @rows.row_declaration_view(declaration, source_ref) is Some(view) &&
@@ -948,8 +653,7 @@ fn prepare_native_relation_file_capture_original(
     }
     let capacity = match original {
       ManagedFileKeyedAcquisition(_, _, provider, _) => provider.capacity
-      ManagedFileListingAcquisition(_, _, _, listing)
-      | ManagedFileQueryListingAcquisition(_, _, listing) => listing.capacity
+      InstalledRows(_, _, Some(listing)) => listing.capacity
       _ =>
         match prepared_provider {
           Some(original) => original.capacity
@@ -1006,81 +710,32 @@ fn prepare_native_relation_file_capture_original(
             limits.page.max_bytes.to_int64(),
           ).map_err(issue => Row(issue)),
         )
-      ManagedFileQueryAcquisition(acquisition, read, provider) => {
-        let initial_transport = if @rows.row_acquisition_measures_file_query(
-            acquisition,
-          ) {
-          0L
-        } else {
-          limits.page.max_bytes.to_int64()
-        }
-        file_require(
-          @local.start_installed_source_read_provider_rows(
-            read,
-            acquisition,
-            Some(provider),
-            nonce,
-            attempt => owner.verify(attempt),
-            initial_transport,
-            initial_transport,
-          ).map_err(issue => ManagedRead(issue)),
-        )
-      }
-      ManagedFileQueryListingAcquisition(acquisition, read, provider) =>
-        file_require(
-          @local.start_installed_source_read_listing_rows(
-            read,
-            acquisition,
-            Some(provider.capacity),
-            nonce,
-            attempt => owner.verify(attempt),
-            limits.page.max_bytes.to_int64(),
-            limits.page.max_bytes.to_int64(),
-            response_capacity=true,
-          ).map_err(issue => ManagedRead(issue)),
-        )
-      ManagedFileInputAcquisition(acquisition, read, selected, provider) => {
-        if !@local.installed_whole_source_read_capacity_matches(
-            read, selected, acquisition, provider,
-          ) ||
-          @execution.execution_capacity_retained_bytes(provider) <
+      InstalledRows(selected, provider, _) => {
+        if @execution.execution_capacity_retained_bytes(provider) <
           @execution.execution_capacity_retained_bytes(capacity) ||
           @execution.execution_capacity_execution_bytes(provider) <
           @execution.execution_capacity_execution_bytes(capacity) {
           raise FileCaptureStop(ForeignOriginal)
         }
-        let initial_transport = if @rows.row_input_projected_document_limits(
-            acquisition,
-          )
-          is Some(_) {
+        let transport = if owner.measures_file_query() ||
+          owner.projected_file_input() is Some(_) {
           0L
         } else {
           limits.page.max_bytes.to_int64()
         }
         file_require(
-          @local.start_installed_whole_source_read_rows(
-            read,
-            acquisition,
+          @local.start_installed_original_source_rows(
+            selected,
+            ledger,
             nonce,
             attempt => owner.verify(attempt),
-            initial_transport,
-            initial_transport,
-            expected_ledger=Some(ledger),
+            transport,
+            transport,
+            listing~,
+            response_capacity=listing,
           ).map_err(issue => ManagedRead(issue)),
         )
       }
-      ManagedFileListingAcquisition(acquisition, read, _, _) =>
-        file_require(
-          @local.start_installed_whole_source_read_rows(
-            read,
-            acquisition,
-            nonce,
-            attempt => owner.verify(attempt),
-            limits.page.max_bytes.to_int64(),
-            limits.page.max_bytes.to_int64(),
-            expected_ledger=Some(ledger),
-          ).map_err(issue => ManagedRead(issue)),
-        )
     }
     owner.run = Some(run)
     // An original Resource callback may have entered cleanup during start.
@@ -1102,17 +757,9 @@ fn prepare_native_relation_file_capture_original(
           Row(issue)
         }),
       )
-    } else if original
-      is (ManagedFileListingAcquisition(_, _, _, provider)
-      | ManagedFileQueryListingAcquisition(_, _, provider)) {
+    } else if original is InstalledRows(selected, _, Some(provider)) {
       let borrow = () => {
-        match original {
-          ManagedFileListingAcquisition(acquisition, _, _, _) =>
-            @rows.borrow_row_input_run_responses(run, acquisition)
-          ManagedFileQueryListingAcquisition(acquisition, _, _) =>
-            @rows.borrow_row_run_responses(run, acquisition)
-          _ => Err(@rows.InvalidState)
-        }
+        @local.borrow_installed_original_source_rows(selected, run)
       }
       let rows = file_require(
         prepare_native_file_listing_rows(
@@ -1141,14 +788,12 @@ fn prepare_native_relation_file_capture_original(
       let borrowed = match original {
         ManagedFileKeyedAcquisition(_, _, _, _) =>
           raise FileCaptureStop(InvalidInput)
-        FileQueryAcquisition(acquisition)
-        | ManagedFileQueryAcquisition(acquisition, _, _)
-        | ManagedFileQueryListingAcquisition(acquisition, _, _) =>
+        FileQueryAcquisition(acquisition) =>
           @rows.borrow_row_run_responses(run, acquisition)
-        FileInputAcquisition(acquisition)
-        | ManagedFileInputAcquisition(acquisition, _, _, _)
-        | ManagedFileListingAcquisition(acquisition, _, _, _) =>
+        FileInputAcquisition(acquisition) =>
           @rows.borrow_row_input_run_responses(run, acquisition)
+        InstalledRows(selected, _, _) =>
+          @local.borrow_installed_original_source_rows(selected, run)
       }
       let responses = file_require(borrowed.map_err(issue => Row(issue)))
       owner.responses = Some(responses)
@@ -1160,8 +805,7 @@ fn prepare_native_relation_file_capture_original(
     }
     if listing {
       let clock = match original {
-        ManagedFileListingAcquisition(_, _, _, provider)
-        | ManagedFileQueryListingAcquisition(_, _, provider) => provider.now_ms
+        InstalledRows(_, _, Some(provider)) => provider.now_ms
         _ => None
       }
       if clock is Some(now_ms) {
@@ -1187,7 +831,7 @@ fn NativeRelationFileCapture::projected_file_input(
   self : Self,
 ) -> @rows.RowInputAcquisition? {
   guard self.acquisition
-    is Some(ManagedFileInputAcquisition(acquisition, _, _, _)) &&
+    is Some(InstalledRows(OriginalWholeRead(_, _, acquisition, _), _, None)) &&
     @rows.row_input_projected_document_limits(acquisition) is Some(_) else {
     return None
   }
@@ -1196,7 +840,8 @@ fn NativeRelationFileCapture::projected_file_input(
 
 ///|
 fn NativeRelationFileCapture::measures_file_query(self : Self) -> Bool {
-  self.acquisition is Some(ManagedFileQueryAcquisition(acquisition, _, _)) &&
+  self.acquisition
+  is Some(InstalledRows(OriginalQueryRead(_, _, acquisition, _), _, None)) &&
   @rows.row_acquisition_measures_file_query(acquisition)
 }
 
@@ -1250,10 +895,7 @@ fn NativeRelationFileCapture::open_file(
           acquisition,
         ).map_err(issue => Row(issue)),
       )
-    Some(
-      ManagedFileListingAcquisition(_, _, _, _)
-      | ManagedFileQueryListingAcquisition(_, _, _),
-    ) =>
+    Some(InstalledRows(_, _, Some(_))) =>
       file_require(
         self.listing_rows.unwrap().begin_response().map_err(issue => Row(issue)),
       )
@@ -1298,7 +940,7 @@ fn NativeRelationFileCapture::open_file(
     .unwrap_or(self.limits.page.max_bytes)
     .to_int64() {
     let issue = if self.acquisition
-      is Some(ManagedFileQueryAcquisition(_, _, _)) {
+      is Some(InstalledRows(OriginalQueryRead(_, _, _, _), _, None)) {
       NativeRelationFileIssue::Row(Physical(TransferLimit))
     } else {
       FileLimit
@@ -1464,64 +1106,43 @@ fn NativeRelationFileCapture::admit_response(
   // Every Reader chunk extended this same original ticket. Its complete byte
   // count must match the completed document; admission never charges it again.
   guard self.charge is Some(_) else { raise FileCaptureStop(Unavailable) }
-  if self.projected_file_input() is Some(acquisition) &&
-    @rows.row_input_projected_document_limits(acquisition) is Some(limits) &&
-    self.response_provider is Some(provider) {
-    file_require(
-      @rows.accept_charged_projected_relation_input(
-        run,
-        self.charge.unwrap(),
-        acquisition,
-        provider.prepared_contract,
-        bytes,
-        provider.selection.items_path,
-        provider.selection.key_path,
-        limits.page,
-      ).map_err(issue => Row(issue)),
-    )
-    |> ignore
-    self.charge = None
-    file_require(@rows.finish_row_run(run).map_err(issue => Row(issue)))
-    self.bytes = None
-    self.phase = Parsed
-    return
-  }
-  let transport_bytes = if self.measures_file_query() {
-    Some(bytes.length())
-  } else {
-    None
-  }
-  let mut query_parser_capacity : @execution.ExecutionCapacity? = None
-  if self.response_provider is Some(provider) &&
-    self.responses is Some(original) {
-    let capacity = match self.acquisition {
-      Some(ManagedFileQueryAcquisition(_, _, _)) => {
-        query_parser_capacity = provider.measured_response_capacity(
-          bytes.length(),
-          measured_transport_bytes=transport_bytes,
-          projection=Some(
-            file_query_projection_minimum(
-              provider.prepared_contract,
-              provider.limits.page,
-            ),
-          ),
-        )
-        query_parser_capacity
+  match self.acquisition {
+    Some(InstalledRows(_, _, None)) if self.response_provider is Some(provider) &&
+      self.responses is Some(original) => {
+      self.query_remainder = file_require(
+        provider.accept_original_file_rows(
+          original,
+          self.charge.unwrap(),
+          bytes,
+        ),
+      )
+      self.charge = None
+      file_require(@rows.finish_row_run(run).map_err(issue => Row(issue)))
+      self.bytes = None
+      self.phase = Parsed
+      return
+    }
+    Some(InstalledRows(_, _, Some(listing))) => {
+      guard elapsed_ms is Some(elapsed) && self.responses is Some(original) else {
+        raise FileCaptureStop(InvalidInput)
       }
-      Some(ManagedFileListingAcquisition(_, _, _, _))
-      | Some(ManagedFileQueryListingAcquisition(_, _, _)) =>
-        file_listing_provider_capacity(provider, Some(bytes.length()))
-      _ => provider.measured_response_capacity(bytes.length())
+      let page = file_require(
+        listing.project_file_listing(original, bytes, current=() => {
+          self.current()
+        }),
+      )
+      file_require(
+        self.listing_rows
+        .unwrap()
+        .begin_page(self.charge.unwrap(), page, elapsed)
+        .map_err(issue => Row(issue)),
+      )
+      self.charge = None
+      self.bytes = Some(page)
+      self.phase = Listing
+      return
     }
-    let capacity = capacity.unwrap_or_else(() => raise FileCaptureStop(Capacity))
-    file_require(
-      @rows.grow_row_run_response_capacity(original, capacity).map_err(issue => {
-        Row(issue)
-      }),
-    )
-    if !self.current() {
-      raise FileCaptureStop(Unavailable)
-    }
+    _ => ()
   }
   if self.responses is None && self.response_provider is Some(provider) {
     guard self.content is Some(content) &&
@@ -1568,112 +1189,17 @@ fn NativeRelationFileCapture::admit_response(
     ),
   )
   self.document = Some(document)
-  if query_parser_capacity is Some(parser_capacity) &&
-    self.response_provider is Some(provider) &&
-    self.responses is Some(original) {
-    let (rows, observed) = file_require(
-      @rows.relation_document_query_projection_shape(
-        document,
-        provider.selection.items_path,
-      ).map_err(issue => Document(issue)),
-    )
-    let projection = provider
-      .query_projection_page(bytes.length(), rows, observed.nodes)
-      .unwrap_or_else(() => raise FileCaptureStop(Capacity))
-    let decoded_text : @rows.RelationDocumentProjectionText? = if provider.flat_read_measured {
-      Some({
-        largest: observed.largest_string_bytes,
-        total: observed.total_string_bytes,
-      })
-    } else {
-      None
-    }
-    let projection_capacity = provider
-      .measured_response_capacity(
-        bytes.length(),
-        projection=Some(projection),
-        decoded_text~,
-        admitted_nodes=Some(observed.nodes),
-        measured_transport_bytes=transport_bytes,
-      )
-      .unwrap_or_else(() => raise FileCaptureStop(Capacity))
-    // The exact accepted tree bounds the parser/index overlap with the
-    // projection. Provisioning stays monotonic on the original RowRun.
-    let capacity = file_response_capacity_peak(
-      parser_capacity, projection_capacity,
-    ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
-    file_require(
-      @rows.grow_row_run_response_capacity(original, capacity).map_err(issue => {
-        Row(issue)
-      }),
-    )
-    if !self.current() {
-      raise FileCaptureStop(Unavailable)
-    }
-    self.query_projection_page = Some((projection, decoded_text))
-  }
   if self.acquisition is Some(ManagedFileKeyedAcquisition(_, _, _, _)) {
     // The SAME Source resolves its nominal Resource, projects exact bytes and
     // confirms original Store custody before returning its typed Content page.
     self.phase = ContentReady
     return
   }
-  match self.acquisition {
-    Some(ManagedFileListingAcquisition(_, _, _, listing))
-    | Some(ManagedFileQueryListingAcquisition(_, _, listing)) => {
-      guard elapsed_ms is Some(elapsed) else {
-        raise FileCaptureStop(InvalidInput)
-      }
-      let body = file_require(
-        project_native_relation_file_listing_page(
-          listing.physical,
-          document,
-          listing.fields,
-          identity => {
-            let issued = (listing.issue_resource)(identity)
-            // No normal work follows an issuer refusal. Keep that first Result;
-            // a later current failure must not replace or rebox the original.
-            if issued is Err(_) {
-              return issued
-            }
-            if !self.current() {
-              return Err(Unavailable)
-            }
-            issued
-          },
-        ),
-      )
-      if !self.current() {
-        raise FileCaptureStop(Unavailable)
-      }
-      file_require(
-        self.listing_rows
-        .unwrap()
-        .begin_page(self.charge.unwrap(), body, elapsed)
-        .map_err(issue => Row(issue)),
-      )
-      self.charge = None
-      self.bytes = Some(body)
-      self.phase = Listing
-      return
-    }
-    _ => ()
-  }
   let selected = self.selection.unwrap()
   let document = self.document.unwrap()
   let declaration = self.declaration.unwrap()
-  let admitted = match
-    self.response_provider.bind(provider => provider.ordered_key) {
-    Some(key) =>
-      @rows.project_relation_target_document_with_key(
-        document,
-        declaration,
-        selected.resource,
-        selected.items_path,
-        selected.key_path,
-        [],
-        key,
-      ).map(@rows.relation_ordered_target_document)
+  let admitted = match self.response_provider {
+    Some(provider) => provider.project_file_rows_document(document)
     None =>
       @rows.project_relation_target_document(
         document,
@@ -1683,16 +1209,13 @@ fn NativeRelationFileCapture::admit_response(
         selected.key_path,
         selected.primary_identity,
         [],
-        prepared_contract=self.response_provider.map(provider => {
-          provider.prepared_contract
-        }),
       )
   }
   let target = file_require(admitted.map_err(issue => Document(issue)))
   self.target = Some(target)
   let accepted = match self.acquisition.unwrap() {
     FileQueryAcquisition(acquisition)
-    | ManagedFileQueryAcquisition(acquisition, _, _) =>
+    | InstalledRows(OriginalQueryRead(_, _, acquisition, _), _, None) =>
       @rows.accept_charged_relation_document(
         run,
         self.charge.unwrap(),
@@ -1701,7 +1224,7 @@ fn NativeRelationFileCapture::admit_response(
         self.limits.max_work,
       )
     FileInputAcquisition(acquisition)
-    | ManagedFileInputAcquisition(acquisition, _, _, _) =>
+    | InstalledRows(OriginalWholeRead(_, _, acquisition, _), _, None) =>
       @rows.accept_charged_relation_input_document(
         run,
         self.charge.unwrap(),
@@ -1709,10 +1232,7 @@ fn NativeRelationFileCapture::admit_response(
         self.target.unwrap(),
         self.limits.max_work,
       )
-    ManagedFileListingAcquisition(_, _, _, _)
-    | ManagedFileQueryListingAcquisition(_, _, _)
-    | ManagedFileKeyedAcquisition(_, _, _, _) =>
-      raise FileCaptureStop(InvalidInput)
+    _ => raise FileCaptureStop(InvalidInput)
   }
   file_require(accepted.map_err(issue => Row(issue))) |> ignore
   self.charge = None
@@ -1754,9 +1274,7 @@ pub fn NativeRelationFileCapture::advance(
     self.advancing = false
   }
   let clock = match self.acquisition {
-    Some(ManagedFileListingAcquisition(_, _, _, provider))
-    | Some(ManagedFileQueryListingAcquisition(_, _, provider)) =>
-      provider.now_ms
+    Some(InstalledRows(_, _, Some(provider))) => provider.now_ms
     _ => None
   }
   if clock is Some(now_ms) {
@@ -1804,9 +1322,7 @@ pub fn NativeRelationFileCapture::advance_listing(
   }
   // A bound original clock cannot be replaced by caller-supplied elapsed DATA.
   let clock = match self.acquisition {
-    Some(ManagedFileListingAcquisition(_, _, _, provider))
-    | Some(ManagedFileQueryListingAcquisition(_, _, provider)) =>
-      provider.now_ms
+    Some(InstalledRows(_, _, Some(provider))) => provider.now_ms
     _ => None
   }
   if clock is Some(_) {
@@ -1828,8 +1344,7 @@ fn NativeRelationFileCapture::advance_original(
     return Err(failure)
   }
   let listing = match self.acquisition {
-    Some(ManagedFileListingAcquisition(_, _, _, _))
-    | Some(ManagedFileQueryListingAcquisition(_, _, _)) => true
+    Some(InstalledRows(_, _, Some(_))) => true
     _ => false
   }
   if listing != (elapsed_ms is Some(_)) ||
@@ -1885,10 +1400,6 @@ fn NativeRelationFileCapture::advance_original(
           ) {
           ListingPending => ()
           ListingPageReturned => {
-            if !@rows.discard_relation_document_original(self.document.unwrap()) {
-              raise FileCaptureStop(ForeignOriginal)
-            }
-            self.document = None
             self.bytes = None
             self.transient_retired = true
           }
@@ -1954,21 +1465,8 @@ fn NativeRelationFileCapture::advance_original(
           self.phase = Captured
           match self.acquisition {
             Some(FileQueryAcquisition(_))
-            | Some(ManagedFileQueryAcquisition(_, _, _)) =>
-              if self.response_provider is Some(provider) {
-                // The SAME prepared Contract and actual completed response
-                // select the returned-Value/backing recipe. Values/text remain
-                // funded even though they now also belong to the Row input.
-                // The Common cut independently confirms the original reader
-                // observer and both current fences; fields/EOF are not ACKs.
-                let remaining = file_provider_completed_query_capacity(
-                  provider,
-                  self.offset,
-                  measured_projection=self.query_projection_page.map(value => {
-                    value.0
-                  }),
-                  decoded_text=self.query_projection_page.bind(value => value.1),
-                ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
+            | Some(InstalledRows(OriginalQueryRead(_, _, _, _), _, None)) =>
+              if self.query_remainder is Some(remaining) {
                 file_require(
                   @rows.complete_row_run_response_construction_capacity(
                     self.responses.unwrap(),
@@ -1977,7 +1475,7 @@ fn NativeRelationFileCapture::advance_original(
                 )
               }
             Some(FileInputAcquisition(_))
-            | Some(ManagedFileInputAcquisition(_, _, _, _)) =>
+            | Some(InstalledRows(OriginalWholeRead(_, _, _, _), _, None)) =>
               // The original transport and document/target constructors have
               // retired across earlier advances. The receiver's input holding
               // backs the transferred Values; this holder keeps its separate
@@ -2139,15 +1637,16 @@ pub fn NativeRelationFileCapture::close(
             ManagedRead(issue)
           }),
         )
-      Some(ManagedFileInputAcquisition(_, read, _, _))
-      | Some(ManagedFileListingAcquisition(_, read, _, _))
-      | Some(ManagedFileQueryAcquisition(_, read, _))
-      | Some(ManagedFileQueryListingAcquisition(_, read, _)) =>
+      Some(InstalledRows(selected, _, _)) => {
+        guard @local.installed_original_source_read(selected) is Some(read) else {
+          raise FileCaptureStop(ForeignOriginal)
+        }
         file_require(
           @local.retire_installed_source_read(read).map_err(issue => {
             ManagedRead(issue)
           }),
         )
+      }
       _ =>
         if self.run is Some(run) {
           file_require(

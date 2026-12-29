@@ -75,7 +75,7 @@ fn prepare_native_relation_file_provider_original(
   let contract = @rows.relation_document_prepared_contract(prepared_contract)
   let flat_read_measured = measure_flat_read &&
     ordered_key is None &&
-    file_capture_flat_read_projection(contract)
+    file_capture_bounded_projection_nodes(contract, flat_read=true) is Some(_)
   guard file_capture_provider_capacity(
       selection,
       limits,
@@ -368,4 +368,217 @@ fn file_provider_completed_query_capacity(
       @execution.execution_capacity(bytes, bytes)
     })
   })
+}
+
+///|
+/// Reserve the original file extent on the same cleanup-bound response.
+pub fn NativeRelationFilePreparedProvider::fund_original_file_rows(
+  self : Self,
+  borrow : @rows.RowRunResponseBorrow,
+  bytes : Int32,
+) -> Result[Unit, NativeRelationFileIssue] {
+  let selection = @rows.row_run_response_selection(borrow).map_err(issue => {
+    Row(issue)
+  })
+  match selection {
+    Err(issue) => Err(issue)
+    Ok(selected) => {
+      let measured_query = selected is @rows.QueryResponse(query) &&
+        @rows.row_acquisition_measures_file_query(query)
+      let projected = selected is @rows.InputResponse(input) &&
+        @rows.row_input_projected_document_limits(input) is Some(_)
+      if measured_query || projected {
+        guard file_projected_read_capacity(self, bytes) is Some(capacity) else {
+          return Err(Capacity)
+        }
+        let capacity = if measured_query {
+          file_response_capacity_peak(self.capacity, capacity)
+        } else {
+          Some(capacity)
+        }
+        guard capacity is Some(capacity) else { return Err(Capacity) }
+        @rows.grow_row_run_response_construction_capacity(borrow, capacity).map_err(issue => {
+            Row(issue)
+          },
+        )
+      } else {
+        Ok(())
+      }
+    }
+  }
+}
+
+///|
+/// Decode the same declaration from the accounted original bytes. The Host
+/// finishes and captures the run after the format's construction has returned.
+pub fn NativeRelationFilePreparedProvider::accept_original_file_rows(
+  self : Self,
+  borrow : @rows.RowRunResponseBorrow,
+  charge : @rows.RowPageCharge,
+  body : Bytes,
+) -> Result[@execution.ExecutionCapacity?, NativeRelationFileIssue] {
+  try {
+    let (run, selection) = file_require(
+      @rows.row_run_response_original(borrow).map_err(issue => Row(issue)),
+    )
+    if selection is @rows.InputResponse(input) &&
+      @rows.row_input_projected_document_limits(input) is Some(limits) {
+      file_require(
+        @rows.accept_charged_projected_relation_input(
+          run,
+          charge,
+          input,
+          self.prepared_contract,
+          body,
+          self.selection.items_path,
+          self.selection.key_path,
+          limits.page,
+        ).map_err(issue => Row(issue)),
+      )
+      |> ignore
+      return Ok(None)
+    }
+    let bytes = body.length()
+    let query = selection is @rows.QueryResponse(_)
+    let transport = if selection is @rows.QueryResponse(acquisition) &&
+      @rows.row_acquisition_measures_file_query(acquisition) {
+      Some(bytes)
+    } else {
+      None
+    }
+    let parser_capacity = self
+      .measured_response_capacity(
+        bytes,
+        projection=if query {
+          Some(
+            file_query_projection_minimum(
+              self.prepared_contract,
+              self.limits.page,
+            ),
+          )
+        } else {
+          None
+        },
+        measured_transport_bytes=transport,
+      )
+      .unwrap_or_else(() => raise FileCaptureStop(Capacity))
+    file_require(
+      @rows.grow_row_run_response_capacity(borrow, parser_capacity).map_err(issue => {
+        Row(issue)
+      }),
+    )
+    let document = file_require(
+      @rows.admit_relation_document(
+        body,
+        self.limits.page,
+        self.limits.max_work,
+      ).map_err(issue => Document(issue)),
+    )
+    defer ignore(@rows.discard_relation_document_original(document))
+    let remaining = if query {
+      let (rows, observed) = file_require(
+        @rows.relation_document_query_projection_shape(
+          document,
+          self.selection.items_path,
+        ).map_err(issue => Document(issue)),
+      )
+      let page = self
+        .query_projection_page(bytes, rows, observed.nodes)
+        .unwrap_or_else(() => raise FileCaptureStop(Capacity))
+      let decoded_text : @rows.RelationDocumentProjectionText? = if self.flat_read_measured {
+        Some({
+          largest: observed.largest_string_bytes,
+          total: observed.total_string_bytes,
+        })
+      } else {
+        None
+      }
+      let capacity = self
+        .measured_response_capacity(
+          bytes,
+          projection=Some(page),
+          decoded_text~,
+          admitted_nodes=Some(observed.nodes),
+          measured_transport_bytes=transport,
+        )
+        .bind(projection => {
+          file_response_capacity_peak(parser_capacity, projection)
+        })
+        .unwrap_or_else(() => raise FileCaptureStop(Capacity))
+      file_require(
+        @rows.grow_row_run_response_capacity(borrow, capacity).map_err(issue => {
+          Row(issue)
+        }),
+      )
+      Some(
+        file_provider_completed_query_capacity(
+          self,
+          bytes,
+          measured_projection=Some(page),
+          decoded_text~,
+        ).unwrap_or_else(() => raise FileCaptureStop(Capacity)),
+      )
+    } else {
+      None
+    }
+    let target = file_require(
+      self
+      .project_file_rows_document(document)
+      .map_err(issue => Document(issue)),
+    )
+    defer ignore(@rows.discard_relation_target_document_original(target))
+    let admitted = match selection {
+      @rows.QueryResponse(acquisition) =>
+        @rows.accept_charged_relation_document(
+          run,
+          charge,
+          acquisition,
+          target,
+          self.limits.max_work,
+        )
+      @rows.InputResponse(acquisition) =>
+        @rows.accept_charged_relation_input_document(
+          run,
+          charge,
+          acquisition,
+          target,
+          self.limits.max_work,
+        )
+    }
+    file_require(admitted.map_err(issue => Row(issue))) |> ignore
+    Ok(remaining)
+  } catch {
+    FileCaptureStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn NativeRelationFilePreparedProvider::project_file_rows_document(
+  self : Self,
+  document : @rows.RelationDocument,
+) -> Result[@rows.RelationTargetDocument, @rows.RowSourceIssue] {
+  let selected = self.selection
+  match self.ordered_key {
+    Some(key) =>
+      @rows.project_relation_target_document_with_key(
+        document,
+        self.declaration,
+        selected.resource,
+        selected.items_path,
+        selected.key_path,
+        [],
+        key,
+      ).map(@rows.relation_ordered_target_document)
+    None =>
+      @rows.project_relation_target_document(
+        document,
+        self.declaration,
+        selected.resource,
+        selected.items_path,
+        selected.key_path,
+        selected.primary_identity,
+        [],
+        prepared_contract=Some(self.prepared_contract),
+      )
+  }
 }

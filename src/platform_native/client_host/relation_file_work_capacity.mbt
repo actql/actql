@@ -347,25 +347,7 @@ pub fn native_relation_files_work_control_capacity(
     is Some(wrappers) else {
     return None
   }
-  let mut retained = fixed
-  for input in sources {
-    guard input.physical is FileRow(provider, selection, limits) else {
-      continue
-    }
-    guard @row_file.native_relation_file_caller_preparation_inventory(
-        selection,
-        limits,
-        prepared_provider=Some(provider),
-      )
-      is Some(units) &&
-      @execution.preparation_representation_cost(units) is Some(bytes) &&
-      @execution.checked_preparation_add_product(retained, bytes, 1L)
-      is Some(next) else {
-      return None
-    }
-    retained = next
-  }
-  guard @execution.checked_preparation_add_product(retained, vectors, 1L)
+  guard @execution.checked_preparation_add_product(fixed, vectors, 1L)
     is Some(base) &&
     @execution.checked_preparation_add_product(base, wrappers, 1L) is Some(base) &&
     @execution.checked_preparation_add_product(
@@ -403,32 +385,8 @@ pub fn native_relation_files_entry_read_capacity(
     native_relation_whole_file_preback_read_capacity() is Some(backing) else {
     return None
   }
-  let mut r = @execution.execution_capacity_retained_bytes(work)
-  let mut e = @execution.execution_capacity_execution_bytes(work)
-  for source in sources {
-    guard source.physical is FileRow(_, selection, _) else { continue }
-    guard native_relation_file_entry_read_control_capacity(
-        selection,
-        prepared_diagnostic=true,
-      )
-      is Some(entry) &&
-      @execution.checked_preparation_add_product(
-        r,
-        @execution.execution_capacity_retained_bytes(entry),
-        1L,
-      )
-      is Some(nr) &&
-      @execution.checked_preparation_add_product(
-        e,
-        @execution.execution_capacity_execution_bytes(entry),
-        1L,
-      )
-      is Some(ne) else {
-      return None
-    }
-    r = nr
-    e = ne
-  }
+  let r = @execution.execution_capacity_retained_bytes(work)
+  let e = @execution.execution_capacity_execution_bytes(work)
   guard @execution.checked_preparation_add_product(
       r,
       @execution.execution_capacity_retained_bytes(backing),

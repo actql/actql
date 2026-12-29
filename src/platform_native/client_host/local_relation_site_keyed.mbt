@@ -37,7 +37,11 @@ fn select_native_local_site_keyed_plan(
 ) -> Result[NativeLocalSiteKeyedPlan, NativeClientSourceWorkIssue] {
   guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
     is Some(facts) &&
-    site.checked_profile(facts.source_ref, facts.source_contract_cid)
+    installed_site_checked_profile(
+      site,
+      facts.source_ref,
+      facts.source_contract_cid,
+    )
     is Some(profile) else {
     return Err(FileWorkSourceBinding)
   }

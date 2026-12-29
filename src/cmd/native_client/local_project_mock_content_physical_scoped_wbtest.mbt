@@ -578,7 +578,12 @@ fn native_mock_readme_content_join_adopt(
   // Retain the actual adopted Run in the existing OUTER Native control before
   // any fallible child. Its final retirement follows the real frame close.
   facility.run = Some(owner)
-  let native_children : Array[@row_file.NativeRelationFileCapture] = []
+  let native_children : Array[
+    (
+      @row_host.RowSourceCapture,
+      () -> Result[Unit, @local_values.ClientInstalledSourceReadIssue],
+    ),
+  ] = []
   let captures : Array[@row_host.RowCapturedInput] = []
   let source_originals : Array[NativeMockSourceEvidenceOriginal] = []
   let source_identities = []
@@ -598,94 +603,29 @@ fn native_mock_readme_content_join_adopt(
     Some("1")
   for index, input in first._retained_sources {
     let declaration = input._retained_source._retained_declaration
-    let kind = @local_values.installed_effect_managed_source_input_kind(
+    let selected = @local_values.begin_installed_effect_original_source_read(
       owner,
       prepared,
       first.request,
+      declaration,
       index,
-    ).unwrap()
-    let mut evidence_original : NativeMockSourceEvidenceOriginal? = None
-    let capture = if kind is WholeSourceInput {
-      let (read, original, acquisition, capacity) = @local_values.begin_installed_effect_managed_whole_source_read(
-        owner,
-        prepared,
-        first.request,
-        declaration,
-        index,
-      ).native_content_join_stage("original whole Source read")
-      evidence_original = Some(Whole(original, acquisition))
-      match input._retained_reader {
-        Rows(binding) =>
-          @row_file.prepare_native_managed_relation_file_input_capture(
-            facility.arena,
-            facility.physical,
-            declaration,
-            read,
-            capacity,
-            binding.provider.capacity(),
-            "native-readme-records",
-            binding._retained_selection,
-            binding.limits,
-            prepared_provider=Some(binding.provider),
-          )
-        Files(_, listing) =>
-          @row_file.prepare_native_managed_relation_file_listing_capture(
-            facility.arena,
-            facility.physical,
-            read,
-            capacity,
-            listing,
-            "native-readme-files",
-          )
-      }
-    } else {
-      assert_eq(kind, QuerySourceInput)
-      let (read, _, acquisition, _) = @local_values.begin_installed_effect_managed_source_read(
-        owner, declaration, index,
-      ).native_content_join_stage("original Query Source read")
-      evidence_original = Some(Query(acquisition))
-      match input._retained_reader {
-        Rows(binding) =>
-          @row_file.prepare_native_managed_relation_file_query_capture(
-            facility.arena,
-            facility.physical,
-            declaration,
-            read,
-            acquisition,
-            binding.provider.capacity(),
-            "native-readme-records",
-            binding._retained_selection,
-            binding.limits,
-            prepared_provider=Some(binding.provider),
-          )
-        Files(_, listing) =>
-          @row_file.prepare_native_managed_relation_file_query_listing_capture(
-            facility.arena,
-            facility.physical,
-            read,
-            acquisition,
-            listing,
-            "native-readme-files",
-          )
-      }
-    }
-    let capture = capture.native_content_physical_stage(
-      "original Native Source child " + index.to_string(),
+      input._retained_coordinates,
+    ).native_content_join_stage("original Native Source read")
+    let ledger = @local_values.installed_effect_source_acquisition_ledger(
+      owner,
+      prepared,
+      first.request,
+    ).native_content_join_stage("original Native Source Ledger")
+    let (captured, original, close) = capture_scoped_native_file_source(
+      input, selected, ledger,
     )
-    native_children.push(capture)
-    let mut done = false
-    for _ in 0..<100000 {
-      if capture
-        .advance(31)
-        .native_content_physical_stage("original Native Source advance") {
-        done = true
-        break
-      }
-    }
-    assert_true(done)
-    let captured = capture.capture().unwrap()
+    native_children.push((captured, close))
     captures.push(@row_host.row_capture_input(captured).unwrap())
-    let same_original = evidence_original.unwrap()
+    let same_original = match original {
+      @local_host.WholeEffectInput(source, acquisition) =>
+        Whole(source, acquisition)
+      @local_host.QueryEffectInput(acquisition, _) => Query(acquisition)
+    }
     source_originals.push(same_original)
     if collect_closure && !source_artifacts {
       let source = @row_host.row_capture_source(captured).unwrap()
@@ -1087,7 +1027,7 @@ fn native_mock_readme_content_join_adopt(
         index,
         source_original,
         acquisition,
-        native_children[index].capture().unwrap(),
+        native_children[index].0,
         first.request,
         retention,
         source_completed,
@@ -2465,30 +2405,23 @@ fn native_mock_readme_content_join_adopt(
       @local_values.client_original_composed_keyed_prefix_execution(prefix),
     ).unwrap(),
   )
-  for index, child in native_children {
+  for index, (_, close) in native_children {
     let mut closed = false
     let mut pending = false
-    // Existing Native close is a bounded same-child protocol. A listing may
-    // reclaim one retained report at a time. Pending is NOT physical ACK.
     for _ in 0..<10000 {
-      match child.close() {
-        Ok(true) => {
+      match close() {
+        Ok(_) => {
           closed = true
           break
         }
-        Ok(false)
-        | Err(
-          @row_file.ManagedRead(
-            @local_values.Acquisition(@row_host.InvalidState),
-          ),
-        ) => pending = true
+        Err(@local_values.CleanupPending)
+        | Err(@local_values.Acquisition(@row_host.InvalidState)) =>
+          pending = true
         Err(_) => fail("original Native Source cleanup failed")
       }
     }
     assert_true(closed)
     if index == 1 && source_originals[index] is Query(_) {
-      // This original Query listing reclaims one retained report per close.
-      // Whole input uses its own close protocol and need not invent Pending.
       assert_true(pending)
     }
   }

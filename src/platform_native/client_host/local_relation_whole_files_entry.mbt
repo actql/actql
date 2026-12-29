@@ -9,12 +9,6 @@ pub(all) struct NativeRelationFileWholeSource {
 
 ///|
 pub(all) enum NativeRelationWholePhysical {
-  FileInput(
-    @row_file.NativeRelationFilePreparedProvider,
-    @row_file.NativeRelationFileSelection,
-    @row_file.NativeRelationFileLimits,
-    @row_file.NativeRelationFileListingProvider?,
-  )
   SiteInput(
     String,
     NativeLocalSiteSourceAuthority,
@@ -45,20 +39,8 @@ fn NativeRelationFileWholeSource::matches_capacity(
       facts.source_ref == source_ref &&
       facts.source_contract_cid == contract_cid
   }
-  guard self.declaration is Some(declaration) else { return false }
+  guard self.declaration is Some(_) else { return false }
   let provider = match self.physical {
-    FileInput(provider, _, _, Some(selected)) => {
-      guard listing &&
-        selected.matches_original(
-          declaration,
-          @rows.row_input_acquisition_target_resource(acquisition),
-          provider,
-        ) else {
-        return false
-      }
-      selected.capacity()
-    }
-    FileInput(provider, _, _, None) if !listing => provider.capacity()
     SiteInput(_, _, _, Some(provider)) => provider
     SiteInput(_, _, _, None) if listing =>
       return @local.check_installed_whole_listing_capacity(
@@ -151,25 +133,7 @@ fn managed_whole_relation_file_sources_match(
 fn snapshot_managed_whole_relation_file_sources(
   inputs : Array[NativeRelationFileWholeSource],
 ) -> Array[NativeRelationFileWholeSource] {
-  inputs.map(input => NativeRelationFileWholeSource::{
-    declaration: input.declaration,
-    capacity: input.capacity,
-    physical: match input.physical {
-      FileInput(provider, selection, limits, listing) =>
-        FileInput(
-          provider,
-          {
-            ..selection,
-            items_path: selection.items_path.copy(),
-            key_path: selection.key_path.map(path => path.copy()),
-          },
-          limits,
-          listing,
-        )
-      SiteInput(_, _, _, _) | CatalogInput(_) | CapturedCatalogInput(_, _) =>
-        input.physical
-    },
-  })
+  inputs.copy()
 }
 
 ///|

@@ -657,11 +657,9 @@ fn file_capture_response_backing_page(
 }
 
 ///|
-// Closed Text rows and the declared read-only flat profile bound their
-// constructor nodes and text by the received JSON. Number uses a scalar
-// value and Vector allocates slots for its input array members. Neither adds
-// rendered text. NFC and escaping keep the existing Text backing allowance.
-// Other Contracts retain their full projection envelope.
+// Closed Text rows and eligible flat reads fund projection from received
+// JSON. Every scalar or vector member consumes input bytes. Text keeps its
+// NFC and escaping allowance. Unproved nested shapes retain the full quote.
 fn file_capture_projection_backing_page(
   contract : @contract.Contract,
   page : @rows.RowPageLimits,
@@ -673,7 +671,8 @@ fn file_capture_projection_backing_page(
     return None
   }
   guard contract.shape is @contract.Object(fields) else { return Some(page) }
-  if !measured_flat_read && file_capture_text_contract_nodes(contract) is None {
+  if !measured_flat_read &&
+    file_capture_bounded_projection_nodes(contract) is None {
     return Some(page)
   }
   guard @canonical.nfc_lf_retained_output_units(bytes.to_int64())
@@ -696,20 +695,6 @@ fn file_capture_projection_backing_page(
 }
 
 ///|
-fn file_capture_flat_read_projection(contract : @contract.Contract) -> Bool {
-  guard !contract.nullable && contract.shape is @contract.Object(fields) else {
-    return false
-  }
-  for index in 0..<@contract.field_count(fields) {
-    match @contract.field_at(fields, index).unwrap().contract.shape {
-      @contract.Text(_) | @contract.Number | @contract.Vector(..) => ()
-      _ => return false
-    }
-  }
-  true
-}
-
-///|
 // One original Native holder/reservation for both constructor entry and its
 // charged response continuation. Never recompute a different owner or release
 // earlier outputs: grow uses this absolute simultaneous extent monotonically.
@@ -725,8 +710,7 @@ fn file_capture_construction_capacity(
   workspace~ : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
   let listing = match original {
-    ManagedFileListingAcquisition(_, _, _, _)
-    | ManagedFileQueryListingAcquisition(_, _, _) => true
+    InstalledRows(_, _, Some(_)) => true
     _ => false
   }
   let response_bound = prepared_provider.map(_ => {
@@ -892,20 +876,37 @@ fn file_capture_keyed_retained_capacity(
 }
 
 ///|
-// The same closed Text-only Contract profile used by measured projection.
-// Each field is one typed Contract node; no array/nested Contract or value
-// enumeration is traversed by the quote. Broader contracts keep old bounds.
-fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int32? {
-  guard contract.shape is @contract.Object(fields) else { return None }
+// Flat measured reads share the Text backing rule with other File projections.
+// A nullable root or nested shape has no measured-read proof here. Target
+// construction still uses the original Text-only bound.
+fn file_capture_bounded_projection_nodes(
+  contract : @contract.Contract,
+  flat_read~ : Bool = false,
+) -> Int32? {
+  guard contract.shape is @contract.Object(fields) &&
+    (!flat_read || !contract.nullable) else {
+    return None
+  }
   let count = @contract.field_count(fields)
   if count == 2147483647 {
     return None
   }
   for index in 0..<count {
-    if !(@contract.field_at(fields, index).unwrap().contract.shape
-      is @contract.Text(_)) {
-      return None
+    match @contract.field_at(fields, index).unwrap().contract.shape {
+      @contract.Text(_) => ()
+      @contract.Number
+      | @contract.Signed64
+      | @contract.Boolean
+      | @contract.Date
+      | @contract.Timestamp
+      | @contract.Vector(..) if flat_read => ()
+      _ => return None
     }
   }
   Some(count + 1)
+}
+
+///|
+fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int32? {
+  file_capture_bounded_projection_nodes(contract)
 }

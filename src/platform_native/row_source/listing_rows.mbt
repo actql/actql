@@ -51,6 +51,17 @@ pub fn prepare_native_file_listing_rows(
 }
 
 ///|
+/// Open the listing parser over the same cleanup-bound File RowRun borrow.
+pub fn borrow_native_file_listing_rows(
+  responses : @rows.RowRunResponseBorrow,
+) -> Result[NativeFileListingRows, @rows.RowHostIssue] {
+  @rows.row_run_response_original(responses).map(original => {
+    let (run, _) = original
+    { run, responses, phase: AwaitPage, }
+  })
+}
+
+///|
 pub fn NativeFileListingRows::begin_request(
   self : Self,
 ) -> Result[Unit, @rows.RowHostIssue] {
@@ -89,6 +100,27 @@ pub fn NativeFileListingRows::begin_page(
 }
 
 ///|
+/// Finish the accounted listing page and leave its original report ready for
+/// the common Host's capture. The protocol does not hand off a RowCapture.
+pub fn NativeFileListingRows::advance_page(
+  self : Self,
+  quantum : Int32,
+  elapsed : Int64,
+) -> Result[Bool, @rows.RowHostIssue] {
+  guard self.phase is DecodePage else { return Err(InvalidState) }
+  @rows.advance_row_run_listing_page(self.run, quantum, elapsed).bind(poll => {
+    match poll {
+      @rows.ListingPageContinue(_) => Ok(false)
+      @rows.ListingPageComplete(..) =>
+        @rows.finish_row_run(self.run).map(_ => {
+          self.phase = BeginCapture
+          true
+        })
+    }
+  })
+}
+
+///|
 /// Page return is separate from the next capture step. The physical provider
 /// retires its own document and transport before advancing the capture.
 pub fn NativeFileListingRows::advance(
@@ -98,16 +130,9 @@ pub fn NativeFileListingRows::advance(
 ) -> Result[NativeFileListingProgress, @rows.RowHostIssue] {
   match self.phase {
     DecodePage =>
-      @rows.advance_row_run_listing_page(self.run, quantum, elapsed).bind(poll => {
-        match poll {
-          @rows.ListingPageContinue(_) => Ok(ListingPending)
-          @rows.ListingPageComplete(..) =>
-            @rows.finish_row_run(self.run).map(_ => {
-              self.phase = BeginCapture
-              ListingPageReturned
-            })
-        }
-      })
+      self
+      .advance_page(quantum, elapsed)
+      .map(done => if done { ListingPageReturned } else { ListingPending })
     BeginCapture =>
       @rows.begin_row_capture(self.run).map(_ => {
         self.phase = Capture

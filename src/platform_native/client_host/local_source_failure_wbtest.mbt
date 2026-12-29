@@ -583,7 +583,7 @@ test "missing adopted CSV retains the filesystem refusal without exposing its na
       Some(@node_filesystem.node_local_filesystem()),
     )
     .unwrap()
-  guard project_csv_generation(root, name) is Err(failure) else {
+  guard native_local_file_generation(root, name) is Err(failure) else {
     fail("a missing CSV has no generation")
   }
   let issue = site_read_work_issue(Some(failure))
@@ -593,7 +593,7 @@ test "missing adopted CSV retains the filesystem refusal without exposing its na
     ("ACTQL_E_SOURCE_READ_UNAVAILABLE", native_local_file_filesystem_refusal()),
   )
   assert_true(
-    project_csv_generation(root, "../private-data.csv")
+    native_local_file_generation(root, "../private-data.csv")
     is Err(SourceUnavailable),
   )
   assert_true(site_read_work_issue(Some(AccountDenied)) is Configuration)

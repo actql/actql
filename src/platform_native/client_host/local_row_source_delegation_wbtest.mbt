@@ -11,24 +11,26 @@ fn row_source_policy_inputs(
   let provider = @row_file.prepare_native_relation_file_provider(
     declaration, selection, limits,
   ).unwrap()
-  let physical : NativeRelationQueryPhysical = match site {
-    Some(authority) => {
-      let sources : NativeLocalSiteSources = {
-        collections: [],
-        describe: _ => None,
-        read: _ => {
-          calls.val += 1
-          { capture: None, close: () => true, stopped: true, failure: None, }
-        },
-        read_keyed: _ => {
-          calls.val += 1
-          { capture: None, close: () => true, stopped: true, failure: None, }
-        },
-      }
-      SiteRow(declaration.views[0].source_ref, authority, sources, None)
-    }
-    None => FileRow(provider, selection, limits)
+  let sources : NativeLocalSiteSources = {
+    collections: [],
+    describe: _ => None,
+    read: _ => {
+      calls.val += 1
+      { capture: None, close: () => true, stopped: true, failure: None, }
+    },
+    read_keyed: _ => {
+      calls.val += 1
+      { capture: None, close: () => true, stopped: true, failure: None, }
+    },
   }
+  let authority = site.unwrap_or({
+    connection: declaration.connector_id,
+    account: None,
+    standard_account: None,
+    file_locator: Some((selection.directory, selection.name)),
+  })
+  let reference = declaration.views[0].source_ref
+  let physical = SiteRow(reference, authority, sources, None)
   if whole {
     let assets = @host.client_local_product_assets()
     let contracts = @local.prepare_installed_sequence_contracts(
@@ -53,13 +55,12 @@ fn row_source_policy_inputs(
       ),
       Some(provider.capacity()),
     ).unwrap()
-    let input : NativeRelationWholePhysical = match physical {
-      SiteRow(reference, authority, site, _) =>
-        SiteInput(reference, authority, site.read, Some(provider.capacity()))
-      FileRow(provider, selection, limits) =>
-        FileInput(provider, selection, limits, None)
-      CatalogQuery(_) => abort("Unexpected resident input")
-    }
+    let input = SiteInput(
+      reference,
+      authority,
+      sources.read,
+      Some(provider.capacity()),
+    )
     return WholeSet([
       { declaration: Some(declaration), capacity, physical: input, },
     ])
@@ -194,6 +195,7 @@ async fn check_row_source_decisions(
         ).unwrap(),
       ),
       standard_account: None,
+      file_locator: None,
     })
   } else {
     None

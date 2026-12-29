@@ -1079,12 +1079,17 @@ fn select_native_local_source_inputs(
       if !model {
         return Some(Sources(normalization))
       }
-      if site is Some(original) && original.supplies_model_input(prepared) {
+      if site is Some(original) &&
+        installed_site_supplies_model_input(original, prepared) {
         return Some(Model(Some(SiteModelSource(original))))
       }
       if project.project_file_selection is Some(_) &&
         project.project_site is Some(original) &&
-        original.supplies_model_input(prepared, project_listing_only=true) {
+        installed_site_supplies_model_input(
+          original,
+          prepared,
+          project_listing_only=true,
+        ) {
         return Some(Model(Some(SiteModelSource(original))))
       }
       if file is Some(declarations) {

@@ -227,3 +227,97 @@ fn begin_installed_content_original_source_read(
   read.declaration = Some(declaration)
   Ok((read, requirement, acquisition, capacity))
 }
+
+///|
+/// Borrow the Read selected by the installed Plan for the caller's return.
+pub fn installed_original_source_read(
+  selected : ClientInstalledOriginalSourceRead,
+) -> ClientInstalledSourceRead? {
+  match selected {
+    OriginalQueryRead(read, _, _, _) | OriginalWholeRead(read, _, _, _) =>
+      Some(read)
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
+/// Open the same accounted RowRun for any installed row response.
+pub fn start_installed_original_source_rows(
+  selected : ClientInstalledOriginalSourceRead,
+  ledger : @resources.Ledger,
+  nonce : String,
+  stop : (@row_source_host.RowAttempt) -> Bool,
+  transfer : Int64,
+  execution : Int64,
+  listing~ : Bool = false,
+  response_capacity~ : Bool = false,
+) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
+  match selected {
+    OriginalQueryRead(read, _, acquisition, capacity) => {
+      let provider = capacity.provider.map(value => value.1)
+      if listing {
+        start_installed_source_read_listing_rows(
+          read,
+          acquisition,
+          provider,
+          nonce,
+          stop,
+          transfer,
+          execution,
+          response_capacity~,
+        )
+      } else {
+        start_installed_source_read_provider_rows(
+          read, acquisition, provider, nonce, stop, transfer, execution,
+        )
+      }
+    }
+    OriginalWholeRead(read, _, acquisition, _) => {
+      guard @row_source_host.row_input_acquisition_is_listing(acquisition) ==
+        listing else {
+        return Err(ForeignOriginal)
+      }
+      start_installed_whole_source_read_rows(
+        read,
+        acquisition,
+        nonce,
+        stop,
+        transfer,
+        execution,
+        expected_ledger=Some(ledger),
+      )
+    }
+    SourceOccurrenceMismatch => Err(ForeignOriginal)
+  }
+}
+
+///|
+pub fn borrow_installed_original_source_rows(
+  selected : ClientInstalledOriginalSourceRead,
+  run : @row_source_host.RowRun,
+) -> Result[
+  @row_source_host.RowRunResponseBorrow,
+  @row_source_host.RowHostIssue,
+] {
+  match selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      @row_source_host.borrow_row_run_responses(run, acquisition)
+    OriginalWholeRead(_, _, acquisition, _) =>
+      @row_source_host.borrow_row_input_run_responses(run, acquisition)
+    SourceOccurrenceMismatch => Err(ForeignDeclaration)
+  }
+}
+
+///|
+pub fn capture_installed_original_source_rows(
+  selected : ClientInstalledOriginalSourceRead,
+  run : @row_source_host.RowRun,
+) -> Result[@row_source_host.RowSourceCapture, ClientInstalledSourceReadIssue] {
+  match selected {
+    OriginalWholeRead(read, _, _, _) =>
+      capture_installed_whole_source_read(read)
+    OriginalQueryRead(_) =>
+      @row_source_host.capture_row_run(run).map_err(issue => Acquisition(issue))
+    SourceOccurrenceMismatch => Err(ForeignOriginal)
+  }
+}

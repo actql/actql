@@ -1285,7 +1285,6 @@ fn NativeLocalManagedFileSources::authorize(
         }
         let (read_connection, site_account) = match source.physical {
           SiteRow(_, original, _, _) => (original.connection, Some(original))
-          FileRow(_, _, _) => (declaration.connector_id, None)
           CatalogQuery(_) => return Err(OtherDenied)
         }
         let requirement = @rows.row_acquisition_requirement(acquisition)
@@ -1336,12 +1335,6 @@ fn NativeLocalManagedFileSources::authorize(
             (original.connection, resource, Some(original))
           CatalogInput(binding) => (connection, binding.source.source_ref, None)
           CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
-          FileInput(_, _, _, _) => {
-            guard source.declaration is Some(declaration) else {
-              return Err(OtherDenied)
-            }
-            (declaration.connector_id, resource, None)
-          }
         }
         guard source.matches_original(acquisition) else {
           return Err(OtherDenied)

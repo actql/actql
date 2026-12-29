@@ -819,3 +819,26 @@ test "managed File Query funds the parsed document before the measured projectio
     msg="File Query: input=\{body.length()}, nodes=\{observed.nodes}, raw=\{first_bytes}, projection=\{second_bytes}, full=\{@execution.execution_capacity_retained_bytes(unfocused)}",
   )
 }
+
+///|
+test "installed File provider keeps quoted paths when caller changes its input" {
+  let selection : NativeRelationFileSelection = {
+    directory: "/fixture",
+    name: "records.json",
+    resource: "records",
+    items_path: ["items"],
+    key_path: Some(["id"]),
+    primary_identity: "id",
+  }
+  let provider = prepare_native_relation_file_provider(
+    capture_fixture_declaration(),
+    selection,
+    capture_fixture_limits(),
+  ).unwrap()
+  selection.items_path.push("unquoted-child")
+  selection.key_path.unwrap().push("unquoted-key")
+  assert_eq(provider.selection.items_path, ["items"])
+  assert_eq(provider.selection.key_path, Some(["id"]))
+  assert_eq(selection.items_path, ["items", "unquoted-child"])
+  assert_eq(selection.key_path, Some(["id", "unquoted-key"]))
+}

@@ -2516,20 +2516,16 @@ fn native_shared_file_effect_observes_and_previews(
   let observe_open = () => opened.push(authorized.last().unwrap())
   let mut progress = 0
   try {
-    state.acquisition.capture_all(
-      original,
+    capture_original_mock_effect_fixture(
+      state,
       run,
-      facility.arena,
-      facility.physical,
-      authorize=(_, _) => {
+      authorize=_ => {
         raise @local_host.NativeLocalDirectFileEffectIssue::Authority(
           AuthorizationDenied,
         )
       },
       progress=() => fail("Refused Source reached physical work"),
       observe_open~,
-      open_in_request=work => work(),
-      with_request=work => work(),
     )
     fail("Expected Source authorization to refuse")
   } catch {
@@ -2538,16 +2534,12 @@ fn native_shared_file_effect_observes_and_previews(
     issue => raise issue
   }
   assert_eq(opened.length(), 0)
-  state.acquisition.capture_all(
-    original,
+  capture_original_mock_effect_fixture(
+    state,
     run,
-    facility.arena,
-    facility.physical,
-    authorize=(_, resource) => authorized.push(resource),
+    authorize=resource => authorized.push(resource),
     progress=() => progress += 1,
     observe_open~,
-    open_in_request=work => work(),
-    with_request=work => work(),
   )
   assert_eq(authorized, ["Account", "Account", "Contact", "Contact"])
   assert_eq(opened, ["Account", "Contact"])
@@ -2654,7 +2646,7 @@ fn native_shared_file_effect_observes_and_previews(
       ),
     )
     assert_true(state.acquisition.sources.is_empty())
-    assert_true(state.acquisition.source_reads.is_empty())
+    assert_true(state.acquisition.site_returns.is_empty())
     assert_true(state.acquisition.captured_inputs.is_empty())
     assert_true(state.acquisition.input_originals.is_empty())
     // Release the logical holder in the original frame first. Its final ACK
@@ -3407,9 +3399,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     facility.parent,
     original.request,
   ).unwrap()
-  let capture = state.acquisition
-    .open(state.first, run, facility.arena, facility.physical, 0)
-    .native_file_route_value("open the same physical Query Read")
+  capture_original_mock_effect_fixture(state, run)
   guard state.acquisition.input_originals[0] is QueryEffectInput(acquisition, _) else {
     fail("expected the admitted Query acquisition")
   }
@@ -3419,10 +3409,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
       requirement,
     ),
   )
-  while !state.acquisition.advance(capture).unwrap() {
-    ()
-  }
-  assert_true(state.acquisition.retain_input(capture) is Some(_))
   let source = @row_host.row_captured_input_source(
     state.acquisition.captured_inputs[0],
   ).unwrap()
@@ -3740,22 +3726,9 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
   )
   state.effect_host = None
   state.effect_capture = None
-  assert_true(capture.close().unwrap())
-  assert_true(
-    state.acquisition.source_reads[0]
-    .release((original, _) => {
-      @local_values.retire_installed_source_read(original).map(_ => true)
-    })
-    .unwrap(),
-  )
-  state.acquisition.sources.clear()
-  state.acquisition.sources.shrink_to_fit()
-  state.acquisition.source_reads.clear()
-  state.acquisition.source_reads.shrink_to_fit()
-  state.acquisition.captured_inputs.clear()
-  state.acquisition.captured_inputs.shrink_to_fit()
-  state.acquisition.input_originals.clear()
-  state.acquisition.input_originals.shrink_to_fit()
+  assert_true(state.acquisition.close_captures().unwrap())
+  assert_true(state.acquisition.site_returns.is_empty())
+  state.acquisition.release_capture_aliases()
   @local_values.quiesce_installed_managed_run(run).unwrap()
   state
   .retire_direct_source_evidence()
@@ -4606,4 +4579,177 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
     ResultUnavailable => stop("LocalOriginalEffectComputationResultUnavailable")
     ProposalUnavailable => stop("LocalOriginalEffectProposalsUnavailable")
   }
+}
+
+///|
+/// Feed the existing scoped fixture's real file to the same admitted RowRun
+/// and production document codec used by the installed File connector.
+fn capture_original_mock_effect_fixture(
+  state : @local_host.NativeLocalFileEffectWork,
+  run : @local_values.ClientInstalledManagedRun,
+  authorize~ : (String) -> Unit raise Error = _ => (),
+  progress~ : () -> Unit raise Error = () => (),
+  observe_open~ : () -> Unit = () => (),
+) -> Unit raise Error {
+  let first = state.first
+  let holder = state.acquisition
+  let prepared = first.materials.prepared
+  let request = first.request
+  let ledger = @local_values.installed_effect_source_acquisition_ledger(
+    run, prepared, request,
+  ).unwrap()
+  for input in first._retained_sources {
+    let resource = match input._retained_reader {
+      @local_host.Rows(binding) => binding.view.resource
+      @local_host.Files(file, listing) =>
+        file._retained_listings
+        .iter()
+        .find_first(pair => physical_equal(pair.0, listing))
+        .unwrap().1.listing.resource
+    }
+    authorize(resource)
+    let selected = @local_values.begin_installed_effect_original_source_read(
+      run,
+      prepared,
+      request,
+      input._retained_source._retained_declaration,
+      input._retained_slot,
+      input._retained_coordinates,
+    ).unwrap()
+    let (capture, original, close) = capture_scoped_native_file_source(
+      input,
+      selected,
+      ledger,
+      progress~,
+      observe_open~,
+    )
+    authorize(resource)
+    holder.site_returns.push(() => close() is Ok(_))
+    holder.input_originals.push(original)
+    holder.captured_inputs.push(@row_host.row_capture_input(capture).unwrap())
+    holder.row_captures.push(capture)
+  }
+}
+
+///|
+/// Provide the physical File fixture while exercising the installed RowRun,
+/// common accounting and production JSON projection/Ref issuer.
+fn capture_scoped_native_file_source(
+  input : @local_host.LocalProjectMockEffectSourceInput,
+  selected : @local_values.ClientInstalledOriginalSourceRead,
+  ledger : @initial_resources.Ledger,
+  progress~ : () -> Unit raise Error = () => (),
+  observe_open~ : () -> Unit = () => (),
+) -> (
+  @row_host.RowSourceCapture,
+  @local_host.NativeLocalFileEffectSourceOriginal,
+  () -> Result[Unit, @local_values.ClientInstalledSourceReadIssue],
+) raise Error {
+  let (locator, page, issuer) = match input._retained_reader {
+    @local_host.Rows(row) => (row._retained_selection, row.limits.page, None)
+    @local_host.Files(file, provider) => {
+      let (_, binding) = file._retained_listings
+        .iter()
+        .find_first(pair => physical_equal(pair.0, provider))
+        .unwrap()
+      (
+        binding._retained_selection,
+        binding._retained_limits.page,
+        Some(provider.reference_issuer()),
+      )
+    }
+  }
+  let listing = issuer is Some(_)
+  let original : @local_host.NativeLocalFileEffectSourceOriginal = match
+    selected {
+    @local_values.OriginalWholeRead(_, source, acquisition, _) =>
+      @local_host.WholeEffectInput(source, acquisition)
+    @local_values.OriginalQueryRead(_, _, acquisition, _) =>
+      @local_host.QueryEffectInput(acquisition, input._retained_bounds)
+    @local_values.SourceOccurrenceMismatch =>
+      fail("Fixture retains the original occurrence")
+  }
+  let read = @local_values.installed_original_source_read(selected).unwrap()
+  let returned = Ref(false)
+  let nonce = "native-scoped-file-" + input._retained_slot.to_string()
+  let run = @local_values.start_installed_original_source_rows(
+    selected,
+    ledger,
+    nonce,
+    _ => returned.val,
+    page.max_bytes.to_int64(),
+    page.max_bytes.to_int64(),
+    listing~,
+  ).unwrap()
+  @row_host.begin_row_run_with_page_limits(
+    run,
+    page,
+    page.max_rows,
+    reference_issuer=issuer,
+  ).unwrap()
+  let borrow = @local_values.borrow_installed_original_source_rows(
+    selected, run,
+  ).unwrap()
+  @row_host.bind_row_run_response_borrow_cleanup(borrow, () => returned.val).unwrap()
+  let listed = if listing {
+    let rows = @row_file.borrow_native_file_listing_rows(borrow).unwrap()
+    rows.begin_request().unwrap()
+    Some(rows)
+  } else {
+    None
+  }
+  let response = @row_host.new_file_row_response(borrow, page.max_bytes)
+  @row_host.begin_file_row_response(response).unwrap()
+  progress()
+  let body = @utf8.encode(
+    local_input_text_file(
+      locator.directory,
+      locator.name,
+      page.max_bytes.to_int64(),
+    ),
+  )
+  returned.val = true
+  observe_open()
+  let charge = @row_host.accept_file_row_response(response, body).unwrap()
+  let captured = match input._retained_reader {
+    @local_host.Rows(row) => {
+      let retained = row.provider
+        .accept_original_file_rows(borrow, charge, body)
+        .unwrap()
+      @row_host.finish_row_run(run).unwrap()
+      @row_host.begin_row_capture(run).unwrap()
+      while !@row_host.advance_row_capture(run, 31).unwrap().0 {
+        progress()
+      }
+      let capture = @local_values.capture_installed_original_source_rows(
+        selected, run,
+      ).unwrap()
+      match retained {
+        Some(capacity) =>
+          @row_host.complete_row_run_response_construction_capacity(
+            borrow, capacity,
+          ).unwrap()
+        None => @row_host.retire_row_run_response_workspace(borrow).unwrap()
+      }
+      capture
+    }
+    @local_host.Files(_, provider) => {
+      let rows = listed.unwrap()
+      let body = provider.project_file_listing(borrow, body).unwrap()
+      rows.begin_page(charge, body, 0L).unwrap()
+      for progress = rows.advance(31, 0L).unwrap() {
+        match progress {
+          @row_file.ListingCaptured(capture) => break capture
+          _ => continue rows.advance(31, 0L).unwrap()
+        }
+      }
+    }
+  }
+  (
+    captured,
+    original,
+    () => {
+      @local_values.retire_installed_source_read(read, finish_listing=listing)
+    },
+  )
 }
