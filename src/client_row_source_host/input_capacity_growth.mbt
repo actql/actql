@@ -13,6 +13,7 @@ priv struct RowInputProgress {
   mut listing_report : RowListingReports?
   mut materialized_rows : (Int64, Int32)?
   mut projected_backing_bytes : Int64
+  mut projected_peak : Int64
 }
 
 ///|
@@ -378,6 +379,7 @@ fn new_row_input_progress() -> RowInputProgress {
     working_frames: 0,
     materialized_rows: None,
     projected_backing_bytes: 0L,
+    projected_peak: 0L,
     preflight: None,
     parser: None,
     listing_report: None,

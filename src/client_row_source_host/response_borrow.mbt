@@ -450,34 +450,19 @@ pub fn retire_row_run_response_workspace(
   let projected_input_return = row_run_projected_document(value.run) &&
     value.run.attempt.state is InputAwaitingCleanup(_, _)
   let (remaining_retention, remaining) = match value.selection {
-    QueryResponse(acquisition) if value.run.input_progress is Some(progress) &&
+    QueryResponse(_) if value.run.input_progress is Some(progress) &&
       progress.materialized_rows is Some((rows, _)) => {
-      // Only the admitted prefix and its borrowed text survive parser retirement.
-      guard value.run.attempt.state is Captured(observation) &&
-        row_capture_holding_bytes(observation) is Some(held) &&
+      // retain_allocation already moved the capture to its holding. Keep the
+      // measured wire growth on this token and return just the retired portion
+      // of the provider plus parser peak. Rows and borrowed text stay live.
+      guard value.run.attempt.state is Captured(_) &&
         physical.holding is Some(_) &&
         value.run.page_charge is None &&
         progress.parser is None else {
         return Err(InvalidState)
       }
-      guard @execution.checked_preparation_add_product(
-          rows,
-          progress.projected_backing_bytes,
-          1L,
-        )
-        is Some(bytes) else {
-        return Err(Physical(InvalidLimits))
-      }
-      match
-        row_provider_capacity_sum(
-          row_acquisition_retained_capacity(acquisition),
-          row_acquisition_execution_capacity(acquisition),
-          physical.execution_scratch,
-          @execution.execution_capacity(bytes, bytes),
-        ) {
-        Ok((retained, execution)) if retained >= held =>
-          (Some(retained - held), execution)
-        Ok(_) => return Err(Physical(InvalidCharge))
+      match projected_query_remainder(physical, provider, progress, rows) {
+        Ok((retained, execution)) => (Some(retained), execution)
         Err(issue) => return Err(issue)
       }
     }
@@ -605,4 +590,39 @@ fn row_response_configuration_matches(
     reports.original_configuration is Some(retained) &&
     physical_equal(retained, original)
   )
+}
+
+
+///|
+fn projected_query_remainder(
+  physical : RowPhysical,
+  provider : @execution.ExecutionCapacity,
+  progress : RowInputProgress,
+  rows : Int64,
+) -> Result[(Int64, Int64), RowHostIssue] {
+      guard @execution.checked_preparation_add_product(
+          rows,
+          progress.projected_backing_bytes,
+          1L,
+        )
+        is Some(bytes) else {
+        return Err(Physical(InvalidLimits))
+      }
+      let (peak_r, peak_e) = match
+        row_provider_capacity_sum(
+          progress.projected_peak, progress.projected_peak, 0L, Some(provider),
+        ) {
+        Ok(amounts) => amounts
+        Err(issue) => return Err(issue)
+      }
+      let (retained, execution) = match
+        @resources.reservation_capacity_amounts(physical.ledger, physical.reservation) {
+        Ok(amounts) => amounts
+        Err(issue) => return Err(Physical(issue))
+      }
+      guard peak_r >= bytes && retained >= peak_r - bytes &&
+        execution >= peak_e - bytes else {
+        return Err(Physical(InvalidCharge))
+      }
+      Ok((retained - (peak_r - bytes), execution - (peak_e - bytes)))
 }

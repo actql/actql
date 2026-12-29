@@ -475,6 +475,8 @@ fn fund_projected_relation_input_row(
   if !row_input_read_current(run, read) {
     return Err(InvalidState)
   }
+  // Both axes grew by this overlap above the same pre-parser reservation.
+  progress.projected_peak = Int64::max(progress.projected_peak, overlap)
   let largest = progress.materialized_rows.map(prior => prior.1).unwrap_or(0)
   progress.materialized_rows = Some((retained, Int32::max(largest, nodes)))
   Ok(())

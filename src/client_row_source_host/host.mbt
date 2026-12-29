@@ -1426,7 +1426,8 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
       fund_measured_query_wire(
         physical,
         configuration.limits.retention,
-        observation.records.retention.measured,
+        retained_bytes=observation.records.retention.measured.retained_bytes,
+        received_bytes=observation.records.retention.measured.received_bytes,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

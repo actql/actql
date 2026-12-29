@@ -320,11 +320,12 @@ pub fn advance_row_capture_cleanup(
 fn fund_measured_query_wire(
   physical : RowPhysical,
   limits : @planning.QueryRetentionLimits,
-  measured : @planning.MeasuredQueryRows,
+  retained_bytes~ : Int32,
+  received_bytes~ : Int32,
 ) -> Result[Unit, RowHostIssue] {
   let credit = row_initial_wire_credit(limits)
-  let extra = Int64::max(0L, measured.retained_bytes.to_int64() - credit)
-  let received = Int64::max(0L, measured.received_bytes.to_int64() - credit)
+  let extra = Int64::max(0L, retained_bytes.to_int64() - credit)
+  let received = Int64::max(0L, received_bytes.to_int64() - credit)
   if extra == 0L && received == 0L {
     return Ok(())
   }
