@@ -500,7 +500,9 @@ pub fn NativeLocalFileRun::selected_project_model_source(
     }) else {
     return None
   }
-  self.selected_project_cid()
+  self
+  .selected_project_cid()
+  .filter(cid => catalog.project_selection == Some(cid))
 }
 
 ///|
@@ -513,18 +515,31 @@ fn NativeLocalFileRun::selected_project_cid(self : Self) -> String? {
 }
 
 ///|
-/// Keep an installed File's existing approval preimage when the same Check
-/// also offers a Project. The Program still compiles against both sources.
-fn NativeLocalFileRun::model_approval_environment(
+/// Select the Environment together with its approval origin. The File-only
+/// preimage is valid only if the Program did not select the offered Project.
+fn NativeLocalFileRun::model_approval_input(
   self : Self,
   source : NativeLocalModelSource?,
   environment : @checked.CheckEnvironment,
-) -> @checked.CheckEnvironment {
-  if source is Some({ declarations: Some(_), site: None, .. }) {
+) -> Result[
+  (@checked.CheckEnvironment, ModelApprovalOrigin),
+  NativeLocalModelApprovalIssue,
+] {
+  guard source is Some(input) else {
+    return Ok((environment, WithoutInstallation))
+  }
+  if input.project is Some(_) {
+    guard self.selected_project_model_source(source) is Some(cid) else {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
+    return Ok((environment, ProjectModelSelection(cid)))
+  }
+  let checked = if input.declarations is Some(_) && input.site is None {
     self.declared_model_environment.unwrap_or(environment)
   } else {
     environment
   }
+  Ok((checked, InstalledSelection(input.approval)))
 }
 
 ///|

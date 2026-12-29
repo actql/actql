@@ -218,16 +218,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
   source : NativeLocalModelSource?,
   environment : @checked.CheckEnvironment,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  let project = file.selected_project_model_source(source)
-  self
-  .model_submission_approval_in_original_read(
-    file.model_approval_environment(source, environment),
-    match (project, source) {
-      (Some(cid), _) => ProjectModelSelection(cid)
-      (None, Some(input)) => InstalledSelection(input.approval)
-      (None, None) => WithoutInstallation
-    },
-  )
+  file
+  .model_approval_input(source, environment)
+  .bind(pair => self.model_submission_approval_in_original_read(pair.0, pair.1))
   .bind(approval => {
     match approval {
       Some(value) => Ok(value)

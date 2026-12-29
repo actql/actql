@@ -477,17 +477,7 @@ async fn check_project_csv_acquisition(
       wire,
       None,
     ).unwrap()
-    for reverse in [false, true] {
-      let (left, right) = if reverse {
-        ("fixture.records", "local.records")
-      } else {
-        ("local.records", "fixture.records")
-      }
-      let sql = "SELECT a.id FROM " +
-        left +
-        " a JOIN " +
-        right +
-        " b ON a.id = b.id"
+    fn prepare(sql : String) -> @host.PreparedClientProgram raise {
       let escaped = Json::string(sql).stringify()
       let submitted =
         $|{"kind":"aql","input":{"text":\{escaped},"format":"sql"},"parameters":null}
@@ -502,13 +492,59 @@ async fn check_project_csv_acquisition(
         @host.client_standard_effect_computation_limits(),
       ).unwrap()
       guard prepared.preparation is Computation(owner) else {
-        fail("expected JOIN")
+        fail("expected File query")
       }
-      let request = selection_test_project(Some(site))
-      let catalog = request.input_catalog(files, None, None)
+      owner
+    }
+    let request = selection_test_project(Some(site))
+    request.project_file_selection = Some("original-selection")
+    request.declared_model_environment = Some(base)
+    let missing_owner = NativeLocalFileRun::new()
+    missing_owner.project_file_selection = request.project_file_selection
+    let catalog = request.input_catalog(files, None, None)
+    let only = catalog
+      .model_inputs(prepare("SELECT id FROM fixture.records"))
+      .unwrap()
+    let (single, origin) = request
+      .model_approval_input(Some(only), environment)
+      .unwrap()
+    assert_true(origin is InstalledSelection(_))
+    assert_true(physical_equal(single, base))
+    assert_true(
+      @checked.checking_environment_cid(base) !=
+      @checked.checking_environment_cid(environment),
+    )
+    for reverse in [false, true] {
+      let (left, right) = if reverse {
+        ("fixture.records", "local.records")
+      } else {
+        ("local.records", "fixture.records")
+      }
+      let sql = "SELECT a.id FROM " +
+        left +
+        " a JOIN " +
+        right +
+        " b ON a.id = b.id"
+      let owner = prepare(sql)
       let (binding, readers) = catalog.recovered_model_inputs(owner).unwrap()
       assert_true(binding.declarations is Some(_) && binding.project is Some(_))
       let live = catalog.model_inputs(owner).unwrap()
+      for input in [live, binding] {
+        let (selected, origin) = request
+          .model_approval_input(Some(input), environment)
+          .unwrap()
+        assert_true(origin is ProjectModelSelection("original-selection"))
+        assert_true(physical_equal(selected, environment))
+        assert_true(
+          missing_owner.model_approval_input(Some(input), environment)
+          is Err(ModelAuthorizationSourceBindingRequired),
+        )
+      }
+      request.project_file_selection = Some("other-selection")
+      assert_true(
+        request.model_approval_input(Some(binding), environment)
+        is Err(ModelAuthorizationSourceBindingRequired),
+      )
       request.project_file_selection = Some("original-selection")
       let initial = request
         .model_request_readers(Some(live), None, journal)
