@@ -417,15 +417,13 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           request,
           saved => {
             let project_selection = saved.project_source_selection
-            let approval = if configuration.adopted_sdk() is Some(adopted) {
-              capture.adopted_sdk_model_recovery_approval_in_original_read(
-                adopted.policy,
-                saved,
-              )
-            } else if saved.effect is Some(_) &&
-              configuration.sources.resident() is Some(_) {
-              // A registered Effect resumes with the same adopted resident
-              // Source even when the CLI opened it with explicit settings.
+            // A registered Effect resumes with the same adopted resident
+            // Source even when the CLI opened it with explicit settings.
+            let approval = if configuration.adopted_sdk() is Some(_) ||
+              (
+                saved.effect is Some(_) &&
+                configuration.sources.resident() is Some(_)
+              ) {
               let policy = local_registered_checkpoint_policy(
                 capture, configuration,
               ) catch {
