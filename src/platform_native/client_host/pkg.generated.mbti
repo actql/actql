@@ -3516,11 +3516,11 @@ pub fn NativeLocalJournalCapture::require_effect_work_progress_in_original_read(
 pub fn NativeLocalJournalCapture::require_file_site_placement_in_original_read(Self) -> Result[Unit, NativeLocalFileSitePlacementIssue]
 pub fn NativeLocalJournalCapture::require_packaged_runtime_upgrade_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_submitted_run_read_in_original_read(Self, NativeLocalRunPolicyBinding, String) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::resolve_archived_signed_model_checkpoint(Self, @run_publication_host.ClientClosedModelCheckpointOriginal, NativeLocalModelAuthorizationOriginal, String, String, String, String, String?) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
+pub fn NativeLocalJournalCapture::resolve_archived_signed_model_checkpoint(Self, @run_publication_host.ClientClosedModelCheckpointOriginal, NativeLocalModelAuthorizationOriginal, String, String, String, String, String?, (String) -> () -> Unit) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
 pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read(Self, NativeLocalRunPolicyBinding, String, @run_publication_host.ClientSubmittedIntent, NativeClientSubmissionReference?, String, Double, attempt_id? : String?) -> Result[NativeClientNamedSubmissionLookup, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resolve_result_policy_original_in_original_read(Self, String, String, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::resolve_signed_model_checkpoint(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String, String?) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue]
-pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperatively(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String, String?, async () -> Result[Unit, NativeLocalAdoptionIssue] noraise) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue] noraise
+pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperatively(Self, NativeLocalCheckpointSelection, NativeLocalModelAuthorizationOriginal, String, String, String, @publication_store.Store, String, String?, async () -> Result[Unit, NativeLocalAdoptionIssue] noraise, (String) -> () -> Unit) -> Result[@run_publication_host.ClientConfiguredCheckpointReply, NativeLocalRegisteredModelAnswerIssue] noraise
 pub fn NativeLocalJournalCapture::restore_preparation_raw_reader_in_original_read(Self, String, String, NativeLocalPreparationGrantReference, @publication_store.Store, String) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(Self, @publication_store.Store, NativeLocalCheckpointSelection, String, String, String, () -> Double, (NativeLocalSavedEffectReview) -> Unit) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double, model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)?, reconcile_unobserved_start? : Bool) -> Result[Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
@@ -5774,6 +5774,8 @@ pub(all) enum RegisteredSdkRouteIssue {
 }
 
 // Type aliases
+pub type ConfiguredCheckpointTiming = (String) -> () -> Unit
+
 pub using @client_row_source_host {type ProjectMockWriteDeclaration as LocalProjectMockWriteDeclaration}
 
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}

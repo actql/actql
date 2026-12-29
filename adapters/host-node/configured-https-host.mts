@@ -1,3 +1,4 @@
+import {channel} from 'node:diagnostics_channel';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {bindHostDecision, initializeInstalledSite,
@@ -12,6 +13,9 @@ import type {RemoteHostRequestRuntime} from './client-http.mjs';
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;
+const checkpointAnswerTiming = channel('actql:test:checkpoint-answer-timing');
+type CheckpointAnswerSpan = Readonly<{stage: string; began: number; ended: number}>;
+type BeginCheckpointAnswerSpan = (stage: string) => () => void;
 type SiteRequest = ReturnType<Awaited<ReturnType<typeof initializeInstalledSite>>['request']>;
 type CheckpointPorts = {
   site: SiteRequest;
@@ -63,7 +67,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     items: Parameters<NonNullable<HttpInputs['resolve']>>[0]['items'], now: () => number,
     yieldTurn: () => Promise<boolean>,
-    ports: CheckpointPorts, realization: string): Promise<Reply<string, string>>;
+    ports: CheckpointPorts, realization: string, beginTiming: BeginCheckpointAnswerSpan): Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: CurrentAccount,
@@ -306,9 +310,27 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       async resolve({principalId, items, signal}) {
         signal?.throwIfAborted();
-        const result = await abi.clientInstalledConfiguredHttpsResolve(
-          original, principalId, currentAccount, items, now, () => sleep(0, true), requestPorts(), realization);
-        return JSON.parse(operationReply(result));
+        const spans: CheckpointAnswerSpan[] = [];
+        const beginTiming: BeginCheckpointAnswerSpan = checkpointAnswerTiming.hasSubscribers ? stage => {
+          const began = performance.now();
+          return () => { spans.push({stage, began, ended: performance.now()}); };
+        } : () => () => {};
+        // The explicit clock callback only queues clock readings. Publish at
+        // the ABI's existing free turns or after the answer Read returns.
+        const flushTiming = () => {
+          for (const span of spans) checkpointAnswerTiming.publish(span);
+          spans.length = 0;
+        };
+        try {
+          const result = await abi.clientInstalledConfiguredHttpsResolve(
+            original, principalId, currentAccount, items, now, () => {
+              flushTiming();
+              return sleep(0, true);
+            }, requestPorts(), realization, beginTiming);
+          return JSON.parse(operationReply(result));
+        } finally {
+          flushTiming();
+        }
       },
       async lookupRequest({principalId, requestId, signal}) {
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsLookupRequest(original, principalId,

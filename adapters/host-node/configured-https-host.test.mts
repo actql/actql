@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {channel} from 'node:diagnostics_channel';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
 import test from 'node:test';
@@ -172,6 +173,11 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
   let returned = 0;
   let answered = 0;
   let calls = 0;
+  const stages: Array<{stage: string; began: number; ended: number}> = [];
+  const timing = channel('actql:test:checkpoint-answer-timing');
+  const recordStage = (message: unknown) => { stages.push(message as typeof stages[number]); };
+  timing.subscribe(recordStage);
+  t.after(() => { timing.unsubscribe(recordStage); });
   const engine = async () => assert.fail('answering does not start a physical engine in the adapter');
   const ok = <T,>(value: T) => ({$tag: 1 as const, _0: value});
   const abi = {
@@ -185,7 +191,7 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
     clientCloseConfiguredHttpsRequestBody() {returned++; return ok(undefined);},
     clientAdmitInstalledConfiguredHttpsPeer: () => ok(undefined),
     async clientInstalledConfiguredHttpsResolve(
-      ...[owner, principal, current, submitted, , , ports, realization]:
+      ...[owner, principal, current, submitted, , turn, ports, realization, beginTiming]:
         Parameters<HostInputs['abi']['clientInstalledConfiguredHttpsResolve']>
     ) {
       assert.equal(returned, 1);
@@ -204,6 +210,12 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
         decisionSubjectCid: checkpointCid, answeringAuthorities: ['reviewer'],
         requiredClaims: ['invocation_scope_approved']}), 'answer');
       ports.site?.abort();
+      beginTiming('read')();
+      assert.equal(stages.length, 0);
+      assert.equal(await turn(), true);
+      assert.deepEqual(stages.map(({stage}) => stage), ['read']);
+      beginTiming('commit')();
+      assert.equal(stages.length, 1);
       answered++;
       return ok(JSON.stringify({results}));
     },
@@ -239,4 +251,9 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {results});
   assert.deepEqual({returned, answered, calls}, {returned: 1, answered: 1, calls: 1});
+  assert.deepEqual(stages.map(({stage}) => stage), ['read', 'commit']);
+  for (const span of stages) {
+    assert.deepEqual(Object.keys(span), ['stage', 'began', 'ended']);
+    assert.ok(Number.isFinite(span.began) && span.ended >= span.began);
+  }
 });

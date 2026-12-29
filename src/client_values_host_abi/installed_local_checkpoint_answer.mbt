@@ -347,6 +347,7 @@ pub fn client_installed_configured_https_resolve(
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
   realization : String,
+  begin_timing : @installed_host.ConfiguredCheckpointTiming,
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) else {
@@ -364,7 +365,7 @@ pub fn client_installed_configured_https_resolve(
       )
     }
     resolve_configured_checkpoint_batch(
-      original, reviewer, items, now, yield_turn, enter_work,
+      original, reviewer, items, now, yield_turn, enter_work, begin_timing,
     ).map_err(configured_checkpoint_batch_failure)
   })
 }
@@ -380,6 +381,7 @@ async fn resolve_configured_checkpoint_batch(
     Unit,
     InstalledLocalRuntimeIssue,
   ],
+  begin_timing : @installed_host.ConfiguredCheckpointTiming,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let batch : InstalledCheckpointAnswerBatch[InstalledLocalCheckpointTarget] = {
     replies: Array(capacity=items.length()),
@@ -387,7 +389,7 @@ async fn resolve_configured_checkpoint_batch(
   }
   for item in items {
     let answer = answer_configured_checkpoint(
-      original, reviewer, item, now, yield_turn,
+      original, reviewer, item, now, yield_turn, begin_timing,
     ).map(answer => (answer.wire, answer.target))
     if batch.append(answer) is Err(issue) {
       return Err(issue)
@@ -403,7 +405,10 @@ async fn answer_configured_checkpoint(
   item : InstalledLocalSignedCheckpointItem,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  begin_timing : @installed_host.ConfiguredCheckpointTiming,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] noraise {
+  let end_item = begin_timing("item")
+  defer end_item()
   if original.active_run_control_store() is Some(_) {
     // A foreground Effect control Read only lends its current target during
     // the synchronous operation. It cannot be kept across a turn.
@@ -425,9 +430,13 @@ async fn answer_configured_checkpoint(
   } else {
     Some(item.approvalEvidenceWire)
   }
+  let end_read_entry = begin_timing("read-entry")
+  let entered = Ref(false)
   let reply = journal
     .with_original_read_async(
       _ => {
+        entered.val = true
+        end_read_entry()
         work.yielding_checkpoint_answer = true
         defer {
           work.yielding_checkpoint_answer = false
@@ -438,7 +447,9 @@ async fn answer_configured_checkpoint(
           is Err(issue) {
           return Err(Adoption(issue))
         }
-        match
+        let selected = {
+          let end_select = begin_timing("select")
+          defer end_select()
           resolve_installed_checkpoint_in_original_read(
             original,
             AnswerWork(work),
@@ -450,7 +461,10 @@ async fn answer_configured_checkpoint(
             now(),
             may_have_answered,
             configured_reviewer=reviewer,
-          ) {
+            begin_timing~,
+          )
+        }
+        match selected {
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
             let answer = model.journal.resolve_signed_model_checkpoint_cooperatively(
@@ -466,6 +480,8 @@ async fn answer_configured_checkpoint(
                 if !await_installed_local_turn(yield_turn) {
                   return Err(@installed_host.OriginalResourceScopePending)
                 }
+                let end_recheck = begin_timing("policy-recheck")
+                defer end_recheck()
                 guard reviewer is Some((principal, current_account)) else {
                   return Err(@installed_host.Journal(AuthorizationDenied))
                 }
@@ -488,6 +504,7 @@ async fn answer_configured_checkpoint(
                   Ok(())
                 })
               },
+              begin_timing,
             )
             model.reply(answer)
           }
@@ -498,7 +515,14 @@ async fn answer_configured_checkpoint(
     )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
-  let returned = original.close_checkpoint_answer()
+  if !entered.val {
+    end_read_entry()
+  }
+  let returned = {
+    let end_return = begin_timing("return")
+    defer end_return()
+    original.close_checkpoint_answer()
+  }
   let completed = match reply {
     Err(issue) => Err(issue)
     Ok(value) => returned.map(_ => value)
@@ -842,6 +866,7 @@ fn resolve_installed_checkpoint_in_original_read(
   now : Double,
   may_have_answered : Ref[Bool],
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  begin_timing~ : @installed_host.ConfiguredCheckpointTiming = _ => () => (),
 ) -> Result[InstalledLocalCheckpointAnswerPlan, InstalledLocalRuntimeIssue] {
   let policy = match
     installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
@@ -933,6 +958,7 @@ fn resolve_installed_checkpoint_in_original_read(
           installation.namespace_id,
           resolution_wire,
           approval_wire,
+          begin_timing,
         )
         .map_err(issue => InstalledLocalRuntimeIssue::CheckpointAnswer(issue))
       return project_installed_model_checkpoint_answer(checkpoint_cid, answer, reply => {
