@@ -3857,6 +3857,7 @@ fn query_checked_program_fixture(
 fn query_checked_sequence(
   checked : @program_check.CheckedProgram,
   prefix_end~ : Int32? = None,
+  input_rows~ : Int64 = 10L,
 ) -> @query.QuerySequence raise {
   let identity = @program_check.source_identity(checked)
   let requests = @context.program_identity_stage_requests(identity, 0).unwrap()
@@ -3898,7 +3899,7 @@ fn query_checked_sequence(
   }
   @query.prepare_query_sequence(
     query,
-    query_generated(bound, prefix_end=capture_end),
+    query_generated(bound, prefix_end=capture_end, input_rows~),
     10000,
   ).unwrap()
 }
@@ -3929,12 +3930,13 @@ fn query_generated(
   owner : @lower.BoundPrepared,
   retained~ : Array[String] = ["select_1"],
   prefix_end~ : Int32? = None,
+  input_rows~ : Int64 = 10L,
 ) -> @execution.GeneratedSequence raise {
   let sequence = prepared_sequence(owner, prefix_end~)
   @execution.prepare_generated_sequence(
     registered_relation_contracts(),
     sequence,
-    [sequence_fragment_context(sequence, 0, 10L)],
+    [sequence_fragment_context(sequence, 0, input_rows)],
     retained,
     100000,
     10000,
@@ -4363,7 +4365,7 @@ fn sequence_fragment_context(
   }
   let request = @lower.prepare_fragment_request(
     pipeline,
-    10L,
+    Int64::max(10L, rows),
     1000L,
     row_limits=if ordered is Some(_) { Some(logical) } else { None },
   ).unwrap()
