@@ -38,6 +38,7 @@ fn native_mock_effect_source_plan(
   wire : @execution.RowWireLimits,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  values~ : LocalValuesInstallation? = None,
   model~ : @local_values.ClientInstalledEffectModelDemand? = None,
   query_contracts~ : (String, String)? = None,
   report~ : (@local_values.ClientInstalledManagedRunIssue) -> Unit = _ => (),
@@ -54,6 +55,7 @@ fn native_mock_effect_source_plan(
     wire,
     record_bytes,
     capture_recipes,
+    values~,
     model~,
     query_contracts~,
     provider_factory~,
@@ -3851,21 +3853,50 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
+  let originals = @run_host.client_local_product_finite_originals(
+    "/operator/native-create-proposals", "/product/sqlite.dylib", "/product/crypto.dylib",
+    "2026-10-10T00:00:00.000Z", assets,
+  ).unwrap()
+  let installation = local_run_installation(
+    @utf8.decode(
+      originals.iter().find_first(pair => pair.0 == "run.json").unwrap().1,
+    ),
+  )
   let file_limits = @local_host.local_project_mock_file_limits()
+  let wire : @execution.RowWireLimits = {
+    max_columns: 100,
+    max_order_work: file_limits.max_work,
+    max_bytes: file_limits.page.max_bytes,
+    max_nodes: file_limits.page.max_nodes,
+    max_depth: file_limits.page.max_depth,
+  }
   let recipes = []
+  let missing = try {
+    first.prepare_file_plan(
+      installations,
+      contracts,
+      wire,
+      file_limits.page.max_bytes,
+      recipes,
+      values=None,
+      provider_factory=native_request_provider_factory,
+    )
+    |> ignore
+    false
+  } catch {
+    Managed(Unsupported) => true
+    _ => false
+  }
+  assert_true(missing)
+  assert_true(recipes.is_empty())
   let plan = native_mock_effect_source_plan(
     first,
     project,
     contracts,
-    {
-      max_columns: 100,
-      max_order_work: file_limits.max_work,
-      max_bytes: file_limits.page.max_bytes,
-      max_nodes: file_limits.page.max_nodes,
-      max_depth: file_limits.page.max_depth,
-    },
+    wire,
     file_limits.page.max_bytes,
     recipes,
+    values=installation.source_free,
     provider_factory=native_request_provider_factory,
   )
   let state = @local_host.NativeLocalFileEffectWork::new(
@@ -3889,15 +3920,6 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   ).unwrap()
   state.open_mock_effect_source_host(run, bound).unwrap()
   let captured = state.effect_capture.unwrap()
-  let originals = @run_host.client_local_product_finite_originals(
-    "/operator/native-create-proposals", "/product/sqlite.dylib", "/product/crypto.dylib",
-    "2026-10-10T00:00:00.000Z", assets,
-  ).unwrap()
-  let installation = local_run_installation(
-    @utf8.decode(
-      originals.iter().find_first(pair => pair.0 == "run.json").unwrap().1,
-    ),
-  )
   // The actual component uses the same original Result policy and nominal
   // Request/Plan. Its observation is computed locally; it issues no Journal
   // start token, Checkpoint, approval or physical write.

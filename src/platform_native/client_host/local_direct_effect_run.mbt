@@ -370,6 +370,7 @@ fn NativeLocalEffectCompilation::prepare_direct_file_plan(
   contracts : @local.ClientInstalledSequenceContracts,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  values~ : @local.ClientLocalValuesInstallationData?,
   query_contracts~ : (String, String)? = None,
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
   let limits = local_project_mock_file_limits()
@@ -387,6 +388,7 @@ fn NativeLocalEffectCompilation::prepare_direct_file_plan(
     },
     record_bytes,
     capture_recipes,
+    values~,
     query_contracts~,
     provider_factory=native_local_request_provider_factory(),
   )
@@ -480,6 +482,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   max_bytes : Int32,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  values~ : @local.ClientLocalValuesInstallationData?,
   query_contracts~ : (String, String)? = None,
   model_work~ : Array[NativeClientMockModelWork] = [],
 ) -> Result[
@@ -491,14 +494,19 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   }
   let capture_recipes = []
   let plan = match self._retained_models {
-    [] =>
+    [] => {
+      if self.model_compiled is Some(_) {
+        raise NativeLocalFileEffectPlanIssue::Managed(ForeignOriginal)
+      }
       self.prepare_direct_file_plan(
         installations,
         contracts,
         max_bytes,
         capture_recipes,
+        values~,
         query_contracts~,
       )
+    }
     [selected, ..] => {
       let model = self.prepare_effect_model_plan(model_work)
       let limits = selected._retained_limits
@@ -509,6 +517,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         max_bytes,
         capture_recipes,
         model=Some(model.demand),
+        values~,
         query_contracts~,
         provider_factory=_ => model.providers,
       )

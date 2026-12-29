@@ -207,30 +207,6 @@ pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool 
 }
 
 ///|
-/// Choose the adopted File route when the command also supports Values-only
-/// plans. The existing Values contract is an eligibility check.
-pub fn NativeLocalEffectCompilation::can_prepare_file_effect(
-  self : Self,
-  values : @local.ClientLocalValuesInstallationData?,
-) -> Bool {
-  if !self._retained_models.is_empty() || !self._retained_sources.is_empty() {
-    return true
-  }
-  self.is_source_free_create() &&
-  values.map(original => {
-    @local.client_effect_local_ledger_limits(
-      self.materials.prepared,
-      original.installed_contracts,
-      original.values_body,
-      original.fragment_body,
-      original.ordered_body,
-    )
-    is Some(_)
-  }) ==
-  Some(true)
-}
-
-///|
 fn NativeLocalEffectCompilation::is_source_free_store_content(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,

@@ -21,14 +21,6 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     business.request_run is None &&
     business.effect_model is None &&
     first.matches_model_work_before_store(business.model_work) &&
-    (
-      !first._retained_models.is_empty() ||
-      (
-        first._retained_models.is_empty() &&
-        first.model_compiled is None &&
-        (!first._retained_sources.is_empty() || first.is_source_free_create())
-      )
-    ) &&
     self.original.project is Some(project) &&
     project.mock_declarations is Some(mock) else {
     stop("LocalOriginalEffectPlanUnavailable")
@@ -64,6 +56,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
       record_bytes,
       state => business.effect_model = Some(state),
       () => business.request_body = None,
+      values=installation.source_free,
       query_contracts~,
       model_work=business.model_work,
     ) catch {

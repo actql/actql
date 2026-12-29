@@ -364,6 +364,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 max_bytes,
                 work => self.effect_work = Some(work),
                 () => self.body = None,
+                values=installation.source_free,
                 query_contracts~,
                 model_work=self.model.work,
               )

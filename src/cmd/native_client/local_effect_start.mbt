@@ -301,8 +301,7 @@ async fn local_effect_prepare_start_with_clocks(
     Some(selected) if registered_effect is Some(plan) &&
       registered_inputs is Some(sources) =>
       selected.prepare_registered_effect_plan(original, plan, sources)
-    Some(selected) if original.can_prepare_file_effect(run.source_free) &&
-      selected.original.project is Some(project) &&
+    Some(selected) if selected.original.project is Some(project) &&
       project.mock_declarations is Some(_) => {
       selected.prepare_mock_effect_plan(original, run)
       true

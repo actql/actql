@@ -672,6 +672,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
   wire : @execution.RowWireLimits,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  values~ : @local.ClientLocalValuesInstallationData?,
   model~ : @local.ClientInstalledEffectModelDemand? = None,
   query_contracts~ : (String, String)? = None,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
@@ -680,20 +681,33 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
   let prepared = self.materials.prepared
   let sources = self._retained_sources
+  let values_create = self.is_source_free_create()
+  // Check the original Values selection against the installed contracts in
+  // the same sequence preparation that prices the managed Plan. Do not add
+  // Fragment or Ordered capabilities omitted by the source-free installation.
+  let (values_body, fragment_body, ordered_body) = if model is None &&
+    sources.is_empty() {
+    guard values_create && values is Some(original) else {
+      raise NativeLocalFileEffectPlanIssue::Managed(Unsupported)
+    }
+    (original.values_body, original.fragment_body, original.ordered_body)
+  } else {
+    let assets = @host.client_local_product_assets()
+    (assets.values, Some(assets.fragment), assets.ordered)
+  }
   let operations = prepare_native_local_file_effect_operation_demand(
     prepared,
     installations,
     wire,
     record_bytes,
     capture_recipes,
-    values_create=self.is_source_free_create(),
+    values_create~,
     native_keyed_import=self._retained_models
       .last()
       .bind(model => {
         @host.client_infer_plan_native_keyed_read_profile(model.graph)
       }),
   )
-  let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
   match
     @local.prepare_installed_effect_managed_source_plan(
@@ -705,9 +719,9 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
       sources.map(value => value._retained_profile.transfer_bytes),
       sources.map(value => value._retained_profile.execution_bytes),
       contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
+      values_body,
+      fragment_body,
+      ordered_body,
       operations,
       model~,
       provider_factory~,
