@@ -243,32 +243,6 @@ pub fn[R] client_cancellation_append_rows(
 }
 
 ///|
-/// The append selected this exact physical row under the same Write.
-pub fn client_cancellation_append_saved_physical_mutations(
-  plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
-  fund_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-  checkpoint~ : String? = None,
-) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
-  let saved = plan.run
-  let (row, run) = saved.run()
-  cancellation_append_physical_mutations(
-    plan,
-    row,
-    {
-      ..run,
-      checkpoint: checkpoint.map_or(run.checkpoint, value => Some(value)),
-    },
-    Some(saved.run_policy_wire),
-    Some(saved.run_observation_wire),
-    fund_encode,
-    companion=saved.checkpoint_companion,
-  )
-}
-
-///|
 /// Return the exact address for a cancellation that needs a resume settlement.
 /// The address neither claims the continuation nor permits physical work.
 pub fn client_cancellation_pending_effect_target(
@@ -421,60 +395,6 @@ pub fn client_cancel_paused_checkpoint_record(
     )
   }
   Ok(Some(exited))
-}
-
-///|
-fn[R] cancellation_append_physical_mutations(
-  plan : ClientCancellationJournalAppend[R],
-  row : ClientJournalPhysicalRow,
-  record : ClientRunJournalEncoding,
-  policy : String?,
-  observation : String?,
-  fund_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-  companion~ : Bool = false,
-) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
-  let writes : Array[ClientJournalPhysicalMutation] = []
-  if client_cancellation_append_accepted_head(plan) is Some(head) {
-    let body = match
-      client_run_journal_row_body(
-        { ..record, cancellation_head: Some(head), debug_park: None, },
-        local_run_policy_originals=policy,
-        run_observation_originals=observation,
-        checkpoint_companion=companion,
-        before_construction=Some(fund_encode),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    writes.push({
-      target: { namespace_name: "client_runs", key: row.key, },
-      expected_revision: Some(row.revision),
-      body,
-    })
-  }
-  guard client_cancellation_append_rows(plan)
-    is Some((key, body, witness, issued_revision, issued_body)) else {
-    return Err(Encoding)
-  }
-  writes.push({
-    target: { namespace_name: "client_cancellations", key, },
-    expected_revision: None,
-    body,
-  })
-  writes.push({
-    target: { namespace_name: "client_cancel_originals", key, },
-    expected_revision: None,
-    body: witness,
-  })
-  writes.push({
-    target: { namespace_name: "client_cancel_custody", key: "issued", },
-    expected_revision: Some(issued_revision),
-    body: issued_body,
-  })
-  Ok(writes)
 }
 
 ///|

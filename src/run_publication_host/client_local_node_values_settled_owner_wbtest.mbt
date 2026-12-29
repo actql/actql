@@ -129,7 +129,7 @@ fn verify_node_values_settled_control(
   )
   selected[selected.length() - 1] = (owner_key.namespace_name, owner)
   selected[3] = ("client_submitted_intents", ready)
-  let (record, _, _) = decode_client_run_journal_row_with_observation_originals(
+  let (record, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     run.body,
   ).unwrap()
   let candidate : Result[
@@ -153,28 +153,15 @@ fn verify_node_values_settled_control(
   guard cancelled is AppendCancellation(plan) else {
     fail("Expected an accepted cancellation")
   }
-  let (before, policy, observation) = decode_client_run_journal_row_with_observation_originals(
-    run.body,
+  let head = client_cancellation_append_accepted_head(plan).unwrap()
+  let accepted_body = client_run_journal_row_body(
+    { ..record, cancellation_head: Some(head), debug_park: None, },
+    local_run_policy_originals=policy,
+    run_observation_originals=observation,
   ).unwrap()
-  let cancellations = cancellation_append_physical_mutations(
-    plan,
-    run,
-    before,
-    policy,
-    observation,
-    (_, _, _) => Ok(()),
-  ).unwrap()
-  assert_eq(cancellations.length(), 4)
-  selected[1] = (
-    "client_runs",
-    { ..run, revision: 3L, body: cancellations[0].body, },
-  )
-  selected.push(
-    (
-      "client_cancellations",
-      inventory_row(cancellations[1].target.key, cancellations[1].body),
-    ),
-  )
+  let (key, body, witness, _, _) = client_cancellation_append_rows(plan).unwrap()
+  selected[1] = ("client_runs", { ..run, revision: 3L, body: accepted_body, })
+  selected.push(("client_cancellations", inventory_row(key, body)))
   fn observe_cancelled() {
     read_client_local_node_values_settled_owner(
       claim,
@@ -187,18 +174,10 @@ fn verify_node_values_settled_control(
     )
   }
   assert_true(observe_cancelled() is Err("foreign"))
-  selected.push(
-    (
-      "client_cancel_originals",
-      inventory_row(cancellations[2].target.key, cancellations[2].body),
-    ),
-  )
+  selected.push(("client_cancel_originals", inventory_row(key, witness)))
   let original_stop = observe_cancelled().unwrap()
   assert_true(original_stop.advance)
   assert_eq(original_stop.run.revision, 3L)
-  selected[1] = (
-    "client_runs",
-    { ..run, revision: 4L, body: cancellations[0].body, },
-  )
+  selected[1] = ("client_runs", { ..run, revision: 4L, body: accepted_body, })
   assert_true(observe_cancelled() is Err("foreign"))
 }
