@@ -241,4 +241,17 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
     limits,
   ).unwrap()
   assert_true(construct([sources[0], copied]) is Err(ForeignOriginal))
+  // Keep both selected owners and replace only the second read. A new
+  // acquisition with a smaller page must not borrow the adopted slot.
+  let other = prepare_installed_catalog_whole_source_capacity(
+    prepared,
+    unfiltered_join_whole_input(prepared, request, 1),
+    contracts,
+    "duckdb",
+    installed_row_input_policy(4, 2048, 256, 16, 4),
+  ).unwrap()
+  let substituted = { ..sources[1], acquisition: other.acquisition, }
+  assert_true(construct([sources[0], substituted]) is Err(ForeignOriginal))
+  let retained = construct(sources).unwrap()
+  assert_true(physical_equal(retained.whole_sources[1], sources[1]))
 }
