@@ -301,6 +301,8 @@ priv enum SavedResultTerminalScenario {
   RefuseRetainedSubstitutions
   ReplaceCommittedIndex
   ReplaceCommittedManifest
+  ReplaceCommittedHeadRevision
+  ExtendCommittedHeadWire
   RollbackDuringAuthorization
   RollbackDuringOpen
   RollbackBeforeEmptyFinish
@@ -456,12 +458,30 @@ async fn verify_shared_saved_result_terminal(
     ReplaceCommittedManifest => Some(manifest_cid)
     _ => None
   }
-  let changed_head = replaced_cid.map(cid => {
-    let previous = @utf8.decode(head_body) catch {
-      _ => abort("Invalid head fixture")
+  let changed_head = match scenario {
+    ReplaceCommittedHeadRevision =>
+      Some({ ..original.head.row, revision: original.head.row.revision + 1L, })
+    ExtendCommittedHeadWire => {
+      let previous = @utf8.decode(head_body) catch {
+        _ => abort("Invalid head fixture")
+      }
+      assert_true(previous.has_suffix(",1]"))
+      let body = @utf8.encode(previous.replace(old=",1]", new=",10]"))
+      assert_eq(body.length(), head_body.length() + 1)
+      Some({ ..original.head.row, body, })
     }
-    @utf8.encode(previous.replace(old=cid, new="sha256:" + "f".repeat(64)))
-  })
+    _ =>
+      replaced_cid.map(cid => {
+        let previous = @utf8.decode(head_body) catch {
+          _ => abort("Invalid head fixture")
+        }
+        let body = @utf8.encode(
+          previous.replace(old=cid, new="sha256:" + "f".repeat(64)),
+        )
+        assert_true(body != head_body)
+        { ..original.head.row, body, }
+      })
+  }
   let current_head = Ref(original.head)
   let opening_publication_rows : Array[(String, String)] = []
   let writes : Array[@host.ClientJournalPhysicalWritePlan] = []
@@ -505,12 +525,8 @@ async fn verify_shared_saved_result_terminal(
       if scenario == RollbackDuringAuthorization {
         now.val = earlier
       }
-      if changed_head is Some(body) {
-        assert_true(body != original.head.row.body)
-        current_head.val = {
-          ..original.head,
-          row: { ..original.head.row, body, },
-        }
+      if changed_head is Some(row) {
+        current_head.val = { ..original.head, row, }
       }
       admission.map(admission => {
         original: SavedResultReadOriginal(admission),
@@ -863,7 +879,10 @@ async fn verify_shared_saved_result_terminal(
       )
       return
     }
-    ReplaceCommittedIndex | ReplaceCommittedManifest => {
+    ReplaceCommittedIndex
+    | ReplaceCommittedManifest
+    | ReplaceCommittedHeadRevision
+    | ExtendCommittedHeadWire => {
       assert_true(
         outcome
         is Err(SavedResultStorageFailure("committed publication changed")),
@@ -1347,9 +1366,11 @@ async test "a saved Result clock rollback before empty finish records failure on
 }
 
 ///|
-async test "shared saved Result refuses either changed committed head identity before staging START" {
+async test "shared saved Result refuses changed committed head identity or storage before staging START" {
   verify_shared_saved_result_terminal(ReplaceCommittedIndex)
   verify_shared_saved_result_terminal(ReplaceCommittedManifest)
+  verify_shared_saved_result_terminal(ReplaceCommittedHeadRevision)
+  verify_shared_saved_result_terminal(ExtendCommittedHeadWire)
 }
 
 ///|

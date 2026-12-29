@@ -3213,8 +3213,6 @@ pub fn observe_client_keyed_response(ClientKeyedRequest, Int64, Int64, Int64) ->
 
 pub fn[E] observe_client_local_node_values_start_step(ClientLocalNodeValuesStartStep, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientLocalNodeValuesObservedStartStep, E]
 
-pub fn[E] observe_client_local_sdk_live_return(ClientLocalSDKLiveReturn, (ClientJournalPhysicalClock) -> Result[Int64, E], (ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]) -> Result[Unit, ClientLocalSDKLiveReturnIssue[E]]
-
 pub fn[E] observe_client_publication_delivery_record(@run_publication.PublicationContract, ClientJournalPhysicalRow, Int32, Int32, Int32, (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E], require_streaming_original? : Bool) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract?), ClientPublicationDeliveryRecordIssue[E]]
 
 pub fn[E] observe_client_request_cancellation(ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmissionReferenceRecord, ClientSubmittedIntent, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
@@ -4046,8 +4044,6 @@ pub fn retain_client_composed_keyed_producer(ClientModelReadScope, ClientCompile
 pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
 
 pub fn retain_client_keyed_lookup_planned_request(ClientKeyedLookupInput, ClientKeyedRequest) -> Result[Unit, ClientKeyedRequestIssue]
-
-pub fn retain_client_local_sdk_live_return(ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal) -> ClientLocalSDKLiveReturn?
 
 pub fn retain_client_original_composed_keyed_captures(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture]) -> Result[(@physical_resources.Ledger, @client_row_source_host.RowCapturedInputs, Array[@execution_query.CapturedInputSource]), ClientModelReadPreparationIssue]
 
@@ -7377,16 +7373,6 @@ pub(all) enum ClientLocalRuntimeSuccessorIssue {
 }
 
 type ClientLocalRuntimeSuccessorMetadata
-
-type ClientLocalSDKLiveReturn
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ClientLocalSDKLiveReturnIssue[E] {
-  Physical(E)
-  InvalidClock
-  Expired
-  ChangedRun
-}
 
 pub(all) struct ClientLocalSDKReadPreimageFacts {
   account_configuration_cid : String
