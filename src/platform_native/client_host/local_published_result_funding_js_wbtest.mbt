@@ -125,6 +125,8 @@ async fn with_published_values_for_read_test(
     prepared, 65536, 8192, 64,
   ).unwrap()
   @host.finish_prepared_client_authoring_context(authoring).unwrap() |> ignore
+  let values_work : Ref[NativeClientValuesWork?] = Ref(None)
+  let published_receipt : Ref[NativeLocalObservedRunState?] = Ref(None)
   let publication_result = capture
     .with_original_read_async(_ => {
       let submitted = capture.record_submitted_intent_in_original_read(
@@ -186,7 +188,11 @@ async fn with_published_values_for_read_test(
         },
         before_publisher: None,
         authoring: Some(authoring),
-        retain: _ => (),
+        retain: stage => {
+          if stage is ObservedReceipt(receipt) {
+            published_receipt.val = Some(receipt)
+          }
+        },
         finish: (_, state, issue) => {
           match issue {
             None => Ok(state)
@@ -220,7 +226,7 @@ async fn with_published_values_for_read_test(
             ordered_body: assets.ordered,
             requirements: Some(requirements),
             borrow_managed: () => Ok(None),
-            retain_work: _ => (),
+            retain_work: work => values_work.val = work.to_option(),
           }),
           check_source_refs: false,
           file: None,
@@ -260,7 +266,30 @@ async fn with_published_values_for_read_test(
     }
   }
   assert_true(state.has_published_manifest())
-  verify(capture, opened_store.val.unwrap(), operation, policy, reference)
+  let store = opened_store.val.unwrap()
+  verify(capture, store, operation, policy, reference)
+  operation.retry_scope_cleanup().unwrap()
+  request.enter().unwrap()
+  let returned_work = values_work.val.unwrap().close()
+  request.leave().unwrap()
+  if !returned_work {
+    fail("the published Values work did not return")
+  }
+  if !store.close().unwrap() {
+    fail("the original publication Store did not return")
+  }
+  opened_store.val = None
+  operation.close_checked().unwrap()
+  request.close().unwrap()
+  let receipt = published_receipt.val.unwrap()
+  let returned = capture
+    .retain_published_run_stop_in_original_read(reference, receipt, [])
+    .unwrap()
+  assert_true(
+    native_model_resume_observation(None, Some(returned)) is Some((wire, true)) &&
+    wire == returned.state.state_wire() &&
+    wire.contains("\"physical_stop\":\"confirmed\""),
+  )
 }
 
 ///|
