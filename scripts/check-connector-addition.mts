@@ -145,6 +145,11 @@ for (const name of readdirSync(join(root, 'src'))) {
 // The shared Host ABI is a regular input. Retain the selected registrations
 // and Carrier dispatch when regenerating the aggregate Compute assembly.
 const commonHostInputs = copyConnectorAdditionHostSource(root,isolated);
+// Keep the fixtures imported by the baseline connectors and Host whiteboxes.
+for (const path of ['src/connector_conformance/fixtures/acquisition',
+  'src/connectors_builtin/fixtures/acquisition']) {
+  cpSync(join(root, path), join(isolated, path), {recursive: true});
+}
 
 const hash = (data: BinaryLike) => createHash('sha256').update(data).digest('hex');
 function inventory(directory: string, prefix = ''): Map<string, string> {
