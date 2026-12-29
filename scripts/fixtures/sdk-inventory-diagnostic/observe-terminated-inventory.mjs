@@ -7,7 +7,7 @@ import {connect} from '@actql/node';
 
 const [trial, selection] = process.argv.slice(2);
 const count = Number(selection);
-assert([82,101].includes(count));
+assert([1,82,101].includes(count));
 const label = 'sdk-' + count;
 const source = JSON.parse(await readFile(join(trial, label + '-raw.json'),'utf8'));
 const [submitted] = source.report.filter(entry=>entry.label==='submit');

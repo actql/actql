@@ -57,15 +57,29 @@ async function launch() {
   const patch = spawnSync('patch', ['--batch', inventoryDriver, join(here, 'fixture-overlay.patch')], {encoding: 'utf8'});
   assert.ifError(patch.error);
   assert.equal(patch.status, 0, patch.stderr || patch.stdout);
+  const emittedFixture = await readFile(inventoryDriver, 'utf8');
+  const originalSelection = "projectFileStoreListedRows(lowStore || inventory.endsWith('-82') ? 82 : 101, inventory.endsWith('-51-50'))";
+  assert.equal(emittedFixture.split(originalSelection).length, 2);
+  const originalSdkSelection = "'cli-82', 'sdk-82', 'cli-101', 'sdk-101', 'cli-51-50', 'sdk-51-50', 'sdk-low',";
+  assert.equal(emittedFixture.split(originalSdkSelection).length, 2);
+  await writeFile(inventoryDriver, emittedFixture
+    .replace(originalSelection, "inventory === 'sdk-1' ? projectFileStoreListedRows(1) : " + originalSelection)
+    .replace(originalSdkSelection, originalSdkSelection + " 'sdk-1',"));
   const {checkInstalledProjectFileStore, projectFileStoreInventorySelections} =
     await import(pathToFileURL(inventoryDriver));
   const sdkCases = plan.inventory.filter(name => name.startsWith('sdk-'));
-  assert.deepEqual(sdkCases, ['sdk-82', 'sdk-101']);
+  assert.deepEqual(sdkCases, ['sdk-82', 'sdk-101', 'sdk-1']);
   assert(sdkCases.every(name => projectFileStoreInventorySelections.includes(name)));
-  const {projectFileStoreInventoryAcceptance} =
+  const {projectFileStoreInventoryAcceptance, projectFileStoreListedRows} =
     await import(pathToFileURL(join(fixtures, 'project-file-store-inventory-cases.mjs')));
   assert.equal(projectFileStoreInventoryAcceptance.budgetBytes, plan.publicationBytes);
   assert.equal(projectFileStoreInventoryAcceptance.captureTimeoutMs, plan.sdkWaitMs);
+  const oneFile = projectFileStoreListedRows(1);
+  assert.equal(oneFile.format, 'sql');
+  assert.equal(oneFile.inputs.length, 1);
+  assert.equal(oneFile.expectedWrites, 1);
+  assert.equal(oneFile.source, projectFileStoreListedRows(82).source);
+  assert.equal(oneFile.source, projectFileStoreListedRows(101).source);
   const {admitInstalledNativeArtifact} =
     await import(pathToFileURL(join(overlay, 'scripts', 'native-cli-artifact-reader.mjs')));
   const platformPackage = join(consumer, 'node_modules', '@actql', 'cli-linux-x64-gnu');

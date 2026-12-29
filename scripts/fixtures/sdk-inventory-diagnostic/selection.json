@@ -10,7 +10,7 @@
   "nodeVersion": "22.22.0",
   "platform": "linux",
   "architecture": "x64",
-  "inventory": ["cli-82", "cli-101", "sdk-82", "sdk-101"],
+  "inventory": ["cli-82", "cli-101", "sdk-82", "sdk-101", "sdk-1"],
   "publicationBytes": 536870912,
   "storeRecordBytes": 1048576,
   "sourceKeyedDeadlineMs": 30000,

@@ -19,6 +19,9 @@ function count(value) {
 function inventoryEvent(row) {
   const stage = identifier(row.stage);
   const closedType = identifier(row.closedType);
+  if (stage === 'dependency_reachability') {
+    return {stage, closedType, unreachable: count(row.unreachable)};
+  }
   if (stage !== 'final_prepare') {
     return row.managed === undefined ? {stage, closedType} : {stage, closedType, managed: identifier(row.managed)};
   }
@@ -31,7 +34,7 @@ function inventoryEvent(row) {
 
 const cases = [];
 for (const entry of ['cli', 'sdk']) {
-  for (const size of [82, 101]) {
+  for (const size of entry === 'cli' ? [82, 101] : [82, 101, 1]) {
     const result = {entry, size};
     cases.push(result);
     try {
@@ -43,8 +46,38 @@ for (const entry of ['cli', 'sdk']) {
       const trace = attempt.stderr.split('\n').filter(line => line.startsWith(prefix))
         .map(line => inventoryEvent(JSON.parse(line.slice(prefix.length))));
       result.attemptPid = attempt.pid;
-      result.first = trace.find(event => event.stage !== 'dependency_graph');
+      result.first = trace.find(event =>
+        event.stage !== 'dependency_graph' && event.stage !== 'dependency_reachability');
+      result.graphFailure = trace.find(event => event.stage === 'dependency_graph')?.closedType;
+      const reachability = trace.find(event => event.stage === 'dependency_reachability');
+      if (reachability) result.unreachable = reachability.unreachable;
       result.decisions = trace;
+      if (entry === 'sdk' && size === 1 && receipt.outcome === 'passed') {
+        const original = JSON.parse(attempt.stdout).state;
+        const [coldProcess, ...extra] = receipt.report.filter(row => row.label === 'cold' && row.pid > 0);
+        const saved = JSON.parse(coldProcess.stdout);
+        const [oracle] = receipt.report.filter(row => row.successfulStores === 1);
+        assert.equal(extra.length, 0);
+        assert.equal(saved.state.status, 'succeeded');
+        assert.equal(saved.state.run_id, original.run_id);
+        assert.equal(saved.state.control.physical_stop, 'confirmed');
+        assert.equal(saved.state.result_available, true);
+        assert.equal(oracle.runId, original.run_id);
+        assert.equal(oracle.additionalWrites, 0);
+        assert.equal(oracle.additionalAttempts, 0);
+        assert.equal(saved.starts, 0);
+        assert.notEqual(coldProcess.pid, attempt.pid);
+        result.runId = identifier(original.run_id);
+        result.status = 'succeeded';
+        result.stop = 'confirmed';
+        result.resultPublished = true;
+        result.revision = count(saved.state.revision);
+        result.controlRevision = count(saved.state.control.revision);
+        result.coldPid = count(coldProcess.pid);
+        result.addedWrites = 0;
+        result.observed = true;
+        continue;
+      }
       const cold = entry === 'cli' ? receipt.physical : read(`sdk/trial-1/sdk-${size}-early-cold.json`);
       const terminal = entry === 'cli' ? JSON.parse(cold.stdout) : JSON.parse(attempt.stdout).state;
       result.runId = identifier(terminal.run_id);
@@ -68,6 +101,9 @@ for (const entry of ['cli', 'sdk']) {
         assert.equal(cold.controlRevision, result.controlRevision);
       }
       assert(result.first, 'The shared diagnostic did not observe the original failure');
+      if (entry === 'sdk' && result.graphFailure === 'UnusedDependency') {
+        assert(result.unreachable > 0, 'Expected the original unreachable-node count');
+      }
       result.observed = true;
     } catch {
       result.observed = false;
