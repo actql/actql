@@ -788,6 +788,7 @@ pub fn advance_completed_output_export(
   max_workspace_slots : Int32,
   batch~ : Bool = false,
   before_batch_growth~ : ((Int32) -> Result[Bool, CompletedExportIssue])? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   advance_completed_output_export_with_row_start(
     stream,
@@ -796,6 +797,7 @@ pub fn advance_completed_output_export(
     batch,
     before_batch_growth,
     None,
+    fund_references~,
   )
 }
 

@@ -118,54 +118,83 @@ fn local_output_transfer(
       })
     },
   }
-  guard reserve is Some(_) else { return original }
+  guard reserve is Some(grow) else { return original }
   let emitted = Ref(0L)
   let working = Ref(0L)
   let retained = Ref(0L)
   let failed : Ref[LocalDispatchIssue?] = Ref(None)
+  // Export file and reference custody overlap. Both callbacks submit the
+  // combined extent to the same Task, including when a row has no payload yet.
+  let inventory = Ref(0L)
+  let scratch = Ref(0L)
+  let resize = fn(w, r, roots, temporary) {
+    guard @execution.checked_preparation_add_product(r, roots, 1L)
+      is Some(total_r) &&
+      @execution.checked_preparation_add_product(w, roots, 1L) is Some(total_w) &&
+      @execution.checked_preparation_add_product(total_w, temporary, 1L)
+      is Some(total_w) else {
+      failed.val = Some(Configuration(InvalidLimits))
+      return false
+    }
+    match grow(total_w, total_r) {
+      Err(issue) => {
+        failed.val = Some(issue)
+        false
+      }
+      Ok(_) => {
+        working.val = w
+        retained.val = r
+        inventory.val = roots
+        scratch.val = temporary
+        true
+      }
+    }
+  }
+  let fund_references = fn(additional, temporary) {
+    guard @execution.checked_preparation_add_product(
+        inventory.val,
+        additional,
+        1L,
+      )
+      is Some(next) else {
+      failed.val = Some(Configuration(InvalidLimits))
+      return false
+    }
+    resize(working.val, retained.val, next, Int64::max(scratch.val, temporary))
+  }
   let fund = fn(
     pending : Int32,
   ) -> Result[Bool, @execution.CompletedExportIssue] {
     guard pending >= 0 else { return Err(Admission(InvalidCaptureLimits)) }
-    if reserve is Some(grow) {
-      guard @execution.checked_preparation_add_product(
-          emitted.val,
-          pending.to_int64(),
-          8L,
-        )
-        is Some(w) &&
-        @execution.checked_preparation_add_product(
-          emitted.val,
-          pending.to_int64(),
-          1L,
-        )
-        is Some(r) else {
-        return Err(Admission(InvalidCaptureLimits))
-      }
-      // The sealed file is consumed after Task completion. Its verifier and
-      // frame aliases are bounded by this SAME frame policy and actual file
-      // prefix, so retain that reusable window rather than ended writer E.
-      guard @execution.checked_preparation_add_product(
-          r,
-          Int64::min(r, limits.max_batch_bytes.to_int64()),
-          8L,
-        )
-        is Some(r) else {
-        return Err(Admission(InvalidCaptureLimits))
-      }
-      let w = Int64::max(working.val, Int64::max(w, r))
-      let r = Int64::max(retained.val, r)
-      match grow(w, r) {
-        Err(issue) => {
-          failed.val = Some(issue)
-          return Err(Admission(CaptureLimit))
-        }
-        Ok(_) => {
-          working.val = w
-          retained.val = r
-          failed.val = None
-        }
-      }
+    guard @execution.checked_preparation_add_product(
+        emitted.val,
+        pending.to_int64(),
+        8L,
+      )
+      is Some(w) &&
+      @execution.checked_preparation_add_product(
+        emitted.val,
+        pending.to_int64(),
+        1L,
+      )
+      is Some(r) else {
+      return Err(Admission(InvalidCaptureLimits))
+    }
+    // The sealed file is consumed after Task completion. Its verifier and
+    // frame aliases are bounded by this SAME frame policy and actual file
+    // prefix, so retain that reusable window rather than ended writer E.
+    guard @execution.checked_preparation_add_product(
+        r,
+        Int64::min(r, limits.max_batch_bytes.to_int64()),
+        8L,
+      )
+      is Some(r) else {
+      return Err(Admission(InvalidCaptureLimits))
+    }
+    let w = Int64::max(working.val, Int64::max(w, r))
+    let r = Int64::max(retained.val, r)
+    if !resize(w, r, inventory.val, scratch.val) {
+      return Err(Admission(CaptureLimit))
     }
     Ok(true)
   }
@@ -186,9 +215,6 @@ fn local_output_transfer(
   {
     ..original,
     next: () => {
-      if reserve is None {
-        return @local.next_local_output_export(attempt).map_err(issue)
-      }
       // Preserve the blocking port's metadata preparation before entering the
       // same stream with its before-commit growth callback.
       while true {
@@ -206,6 +232,7 @@ fn local_output_transfer(
             attempt,
             64,
             before_batch_growth=Some(fund),
+            fund_references=Some(fund_references),
           ) {
           Ok(value) => value
           Err(value) => return Err(failed.val.unwrap_or(issue(value)))
@@ -225,7 +252,8 @@ fn local_output_transfer(
       @local.advance_local_output_export(
         attempt,
         quantum,
-        before_batch_growth=reserve.map(_ => fund),
+        before_batch_growth=Some(fund),
+        fund_references=Some(fund_references),
       )
       .map_err(value => failed.val.unwrap_or(issue(value)))
       .bind(value => {

@@ -453,84 +453,102 @@ test "typed reference Results fund only their actual structure and reference occ
   // One row, two columns and one actual reference. The selected logical
   // node allowance is Int32 max in both the empty and the nonempty cases.
   let exact = completed_export_reference_capacity_for_slots(3L, 4L, 1L).unwrap()
-  for (canonical, short) in [(false, 1L), (false, 0L), (true, 1L), (true, 0L)] {
-    let stream = nested_reference_test_stream(nonempty, limits)
-    let references = stream.references.unwrap()
-    let retained = Ref(0L)
-    let requests = Ref(0)
-    let allowance = execution_capacity_execution_bytes(exact) - short
-    let fund = (additional, scratch) => {
-      requests.val += 1
-      if retained.val + additional + scratch > allowance {
-        return false
+  for (canonical, whole) in [(false, true), (true, false), (false, false)] {
+    for short in [1L, 0L] {
+      let stream = nested_reference_test_stream(nonempty, limits)
+      let references = stream.references.unwrap()
+      let retained = Ref(0L)
+      let requests = Ref(0)
+      let allowance = execution_capacity_execution_bytes(exact) - short
+      let fund = (additional, scratch) => {
+        requests.val += 1
+        if retained.val + additional + scratch > allowance {
+          return false
+        }
+        retained.val += additional
+        true
       }
-      retained.val += additional
-      true
-    }
-    let first = if canonical {
-      next_completed_output_export_canonical_row(
-        stream,
-        wire.max_nodes,
-        wire.max_depth,
-        wire.max_bytes,
-        fund_references=Some(fund),
-      ).map(_ => ())
-    } else {
-      advance_completed_output_export_whole_rows(
-        stream,
-        10000,
-        256,
-        1,
-        fund_references=Some(fund),
-      ).map(_ => ())
-    }
-    assert_eq(requests.val, 2)
-    if short != 0L {
-      assert_true(first is Err(Admission(CaptureLimit)))
-      assert_eq(references.workspace.live, 3)
-      assert_true(references.rows[0][1].is_empty())
-      assert_true(finish_completed_relation_export(stream) is Err(Closed))
-      assert_false(advance_cancel_completed_output_export(stream, 1))
-      assert_true(advance_cancel_completed_output_export(stream, 2))
-    } else {
-      assert_true(first is Ok(_))
-      if canonical {
-        assert_true(
-          next_completed_output_export_canonical_row(
-            stream,
-            wire.max_nodes,
-            wire.max_depth,
-            wire.max_bytes,
-            fund_references=Some(fund),
-          ).unwrap()
-          is None,
-        )
+      let first = if canonical {
+        next_completed_output_export_canonical_row(
+          stream,
+          wire.max_nodes,
+          wire.max_depth,
+          wire.max_bytes,
+          fund_references=Some(fund),
+        ).map(_ => ())
+      } else if !whole {
+        advance_completed_output_export(
+          stream,
+          10000,
+          256,
+          fund_references=Some(fund),
+        ).map(_ => ())
       } else {
-        assert_true(
-          advance_completed_output_export_whole_rows(
-            stream,
-            64,
-            256,
-            1,
-            fund_references=Some(fund),
-          ).unwrap().0.complete,
-        )
+        advance_completed_output_export_whole_rows(
+          stream,
+          10000,
+          256,
+          1,
+          fund_references=Some(fund),
+        ).map(_ => ())
       }
-      let (receipt, _) = finish_completed_relation_export(stream).unwrap()
-      let original = checked.value
-      guard original is @admitted.Reference(original) &&
-        references.rows[0][1][0] is Some(actual) else {
-        fail("original ResourceRef")
+      assert_eq(requests.val, 2)
+      if short != 0L {
+        assert_true(first is Err(Admission(CaptureLimit)))
+        assert_eq(references.workspace.live, 3)
+        assert_true(references.rows[0][1].is_empty())
+        assert_true(finish_completed_relation_export(stream) is Err(Closed))
+        assert_false(advance_cancel_completed_output_export(stream, 1))
+        assert_true(advance_cancel_completed_output_export(stream, 2))
+      } else {
+        assert_true(first is Ok(_))
+        if canonical {
+          assert_true(
+            next_completed_output_export_canonical_row(
+              stream,
+              wire.max_nodes,
+              wire.max_depth,
+              wire.max_bytes,
+              fund_references=Some(fund),
+            ).unwrap()
+            is None,
+          )
+        } else if !whole {
+          assert_true(
+            advance_completed_output_export(
+              stream,
+              64,
+              256,
+              fund_references=Some(fund),
+            ).unwrap().complete,
+          )
+        } else {
+          assert_true(
+            advance_completed_output_export_whole_rows(
+              stream,
+              64,
+              256,
+              1,
+              fund_references=Some(fund),
+            ).unwrap().0.complete,
+          )
+        }
+        let (receipt, _) = finish_completed_relation_export(stream).unwrap()
+        let original = checked.value
+        guard original is @admitted.Reference(original) &&
+          references.rows[0][1][0] is Some(actual) else {
+          fail("original ResourceRef")
+        }
+        assert_true(physical_equal(actual, original))
+        assert_eq(references.workspace.live, 4)
+        assert_false(advance_cancel_completed_export_receipt(receipt.rows, 1))
+        assert_true(advance_cancel_completed_export_receipt(receipt.rows, 3))
+        assert_true(@admitted.reference_available(original))
       }
-      assert_true(physical_equal(actual, original))
-      assert_eq(references.workspace.live, 4)
-      assert_false(advance_cancel_completed_export_receipt(receipt.rows, 1))
-      assert_true(advance_cancel_completed_export_receipt(receipt.rows, 3))
-      assert_true(@admitted.reference_available(original))
+      assert_eq(references.workspace.live, 0)
+      assert_eq(references.rows.capacity(), 0)
+      assert_true(completed_output_available(nonempty))
     }
-    assert_eq(references.workspace.live, 0)
-    assert_eq(references.rows.capacity(), 0)
-    assert_true(completed_output_available(nonempty))
   }
 }
 

@@ -91,13 +91,18 @@ test "materializing transport starts independently of unallocated future wire st
     local_export_retention_capacity(exported).unwrap(),
     990000L + 8L * 999000L,
   )
-  // Authority/reference roots are real backing even before file emission.
+  // Only the prepaid exporter holds future reference slots at startup.
+  let more_nodes = {
+    ..exported,
+    values: { ..exported.values, max_nodes: exported.values.max_nodes + 1, },
+  }
   assert_eq(
-    local_materializing_export_start_capacity({
-      ..exported,
-      values: { ..exported.values, max_nodes: exported.values.max_nodes + 1, },
-    }).unwrap() -
-    local_materializing_export_start_capacity(exported).unwrap(),
+    local_materializing_export_start_capacity(more_nodes),
+    local_materializing_export_start_capacity(exported),
+  )
+  assert_eq(
+    local_export_retention_capacity(more_nodes).unwrap() -
+    local_export_retention_capacity(exported).unwrap(),
     128L,
   )
   assert_true(

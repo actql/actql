@@ -17,7 +17,7 @@ pub fn advance_local_materializing_attempt(LocalMaterializingAttempt, Int32) -> 
 
 pub fn advance_local_materializing_cleanup(LocalMaterializingAttempt, Int32) -> Bool
 
-pub fn advance_local_output_export(LocalMaterializingAttempt, Int32, before_batch_growth? : ((Int32) -> Result[Bool, @execution_relation.CompletedExportIssue])?) -> Result[@execution_relation.CompletedOutputExportAdvance, LocalMaterializingIssue]
+pub fn advance_local_output_export(LocalMaterializingAttempt, Int32, before_batch_growth? : ((Int32) -> Result[Bool, @execution_relation.CompletedExportIssue])?, fund_references? : ((Int64, Int64) -> Bool)?) -> Result[@execution_relation.CompletedOutputExportAdvance, LocalMaterializingIssue]
 
 pub fn advance_local_output_export_preparation(LocalMaterializingAttempt, Int32) -> Result[(Bool, Int32), LocalMaterializingIssue]
 

@@ -181,22 +181,24 @@ pub fn local_materializing_import_start_capacity(
 }
 
 ///|
-/// Empty Store reservation is quota, not file preallocation. Keep all row
-/// authority/reference and depth/column backing; fund actual file and batch
-/// bytes before the existing export writer emits them.
+/// Keep the depth and column workspace. The same Task funds row/column
+/// authority before the first push, each actual reference before retention,
+/// and file and batch bytes before emission. Keep admission limits intact.
 pub fn local_materializing_export_start_capacity(
   limits : LocalExportLimits,
 ) -> Int64? {
   guard local_export_retention_capacity(limits) is Some(_) else { return None }
   local_export_retention_capacity({
     ..limits,
+    values: { ..limits.values, max_nodes: 0, },
     wire: { ..limits.wire, max_bytes: 0, },
     max_batch_bytes: 1,
   }).bind(start => {
     @execution.preparation_representation_cost({
-      record_headers: 14L,
-      reference_slots: 48L,
-      scalar_words: 16L,
+      // Two additional funding closures and the retained/scratch counters.
+      record_headers: 18L,
+      reference_slots: 60L,
+      scalar_words: 18L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     }).bind(controls => {

@@ -160,6 +160,7 @@ pub fn advance_local_output_export(
     Bool,
     @execution.CompletedExportIssue,
   ])? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[@execution.CompletedOutputExportAdvance, LocalMaterializingIssue] {
   guard !attempt.closed &&
     attempt.export_stream is Some(stream) &&
@@ -178,6 +179,7 @@ pub fn advance_local_output_export(
     quantum,
     slots,
     before_batch_growth~,
+    fund_references~,
   ).map_err(issue => Export(issue))
 }
 
