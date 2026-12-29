@@ -650,7 +650,5 @@
   "src/run_publication_host/local_environment_order_history_wbtest.mbt": 2,
   "src/run_publication_host/moon.pkg": 2,
   "src/stage_local_inputs/snapshot_driver_matrix_test.mbt": 1,
-  "src/stage_results/effect_mapping_shapes_test.mbt": 1,
-  "src/workers_conformance/async_scenario.mbt": 2,
-  "src/workers_conformance/moon.pkg": 4
+  "src/stage_results/effect_mapping_shapes_test.mbt": 1
 }

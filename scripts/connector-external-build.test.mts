@@ -26,7 +26,7 @@ function copiedFixtureImports(manifest: string) {
     new URL('../src/query_integration/moon.pkg', import.meta.url), 'utf8'))
     .map(({alias, path}) => [alias, path]));
   const source = tokens(readFileSync(
-    new URL('../src/workers_conformance/fixture.generated.mbt', import.meta.url), 'utf8'), true);
+    new URL('./fixtures/external-compute/compute-host/src/scenario/fixture.generated.mbt', import.meta.url), 'utf8'), true);
   const missing = new Set();
   for (let index = 0; index < source.length; index++) {
     if (source[index].value !== '@' || source[index + 1]?.kind !== 'word' ||

@@ -42,9 +42,8 @@ second runtime to exchange opaque handles with the bridge. The harness must:
 
 1. Generate the assembly at `src/compute` and the bridge at `src/runtime`.
 2. Copy `src/scenario/scenario.mbt` into `src/runtime`.
-3. Copy the existing repository
-   `src/workers_conformance/fixture.generated.mbt` into `src/runtime` without
-   regenerating or duplicating its graph/evaluator implementation in this patch.
+3. Copy `src/scenario/fixture.generated.mbt` into `src/runtime`. The fixture
+   generator projects the original query helpers before the pack is built.
 4. Merge `src/scenario/moon.pkg` imports into the generated runtime's imports.
    The `builtin` alias points to `fixture/compute_host/compute`.
 5. Build only the resulting single foreign-library runtime. Both scenario
