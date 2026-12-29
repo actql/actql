@@ -107,10 +107,6 @@ pub fn effect_recovery_binding_locator_cid(EffectRecoveryBinding) -> String
 
 pub fn effect_response_coordinates_valid(String, Int32) -> Bool
 
-pub fn effect_response_has_terminal_outcome(EffectResponseProjection, () -> EffectRowState?) -> Result[Bool, Unit]
-
-pub fn effect_response_needs_confirmation(EffectResponseProjection, () -> Bool) -> Bool
-
 pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int32)?
 
 pub fn effect_response_record_metadata(String, Int32, Bytes, Int64) -> Bytes?
@@ -203,8 +199,6 @@ pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, 
 
 pub fn prepare_logical_request_scope(String, String, Int32) -> Result[@logical_request_scope.LogicalRequestScope, EffectIdentityIssue]
 
-pub fn[Stored, Projection] project_recorded_effect_response(Projection, Stored, ((Stored) -> Projection)?) -> Projection
-
 pub fn project_table_commit_outcome(TableOperation, String, Int32, Int64, Int32, Int32, Int32) -> Result[String, TableCommitIssue]
 
 pub fn[Member, Decision, Work] read_effect_target_member(Int32, (Member, (Decision) -> Work raise?) -> Work raise?, (Int32) -> Member raise?, (Member, Decision) -> Work raise?) -> Work raise?
@@ -213,8 +207,6 @@ pub fn recover_effect_claims_from_heads(Array[Array[EffectRecoveryBinding]], Arr
 
 pub fn recover_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Array[Array[EffectDispatchKey]], EffectPreviewRecoveryKeysIssue]
 
-pub fn[Projection, Cause] recover_effect_response_projection(Bool, () -> Bool, () -> Result[Unit, Cause], () -> Result[Projection, Cause]) -> Result[EffectRecoveredProjection[Projection], Cause]
-
 pub fn recover_effect_target_guards(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int32, Int32, Int32, selected_member? : Int32) -> Result[RecoveredEffectTargetGuards, EffectSetProgressIssue]
 
 pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int32, Int32, String, String, Int32) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), InstalledEffectRowBasisIssue]
@@ -222,8 +214,6 @@ pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdent
 pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once(() -> Result[EffectSendClaim[Ticket, Retained], Issue], async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, (Ticket, Response) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue]) -> Result[EffectSendClaim[Recorded, Retained], Issue]
 
 pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once_after_write(async () -> Result[EffectSendClaim[Ticket, Retained], Issue] noraise, async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, async (Ticket, Response) -> Result[Recorded, Issue] noraise, async (Ticket, Cause) -> Result[Recorded, Issue] noraise, async (Ticket, Cause) -> Result[Recorded, Issue] noraise) -> Result[EffectSendClaim[Recorded, Retained], Issue]
-
-pub fn[Receipt, Terminal, Cause] settle_effect_response(EffectResponseProjection, () -> EffectRowState?, () -> Result[Receipt, Cause], () -> Result[Terminal, Cause]) -> Result[(Receipt, Terminal)?, EffectResponseSettlementIssue[Cause]]
 
 pub fn storage_mapping_reference_cid(StorageMappingReference) -> String
 
@@ -513,21 +503,10 @@ pub(all) enum EffectRecoveredClaimIssue {
   ForeignHead(Int32, Int32)
 }
 
-pub(all) enum EffectRecoveredProjection[Projection] {
-  RetainedOutcome
-  Reprojected(Projection)
-}
-
 pub struct EffectRecoveryBinding {
   scope : @logical_request_scope.LogicalRequestScope
   locator : LogicalItemLocator
   key : EffectDispatchKey
-}
-
-pub(all) enum EffectResponseProjection {
-  Unverified
-  ProviderResponse
-  TerminalResponse
 }
 
 pub struct EffectResponseRecordMetadata {
@@ -537,11 +516,6 @@ pub struct EffectResponseRecordMetadata {
 }
 pub fn EffectResponseRecordMetadata::matches_body(Self, Bytes, Int64) -> Bool
 pub fn EffectResponseRecordMetadata::wire(Self) -> Bytes
-
-pub(all) enum EffectResponseSettlementIssue[Cause] {
-  InvalidOutcome
-  Store(Cause)
-}
 
 pub struct EffectRiskAcceptanceBody {
   cid : String

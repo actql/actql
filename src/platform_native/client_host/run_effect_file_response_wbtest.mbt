@@ -474,6 +474,59 @@ fn file_receipt_fixture_work(
     )
     is Err(_),
   )
+  if binding_case == 3 {
+    let run_key = @host.client_request_scope_cid(dispatch.request)
+    let before = database.read("client_runs", run_key).unwrap()
+    let before_custody = database
+      .read("client_effect_custody", run_key)
+      .unwrap()
+    let refused_receipt : Ref[String?] = Ref(None)
+    let refuses_receipt = {
+      ..access,
+      insert: (table, receipt_key, body) => {
+        if table == "client_effect_row_receipt" {
+          refused_receipt.val = Some(receipt_key)
+          Err(@sqlite.Collision)
+        } else {
+          (access.insert)(table, receipt_key, body)
+        }
+      },
+    }
+    let failed_write_start = calls.length()
+    assert_true(
+      journal.record_effect_row_receipt_with_operations(
+        dispatch,
+        preview,
+        0,
+        0,
+        locator,
+        key,
+        basis.canonical_request_cid,
+        outcome,
+        () => true,
+        4096,
+        refuses_receipt,
+      )
+      is Err(Physical(@sqlite.Collision)),
+    )
+    assert_true(
+      database.read("client_effect_row_receipt", refused_receipt.val.unwrap())
+      is Err(@sqlite.NotFound),
+    )
+    let after = database.read("client_runs", run_key).unwrap()
+    let after_custody = database.read("client_effect_custody", run_key).unwrap()
+    assert_eq((after.revision, after.body), (before.revision, before.body))
+    assert_eq(
+      (after_custody.revision, after_custody.body),
+      (before_custody.revision, before_custody.body),
+    )
+    assert_false(
+      calls[failed_write_start:]
+      .iter()
+      .any(call => call == "commit" || call.has_prefix("compare_exchange:")),
+    )
+  }
+  let receipt_write_start = calls.length()
   let (receipt, terminal) = journal
     .record_effect_row_receipt_with_operations(
       dispatch,
@@ -536,17 +589,24 @@ fn file_receipt_fixture_work(
         value.has_prefix("insert:client_effect_response_bytes:")
       }),
     )
-    assert_true(
-      calls.any(value => value.has_prefix("insert:client_effect_row_receipt:")),
-    )
-    assert_true(
-      calls.any(value => {
-        value.has_prefix("compare_exchange:client_effect_custody:")
+    let written = Array::from_iter(
+      calls[receipt_write_start:]
+      .iter()
+      .filter(call => {
+        call.has_prefix("insert:client_effect_row_receipt:") ||
+        call.has_prefix("compare_exchange:client_effect_custody:") ||
+        call.has_prefix("compare_exchange:client_runs:") ||
+        call == "commit"
       }),
     )
-    assert_true(
-      calls.any(value => value.has_prefix("compare_exchange:client_runs:")),
-    )
+    let receipt_cid = @publication.publication_contract_identity(receipt)
+    let run_key = @host.client_request_scope_cid(dispatch.request)
+    assert_eq(written, [
+      "insert:client_effect_row_receipt:" + receipt_cid,
+      "compare_exchange:client_effect_custody:" + run_key,
+      "compare_exchange:client_runs:" + run_key,
+      "commit",
+    ])
     assert_true(calls.contains("begin"))
     assert_true(calls.contains("commit"))
   }
