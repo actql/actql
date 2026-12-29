@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {cid} from './installed-infer-fixture.mjs';
 
-type FixtureStage = {id: string; steps: object[]; results?: object; effects?: {save: {update: {mapping: string}}}};
+type FixtureStage = {id: string; inputs?: object; steps: object[]; results?: object; effects?: {save: {update: {mapping: string}}}};
 type FixtureProgram = {stages: FixtureStage[]; id: string; version: string};
 type DatabaseRow = {id: number; amount: number};
 type ClassifiedRow = {id: number; left_amount: number; right_amount: number; risk: string};
@@ -50,12 +50,10 @@ export function compositionProgram(mappingRef: string) {
   return program;
 }
 
-// Both passes replace just the leading JOIN with a filter, preserving the INFER position.
-export const siteInferStep = compositionTemplate.stages[2].steps.findIndex(step => 'infer' in step);
 export const siteReceiverTask = 'model-task:composition-risk-receiver.v1';
 
 // Keep the same Model, Effect and Named Results, using one adopted Site table.
-export function siteApprovalProgram(mapping: string, twice = false) {
+export function siteApprovalProgram(mapping: string, twice = false, inlineSource = false) {
   const program = compositionProgram(mapping);
   const [left, , classify, apply] = program.stages;
   const choose = (amount: number) => ({if: [
@@ -74,11 +72,18 @@ export function siteApprovalProgram(mapping: string, twice = false) {
   const prior = twice ? [classifyRows('first_pass', site.id)] : [];
   const final = classifyRows(classify.id, prior[0]?.id ?? site.id);
   if (twice) {
-    const infer = final.steps[siteInferStep];
+    const siteInferStep = final.steps.findIndex(step => 'infer' in step);
+    const infer = final.steps[siteInferStep]!;
     assert('infer' in infer && typeof infer.infer === 'object' && infer.infer !== null);
     final.steps[siteInferStep] = {...infer, infer: {...infer.infer, contract: siteReceiverTask}};
   }
-  return {...program, id: program.id + '.site', stages: [site, ...prior, final, apply]};
+  const stages: FixtureStage[] = [site, ...prior, final, apply];
+  if (inlineSource) {
+    const first = prior[0] ?? final;
+    stages.splice(0, 2, {...first, inputs: site.inputs,
+      steps: [...site.steps, {filter: 'id < 3'}, ...first.steps.slice(1)]});
+  }
+  return {...program, id: program.id + '.site', stages};
 }
 
 // Independently authored text: bind only the installed MappingRef, never a

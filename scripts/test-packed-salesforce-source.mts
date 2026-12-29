@@ -111,6 +111,8 @@ const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
 const twice = process.argv.includes('--model-approval-twice');
+const inlineSource = process.argv.includes('--model-approval-inline-source');
+assert(!inlineSource || ((classifiedSiteModelApproval || siteModelApprovalSdkOnly) && !immediateAfterApprovalOnly));
 const modelStoreCapacity = process.argv.includes('--model-approval-store-capacity');
 assert(!modelStoreCapacity || (twice && siteModelApprovalSdkOnly));
 assert(!twice || ((classifiedSiteModelApproval || siteModelApprovalSdkOnly) &&
@@ -2012,7 +2014,7 @@ try {
       'utf8'));
     const mapping = generation.mappings.find(entry =>
       entry.write.resource === 'Test_Record__c');
-    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref, twoApprovals) : immediateAfterModel ? modelEffectProgram({
+    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref, twoApprovals, process.env.PACKED_MODEL_INLINE_SOURCE === '1') : immediateAfterModel ? modelEffectProgram({
       target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
     }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
@@ -2518,6 +2520,7 @@ try {
     const model = sourceFreeModel || sourceDataPolicy !== undefined ? await preparePackedCompositionModel({
       project: configuration, principal, origin: server.origin, certPath: join(root, 'org.crt'),
       runtimeSha256: artifact.localRuntime.sha256, sourceDataPolicy, twice: environment.PACKED_MODEL_APPROVAL_TWICE === '1',
+      inlineSource: environment.PACKED_MODEL_INLINE_SOURCE === '1',
     }) : undefined;
     if (graph && environment.PACKED_GRAPH_POLICY === 'absent') {
       const path = join(configuration, 'run-installation.json');
@@ -3315,7 +3318,7 @@ try {
     if (siteModelApprovalOnly && !siteImmediateModelApproval) {
       const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
       rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1',
-        PACKED_MODEL_APPROVAL_TWICE: twice ? '1' : '0'}, coinstalledProfile,
+        PACKED_MODEL_INLINE_SOURCE: inlineSource ? '1' : '0', PACKED_MODEL_APPROVAL_TWICE: twice ? '1' : '0'}, coinstalledProfile,
         join(root, 'effect-publication.json'), authorization.accountConfiguration, compositionStoreObjects,
         undefined, siteModelPolicy());
     } else if (composed && !immediateAfterApprovalOnly) {
@@ -3368,7 +3371,7 @@ try {
           scenario: name ? {name, completion: 'pure', sourceCount: 1,
             results: [{name: 'classified', rows: expectations.classified}]} : undefined,
           document: selected ? singleApprovalProgram(mapping.mapping_ref, selected)
-            : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref, twice)
+            : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref, twice, inlineSource)
             : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
           initialOnly: modelApprovalCliInitialOnly, twice, mixed,
           expectUnclassifiedSite: unclassifiedSiteModelApproval,

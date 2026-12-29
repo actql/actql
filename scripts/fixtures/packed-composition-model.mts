@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {nativeDependentModelOutputPolicy} from './native-dependent-model-run.mjs';
-import {compositionModelTask, siteInferStep, siteReceiverTask} from './composed-infer-effect-input.mjs';
+import {compositionModelTask, siteApprovalProgram, siteReceiverTask} from './composed-infer-effect-input.mjs';
 import {canonicalJson, contentCid} from './configuration-wire.mjs';
 import {graphResultDataPolicy} from './graph-infer-effect-input.mjs';
 import {nativeFiniteGraphConstructionCapacity} from './native-finite-run-policy.mjs';
@@ -15,9 +15,9 @@ export const compositionModelInstructions = 'Classify the score.';
 export const compositionModelPath = '/v1/chat/completions';
 
 export async function preparePackedCompositionModel({
-  project, principal, origin, certPath, runtimeSha256, sourceDataPolicy, twice = false,
+  project, principal, origin, certPath, runtimeSha256, sourceDataPolicy, twice = false, inlineSource = false,
 }: {
-  project: string; principal: string; origin: string; certPath: string; runtimeSha256: string; sourceDataPolicy?: string; twice?: boolean;
+  project: string; principal: string; origin: string; certPath: string; runtimeSha256: string; sourceDataPolicy?: string; twice?: boolean; inlineSource?: boolean;
 }) {
   const environmentPath = join(project, 'environment.json');
   const [environment, run] = await Promise.all([
@@ -57,7 +57,11 @@ export async function preparePackedCompositionModel({
       task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
     }));
     const upstream = nativeDependentModelOutputPolicy(first, second);
-    upstream.inputs[0].producer_step = siteInferStep;
+    const {stages} = siteApprovalProgram('mapping:fixture', true, inlineSource);
+    const producer = stages.findIndex(stage => stage.id === 'first_pass');
+    const step = stages[producer].steps.findIndex(item => 'infer' in item);
+    assert(producer >= 0 && step >= 0);
+    Object.assign(upstream.inputs[0], {producer_stage: producer, producer_step: step});
     const path = join(project, receiver.installation.run_policy_file);
     const policy = JSON.parse(await readFile(path, 'utf8'));
     await writeFile(path, canonicalJson({...policy, upstream_model_outputs: upstream}));
