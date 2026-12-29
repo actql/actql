@@ -109,11 +109,14 @@ const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || process.argv.includes('
 const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
+const twice = process.argv.includes('--model-approval-twice');
+assert(!twice || ((classifiedSiteModelApproval || siteModelApprovalSdkOnly) &&
+  !immediateAfterApprovalOnly && !modelApprovalCliInitialOnly));
 const siteImmediateModelApproval = siteModelApprovalSdkOnly && immediateAfterApprovalOnly;
 const siteModelWriteRevoked = process.argv.includes('--model-approval-sdk-site-write-revoked');
 assert(!(unclassifiedSiteModelApproval &&
   (classifiedSiteModelApproval || modelApprovalCliInitialOnly || modelRouteMatrixCliOnly)));
-assert(!siteModelWriteRevoked || siteModelApprovalSdkOnly);
+assert(!siteModelWriteRevoked || (siteModelApprovalSdkOnly && !twice));
 assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
 const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly || modelRouteMatrixCliOnly ||
   process.argv.includes('--model-approval-cli-only');
@@ -877,6 +880,7 @@ if (expiredTargetRecovery || expiredEffectRecovery) {
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
+const twoApprovals = process.env.PACKED_MODEL_APPROVAL_TWICE === '1';
 const modelEntryUnknown = process.env.PACKED_MODEL_ENTRY_UNKNOWN === '1';
 const revokeSiteModelWrite = process.env.PACKED_MODEL_SITE_REVOKE_WRITE === '1';
 let revokedAfterModelSlots;
@@ -1555,7 +1559,7 @@ try {
     assert.notEqual(checkpoint.checkpointCid, read.checkpointCid);
     writeFileSync('source-effect-checkpoint.json', JSON.stringify(checkpoint));
     await terminate('capture-waiting', ref);
-  } else if (step === 'model-answer') {
+  } else if (step === 'model-answer' || step === 'model-next') {
     assert.equal(modelApproval, true);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const checkpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
@@ -1572,6 +1576,32 @@ try {
     const signer = {keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
       authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
     const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
+    if (step === 'model-next') {
+      assert(twoApprovals);
+      const execution = await client.attach(ref);
+      const answer = await client.resolveCheckpoints([signed]);
+      assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+      const next = await waitFor(async () => {
+        const state = await execution.status();
+        assert.equal(state.run_id, checkpoint.subject.runId);
+        assert(!['failed', 'cancelled', 'needs_reconciliation', 'succeeded'].includes(state.status));
+        if (state.status !== 'waiting_checkpoint' || state.control?.physical_stop !== 'confirmed') return;
+        assert.equal(state.result_available, false);
+        const {items} = await client.checkpoints();
+        assert.equal(items.length, 1);
+        return items[0].checkpointCid !== checkpoint.checkpointCid ? items[0] : undefined;
+      });
+      assert.equal(next.kind, 'model_invocation');
+      assert.equal(next.subject.runId, checkpoint.subject.runId);
+      assert.equal(next.subject.runDefinitionCid, ref.runDefinitionCid);
+      assert.notEqual(next.requiredArtifact.cid, checkpoint.requiredArtifact.cid);
+      const repeated = await client.resolveCheckpoints([signed]);
+      assert.deepEqual(repeated.results.map(item => [item.status, item.resolutionCid]),
+        [['duplicate', answer.results[0].resolutionCid]]);
+      assert.deepEqual((await client.checkpoints()).items, [next]);
+      writeFileSync('model-approval-checkpoint.json', JSON.stringify(next));
+      await terminate('second-model-waiting', ref);
+    }
     const path = resolve(installation.directory, 'state', 'client.sqlite3');
     const execute = DatabaseSync.prototype.exec;
     // The positive case cuts after the original claim. The independent
@@ -1599,9 +1629,11 @@ try {
         writeFileSync('model-entry-unknown.json', JSON.stringify({ref, runId: checkpoint.subject.runId,
           attempt, digest: createHash('sha256').update(body).digest('hex'), pid: process.pid}));
       } else {
-        assert.equal(this.prepare("SELECT COUNT(*) AS count FROM actql_records " +
-          "WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements') " +
-          "AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?").get(ref.runDefinitionCid).count, 0);
+        for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
+          assert.equal(this.prepare("SELECT COUNT(*) AS count FROM actql_records " +
+            "WHERE namespace = ? AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?")
+            .get(namespace, ref.runDefinitionCid).count, twoApprovals ? 2 : 0);
+        }
       }
       writeFileSync('model-approval-answer.json', JSON.stringify({signed: [signed],
         resolutionCid: original.resolution_cid}));
@@ -1910,7 +1942,7 @@ try {
       'utf8'));
     const mapping = generation.mappings.find(entry =>
       entry.write.resource === 'Test_Record__c');
-    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref) : immediateAfterModel ? modelEffectProgram({
+    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref, twoApprovals) : immediateAfterModel ? modelEffectProgram({
       target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
     }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
@@ -3199,7 +3231,8 @@ try {
     }
     if (siteModelApprovalOnly && !siteImmediateModelApproval) {
       const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
-      rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1'}, coinstalledProfile,
+      rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1',
+        PACKED_MODEL_APPROVAL_TWICE: twice ? '1' : '0'}, coinstalledProfile,
         join(root, 'effect-publication.json'), authorization.accountConfiguration, undefined,
         undefined, siteModelPolicy());
     } else if (composed && !immediateAfterApprovalOnly) {
@@ -3252,9 +3285,9 @@ try {
           scenario: name ? {name, completion: 'pure', sourceCount: 1,
             results: [{name: 'classified', rows: expectations.classified}]} : undefined,
           document: selected ? singleApprovalProgram(mapping.mapping_ref, selected)
-            : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref)
+            : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref, twice)
             : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
-          initialOnly: modelApprovalCliInitialOnly, mixed,
+          initialOnly: modelApprovalCliInitialOnly, twice, mixed,
           expectUnclassifiedSite: unclassifiedSiteModelApproval,
           siteInput: siteModelApprovalCliOnly ? 'site' : undefined,
           expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites: selected ? [] : expectedWrites,
@@ -3584,19 +3617,23 @@ try {
       }
       const phases = [
         {step: 'rce-submit', argument: 'model-approval', output: 'held', exit: 77},
+        ...(twice ? [{step: 'model-next', output: 'held', exit: 77}] : []),
         {step: 'model-answer', output: 'approved', exit: 77},
         {step: 'model-resume', output: 'held', exit: 77},
         {step: 'answer', output: 'approved', exit: 77},
         {step: 'rce-resume', argument: 'resubmit', apply: true, exit: 0},
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
-      const expectedCalls = [[], [], [100, 200], [100, 200], [100, 200], [100, 200]];
-      const expectedReads = [siteModelApprovalSdkOnly ? 0 : 2, 0, 0, 0, 0, 0];
-      const expectedWriteCounts = siteModelWriteRevoked ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 1, 1];
+      const fullCalls = twice ? [100, 200, 100, 200] : [100, 200];
+      const expectedCalls = [[], ...(twice ? [[100, 200], [100, 200]] : [[]]),
+        fullCalls, fullCalls, fullCalls, fullCalls];
+      const expectedReads = phases.map((_, index) => index === 0 && !siteModelApprovalSdkOnly ? 2 : 0);
+      const expectedWriteCounts = phases.map(phase => !siteModelWriteRevoked && phase.step === 'rce-resume' ? 1 : 0);
       const queriesBefore = server.seen.length;
       const modelCalls = [];
       const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
-        selectionCid: string; inferExecutionContractCid: string}[] = [];
+        selectionCid: string; inferExecutionContractCid?: string; inferExecutionContractCids?: string[]}[] = [];
+      let retainedContracts: string | undefined;
       let sourceObservations;
       let applied: {state: Record<string, unknown>;
         receipts: ReturnType<typeof readCommittedEffectReceipts>; requests: number; starts: number} | undefined;
@@ -3671,7 +3708,7 @@ try {
           const [{record_key: requestKey, body}] = runs;
           assert(body instanceof Uint8Array);
           const retained = JSON.parse(Buffer.from(body).toString('utf8'));
-          if (siteModelApprovalSdkOnly && index === 0) {
+          if (siteModelApprovalSdkOnly && (index === 0 || phase.step === 'model-next')) {
             const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
             assert.deepEqual(modelApprovalSourceKeys(directory, checkpoint.checkpointCid, database),
               [checkpoint.checkpointCid + '/source/0']);
@@ -3702,12 +3739,26 @@ try {
           assert(selections[0].target_ref === 'connector://crm-main/Test_Record__c',
             'The selected UPDATE retains its original Test_Record target');
           assert(selections[0].effect_id === 'save', 'The selected UPDATE retains its original save occurrence');
-          assert.equal(typeof materials.infer_execution_contract_json, 'string');
-          assert.ok(materials.infer_execution_contract_json.length > 0);
+          let contractCids: string[];
+          if (twice) {
+            assert.equal(typeof materials.infer_execution_contracts_json, 'string');
+            retainedContracts ??= materials.infer_execution_contracts_json;
+            assert.ok(retainedContracts === materials.infer_execution_contracts_json,
+              'Both original execution contracts must be unchanged');
+            const original = JSON.parse(materials.infer_execution_contracts_json);
+            assert.equal(original.length, 2);
+            assert.notEqual(original[0].task, original[1].task);
+            contractCids = original.map((item: {execution_contract_cid: string}) => item.execution_contract_cid);
+          } else {
+            assert.equal(typeof materials.infer_execution_contract_json, 'string');
+            assert.ok(materials.infer_execution_contract_json.length > 0);
+            contractCids = [materials.infer_execution_contract_cid];
+          }
           const observation = {runDefinitionCid: ref.runDefinitionCid, selectionCount: selections.length,
             selectionCid: definition.effect_target_selections_cid,
-            inferExecutionContractCid: materials.infer_execution_contract_cid};
-          for (const cid of [observation.selectionCid, observation.inferExecutionContractCid]) {
+            ...(twice ? {inferExecutionContractCids: contractCids}
+              : {inferExecutionContractCid: materials.infer_execution_contract_cid})};
+          for (const cid of [observation.selectionCid, ...contractCids]) {
             assert(typeof cid === 'string' && /^sha256:[a-f0-9]{64}$/u.test(cid),
               'Original selection and Model contract identities must be CIDs');
           }
@@ -3724,7 +3775,8 @@ try {
           item.transport === transport && item.ref.runDefinitionCid === ref.runDefinitionCid &&
           item.ref.authorityScopeCid === ref.authorityScopeCid);
       assert.deepEqual(boundaries.map(item => item.boundary),
-        ['model-waiting', 'model-approval-committed', 'capture-waiting', 'approval-committed']);
+        ['model-waiting', ...(twice ? ['second-model-waiting'] : []),
+          'model-approval-committed', 'capture-waiting', 'approval-committed']);
       for (const boundary of boundaries) assert.deepEqual(boundary.ref, ref);
       const submission = JSON.parse(await readFile(join(root, 'rce-submission.json'), 'utf8'));
       const observation = {sourceRevision, transport, case: compositionKind,

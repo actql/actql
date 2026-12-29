@@ -51,7 +51,7 @@ export function compositionProgram(mappingRef: string) {
 }
 
 // Keep the same Model, Effect and Named Results, using one adopted Site table.
-export function siteApprovalProgram(mapping: string) {
+export function siteApprovalProgram(mapping: string, twice = false) {
   const program = compositionProgram(mapping);
   const [left, , classify, apply] = program.stages;
   const choose = (amount: number) => ({if: [
@@ -62,11 +62,14 @@ export function siteApprovalProgram(mapping: string) {
     steps: [{select: ['Name']}, {derive: {id: choose(1), left_amount: choose(10), right_amount: choose(100)},
       as: 'captured'}],
     results: {rows: {from: 'captured', fields: ['id', 'left_amount', 'right_amount']}}};
-  return {...program, id: program.id + '.site', stages: [site, {
-    ...classify,
-    inputs: {left_rows: {result: {stage: site.id, result: 'rows'}}},
-    steps: [{from: 'left_rows', filter: 'id < 3'}, ...classify.steps.slice(1)],
-  }, apply]};
+  const classifyRows = (id: string, source: string) => ({...classify, id,
+    inputs: {left_rows: {result: {stage: source, result: 'rows'}}},
+    steps: [{from: 'left_rows', filter: 'id < 3'}, ...classify.steps.slice(1)]});
+  // Both invocations depend on the one adopted Site read. The second can
+  // only run on the rows produced by the first, with its own approval.
+  const prior = twice ? [classifyRows('first_pass', site.id)] : [];
+  return {...program, id: program.id + '.site', stages: [site, ...prior,
+    classifyRows(classify.id, prior[0]?.id ?? site.id), apply]};
 }
 
 // Independently authored text: bind only the installed MappingRef, never a

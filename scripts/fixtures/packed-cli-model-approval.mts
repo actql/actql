@@ -139,9 +139,10 @@ export function assertSalesforceSourceRead(calls: readonly {method: string | und
 
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
   expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, providerCalls, modelRequests, writes,
-  initialOnly = false, expectUnclassifiedSite = false, mixed, siteInput, scenario}: {
+  initialOnly = false, twice = false, expectUnclassifiedSite = false, mixed, siteInput, scenario}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
+  twice?: boolean;
   expectUnclassifiedSite?: boolean;
   scenario?: PackedCliApprovalScenario;
   siteInput?: 'site' | 'file-http';
@@ -395,9 +396,36 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(unchanged.revision, waiting.revision);
     assert.deepEqual(unchanged.checkpoint, model);
   }
+  let prior: ReturnType<typeof journal> | undefined;
+  let next = model!;
+  if (twice) {
+    const first = await approve('first-model-approve', model!.checkpoint_id);
+    assert.equal(first.code, 0);
+    const second = reveal(first);
+    assert.equal(second.run_id, waiting.run_id);
+    assert.equal(second.status, 'waiting_checkpoint');
+    assert.equal(second.control?.physical_stop, 'confirmed');
+    assert.equal(second.result_available, false);
+    assert(second.checkpoint?.kind === 'model_invocation');
+    next = second.checkpoint;
+    assert.match(next.checkpoint_cid, cids);
+    assert.notEqual(next.checkpoint_cid, model!.checkpoint_cid);
+    assert.notEqual(next.checkpoint_id, model!.checkpoint_id);
+    prior = journal();
+    assert.deepEqual(prior.resolutions.map(item => item.checkpointCid), [model!.checkpoint_cid]);
+    for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
+      assert.equal(prior.work.filter(row => row.namespace === namespace).length, expectedModelInputs.length);
+    }
+    assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
+    assert.equal(sourceQueries(), expectedQueries);
+    assert.equal(writes().length, 0);
+    const cold = await observeColdBoundary('second-model-waiting', waiting.run_id, first.pid);
+    assert.deepEqual(cold.checkpoint, next);
+    assert.equal(cold.revision, second.revision);
+  }
   const resumed = mixed?.selected || scenario?.fileInput !== undefined
     ? await withoutPhysicalInputs('model-approve', ['approve', model!.checkpoint_id, '--wait', '--json'])
-    : await approve('model-approve', model!.checkpoint_id);
+    : await approve('model-approve', next.checkpoint_id);
   const held = resumed.stdout ? reveal(resumed) : undefined;
   const expectedBoundary = completion === 'review' ? held?.checkpoint?.kind === 'effect_set' : held?.status === 'succeeded';
   if (resumed.code !== 0 || !expectedBoundary) {
@@ -408,10 +436,11 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(held.run_id, waiting.run_id);
   const modelSignature = journal().resolutions.find(row => row.checkpointCid === model!.checkpoint_cid);
   assert(modelSignature);
-  assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
+  const expectedScores = twice ? [...expectedModelInputs, ...expectedModelInputs] : expectedModelInputs;
+  assert.equal(modelRequests() - modelBefore, expectedScores.length);
   const scores = (await readFile(join(root, 'model-calls.jsonl'), 'utf8')).trim().split('\n')
     .filter(Boolean).slice(modelBefore).map(line => JSON.parse(line).score);
-  assert.deepEqual(scores, expectedModelInputs);
+  assert.deepEqual(scores, expectedScores);
   assert.equal(sourceQueries(), expectedQueries);
 
   const effect = held.checkpoint;
@@ -440,7 +469,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   }
   assert.deepEqual(writes(), expectedWrites);
   assert.equal(writes().length, completion === 'pure' ? 0 : 1);
-  assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
+  assert.equal(modelRequests() - modelBefore, expectedScores.length);
   const receipts = () => readCommittedEffectReceipts(directory, original.ref.runDefinitionCid);
   const receipt = receipts();
   assert.equal(receipt.length, completion === 'pure' ? 0 : 1);
@@ -449,7 +478,19 @@ export async function observePackedCliModelApproval({root, adoption, environment
   }
   const finished = journal();
   assert.deepEqual(finished.resolutions.find(row => row.checkpointCid === model!.checkpoint_cid), modelSignature);
-  assert.equal(finished.resolutions.length, completion === 'review' ? 2 : 1);
+  assert.equal(finished.resolutions.length, (completion === 'review' ? 2 : 1) + (twice ? 1 : 0));
+  if (prior) {
+    assert.deepEqual(prior.resolutions, [modelSignature]);
+    const secondSignature = finished.resolutions.find(row => row.checkpointCid === next.checkpoint_cid);
+    assert(secondSignature && secondSignature.resolutionCid !== modelSignature.resolutionCid);
+    for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
+      const records = finished.work.filter(row => row.namespace === namespace);
+      assert.equal(records.length, expectedScores.length);
+      for (const entry of prior.work.filter(row => row.namespace === namespace)) {
+        assert.deepEqual(records.find(row => row.record_key === entry.record_key), entry);
+      }
+    }
+  }
   if (completion === 'review') {
     const effectSignature = finished.resolutions.find(row => row.checkpointCid === effect?.checkpoint_cid);
     assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
