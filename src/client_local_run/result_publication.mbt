@@ -33,20 +33,6 @@ fn local_publication_current(
 }
 
 ///|
-pub fn local_run_invocation_contract(
-  value : LocalRunInvocation,
-) -> @publication.PublicationContract {
-  value.invocation
-}
-
-///|
-pub fn local_run_invocation_observation(
-  value : LocalRunInvocation,
-) -> @publication.RunEvidenceValue {
-  value.observation
-}
-
-///|
 /// Result occurrence, schema, content and identity remain owned by the exact
 /// completed export. No supplied CID or success flag can replace those facts.
 pub struct LocalResultPublication {
@@ -198,26 +184,6 @@ pub fn reuse_local_result_publication(
     return Err(ForeignPublication)
   }
   validate_local_result_publication_current(value, account).map(_ => value)
-}
-
-///|
-pub fn start_local_result_publication_snapshot(
-  value : LocalResultPublication,
-  account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @host.PublicationOutputSnapshotPreparation,
-  LocalResultPublicationIssue,
-] {
-  match validate_local_result_publication_current(value, account) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  value.output
-  .start_captured_snapshot(max_wire_bytes, max_nodes, max_depth)
-  .map_err(issue => Output(issue))
 }
 
 ///|

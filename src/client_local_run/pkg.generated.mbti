@@ -97,10 +97,6 @@ pub fn local_run_definition(LocalRunPlan) -> @run_publication.PublicationContrac
 
 pub fn local_run_definition_cid(LocalRunPlan) -> String
 
-pub fn local_run_invocation_contract(LocalRunInvocation) -> @run_publication.PublicationContract
-
-pub fn local_run_invocation_observation(LocalRunInvocation) -> @run_publication.RunEvidenceValue
-
 pub fn local_run_manifest_contract(LocalRunManifest) -> @run_publication.PublicationContract
 
 pub fn local_run_material_limits() -> @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]
@@ -234,8 +230,6 @@ pub fn settle_local_sdk_first_delivery_workspace(@physical_resources.SharedCapac
 pub fn start_local_compute_task(LocalComputeHost, LocalComputeStart, Array[@execution_relation.ManagedCompletedOutput[Int32]], @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, canonical_managed_rows? : Bool) -> Result[@driver.LocalManagedDispatchOperations[Int32]?, LocalComputeIssue]
 
 pub fn start_local_publication_commit_check(LocalRunManifest, LocalRunNormalization, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationCommitPreparation, LocalResultPublicationIssue]
-
-pub fn start_local_result_publication_snapshot(LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32) -> Result[@run_publication_host.PublicationOutputSnapshotPreparation, LocalResultPublicationIssue]
 
 pub fn start_local_run_capture(LocalRunManifest, LocalRunNormalization, Array[@run_publication.CapturedResultSnapshot], @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalResultPublicationIssue]
 
