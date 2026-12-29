@@ -161,23 +161,20 @@ a marker inside the forwarded content is not evidence of this submission.
 
 ## Setup
 
+Configure a Gmail connection with an installed site profile. In that profile,
+set `tokenEnvironment` to the name of the environment variable that holds a
+Google OAuth access token for the mailbox. For example, the credential field in
+an `actql-installed-gmail-site/0.1` profile is:
+
 ```json
-"gmail": {
-  "connector": "gmail",
-  "mailbox": "support@acme.com",
-  "credentials": {
-    "service_account": {"env": "GOOGLE_SERVICE_ACCOUNT_JSON"},
-    "delegate": "support@acme.com"
-  }
-}
+{"tokenEnvironment": "GMAIL_ACCESS_TOKEN"}
 ```
 
-For a Google Workspace mailbox, grant the service account domain-wide
-delegation for the `gmail.readonly` scope (reading), `gmail.modify`
-(labels, trash, drafts) and `gmail.send` (sending), and set `delegate` to the
-mailbox. For a single account, an OAuth refresh token with the same scopes can
-be supplied instead. On ActQL Cloud, hosted OAuth signs the mailbox in
-without a service account; the same scopes are requested.
+Set `mailbox` and select `threads` or `labels` in the installed source profile.
+Use a token with access to that mailbox and the `gmail.readonly` scope for these
+reads. Supply a valid access token to the Host before it opens the connection.
+ActQL does not exchange refresh tokens or service-account credentials for Gmail
+access tokens in this release.
 
 ## Capabilities and pushdown
 

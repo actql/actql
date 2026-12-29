@@ -76,23 +76,9 @@ identifies each operation in the Preview and the status.
 
 ## Setup
 
-○ This configuration describes the planned installation.
-
-```json
-"drive": {
-  "connector": "drive",
-  "credentials": {"service_account": {"env": "GOOGLE_SERVICE_ACCOUNT_JSON"}}
-}
-```
-
-Share the folders a Program reads with the service account (viewer) and the
-folders it writes to (editor); sharing a file with others requires the
-account to own it or hold `writer` with sharing allowed. The account needs
-the `https://www.googleapis.com/auth/drive` scope, or `drive.readonly` for a
-connection that only reads. Shared drives work when the account is a member.
-An OAuth refresh token for a single user can be supplied instead of a service
-account. On ActQL Cloud, hosted Google OAuth signs the user in and stores the
-grant; the same connection fields apply otherwise.
+The Google Drive connector is planned. Drive connections, including
+service-account and refresh-token configuration, are unavailable in this
+release.
 
 ## Capabilities and pushdown
 

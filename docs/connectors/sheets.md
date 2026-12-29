@@ -76,30 +76,19 @@ Operations:
 
 ## Setup
 
+Configure the spreadsheet and the desired grid range and columns in the
+installed site profile (`actql-installed-sheets-site/0.1`). Set
+`tokenEnvironment` in that profile to the name of the environment variable
+holding a Google OAuth access token:
+
 ```json
-"sheets": {
-  "connector": "sheets",
-  "spreadsheet_id": "1AbC…",
-  "sheets": {
-    "accounts": {"tab": "Accounts", "range": "A1:G", "key": "id", "columns": {
-      "id": "string", "name": "string", "owner": "string", "notes": "string",
-      "plan": "string", "seats": "number", "active": "boolean"
-    }},
-    "review_log": {"tab": "Review log", "range": "A1:D", "key": "account", "columns": {
-      "account": "string", "level": "string", "reason": "string", "reviewed_at": "datetime"
-    }}
-  },
-  "credentials": {"service_account": {"env": "GOOGLE_SERVICE_ACCOUNT_JSON"}}
-}
+{"tokenEnvironment": "SHEETS_ACCESS_TOKEN"}
 ```
 
-Share the spreadsheet with the service account: viewer to read, editor to
-write. The account needs the `spreadsheets.readonly` scope for reading and
-`spreadsheets` for writing; `drive.file` is needed as well to read the
-spreadsheet's revision history for reconciliation. A sheet a Program writes
-to should be a tab people do not edit by hand while a Run is waiting for
-approval. On ActQL Cloud, hosted OAuth signs the account in without a service
-account; the same scopes are requested.
+The token must grant access to the spreadsheet. Use the
+`spreadsheets.readonly` scope for reads and `spreadsheets` for writes. ActQL
+does not exchange refresh tokens or service-account credentials for Sheets
+access tokens in this release.
 
 ## Capabilities and pushdown
 

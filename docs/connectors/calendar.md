@@ -85,21 +85,25 @@ that `send_updates` triggers are Calendar's own work and are not tracked.
 
 ## Setup
 
+Add the Calendar connection to the project's `connectors.json` and run
+`actql adopt` from the project directory. This connection exposes
+`calendar.calendars`:
+
 ```json
-"calendar": {
-  "connector": "calendar",
-  "credentials": {
-    "service_account": {"env": "GOOGLE_SERVICE_ACCOUNT_JSON"},
-    "delegate": "ops@acme.com"
+{
+  "version": "actql-connectors/0.1",
+  "connections": {
+    "calendar": {
+      "connector": "calendar",
+      "credentials": {"token": {"env": "CALENDAR_ACCESS_TOKEN"}}
+    }
   }
 }
 ```
 
-Share each calendar with the service account (see events to read, make
-changes to write), or use domain-wide delegation with the `calendar.readonly`
-or `calendar.events` scope and set `delegate`. Responding to an invitation
-acts as the delegated account. On ActQL Cloud, hosted OAuth signs the account
-in without a service account; the same scopes are requested.
+Give the Host a Google OAuth access token with the `calendar.readonly` scope and
+access to the calendars you want to read. ActQL does not exchange refresh tokens
+or service-account credentials for Calendar access tokens in this release.
 
 ## Capabilities and pushdown
 
