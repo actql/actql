@@ -2743,6 +2743,72 @@ fn QueryParser::exists_correlation(
 }
 
 ///|
+fn exists_range(
+  relation : Array[NamePart],
+  source_alias : NamePart?,
+) -> NamePart? {
+  if source_alias is Some(_) {
+    source_alias
+  } else {
+    relation.last()
+  }
+}
+
+///|
+fn QueryParser::has_range(
+  self : QueryParser,
+  name : NamePart,
+  relation : Array[NamePart],
+  source_alias : NamePart?,
+  joins : Array[JoinPart],
+) -> Bool raise QueryAbort {
+  if exists_range(relation, source_alias) is Some(range) &&
+    self.binding_name_matches(name, range) {
+    return true
+  }
+  for join in joins {
+    self.spend(1)
+    if exists_range(join.relation, join.source_alias) is Some(range) &&
+      self.binding_name_matches(name, range) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// After the supported key projection has been ruled out, a qualified
+/// outer reference must not be rebound in an independent subquery.
+fn QueryParser::check_independent_exists(
+  self : QueryParser,
+  inner : Query,
+  relation : Array[NamePart],
+  source_alias : NamePart?,
+  joins : Array[JoinPart],
+) -> Unit raise QueryAbort {
+  for operation in inner.operations {
+    if operation is Where(predicate) {
+      for node in predicate.nodes {
+        self.spend(1)
+        if node.kind is Reference([range, _]) &&
+          !self.has_range(
+            range,
+            inner.relation,
+            inner.source_alias,
+            inner.joins,
+          ) &&
+          self.has_range(range, relation, source_alias, joins) {
+          raise QueryAbort(
+            "Correlated EXISTS requires an inner key projection and key equality",
+            node.start,
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 fn QueryParser::mark_subquery_output(
   self : QueryParser,
   bound : Query,
@@ -2911,6 +2977,7 @@ fn QueryParser::sql_term(
           joins,
         )
       } else {
+        self.check_independent_exists(inner, relation, source_alias, joins)
         let selected = self.bind_query(inner)
         self.append_where_subquery(
           selected,

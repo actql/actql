@@ -4744,6 +4744,7 @@ async function checkInstalledSigned64Csv() {
 }
 
 const signed64SumConsumer = `
+import {getSubmissionCheckObservation} from '@actql/sdk';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -4753,7 +4754,28 @@ const cases = JSON.parse(await readFile(file, 'utf8'));
 const client = await connect({mode: 'local', durability: 'durable',
   installation: {directory: adopted ? directory : join(directory, '.actql')}});
 try {
-  for (const {name, source, format, rows, issue, conditional, resultName = 'main', registration} of cases) {
+  for (const {name, source, format, rows, issue, conditional, rejected, resultName = 'main', registration} of cases) {
+    if (rejected) {
+      const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
+      assert.equal(checked.report?.verdict, 'invalid');
+      assert.deepEqual(checked.report.reasons.map(({code, location}) => ({code, location})), [rejected.reason]);
+      const submissionRef = client.newSubmission();
+      await assert.rejects(client.startSource(source, {format, submissionRef}), error => {
+        assert.equal(error.code, 'SubmissionNotAccepted');
+        assert.equal(error.outcome.kind, 'not_accepted');
+        assert.deepEqual(error.outcome.submissionRef, submissionRef);
+        assert.deepEqual(error.outcome.problem, rejected.problem);
+        const submitted = getSubmissionCheckObservation(error);
+        assert.equal(submitted?.report?.verdict, 'invalid');
+        assert.deepEqual(submitted.report.reasons, checked.report.reasons);
+        return true;
+      });
+      const saved = await client.lookupSubmission(submissionRef);
+      assert.equal(saved.kind, 'not_accepted');
+      assert.deepEqual(saved.problem, rejected.problem);
+      console.log(JSON.stringify({name, problem: saved.problem}));
+      continue;
+    }
     if (issue) {
       const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
       assert.equal(checked.report?.verdict, 'invalid');
@@ -4868,9 +4890,39 @@ async function checkInstalledSigned64Sum() {
         'COALESCE(SUM(CASE WHEN n < 0 THEN n ELSE 0 END), 0) AS neg FROM t' + (group ? ' GROUP BY k' : ''),
       rows: group && !count ? [] : [group ? {k: 1, ...totals} : totals]};
   }));
-  for (const scenario of [...cases, ...conditional]) {
+  const prefix = 'WITH t AS (SELECT 1 AS n) SELECT a.n FROM t AS a WHERE EXISTS (SELECT 1 FROM t AS b WHERE b.n = ';
+  const offset = Buffer.byteLength(prefix);
+  const exists = {name: 'exists-constant', format: formatSql, source: prefix + 'a.n)', rejected: {
+    reason: {code: 'query_syntax_invalid', location: {kind: 'text', document_id: 'source', precision: 'exact',
+      start_byte: offset, end_byte: offset}},
+    problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'},
+  }};
+  for (const scenario of [...cases, ...conditional, exists]) {
     const path = scenario.name + (scenario.format === 'json' ? '.json' : '.sql');
     await writeFile(join(directory, path), scenario.source, {flag: 'wx'});
+    if ('rejected' in scenario) {
+      const checked = JSON.parse(native(scenario.name + '-check', ['check', path, '--format', 'sql', '--json'], 1).stdout);
+      assert.equal(checked.report.verdict, 'invalid');
+      assert.deepEqual(checked.report.reasons.map(({code, location}: typeof exists.rejected.reason) =>
+        ({code, location})), [scenario.rejected.reason]);
+      const original = native(scenario.name + '-ref', ['new-submission', '--request-id', scenario.name]);
+      const file = scenario.name + '-ref.json';
+      await writeFile(join(directory, file), original.stdout, {flag: 'wx'});
+      const selector = ['--submission-ref-file', file];
+      const refused = native(scenario.name, ['run', path, '--format', 'sql', '--json', ...selector,
+        '--operation-attempt-id', scenario.name], 1);
+      assert.equal(refused.stdout, '');
+      assert.equal(JSON.parse(refused.stderr).code, scenario.rejected.problem.code);
+      const lookup = native(scenario.name + '-cold', ['lookup-submission', ...selector]);
+      assert.notEqual(lookup.pid, refused.pid);
+      const saved = JSON.parse(lookup.stdout);
+      assert.deepEqual(saved.submissionRef, JSON.parse(original.stdout));
+      assert.equal(saved.revision, '0');
+      assert.equal(saved.phase, 'not_accepted');
+      assert.deepEqual(saved.problem, scenario.rejected.problem);
+      assert.equal(saved.ref, undefined);
+      continue;
+    }
     if ('conditional' in scenario) {
       const checked = JSON.parse(native(scenario.name + '-check', ['check', path, '--format', 'sql', '--json']).stdout);
       assert.equal(checked.report.verdict, 'verified');
@@ -4901,7 +4953,8 @@ async function checkInstalledSigned64Sum() {
   }
   for (const [group, selected] of [['values', cases.slice(0, 3)],
     ['group-window-empty', cases.slice(3, 6)], ['overflow', cases.slice(6, 8)], ['checks', cases.slice(8)],
-    ['conditional-group', conditional.slice(0, 3)], ['conditional-all', conditional.slice(3)]] as const) {
+    ['conditional-group', conditional.slice(0, 3)], ['conditional-all', conditional.slice(3)],
+    ['exists', [exists]]] as const) {
     const sdkCases = join(directory, group + '-sdk-cases.json');
     await writeFile(sdkCases, JSON.stringify(selected), {flag: 'wx'});
     const sdk = child(['--input-type=module', '-e', signed64SumConsumer, directory, sdkCases], consumer,

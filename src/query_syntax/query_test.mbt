@@ -623,3 +623,31 @@ test "standard SELECT can omit FROM and use ordinary Pipe tail" {
     }
   }
 }
+
+///|
+test "EXISTS rejects a non-key projection at the visible outer range only" {
+  let prefix = "WITH t AS (SELECT 1 AS n) SELECT a.n FROM t AS a WHERE EXISTS (SELECT "
+  for
+    (before, after) in [
+      ("1 FROM t AS b WHERE b.n = ", "a.n)"),
+      ("1 FROM t AS b WHERE ", "A.n = b.n)"),
+    ] {
+    let start = prefix + before
+    guard @query_syntax.parse_query(start + after, query_limits())
+      is Err({ issue: Syntax(message), span: Some(span), }) else {
+      fail("missing correlation diagnostic")
+    }
+    assert_true(message.contains("Correlated EXISTS"))
+    assert_eq(span.start_byte, start.length())
+    assert_eq(span.end_byte, start.length())
+  }
+  for
+    suffix in [
+      "b.n FROM t AS b WHERE b.n = a.n)", "b.n FROM t AS b WHERE a.n = b.n)", "1 FROM t AS a WHERE a.n = 1)",
+      "1 FROM t AS b WHERE b.n = 1)",
+    ] {
+    assert_true(
+      @query_syntax.parse_query(prefix + suffix, query_limits()) is Ok(_),
+    )
+  }
+}
