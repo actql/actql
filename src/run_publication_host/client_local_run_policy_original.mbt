@@ -88,11 +88,16 @@ fn local_run_policy_original_cid(text : String) -> Bool {
 }
 
 ///|
+pub const CLIENT_LOCAL_RUN_DEFINITION_LIFETIME_MS : Int64 = 86400000L
+
+///|
 /// The Run identity has a fixed lifetime. Result availability and deletion
 /// are separate deadlines selected by the original installed profile.
 pub fn client_local_run_definition_until(issued_at : String) -> String? {
   @values.timestamp_epoch_milliseconds(issued_at).bind(at => {
-    @values.epoch_milliseconds_timestamp(at + 86400000L)
+    @values.epoch_milliseconds_timestamp(
+      at + CLIENT_LOCAL_RUN_DEFINITION_LIFETIME_MS,
+    )
   })
 }
 

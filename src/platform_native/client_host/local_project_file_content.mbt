@@ -34,6 +34,47 @@ fn project_file_resource(
 }
 
 ///|
+fn project_file_run_window_current(
+  started : Int64,
+  remaining : Int64,
+  now : Int64,
+) -> Bool {
+  started >= 0L && now >= started && now - started < remaining
+}
+
+///|
+fn project_file_keyed_run_window(
+  definition : @publication.PublicationContract,
+) -> () -> Bool {
+  // Use one elapsed clock for the complete lookup. Opening the next body
+  // does not renew the original Run's wall-clock deadline.
+  let started = native_file_monotonic_now()
+  guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
+    @values.timestamp_epoch_milliseconds(until) is Some(run_until) &&
+    @clock.read(false) is Ok(clock) &&
+    clock.milliseconds() is Some(opened_at) &&
+    opened_at >= 0L &&
+    opened_at < run_until else {
+    return () => false
+  }
+  let remaining = run_until - opened_at
+  () => {
+    project_file_run_window_current(
+      started,
+      remaining,
+      native_file_monotonic_now(),
+    )
+  }
+}
+
+///|
+fn project_file_body_window_current(started : Int64, now : Int64) -> Bool {
+  started >= 0L &&
+  now >= started &&
+  now - started <= project_file_listing_limits.max_duration_ms.to_int64()
+}
+
+///|
 async fn read_project_file_content(
   input : NativeLocalSiteKeyedRequest,
   binding : NativeLocalProjectListingCatalog,
@@ -48,12 +89,21 @@ async fn read_project_file_content(
     stopped: true,
     failure: None,
   }
+  let timed_out = { ..refused, failure: Some(SourceUnavailable), }
   let access = input.http_access
   let current = access.current
+  let started = native_file_monotonic_now()
+  let before_deadlines = () => {
+    (input.before_run_deadline)() &&
+    project_file_body_window_current(started, native_file_monotonic_now())
+  }
+  // The individual body clock controls this physical read, not the lifetime
+  // of a ResourceRef or ContentRef already returned to the owning Run.
+  let reading = () => current() && before_deadlines()
   let limits = project_file_listing_limits
   guard input.page_bytes > 0 &&
     physical_equal(input.declaration, binding.catalog.declaration) &&
-    current() &&
+    reading() &&
     input.row_acquisition() is Ok(acquisition) &&
     @rows.keyed_row_acquisition_target(acquisition) is Ok(("contents", columns)) &&
     @host.client_keyed_request_wire(input.request, input.page_bytes, 4096, 16)
@@ -65,7 +115,7 @@ async fn read_project_file_content(
     key.resource == project_file_resource(binding, scope, path) &&
     native_local_input_file_location(binding.catalog.directory(), path)
     is Some((parent, name)) else {
-    return refused
+    return if before_deadlines() { refused } else { timed_out }
   }
   let attempt_scope = http_source_binding_cid([
     "actql-keyed-row-source-read/0.1",
@@ -116,7 +166,7 @@ async fn read_project_file_content(
       // Only the owned bytes and page charge may cross the return boundary.
       stopped.val = false
       defer ignore(stop())
-      guard current() &&
+      guard reading() &&
         project_current() &&
         cleanup.open_root(parent, 512, false, primitives) is Ok(root) &&
         root.observe_file_component(name) is Ok(original) &&
@@ -153,7 +203,8 @@ async fn read_project_file_content(
         Err(issue) => return Err(native_local_http_source_charge_failure(issue))
       }
       run.val = Some(opened)
-      guard @rows.begin_keyed_row_run(opened, reference_issuer=Some(issuer))
+      guard reading() &&
+        @rows.begin_keyed_row_run(opened, reference_issuer=Some(issuer))
         is Ok(_) &&
         @host.observe_client_keyed_request_attempt(
           input.request,
@@ -176,11 +227,13 @@ async fn read_project_file_content(
           cleanup.retain(() => reader.close() is Ok(_))
         _ => ()
       }
-      guard body is Ok((bytes, _)) else { return Err(SourceUnavailable) }
+      guard reading() && body is Ok((bytes, _)) else {
+        return Err(SourceUnavailable)
+      }
       charge_project_file_content(input, opened, bytes).bind(charge => {
         guard original.check_current() is Ok(_) &&
           authorized() is Ok(_) &&
-          current() &&
+          reading() &&
           project_current() else {
           return Err(SourceUnavailable)
         }
@@ -191,10 +244,10 @@ async fn read_project_file_content(
   )
   let returned = stopped.val
   let result = match opened {
-    Ok(Ok((run, bytes, charge))) if returned && current() =>
+    Ok(Ok((run, bytes, charge))) if returned && reading() =>
       finish_project_file_content(
         input, binding, run, key, path, columns, bytes, charge, wire, attempt_scope,
-        current,
+        reading,
       )
     Ok(Err(failure)) => Err(failure)
     Err(SourceAccountDenied) => Err(AccountDenied)

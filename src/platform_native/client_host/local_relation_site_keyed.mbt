@@ -354,6 +354,7 @@ async fn drive_site_keyed_input(
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
   let reads = captures.map(@rows.row_capture_original_read)
+  let before_run_deadline = project_file_keyed_run_window(publisher.definition)
   while true {
     match
       @host.next_client_keyed_lookup_read(
@@ -407,6 +408,7 @@ async fn drive_site_keyed_input(
           acquisition: plan.acquisition,
           request,
           request_identity: publisher.request,
+          before_run_deadline,
           declaration: plan.declaration,
           page_bytes: max_bytes,
           http_access,

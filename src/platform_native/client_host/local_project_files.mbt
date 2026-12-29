@@ -137,7 +137,7 @@ let project_file_max_body_bytes : Int32 = 16777216
 fn project_file_lookup_policy() -> Json {
   local_file_lookup_policy(
     project_file_listing_limits.max_page_bytes.to_int64(),
-    project_file_listing_limits.max_duration_ms.to_int64(),
+    @host.CLIENT_LOCAL_RUN_DEFINITION_LIFETIME_MS,
   )
 }
 
