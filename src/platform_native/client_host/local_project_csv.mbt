@@ -194,8 +194,13 @@ fn project_csv_response_failure(
       | InvalidLocalCsvEncoding
       | InvalidLocalCsvValue
       | InvalidLocalCsvInt64
-      | DuplicateLocalCsvKey as issue,
+      | DuplicateLocalCsvKey
+      | LocalCsvBytesLimit
+      | LocalCsvFieldLimit
+      | LocalFilesPageBytesLimit as issue,
     ) => CsvResponse(issue)
-    _ => SourceUnavailable
+    @rows.Csv(
+      InvalidLocalCsvLimits | InvalidLocalCsvColumns | InvalidLocalCsvKey,
+    ) => SourceUnavailable
   }
 }

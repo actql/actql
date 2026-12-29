@@ -153,3 +153,35 @@ test "an admitted CSV row ceiling reaches the same Site refusal as the saved Run
   assert_eq(original.diagnostic(), failure.diagnostic())
   assert_eq(original.diagnostic().0, "ACTQL_E_SOURCE_ROW_LIMIT")
 }
+
+///|
+#cfg(target="js")
+test "Project CSV preserves file, field and page byte limits on the original Site refusal" {
+  let row = @utf8.encode("id,name\n1," + "a".repeat(PROJECT_CSV_PAGE_BYTES))
+  guard @rows.encode_local_csv_page(
+      row,
+      ["id", "name"],
+      [true, false],
+      ["id"],
+      row.length(),
+      row.length(),
+      1,
+      PROJECT_CSV_PAGE_BYTES,
+    ) is Err(LocalFilesPageBytesLimit) else {
+    fail("expected the original CSV page limit")
+  }
+  let issues : Array[@rows.LocalCsvPageIssue] = [
+    LocalCsvBytesLimit, LocalCsvFieldLimit, LocalFilesPageBytesLimit,
+  ]
+  for issue in issues {
+    let failure = project_csv_response_failure(@rows.Csv(issue))
+    guard site_read_work_issue(Some(failure)) is SiteReadFailure(original) else {
+      fail("missing CSV capacity refusal")
+    }
+    assert_eq(original.diagnostic(), failure.diagnostic())
+    assert_eq(original.diagnostic().0, "ACTQL_E_EXECUTION_LIMIT")
+    assert_true(
+      original.diagnostic().1.contains(@rows.local_csv_page_issue_code(issue)),
+    )
+  }
+}

@@ -150,6 +150,17 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "Declared File read exceeded its \{dimension} limit",
       )
     }
+    CsvResponse(
+      LocalCsvBytesLimit
+      | LocalCsvFieldLimit
+      | LocalFilesPageBytesLimit as issue,
+    ) =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "The CSV response exceeded its byte limit (" +
+        @rows.local_csv_page_issue_code(issue) +
+        ")",
+      )
     CsvResponse(issue) =>
       (
         "ACTQL_E_SOURCE_INVALID_RESPONSE",
