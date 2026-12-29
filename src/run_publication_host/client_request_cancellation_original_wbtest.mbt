@@ -29,9 +29,8 @@ fn request_cancellation_fixture_row(
 }
 
 ///|
-fn verify_request_cancellation_run_transfer(
+fn verify_saved_request_cancellation_transfer(
   original : ClientLocalNodeValuesAdmission,
-  installed : ClientLocalNodeValuesInstalledPolicy,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let namespace_id = @publication.run_definition_namespace(original.definition).unwrap()
@@ -83,99 +82,17 @@ fn verify_request_cancellation_run_transfer(
     )
     .unwrap()
     .unwrap()
-  let before = read("client_runs", key, 131072L).unwrap().unwrap()
-  let calls = Ref(0)
-  fn observe_terminal(checked_run) {
-    let (bound_request, bound_definition, bound_store) = client_request_cancellation_run_publication_originals(
-      checked_run,
-    )
-    if client_request_scope_cid(bound_request) != key ||
-      @publication.publication_contract_identity(bound_definition) !=
-      @publication.publication_contract_identity(original.definition) ||
-      bound_store is None {
-      return Err("wrong publication original")
-    }
-    calls.val += 1
-    Ok(true)
-  }
-  assert_true(
-    prepare_client_request_cancellation_run_transfer(
-      preparing_target,
-      before,
-      observe_terminal,
-      (_, _, _) => Ok(None),
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      () => true,
-      installed,
-      (_, _, _) => Ok(()),
-      _ => Ok(()),
-      "2026-07-01T00:00:00.000Z",
-      _ => true,
-    )
-    is Err(CustodyLost),
+  let current = () => true
+  let pending_receipt = inspect_client_request_cancellation_target(
+    preparing_target, read, current,
+  ).unwrap()
+  let pending : Result[
+    ClientRequestCancellationJournalWrite,
+    ClientRequestCancellationTransferIssue[String],
+  ] = prepare_client_request_cancellation_before_run(
+    preparing_target, pending_receipt, current,
   )
-  assert_eq(calls.val, 0)
-  assert_true(
-    prepare_client_request_cancellation_run_transfer(
-      preparing_target,
-      before,
-      observe_terminal,
-      read,
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      () => true,
-      installed,
-      (_, _, _) => Ok(()),
-      _ => Ok(()),
-      "2026-07-01T00:00:00.000Z",
-      _ => true,
-    )
-    is Ok((AlreadyTerminal, None)),
-  )
-  assert_eq(calls.val, 1)
-  assert_true(
-    prepare_client_request_cancellation_run_transfer(
-      preparing_target,
-      before,
-      _ => Err("publication currentness lost"),
-      read,
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      () => true,
-      installed,
-      (_, _, _) => Ok(()),
-      _ => Ok(()),
-      "2026-07-01T00:00:00.000Z",
-      _ => true,
-    )
-    is Err(Observation("publication currentness lost")),
-  )
-  fn absence(table, selected, extent) {
-    if table == "client_runs" {
-      Ok(None)
-    } else {
-      read(table, selected, extent)
-    }
-  }
-  fn plan(target, observed, terminal) {
-    prepare_client_request_cancellation_journal_write(
-      target,
-      observed,
-      terminal,
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      () => true,
-      installed,
-      (_, _, _) => Ok(()),
-      _ => Ok(()),
-      "2026-07-01T00:00:00.000Z",
-      _ => true,
-    )
-  }
-  let pending = plan(preparing_target, absence, _ => {
-    Err("no terminal read before Run")
-  }).unwrap()
+  let pending = pending.unwrap()
   assert_eq(
     client_request_cancellation_journal_write_outcome(pending),
     (AcceptCancellation, None),
@@ -184,53 +101,29 @@ fn verify_request_cancellation_run_transfer(
     pending,
   )
   assert_eq(pending_guards.length(), 2)
-  assert_eq(pending_guards[1].row.body, attempt.body)
   assert_eq(pending_guards[0].row.body, preparing.body)
+  assert_eq(pending_guards[1].row.body, attempt.body)
   assert_eq(pending_writes.length(), 1)
   assert_true(pending_writes[0].expected_revision is None)
-  assert_true(plan(target, absence, observe_terminal) is Err(CustodyLost))
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      pending, preparing_target, absence, "missing",
-    )
-    is Err("missing"),
-  )
-  let staged_pending = (table, point, extent) => {
-    let expected = pending_writes[0]
-    if table == expected.target.namespace_name && point == expected.target.key {
-      Ok(Some(inventory_row(point, expected.body)))
+  let request_row = inventory_row(key, pending_writes[0].body)
+  let staged_pending = (table, point, _) => {
+    if table == CLIENT_REQUEST_CANCELLATION_NAMESPACE && point == key {
+      Ok(Some(request_row))
     } else {
-      absence(table, point, extent)
+      Err("unexpected receipt read")
     }
   }
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      pending, preparing_target, staged_pending, "missing",
-    )
-    is Ok(_),
+  let retained = inspect_client_request_cancellation_target(
+    preparing_target, staged_pending, current,
+  ).unwrap()
+  assert_true(retained is None)
+  let retried : Result[
+    ClientRequestCancellationJournalWrite,
+    ClientRequestCancellationTransferIssue[String],
+  ] = prepare_client_request_cancellation_before_run(
+    preparing_target, retained, current,
   )
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      pending, target, staged_pending, "missing",
-    )
-    is Err("missing"),
-  )
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      pending,
-      preparing_target,
-      (table, key, extent) => {
-        if table == "client_runs" {
-          read(table, key, extent)
-        } else {
-          staged_pending(table, key, extent)
-        }
-      },
-      "missing",
-    )
-    is Err("missing"),
-  )
-  let retried = plan(preparing_target, staged_pending, observe_terminal).unwrap()
+  let retried = retried.unwrap()
   assert_eq(
     client_request_cancellation_journal_write_outcome(retried),
     (AlreadyRequested, None),
@@ -238,187 +131,53 @@ fn verify_request_cancellation_run_transfer(
   assert_true(
     client_request_cancellation_journal_write_rows(retried).1.is_empty(),
   )
-  let terminal = plan(preparing_target, read, _ => Ok(true)).unwrap()
-  assert_eq(
-    client_request_cancellation_journal_write_outcome(terminal),
-    (
-      AlreadyTerminal,
-      Some(
-        (
-          @publication.publication_contract_identity(original.definition),
-          before.revision,
-        ),
-      ),
-    ),
+  let admitted : Result[
+    ClientRequestCancellationJournalWrite,
+    ClientRequestCancellationTransferIssue[String],
+  ] = prepare_client_request_cancellation_before_run(
+    target, pending_receipt, current,
   )
-  assert_true(
-    client_request_cancellation_journal_write_rows(terminal).1.is_empty(),
+  assert_true(admitted is Err(CustodyLost))
+
+  // A retained pre-migration journal carries the two original rows and a
+  // Run head. Both the inventory and the cold reader still admit them.
+  let before = read("client_runs", key, 131072L).unwrap().unwrap()
+  let definition_cid = @publication.publication_contract_identity(
+    original.definition,
   )
-  let active = plan(preparing_target, read, _ => Ok(false)).unwrap()
-  assert_eq(
-    client_request_cancellation_journal_write_outcome(active),
-    (
-      AcceptCancellation,
-      Some(
-        (
-          @publication.publication_contract_identity(original.definition),
-          before.revision + 1L,
-        ),
-      ),
-    ),
+  let revision = before.revision + 1L
+  let body = client_request_cancellation_transfer_body(
+    key,
+    request_row.body,
+    definition_cid,
+    revision,
   )
-  let (active_guards, active_writes) = client_request_cancellation_journal_write_rows(
-    active,
-  )
-  assert_eq(active_guards.map(row => row.namespace_name), [
-    "client_submitted_intents",
-    CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE,
-    "client_runs",
-  ])
-  assert_eq(active_writes.map(write => write.target.namespace_name), [
-    CLIENT_REQUEST_CANCELLATION_NAMESPACE,
-    CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
-    "client_runs",
-  ])
-  assert_eq(active_writes[2].expected_revision, Some(before.revision))
-  let request_row = inspect_client_request_cancellation_target(target, read, () => {
-      true
-    })
-    .unwrap()
-    .unwrap()
-  fn select(physical, terminal, read, allowed) {
-    prepare_client_request_cancellation_run_transfer(
-      target,
-      physical,
-      _ => Ok(terminal),
-      read,
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      allowed,
-      installed,
-      (_, _, _) => Ok(()),
-      _ => Ok(()),
-      "2026-07-01T00:00:00.000Z",
-      _ => true,
-    )
-  }
-  assert_true(
-    select(before, true, read, () => true) is Ok((AlreadyTerminal, None)),
-  )
-  assert_true(select(before, false, read, () => false) is Err(Unauthorized))
-  assert_true(
-    select(before, false, (_, _, _) => Ok(None), () => true) is Err(CustodyLost),
-  )
-  assert_true(
-    select({ ..before, key: "other", }, false, read, () => true)
-    is Err(CustodyLost),
-  )
-  let maximum = 2147483647L
-  let last = { ..before, revision: maximum - 1L, }
-  let exhausted = { ..before, revision: maximum, }
-  guard select(last, false, read, () => true)
-    is Ok((AcceptCancellation, Some(last_transfer))) else {
-    fail("last representable revision must be admitted")
-  }
-  let (_, last_successor, _) = client_request_cancellation_run_transfer_rows(
-    last_transfer,
-  )
-  let (last_run, _, _) = decode_client_run_journal_row_with_observation_originals(
-    last_successor.body,
-  ).unwrap()
-  assert_eq(last_run.cancellation_head.unwrap().observed_revision, maximum)
-  assert_eq(last_successor.expected_revision, Some(maximum - 1L))
-  assert_true(select(exhausted, false, read, () => true) is Err(CustodyLost))
-  assert_true(
-    select(exhausted, true, read, () => true) is Ok((AlreadyTerminal, None)),
-  )
-  guard select(before, false, read, () => true)
-    is Ok((AcceptCancellation, Some(transfer))) else {
-    fail("missing transfer")
-  }
-  let (original_run, successor, receipt) = client_request_cancellation_run_transfer_rows(
-    transfer,
-  )
-  assert_eq(original_run.body, before.body)
-  assert_eq(successor.expected_revision, Some(before.revision))
-  assert_eq(receipt.expected_revision, None)
-  assert_eq(receipt.target.key, @sha.hex(receipt.body))
-  let (run, policy, observation) = decode_client_run_journal_row_with_observation_originals(
-    successor.body,
-  ).unwrap()
-  let (prior, original_policy, original_observation) = decode_client_run_journal_row_with_observation_originals(
+  let transfer_row = inventory_row(@sha.hex(body), body)
+  let head = { record_key: transfer_row.key, observed_revision: revision, }
+  let (original_run, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     before.body,
   ).unwrap()
-  assert_eq(policy, original_policy)
-  assert_eq(observation, original_observation)
-  assert_eq(run.publication_binding, prior.publication_binding)
-  guard run.cancellation_head is Some(head) else {
-    fail("missing accepted head")
-  }
-  assert_eq(head.record_key, receipt.target.key)
-  assert_eq(head.observed_revision, before.revision + 1L)
-  assert_true(
-    confirm_client_request_cancellation_run_transfer(
-      target, transfer, read, "missing",
-    )
-    is Err("missing"),
-  )
-  let returned = accepted.copy()
-  for index, entry in returned {
+  let successor = client_run_journal_row_body(
+    { ..original_run, cancellation_head: Some(head), debug_park: None, },
+    local_run_policy_originals=policy,
+    run_observation_originals=observation,
+  ).unwrap()
+  let returned = accepted.map(entry => {
     if entry.0 == "client_runs" {
-      returned[index] = (
-        entry.0,
-        { ..before, revision: before.revision + 1L, body: successor.body, },
-      )
+      (entry.0, { ..before, revision, body: successor, })
+    } else {
+      entry
     }
-  }
-  returned.push(
-    (
-      request_row.target.namespace_name,
-      inventory_row(request_row.target.key, request_row.body),
-    ),
-  )
-  returned.push(
-    (
-      receipt.target.namespace_name,
-      inventory_row(receipt.target.key, receipt.body),
-    ),
-  )
-  let after = {
-    ..before,
-    revision: before.revision + 1L,
-    body: successor.body,
-  }
-  let read_after = (table, key, _) => inventory_read(returned, table, key)
-  assert_true(
-    confirm_client_request_cancellation_run_transfer(
-      target, transfer, read_after, "missing",
-    )
-    is Ok(_),
-  )
-  assert_true(
-    select(after, false, read_after, () => true) is Ok((AlreadyRequested, None)),
-  )
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      active, target, read_after, "missing",
-    )
-    is Ok(_),
-  )
-  assert_true(
-    confirm_client_request_cancellation_journal_write(
-      active, target, read, "missing",
-    )
-    is Err("missing"),
-  )
-  assert_true(select(after, false, read, () => true) is Err(CustodyLost))
+  })
+  returned.push((CLIENT_REQUEST_CANCELLATION_NAMESPACE, request_row))
+  returned.push((CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE, transfer_row))
   returned.push(("client_cancel_custody", inventory_row("issued", b"0")))
   fn audit(inventory, run_coverage) {
     inspect_client_cancellation_journal_inventory_original(
       16,
       (table, cursor) => inventory_scan(inventory, table, cursor),
       (table, selected) => {
-        if selected == receipt.target.key {
+        if selected == transfer_row.key {
           return Err("duplicate transfer read")
         }
         inventory_read(inventory, table, selected)
@@ -448,27 +207,19 @@ fn verify_request_cancellation_run_transfer(
     audit(returned, Some((1, run_issued.revision, 0))) is Err("missing"),
   )
   let missing_witness = returned.filter(entry => {
-    entry.0 != request_row.target.namespace_name ||
-    entry.1.key != request_row.target.key
+    entry.0 != CLIENT_REQUEST_CANCELLATION_NAMESPACE ||
+    entry.1.key != request_row.key
   })
   assert_true(audit(missing_witness, None) is Err("missing"))
   let missing_transfer = returned.filter(entry => {
-    entry.0 != receipt.target.namespace_name ||
-    entry.1.key != receipt.target.key
+    entry.0 != CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE ||
+    entry.1.key != transfer_row.key
   })
   assert_true(audit(missing_transfer, None) is Err("missing"))
-  missing_transfer.push(
-    (
-      CLIENT_REQUEST_CANCELLATION_NAMESPACE,
-      inventory_row(receipt.target.key, receipt.body),
-    ),
-  )
+  missing_transfer.push((CLIENT_REQUEST_CANCELLATION_NAMESPACE, transfer_row))
   assert_true(audit(missing_transfer, None) is Err("missing"))
   missing_witness.push(
-    (
-      CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
-      inventory_row(request_row.target.key, request_row.body),
-    ),
+    (CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE, request_row),
   )
   assert_true(audit(missing_witness, None) is Err("missing"))
   let orphan = returned.map(entry => {
