@@ -336,8 +336,8 @@ async fn check_project_csv_acquisition(
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{\{tables}}}}}
     )
   }
-  let catalog = @host.admit_client_project_connections(connections)
-    .unwrap()
+  let admitted = @host.admit_client_project_connections(connections).unwrap()
+  let catalog = admitted
     .local_files(0, project_file_listing_limits.max_path_bytes, 32)
     .unwrap()
     .prepare_catalog_specification(path + "/data", project_file_listing_limits)
@@ -348,7 +348,7 @@ async fn check_project_csv_acquisition(
     .iter()
     .find_first(v => v.resource == "records")
     .unwrap()
-  let (journal, close, base) = open_conformance_journal(
+  let (journal, close, original_base) = open_conformance_journal(
     path,
     opening,
     root,
@@ -369,33 +369,53 @@ async fn check_project_csv_acquisition(
   }
   defer (if files is Some(file) { file.retire() })
   let base = match files {
-    Some(file) => file.prepare_check_environment(base).unwrap()
-    None => base
+    Some(file) => file.prepare_check_environment(original_base).unwrap()
+    None => original_base
+  }
+  if mixed {
+    journal
+    .with_original_read(_ => {
+      journal.adopt_project_sources_in_original_read(path, admitted, "operator")
+    })
+    .unwrap()
+    .unwrap()
   }
   let (site, check) = journal
     .with_original_read(host => {
-      let account = journal.configuration_in_original_read().unwrap()
-      let check = @host.prepare_funded_client_project_local_file_check(
-        base,
-        [catalog],
-        account,
-        "operator",
-        units => journal.fund_project_read_construction(units, true),
-        _ => (),
-      ).unwrap()
+      let original : NativeLocalPreparedProjectFiles = if mixed {
+        let selected = journal
+          .project_source_selection_in_original_read()
+          .unwrap()
+          .unwrap()
+        journal
+        .prepare_selected_project_files(selected, base, "operator", None)
+        .unwrap()
+        .unwrap()
+      } else {
+        let account = journal.configuration_in_original_read().unwrap()
+        let check = @host.prepare_funded_client_project_local_file_check(
+          base,
+          [catalog],
+          account,
+          "operator",
+          units => journal.fund_project_read_construction(units, true),
+          _ => (),
+        ).unwrap()
+        {
+          check,
+          catalogs: [{ catalog, content_version: false, }],
+          account,
+          standard_account: None,
+        }
+      }
       (
         native_project_csv_sources(
           journal,
-          {
-            check,
-            catalogs: [{ catalog, content_version: false, }],
-            account,
-            standard_account: None,
-          },
+          original,
           "operator",
           host.session.root_primitives,
         ),
-        check,
+        original.check,
       )
     })
     .unwrap()
@@ -496,23 +516,86 @@ async fn check_project_csv_acquisition(
       }
       owner
     }
-    let request = selection_test_project(Some(site))
-    request.project_file_selection = Some("original-selection")
-    request.installed_model_environment = Some(base)
-    let missing_owner = NativeLocalFileRun::new()
-    missing_owner.project_file_selection = request.project_file_selection
+    let request = NativeLocalFileRun::new()
+    let restored = NativeLocalFileRun::new()
+    defer request.retire_declarations()
+    defer restored.retire_declarations()
+    let no_open : NativeLocalProjectFiles = (_, _, _, _) => {
+      abort("approval may not reopen the source")
+    }
+    let (cid, submitted, scope) = journal
+      .with_original_read(_ => {
+        let selected = journal
+          .project_source_selection_in_original_read()
+          .unwrap()
+          .unwrap()
+        let scope = journal
+          .authority_scope_cid_in_original_read("operator", "local")
+          .unwrap()
+        let (checked, _, _) = request
+          .prepare_adopted_source_context(
+            journal,
+            base,
+            None,
+            "operator",
+            "local",
+            scope,
+            Some(no_open),
+            Some(selected),
+            None,
+            CurrentAccount,
+            files,
+          )
+          .unwrap()
+        (selected.selection_cid, checked.0, scope)
+      })
+      .unwrap()
+    let recovered = journal
+      .with_original_read(_ => {
+        let recover = (file : NativeLocalFileRun, expected : String) => {
+          file.restore_model_project_in_original_read(
+            journal,
+            Some(expected),
+            None,
+            files,
+            "operator",
+            scope,
+            Some(no_open),
+            0L,
+            () => Ok(original_base),
+          )
+        }
+        guard recover(NativeLocalFileRun::new(), "sha256:" + "0".repeat(64))
+          is Err(WholeModelAdoption(CustodyLost)) else {
+          abort("changed Project selected on recovery")
+        }
+        recover(restored, cid).unwrap()
+        journal
+        .prepare_current_project_file_environment_in_original_read(
+          base, "operator",
+        )
+        .unwrap()
+      })
+      .unwrap()
+    for actual in [submitted, recovered] {
+      assert_eq(
+        @checked.checking_environment_cid(environment),
+        @checked.checking_environment_cid(actual),
+      )
+    }
     let catalog = request.input_catalog(files, None, None)
+    let saved = restored.input_catalog(files, None, None)
     let only = catalog
       .model_inputs(prepare("SELECT id FROM fixture.records"))
       .unwrap()
     let (single, origin) = request
-      .model_approval_input(Some(only), environment)
+      .model_approval_input(Some(only), submitted)
       .unwrap()
     assert_true(origin is InstalledSelection(_))
     assert_true(physical_equal(single, base))
     assert_true(
       @checked.checking_environment_cid(base) !=
-      @checked.checking_environment_cid(environment),
+      @checked.checking_environment_cid(submitted),
     )
     for reverse in [false, true] {
       let (left, right) = if reverse {
@@ -526,34 +609,40 @@ async fn check_project_csv_acquisition(
         right +
         " b ON a.id = b.id"
       let owner = prepare(sql)
-      let (binding, readers) = catalog.recovered_model_inputs(owner).unwrap()
+      let (binding, readers) = saved.recovered_model_inputs(owner).unwrap()
       assert_true(binding.declarations is Some(_) && binding.project is Some(_))
       let live = catalog.model_inputs(owner).unwrap()
-      for input in [live, binding] {
-        let (selected, origin) = request
-          .model_approval_input(Some(input), environment)
+      for
+        (file, input, checked, foreign) in [
+          (request, live, submitted, restored),
+          (restored, binding, recovered, request),
+        ] {
+        let (selected, origin) = file
+          .model_approval_input(Some(input), checked)
           .unwrap()
-        assert_true(origin is ProjectModelSelection("original-selection"))
-        assert_true(physical_equal(selected, environment))
         assert_true(
-          missing_owner.model_approval_input(Some(input), environment)
+          origin is ProjectModelSelection(original) && original == cid,
+        )
+        assert_true(physical_equal(selected, checked))
+        assert_true(
+          foreign.model_approval_input(Some(input), checked)
           is Err(ModelAuthorizationSourceBindingRequired),
         )
       }
       request.project_file_selection = Some("other-selection")
       assert_true(
-        request.model_approval_input(Some(binding), environment)
+        request.model_approval_input(Some(live), submitted)
         is Err(ModelAuthorizationSourceBindingRequired),
       )
-      request.project_file_selection = Some("original-selection")
+      request.project_file_selection = Some(cid)
       let initial = request
         .model_request_readers(Some(live), None, journal)
         .unwrap()
         .unwrap()
       assert_true(
         verify_recovered_project_selection(
-          Some("original-selection"),
-          request.selected_project_model_source(Some(binding)),
+          Some(cid),
+          restored.selected_project_model_source(Some(binding)),
         )
         is Ok(_),
       )
