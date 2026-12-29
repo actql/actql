@@ -65,8 +65,8 @@ pub fn NativeAtomicValuesTerminal::observe_publication(
       pending,
       at,
       evidence_entries,
-      16,
-      1000,
+      @publication.STORED_READ_VALIDATION_QUANTUM,
+      @publication.STORED_READ_VALIDATION_ROUNDS,
     )
     .map(observed => (saved, observed)),
   )

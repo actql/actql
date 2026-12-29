@@ -739,8 +739,8 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
             pending,
             now(),
             evidence_entries,
-            16,
-            1000,
+            @publication.STORED_READ_VALIDATION_QUANTUM,
+            @publication.STORED_READ_VALIDATION_ROUNDS,
           )
           .map_err(issue => TerminalObservation(issue))
           .bind(receipt => {
