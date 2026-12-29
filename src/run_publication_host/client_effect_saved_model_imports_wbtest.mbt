@@ -121,7 +121,10 @@ test "restored source-free Model evidence keeps the original empty acquisition a
     result_inputs: [],
     available: () => live.val,
   }
-  let restored = { ..scope, custody: restored_infer_call_scope_custody(saved), }
+  let restored = {
+    ..scope,
+    saved_origin: retained_infer_call_scope_origin(saved),
+  }
   let retention = product_expiry_original_retention(product_test_originals())
   let initial = issue_source_free_model_client_effect_evidence(
     compiled, scope, model, retention, 10000, 1000, 20,

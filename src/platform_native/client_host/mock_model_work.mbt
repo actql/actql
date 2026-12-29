@@ -620,7 +620,12 @@ fn NativeClientMockModelWork::original_model_task_ports(
   Array[@compute_local.ManagedProviderInput],
 ) {
   match self.resumption.bind(resumed => resumed.input()) {
-    Some(_) => (None, [])
+    Some(_) =>
+      if self.compiled.compilation is @host.Effects(_) {
+        (None, [])
+      } else {
+        (sources, [])
+      }
     None => (sources, inputs)
   }
 }
@@ -755,7 +760,7 @@ fn NativeClientMockModelWork::open_original_model(
     }
     let opened = match self.resumption.bind(resumed => resumed.input()) {
       Some(input) => {
-        guard sources is None && inputs.is_empty() && prior_input_work == 0L else {
+        guard inputs.is_empty() && prior_input_work == 0L else {
           return Err(ForeignOriginal)
         }
         @infer.start_original_retained_composed(
@@ -774,6 +779,7 @@ fn NativeClientMockModelWork::open_original_model(
           model_retained_bytes,
           model_execution_bytes,
           reference_issuer?,
+          sources~,
           input_body_read~,
         )
       }

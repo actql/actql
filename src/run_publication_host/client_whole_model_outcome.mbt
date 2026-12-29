@@ -125,7 +125,7 @@ pub fn claim_original_whole_model_terminal(
   scope : ClientInferCallScope,
 ) -> Result[ClientWholeModelTerminalRecorder?, ClientInferCallScopeIssue] {
   match scope.custody {
-    LiveInput | SavedInput(_) => return Ok(None)
+    OrdinaryInput => return Ok(None)
     PendingWholeOutcome => ()
     _ => return Err(ForeignInput)
   }

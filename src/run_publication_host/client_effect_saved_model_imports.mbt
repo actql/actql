@@ -17,8 +17,20 @@ fn saved_model_imported_scope_matches(
   for index in 0..<scope.named_sources.length() {
     let original = saved.named_sources[index]
     let retained = scope.named_sources[index]
-    if retained.0 != original.0 || !physical_equal(retained.1, original.1) {
+    if retained.0 != original.0 {
       return false
+    }
+    if !physical_equal(retained.1, original.1) {
+      // A restored Whole borrows observations from its captured DAG. Both
+      // the exact retained Scope and its original Source leaves are required.
+      guard scope.saved_origin is Some(owner) &&
+        physical_equal(owner, saved) &&
+        !(scope.custody is OrdinaryInput) &&
+        scope.sources.get(index) is Some(source) &&
+        physical_equal(source, retained.1) &&
+        saved_whole_observation_matches(original.1, source) else {
+        return false
+      }
     }
   }
   client_infer_call_scope_matches(scope, compiled.owner, scope.input) &&

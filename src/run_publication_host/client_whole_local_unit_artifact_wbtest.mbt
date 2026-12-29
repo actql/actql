@@ -847,6 +847,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
         assert_eq(funding.val, 1)
         call_scope.result_inputs.push(original)
         let snapshot = client_infer_call_scope_snapshot(call_scope).unwrap()
+        let retained = Ref(true)
         let saved = read_client_infer_saved_call_scope(
           compiled,
           definition,
@@ -854,7 +855,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
           plans[index],
           snapshot,
           client_request_authority_scope_cid(request),
-          () => true,
+          () => retained.val,
         ).unwrap()
         assert_eq(saved.result_inputs, [
           (
@@ -863,6 +864,81 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
             manifest.cid,
           ),
         ])
+        let rebind = restore_whole_result_artifact_input(
+          saved,
+          input,
+          0,
+          artifact,
+          manifest,
+          if staged {
+            Some(reader_original)
+          } else {
+            None
+          },
+        ).unwrap()
+        let restored = restore_client_infer_call_scope(
+          saved,
+          input,
+          model_receipt,
+          sources=Some(selected_sources),
+          result_inputs=[rebind],
+        ).unwrap()
+        assert_true(
+          saved_model_imported_scope_matches(compiled, restored, saved),
+        )
+        assert_eq(client_infer_call_scope_snapshot(restored).unwrap(), snapshot)
+        assert_eq(
+          client_infer_call_scope_matches_whole_result_reader(
+            restored, reader_original,
+          ),
+          staged,
+        )
+        assert_true(
+          claim_original_whole_model_terminal(restored) is Ok(Some(_)),
+        )
+        assert_true(
+          claim_original_whole_model_terminal(restored) is Err(ForeignInput),
+        )
+        assert_true(
+          restore_whole_result_artifact_input(
+            saved,
+            input,
+            1,
+            artifact,
+            manifest,
+            None,
+          )
+          is Err(ForeignInput),
+        )
+        assert_true(
+          restore_client_infer_call_scope(
+            saved,
+            input,
+            model_receipt,
+            sources=Some(selected_sources),
+          )
+          is Err(ForeignInput),
+        )
+        assert_true(
+          restore_client_infer_call_scope(
+            saved,
+            input,
+            model_receipt,
+            sources=Some({
+              ..selected_sources,
+              inputs: selected_sources.inputs.rev(),
+            }),
+            result_inputs=[rebind],
+          )
+          is Err(ForeignInput),
+        )
+        retained.val = false
+        assert_true(
+          client_infer_call_scope_snapshot(restored) is Err(ForeignInput),
+        )
+        assert_false(
+          saved_model_imported_scope_matches(compiled, restored, saved),
+        )
         let snapshot_value = parse_plan_identity_value(
           snapshot, 1000000, 100000, 100,
         ).unwrap()

@@ -93,7 +93,7 @@ pub fn bind_original_model_serialization_input(
 /// Project the actual physical execution's own retained admission. A
 /// separately issued admission for the same checked Plan cannot supply the
 /// producer classification.
-pub fn original_live_whole_model_egress(
+pub fn original_whole_model_egress(
   held : OutputUse,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -105,9 +105,10 @@ pub fn original_live_whole_model_egress(
   @publication_host.ClientInferEgressIssue,
 ] {
   let active = held.owner
-  guard original_host_output_matches(held, compiled, definition, plan) &&
-    active.source is Physical(_) &&
-    active.saved_call_scope is None &&
+  guard active.source is Physical(_) &&
+    borrow_original_completed_host_output(held, compiled, definition, plan)
+    is Some((borrowed, _)) &&
+    @relation.completed_output_available(borrowed) &&
     active.call_scope is Some(call) &&
     active.egress_admission is Some(admission) else {
     return Err(ForeignOwner)
@@ -119,7 +120,8 @@ pub fn original_live_whole_model_egress(
     artifact,
     manifest,
   ).bind(original => {
-    if original_host_output_matches(held, compiled, definition, plan) &&
+    if @relation.completed_output_available(borrowed) &&
+      original_host_output_matches(held, compiled, definition, plan) &&
       active.call_scope is Some(current) &&
       physical_equal(current, call) &&
       active.egress_admission is Some(admitted) &&

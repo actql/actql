@@ -260,7 +260,11 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
           guard original_host_output_matches(held, compiled, definition, plan) else {
             return None
           }
-          held.owner.bound_effect_result_at(index)
+          guard held.owner.bound_result_at(index)
+            is Some(EffectResult(_, artifact, manifest)) else {
+            return None
+          }
+          Some((artifact, manifest))
         },
         before_body,
       )

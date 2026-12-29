@@ -234,6 +234,71 @@ fn prepare_client_infer_result_artifact_input_original(
 }
 
 ///|
+fn whole_result_import_interface(
+  occurrence : ClientInferOccurrence,
+  plan : ClientInferPlanGraph,
+  import_index : Int32,
+  artifact : ClientWholeLocalResultArtifact,
+  manifest : ClientWholeLocalResultManifest,
+) -> @checked.BuiltResultInterface? {
+  let owner = artifact.invocation.owner
+  let program = @strategy.graph_program(occurrence.owner.graph)
+  guard client_infer_occurrence_matches_plan(occurrence, plan) &&
+    physical_equal(owner.scope.origin.compiled.owner, occurrence.owner) &&
+    artifact.invocation.unit < occurrence.stage &&
+    @checked.unit_result_import_at(program, occurrence.stage, import_index)
+    is Some(interface) &&
+    interface.producer_unit_definition_cid ==
+    artifact.source.unit_definition_cid &&
+    interface.result_name == artifact.source.result_name &&
+    client_whole_local_result_manifest_matches(manifest, artifact) else {
+    return None
+  }
+  Some(interface)
+}
+
+///|
+// Historical input proves the completed prefix. Only the actual retained
+// producer on this Run can supply a port; no prefix is executed again.
+pub fn restore_whole_result_artifact_input(
+  saved : ClientInferSavedCallScope,
+  input : @execution.CompletedOutput,
+  import_index : Int32,
+  artifact : ClientWholeLocalResultArtifact,
+  manifest : ClientWholeLocalResultManifest,
+  reader : ClientInferWholeResultReaderOriginal?,
+) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  let occurrence = saved.occurrence
+  let owner = artifact.invocation.owner
+  guard physical_equal(owner.scope.origin.compiled, saved.compiled) &&
+    physical_equal(owner.definition, saved.definition) &&
+    whole_result_import_interface(
+      occurrence,
+      saved.plan,
+      import_index,
+      artifact,
+      manifest,
+    )
+    is Some(interface) else {
+    return Err(ForeignInput)
+  }
+  if reader is Some(original) &&
+    !(physical_equal(original.occurrence, occurrence) &&
+    original.import_index == import_index &&
+    physical_equal(original.artifact, artifact) &&
+    physical_equal(original.manifest, manifest) &&
+    client_infer_whole_result_reader_retained(original)) {
+    return Err(ForeignInput)
+  }
+  Ok({
+    occurrence,
+    input,
+    original: Whole(artifact, manifest, reader),
+    interface,
+  })
+}
+
+///|
 /// A Whole-backed Model prefix must consume the canonical exported Result
 /// from the already completed producer Unit at its own checked input port.
 pub fn prepare_client_infer_whole_result_artifact_input(
@@ -248,17 +313,10 @@ pub fn prepare_client_infer_whole_result_artifact_input(
   manifest : ClientWholeLocalResultManifest,
   reader~ : ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
-  let owner = artifact.invocation.owner
-  let program = @strategy.graph_program(occurrence.owner.graph)
-  guard client_infer_occurrence_matches_plan(occurrence, plan) &&
-    physical_equal(owner.scope.origin.compiled.owner, occurrence.owner) &&
-    artifact.invocation.unit < occurrence.stage &&
-    @checked.unit_result_import_at(program, occurrence.stage, import_index)
+  guard whole_result_import_interface(
+      occurrence, plan, import_index, artifact, manifest,
+    )
     is Some(interface) &&
-    interface.producer_unit_definition_cid ==
-    artifact.source.unit_definition_cid &&
-    interface.result_name == artifact.source.result_name &&
-    client_whole_local_result_manifest_matches(manifest, artifact) &&
     @execution.completed_output_matches_port(
       input,
       occurrence.preparation,

@@ -886,8 +886,7 @@ pub fn bind_whole_result_artifact_input(
   manifest : @publication_host.ClientWholeLocalResultManifest,
   reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[Unit, Issue] {
-  guard active.saved_call_scope is None &&
-    active.composed_sources is Some(sources) &&
+  guard active.composed_sources is Some(sources) &&
     @publication_host.client_infer_composed_whole_sources_original(
       sources,
       active.occurrence,
@@ -905,44 +904,55 @@ pub fn bind_whole_result_artifact_input(
 
 ///|
 // Ordinals are unique at bind time. Producers may arrive in either order.
-fn Execution::bound_effect_result_at(
+fn Execution::bound_result_at(
   self : Self,
   index : Int32,
-) -> (
-  @publication_host.ClientEffectLocalResultArtifact,
-  @publication_host.ClientEffectLocalManifest,
-)? {
+) -> ResultArtifactSelection? {
   if self.reclaimed || self.cancelled {
     return None
   }
   for port in self.result_artifacts {
-    if port is EffectResult(actual, artifact, manifest) && actual == index {
-      return Some((artifact, manifest))
+    if result_artifact_selection_index(port) == index {
+      return Some(port)
     }
   }
   None
 }
 
 ///|
-/// Check the reader against the receiving Work's bound port. Saved custody
-/// may be lost during the observation, so fence the same Work on return.
-pub fn Execution::matches_effect_result_reader(
+pub(all) enum ModelDependencyReader {
+  WholeModelReader(@publication_host.ClientInferWholeResultReaderOriginal)
+  EffectModelReader(@publication_host.ClientInferEffectResultReaderOriginal)
+}
+
+///|
+/// The same checked port fences both live and restored receivers.
+pub fn Execution::matches_result_reader(
   self : Self,
   scope : @publication_host.ClientInferCallScope,
   index : Int32,
-  reader : @publication_host.ClientInferEffectResultReaderOriginal,
+  reader : ModelDependencyReader,
 ) -> Bool {
   guard self.call_scope is Some(actual) &&
     physical_equal(actual, scope) &&
-    self.bound_effect_result_at(index) is Some((artifact, manifest)) &&
-    @publication_host.client_infer_call_scope_matches_effect_result_reader(
-      scope,
-      reader,
-      index,
-      artifact,
-      manifest,
-      self.saved_call_scope,
-    ) &&
+    self.bound_result_at(index) is Some(port) &&
+    (match (port, reader) {
+      (WholeResult(_, _, _, Some(consumed)), WholeModelReader(original)) =>
+        physical_equal(consumed, original) &&
+        @publication_host.client_infer_call_scope_matches_whole_result_reader(
+          scope, original,
+        )
+      (EffectResult(_, artifact, manifest), EffectModelReader(original)) =>
+        @publication_host.client_infer_call_scope_matches_effect_result_reader(
+          scope,
+          original,
+          index,
+          artifact,
+          manifest,
+          self.saved_call_scope,
+        )
+      _ => false
+    }) &&
     !self.reclaimed &&
     !self.cancelled &&
     self.call_scope is Some(current) else {
@@ -1399,15 +1409,21 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
             )
           }
           WholeResult(index, artifact, manifest, reader) =>
-            @input.client_infer_completed_whole_result_artifact_input(
-              active.input,
-              active.occurrence,
-              plan,
-              index,
-              artifact,
-              manifest,
-              reader~,
-            )
+            if active.saved_call_scope is Some(saved) {
+              @publication_host.restore_whole_result_artifact_input(
+                saved, completed, index, artifact, manifest, reader,
+              )
+            } else {
+              @input.client_infer_completed_whole_result_artifact_input(
+                active.input,
+                active.occurrence,
+                plan,
+                index,
+                artifact,
+                manifest,
+                reader~,
+              )
+            }
         }
         match input {
           Ok(value) => result_inputs.push(value)
@@ -1417,7 +1433,11 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
       let scoped = match active.saved_call_scope {
         Some(saved) =>
           @publication_host.restore_client_infer_call_scope(
-            saved, completed, receipt,
+            saved,
+            completed,
+            receipt,
+            sources=active.composed_sources,
+            result_inputs~,
           )
         None =>
           @publication_host.issue_client_infer_occurrence_call_scope(
@@ -1441,8 +1461,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
       active.call_scope = Some(scope)
       if active.source is Physical(_) &&
         active.original_preparation is Some(original) &&
-        original.shared_mock &&
-        active.saved_call_scope is None {
+        original.shared_mock {
         active.whole_terminal = match
           @publication_host.claim_original_whole_model_terminal(scope) {
           Ok(value) => value

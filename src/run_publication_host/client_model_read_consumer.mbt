@@ -174,7 +174,7 @@ pub fn handoff_original_provider_input_capacity(
     | ArmedWholeOutcome
     | CompletingWholeOutcome
     | WholeOutcome(_) => return Err(ForeignInput)
-    LiveInput | SavedInput(_) => false
+    OrdinaryInput => false
   }
   let handed = handoff_client_model_read_consumer_input_capacity(
     value, compiled, definition, plan, scope, rows, retained_bytes, execution_bytes,

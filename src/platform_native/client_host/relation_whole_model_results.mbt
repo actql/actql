@@ -411,7 +411,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
   fund_original : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[@host.ClientWholeLocalUnitInvocation, NativeClientSourceWorkIssue] {
-  guard @infer.borrow_original_live_host_output(
+  guard @infer.borrow_original_completed_host_output(
       held,
       self.compiled,
       self.definition,

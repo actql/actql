@@ -225,8 +225,6 @@ pub fn original_issued_invocation_matches_run(InvocationBinding, @run_publicatio
 
 pub fn original_issued_whole_source_invocation_matches_run(InvocationBinding, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Bool
 
-pub fn original_live_whole_model_egress(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest) -> Result[@run_publication_host.ClientWholeModelEgressOriginal, @run_publication_host.ClientInferEgressIssue]
-
 pub fn original_local_model_observation_body(LocalModelObservation) -> @run_publication.CapturedEffectDependencyBody?
 
 pub fn original_local_model_observation_coordinates(LocalModelObservation) -> (Int32, Int32, Int32)?
@@ -252,6 +250,8 @@ pub fn original_model_unparked_read_capacity_available(Execution, @run_publicati
 pub fn original_observation_issuance_metadata_bytes(Execution, ObservationIssuanceLimits) -> Int64?
 
 pub fn original_observation_issuance_slot_count(Execution) -> Int32?
+
+pub fn original_whole_model_egress(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest) -> Result[@run_publication_host.ClientWholeModelEgressOriginal, @run_publication_host.ClientInferEgressIssue]
 
 pub fn output(OutputUse) -> @execution_relation.CompletedOutput?
 
@@ -369,9 +369,9 @@ pub fn start_original_observation_issuance(Execution, @model_execution.OriginalM
 
 pub fn start_original_restored_composed(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, Array[String], () -> Bool, @run_publication_host.ClientInferSavedCallScope, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
 
-pub fn[R : @client_local_host.ClientInferRetainedRows] start_original_restored_composed_rows(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, R, () -> Bool, @run_publication_host.ClientInferSavedCallScope, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
+pub fn[R : @client_local_host.ClientInferRetainedRows] start_original_restored_composed_rows(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, R, () -> Bool, @run_publication_host.ClientInferSavedCallScope, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, sources? : @run_publication_host.ClientInferComposedSources?, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
 
-pub fn start_original_retained_composed(@run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, @run_publication_host.ClientModelResumeInputOriginal, String, () -> Bool, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
+pub fn start_original_retained_composed(@run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, @run_publication_host.ClientModelResumeInputOriginal, String, () -> Bool, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, sources? : @run_publication_host.ClientInferComposedSources?, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
 
 pub fn start_preconsumer_model_unit_identity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, retain_body? : Bool) -> Result[@execution_relation.CompletedRelationIdentityScan, @execution_relation.CompletedExportIssue]
 
@@ -472,7 +472,7 @@ pub struct Execution {
   mut serialized_generation : @run_publication_host.ClientSerializationGeneration?
   // private fields
 }
-pub fn Execution::matches_effect_result_reader(Self, @run_publication_host.ClientInferCallScope, Int32, @run_publication_host.ClientInferEffectResultReaderOriginal) -> Bool
+pub fn Execution::matches_result_reader(Self, @run_publication_host.ClientInferCallScope, Int32, ModelDependencyReader) -> Bool
 
 type ExecutionRunBinding
 
@@ -552,6 +552,11 @@ pub(all) enum ModelCallSettlementOriginalIssue {
   ForeignOriginal
   Capture(@model_execution.ModelExecutionIssue)
   Evidence(@run_publication.RunEvidenceValueIssue)
+}
+
+pub(all) enum ModelDependencyReader {
+  WholeModelReader(@run_publication_host.ClientInferWholeResultReaderOriginal)
+  EffectModelReader(@run_publication_host.ClientInferEffectResultReaderOriginal)
 }
 
 pub struct ObservationIssuance {

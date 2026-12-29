@@ -732,22 +732,12 @@ fn NativeClientMockModelWork::completed_dependency_current(
     @infer.call_scope(active) is Some(call) &&
     @infer.output(held) is Some(output) &&
     @execution.completed_output_available(output) &&
-    (match input {
-      WholeModelInput(_) =>
-        @infer.borrow_original_live_host_output(
-          held,
-          self.compiled,
-          self.definition,
-          self.graph,
-        )
-      EffectModelInput(_) =>
-        @infer.borrow_original_completed_host_output(
-          held,
-          self.compiled,
-          self.definition,
-          self.graph,
-        )
-    })
+    @infer.borrow_original_completed_host_output(
+      held,
+      self.compiled,
+      self.definition,
+      self.graph,
+    )
     is Some((_, model)) &&
     @infer.call_scope(active) is Some(current) &&
     physical_equal(call, current) &&

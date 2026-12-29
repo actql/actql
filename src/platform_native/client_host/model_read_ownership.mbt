@@ -207,19 +207,17 @@ pub fn NativeLocalModelReadOwnership::open(
   )
   .bind(active => {
     if bindings is Some((original, bindings)) {
-      if active.saved_call_scope is None {
-        for (slot, artifact, manifest, _, _) in bindings {
-          match
-            @infer.bind_whole_result_artifact_input(
-              active,
-              slot,
-              artifact,
-              manifest,
-              reader=work.model_output_dependency_reader(slot),
-            ) {
-            Err(issue) => return Err(Model(issue))
-            Ok(_) => ()
-          }
+      for (slot, artifact, manifest, _, _) in bindings {
+        match
+          @infer.bind_whole_result_artifact_input(
+            active,
+            slot,
+            artifact,
+            manifest,
+            reader=work.model_output_dependency_reader(slot),
+          ) {
+          Err(issue) => return Err(Model(issue))
+          Ok(_) => ()
         }
       }
       if !self.whole_result_inputs_current(original, task, bindings) {

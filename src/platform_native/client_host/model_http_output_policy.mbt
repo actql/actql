@@ -136,12 +136,6 @@ priv enum NativeModelDependencyInput {
 }
 
 ///|
-priv enum NativeModelDependencyReader {
-  WholeModelReader(@host.ClientInferWholeResultReaderOriginal)
-  EffectModelReader(@host.ClientInferEffectResultReaderOriginal)
-}
-
-///|
 fn NativeModelDependencyInputs::at(
   self : Self,
   index : Int32,
@@ -214,7 +208,7 @@ priv struct NativeRetainedModelDependencyPort {
   producer : NativeClientMockModelWork
   held : @infer.OutputUse
   input : NativeModelDependencyInput
-  mut reader : NativeModelDependencyReader?
+  mut reader : @infer.ModelDependencyReader?
 }
 
 ///|
@@ -491,7 +485,7 @@ fn[Proof, Reader] NativeClientMockModelWork::resolve_model_output_dependency_mem
   ],
   classify~ : (Proof) -> @environment.DataClassification,
   prepare~ : (NativeRetainedModelDependencyPort) -> Reader?,
-  retain~ : (Reader) -> NativeModelDependencyReader,
+  retain~ : (Reader) -> @infer.ModelDependencyReader,
   resolve~ : (
     @host.ClientInferPendingEgress,
     @host.ClientInferPlanGraph,
@@ -541,7 +535,7 @@ fn NativeClientMockModelWork::resolve_whole_model_output_dependencies(
       guard port.input is WholeModelInput(artifact, manifest, _, _) else {
         return Err(Egress(ForeignOwner))
       }
-      @infer.original_live_whole_model_egress(
+      @infer.original_whole_model_egress(
         port.held,
         port.producer.compiled,
         port.producer.definition,
@@ -772,17 +766,8 @@ fn native_retained_model_dependency_call_scope_matches(
 ) -> Bool {
   @host.client_infer_result_input_inventory_current(scope) &&
   staged.ports.all(port => {
-    match port.reader {
-      Some(WholeModelReader(reader)) =>
-        @host.client_infer_call_scope_matches_whole_result_reader(scope, reader)
-      Some(EffectModelReader(reader)) =>
-        active.matches_effect_result_reader(
-          scope,
-          port.declaration.input,
-          reader,
-        )
-      None => false
-    }
+    port.reader is Some(reader) &&
+    active.matches_result_reader(scope, port.declaration.input, reader)
   }) &&
   native_retained_model_dependency_producers_current(staged)
 }

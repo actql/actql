@@ -857,7 +857,7 @@ fn preconsumer_whole_model_result_current(
     ) {
     return None
   }
-  guard borrow_original_live_host_output(held, compiled, definition, plan)
+  guard borrow_original_completed_host_output(held, compiled, definition, plan)
     is Some((output, model)) &&
     @model.original_completed_model_matches_parent(
       model,
@@ -915,7 +915,9 @@ pub fn issue_original_whole_model_unit_invocation(
     )
     is Some(result_current) &&
     result_current(handoff) &&
-    borrow_original_live_model_relations(held, compiled, definition, plan)
+    borrow_original_model_observation_relations(
+      held, compiled, definition, plan,
+    )
     is Some((_, original_outcomes)) else {
     return Err(ForeignCapturedInput)
   }
