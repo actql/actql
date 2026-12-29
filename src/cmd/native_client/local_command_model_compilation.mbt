@@ -55,7 +55,7 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
 ///|
 priv enum LocalCommandModelPreparationIssue {
   ModelPreparationStop(String)
-  ModelPreparationEgress(@local_host.NativeClientModelHttpIssue, String)
+  ModelPreparationRefusal(@local_host.NativeClientModelHttpIssue, String)
 }
 
 ///|
@@ -153,9 +153,10 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       )
       .map_err(issue => {
-        if issue is ModelHttpInstallation(original) &&
-          original.egress_refusal_code() is Some(code) {
-          ModelPreparationEgress(original, code)
+        if issue
+          is (ModelHttpBinding(original) | ModelHttpInstallation(original)) &&
+          original.preparation_refusal_problem() is Some((code, _)) {
+          ModelPreparationRefusal(original, code)
         } else {
           ModelPreparationStop(self.model_occurrence_issue(issue))
         }
@@ -187,7 +188,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   )
   match plan {
     Err(ModelPreparationStop(message)) => stop(message)
-    Err(ModelPreparationEgress(issue, code)) => Err((issue, code))
+    Err(ModelPreparationRefusal(issue, code)) => Err((issue, code))
     Ok(plan) => Ok(Some({ program: prepared, plan, }))
   }
 }

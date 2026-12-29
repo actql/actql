@@ -7,6 +7,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Dependencies(@environment.ModelDependencyIssue)
   RegisteredModelUnsupported
   RegisteredTaskOutputLimit
+  ExecutionNotSelected
   SavedSelectorUnavailable
   Egress(@host.ClientInferEgressIssue)
   Dispatch(@model.ModelExecutionIssue)
@@ -52,6 +53,7 @@ pub fn NativeClientModelHttpIssue::preparation_refusal_problem(
     return Some((@host.client_authored_query_input_problem, "invalid_input"))
   }
   let code = match self {
+    ExecutionNotSelected => Some("ClientProgramUnsupported")
     RegisteredModelUnsupported =>
       Some("InstalledModelStructuredModelUnsupported")
     _ => self.egress_refusal_code()
@@ -595,14 +597,22 @@ fn[A] NativeLocalJournalCapture::with_original_model_http_task(
   ],
 ) -> Result[A, NativeClientModelHttpIssue] {
   guard physical_equal(configuration.capture, self) &&
-    @environment.model_task_identity(task).2 == configuration.task_cid() &&
-    configuration.execution_file is Some(name) else {
+    @environment.model_task_identity(task).2 == configuration.task_cid() else {
     return Err(ForeignOriginal)
   }
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard physical_equal(host.session.settings, configuration.settings) &&
-      configuration.settings.files.iter().find_first(file => file.name == name)
+    guard physical_equal(host.session.settings, configuration.settings) else {
+      return Err(CustodyLost)
+    }
+    // Only an omitted selection on this adopted Task proves unavailability.
+    // A missing selected file or failure to return the Read is not a refusal.
+    guard configuration.execution_file is Some(name) else {
+      return Ok(Err(NativeClientModelHttpIssue::ExecutionNotSelected))
+    }
+    guard configuration.settings.files
+      .iter()
+      .find_first(file => file.name == name)
       is Some(materials) else {
       return Err(CustodyLost)
     }

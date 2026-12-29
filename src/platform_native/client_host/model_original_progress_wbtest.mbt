@@ -435,7 +435,12 @@ test "only definite registered model capability and selected token refusals clos
     NativeClientModelHttpIssue::RegisteredModelUnsupported.preparation_refusal_problem(),
     Some(("InstalledModelStructuredModelUnsupported", "operation_failed")),
   )
+  assert_eq(
+    NativeClientModelHttpIssue::ExecutionNotSelected.preparation_refusal_problem(),
+    Some(("ClientProgramUnsupported", "implementation_limit")),
+  )
   let unresolved : Array[NativeClientModelHttpIssue] = [
+    SavedSelectorUnavailable,
     Dispatch(InvalidProvider),
     Original(CustodyLost),
     Original(ConfigurationLimit),

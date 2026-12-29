@@ -1223,6 +1223,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Dependencies(@check_environment.ModelDependencyIssue)
   RegisteredModelUnsupported
   RegisteredTaskOutputLimit
+  ExecutionNotSelected
   SavedSelectorUnavailable
   Egress(@run_publication_host.ClientInferEgressIssue)
   Dispatch(@model_execution.ModelExecutionIssue)
