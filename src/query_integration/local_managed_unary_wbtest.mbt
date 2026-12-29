@@ -1839,12 +1839,12 @@ test "Local identity frame exact growth and one-short refusal keep original cust
     let ledger = @strategy.captured_dag_ledger(run)
     // The original Values Result uses id/amount; the selected projection
     // renames amount to total. Both identities retain their checked names.
-    // null and 10.0 are four-byte scalars. Quote the larger original key
-    // set using the existing punctuation and six-byte escaping bound.
-    let input_frame = 3 + (4 + 2 * 6 + 4) + (4 + 6 * 6 + 4)
-    let selected_frame = 3 + (4 + 2 * 6 + 4) + (4 + 5 * 6 + 4)
+    // The original id values 1 and 2 use one byte each. The amount column
+    // needs four for null. A rename changes the key, not either cell bound.
+    let input_frame = 3 + (4 + 2 * 6 + 1) + (4 + 6 * 6 + 4)
+    let selected_frame = 3 + (4 + 2 * 6 + 1) + (4 + 5 * 6 + 4)
     let frame = Int32::max(input_frame, selected_frame)
-    assert_eq(frame, 67)
+    assert_eq(frame, 64)
     let growth = @execution.execution_capacity_inventory_add(
       0L,
       @execution.CanonicalWireBytes,
@@ -1864,6 +1864,7 @@ test "Local identity frame exact growth and one-short refusal keep original cust
     } else {
       None
     }
+    let reserved = @resources.ledger_usage(ledger).reserved_execution_bytes
     let live = Ref(true)
     (operations.prepare_finalization)(task, operations.storage_bytes, () => {
       live.val
@@ -1927,6 +1928,10 @@ test "Local identity frame exact growth and one-short refusal keep original cust
         is Err(_),
       )
     } else {
+      assert_eq(
+        @resources.ledger_usage(ledger).reserved_execution_bytes - reserved,
+        growth,
+      )
       assert_true(complete && failure is None)
       (operations.settle)().unwrap()
       let output = (operations.complete)(task, operations.storage_bytes, () => {
