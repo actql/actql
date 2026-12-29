@@ -42,16 +42,18 @@ function records(directory) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
+    journal.exec('BEGIN');
+    const original = journal.prepare(`SELECT record_key, revision, body
+      FROM actql_records WHERE namespace = ? ORDER BY record_key`);
     return {
       submissions: journal.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body
         FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
-      runs: journal.prepare(`SELECT record_key FROM actql_records
-        WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
+      runs: original.all('client_runs'),
+      decisions: original.all('client_run_execution_decisions'),
       usage: journal.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS body
         FROM actql_records WHERE namespace IN ('client_submitted_intent_usage', 'client_submitted_intent_custody')
         ORDER BY namespace, record_key`).all(),
-      committed: journal.prepare(`SELECT record_key FROM actql_records
-        WHERE namespace = 'public_index' ORDER BY record_key`).all(),
+      committed: original.all('public_index'),
     };
   } finally {journal.close();}
 }
@@ -161,14 +163,27 @@ test('Node inline VALUES saves the funded terminal row and refuses a Manifest th
 test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async t => {
   const input = program([{id: 7}, {id: 11}], [], ['id']);
   let expected;
-  await withClient(100000, async client => {
+  let acceptedDecisions;
+  await withClient(100000, async (client, directory) => {
     const run = await client.start(input);
     assert.equal((await run.wait()).status, 'succeeded');
     expected = await run.result('answer').all();
+    acceptedDecisions = records(directory).decisions.length;
   });
   await withClient(100000, async (client, directory) => {
     const submissionRef = client.newSubmission({nonce: 'unused-after-capacity'});
     const before = records(directory);
+    const overflow = JSON.stringify(exceedingSavedManifest(input));
+    const refusesSameReference = error => {
+      requireCapacityRefusal(error);
+      assert.deepEqual(error.outcome.submissionRef, submissionRef);
+      return true;
+    };
+    await assert.rejects(client.startSource(overflow, {
+      format: 'json', submissionRef, attemptId: 'capacity-isolated',
+    }), refusesSameReference);
+    assert.deepEqual(records(directory), before);
+
     // Start both SDK calls together. Order only the delivery of their real
     // intent digests so the oversized submission reaches the Host first.
     const digest = crypto.subtle.digest;
@@ -181,13 +196,9 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
       }
       return Promise.all([firstDigest, computed]).then(([, value]) => value);
     });
-    const refused = assert.rejects(client.startSource(JSON.stringify(exceedingSavedManifest(input)), {
+    const refused = assert.rejects(client.startSource(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-first',
-    }), error => {
-      requireCapacityRefusal(error);
-      assert.deepEqual(error.outcome.submissionRef, submissionRef);
-      return true;
-    });
+    }), refusesSameReference);
     const firstCalls = orderedDigests.mock.callCount();
     const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
     orderedDigests.mock.restore();
@@ -199,6 +210,7 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     const after = records(directory);
     assert.equal(after.submissions.length - before.submissions.length, 1);
     assert.equal(after.runs.length - before.runs.length, 1);
+    assert.equal(after.decisions.length - before.decisions.length, acceptedDecisions);
     assert.equal(after.committed.length - before.committed.length, 1);
     assertRetainedIntentUsage(after);
     const intent = JSON.parse(JSON.parse(after.submissions[0].body).intent);
@@ -247,7 +259,7 @@ test('Node funds the largest terminal Journal row for many Results', async () =>
   }, {resultNames: names.toSorted(), storeObjects: 32});
 });
 
-test('Node bounds a named task graph before writing Preparing', async () => {
+test('Node refuses a second named task graph at the adopted Journal limit before Preparing', async () => {
   await withClient(undefined, async (client, directory) => {
     const chained = program([{id: 1}, {id: 2}], [], ['id']);
     chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
@@ -257,6 +269,7 @@ test('Node bounds a named task graph before writing Preparing', async () => {
     assert.equal((await admitted.wait()).status, 'succeeded');
     assert.deepEqual(await admitted.result('answer').all(), [{id: 1}, {id: 2}]);
     const before = records(directory);
+    assert.equal(before.submissions.length, 1);
     assertRetainedIntentUsage(before);
     await assert.rejects(client.startSource(JSON.stringify(chained), {format: 'json', requestId: 'chained-overflow'}),
       requireCapacityRefusal);
