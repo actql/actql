@@ -112,19 +112,12 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
     site,
     declarations~,
   )
-  let query_contracts = self.original.require_effect_sources(
-    @local_host.borrow_native_local_registered_effect_query_contracts(
-      runtime, prepared,
-    ),
+  let selection = self.original.require_effect_sources(
+    @local_host.select_native_local_registered_effect_inputs(runtime, prepared),
   )
   self.original.with_business_request(self.capture, () => {
     self.original.require_effect_sources(
-      @local_host.select_native_local_registered_effect_inputs(
-        prepared,
-        query_contracts,
-        readers,
-        self.installed_contracts,
-      ),
+      selection.bind_readers(readers, self.installed_contracts),
     )
   })
 }

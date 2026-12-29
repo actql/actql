@@ -199,17 +199,17 @@ async fn InstalledLocalSubmission::run_file_effect(
           @engine.installed_engine_read(physical.engine, registration)
         }),
       )
-      let query_contracts = require_installed_local_submission(
-        @installed_host.borrow_native_local_registered_effect_query_contracts(
+      let selection = require_installed_local_submission(
+        @installed_host.select_native_local_registered_effect_inputs(
           runtime, prepared,
         ).map_err(issue => Managed(issue)),
       )
       Some(
         require_installed_local_submission(
           self.with_request_preparation(journal, () => {
-            @installed_host.select_native_local_registered_effect_inputs(
-              prepared, query_contracts, readers, contracts,
-            ).map_err(issue => Managed(issue))
+            selection
+            .bind_readers(readers, contracts)
+            .map_err(issue => Managed(issue))
           }),
         ),
       )

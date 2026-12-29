@@ -148,8 +148,6 @@ pub fn[I] borrow_native_client_model_plan_input(@client_local_host.ClientRequest
 
 pub fn[I] borrow_native_client_request_plan_input(@client_local_host.ClientRequestPreparation[I], I) -> Result[NativeClientSubmittedRequestBody, NativeClientSubmittedPreparationIssue]
 
-pub fn borrow_native_local_registered_effect_query_contracts(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation) -> Result[(String, String)?, @client_local_host.ClientInstalledManagedRunIssue]
-
 pub fn[Input] borrow_original_local_model_plan(@client_local_host.ClientRequestPreparation[Input], Input, NativeClientSubmittedRequestBody, @run_publication_host.PreparedClientProgram, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalModelPlanBorrowIssue]
 
 pub fn[I] borrow_static_model_occurrences(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientRequestComputationKind, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[(Array[@run_publication_host.ClientInferOccurrence], Bool), NativeStaticModelIssue]
@@ -648,7 +646,7 @@ pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapaci
 
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
-pub fn select_native_local_registered_effect_inputs(@run_publication_host.PreparedClientEffectComputation, (String, String)?, NativeLocalRequestSourceReaders, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn select_native_local_registered_effect_inputs(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation) -> Result[NativeRegisteredEffectSelection, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
@@ -5519,6 +5517,11 @@ pub(all) struct NativeRegisteredEffectSavedResponse {
   status_code : Int32
   body : Bytes
 }
+
+pub struct NativeRegisteredEffectSelection {
+  // private fields
+}
+pub fn NativeRegisteredEffectSelection::bind_readers(Self, NativeLocalRequestSourceReaders, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
