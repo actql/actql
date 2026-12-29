@@ -112,6 +112,13 @@ pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
 }
 
 ///|
+/// A logical input count is a row refusal. Failed budget state, invalid
+/// limits and other dimensions do not establish an exceeded row count.
+pub fn row_failure_is_row_limit(issue : RowIssue) -> Bool {
+  issue is (RowLimit | LogicalRows(InputRowLimit))
+}
+
+///|
 /// Only the closed logical-work constructor selects this dimension. Generic
 /// RowLimit, control/workspace, failed-budget and live-value refusals do not.
 pub fn row_failure_is_logical_work_limit(issue : RowIssue) -> Bool {

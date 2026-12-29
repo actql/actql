@@ -116,6 +116,47 @@ test "Source terminal retention separates row rejection from unavailable executi
 }
 
 ///|
+test "Source execution retains an input row refusal without treating an unknown budget as a limit" {
+  for
+    (row, confirmed) in (
+      [
+        (RowLimit, true),
+        (LogicalRows(InputRowLimit), true),
+        (LogicalRows(FailedLogicalBudget), false),
+        (LogicalRows(InvalidLogicalLimits), false),
+        (OwnerMismatch, false),
+      ] : Array[(@execution.RowIssue, Bool)]) {
+    for
+      cause in (
+        [Execution(Rows(1, row)), Guard(Execution(Rows(1, row)))] :
+        Array[@connector.FixedComputeIssue]) {
+      for
+        issue in (
+          [
+            LocalExecution(Driver(Configuration(cause))),
+            LocalExecution(Driver(Execution(Compute(cause)))),
+          ] : Array[NativeClientSourceWorkIssue]) {
+        let actual = original_source_compute_refusal(issue).map(failure => {
+          failure.diagnostic()
+        })
+        assert_eq(
+          actual,
+          if confirmed {
+            Some(
+              (
+                "ACTQL_E_EXECUTION_LIMIT", "Compute exceeded its row execution limit",
+              ),
+            )
+          } else {
+            None
+          },
+        )
+      }
+    }
+  }
+}
+
+///|
 test "Source Compute retains the confirmed request memory refusal" {
   let issue : @local_driver.LocalDispatchIssue = ExecutionCapacityRefusal(
     @resources.ExecutionLimit,
@@ -893,6 +934,8 @@ test "File residual reports only confirmed compute limits after returning its re
         Residual(Guard(MeasurementWork)),
         Residual(Guard(ValueBytes(Output, 0, 0))),
         Residual(Execution(Rows(0, RowLimit))),
+        Residual(Execution(Rows(0, LogicalRows(InputRowLimit)))),
+        Residual(Guard(Execution(Rows(0, LogicalRows(InputRowLimit))))),
         Residual(Guard(Execution(Rows(0, RowLimit)))),
         Residual(ControlWorkLimit),
       ] : Array[@rows.RowHostIssue]) {

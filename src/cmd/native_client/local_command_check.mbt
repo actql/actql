@@ -2059,13 +2059,16 @@ fn local_file_row_failure_message(issue : @execution.RowIssue) -> String {
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-input-mismatch"
     InvalidRows =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-invalid-rows"
-    RowLimit => @local_host.native_local_compute_row_limit_diagnostic().0
     InvalidRowLimits =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-invalid-limits"
     MissingOrderedResourceContext =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-ordered-context-missing"
-    LogicalRows(_) =>
-      "LocalOriginalSourceWorkUnavailable:compute-driver-row-logical-budget-unclassified"
+    RowLimit | LogicalRows(_) =>
+      if @execution.row_failure_is_row_limit(issue) {
+        @local_host.native_local_compute_row_limit_diagnostic().0
+      } else {
+        "LocalOriginalSourceWorkUnavailable:compute-driver-row-logical-budget-unclassified"
+      }
     Evaluation(_, _, original) =>
       local_file_evaluation_kind_failure_message(original.kind)
     Comparison(original) | Aggregation(original) =>

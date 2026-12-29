@@ -177,10 +177,25 @@ test "Values command projects only the original typed row execution limit" {
     assert_true(rendered.contains(code))
     assert_false(rendered.contains("private supplied query"))
   }
+  local_command_diagnostic_reset()
+  local_values_command_diagnostic(
+    @local_host.Execution(
+      Driver(Execution(Compute(Execution(Rows(7, LogicalRows(InputRowLimit)))))),
+    ),
+  )
+  assert_eq(
+    local_command_primary_diagnostic("private supplied query"),
+    (code, message),
+  )
   let other : Array[@local_host.NativeClientValuesWorkIssue] = [
     @local_host.AuthorizationDenied,
     @local_host.Configuration,
     @local_host.Execution(Fenced),
+    @local_host.Execution(
+      Driver(
+        Configuration(Execution(Rows(7, LogicalRows(FailedLogicalBudget)))),
+      ),
+    ),
     @local_host.Execution(UnsupportedGraph),
     @local_host.Journal(test_original_routed_commit_issue()),
   ]

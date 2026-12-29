@@ -5,8 +5,9 @@ fn local_values_command_diagnostic(
   issue : @local_host.NativeClientValuesWorkIssue,
 ) -> Unit {
   match issue {
-    Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) =>
-      command_preparation_diagnostic.val = RuntimeRowExecutionLimit
+    Execution(Driver(driver)) if @local_host.native_local_driver_row_limit(
+        driver,
+      ) => command_preparation_diagnostic.val = RuntimeRowExecutionLimit
     Execution(Driver(original)) =>
       if @local_driver.local_managed_failure_budget(original)
         is Some(Memory(_, ..)) {
