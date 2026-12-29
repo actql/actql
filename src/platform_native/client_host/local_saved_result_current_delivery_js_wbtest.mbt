@@ -81,6 +81,98 @@ async test "a named Result delivery finishes its admitted lease and the next Rea
 
 ///|
 #cfg(target="js")
+async test "the original Model Read returns before its physical response" {
+  with_named_result_delivery_store((capture, _, _, _, _) => {
+    let yield_read = @async.Semaphore::Semaphore(1, initial_value=0)
+    let entered = @async.Semaphore::Semaphore(1, initial_value=0)
+    let receive_model = @async.Semaphore::Semaphore(1, initial_value=0)
+    let metadata = capture.lend_original_read_metadata().unwrap()
+    @async.with_task_group(group => {
+      let work = group.spawn(() => {
+        capture.with_original_read_async(
+          async fn(host) noraise {
+            guard capture.async_read is Some(read) &&
+              capture.original_resources is Some(original) else {
+              return false
+            }
+            entered.release()
+            yield_read.acquire()
+            guard capture.return_async_model_read(original, host, read) is Ok(_) else {
+              return false
+            }
+            receive_model.acquire()
+            capture.enter_returned_async_model_read(read) is Ok(current) &&
+            physical_equal(current, host)
+          },
+          retained_metadata=metadata,
+        )
+      })
+      entered.acquire()
+      assert_true(capture.original_read_is_entered())
+      let waiter = group.spawn(() => {
+        capture.wait_for_original_read_return(() => true)
+      })
+      yield_read.release()
+      assert_true(waiter.wait() is Ok(_))
+      assert_true(capture.with_original_read(_ => ()) is Ok(_))
+      receive_model.release()
+      assert_true(work.wait() is Ok(true))
+    })
+    assert_true(capture.return_original_read_metadata(metadata))
+  })
+}
+
+///|
+#cfg(target="js")
+async test "failed Read return and Journal replacement refuse without another notification" {
+  with_named_result_delivery_store((capture, _, route, _, _) => {
+    let entered = @async.Semaphore::Semaphore(1, initial_value=0)
+    let release = @async.Semaphore::Semaphore(1, initial_value=0)
+    @async.with_task_group(group => {
+      let read = group.spawn(() => {
+        capture.with_original_read_async(async fn(_) noraise {
+          entered.release()
+          release.acquire()
+        })
+      })
+      entered.acquire()
+      assert_true(capture.original_read_is_entered())
+      assert_true(
+        capture.wait_for_original_read_return(() => false, abort=() => {
+          Some(Closed)
+        })
+        is Err(Closed),
+      )
+      let waiting = @async.Semaphore::Semaphore(1, initial_value=0)
+      let waiter = group.spawn(() => {
+        waiting.release()
+        capture.wait_for_original_read_return(() => true)
+      })
+      waiting.acquire()
+      let receiver = route.receiver
+      let original = capture.original_resources.unwrap()
+      let ready = receiver.ready
+      let issue = NativeLocalStoreOperationIssue::StoreOperationCapture(
+        CustodyLost,
+      )
+      ignore(receiver.interrupt_business(original, issue))
+      assert_true(waiter.wait() is Err(CustodyLost))
+      assert_true(capture.original_read_is_entered())
+      assert_true(
+        capture.wait_for_original_read_return(() => true) is Err(CustodyLost),
+      )
+      receiver.primary = None
+      receiver.ready = ready
+      original.interrupted = false
+      capture.read_operation_issue = None
+      release.release()
+      assert_true(read.wait() is Ok(_))
+    })
+  })
+}
+
+///|
+#cfg(target="js")
 async fn verify_delivery_with_current_account(
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,

@@ -68,7 +68,7 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
     ),
   )
   let issue = installed_saved_effect_answer_issue(original)
-  let failure : InstalledLocalReturnedEffectFailure = {
+  let failure : InstalledLocalReturnedRunFailure = {
     reference,
     revision: 9L,
     expires_ms: 2000L,
@@ -76,9 +76,7 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   }
   let failures = []
   let observe = (state, selected, now) => {
-    installed_local_wait_after_effect_return(
-      state, selected, limits, now, failures,
-    )
+    observe_returned_run_failure(state, selected, limits, now, failures)
   }
   // The same poll works when the Work returns before or after waiting starts.
   assert_true(observe(Ok(resuming), reference, 1000L) is Ok(_))
@@ -98,21 +96,18 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   assert_true(observe(Ok(resuming), reference, 1999L) is Err(_))
   assert_true(observe(Ok(resuming), reference, 2000L) is Ok(_))
   assert_true(
-    physical_equal(
-      live_returned_effect_wait_failures(failures, 1999L),
-      failures,
-    ),
+    physical_equal(live_returned_run_failures(failures, 1999L), failures),
   )
   // An ordinary status poll releases the record even without another failure.
-  let other : InstalledLocalReturnedEffectFailure = {
+  let other : InstalledLocalReturnedRunFailure = {
     ..failure,
     reference: { ..reference, definition_cid: "other", },
     expires_ms: 2500L,
   }
-  let active = live_returned_effect_wait_failures([failure, other], 2000L)
+  let active = live_returned_run_failures([failure, other], 2000L)
   assert_eq(active.length(), 1)
   assert_eq(active[0].expires_ms, other.expires_ms)
-  assert_true(live_returned_effect_wait_failures(active, 2500L).is_empty())
+  assert_true(live_returned_run_failures(active, 2500L).is_empty())
   assert_true(observe(Ok(resuming), reference, -1L) is Ok(_))
   assert_eq(
     installed_local_wait_issue(Callback(issue)),
@@ -150,6 +145,47 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   }
   assert_true(
     observe(Err(Adoption(Journal(AuthorizationDenied))), reference, 1000L)
+    is Err(Adoption(Journal(AuthorizationDenied))),
+  )
+}
+
+///|
+test "a returned Model approval failure is visible only for its original claim" {
+  let reference : InstalledLocalRunRef = {
+    namespace_id: "workspace",
+    scope: "scope",
+    definition_cid: "run",
+  }
+  let failure : InstalledLocalReturnedRunFailure = {
+    reference,
+    revision: 9L,
+    expires_ms: 2000L,
+    issue: Submission(PublicationUnavailable),
+  }
+  let resuming =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"resuming","revision":3,"updated_at":"2026-10-16T00:00:00.000Z","result_available":false,"result_availability":{},"control":{"cancellation_requested":false,"physical_stop":"unknown","revision":9},"next_action":{"kind":"none"}}
+  let observe = state => {
+    observe_returned_run_failure(
+      state,
+      reference,
+      installed_run_observation_limits,
+      1000L,
+      [failure],
+    )
+  }
+  assert_true(observe(Ok(resuming)) is Err(Submission(PublicationUnavailable)))
+  let cancelled = resuming.replace_all(
+    old="\"cancellation_requested\":false",
+    new="\"cancellation_requested\":true",
+  )
+  assert_true(observe(Ok(cancelled)) is Ok(_))
+  let reconciled = resuming.replace_all(
+    old="resuming",
+    new="needs_reconciliation",
+  )
+  assert_true(observe(Ok(reconciled)) is Ok(_))
+  assert_true(
+    observe(Err(Adoption(Journal(AuthorizationDenied))))
     is Err(Adoption(Journal(AuthorizationDenied))),
   )
 }

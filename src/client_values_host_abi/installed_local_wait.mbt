@@ -1,6 +1,13 @@
 ///|
-// An acknowledged Work return can precede or follow the first wait poll.
-priv struct InstalledLocalReturnedEffectFailure {
+let installed_run_observation_limits : @publication.CommittedPublicationLimits = {
+  wire_bytes: 100000,
+  nodes: 10000,
+  depth: 64,
+}
+
+///|
+// An acknowledged Work return can precede or follow the first observation.
+priv struct InstalledLocalReturnedRunFailure {
   reference : InstalledLocalRunRef
   revision : Int64
   expires_ms : Int64
@@ -8,10 +15,10 @@ priv struct InstalledLocalReturnedEffectFailure {
 }
 
 ///|
-fn live_returned_effect_wait_failures(
-  failures : Array[InstalledLocalReturnedEffectFailure],
+fn live_returned_run_failures(
+  failures : Array[InstalledLocalReturnedRunFailure],
   now : Int64,
-) -> Array[InstalledLocalReturnedEffectFailure] {
+) -> Array[InstalledLocalReturnedRunFailure] {
   if failures.iter().any(failure => now >= failure.expires_ms) {
     failures.filter(failure => now < failure.expires_ms)
   } else {
@@ -20,35 +27,36 @@ fn live_returned_effect_wait_failures(
 }
 
 ///|
-fn InstalledLocalRuntime::retain_returned_effect_wait_failure(
+fn InstalledLocalRuntime::retain_returned_run_failure(
   self : Self,
-  failure : InstalledLocalReturnedEffectFailure,
+  failure : InstalledLocalReturnedRunFailure,
   now : Int64,
 ) -> Unit {
-  self.returned_effect_wait_failures = live_returned_effect_wait_failures(
-    self.returned_effect_wait_failures,
+  self.returned_run_failures = live_returned_run_failures(
+    self.returned_run_failures,
     now,
   )
   if now < 0L ||
     now >= failure.expires_ms ||
-    self.returned_effect_wait_failures
+    self.returned_run_failures
     .iter()
     .any(old => {
       old.reference == failure.reference && old.revision == failure.revision
     }) {
     return
   }
-  self.returned_effect_wait_failures.push(failure)
+  self.returned_run_failures.push(failure)
 }
 
 ///|
-// A successful, current, authorized Read of this Run is required on each poll.
-fn installed_local_wait_after_effect_return(
+// The authorized saved state wins when reconciliation or a later claim has
+// advanced the Run. An observation failure never replaces that state.
+fn observe_returned_run_failure(
   state : Result[String, InstalledLocalRuntimeIssue],
   reference : InstalledLocalRunRef,
   limits : @publication.CommittedPublicationLimits,
   now : Int64,
-  failures : Array[InstalledLocalReturnedEffectFailure],
+  failures : Array[InstalledLocalReturnedRunFailure],
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   state.bind(wire => {
     guard !failures.is_empty() &&
@@ -63,9 +71,18 @@ fn installed_local_wait_after_effect_return(
       state.status is @publication.Resuming else {
       return Ok(wire)
     }
+    let order = state.order()
+    let revision = match order.control {
+      Some({ cancellation_requested: true, .. }) => return Ok(wire)
+      Some({ revision: @publication.ControlRevision(revision), .. }) => revision
+      None => {
+        let @publication.RunRevision(revision) = order.revision
+        revision
+      }
+    }
     for failure in failures {
       if failure.reference == reference &&
-        state.order().revision == @publication.RunRevision(failure.revision) &&
+        revision == failure.revision &&
         now < failure.expires_ms {
         return Err(failure.issue)
       }
@@ -316,11 +333,7 @@ async fn wait_original_installed_run(
   if interrupted() is Some(reason) {
     return Err(installed_local_wait_issue(reason))
   }
-  let limits : @publication.CommittedPublicationLimits = {
-    wire_bytes: 100000,
-    nodes: 10000,
-    depth: 64,
-  }
+  let limits = installed_run_observation_limits
   owner.with_authorized_run(
     reference,
     decide,
@@ -361,15 +374,8 @@ async fn wait_original_installed_run(
             if observed is Ok(_) && interrupted() is Some(_) {
               return Ok(None)
             }
-            let state = installed_local_wait_after_effect_return(
-              observed,
-              reference,
-              limits,
-              now().to_int64(),
-              original.returned_effect_wait_failures,
-            )
             installed_local_wait_after_model_return(
-              state,
+              observed,
               reference,
               since,
               limits,

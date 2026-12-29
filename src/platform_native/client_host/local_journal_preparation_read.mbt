@@ -83,14 +83,45 @@ pub fn NativeLocalJournalCapture::original_read_is_entered(self : Self) -> Bool 
 }
 
 ///|
+/// Only a live original may report temporary Read contention.
+pub fn NativeLocalJournalCapture::original_read_return_issue(
+  self : Self,
+) -> NativeLocalAdoptionIssue? {
+  if self.read_operation_issue is Some(issue) {
+    return Some(issue)
+  }
+  if self.closing || !(self.opening is JournalAcquired(_)) {
+    return Some(Closed)
+  }
+  guard self.original_resources is Some(original) &&
+    !original.interrupted &&
+    !self.read_operation.is_invalidated() else {
+    return Some(OriginalResourceScopePending)
+  }
+  None
+}
+
+///|
 /// Park until the original Read is available. A Model transport can return
 /// this Read before its provider response arrives.
 pub async fn NativeLocalJournalCapture::wait_for_original_read_return(
   self : Self,
   available : () -> Bool,
-) -> Unit {
-  while self.original_read_is_entered() || !available() {
+  abort~ : () -> NativeLocalAdoptionIssue? = () => None,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  while true {
+    if abort() is Some(issue) {
+      return Err(issue)
+    }
+    if self.original_read_return_issue() is Some(issue) {
+      return Err(issue)
+    }
+    if !self.original_read_is_entered() && available() {
+      return Ok(())
+    }
     self.read_returned.wait()
+  } nobreak {
+    Ok(())
   }
 }
 

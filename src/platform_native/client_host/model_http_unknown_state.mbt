@@ -87,6 +87,19 @@ fn NativeClientMockModelWork::claimed_model_resume(
 }
 
 ///|
+/// Keep the acknowledged claim's observation window without retaining any
+/// Model inputs, capability or Work after physical return.
+pub fn NativeClientMockModelWork::model_resume_observation_window(
+  self : Self,
+) -> (Int64, Int64)? {
+  self
+  .claimed_model_resume()
+  .map(claim => {
+    (claim.lease.observation_revision(), claim.acknowledged_expiry_ms)
+  })
+}
+
+///|
 fn NativeClientMockModelWork::has_unsettled_entered_call(self : Self) -> Bool {
   self.entry_recorded &&
   !(self.active is Some(active) &&

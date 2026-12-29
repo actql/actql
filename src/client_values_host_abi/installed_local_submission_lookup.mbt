@@ -156,12 +156,18 @@ fn[T] InstalledLocalRuntime::with_installed_source_control_read(
 ) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
   guard self.journal is Some(journal) else { return Err(Closed) }
   match self.active_run_control_store() {
-    None =>
+    None => {
+      if journal.original_read_is_entered() {
+        return Err(
+          journal.original_read_return_issue().unwrap_or(OriginalReadContended),
+        )
+      }
       journal.with_original_read(
         _ => observe(journal),
         transfer~,
         retained_metadata?,
       )
+    }
     Some(store) => {
       guard store.operation is Some(operation) else {
         return Err(OriginalResourceScopePending)
@@ -182,6 +188,33 @@ fn[T] InstalledLocalRuntime::with_installed_source_control_read(
       }
     }
   }
+}
+
+///|
+fn InstalledLocalRuntime::installed_read_return_issue(
+  self : Self,
+  original : @installed_host.NativeLocalJournalCapture,
+) -> @installed_host.NativeLocalAdoptionIssue? {
+  guard self.journal is Some(current) && physical_equal(current, original) else {
+    return Some(Closed)
+  }
+  if self.submission_return_blocked() {
+    return Some(OriginalResourceScopePending)
+  }
+  original.original_read_return_issue()
+}
+
+///|
+async fn InstalledLocalRuntime::await_installed_original_read_return(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  available : () -> Bool,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  journal
+  .wait_for_original_read_return(available, abort=() => {
+    self.installed_read_return_issue(journal)
+  })
+  .map_err(issue => Adoption(issue))
 }
 
 ///|
@@ -587,7 +620,7 @@ async fn lookup_installed_submission(
       )
       .map_err(issue => {
         match (authority, issue) {
-          (AdoptedLocal, OriginalResourceScopePending) =>
+          (AdoptedLocal, OriginalResourceScopePending | OriginalReadContended) =>
             "ClientConnectionDenied"
           _ => installed_local_submission_lookup_issue(issue)
         }

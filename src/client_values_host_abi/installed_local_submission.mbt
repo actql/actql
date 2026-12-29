@@ -2033,7 +2033,7 @@ async fn submit_installed_local(
     return Err(stopped)
   }
   let admitted = @js_async.Promise::from_async(abort_signal=signal, () => {
-    journal.wait_for_original_read_return(() => {
+    let returned = original.await_installed_original_read_return(journal, () => {
       let body_available = match (original.https_body, request_body) {
         (None, _) => true
         (Some(current), Some(owned)) => physical_equal(current, owned)
@@ -2043,7 +2043,8 @@ async fn submit_installed_local(
       original.submission_return_blocked() ||
       (body_available && original.active_run_control_store() is None)
     })
-    guard lease.is_open() &&
+    guard returned is Ok(_) &&
+      lease.is_open() &&
       !original.submission_return_blocked() &&
       !@async.is_being_cancelled() else {
       return Err(stopped)

@@ -43,24 +43,18 @@ pub fn client_begin_configured_https_request_body(
 ///|
 async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
   lane : @client.ClientHttpRequestBodyLane,
   operation : String,
-) -> Unit {
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
   let available = () => {
     self.active_run_control_store() is None || self.submission_return_blocked()
   }
   while true {
     self.https_body_turn.acquire()
-    guard self.journal is Some(journal) else { return }
-    // A cooperative answer still owns the same original Read. Keep other
-    // HTTPS preparations outside that Read until its owner returns it.
-    let answer_yielding = () => {
-      self.checkpoint_answer is Some(work) && work.yielding_checkpoint_answer
-    }
-    if answer_yielding() {
+    if self.installed_read_return_issue(journal) is Some(issue) {
       self.https_body_turn.release()
-      journal.wait_for_original_read_return(() => !answer_yielding())
-      continue
+      return Err(Adoption(issue))
     }
     // A second signed batch needs its own Read. A Model resume can
     // yield the Journal before the physical reply, but cannot lend the
@@ -72,11 +66,16 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
       !self.submission_return_blocked()
     if (!(lane is Submit) && !independent_answer) ||
       (!journal.original_read_is_entered() && available()) {
-      return
+      return Ok(())
     }
     // Leave the turn available to cancellation and other controls.
     self.https_body_turn.release()
-    journal.wait_for_original_read_return(available)
+    if self.await_installed_original_read_return(journal, available)
+      is Err(issue) {
+      return Err(issue)
+    }
+  } nobreak {
+    Err(Adoption(Closed))
   }
 }
 
@@ -86,10 +85,11 @@ async fn InstalledLocalRuntime::admit_configured_https_request_body(
   lane : @client.ClientHttpRequestBodyLane,
   operation : String,
 ) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
-  self.acquire_configured_https_body_turn(lane, operation)
-  let answer = self
-    .foreground_submission()
-    .bind(work => work.model.answer_return)
+  guard self.journal is Some(journal) else { return Err(Adoption(Closed)) }
+  if self.acquire_configured_https_body_turn(journal, lane, operation)
+    is Err(issue) {
+    return Err(issue)
+  }
   let mut opened = false
   let first = self.begin_configured_https_request_body(lane, () => {
     opened = true
@@ -97,17 +97,20 @@ async fn InstalledLocalRuntime::admit_configured_https_request_body(
   })
   // The body has not acquired a Request or consumed any input. Returning
   // after a failed preparation would require that same body's own cleanup.
-  guard lane is SourceControl &&
-    !opened &&
+  guard !opened &&
     self.configured_https_scope is Some(_) &&
     self.https_body is None &&
-    first is Err(issue) &&
-    answer is Some(owner) &&
-    owner.defers_original_read(issue) &&
-    self.await_installed_model_answer_read_return(owner) else {
+    first is Err(Adoption(OriginalReadContended)) else {
     return first
   }
-  self.acquire_configured_https_body_turn(lane, operation)
+  if self.await_installed_original_read_return(journal, () => true)
+    is Err(issue) {
+    return Err(issue)
+  }
+  if self.acquire_configured_https_body_turn(journal, lane, operation)
+    is Err(issue) {
+    return Err(issue)
+  }
   self.begin_configured_https_request_body(lane, () => {
     self.open_configured_https_request_body(lane)
   })
@@ -125,6 +128,16 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
     (!active || lane is SourceControl) else {
     original.https_body_turn.release()
     return Err(Adoption(OriginalResourceScopePending))
+  }
+  if !active &&
+    original.journal is Some(journal) &&
+    journal.original_read_is_entered() {
+    original.https_body_turn.release()
+    return Err(
+      Adoption(
+        journal.original_read_return_issue().unwrap_or(OriginalReadContended),
+      ),
+    )
   }
   // Acquire the original control Read before retaining a request body. A
   // stopped Work may still own cleanup without an active control Read.

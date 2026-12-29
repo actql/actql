@@ -297,7 +297,8 @@ try {
       ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(metadataPoll ? [`--retained-model-runs=${metadataRuns}`] : []),
-      ...(concurrentCapacity ? ['--retained-model-runs=2'] : []),
+      ...(concurrentCapacity || (mode === 'approval-stop-wait' && transport === 'http')
+        ? ['--retained-model-runs=2'] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation'] : []),
       ...(held || approvalStop || firstUnknown ? ['--hold-provider'] : []),
       ...(concurrentCapacity || firstOwnerCompletes ? ['--observe-held-provider'] : [])],
@@ -885,6 +886,16 @@ async function exercise(client: Client) {
     const state = await run.status({signal});
     assert.equal(state.status, 'waiting_checkpoint');
     assert.equal(state.run_id, original.runId);
+    const sibling = mode === 'approval-stop-cancel' && transport === 'http'
+      ? await client.start(secondCapacityProgram(), {
+        submissionRef: client.newSubmission({nonce: 'held-approval-sibling'}), signal,
+      }) : undefined;
+    const siblingBefore = await sibling?.wait({signal});
+    if (sibling !== undefined) {
+      assert.notDeepEqual(sibling.ref, run.ref);
+      assert.equal(siblingBefore?.status, 'waiting_checkpoint');
+      assert.notEqual(siblingBefore?.run_id, original.runId);
+    }
     const {native: {model_reviewer: {key_id: keyId, reviewer_id: reviewerId}}} =
       read<{native: {model_reviewer: {key_id: string; reviewer_id: string}}}>('source/model-reviewer.json');
     const privateKey = readFileSync(join(directory, 'source', keyId + '.pem'));
@@ -898,6 +909,22 @@ async function exercise(client: Client) {
     save('signed-answer.json', {answer, resolution: committed.results[0]});
     if (mode === 'approval-stop-cancel') {
       await peerEntered.promise;
+      if (sibling !== undefined) {
+        const siblingState = await sibling.status({signal});
+        assert.deepEqual(siblingState, siblingBefore);
+        assert.ok(siblingState.control);
+        const reply = await sibling.cancel({expectedRevision: siblingState.control.revision, signal});
+        assert.equal(reply.kind, 'accepted');
+        assert.equal(reply.cancellation.kind, 'accepted');
+        assert.deepEqual(reply.cancellation.ref, sibling.ref);
+        const cancelled = await sibling.status({signal});
+        assert.equal(cancelled.run_id, siblingState.run_id);
+        assert.equal(cancelled.control?.cancellation_requested, true);
+        assert.equal(cancelled.control?.physical_stop, 'confirmed');
+        assert.equal(cancelled.result_available, false);
+        assert.equal(calls, 1, 'only the first Run entered the provider');
+        assert.equal(provider?.closed, false, 'sibling control completed while the response was held');
+      }
       await cancelHeldRun(run, signal, {runId: original.runId});
       return;
     }

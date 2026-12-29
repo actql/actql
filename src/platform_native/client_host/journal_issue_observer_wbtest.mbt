@@ -75,6 +75,7 @@ fn test_observe_adoption(
       emit(123)
       test_observe_arena(p0, emit, depth - 1)
     }
+    OriginalReadContended => emit(139)
     OriginalResourceScopePending => emit(124)
     OriginalResourceLeave(p0, p1) => {
       emit(125)

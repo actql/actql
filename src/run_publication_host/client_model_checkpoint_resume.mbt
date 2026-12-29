@@ -223,6 +223,12 @@ pub fn ClientModelResumeLease::execution_attempt(self : Self) -> Int32? {
 }
 
 ///|
+/// The exact Run revision admitted with this claim.
+pub fn ClientModelResumeLease::observation_revision(self : Self) -> Int64 {
+  self.run_revision
+}
+
+///|
 pub fn ClientModelResumeLease::identifies(
   self : Self,
   claim : @checkpoint.ResumeClaim,

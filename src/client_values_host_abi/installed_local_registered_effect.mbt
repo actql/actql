@@ -426,7 +426,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   if returned is Ok(_) &&
     result is Err(issue) &&
     observed_failure.val is Some((reference, revision, expires_ms)) {
-    original.retain_returned_effect_wait_failure(
+    original.retain_returned_run_failure(
       { reference, revision, expires_ms, issue, },
       now().to_int64(),
     )

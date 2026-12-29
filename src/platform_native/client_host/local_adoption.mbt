@@ -104,6 +104,7 @@ pub(all) enum NativeLocalAdoptionIssue {
     NativeClientRunJournalIssue,
   )
   OriginalResources(@arena.InstalledArenaLocalHostResourcesIssue)
+  OriginalReadContended
   OriginalResourceScopePending
   OriginalResourceLeave(
     NativeLocalAdoptionIssue?,

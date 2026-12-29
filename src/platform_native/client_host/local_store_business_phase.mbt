@@ -9,8 +9,11 @@ fn NativeLocalStoreOperationReceiver::interrupt_business(
   self.refuse(issue) |> ignore
   original.interrupted = true
   if self.capture.read_operation_issue is None {
-    self.capture.read_operation_issue = Some(OriginalResourceScopePending)
+    self.capture.read_operation_issue = Some(
+      journal_store_operation_issue(self.primary.unwrap_or(issue)),
+    )
   }
+  self.capture.notify_original_read_return()
   self.primary.unwrap_or(issue)
 }
 
@@ -356,10 +359,29 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   retained_metadata? : NativeLocalReadMetadata,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
-  guard receiver.source_control is Some(control) &&
-    !control.reading &&
-    receiver.original is Some(original) else {
+  let capture = receiver.capture
+  if capture.original_read_return_issue() is Some(issue) {
+    return Err(issue)
+  }
+  if receiver.primary is Some(issue) {
+    return Err(journal_store_operation_issue(issue))
+  }
+  guard receiver.ready &&
+    !receiver.closed &&
+    !receiver.closing &&
+    receiver.original is Some(original) &&
+    capture.original_resources is Some(current) &&
+    physical_equal(original, current) else {
     return Err(OriginalResourceScopePending)
+  }
+  guard receiver.source_control is Some(control) && !control.reading else {
+    return Err(
+      if capture.original_read_is_entered() {
+        OriginalReadContended
+      } else {
+        OriginalResourceScopePending
+      },
+    )
   }
   let run_metadata = original.metadata_read
   let control_metadata = retained_metadata.unwrap_or_else(() => {
@@ -386,18 +408,16 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   if receiver.holds_original_work_read(original) {
     return Ok(observe(receiver.capture))
   }
-  let adoption = issue => {
-    match issue {
-      StoreOperationCapture(original) => original
-      _ => NativeLocalAdoptionIssue::OriginalResourceScopePending
-    }
-  }
   self
   .with_original_work_read(capture => Ok(observe(capture)), _ => Ok(()), () => {
     ()
   })
-  .map_err(adoption)
-  .bind(pair => pair.0.bind(value => pair.1.map(_ => value).map_err(adoption)))
+  .map_err(journal_store_operation_issue)
+  .bind(pair => {
+    pair.0.bind(value => {
+      pair.1.map(_ => value).map_err(journal_store_operation_issue)
+    })
+  })
 }
 
 ///|

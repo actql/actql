@@ -378,7 +378,7 @@ struct InstalledLocalRuntime {
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
-  mut returned_effect_wait_failures : Array[InstalledLocalReturnedEffectFailure]
+  mut returned_run_failures : Array[InstalledLocalReturnedRunFailure]
   mut debug_work : InstalledLocalDebugWork?
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
@@ -496,7 +496,7 @@ fn open_installed_local_runtime(
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
-      returned_effect_wait_failures: [],
+      returned_run_failures: [],
       debug_work: None,
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,
@@ -624,7 +624,7 @@ fn InstalledLocalRuntime::open(
       )
       .map(result => {
         let (journal, policy) = result
-        self.journal = Some(journal)
+        self.set_installed_journal(Some(journal))
         self.configured_https_scope = Some(
           @host.client_local_node_values_installed_scope_cid(policy),
         )
@@ -635,7 +635,7 @@ fn InstalledLocalRuntime::open(
   .open_adopted_sdk_journal(
     self.root_primitives.read_effective_account,
     adoption => self.adoption = Some(adoption),
-    journal => self.journal = Some(journal),
+    journal => self.set_installed_journal(Some(journal)),
     operator_home=selection.operator_home,
     source_profile=selection.source_profile,
     require_mock=selection.profile_selection is AdoptedMockInstallation,
@@ -732,7 +732,7 @@ async fn InstalledLocalRuntime::close_runtime(
   self
   .close_runtime_originals()
   .map(_ => {
-    self.returned_effect_wait_failures.clear()
+    self.returned_run_failures.clear()
     if self.run_observer is Some(observer) {
       observer.close()
       self.run_observer = None
@@ -793,11 +793,23 @@ fn InstalledLocalRuntime::close_runtime_originals(
     after_installation=() => {
       original.retained = None
       original.adoption = None
-      original.journal = None
+      original.set_installed_journal(None)
       original.configured_https_scope = None
     },
     after_runtime=() => original.runtime = None,
   )
+}
+
+///|
+fn InstalledLocalRuntime::set_installed_journal(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture?,
+) -> Unit {
+  let previous = self.journal
+  self.journal = journal
+  if previous is Some(previous) {
+    previous.notify_original_read_return()
+  }
 }
 
 ///|

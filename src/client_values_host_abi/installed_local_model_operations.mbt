@@ -120,8 +120,11 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
     work => {
       match work {
         ModelAnswerWork(submission) =>
-          self.drive_original_model_target(submission, now, yield_turn)
-          |> ignore
+          if self.drive_original_model_target(submission, now, yield_turn)
+            is Err(_) &&
+            self.original.submission_slot(submission) is Some(_) {
+            return false
+          }
         PreparationAnswerWork(held) =>
           self.drive_resumed_submission(
             ReopenPreparation(held),
@@ -385,16 +388,24 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
-  guard self.original.submission_slot(submission) is Some(_) &&
+  guard self.original.submission_slot(submission) is Some(slot) &&
     physical_equal(submission.connection, self.connection) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
+  let journal = self.original.journal
   let driven = self.drive_retained_original_model_work(submission, now, () => {
     await_installed_local_turn(yield_turn)
   })
   let published = match driven {
     Ok(work) => self.publish_original_model_work(submission, work)
     Err(issue) => Err(issue)
+  }
+  let window = for work in submission.model.work {
+    if work.model_resume_observation_window() is Some(window) {
+      break Some(window)
+    }
+  } nobreak {
+    None
   }
   let stopped = Ref(None)
   let closed = if submission.effect_work is Some(_) {
@@ -405,32 +416,50 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     submission.finish_original_model_transport().bind(_ => submission.close())
   }
   let closed = closed.map_err(issue => Submission(issue))
-  match closed {
-    Ok(_) => self.original.forget_submission(submission)
-    Err(_) =>
-      if submission.model.answer_return is Some(returned) {
-        returned.unconfirmed = true
-        if self.original.journal is Some(journal) {
-          journal.notify_original_read_return()
-        }
-      }
-  }
-  submission.model.resume_reference = None
   // A confirmed capacity refusal was already recorded by the original stop
   // owner. Reconciliation can now read it through the current Run authority.
-  if closed is Ok(_) && submission.model.acknowledged_capacity_failure {
-    return Ok(())
-  }
-  published
-  .bind(_ => closed)
-  .bind(_ => {
-    if driven is Ok(@installed_host.CompletedOriginalEffectModel(reply)) &&
-      @installed_host.native_model_resume_observation(reply, stopped.val)
-      is None {
-      return Err(Submission(PublicationUnavailable))
-    }
+  let result = if closed is Ok(_) &&
+    submission.model.acknowledged_capacity_failure {
     Ok(())
-  })
+  } else {
+    published
+    .bind(_ => closed)
+    .bind(_ => {
+      if driven is Ok(@installed_host.CompletedOriginalEffectModel(reply)) &&
+        @installed_host.native_model_resume_observation(reply, stopped.val)
+        is None {
+        return Err(Submission(PublicationUnavailable))
+      }
+      Ok(())
+    })
+  }
+  if submission.model.answer_return is Some(answer) &&
+    result is Err(issue) &&
+    window is Some((revision, expires_ms)) &&
+    journal is Some(journal) &&
+    self.original.journal is Some(current) &&
+    physical_equal(journal, current) {
+    // This is an observation of the acknowledged approval's Work, not a
+    // terminal Run write. The current saved Run can still resolve uncertainty.
+    self.original.retain_returned_run_failure(
+      { reference: answer.reference, revision, expires_ms, issue, },
+      now().to_int64(),
+    )
+  }
+  match closed {
+    Ok(_) => self.original.forget_submission(submission)
+    Err(_) => {
+      slot.stage = ReturnBlocked
+      if submission.model.answer_return is Some(answer) {
+        answer.unconfirmed = true
+      }
+      if self.original.journal is Some(journal) {
+        journal.notify_original_read_return()
+      }
+    }
+  }
+  submission.model.resume_reference = None
+  result
 }
 
 ///|

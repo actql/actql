@@ -7,7 +7,6 @@ priv struct InstalledLocalCheckpointAnswerWork {
   metadata : @installed_host.NativeLocalReadMetadata
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
   mut registered_effect : InstalledRegisteredEffectWork?
-  mut yielding_checkpoint_answer : Bool
 }
 
 ///|
@@ -434,10 +433,6 @@ async fn answer_configured_checkpoint(
   let reply = journal
     .with_original_read_async(
       _ => {
-        work.yielding_checkpoint_answer = true
-        defer {
-          work.yielding_checkpoint_answer = false
-        }
         if journal.yield_before_configured_checkpoint_selection(() => {
             await_installed_local_turn(yield_turn)
           })
@@ -811,7 +806,6 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
     metadata,
     effect: None,
     registered_effect: None,
-    yielding_checkpoint_answer: false,
   }
   self.checkpoint_answer = Some(work)
   Ok((work, journal, runtime))

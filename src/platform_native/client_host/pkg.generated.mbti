@@ -1195,6 +1195,7 @@ pub fn NativeClientMockModelWork::local_observation_dependency_originals(Self) -
 pub fn NativeClientMockModelWork::local_observation_original(Self) -> @actql/actql/run_publication.CapturedEffectDependencyBody?
 pub fn NativeClientMockModelWork::matches_unopened_plan(Self, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits) -> Bool
 pub fn NativeClientMockModelWork::model_output_dependency_reader(Self, Int32) -> @run_publication_host.ClientInferWholeResultReaderOriginal?
+pub fn NativeClientMockModelWork::model_resume_observation_window(Self) -> (Int64, Int64)?
 pub fn NativeClientMockModelWork::needs_entry_persistence(Self) -> Bool
 pub fn NativeClientMockModelWork::observation_original(Self) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract)?
 pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(Self, NativeLocalPublisherBinding?, NativeClientSubmissionReference, String, () -> String, (NativeClientMockModelIssue) -> Unit, (() -> Result[@actql/actql/run_publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue]) -> T, physical_stop_confirmed? : Bool) -> T?
@@ -1952,6 +1953,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   Inspection(NativeClientStateInspectionIssue)
   InstallationReadTransactionFailure(NativeLocalAdoptionIssue, NativeClientRunJournalIssue)
   OriginalResources(@installed_arena_control.InstalledArenaLocalHostResourcesIssue)
+  OriginalReadContended
   OriginalResourceScopePending
   OriginalResourceLeave(NativeLocalAdoptionIssue?, @installed_arena_control.InstalledArenaLocalHostResourcesIssue)
   InspectionCleanup(@remote_journal.NativeRemoteJournalIssue)
@@ -3475,6 +3477,7 @@ pub fn NativeLocalJournalCapture::original_failure(Self) -> NativeLocalJournalOp
 pub fn NativeLocalJournalCapture::original_host(Self) -> NativeLocalHostConnection?
 pub fn NativeLocalJournalCapture::original_issue_family(Self) -> Int32
 pub fn NativeLocalJournalCapture::original_read_is_entered(Self) -> Bool
+pub fn NativeLocalJournalCapture::original_read_return_issue(Self) -> NativeLocalAdoptionIssue?
 pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionSession
 pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
@@ -3578,7 +3581,7 @@ pub fn NativeLocalJournalCapture::submission_originals_in_original_read(Self) ->
 pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_read(Self, @program_check.CheckEnvironment, NativeLocalEffectCompilation, NativeRegisteredEffectInputs?, NativeLocalTargetReadRecovery?) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::suspend_original_read_for_preparation(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::upgrade_run_policy_in_original_read(Self, String, String, String, String, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue]
-pub async fn NativeLocalJournalCapture::wait_for_original_read_return(Self, () -> Bool) -> Unit
+pub async fn NativeLocalJournalCapture::wait_for_original_read_return(Self, () -> Bool, abort? : () -> NativeLocalAdoptionIssue?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::waiting_model_publication_store(Self) -> @publication_store.Store?
 pub async fn[T] NativeLocalJournalCapture::with_original_delivery_turn(Self, async () -> T) -> T
 pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self, async (NativeLocalHostConnection) -> T noraise) -> Result[T, NativeLocalAdoptionIssue] noraise

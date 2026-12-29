@@ -314,30 +314,6 @@ pub fn client_installed_configured_https_status(
 }
 
 ///|
-fn InstalledModelAnswerReturn::defers_original_read(
-  self : Self,
-  issue : InstalledLocalRuntimeIssue,
-) -> Bool {
-  !self.unconfirmed && issue is Adoption(OriginalResourceScopePending)
-}
-
-///|
-async fn InstalledLocalRuntime::await_installed_model_answer_read_return(
-  self : Self,
-  answer : InstalledModelAnswerReturn,
-) -> Bool {
-  guard self.journal is Some(journal) else { return false }
-  journal.wait_for_original_read_return(() => {
-    answer.unconfirmed ||
-    !(self.pending_model_answer_return(answer.reference) is Some(active) &&
-    physical_equal(answer, active))
-  })
-  !answer.unconfirmed &&
-  self.journal is Some(current) &&
-  physical_equal(current, journal)
-}
-
-///|
 async fn read_authorized_installed_status(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
@@ -361,19 +337,23 @@ async fn read_authorized_installed_status(
       )
     })
   }
+  let journal = original.journal
   let first = read()
-  guard first is Err(issue) &&
-    original.pending_model_answer_return(reference) is Some(answer) &&
-    answer.defers_original_read(issue) else {
+  guard first is Err(Adoption(OriginalReadContended)) &&
+    journal is Some(journal) else {
     return first
   }
-  // Release the original authorization transfer before parking. Only this
-  // answer owns the contested Read. Reauthorize and reselect after return.
-  let returned = original.await_installed_model_answer_read_return(answer) catch {
-    _ => false
+  // Release the original authorization transfer before parking. Reauthorize
+  // and reselect as soon as this Journal can lend its Read again.
+  let returned = original.await_installed_original_read_return(journal, () => {
+    true
+  }) catch {
+    _ => return first
   }
-  guard returned else { return first }
-  read()
+  match returned {
+    Ok(_) => read()
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
@@ -401,8 +381,8 @@ async fn observe_installed_original_status(
   let selected = Ref(None)
   let read = () => {
     let at = now()
-    original.returned_effect_wait_failures = live_returned_effect_wait_failures(
-      original.returned_effect_wait_failures,
+    original.returned_run_failures = live_returned_run_failures(
+      original.returned_run_failures,
       at.to_int64(),
     )
     owner
@@ -465,7 +445,13 @@ async fn observe_installed_original_status(
       selected.val.bind(run => run.selected_rows()),
     )
   }
-  status
+  observe_returned_run_failure(
+    status,
+    reference,
+    installed_run_observation_limits,
+    now().to_int64(),
+    original.returned_run_failures,
+  )
 }
 
 ///|
@@ -683,8 +669,13 @@ async fn refresh_original_publication_status(
       !original.submission_return_blocked()
     }
     if busy() {
-      journal.wait_for_original_read_return(() => !busy()) catch {
+      let returned = original.await_installed_original_read_return(journal, () => {
+        !busy()
+      }) catch {
         _ => return Err(Adoption(OriginalResourceScopePending))
+      }
+      if returned is Err(issue) {
+        return Err(issue)
       }
       guard original.journal is Some(current) &&
         physical_equal(current, journal) &&
