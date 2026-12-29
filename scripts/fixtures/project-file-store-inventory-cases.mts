@@ -22,12 +22,21 @@ export function projectFileStoreKeyedSource() {
 }
 
 export function projectFileStoreRows101(split = false) {
-  const expected=Array.from({length:101},(_,index)=>({
+  return projectFileStoreRows(101, split, split
+    ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition');
+}
+
+export function projectFileStoreListedRows(count: 82 | 101) {
+  return projectFileStoreRows(count, false, `project-file-store-${count}rows-one-listing`);
+}
+
+function projectFileStoreRows(count: 82 | 101, split: boolean, name: string) {
+  const expected=Array.from({length:count},(_,index)=>({
     path:`${split ? (index % 2 === 0 ? 'left-' : 'right-') : ''}input-${String(index).padStart(3,'0')}.jsonl`,
-    body:JSON.stringify({id:index,token:`payload-${(index*37)%101}`})+'\n'}));
+    body:JSON.stringify({id:index,token:`payload-${(index*37)%count}`})+'\n'}));
   // Creation order deliberately differs from key order. Every key also owns
   // distinct literal bytes, so zipping independently ordered inventories fails.
-  const inputs=Array.from({length:101},(_,index)=>expected[(index*57)%101]);
+  const inputs=Array.from({length:count},(_,index)=>expected[(index*57)%count]);
   const listing = (prefix: string) =>
     `FROM LIST_FILES(source, glob => '${prefix}-*') |> SELECT path, size_bytes, resource, version`;
   const source = split
@@ -35,10 +44,10 @@ export function projectFileStoreRows101(split = false) {
       'input_files AS (FROM left_files |> UNION ALL (FROM right_files)) ' +
       projectFileStoreListingSql.replace('FROM LIST_FILES(source) AS f', 'FROM input_files AS f')
     : projectFileStoreListingSql;
-  return Object.freeze({name:split ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition',format:'sql' as const,
+  return Object.freeze({name,format:'sql' as const,
     source,
     inputs:Object.freeze(inputs.map(file=>Object.freeze(file))),
-    expectedWrites:101,expectedDefinitions:1,resultName:'answer',
+    expectedWrites:count,expectedDefinitions:1,resultName:'answer',
     expectedProjection:Object.freeze(expected.map(({path,body})=>({path,size_bytes:Buffer.byteLength(body)}))
       .sort((left,right)=>left.path.localeCompare(right.path)).map(Object.freeze)),
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});

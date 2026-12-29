@@ -22,7 +22,7 @@ import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
-import {projectFileStoreOrdinaryCases} from './fixtures/project-file-store-inventory-cases.mjs';
+import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -60,9 +60,10 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
   from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
-const splitStoreOnly = selection === '--project-file-store' &&
-  extra.length === 1 && extra[0] === 'split-51-50';
-assert(duckdbLibrary && (extra.length === 0 || splitStoreOnly) &&
+const storeCase = selection === '--project-file-store' && extra.length === 1 &&
+  (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101')
+  ? extra[0] : undefined;
+assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
@@ -5112,7 +5113,15 @@ try {
       }
     };
     const entries = ['cli', 'sdk'] as const;
-    if (!splitStoreOnly) {
+    if (storeCase === 'keyed-1') {
+      const authored = projectFileStoreKeyedSource();
+      for (const entry of entries) {
+        await check({kind: 'ordinary', entry, authored}, 'keyed-1', 'keyed-1');
+      }
+    } else if (storeCase === 'cli-82' || storeCase === 'cli-101') {
+      const count = storeCase === 'cli-82' ? 82 : 101;
+      await check({kind: 'single-listing', entry: 'cli', count}, storeCase, storeCase);
+    } else if (storeCase === undefined) {
       for (const entry of entries) {
         for (const boundary of ['exact', 'one-byte-over', 'claim-cut'] as const) {
           await check({kind: 'capacity', entry, boundary}, `${entry}-${boundary}`, boundary);
@@ -5125,8 +5134,10 @@ try {
         }
       }
     }
-    for (const entry of entries) {
-      await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
+    if (storeCase === undefined || storeCase === 'split-51-50') {
+      for (const entry of entries) {
+        await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
+      }
     }
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--project-model-approval') {

@@ -12,7 +12,8 @@ import {
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore}
   from './native-local-adoption.mjs';
 import {
-  projectFileStoreInventoryAcceptance, projectFileStoreMember1, projectFileStoreOrdinaryCases, projectFileStoreRows101,
+  projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1,
+  projectFileStoreOrdinaryCases, projectFileStoreRows101,
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
@@ -203,12 +204,13 @@ type FixtureOptions = {
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
   splitListing: boolean;
+  standardStore: boolean;
   resultBytes?: number;
   artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
 };
 
 async function prepareInstalledStore(
-  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing}: FixtureOptions,
+  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -227,7 +229,7 @@ async function prepareInstalledStore(
     await mkdir(sourceDirectory, {mode: 0o700});
     await Promise.all(sourceFiles.map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
   }
-  if (splitListing) {
+  if (standardStore) {
     const path = join(configuration, 'run-installation.json');
     const run = JSON.parse(await readFile(path, 'utf8'));
     run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
@@ -311,7 +313,8 @@ async function observeFile(root: string, name: string) {
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
-  {kind: 'split-listing'}
+  {kind: 'split-listing'} |
+  {kind: 'single-listing'; count: 82 | 101}
 );
 
 export async function checkInstalledProjectFileStore(
@@ -324,11 +327,13 @@ export async function checkInstalledProjectFileStore(
   const {entry} = selected;
   const capacityCase = selected.kind === 'capacity' ? selected : undefined;
   const splitListing = selected.kind === 'split-listing';
+  const standardStore = splitListing || selected.kind === 'single-listing';
   const claimCut = capacityCase?.boundary === 'claim-cut';
   const capacityRefusal = capacityCase !== undefined && capacityCase.boundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = capacityCase ? (capacityRefusal ? 1625 : 1626) : undefined;
   const authored = selected.kind === 'ordinary' ? selected.authored
+    : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
     : splitListing ? projectFileStoreRows101(true) : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   const conflict = 'conflict' in authored;
@@ -336,8 +341,8 @@ export async function checkInstalledProjectFileStore(
   const root = join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
-      sourceFiles: authored.inputs, splitListing,
-      resultBytes: splitListing ? nativeSourceResultStore.capacityBytes : resultBytes});
+      sourceFiles: authored.inputs, splitListing, standardStore,
+      resultBytes: standardStore ? nativeSourceResultStore.capacityBytes : resultBytes});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
   const handoff = join(root, 'original.json');
