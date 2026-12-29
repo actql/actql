@@ -56,7 +56,7 @@ test "keyed Content keeps the completed original requirements during later ledge
 
 ///|
 test "keyed Content changed or foreign quote inputs require their own full preparation" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
+  let (parent, input, prepared, selected, request, (declaration, row_limits)) = request_content_fixture()
   let contracts = selected.installed_contracts
   let read = (
     capacity,
@@ -170,8 +170,8 @@ test "keyed Content changed or foreign quote inputs require their own full prepa
     prepared,
     copied,
     selected.keyed,
-    selected.declaration,
-    selected.row_limits,
+    declaration,
+    row_limits,
     [8193L, 8192L],
     [4096L, 4096L],
     4096,
@@ -206,10 +206,11 @@ test "keyed Content changed or foreign quote inputs require their own full prepa
 ///|
 test "same-parent keyed Content Core tuple and later ledger keep the selected originals" {
   let calls = Ref(0)
-  let (parent, input, prepared, selected, request) = request_content_fixture(current=() => {
-    calls.val += 1
-    true
-  })
+  let (parent, input, prepared, selected, request, (declaration, _)) = request_content_fixture(current=() => {
+      calls.val += 1
+      true
+    },
+  )
   complete_request_content_preparation(parent, input, request, selected).unwrap()
   let run = begin_request_content_managed_run(parent, request).unwrap()
   // The existing C WholeSource input-kind/publication getter assertions are
@@ -220,7 +221,7 @@ test "same-parent keyed Content Core tuple and later ledger keep the selected or
     run,
     prepared,
     request,
-    selected.declaration,
+    declaration,
     selected.direct_stage,
   ).unwrap()
   assert_eq(calls.val, before + 1)
@@ -269,13 +270,14 @@ test "same-parent keyed Content Core tuple and later ledger keep the selected or
 ///|
 test "keyed Content Source tuple does not escape after current retires its selected payload" {
   let action : Ref[(() -> Unit)?] = Ref(None)
-  let (parent, input, prepared, selected, request) = request_content_fixture(current=() => {
-    if action.val is Some(run) {
-      action.val = None
-      run()
-    }
-    true
-  })
+  let (parent, input, prepared, selected, request, (declaration, _)) = request_content_fixture(current=() => {
+      if action.val is Some(run) {
+        action.val = None
+        run()
+      }
+      true
+    },
+  )
   complete_request_content_preparation(parent, input, request, selected).unwrap()
   let run = begin_request_content_managed_run(parent, request).unwrap()
   let retired = Ref(false)
@@ -287,7 +289,7 @@ test "keyed Content Source tuple does not escape after current retires its selec
       run,
       prepared,
       request,
-      selected.declaration,
+      declaration,
       selected.direct_stage,
     )
     is Err(_),

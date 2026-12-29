@@ -45,7 +45,7 @@ test "successor terminal Serialization retention uses its exact retained compila
 
 ///|
 test "successor Content retention keeps its genuine Content variant and original body holder" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
+  let (parent, input, prepared, selected, request, _) = request_content_fixture()
   complete_request_content_preparation(parent, input, request, selected).unwrap()
   let run = begin_request_content_managed_run(parent, request).unwrap()
   assert_true(run.preparation is Some(PreparationContentManaged(_, _)))

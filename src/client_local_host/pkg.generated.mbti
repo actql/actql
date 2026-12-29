@@ -216,8 +216,6 @@ pub fn begin_installed_managed_capture_source_read(ClientInstalledManagedRun, @r
 
 pub fn begin_installed_managed_catalog_whole_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledWholeSourceCapacity, occurrence? : Int32) -> Result[(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity), ClientInstalledManagedRunIssue]
 
-pub fn begin_installed_managed_keyed_source_read(ClientInstalledManagedRun, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, @client_row_source_host.RowDeclaration) -> Result[ClientInstalledKeyedSourceRead, ClientInstalledSourceReadIssue]
-
 pub fn begin_installed_managed_model_keyed_source_read(ClientInstalledManagedRun, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, @client_row_source_host.RowDeclaration, @client_row_source_host.RowKeyedLimits) -> Result[ClientInstalledKeyedSourceRead, ClientInstalledSourceReadIssue]
 
 pub fn begin_installed_managed_run(@physical_resources.NodeManagedRunAdmission[@run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
@@ -360,11 +358,7 @@ pub fn check_installed_effect_managed_run(ClientInstalledManagedRun, @run_public
 
 pub fn check_installed_effect_operation_extent(ClientInstalledManagedRun, ClientInstalledEffectOperationExtent) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn check_installed_keyed_source_read_current(ClientInstalledKeyedSourceRead) -> Result[Unit, ClientInstalledSourceReadIssue]
-
 pub fn check_installed_keyed_source_read_ledger(ClientInstalledKeyedSourceRead, @physical_resources.Ledger, content_request? : @run_publication_host.ClientKeyedRequest?) -> Result[Unit, ClientInstalledSourceReadIssue]
-
-pub fn check_installed_managed_keyed_content_preparation(ClientInstalledManagedKeyedPreparation, @run_publication_host.PreparedClientProgram) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn check_installed_managed_run(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -953,10 +947,6 @@ pub fn installed_managed_catalog_query_requirements_original(ClientInstalledMana
 pub fn installed_managed_file_work_graph(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @physical_strategy.CheckedDAG?
 
 pub fn installed_managed_keyed_content_output_demand(ClientInstalledManagedKeyedPreparation) -> ClientSerializationOutputDemand?
-
-pub fn installed_managed_keyed_content_requirements(ClientInstalledManagedKeyedPreparation) -> Array[Int64]
-
-pub fn installed_managed_keyed_content_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> FixedArray[Int64]
 
 pub fn installed_managed_pending_catalog_query(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 

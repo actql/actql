@@ -686,7 +686,7 @@ fn request_keyed_serialization_component(
 
 ///|
 test "same Request keyed Serialization retains its one original compiler through Content adoption and retirement" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
+  let (parent, input, prepared, selected, request, _) = request_content_fixture()
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
   let component = request_keyed_serialization_component(prepared, selected)
   let manifests = request_program_module_manifests()
@@ -822,8 +822,8 @@ test "same Request keyed Serialization retains its one original compiler through
 
 ///|
 test "keyed Request compiler refuses foreign input Plan coordinates and completion without changing its original artifact" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
-  let (foreign, _, other_prepared, other, _) = request_content_fixture()
+  let (parent, input, prepared, selected, request, _) = request_content_fixture()
+  let (foreign, _, other_prepared, other, _, _) = request_content_fixture()
   let component = request_keyed_serialization_component(prepared, selected)
   let other_component = request_keyed_serialization_component(
     other_prepared, other,

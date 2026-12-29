@@ -45,6 +45,7 @@ fn request_content_fixture(
   @publication_host.PreparedClientProgram,
   ClientInstalledManagedKeyedPreparation,
   @publication_host.ClientRequestIdentity,
+  (@row_source_host.RowDeclaration, @row_source_host.RowKeyedLimits),
 ) raise {
   let (parent, input, prepared, original) = request_content_compile_fixture(
     current~,
@@ -100,12 +101,14 @@ fn request_content_fixture(
     execution,
     measurement,
   ).unwrap()
+  let declaration = original.3
+  let row_limits = original_keyed_child_limits()
   let selected = prepare_installed_managed_keyed_content(
     prepared,
     direct,
     keyed,
-    original.3,
-    original_keyed_child_limits(),
+    declaration,
+    row_limits,
     [8192L, 8192L],
     [4096L, 4096L],
     4096,
@@ -125,12 +128,12 @@ fn request_content_fixture(
     "sha256:" + "a".repeat(64),
     "same-request-keyed-content",
   ).unwrap()
-  (parent, input, prepared, selected, request)
+  (parent, input, prepared, selected, request, (declaration, row_limits))
 }
 
 ///|
 test "same Request Content retires only its unused first census and preserves spent input work" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
+  let (parent, input, prepared, selected, request, _) = request_content_fixture()
   let capacity = parent.program_capacity.unwrap()
   let census = @resources.preparation_capacity_inventory_original(
     capacity, input,
@@ -165,7 +168,7 @@ test "same Request Content retires only its unused first census and preserves sp
 
 ///|
 test "Content cannot discard a bound original census or replace its cleanup owner" {
-  let (parent, input, _, selected, request) = request_content_fixture()
+  let (parent, input, _, selected, request, _) = request_content_fixture()
   let capacity = parent.program_capacity.unwrap()
   let census = @resources.preparation_capacity_inventory_original(
     capacity, input,
@@ -287,10 +290,11 @@ test "Content selection refusal preserves the outstanding Program borrower and c
 ///|
 test "keyed Content keeps its actual checked Plan on the same Request through adoption and borrower retirement" {
   let calls = Ref(0)
-  let (parent, input, prepared, selected, request) = request_content_fixture(current=() => {
-    calls.val += 1
-    true
-  })
+  let (parent, input, prepared, selected, request, _) = request_content_fixture(current=() => {
+      calls.val += 1
+      true
+    },
+  )
   let original = parent.program_capacity.unwrap()
   let before = request_preparation_accounting(parent)
   let before_complete = calls.val
@@ -345,8 +349,8 @@ test "keyed Content keeps its actual checked Plan on the same Request through ad
 
 ///|
 test "keyed Content refuses foreign prepared Plan without consuming the original Request" {
-  let (parent, input, prepared, selected, request) = request_content_fixture()
-  let (foreign, _, _, other, _) = request_content_fixture()
+  let (parent, input, prepared, selected, request, _) = request_content_fixture()
+  let (foreign, _, _, other, _, _) = request_content_fixture()
   let before = request_preparation_accounting(parent)
   assert_true(
     complete_request_content_preparation(parent, [1], request, selected)
@@ -380,7 +384,7 @@ test "keyed Content refuses foreign prepared Plan without consuming the original
 
 ///|
 test "keyed Content constructor borrows preserve its quoted link and keep cancellation on the same owner" {
-  let (parent, input, prepared, _, _) = request_content_fixture()
+  let (parent, input, prepared, _, _, _) = request_content_fixture()
   let before = request_preparation_accounting(parent)
   let held = borrow_request_content_plan_input(parent, input).unwrap()
   assert_eq(request_preparation_accounting(parent), before)
@@ -412,7 +416,7 @@ test "keyed Content adoption fences current reentry once without selecting anoth
   let action : Ref[(() -> Unit)?] = Ref(None)
   let calls = Ref(0)
   let flags = Ref(0)
-  let (parent, input, _, selected, request) = request_content_fixture(current=() => {
+  let (parent, input, _, selected, request, _) = request_content_fixture(current=() => {
     calls.val += 1
     if action.val is Some(run) {
       run()

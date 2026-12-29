@@ -6,12 +6,9 @@
 struct ClientInstalledManagedKeyedPreparation {
   prepared : @publication_host.PreparedClientProgram
   keyed : @publication_host.ClientKeyedAcquisition
-  declaration : @row_source_host.RowDeclaration
-  row_limits : @row_source_host.RowKeyedLimits
   limits : @resources.LedgerLimits
   direct : ClientInstalledCaptureCapacity
   installed_contracts : ClientInstalledSequenceContracts
-  max_requests : Int32
   direct_stage : Int32
   direct_input : Int32
   direct_transfer_bytes : Int64
@@ -161,12 +158,9 @@ fn prepare_installed_managed_keyed_content_owned(
   Ok({
     prepared,
     keyed,
-    declaration,
-    row_limits,
     limits,
     direct,
     installed_contracts,
-    max_requests: requests.to_int(),
     direct_stage,
     direct_input,
     direct_transfer_bytes: transport_bytes[0],
@@ -216,33 +210,6 @@ fn installed_managed_keyed_content_limits(
 }
 
 ///|
-/// DATA only, for the actual ordinary Root's managed limit declaration.
-pub fn installed_managed_keyed_content_requirements(
-  value : ClientInstalledManagedKeyedPreparation,
-) -> Array[Int64] {
-  installed_effect_requirements(value.limits)
-}
-
-///|
-pub fn installed_managed_keyed_content_requirements_fixed(
-  value : ClientInstalledManagedKeyedPreparation,
-) -> FixedArray[Int64] {
-  installed_effect_requirements_fixed(value.limits)
-}
-
-///|
-pub fn check_installed_managed_keyed_content_preparation(
-  value : ClientInstalledManagedKeyedPreparation,
-  prepared : @publication_host.PreparedClientProgram,
-) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  if physical_equal(value.prepared, prepared) {
-    Ok(())
-  } else {
-    Err(ForeignOriginal)
-  }
-}
-
-///|
 priv struct ClientInstalledModelKeyedSource {
   plan : ClientInstalledEffectManagedPlan
   model : ClientInstalledEffectModelDemand
@@ -261,7 +228,6 @@ priv enum InstalledSourceReadStart {
 struct ClientInstalledKeyedSourceRead {
   mut original : ClientInstalledKeyedSourceRead?
   mut parent : ClientInstalledManagedRun?
-  mut selected : ClientInstalledManagedKeyedPreparation?
   mut model : ClientInstalledModelKeyedSource?
   request : @publication_host.ClientKeyedRequest?
   mut acquisition : @row_source_host.RowKeyedAcquisition?
@@ -287,75 +253,6 @@ fn installed_keyed_source_request_available(
     }
   }
   Ok(())
-}
-
-///|
-pub fn begin_installed_managed_keyed_source_read(
-  value : ClientInstalledManagedRun,
-  keyed : @publication_host.ClientKeyedAcquisition,
-  request : @publication_host.ClientKeyedRequest,
-  declaration : @row_source_host.RowDeclaration,
-) -> Result[ClientInstalledKeyedSourceRead, ClientInstalledSourceReadIssue] {
-  match require_installed_managed_run(value) {
-    Err(issue) => return Err(ManagedRun(issue))
-    Ok(_) => ()
-  }
-  guard value.content is KeyedContent(selected, _) &&
-    physical_equal(selected.keyed, keyed) &&
-    physical_equal(selected.declaration, declaration) &&
-    @publication_host.client_keyed_request_matches_acquisition(request, keyed) else {
-    return Err(ForeignOriginal)
-  }
-  match
-    installed_keyed_source_request_available(
-      value,
-      request,
-      selected.max_requests,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard @publication_host.client_keyed_request_value(request, keyed)
-    is Some(input) else {
-    return Err(ForeignOriginal)
-  }
-  let acquisition = match
-    @row_source_host.prepare_keyed_row_acquisition(
-      @publication_host.client_keyed_acquisition_owner(keyed),
-      @publication_host.client_keyed_acquisition_facts(keyed),
-      input,
-      declaration,
-      selected.row_limits,
-      input_available=Some(() => {
-        @publication_host.client_keyed_request_matches_acquisition(
-          request, keyed,
-        ) &&
-        require_installed_managed_run(value) is Ok(_)
-      }),
-    ) {
-    Err(issue) => return Err(Acquisition(issue))
-    Ok(value) => value
-  }
-  // Recheck after the existing request/current preparation before publishing
-  // this child. Its parent and cumulative request slot are never replaced.
-  match require_installed_managed_run(value) {
-    Err(issue) => return Err(ManagedRun(issue))
-    Ok(_) => ()
-  }
-  let read : ClientInstalledKeyedSourceRead = {
-    original: None,
-    parent: Some(value),
-    selected: Some(selected),
-    model: None,
-    request: Some(request),
-    acquisition: Some(acquisition),
-    run: None,
-    start: Unstarted,
-    retired: false,
-  }
-  read.original = Some(read)
-  value.keyed_reads.push(read)
-  Ok(read)
 }
 
 ///|
@@ -496,7 +393,6 @@ pub fn begin_installed_managed_model_keyed_source_read(
   let read : ClientInstalledKeyedSourceRead = {
     original: None,
     parent: Some(value),
-    selected: None,
     model: Some(selected),
     request: Some(request),
     acquisition: Some(acquisition),
@@ -524,36 +420,12 @@ fn require_installed_keyed_source_read(
     parent.keyed_reads.any(read => physical_equal(read, value)) else {
     return Err(ForeignOriginal)
   }
-  if value.model is Some(model) {
-    guard value.selected is None &&
-      value.request is Some(request) &&
-      physical_equal(request, model.request) else {
-      return Err(ForeignOriginal)
-    }
-    return installed_model_keyed_source_ledger(parent, model, content_request~)
-  }
-  if value.selected is None &&
-    parent.preparation is Some(PlannedEffectManaged(_, plan)) {
-    guard value.selected is None &&
-      value.request is Some(request) &&
-      plan.keyed_original is Some(original) else {
-      return Err(ForeignOriginal)
-    }
-    return installed_effect_keyed_source_ledger(parent, plan, original, request)
-  }
-  guard value.selected is Some(selected) &&
-    parent.content is KeyedContent(original, _) &&
-    physical_equal(original, selected) else {
+  guard value.model is Some(model) &&
+    value.request is Some(request) &&
+    physical_equal(request, model.request) else {
     return Err(ForeignOriginal)
   }
-  require_installed_managed_run(parent).map_err(issue => ManagedRun(issue))
-}
-
-///|
-pub fn check_installed_keyed_source_read_current(
-  value : ClientInstalledKeyedSourceRead,
-) -> Result[Unit, ClientInstalledSourceReadIssue] {
-  require_installed_keyed_source_read(value).map(_ => ())
+  installed_model_keyed_source_ledger(parent, model, content_request~)
 }
 
 ///|
@@ -657,7 +529,6 @@ pub fn retire_installed_keyed_source_read(
   }
   value.run = None
   value.acquisition = None
-  value.selected = None
   value.model = None
   value.parent = None
   value.retired = true

@@ -3,7 +3,7 @@
 // qualify the new same-Request Graph boundary, not pre-Plan/provider/physical
 // backing or ordinary Content acceptance.
 test "same Request acquired Graph reserves its provenance and keeps original component through keyed compiler" {
-  let (parent, input, prepared, selected, _) = request_content_fixture()
+  let (parent, input, prepared, selected, _, _) = request_content_fixture()
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
   let contracts = selected.installed_contracts
   let manifests = request_program_module_manifests()
@@ -65,7 +65,7 @@ test "same Request acquired Graph reserves its provenance and keeps original com
 test "acquired Graph original-current refusal enters no policy issuer and leaves same parent cleanup" {
   let armed = Ref(false)
   let calls = Ref(0)
-  let (parent, input, _, selected, _) = request_content_fixture(current=() => {
+  let (parent, input, _, selected, _, _) = request_content_fixture(current=() => {
     if armed.val {
       calls.val += 1
       false
