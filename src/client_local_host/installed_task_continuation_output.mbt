@@ -630,33 +630,3 @@ pub fn return_installed_task_continuation_capacity(
     InstalledTaskContinuationOutputIssue::Resource(issue)
   })
 }
-
-///|
-/// Obtain a Store lookup coordinate from the checked receiving task. The
-/// original cut supplies the Run and occurrence; this supplies the exact
-/// compiled Plan, Map and port without rebuilding or interpreting raw SQL.
-pub fn installed_task_continuation_store_port(
-  owner : ClientInstalledManagedRun,
-  profile : ClientCheckedRelationSampleProfile,
-  captured : @strategy.CapturedDAG,
-  task : Int32,
-) -> (String, String, String, String, String)? {
-  guard profile.driver_outputs.get(task) is Some((step, port, carrier)) &&
-    installed_task_continuation_relation_receiver(
-      owner, profile, captured, task, step, port, carrier,
-    )
-    is Some(_) else {
-    return None
-  }
-  Some(
-    (
-      @publication.publication_contract_identity(
-        @publication_host.client_compiled_run_plan(profile.compiled),
-      ),
-      profile.logical_map_cid,
-      step,
-      port,
-      carrier,
-    ),
-  )
-}

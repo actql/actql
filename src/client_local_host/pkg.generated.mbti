@@ -1128,8 +1128,6 @@ pub fn installed_task_continuation_relation_backing(@execution_relation.Retained
 
 pub fn installed_task_continuation_relation_receiver(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, String, String, String) -> (@execution_relation.GeneratedSequence, @pipeline_typing.Target)?
 
-pub fn installed_task_continuation_store_port(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32) -> (String, String, String, String, String)?
-
 pub fn installed_terminal_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> ClientInstalledPendingSourceSlot?
 
 pub fn installed_update_text_request_bounds(String, String, String, String, Int32, Int32) -> (Int32, Int32, Int32)?
@@ -1243,8 +1241,6 @@ pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, 
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
 
 pub fn[I] original_failed_query_documents(ClientRequestPreparation[I], I, String) -> LocalBoundQueryDocuments?
-
-pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
 
 pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 

@@ -179,31 +179,6 @@ fn recursive_snapshot_layout(
 }
 
 ///|
-/// Price the original recursive Result snapshot for either Local owner.
-/// The occurrence supplies the same admitted schema and name geometry.
-pub fn original_recursive_result_snapshot_capacity(
-  occurrence : @execution.ManagedResultOccurrence,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> (Int64, Int64)? {
-  let schema = @results.port_schema(
-    @execution.managed_result_occurrence_port(occurrence),
-  )
-  guard recursive_snapshot_layout(
-      bytes,
-      nodes,
-      depth,
-      @schema.field_count(schema),
-      @schema.field_reference_name_bytes(schema),
-    )
-    is Some(layout) else {
-    return None
-  }
-  snapshot_layout_capacity(layout)
-}
-
-///|
 fn snapshot_retained_capacity(
   units : @execution.PreparationRepresentationUnits,
 ) -> Int64? {
