@@ -448,15 +448,37 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
   if !site_material {
     return Ok(None)
   }
+  self.read_adopted_site_material(source, () => Ok(principal), _ => true)
+}
+
+///|
+/// Borrow Site documents after the adopted Source files have been checked on
+/// this Read. A consumer asks only for the profiles it will inspect.
+fn NativeLocalJournalCapture::read_adopted_site_material(
+  self : Self,
+  source : NativeLocalInstalledSources,
+  principal : () -> Result[String, NativeLocalAdoptionIssue],
+  selected_profile : (String?) -> Bool,
+) -> Result[
+  Array[NativeLocalAdoptedHttpsSiteDocuments]?,
+  NativeLocalAdoptionIssue,
+] {
   let count = source.originals.fold(init=0, (count, original) => {
     if original.profile is SiteProfile(selection) {
-      count + selection.sites.length()
+      count +
+      selection.sites.fold(init=0, (count, site) => {
+        count + (if selected_profile(site.profile_version) { 1 } else { 0 })
+      })
     } else {
       count
     }
   })
   if count == 0 {
     return Ok(None)
+  }
+  let principal = match principal() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if count > 1 {
     let count = count.to_int64()
@@ -473,6 +495,7 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
   for original in source.originals {
     if original.profile is SiteProfile(selection) {
       for selected in selection.sites {
+        guard selected_profile(selected.profile_version) else { continue }
         match self.selected_configuration_in_original_read(selected.site_file) {
           Err(issue) => return Err(issue)
           Ok(site) =>

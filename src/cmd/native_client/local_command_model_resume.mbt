@@ -340,11 +340,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
         ClientStop(message) => return Err(CommandApplication(message))
       }
       let registered = local_command_registered_effect_check(
-        Some(capture),
+        capture,
+        runtime,
         settings,
         environment,
         preparing=configuration.adopted_sdk().map(value => value.policy),
-        runtime=Some(runtime),
       ) catch {
         ClientStop(message) => return Err(CommandApplication(message))
       }
@@ -412,6 +412,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
             }
             capture
             .adopted_sdk_model_recovery_approval_in_original_read(
+              runtime,
               policy,
               saved,
               compiled.owner,

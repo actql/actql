@@ -98,13 +98,27 @@ fn local_check_context(
   let key = crypto
     .random_bytes(32)
     .unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
-  let effect = local_command_registered_effect_check(
-    capture,
-    settings,
-    local_command_project_environment(environment, capture, settings),
-    observing=true,
-    runtime~,
+  let environment = local_command_project_environment(
+    environment, capture, settings,
   )
+  let effect = match capture {
+    None =>
+      @local_host.NativeLocalRegisteredEffectCheck::without_mappings(
+        environment,
+      )
+    Some(original) => {
+      guard runtime is Some(runtime) else {
+        stop("LocalCheckContextUnavailable")
+      }
+      local_command_registered_effect_check(
+        original,
+        runtime,
+        settings,
+        environment,
+        observing=true,
+      )
+    }
+  }
   let context : LocalCheckContext = {
     host,
     capture,

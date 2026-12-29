@@ -331,6 +331,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             (saved, compiled) => {
               journal
               .adopted_sdk_model_recovery_approval_in_original_read(
+                runtime,
                 original.policy,
                 saved,
                 compiled.owner,

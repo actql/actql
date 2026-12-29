@@ -757,8 +757,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         return Err(ResumeEffectConfiguration)
       }
       let expected = saved.project_source_selection
-      let context = match
-        self.adopted_sdk_source_in_original_read(site_material=true) {
+      let context = match self.adopted_sdk_source_in_original_read() {
         Ok(Some(context)) => context
         Ok(None) if expected is Some(_) =>
           match self.request_environment_without_installed_source(policy) {
@@ -787,6 +786,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       }
       let checked = match
         self.registered_effect_request_environment_in_original_read(
+          runtime,
           context,
           policy.effect_preparation_visibility(self),
         ) {

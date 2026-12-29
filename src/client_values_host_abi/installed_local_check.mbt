@@ -967,6 +967,7 @@ fn InstalledLocalRuntime::check_installed_request(
     )
     let request_context = journal
       .registered_effect_request_environment_in_original_read(
+        runtime,
         context,
         visible,
         observe_mappings=if static_read is None {

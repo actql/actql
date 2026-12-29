@@ -89,7 +89,16 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
   guard first.profile is SiteProfile(site) else { fail("expected Site") }
   with_funded_adoption_settings(path, sources, true, (journal, issue) => {
     check_funded_adoption_settings_read(journal, issue, originals)
-    let (admitted, duplicate, changed, pair_current, pair_changed, replay) = journal
+    let (
+      admitted,
+      reused,
+      no_shared_site,
+      duplicate,
+      changed,
+      pair_current,
+      pair_changed,
+      replay,
+    ) = journal
       .with_original_read(_ => {
         let operator = journal.adopted_operator_https_source_in_original_read(
           sources, "operator", environment,
@@ -102,6 +111,21 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
           is Ok(Some({ source: Some(original), https_sites: Some([_]), .. })) &&
           select() is Ok(Some(borrowed)) &&
           physical_equal(original, borrowed)
+        let (reused, no_shared_site) = match operator {
+          Ok(Some(context)) =>
+            (
+              context.https_sites is Some(original) &&
+              journal.shared_http_site_documents_in_original_read(context)
+              is Ok(Some(loan)) &&
+              physical_equal(original, loan),
+              journal.shared_http_site_documents_in_original_read({
+                ..context,
+                https_sites: None,
+              })
+              is Ok(None),
+            )
+          _ => (false, false)
+        }
         sources.originals.push(first)
         // Keep the selected primary unchanged; only the second adopted
         // document differs. No continuation may borrow this pair.
@@ -136,16 +160,89 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
         })
         let changed = select()
         sources.originals[0] = first
-        (admitted, duplicate, changed, pair_current, pair_changed, replay)
+        (
+          admitted, reused, no_shared_site, duplicate, changed, pair_current, pair_changed,
+          replay,
+        )
       })
       .unwrap()
     assert_true(admitted)
+    assert_true(reused)
+    assert_true(no_shared_site)
     assert_true(pair_current is Ok(None))
     assert_true(pair_changed is Err(SourceChanged))
     assert_true(replay is Err(SourceChanged))
     assert_true(duplicate is Ok(None))
     assert_true(changed is Err(SourceChanged))
   })
+}
+
+///|
+#cfg(target="js")
+test "registered Effect checks and recovery lend Site originals on the same Read" {
+  let environment = source_policy_environment()
+  let runtime = local_runtime_empty(None)
+  defer runtime.close().unwrap()
+  for adopted_site in [true, false] {
+    let (path, sources, originals) = funded_adoption_settings_fixture(
+      environment_bytes=2,
+      inventory_bytes=256,
+    )
+    let installed = if adopted_site {
+      sources
+    } else {
+      { ..sources, originals: [], }
+    }
+    with_funded_adoption_settings(path, installed, true, (journal, issue) => {
+      check_funded_adoption_settings_read(journal, issue, originals)
+      let visibility = (_, _) => false
+      let metadata = journal.lend_original_read_metadata().unwrap()
+      let (checked, direct_site, request_site) = journal
+        .with_original_read(
+          _ => {
+            let current = journal.effect_site_read_owner()
+            let context : NativeLocalAdoptedRequestEnvironment = {
+              source: Some(installed),
+              environment,
+              https_sites: None,
+              registered_effect: None,
+            }
+            let direct = journal
+              .registered_effect_check_in_original_read(
+                runtime, environment, visibility,
+              )
+              .unwrap()
+            let checked = journal
+            .registered_effect_request_environment_in_original_read(
+              runtime, context, visibility,
+            )
+            .unwrap().registered_effect.unwrap()
+            (
+              checked,
+              direct.sites_for_source_read(current) is Ok(NoPublishedSites),
+              checked.sites_for_source_read(current) is Ok(NoPublishedSites),
+            )
+          },
+          retained_metadata=metadata,
+        )
+        .unwrap()
+      assert_eq(direct_site, adopted_site)
+      assert_eq(request_site, adopted_site)
+      assert_true(journal.return_original_read_metadata(metadata))
+      let other = journal.lend_original_read_metadata().unwrap()
+      let refused = journal
+        .with_original_read(
+          _ => {
+            checked.sites_for_source_read(journal.effect_site_read_owner())
+            is Err(CustodyLost)
+          },
+          retained_metadata=other,
+        )
+        .unwrap()
+      assert_true(refused)
+      assert_true(journal.return_original_read_metadata(other))
+    })
+  }
 }
 
 ///|

@@ -1142,8 +1142,43 @@ fn NativeLocalJournalCapture::bind_read_credential_in_original_read(
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
   self : Self,
 ) -> Bool {
-  self.profile_version.bind(@http_sources.installed_http_source_registration)
-  is Some(_)
+  installed_shared_http_source_profile(self.profile_version)
+}
+
+///|
+fn installed_shared_http_source_profile(version : String?) -> Bool {
+  version.bind(@http_sources.installed_http_source_registration) is Some(_)
+}
+
+///|
+fn NativeLocalJournalCapture::shared_http_site_documents_in_original_read(
+  self : Self,
+  context : NativeLocalAdoptedRequestEnvironment,
+) -> Result[
+  Array[NativeLocalAdoptedHttpsSiteDocuments]?,
+  NativeLocalAdoptionIssue,
+] {
+  if context.https_sites is Some(_) {
+    return Ok(context.https_sites)
+  }
+  guard context.source is Some(source) && source.https_site() is Some(_) else {
+    return Ok(None)
+  }
+  guard self.opening is JournalAcquired(host) &&
+    host.session.source_originals is Some(original) &&
+    physical_equal(original, source) else {
+    return Err(CustodyLost)
+  }
+  self.read_adopted_site_material(
+    source,
+    () => {
+      guard self.retained_operator_settings() is Some((settings, _, _)) else {
+        return Err(CustodyLost)
+      }
+      Ok(settings.principal)
+    },
+    installed_shared_http_source_profile,
+  )
 }
 
 ///|
@@ -1372,7 +1407,12 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   effects : NativeLocalHttpSourceEffects,
   checked_runtime~ : Bool = false,
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
-  guard context.https_sites is Some(documents) &&
+  let documents = match
+    self.shared_http_site_documents_in_original_read(context) {
+    Ok(documents) => documents
+    Err(issue) => return Err(issue)
+  }
+  guard documents is Some(documents) &&
     documents.any(NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source) else {
     return Ok([])
   }

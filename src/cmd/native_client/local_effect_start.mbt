@@ -334,58 +334,31 @@ async fn local_effect_prepare_start_with_clocks(
 
 ///|
 fn local_command_registered_effect_check(
-  capture : @local_host.NativeLocalJournalCapture?,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
   settings : LocalHostSettings,
   environment : @checked.CheckEnvironment,
   observing~ : Bool = false,
-  runtime~ : @local_host.NativeLocalPackagedRuntime? = None,
   preparing~ : @local_host.NativeLocalRunPolicyBinding? = None,
 ) -> @local_host.NativeLocalRegisteredEffectCheck raise ClientStop {
-  guard capture is Some(original) else {
-    return @local_host.NativeLocalRegisteredEffectCheck::without_mappings(
-      environment,
-    )
-  }
   local_host_result(
-    local_command_registered_effect_check_in_original_read(
-      original,
-      settings,
+    capture.registered_effect_check_in_original_read(
+      runtime,
       environment,
+      match preparing {
+        Some(policy) => policy.effect_preparation_visibility(capture)
+        None =>
+          (connection, resource) => {
+            capture.authorize_in_original_read({
+              principal: settings.principal,
+              connection,
+              resource,
+              operation: "read",
+            })
+            is Ok(Allow(_))
+          }
+      },
       observing~,
-      runtime~,
-      preparing~,
     ),
-  )
-}
-
-///|
-fn local_command_registered_effect_check_in_original_read(
-  capture : @local_host.NativeLocalJournalCapture,
-  settings : LocalHostSettings,
-  environment : @checked.CheckEnvironment,
-  observing~ : Bool = false,
-  runtime~ : @local_host.NativeLocalPackagedRuntime? = None,
-  preparing~ : @local_host.NativeLocalRunPolicyBinding? = None,
-) -> Result[
-  @local_host.NativeLocalRegisteredEffectCheck,
-  @local_host.NativeLocalAdoptionIssue,
-] {
-  capture.registered_effect_check_in_original_read(
-    environment,
-    match preparing {
-      Some(policy) => policy.effect_preparation_visibility(capture)
-      None =>
-        (connection, resource) => {
-          capture.authorize_in_original_read({
-            principal: settings.principal,
-            connection,
-            resource,
-            operation: "read",
-          })
-          is Ok(Allow(_))
-        }
-    },
-    observing~,
-    source_runtime=runtime,
   )
 }

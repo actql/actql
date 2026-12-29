@@ -1389,6 +1389,7 @@ pub fn NativeLocalJournalCapture::recovery_site_originals_in_original_read(
 ///|
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   policy : NativeLocalRunPolicyBinding,
   saved : @host.ClientModelResumePreparationOriginal,
   prepared : @host.PreparedClientProgram,
@@ -1409,6 +1410,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       .adopted_sdk_request_environment_in_original_read(policy)
       .bind(context => {
         self.registered_effect_request_environment_in_original_read(
+          runtime,
           context,
           policy.effect_preparation_visibility(self),
         )
@@ -1507,22 +1509,17 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       }
       let bind = (environment, files) => {
         // Claim validation needs the current descriptions, never a physical port.
-        let sites = if sources.https_site() is Some(_) {
-          guard context.registered_effect is Some(effects) else {
-            return Err(ModelAuthorizationSourceBindingRequired)
-          }
-          match
-            self.recovery_site_originals_in_original_read(
-              sources,
-              settings.principal,
-              context.environment,
-              effects,
-            ) {
-            Ok(http) => Some(described_sites(http))
-            Err(issue) => return Err(ModelAuthorizationAdoption(issue))
-          }
-        } else {
-          None
+        guard context.registered_effect is Some(effects) else {
+          return Err(ModelAuthorizationSourceBindingRequired)
+        }
+        let sites = match
+          self.prepare_shared_http_sources_in_original_read(
+            context,
+            Checked(effects),
+          ) {
+          Ok([]) => None
+          Ok(http) => Some(described_sites(http))
+          Err(issue) => return Err(ModelAuthorizationAdoption(issue))
         }
         let catalog = file.input_catalog(files, sites, Some(sources))
         let input = if saved.effect is Some(_) {

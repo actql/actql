@@ -540,6 +540,7 @@ fn InstalledLocalSubmission::request_source_context(
 ] {
   journal
   .registered_effect_request_environment_in_original_read(
+    runtime,
     context,
     policy.effect_preparation_visibility(journal),
   )

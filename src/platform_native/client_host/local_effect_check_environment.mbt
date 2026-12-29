@@ -223,12 +223,23 @@ fn adopted_published_effect_original(
 /// same adopted documents that will be selected again for planning and replay.
 pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   environment : @checked.CheckEnvironment,
   visible : (String, String) -> Bool,
   observing~ : Bool = false,
-  source_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
-  let read = source_runtime.bind(_ => self.effect_site_read_owner())
+  let read = match self.opening {
+    JournalAcquired(host) if host.session.source_originals.bind(
+        NativeLocalInstalledSources::https_site,
+      )
+      is Some(_) => {
+      guard self.effect_site_read_owner() is Some(owner) else {
+        return Err(CustodyLost)
+      }
+      Some(owner)
+    }
+    _ => None
+  }
   self.with_registered_effect_documents_in_original_read(
     NativeRegisteredEffectDocumentLoan::open(),
     () => {
@@ -254,7 +265,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           documents,
           host,
           material,
-          source_runtime,
+          read.map(_ => runtime),
           fund,
           operations.reads,
         ) {
@@ -422,12 +433,14 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
 ///|
 pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_original_read(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   context : NativeLocalAdoptedRequestEnvironment,
   visible : (String, String) -> Bool,
   observe_mappings~ : ((@local_input.RegisteredEffectCheckMappings) -> Unit)? = None,
 ) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
   self
   .registered_effect_check_in_original_read(
+    runtime,
     context.environment,
     visible,
     observing=observe_mappings is Some(_),
