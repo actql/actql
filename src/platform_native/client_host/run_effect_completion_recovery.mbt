@@ -13,7 +13,6 @@ fn NativeClientRunJournal::recover_effect_members_locked(
 ] {
   let preview = original.preview
   let limits = original.wire_limits
-  let registered_http = !original.connector_recovery.is_empty()
   guard self.transaction_active &&
     record.checkpoint is Some(checkpoint) &&
     checkpoint.state.status == @publication.Resuming &&
@@ -30,6 +29,7 @@ fn NativeClientRunJournal::recover_effect_members_locked(
     (
       String,
       String,
+      @effect.EffectLedgerEntry,
       @effect.EffectLedgerEntry,
       @publication.PublicationContract,
     ),
@@ -58,32 +58,11 @@ fn NativeClientRunJournal::recover_effect_members_locked(
       is Some(dispatch_cid) &&
       checkpoint.effect_ledger
       .iter()
-      .find_first(entry => {
-        entry.cid == dispatch_cid &&
-        @effect.effect_ledger_entry_state_code(entry) == 1 &&
-        entry.logical_item_locator_cid == head.logical_item_locator_cid &&
-        entry.attempt_sequence == head.attempt_sequence
-      })
+      .find_first(entry => entry.cid == dispatch_cid)
       is Some(dispatch) else {
       return Err(CustodyLost)
     }
-    let response = match
-      read_client_effect_response_record(
-        self.database,
-        record.request,
-        dispatch_cid,
-        reads=Some(reads),
-      ) {
-      Ok(Some(value)) if (value.protocol is @host.HttpOriginal(_, _)) ==
-        registered_http => value
-      Err(issue) => return Err(issue)
-      _ => return Err(CustodyLost)
-    }
-    match require_client_effect_response_binding(record, dispatch, response) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    rows.push((member_cid, row_cid, head, receipt))
+    rows.push((member_cid, row_cid, head, dispatch, receipt))
   }
   let members : Array[@publication.PublicationContract] = []
   let mut matched = 0
@@ -104,8 +83,45 @@ fn NativeClientRunJournal::recover_effect_members_locked(
         rows
         .iter()
         .find_first(item => item.0 == member_cid && item.1 == row_cid)
-        is Some((_, _, head, receipt)) else {
+        is Some((_, _, head, dispatch, receipt)) else {
         return Err(Checkpoint(NeedsOriginalContinuation))
+      }
+      guard retained_effect_ordered_row_key(
+          preview,
+          original.row_keys,
+          member_index,
+          ordinal,
+        )
+        is Some(key) else {
+        return Err(CustodyLost)
+      }
+      let response = match
+        read_client_effect_response_record(
+          self.database,
+          record.request,
+          dispatch.cid,
+          reads=Some(reads),
+        ) {
+        Ok(Some(value)) => value
+        Err(issue) => return Err(issue)
+        _ => return Err(CustodyLost)
+      }
+      match
+        require_saved_effect_terminal_response(
+          record,
+          head,
+          dispatch,
+          key,
+          response,
+          preview,
+          member_index,
+          ordinal,
+          receipt,
+          native_client_effect_storage_profile.response_bytes,
+          native_client_effect_ledger_limits(),
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
       }
       heads.push(Some(head))
       receipts.push(Some(receipt))

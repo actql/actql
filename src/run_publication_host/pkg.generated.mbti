@@ -5368,6 +5368,7 @@ pub(all) struct ClientEffectJournalResponse {
   body : Bytes
   protocol : ClientEffectResponseProtocol
 }
+pub fn ClientEffectJournalResponse::admit_terminal_receipt(Self, @run_publication.EffectPreviewIdentity, Int32, Int32, String, @run_publication.PublicationContract, Int32, @checkpoint_runtime.WireLimits) -> Result[Unit, @run_publication.EffectRowOutcomeIssue]
 
 type ClientEffectKeyedOriginal
 

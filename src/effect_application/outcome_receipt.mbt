@@ -162,6 +162,34 @@ pub fn issue_effect_row_receipt_and_terminal_entry(
 }
 
 ///|
+/// Verify the original terminal Ledger row after its saved response and
+/// already admitted receipt have been bound by the Journal. This never
+/// issues a successor or opens a new dispatch.
+pub fn verify_admitted_effect_row_terminal_history(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  scope : LogicalRequestScope,
+  locator : LogicalItemLocator,
+  key : EffectDispatchKey,
+  canonical_request_cid : String,
+  current : EffectLedgerEntry,
+  history : Array[EffectLedgerEntry],
+  dispatch_entry_cid : String,
+  receipt : @publication.PublicationContract,
+  limits : (Int32, Int32, Int32),
+) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
+  guard current.state is (Applied | Accepted | Failed) else {
+    return Err(ForeignReceipt)
+  }
+  let (bytes, nodes, depth) = limits
+  issue_effect_row_receipt_terminal_entry_admitted(
+    preview, member_index, row_index, scope, locator, key, canonical_request_cid,
+    current, history, dispatch_entry_cid, receipt, bytes, nodes, depth,
+  )
+}
+
+///|
 fn issue_effect_row_receipt_terminal_entry_admitted(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,

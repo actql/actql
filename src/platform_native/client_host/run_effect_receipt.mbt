@@ -402,8 +402,24 @@ fn NativeClientRunJournal::read_effect_row_receipt(
       }
       let bounds = native_client_effect_ledger_limits()
       match
-        issue_saved_effect_terminal_entry(
+        require_saved_effect_terminal_response(
+          record,
+          head,
+          dispatch.dispatching,
+          key,
           response,
+          preview,
+          member_index,
+          row_index,
+          receipt,
+          max_response_bytes,
+          bounds,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      match
+        @effect.verify_admitted_effect_row_terminal_history(
           preview,
           member_index,
           row_index,
@@ -414,9 +430,8 @@ fn NativeClientRunJournal::read_effect_row_receipt(
           head,
           history,
           dispatch.dispatching.cid,
-          @publication.publication_contract_json(receipt),
-          max_response_bytes,
-          bounds,
+          receipt,
+          (bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth),
         ) {
         Ok(value) if value.cid == head.cid => ()
         _ => return Err(Checkpoint(InvalidMaterial))

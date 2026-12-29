@@ -353,6 +353,67 @@ pub fn ClientEffectResponseProtocol::matches_original_dispatch(
 }
 
 ///|
+/// Bind the terminal row to the exact saved response and ordered Preview row.
+pub fn ClientEffectJournalResponse::admit_terminal_receipt(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  dispatch_cid : String,
+  receipt : @publication.PublicationContract,
+  max_response_bytes : Int32,
+  limits : @checkpoint.WireLimits,
+) -> Result[Unit, @publication.EffectRowOutcomeIssue] {
+  let wire = @publication.publication_contract_json(receipt)
+  match self.protocol {
+    HttpOriginal(credential_use, status) =>
+      @publication.admit_effect_row_outcome_receipt(
+        preview,
+        member_index,
+        row_index,
+        dispatch_cid,
+        credential_use,
+        self.body,
+        status,
+        wire,
+        max_response_bytes,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).map(_ => ())
+    FileOriginal(saved) =>
+      @publication.admit_effect_row_outcome_receipt_from_file(
+        preview,
+        member_index,
+        row_index,
+        dispatch_cid,
+        saved,
+        wire,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).map(_ => ())
+    StoreOriginal(saved) =>
+      @publication.issue_effect_row_outcome_receipt_from_store(
+        preview,
+        member_index,
+        row_index,
+        dispatch_cid,
+        saved,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).bind(expected => {
+        if @publication.publication_contract_json(expected) == wire {
+          Ok(())
+        } else {
+          Err(@publication.ForeignResponse)
+        }
+      })
+  }
+}
+
+///|
 pub fn admit_client_effect_outcome_receipt(
   entry : @effect.EffectLedgerEntry,
   body : Bytes,

@@ -245,6 +245,8 @@ pub fn table_operation_matches_input(TableOperation, @logical_request_scope.Logi
 
 pub fn valid_table_commit_limits(Int32, Int32, Int32) -> Bool
 
+pub fn verify_admitted_effect_row_terminal_history(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.PublicationContract, (Int32, Int32, Int32)) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
+
 // Errors
 
 // Types and methods

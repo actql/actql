@@ -53,6 +53,47 @@ fn require_client_effect_response_binding(
 }
 
 ///|
+fn require_saved_effect_terminal_response(
+  record : NativeClientRunRecord,
+  head : @effect.EffectLedgerEntry,
+  dispatch : @effect.EffectLedgerEntry,
+  key : @effect.EffectDispatchKey,
+  response : @host.ClientEffectJournalResponse,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  receipt : @publication.PublicationContract,
+  max_response_bytes : Int32,
+  limits : @checkpoint.WireLimits,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard @effect.effect_ledger_entry_state_code(dispatch) == 1 &&
+    dispatch.logical_request_scope_cid == head.logical_request_scope_cid &&
+    dispatch.logical_item_locator_cid == head.logical_item_locator_cid &&
+    dispatch.attempt_sequence == head.attempt_sequence &&
+    dispatch.dispatch_key_cid == head.dispatch_key_cid &&
+    dispatch.canonical_request_cid == head.canonical_request_cid &&
+    dispatch.original_membership_cid == head.original_membership_cid &&
+    @effect.effect_dispatch_key_cid(key) == head.dispatch_key_cid &&
+    @publication.effect_row_outcome_receipt_member_identity(receipt) ==
+    Some(head.original_membership_cid) else {
+    return Err(CustodyLost)
+  }
+  require_client_effect_response_binding(record, dispatch, response).bind(_ => {
+    response
+    .admit_terminal_receipt(
+      preview,
+      member_index,
+      row_index,
+      dispatch.cid,
+      receipt,
+      max_response_bytes,
+      limits,
+    )
+    .map_err(_ => Checkpoint(InvalidMaterial))
+  })
+}
+
+///|
 /// Extend the existing witness with original saved-response identities. An
 /// unsaved original keeps its exact previous witness bytes. Losing even both
 /// response rows cannot turn saved history into an unsent or empty response.

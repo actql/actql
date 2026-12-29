@@ -414,6 +414,47 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     limits.max_nodes,
     limits.max_depth,
   ).unwrap()
+  let saved : ClientEffectJournalResponse = {
+    metadata: response_wire,
+    body: bytes,
+    protocol: HttpOriginal(use_cid, 200),
+  }
+  assert_true(
+    saved.admit_terminal_receipt(
+      preview,
+      0,
+      0,
+      dispatch.cid,
+      receipt,
+      1024,
+      limits,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    { ..saved, body: b"[]", }.admit_terminal_receipt(
+      preview,
+      0,
+      0,
+      dispatch.cid,
+      receipt,
+      1024,
+      limits,
+    )
+    is Err(_),
+  )
+  assert_true(
+    saved.admit_terminal_receipt(
+      preview,
+      0,
+      1,
+      dispatch.cid,
+      receipt,
+      1024,
+      limits,
+    )
+    is Err(_),
+  )
   let receipt_cid = @publication.publication_contract_identity(receipt)
   let receipt_wire = @publication.publication_contract_json(receipt)
   let outcome : ClientEffectDispatchOutcome = {
