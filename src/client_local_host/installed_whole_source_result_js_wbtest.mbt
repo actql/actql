@@ -757,8 +757,7 @@ fn whole_source_result_publication_fixture(
     assert_true(retry_local_values_execution_failure_cleanup(original))
     assert_false(@strategy.captured_task_completed(dag, 0))
     assert_eq(@resources.ledger_usage(owner.ledger.unwrap()).attempts, before)
-    assert_true(retire_installed_source_read(read) is Err(_))
-    stopped.val = true
+    assert_true(stopped.val)
     let mut retired = false
     for _ in 0..<10000 {
       if retire_installed_source_read(read) is Ok(_) {
@@ -767,6 +766,9 @@ fn whole_source_result_publication_fixture(
       }
     }
     assert_true(retired)
+    let returned = @resources.ledger_usage(parent.ledger)
+    retire_installed_source_read(read).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger), returned)
     assert_true(retire_installed_managed_run(owner) is Err(CleanupPending))
     @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
     retire_installed_managed_run(owner).unwrap()
