@@ -258,23 +258,11 @@ pub fn client_values_host_admit_completed_source_observation(String, String, Str
 
 pub fn client_values_host_admit_effect_checkpoint_binding(@run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, String) -> Result[@checkpoint_runtime.SealedCheckpoint, @run_publication_host.ClientEffectCheckpointBindingIssue]
 
-pub fn client_values_host_admit_effect_checkpoint_preview(@checkpoint_runtime.SealedCheckpoint, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.EffectPreviewIdentity, @run_publication_host.ClientEffectCheckpointReconciliationIssue]
-
-pub fn client_values_host_admit_effect_preview_identity(String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.EffectPreviewIdentity, @actql/actql/run_publication.EffectPreviewIdentityIssue]
-
 pub fn client_values_host_admit_effect_run_materials(String, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool, @run_publication_host.ClientEffectIssuedNormalizationMaterials?, @run_publication_host.ClientRequestIdentity?, @run_publication_host.ClientSourcePreparation?, String?) -> Result[@run_publication_host.ClientEffectRunMaterials, ClientValuesHostEffectRestorationIssue]
-
-pub fn client_values_host_admit_effectful_final_run_evidence(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, Array[String], @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.EffectfulFinalRunEvidence, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
-
-pub fn client_values_host_admit_effectful_final_run_evidence__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, FixedArray[String], @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.EffectfulFinalRunEvidence, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
-
-pub fn client_values_host_admit_original_result_occurrence_evidence(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, String, String) -> Result[@actql/actql/run_publication.ResultOrderingEvidence, ClientValuesHostOriginalResultOccurrenceIssue]
 
 pub fn client_values_host_admit_publication_contract(String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContractIssue]
 
 pub fn client_values_host_admit_request_identity(String, String, String, String, String, String, String) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
-
-pub fn client_values_host_admit_result_material_holds(String) -> @actql/actql/run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_admit_retained_input_current_reply(ClientValuesHostRetainedInputQuery, String, String, Int32, Int32, Int64) -> Result[@remote_site_protocol.RemoteRetainedCurrentReply, @run_publication_host.ClientRetainedTaskInputIssue]
 
@@ -308,15 +296,7 @@ pub fn client_values_host_allowed_run_authorization_wire(ClientValuesHostAllowed
 
 pub fn client_values_host_allowed_run_prepared_wire(ClientValuesHostAllowedRun) -> String
 
-pub fn client_values_host_begin_result_access_progress() -> @actql/actql/run_publication.ResultAccessProgress
-
-pub fn client_values_host_begin_result_delivery(@actql/actql/run_publication.ResultDeliverySerializer) -> String raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_begin_result_material_holds(String, String) -> @actql/actql/run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
-
 pub fn client_values_host_bind_prepared_effect_run_materials(@run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientEffectRunMaterialsIssue]
-
-pub fn client_values_host_cancel_durable_result_row_frames(@actql/actql/run_publication.DurableResultRowFrames) -> Unit
 
 pub fn client_values_host_cancellation_intent_cid(@run_publication_host.ClientCancellationIdentity) -> String
 
@@ -345,20 +325,6 @@ pub fn client_values_host_compile_tasks(@run_publication_host.PreparedClientProg
 pub fn client_values_host_compiled_plan_cid(@run_publication_host.ClientValuesCompilation) -> String
 
 pub fn client_values_host_compiled_plan_wire(@run_publication_host.ClientValuesCompilation) -> String
-
-pub fn client_values_host_delivery_failure_terminal_action(Bool) -> Int32
-
-pub fn client_values_host_delivery_grant_usage_claim_is_new(@actql/actql/run_publication.DeliveryGrantUsageClaim) -> Bool
-
-pub fn client_values_host_delivery_grant_usage_claim_wire(@actql/actql/run_publication.DeliveryGrantUsageClaim) -> String
-
-pub fn client_values_host_delivery_record_retry_action(Int32, Int32) -> Int32
-
-pub fn client_values_host_delivery_record_transition(@actql/actql/run_publication.PublicationContract?, @actql/actql/run_publication.PublicationContract) -> Bool
-
-pub fn client_values_host_delivery_result_definition_cid(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract) -> String raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_delivery_success_valid(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract) -> Bool
 
 pub fn client_values_host_describe_committed_result(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, String, String, Int32, Int32, Int32) -> String?
 
@@ -393,10 +359,6 @@ pub fn client_values_host_effect_checkpoint_waiting_state(@checkpoint_runtime.Se
 pub fn client_values_host_effect_checkpoint_waiting_state__js(@checkpoint_runtime.SealedCheckpoint, String, String, FixedArray[String]) -> Result[String, @run_publication_host.ClientEffectCheckpointWaitingIssue]
 
 pub fn client_values_host_effect_compiled_plan_wire(@run_publication_host.ClientEffectCompilation) -> String
-
-pub fn client_values_host_effect_preview_member_count(@actql/actql/run_publication.EffectPreviewIdentity) -> Int32
-
-pub fn client_values_host_effect_preview_semantic_identity(@actql/actql/run_publication.EffectPreviewIdentity) -> String
 
 pub fn client_values_host_effect_request_identity(@run_publication_host.PreparedClientEffectComputation, String, String) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
 
@@ -460,27 +422,9 @@ pub fn client_values_host_effect_task_run_work__js(@run_publication_host.ClientR
 
 pub fn client_values_host_effect_template_wire(@run_publication_host.ClientEffectCompilation) -> String
 
-pub fn client_values_host_effectful_final_run_all_unattempted(@actql/actql/run_publication.EffectfulFinalRunEvidence) -> Bool
-
-pub fn client_values_host_effectful_final_run_failed_state(@actql/actql/run_publication.EffectfulFinalRunEvidence, String, Int32, Int32, Int32) -> Result[String, @actql/actql/run_publication.RunStateIssue]
-
-pub fn client_values_host_effectful_final_run_receipt(@actql/actql/run_publication.EffectfulFinalRunEvidence) -> @actql/actql/run_publication.PublicationContract
-
-pub fn client_values_host_effectful_final_run_reconciliation_state(@actql/actql/run_publication.EffectfulFinalRunEvidence, String, Int32, Int32, Int32) -> Result[String, @actql/actql/run_publication.RunStateIssue]
-
-pub fn client_values_host_effectful_final_run_status(@actql/actql/run_publication.EffectfulFinalRunEvidence) -> String
-
 pub fn client_values_host_environment(String, String, Bool, Bool, Bool, Bool, Bool, Bool, Bool, String?) -> @program_check.CheckEnvironment?
 
-pub fn client_values_host_existing_delivery_attempt_action(@actql/actql/run_publication.PublicationContract?) -> Int32
-
 pub fn client_values_host_fact_manifest_wire(@run_publication_host.ClientValuesCompilation) -> String
-
-pub fn client_values_host_feed_durable_result_row_frames(@actql/actql/run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_finish_durable_result_row_frames(@actql/actql/run_publication.DurableResultRowFrames) -> FixedArray[Int64] raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_finish_result_delivery(@actql/actql/run_publication.ResultDeliverySerializer) -> String raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_inspect_canonical_result_rows(String, Array[String], Int32, Int32, Int32) -> Result[Array[String], @actql/actql/run_publication.CapturedRunIssuanceIssue]
 
@@ -504,12 +448,6 @@ pub fn client_values_host_issue_checked_values_result_occurrence_evidence(@run_p
 
 pub fn client_values_host_issue_complete_result_artifact(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultOrderingEvidence, @actql/actql/run_publication.PublicationContract, Int64, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultArtifactIssuanceIssue]
 
-pub fn client_values_host_issue_delivery_attempt(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, String, String, String, Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_issue_delivery_record(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @actql/actql/run_publication.PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_issue_delivery_record__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract?, String, Int64, String, Int64?, String?, @actql/actql/run_publication.PublicationContract?, String?, String, FixedArray[String], Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
-
 pub fn client_values_host_issue_durable_result_binding(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Array[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.DurableResultBindingIssue]
 
 pub fn client_values_host_issue_durable_result_binding__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, FixedArray[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.DurableResultBindingIssue]
@@ -521,14 +459,6 @@ pub fn client_values_host_issue_effect_free_run_receipt__js(@actql/actql/run_pub
 pub fn client_values_host_issue_effect_run_definition(@run_publication_host.ClientEffectAllowedRun, String, String, String, String) -> Result[@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectCompiledRunIssue]
 
 pub fn client_values_host_issue_effect_run_materials(@run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @program_check.CheckEnvironment, String, String, String?, @run_publication_host.ClientRequestIdentity?) -> Result[String, @run_publication_host.ClientEffectRunMaterialsIssue]
-
-pub fn client_values_host_issue_effect_succeeded_run_state_wire(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulFinalRunEvidence, String, Array[String], Array[String], Array[String], Array[String]) -> String?
-
-pub fn client_values_host_issue_effect_succeeded_run_state_wire__js(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulFinalRunEvidence, String, FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String]) -> String?
-
-pub fn client_values_host_issue_effectful_final_run_receipt(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulFinalReceiptIssuanceIssue]
-
-pub fn client_values_host_issue_effectful_final_run_receipt__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulFinalReceiptIssuanceIssue]
 
 pub fn client_values_host_issue_manifest_read_grant(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, String, String, Int64, Int32, String, String, Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
@@ -548,8 +478,6 @@ pub fn client_values_host_issue_publication_request(@actql/actql/run_publication
 
 pub fn client_values_host_issue_publication_request__js(@actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationCommitIssuanceIssue]
 
-pub fn client_values_host_issue_result_delivery_receipt(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int64, String, Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
-
 pub fn client_values_host_issue_result_manifest(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultManifestIssuanceIssue]
 
 pub fn client_values_host_issue_result_manifest__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.ResultManifestIssuanceIssue]
@@ -557,8 +485,6 @@ pub fn client_values_host_issue_result_manifest__js(@actql/actql/run_publication
 pub fn client_values_host_issue_result_occurrence_evidence(@actql/actql/run_publication.PublicationContract, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.ResultOrderingEvidence, @actql/actql/run_publication.ResultEvidenceIssuanceIssue]
 
 pub fn client_values_host_issue_result_occurrence_evidence__js(@actql/actql/run_publication.PublicationContract, String, String, String, FixedArray[String], String, String, String, String, Int32, Int32, Int32) -> Result[@actql/actql/run_publication.ResultOrderingEvidence, @actql/actql/run_publication.ResultEvidenceIssuanceIssue]
-
-pub fn client_values_host_issue_result_read_grant(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[String], FixedArray[String], String, String, String, Int64, Int32, String, String, String, Int32, Int32, Int32) -> @actql/actql/run_publication.PublicationContract raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_issue_run_definition(@actql/actql/run_publication.RunPublicationAdmission, String, String, String, String, String) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.RunPublicationAdmissionIssue]
 
@@ -606,8 +532,6 @@ pub fn client_values_host_manifest_read_grant_valid_at(@actql/actql/run_publicat
 
 pub fn client_values_host_match_saved_retained_task_input(@run_publication_host.ClientRetainedTaskHandoff, String, String) -> Result[Unit, @run_publication_host.ClientRetainedTaskInputIssue]
 
-pub fn client_values_host_next_result_delivery_row(@actql/actql/run_publication.ResultDeliverySerializer, String) -> String raise ClientValuesHostDeliveryIssue
-
 pub fn client_values_host_observation_budget(@host_observation.ObservationScope, String, Int32, Int32, Bool, String?, String, Int32, Int32, Int32, Int32, Array[String]) -> Result[@host_observation.ObservationBudget, @host_observation.ObservationIssue]
 
 pub fn client_values_host_observation_budget__js(@host_observation.ObservationScope, String, Int32, Int32, Bool, String?, String, Int32, Int32, Int32, Int32, FixedArray[String]) -> Result[@host_observation.ObservationBudget, @host_observation.ObservationIssue]
@@ -636,11 +560,7 @@ pub fn client_values_host_prepare_cancellation_identity(String, String, String, 
 
 pub fn client_values_host_prepare_cancellation_operation(@run_publication_host.ClientCancellationIdentity, @run_publication_host.ClientCancellationIdentity?, @actql/actql/run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[String, String]
 
-pub fn client_values_host_prepare_delivery_grant_usage_claim(@actql/actql/run_publication.PublicationContract, String?, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> @actql/actql/run_publication.DeliveryGrantUsageClaim raise ClientValuesHostDeliveryIssue
-
 pub fn client_values_host_prepare_dispatch(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @actql/actql/run_publication.RunPublicationAdmission, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, Int32, String, String, Int32, String, String, String, String, String, String, String, String) -> Result[@remote_site_protocol.DispatchRequest, ClientValuesHostDispatchIssue]
-
-pub fn client_values_host_prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> @actql/actql/run_publication.DurableResultRowFrames raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_prepare_effect(String, String, @program_check.CheckEnvironment, String?, @client_source_publication.PreparedPublishedQueryEnvironment?) -> Result[@run_publication_host.PreparedClientEffectComputation, ClientValuesHostEffectPreparationIssue]
 
@@ -661,12 +581,6 @@ pub fn client_values_host_prepare_public_source_program(@run_publication_host.Cl
 pub fn client_values_host_prepare_published_environment(@program_check.CheckEnvironment, String) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, @client_source_publication.PublicationIssue]
 
 pub fn client_values_host_prepare_remote_task_physical_start(@run_publication_host.ClientRemoteTaskProgress, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, Bool) -> Result[Bool, Unit]
-
-pub fn client_values_host_prepare_result_delivery_serializer(String, String, FixedArray[String], Int32, Int32, Int32) -> @actql/actql/run_publication.ResultDeliverySerializer raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_prepare_result_delivery_success(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int64, String, String, Int32, Int32, Int32) -> FixedArray[@actql/actql/run_publication.PublicationContract] raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_prepare_result_material_holds_step(@actql/actql/run_publication.ResultMaterialHolds, String, String) -> @actql/actql/run_publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_prepare_retained_consumer_current_query(@run_publication_host.ClientRetainedInputProducer, String, String, String, String, Int32, String, (String, String, String) -> Bool, () -> String, () -> Int64, (String, String) -> Bool, ClientValuesHostRetainedDestination, Int32, Int32, Int32, Int64) -> Result[ClientValuesHostRetainedInputQuery, @run_publication_host.ClientRetainedTaskInputIssue]
 
@@ -720,23 +634,9 @@ pub fn client_values_host_project_task_site_run__js(@run_publication_host.Prepar
 
 pub fn client_values_host_publication_contract_identity(@actql/actql/run_publication.PublicationContract) -> String
 
-pub fn client_values_host_publication_contract_identity_field(@actql/actql/run_publication.PublicationContract) -> String
-
-pub fn client_values_host_publication_contract_name(@actql/actql/run_publication.PublicationContract) -> String
-
 pub fn client_values_host_publication_contract_wire(@actql/actql/run_publication.PublicationContract) -> String
 
 pub fn client_values_host_publication_index_scope_key(String, String, String, Int32, Int32, Int32) -> Result[String, @actql/actql/run_publication.PublicationCommitIssuanceIssue]
-
-pub fn client_values_host_record_result_access_grant(@actql/actql/run_publication.ResultAccessProgress, Bool) -> Bool
-
-pub fn client_values_host_record_result_access_initial_availability(@actql/actql/run_publication.ResultAccessProgress, Bool) -> Bool
-
-pub fn client_values_host_record_result_access_read_admission(@actql/actql/run_publication.ResultAccessProgress, Bool) -> Bool
-
-pub fn client_values_host_record_result_access_request_authorization(@actql/actql/run_publication.ResultAccessProgress, Bool) -> Bool
-
-pub fn client_values_host_record_result_access_resolution(@actql/actql/run_publication.ResultAccessProgress, Bool) -> Bool
 
 pub fn client_values_host_remote_task_run_fields(@run_publication_host.ClientRemoteTaskRunProjection) -> Array[String]
 
@@ -780,21 +680,9 @@ pub fn client_values_host_restored_effect_request(@run_publication_host.ClientEf
 
 pub fn client_values_host_restored_effect_request__js(@run_publication_host.ClientEffectRunMaterials) -> FixedArray[@run_publication_host.ClientRequestIdentity]
 
-pub fn client_values_host_result_access_progress_action(@actql/actql/run_publication.ResultAccessProgress) -> Int32
-
 pub fn client_values_host_result_definitions(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation) -> Result[Array[String], @actql/actql/run_publication.PublicationInventoryIssue]
 
 pub fn client_values_host_result_definitions__js(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation) -> Result[FixedArray[String], @actql/actql/run_publication.PublicationInventoryIssue]
-
-pub fn client_values_host_result_material_holds_binding(@actql/actql/run_publication.ResultMaterialHolds) -> String
-
-pub fn client_values_host_result_material_holds_generation(@actql/actql/run_publication.ResultMaterialHolds) -> String
-
-pub fn client_values_host_result_material_holds_reclaimable(@actql/actql/run_publication.ResultMaterialHolds) -> Bool
-
-pub fn client_values_host_result_material_holds_revision(@actql/actql/run_publication.ResultMaterialHolds) -> Int32
-
-pub fn client_values_host_result_material_holds_wire(@actql/actql/run_publication.ResultMaterialHolds) -> String raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_result_metadata_retention_state(@actql/actql/run_publication.PublicationContract, String) -> String?
 
@@ -807,18 +695,6 @@ pub fn client_values_host_result_occurrence_derivation(@actql/actql/run_publicat
 pub fn client_values_host_result_occurrence_ordering(@actql/actql/run_publication.ResultOrderingEvidence) -> @actql/actql/run_publication.PublicationContract
 
 pub fn client_values_host_result_read_availability(@actql/actql/run_publication.PublicationContract, String, @actql/actql/run_publication.PublicationContract, String) -> Result[String, @actql/actql/run_publication.DeliveryIssuanceIssue]
-
-pub fn client_values_host_result_read_definition_cid(@actql/actql/run_publication.PublicationContract, String) -> String raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_result_read_extended_availability(@actql/actql/run_publication.PublicationContract, String, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String) -> String raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_result_read_grant_allows_bytes(@actql/actql/run_publication.PublicationContract, Int64) -> Bool
-
-pub fn client_values_host_result_read_grant_valid_at(@actql/actql/run_publication.PublicationContract, String) -> Bool
-
-pub fn client_values_host_result_read_retention_policy_cid(@actql/actql/run_publication.PublicationContract, String) -> String raise ClientValuesHostDeliveryIssue
-
-pub fn client_values_host_result_retention_clock_contract_cid(@actql/actql/run_publication.PublicationContract) -> String raise ClientValuesHostDeliveryIssue
 
 pub fn client_values_host_result_schema(@run_publication_host.PreparedClientProgram) -> Result[Array[String], @run_publication_host.ClientValuesOutputSchemaIssue]
 
@@ -966,25 +842,15 @@ pub fn client_values_host_task_template_wire(@run_publication_host.ClientTaskCom
 
 pub fn client_values_host_template_wire(@run_publication_host.ClientValuesCompilation) -> String
 
-pub fn client_values_host_trusted_clock_not_before(String?, String) -> Bool
-
 pub fn client_values_host_validate_effect_free_publication_commit(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.PublicationCommitIssue]
 
 pub fn client_values_host_validate_effect_free_publication_commit__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.PublicationCommitIssue]
-
-pub fn client_values_host_validate_effectful_publication_commit(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, Array[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
-
-pub fn client_values_host_validate_effectful_publication_commit__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectPreviewIdentity, String, FixedArray[String], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
 
 pub fn client_values_host_validate_publication_chain(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.RunPublicationChainIssue]
 
 pub fn client_values_host_validate_publication_chain__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, FixedArray[@actql/actql/run_publication.PublicationContract], FixedArray[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @actql/actql/run_publication.RunPublicationChainIssue]
 
 pub fn client_values_host_validate_publication_record_transition(@actql/actql/run_publication.PublicationContract?, @actql/actql/run_publication.PublicationContract, Bool) -> Result[Unit, @actql/actql/run_publication.PublicationTransitionIssue]
-
-pub fn client_values_host_validate_retained_effectful_publication_commit(@actql/actql/run_publication.EffectfulFinalRunEvidence, Array[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
-
-pub fn client_values_host_validate_retained_effectful_publication_commit__js(@actql/actql/run_publication.EffectfulFinalRunEvidence, FixedArray[@actql/actql/run_publication.PublicationContract], @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract) -> Result[@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.EffectfulPublicationCommitIssue]
 
 pub fn client_values_host_validate_retained_input_plan(ClientValuesHostRetainedInputPlan) -> Result[Unit, @run_publication_host.ClientRetainedTaskInputIssue]
 
@@ -2716,11 +2582,6 @@ pub(all) enum ClientValuesHostOriginalPlanIssue {
   ValuesBinding(@run_publication_host.ClientValuesRunBindingIssue)
   TaskBinding(@run_publication_host.ClientTaskRunBindingIssue)
   Plan(@run_publication_host.ClientInteractivePlanIssue)
-}
-
-pub(all) enum ClientValuesHostOriginalResultOccurrenceIssue {
-  Ordering(@actql/actql/run_publication.ResultOrderingEvidenceIssue)
-  Artifact(@actql/actql/run_publication.ResultArtifactEvidenceIssue)
 }
 
 pub(all) enum ClientValuesHostPreparationIssue {
