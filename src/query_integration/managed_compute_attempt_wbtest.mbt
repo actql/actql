@@ -277,13 +277,13 @@ test "fixed and managed candidates charge the same work and reject the same fore
     @connector.prepare_capability_registry(
       [
         {
-          name: "local",
+          name: "first",
           acquisition: false,
           fixed_compute: true,
           effect: false,
         },
         {
-          name: "duckdb",
+          name: "second",
           acquisition: true,
           fixed_compute: true,
           effect: false,
@@ -301,8 +301,9 @@ test "fixed and managed candidates charge the same work and reject the same fore
   }
   let live = registry()
   let other = registry()
-  let local_reg = @connector.capability_registration_at(live, 0).unwrap()
-  let duckdb = @connector.capability_registration_at(live, 1).unwrap()
+  defer @connector.close_capability_registry(other)
+  let compute_only = @connector.capability_registration_at(live, 0).unwrap()
+  let dual = @connector.capability_registration_at(live, 1).unwrap()
   let source = @connector.capability_registration_at(live, 2).unwrap()
   let profile = @numeric.builtin_profile()
   let reductions = [
@@ -347,22 +348,21 @@ test "fixed and managed candidates charge the same work and reject the same fore
   }
   // One reduction, one work slot, one estimate and one covered position.
   assert_true(
-    bind(local_reg, -1, None) is (Err(InvalidLimits), Err(InvalidLimits)),
+    bind(compute_only, -1, None) is (Err(InvalidLimits), Err(InvalidLimits)),
   )
   assert_true(
     bind(source, 4, None) is (Err(ComputeUnsupported), Err(ComputeUnsupported)),
   )
   assert_true(
-    bind(duckdb, 4, Some(-1L)) is (Err(NegativeQuantity), Err(NegativeQuantity)),
+    bind(dual, 4, Some(-1L)) is (Err(NegativeQuantity), Err(NegativeQuantity)),
   )
   assert_true(
-    bind(local_reg, 0, None) is (Err(PlanningLimit), Err(PlanningLimit)),
+    bind(compute_only, 0, None) is (Err(PlanningLimit), Err(PlanningLimit)),
   )
   assert_true(
-    bind(duckdb, 3, None)
-    is (Err(Cost(PlanningLimit)), Err(Cost(PlanningLimit))),
+    bind(dual, 3, None) is (Err(Cost(PlanningLimit)), Err(Cost(PlanningLimit))),
   )
-  let candidates = [local_reg, duckdb].map(registration => {
+  let candidates = [compute_only, dual].map(registration => {
     let (x, y) = bind(registration, 4, None)
     (
       @connector.prepared_compute_candidate(x.unwrap()),
@@ -417,7 +417,8 @@ test "fixed and managed candidates charge the same work and reject the same fore
   )
   @connector.close_capability_registry(live)
   assert_true(
-    bind(local_reg, 4, None) is (Err(CapabilityClosed), Err(CapabilityClosed)),
+    bind(compute_only, 4, None)
+    is (Err(CapabilityClosed), Err(CapabilityClosed)),
   )
   assert_true(
     choose(live, a, b, order, 6)
