@@ -376,8 +376,6 @@ pub fn NativeLocalInstalledSources::empty() -> Self {
 }
 
 ///|
-/// An external Source installation owns the namespace. A Project directory
-/// can contribute declarations only while all the adopted Sources are files.
 pub(all) enum NativeProjectDirectoryAccess {
   DirectoryNotRequired
   DirectoryAvailable
@@ -385,6 +383,9 @@ pub(all) enum NativeProjectDirectoryAccess {
 }
 
 ///|
+/// An external Source installation owns the namespace. A Project directory
+/// can contribute declarations only while all the adopted Sources are files.
+///
 /// Unselected legacy projects may need a directory. A selected HTTP-only
 /// inventory never opens one, even when other installations exclude File.
 pub fn native_project_directory_access(

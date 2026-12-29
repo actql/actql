@@ -705,8 +705,6 @@ fn NativeClientMockModelWork::stage_stopped_registered_entry(
 }
 
 ///|
-/// Confirm retirement of the original acknowledged strict failure. The
-/// terminal writer must also recheck the retained Run/Store and typed proof.
 priv enum NativeModelTerminalEvidence {
   SettlementCapacity
   RawCapacity
@@ -744,6 +742,8 @@ fn NativeClientMockModelWork::terminal_evidence(
 }
 
 ///|
+/// Confirm retirement of the original acknowledged strict failure. The
+/// terminal writer must also recheck the retained Run/Store and typed proof.
 fn NativeClientMockModelWork::closed_http_failure(
   self : Self,
 ) -> @model.ModelExecutionIssue? {
