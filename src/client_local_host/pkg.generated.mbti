@@ -1756,8 +1756,6 @@ pub fn[I] request_prepared_static_effect_explanation_narrative(ClientRequestPrep
 
 pub fn[I] request_prepared_static_effect_explanation_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
 
-pub fn[I] request_prepared_static_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool, source_pushdown? : ((@run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.ClientStaticSourcePushdown?)?) -> Result[ClientRequestStaticEffectExplanation, ClientRequestStaticContextIssue]
-
 pub fn[I] request_prepared_static_plan_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], inspect_installed? : Bool, debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool) -> String raise ClientRequestTerminalIssue
 
 pub fn[I] request_prepared_static_pure_explanation_output(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, @run_publication_host.ClientExplanationLanguage?, debug_entry_installed? : Bool, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
@@ -2847,7 +2845,6 @@ pub struct ClientRequestStaticEffectExplanation {
   plan : String
   facts : String
   context : String
-  source_pushdown : String?
 }
 
 pub(all) struct ClientRequestStructuralRefusal {

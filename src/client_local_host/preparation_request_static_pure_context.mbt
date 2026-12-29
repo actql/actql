@@ -285,9 +285,7 @@ fn[I] prepare_static_pure_explanation_facets(
   limits : (Int32, Int32, Int32),
   max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
-  reserve_js_delivery : Bool,
   debug_entry_installed~ : Bool = false,
-  source_pushdown~ : ((@publication_host.PreparedClientProgram, Int32) -> @publication_host.ClientStaticSourcePushdown?)? = None,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -419,102 +417,18 @@ fn[I] prepare_static_pure_explanation_facets(
       Err(issue) => return Err(Context(issue))
       Ok(value) => value
     }
-    let projection = PureProjection(original)
-    let facets = match
-      construct_static_explanation_facets_working(
-        capacity,
-        input,
-        projection,
-        plan,
-        current,
-        bounded,
-        max_work - probe_work,
-        limits.0,
-        reserve_js_delivery,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-    guard source_pushdown is Some(assess) &&
-      @publication_host.prepared_client_has_checked_sources(prepared) else {
-      return Ok(facets)
-    }
-    let work = Int32::min(max_work - probe_work, nodes)
-    // Back the provider's temporary projection, the original Step index and
-    // the delivered copy before borrowing the configured candidate.
-    guard result_read_data_cost(
-        4L * nodes.to_int64(),
-        4L * bytes.to_int64(),
-        2L * bytes.to_int64(),
-      )
-      is Some(projection_bytes) else {
-      return Err(Preparation(Policy))
-    }
-    match
-      reserve_static_context_construction(capacity, input, projection_bytes) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    guard current() else { return Err(Preparation(ForeignOriginal)) }
-    guard assess(prepared, work) is Some(decision) else { return Ok(facets) }
-    guard current() else { return Err(Preparation(ForeignOriginal)) }
-    @publication_host.client_static_source_pushdown_wire(
-      original,
-      decision,
-      bytes,
-      nodes,
-      depth,
+    construct_static_explanation_facets_working(
+      capacity,
+      input,
+      PureProjection(original),
+      plan,
+      current,
+      bounded,
       max_work - probe_work,
+      limits.0,
+      false,
     )
-    .map(wire => { ..facets, source_pushdown: Some(wire), })
-    .map_err(issue => Context(issue))
   })
-}
-
-///|
-/// Dispatch structural Explain using only the compiler selection retained by
-/// this Request. The selected owner performs its own working-phase check.
-pub fn[I] request_prepared_static_explanation(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  infers : Array[@publication_host.ClientInferPlanGraph],
-  debug_entry_installed~ : Bool = false,
-  effect_debug_entry_installed~ : Bool = false,
-  source_pushdown~ : ((@publication_host.PreparedClientProgram, Int32) -> @publication_host.ClientStaticSourcePushdown?)? = None,
-) -> Result[
-  ClientRequestStaticEffectExplanation,
-  ClientRequestStaticContextIssue,
-] {
-  if owner.compiled_effect is Some(_) {
-    request_prepared_static_effect_explanation(
-      owner,
-      input,
-      manifests,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      max_work,
-      infers~,
-      debug_entry_installed=effect_debug_entry_installed,
-    )
-  } else {
-    prepare_static_pure_explanation_facets(
-      owner,
-      input,
-      manifests,
-      (max_bytes, max_nodes, max_depth),
-      max_work,
-      infers,
-      true,
-      debug_entry_installed~,
-      source_pushdown~,
-    )
-  }
 }
 
 ///|
@@ -542,7 +456,6 @@ pub fn[I] request_prepared_static_pure_explanation_output(
       (65536, max_nodes, max_depth),
       max_work,
       infers,
-      false,
       debug_entry_installed~,
     ) {
     Err(issue) => return Err(issue)

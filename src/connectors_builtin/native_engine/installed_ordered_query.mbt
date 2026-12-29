@@ -46,7 +46,6 @@ async fn InstalledNativeWholeTransport::validated_query(
       source.database_schema,
       source.table,
       self.bounds.max_sql_bytes,
-      work=None,
     )
     is Some((query, completion)) &&
     ordered_validation_remainder(bounds, query.count, self.width)

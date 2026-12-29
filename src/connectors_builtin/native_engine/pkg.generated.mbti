@@ -33,8 +33,6 @@ pub fn installed_compute_engine_capability(String) -> @connector_sdk.CapabilityD
 
 pub fn installed_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
 
-pub fn installed_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?
-
 pub fn installed_native_source_engine(String) -> RegisteredNativeSourceEngine?
 
 pub fn prepare_installed_duckdb_ordered_read(@run_publication_host.PreparedClientProgram, @client_row_source_host.RowRun, @client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32, Int64, Int64, Int32, Int64, Int64, Int64, Int64) -> Result[ClientDuckDBOrderedRead?, @client_row_source_host.RowHostIssue]

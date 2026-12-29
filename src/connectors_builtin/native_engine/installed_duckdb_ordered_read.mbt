@@ -17,24 +17,20 @@ pub struct ClientDuckDBOrderedRead {
 }
 
 ///|
-/// Compile the actual candidate used by both static disclosure and the Source
-/// reader. The reader alone admits the second statement against measured use.
+/// Compile a candidate against this original Source acquisition.
+/// The reader admits the second statement against its measured allowance.
 fn client_duckdb_order_candidate(
   capacity : @local.ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
   sql_bytes : Int32,
-  work~ : Int32?,
 ) -> (@duckdb_input.NativeSourceOrder, @execution.CompletionPreparation)? {
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let program = @row_source_host.row_input_program(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let schema = @row_source_host.row_input_acquisition_schema(acquisition)
-  let work = match work {
-    Some(available) => Int32::min(available, limits.retention.max_work)
-    None => limits.retention.max_work
-  }
+  let work = limits.retention.max_work
   let width = @schema.field_count(schema)
   guard @schema.all_fields_required(schema) &&
     width > 0 &&
@@ -86,25 +82,6 @@ fn client_duckdb_order_candidate(
 }
 
 ///|
-pub fn installed_duckdb_static_source_order(
-  capacity : @local.ClientInstalledWholeSourceCapacity,
-  database_schema : String,
-  table : String,
-  sql_bytes : Int32,
-  work : Int32,
-) -> @publication.ClientStaticSourcePushdown? {
-  client_duckdb_order_candidate(
-    capacity,
-    database_schema,
-    table,
-    sql_bytes,
-    work=Some(work),
-  ).map(candidate => {
-    @publication.client_static_source_pushdown(0, candidate.0.pushdown_steps)
-  })
-}
-
-///|
 /// Decide using only installed declarations, the checked terminal operation,
 /// and the remaining allowance of the already-open reader.
 pub fn prepare_installed_duckdb_ordered_read(
@@ -141,11 +118,7 @@ pub fn prepare_installed_duckdb_ordered_read(
     @row_source_host.row_input_acquisition_schema(acquisition),
   )
   guard client_duckdb_order_candidate(
-      capacity,
-      database_schema,
-      table,
-      sql_bytes,
-      work=None,
+      capacity, database_schema, table, sql_bytes,
     )
     is Some((query, completion)) &&
     query.count > 0L else {
