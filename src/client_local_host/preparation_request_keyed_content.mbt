@@ -394,7 +394,7 @@ pub fn[I] prepare_request_keyed_content_plan(
           @execution.execution_capacity_retained_bytes(capacity),
           @execution.execution_capacity_execution_bytes(capacity),
           Some(prefix),
-          Some(requirement),
+          requirement,
         ) {
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value

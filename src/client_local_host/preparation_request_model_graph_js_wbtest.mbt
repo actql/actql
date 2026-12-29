@@ -3439,6 +3439,22 @@ test "two Model Plan current mutation refuses changed original read partition an
 }
 
 ///|
+fn checked_model_source_facts(
+  route : @sourceviews.SourceAcquisitionRoute,
+) -> @planning.QuerySourceEvidenceFacts raise {
+  let facts = match route {
+    @sourceviews.QueryRoute(query) =>
+      @planning.query_acquisition_source_evidence_facts(query)
+    @sourceviews.WholeInputRoute(input) =>
+      @planning.source_acquisition_evidence_facts(input)
+  }
+  guard facts is Some(value) else {
+    fail("expected the checked Source evidence")
+  }
+  value
+}
+
+///|
 // Same Request and actual two Source/Model compiler graph. Providers below
 // are explicit pure component ports; no physical read or normal ABI is claimed.
 fn request_captured_models_original_case(
@@ -3653,9 +3669,16 @@ fn request_captured_models_original_case(
     assert_eq(restored_routes.length(), sources.length())
     for index, route in restored_routes {
       assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
+      let restored_facts = checked_model_source_facts(route)
+      let original_facts = checked_model_source_facts(sources[index])
+      assert_eq(restored_facts.source_ref, original_facts.source_ref)
       assert_eq(
-        selected_installed_source_input_ref(route),
-        selected_installed_source_input_ref(sources[index]),
+        restored_facts.source_view_contract_cid,
+        original_facts.source_view_contract_cid,
+      )
+      assert_eq(
+        restored_facts.source_data_policy_cid,
+        original_facts.source_data_policy_cid,
       )
       assert_eq(
         @publication_host.client_direct_acquisition_binding_at(restored, index),
@@ -3681,9 +3704,11 @@ fn request_captured_models_original_case(
         @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
         fail("the retained route must still address the checked occurrence")
       }
+      let selected = checked_model_source_facts(route)
+      assert_eq(selected.source_ref, facts.source_ref)
       assert_eq(
-        selected_installed_source_input_ref(route),
-        Some(facts.source_ref),
+        selected.source_view_contract_cid,
+        facts.source_view_contract_cid,
       )
       guard @publication_host.client_direct_acquisition_occurrence_at(
           direct, index,

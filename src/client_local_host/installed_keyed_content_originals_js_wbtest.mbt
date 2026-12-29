@@ -21,7 +21,7 @@ test "keyed Content keeps the completed original requirements during later ledge
     execution,
     measurement,
   ).unwrap()
-  let selected = prepare_installed_managed_keyed_content(
+  let selected = prepare_installed_managed_keyed_content_owned(
     source.prepared,
     source.direct,
     source.keyed,
@@ -39,6 +39,8 @@ test "keyed Content keeps the completed original requirements during later ledge
     source.step,
     @execution.execution_capacity_retained_bytes(prefix),
     @execution.execution_capacity_execution_bytes(prefix),
+    None,
+    source.direct.requirement,
   ).unwrap()
   let actual = installed_managed_keyed_content_limits(
     selected,
@@ -166,7 +168,7 @@ test "keyed Content changed or foreign quote inputs require their own full prepa
     execution,
     measurement,
   ).unwrap()
-  let admitted = prepare_installed_managed_keyed_content(
+  let admitted = prepare_installed_managed_keyed_content_owned(
     prepared,
     copied,
     selected.keyed,
@@ -184,6 +186,8 @@ test "keyed Content changed or foreign quote inputs require their own full prepa
     step,
     @execution.execution_capacity_retained_bytes(prefix),
     @execution.execution_capacity_execution_bytes(prefix),
+    None,
+    copied.requirement,
   ).unwrap()
   let distinct = installed_managed_keyed_content_limits(
     admitted,

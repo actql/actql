@@ -1131,24 +1131,3 @@ fn relation_target_insert_workspace_inventory_with_width(
     },
   ])
 }
-
-///|
-// The same closed Text-only Contract profile used by measured projection.
-// Each field is one typed Contract node; no array/nested Contract or value
-// enumeration is traversed by the quote. Broader contracts keep old bounds.
-pub fn relation_document_text_contract_nodes(
-  contract : @contract.Contract,
-) -> Int32? {
-  guard contract.shape is @contract.Object(fields) else { return None }
-  let count = @contract.field_count(fields)
-  if count == 2147483647 {
-    return None
-  }
-  for index in 0..<count {
-    if !(@contract.field_at(fields, index).unwrap().contract.shape
-      is @contract.Text(_)) {
-      return None
-    }
-  }
-  Some(count + 1)
-}

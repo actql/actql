@@ -192,8 +192,8 @@ test "split keyed Content quote sums retained Sources and prefix without another
   ).unwrap()
   let (value, _, _, _) = split_keyed_content_limits_fixture()
   // Independent DATA increments test demand addition, never a capacity issuer.
-  let quote = (retained, executing) => {
-    keyed_captured_local_installed_limits(
+  let quote = (retained, executing, requirement) => {
+    keyed_captured_local_installed_requirements(
       value.prepared,
       value.direct,
       value.keyed,
@@ -206,12 +206,13 @@ test "split keyed Content quote sums retained Sources and prefix without another
       source_query_original_values,
       Some(source_query_original_fragment),
       None,
-      serialization=Some((value.task, value.step, retained, executing)),
-      captured_content=true,
-    )
+      serialization=(value.task, value.step, retained, executing),
+      original_requirement=requirement,
+    ).map(original => original.0)
   }
-  let baseline = quote(7L, 9L).unwrap()
-  let larger = quote(10L, 14L).unwrap()
+  let requirement = value.direct.requirement
+  let baseline = quote(7L, 9L, requirement).unwrap()
+  let larger = quote(10L, 14L, requirement).unwrap()
   assert_eq(larger.retained_bytes, baseline.retained_bytes + 3L)
   assert_eq(larger.execution_bytes, baseline.execution_bytes + 5L)
   let count = @strategy.graph_task_count(
@@ -221,10 +222,12 @@ test "split keyed Content quote sums retained Sources and prefix without another
   // cumulative Run allowance nor a demand to reserve every possible child.
   assert_eq(baseline.attempts, count + 3)
   assert_eq(baseline.holdings, count + 2)
-  assert_true(quote(-1L, 9L) is None)
-  assert_true(quote(7L, -1L) is None)
-  assert_true(quote(9223372036854775807L, 9L) is None)
-  assert_true(quote(7L, 9223372036854775807L) is None)
+  assert_true(quote(-1L, 9L, requirement) is None)
+  assert_true(quote(7L, -1L, requirement) is None)
+  assert_true(quote(9223372036854775807L, 9L, requirement) is None)
+  assert_true(quote(7L, 9223372036854775807L, requirement) is None)
+  let (foreign, _, _, _) = split_keyed_content_limits_fixture()
+  assert_true(quote(7L, 9L, foreign.direct.requirement) is None)
 }
 
 ///|

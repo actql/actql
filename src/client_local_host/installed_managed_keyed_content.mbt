@@ -41,52 +41,6 @@ pub fn installed_managed_keyed_content_output_demand(
 }
 
 ///|
-pub fn prepare_installed_managed_keyed_content(
-  prepared : @publication_host.PreparedClientProgram,
-  direct : ClientInstalledCaptureCapacity,
-  keyed : @publication_host.ClientKeyedAcquisition,
-  declaration : @row_source_host.RowDeclaration,
-  row_limits : @row_source_host.RowKeyedLimits,
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  max_bytes : Int32,
-  max_work : Int32,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  task : Int32,
-  step : Int32,
-  prefix_retained_bytes : Int64,
-  prefix_execution_bytes : Int64,
-) -> Result[
-  ClientInstalledManagedKeyedPreparation,
-  ClientInstalledManagedRunIssue,
-] {
-  prepare_installed_managed_keyed_content_owned(
-    prepared,
-    direct,
-    keyed,
-    declaration,
-    row_limits,
-    transport_bytes,
-    transport_execution_bytes,
-    max_bytes,
-    max_work,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    task,
-    step,
-    prefix_retained_bytes,
-    prefix_execution_bytes,
-    None,
-    None,
-  )
-}
-
-///|
 fn prepare_installed_managed_keyed_content_owned(
   prepared : @publication_host.PreparedClientProgram,
   direct : ClientInstalledCaptureCapacity,
@@ -106,7 +60,7 @@ fn prepare_installed_managed_keyed_content_owned(
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
   prefix : ClientInstalledKeyedPrefixPreparation?,
-  original_requirement : @planning.QueryRequirement?,
+  original_requirement : @planning.QueryRequirement,
 ) -> Result[
   ClientInstalledManagedKeyedPreparation,
   ClientInstalledManagedRunIssue,
@@ -144,10 +98,7 @@ fn prepare_installed_managed_keyed_content_owned(
       values_body,
       fragment_body,
       ordered_body,
-      serialization=Some(
-        (task, step, prefix_retained_bytes, prefix_execution_bytes),
-      ),
-      captured_content=true,
+      serialization=(task, step, prefix_retained_bytes, prefix_execution_bytes),
       original_requirement~,
     )
     is Some((limits, direct_stage, direct_input, requests)) &&

@@ -104,7 +104,7 @@ fn request_content_fixture(
   ).unwrap()
   let declaration = original.3
   let row_limits = original_keyed_child_limits()
-  let selected = prepare_installed_managed_keyed_content(
+  let selected = prepare_installed_managed_keyed_content_owned(
     prepared,
     direct,
     keyed,
@@ -122,6 +122,8 @@ fn request_content_fixture(
     step,
     @execution.execution_capacity_retained_bytes(prefix),
     @execution.execution_capacity_execution_bytes(prefix),
+    None,
+    direct.requirement,
   ).unwrap()
   assert_false(@resources.return_preparation_body_borrow(borrowed).unwrap())
   let request = @publication_host.prepare_source_free_client_request_identity(

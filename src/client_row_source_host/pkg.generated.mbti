@@ -395,8 +395,6 @@ pub fn relation_document_projection_retained_inventory(RelationDocumentProjectio
 
 pub fn relation_document_raw_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_document_text_contract_nodes(@value_contract.Contract) -> Int32?
-
 pub fn relation_document_usage(RelationDocument) -> RelationDocumentUsage?
 
 pub fn relation_document_wire_node_bound(Int32) -> Int32

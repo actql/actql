@@ -70,19 +70,6 @@ pub fn[T] return_client_capture_inputs(
 }
 
 ///|
-pub fn selected_installed_source_input_ref(
-  route : @sourceviews.SourceAcquisitionRoute,
-) -> String? {
-  let facts = match route {
-    @sourceviews.QueryRoute(query) =>
-      @planning.query_acquisition_source_evidence_facts(query)
-    @sourceviews.WholeInputRoute(original) =>
-      @planning.source_acquisition_evidence_facts(original)
-  }
-  facts.map(value => value.source_ref)
-}
-
-///|
 /// Native File construction stays inside the already reserved Request
 /// scope. Both sides of the construction must still name that same input.
 pub fn[I, T, E] collect_request_native_capture_inputs(
