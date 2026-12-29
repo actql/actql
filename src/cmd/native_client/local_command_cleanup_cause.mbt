@@ -709,7 +709,8 @@ fn command_preparation_cleanup_cause(
         InstallationReadTransactionFailure(_, _) =>
           "InstallationReadTransactionFailure"
         OriginalResources(_) => "OriginalResources"
-        OriginalResourceScopePending => "OriginalResourceScopePending"
+        OriginalReadContended | OriginalResourceScopePending =>
+          "OriginalResourceScopePending"
         OriginalResourceLeave(_, _) => "OriginalResourceLeave"
         InspectionCleanup(_) => "InspectionCleanup"
         InspectionPending(_, _, _) => "InspectionPending"

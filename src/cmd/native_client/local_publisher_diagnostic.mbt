@@ -123,7 +123,8 @@ fn local_publisher_adoption_issue_code(
       "OriginalResources(" +
       local_publisher_resources_issue_code(issue, depth + 1) +
       ")"
-    OriginalResourceScopePending => "OriginalResourceScopePending"
+    OriginalReadContended | OriginalResourceScopePending =>
+      "OriginalResourceScopePending"
     OriginalResourceLeave(primary, tail) => {
       let primary = match primary {
         None => "None"
