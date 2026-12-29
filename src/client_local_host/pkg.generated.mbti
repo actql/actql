@@ -1050,8 +1050,6 @@ pub fn installed_relation_sample_entry_breakpoint_matches(ClientInstalledManaged
 
 pub fn installed_relation_sample_prefix_original(ClientInstalledManagedRun, InstalledRelationSamplePrefix) -> (InstalledRelationSampleRetention, String, String, String, @encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
-pub fn installed_relation_sample_profile_requires_entry_breakpoint(ClientCheckedRelationSampleProfile) -> Bool
-
 pub fn installed_relation_sample_profile_start_original(ClientCheckedRelationSampleProfile) -> (String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String)
 
 pub fn installed_relation_sample_retention_for_output(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, String) -> Result[InstalledRelationSampleRetention?, InstalledRelationSampleProfileIssue]
@@ -1133,8 +1131,6 @@ pub fn installed_task_continuation_relation_receiver(ClientInstalledManagedRun, 
 pub fn installed_task_continuation_store_port(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32) -> (String, String, String, String, String)?
 
 pub fn installed_terminal_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> ClientInstalledPendingSourceSlot?
-
-pub fn installed_update_text_recipe_profiles(Int32, Int32, Int32, Int32, Int32, Int32) -> (Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)], Array[@execution_relation.ExecutionCapacity])?
 
 pub fn installed_update_text_request_bounds(String, String, String, String, Int32, Int32) -> (Int32, Int32, Int32)?
 

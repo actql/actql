@@ -917,15 +917,6 @@ pub fn installed_relation_sample_entry_breakpoint_matches(
 }
 
 ///|
-/// The initial Step is already parked. Only a later checked target needs
-/// the marked physical start receipt.
-pub fn installed_relation_sample_profile_requires_entry_breakpoint(
-  profile : ClientCheckedRelationSampleProfile,
-) -> Bool {
-  profile.start_mode is PausedBeforeBreakpoint(_, _, _, _)
-}
-
-///|
 /// Immutable identity evidence from the same admitted profile receipt.
 pub fn installed_relation_sample_profile_start_original(
   profile : ClientCheckedRelationSampleProfile,
