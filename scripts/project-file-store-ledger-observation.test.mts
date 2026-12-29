@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
-  observeProjectFileStoreSourceAcquisitions}
+  observeProjectFileStoreSourceAcquisitions, projectFileStoreAttemptDelta}
   from './fixtures/project-file-store-ledger-observation.mjs';
 
 const files = [{path: 'one.jsonl', body: '{"id":1}\n'}];
@@ -34,6 +34,7 @@ function writeMaterials(db: DatabaseSync, sourceOriginal: string) {
   const owner = Buffer.from(JSON.stringify({
     request: JSON.stringify({authority_scope_cid: ref.authorityScopeCid}),
     run_definition: JSON.stringify({run_definition_cid: ref.runDefinitionCid, scope_id: ref.namespaceId}),
+    physical_start_claimed: true,
     effect_material_originals: JSON.stringify({
       run_definition_cid: ref.runDefinitionCid, request_scope_cid: stateRecord,
       materials_part_count: '1', materials_byte_count: String(material.length), materials_cid: cid(material),
@@ -126,6 +127,35 @@ test('Saved original snapshot detects new Source and refuses any Model attempt',
       assert.throws(() => observeProjectFileStoreAttempts(root, ref));
       db.prepare("DELETE FROM actql_records WHERE namespace = ?").run(namespace);
     }
+  } finally {db.close();}
+});
+
+test('STORE phase deltas count sealed Source holdings and original execution attempts separately', async t => {
+  const {root, path} = await fixture(t);
+  const db = new DatabaseSync(path);
+  const insertContent = (key: string, issuerKind: string) => {
+    const wire = JSON.stringify({$actql_ref: 'content', version: 'actql-content-ref/0.1',
+      metadata: {content_cid: 'sha256:' + contentSha256, issuer_evidence: {issuer_kind: issuerKind}}});
+    db.prepare("INSERT INTO actql_records VALUES ('captured_content', ?, 1, ?)").run(key,
+      Buffer.from(JSON.stringify(['actql-native-captured-content-custody/0.1', key, wire, 'sealed', '1', '2', '9'])));
+  };
+  try {
+    insertContent('source-1', 'connector_capture');
+    const before = observeProjectFileStoreAttempts(root, ref);
+    insertContent('result-1', 'runtime_generation');
+    const approved = observeProjectFileStoreAttempts(root, ref);
+    assert.deepEqual(approved, before);
+    const decision = db.prepare("INSERT INTO actql_records VALUES ('client_run_execution_decisions', ?, 0, ?)");
+    insertContent('source-2', 'connector_capture');
+    decision.run(stateRecord + ':0:1', Buffer.from('another execution attempt'));
+    const after = observeProjectFileStoreAttempts(root, ref);
+    assert.deepEqual(projectFileStoreAttemptDelta(approved, after), {
+      acquisitions: 2, executionAttempts: 1, physicalStarts: 1,
+      additionalAttempts: 1, additionalExecutionAttempts: 1, additionalStarts: 0,
+    });
+    db.prepare("UPDATE actql_records SET body = CAST(json_set(CAST(body AS TEXT), '$.physical_start_claimed', json('false')) AS BLOB) " +
+      "WHERE namespace = 'client_runs'").run();
+    assert.equal(projectFileStoreAttemptDelta(observeProjectFileStoreAttempts(root, ref), after).additionalStarts, 1);
   } finally {db.close();}
 });
 

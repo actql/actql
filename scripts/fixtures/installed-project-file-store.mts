@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
-import {generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
@@ -18,7 +18,7 @@ import {
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
   observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
-  observeProjectFileStoreSealedPayloadBytes,
+  observeProjectFileStoreSealedPayloadBytes, projectFileStoreAttemptDelta,
 } from './project-file-store-ledger-observation.mjs';
 
 const sdkStorePhase = String.raw`
@@ -29,7 +29,7 @@ import {writeSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {connect, signCheckpointAnswer} from '@actql/node';
 
-const [phase, directory, input, handoff, key, timeout, format, capacityCase] = process.argv.slice(1);
+const [phase, directory, input, handoff, key, timeout, format] = process.argv.slice(1);
 let starts = 0;
 let cutRef;
 if (phase === 'approve-claim-cut') {
@@ -61,9 +61,9 @@ if (phase === 'approve-claim-cut') {
   };
 }
 const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
-  ...(capacityCase || format === 'sql' ? {authorization: {observe(event) {
+  authorization: {observe(event) {
     if (event === 'physical_start_reserved') starts++;
-  }}} : {}),
+  }},
 }});
 let answer;
 let primary;
@@ -88,7 +88,7 @@ try {
         ? await client.startSource(text, {format: 'sql', submissionRef})
         : await client.start(program, {submissionRef});
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
-      answer = {ref: run.ref, state};
+      answer = {ref: run.ref, state, starts};
     }
   } else {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
@@ -120,7 +120,7 @@ try {
         : {name: row.name, contentCid, size_bytes, row_count: Number(row.row_count)};
     });
     if (format === 'sql') rows?.sort((left, right) => left.path.localeCompare(right.path));
-    answer = {ref: run.ref, state, rows, ...(capacityCase || format === 'sql' ? {starts} : {})};
+    answer = {ref: run.ref, state, rows, starts};
   }
 } catch (issue) {
   primary = issue;
@@ -369,7 +369,7 @@ export async function checkInstalledProjectFileStore(
   const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
   const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
     run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-      String(timeout), authored.format, ...(capacityCase ? [capacityCase.boundary] : [])], options.consumer);
+      String(timeout), authored.format], options.consumer);
   if (refuse) {
     if (entry === 'sdk') sdk('refuse');
     else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
@@ -413,7 +413,13 @@ export async function checkInstalledProjectFileStore(
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
   assertCombinedProjectFileStore(directory);
   const attempts = observeProjectFileStoreAttempts(directory, ref);
-  await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+  assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
+    authored.inputs.map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
+  const beforeApproval = await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+  options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'before-approval',
+    acquisitions: attempts.sources.length, executionAttempts: attempts.execution.length,
+    physicalStarts: attempts.physicalStarts, observedStarts: submitted.starts,
+    writerAttempts: beforeApproval.snapshot.dispatch.length});
   await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
     checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
   await rename(input, input + '.withheld');
@@ -484,6 +490,21 @@ export async function checkInstalledProjectFileStore(
       ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
   const approval = JSON.parse(approved.stdout);
   const terminal: RunState = entry === 'cli' ? approval : approval.state;
+  assert.equal(terminal.run_id, waiting.run_id);
+  if (entry === 'sdk') assert.equal(approval.starts, 0);
+  const approvedAttempts = observeProjectFileStoreAttempts(directory, ref);
+  const afterApproval = projectFileStoreAttemptDelta(attempts, approvedAttempts);
+  options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'after-approval',
+    ...afterApproval, observedStarts: entry === 'sdk' ? approval.starts : undefined});
+  assert.deepEqual(approvedAttempts, attempts, 'Approval must reuse the original Source and execution attempts');
+  const observeColdAttempts = (observedStarts?: number) => {
+    const coldAttempts = observeProjectFileStoreAttempts(directory, ref);
+    const afterCold = projectFileStoreAttemptDelta(approvedAttempts, coldAttempts);
+    options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'after-cold-read',
+      ...afterCold, observedStarts});
+    assert.deepEqual(coldAttempts, approvedAttempts, 'A cold read must reuse the original Source and execution attempts');
+    return afterApproval.additionalAttempts + afterCold.additionalAttempts;
+  };
   if (capacityRefusal) {
     const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
     const observed = JSON.parse(cold.stdout);
@@ -496,7 +517,6 @@ export async function checkInstalledProjectFileStore(
       assert.deepEqual(observed.ref, ref);
       assert.equal(observed.starts, 0);
     }
-    assert.equal(terminal.run_id, waiting.run_id);
     assert.equal(terminal.status, 'failed');
     assert.equal(terminal.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
     assert.equal(terminal.control?.physical_stop, 'confirmed');
@@ -521,17 +541,16 @@ export async function checkInstalledProjectFileStore(
     }
     compareSavedStoreState(entry === 'cli' ? observed : observed.state, terminal);
     await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
-    assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+    const additionalAttempts = observeColdAttempts(entry === 'sdk' ? observed.starts : undefined);
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
     options.report.push({case: authored.name, entry, publicationCapacityCase: capacityCase.boundary,
       resultBytes, ref, runId: terminal.run_id,
       terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
-      successfulStores: 0, additionalWrites: 0, additionalAttempts: 0});
+      successfulStores: 0, additionalWrites: 0, additionalAttempts});
     return;
   }
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
-  assert.equal(terminal.run_id, waiting.run_id);
   if (splitListing) assert.equal(terminal.control?.physical_stop, 'confirmed');
   const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
   assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
@@ -550,6 +569,7 @@ export async function checkInstalledProjectFileStore(
   const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
   assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
   let rows: StorePhase['rows'];
+  let coldObservedStarts: number | undefined;
   if (entry === 'cli') {
     const observed: RunState = JSON.parse(cold.stdout);
     compareSavedStoreState(observed, terminal);
@@ -587,7 +607,8 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(saved.ref, ref);
     compareSavedStoreState(saved.state, terminal);
     assert.deepEqual(saved.rows, approval.rows);
-    if (capacityCase || sql) assert.equal(saved.starts, 0);
+    assert.equal(saved.starts, 0);
+    coldObservedStarts = saved.starts;
     rows = saved.rows;
   }
   if (conflict) {
@@ -602,7 +623,7 @@ export async function checkInstalledProjectFileStore(
     }), authored.expectedProjection);
   }
   assert.deepEqual(await observeProjectFileStoreLedger(directory, expected, {conflict}), ledger);
-  assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+  const additionalAttempts = observeColdAttempts(coldObservedStarts);
   assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
   if (resultBytes !== undefined) {
@@ -611,5 +632,5 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityCase ? {publicationCapacityCase: capacityCase.boundary, resultBytes} : {}),
     ...(splitListing ? {resultRows: rows?.length} : {}),
-    successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
+    successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
 }

@@ -80,9 +80,11 @@ function observeCombinedProjectStore(stateDir: string) {
     const owners = runs.map(row => {
       const retained = JSON.parse(row.body.toString('utf8'));
       return {key: row.key, request: JSON.parse(retained.request), definition: JSON.parse(retained.run_definition),
+        physicalStartClaimed: retained.physical_start_claimed as unknown,
         material: retained.effect_material_originals};
     });
     return {owners, materialParts: rows('client_task_run_materials'),
+      content: rows('captured_content'), execution: rows('client_run_execution_decisions'),
       ledger: rows('client_effect_ledger_entries'), metadata: rows('client_effect_response_meta'),
       replacements: rows('client_effect_response_bytes'), receipts: rows('client_effect_row_receipt'),
       model: rows('client_model_call_scopes'), modelOriginals: rows('client_model_call_originals'),
@@ -146,7 +148,7 @@ export function assertProjectFileStoreNotAccepted(stateDir: string) {
 export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalReference) {
   const combined = observeCombinedProjectStore(stateDir);
   assert.equal(combined.owners.length, 1);
-  const [{key, request, definition, material}] = combined.owners;
+  const [{key, request, definition, material, physicalStartClaimed}] = combined.owners;
   assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
   assert.equal(definition.scope_id, ref.namespaceId);
   assert.equal(request.authority_scope_cid, ref.authorityScopeCid);
@@ -161,8 +163,48 @@ export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalR
   assert.deepEqual(combined.model, []);
   assert.deepEqual(combined.modelOriginals, []);
   assert.deepEqual(combined.modelSettlements, []);
+  assert.equal(typeof physicalStartClaimed, 'boolean');
+  // A fresh fixture has one Run and one private Store. Count the sealed
+  // provider Content it actually retained. Generated Content is produced
+  // inside that Run and is not a Source acquisition.
+  const sources = combined.content.flatMap(row => {
+    const [version, holding, wire, state] = JSON.parse(row.body.toString('utf8'));
+    assert.equal(version, 'actql-native-captured-content-custody/0.1');
+    assert.equal(holding, row.key);
+    const reference = JSON.parse(wire);
+    if (reference.metadata?.issuer_evidence?.issuer_kind !== 'connector_capture') return [];
+    assert.equal(reference.version, 'actql-content-ref/0.1');
+    assert.equal(reference.$actql_ref, 'content');
+    assert.equal(state, 'sealed');
+    assert.equal(row.revision, 1);
+    const contentCid: unknown = reference.metadata.content_cid;
+    assert(typeof contentCid === 'string');
+    assert.match(contentCid, /^sha256:[0-9a-f]{64}$/u);
+    return [{holding: row.key, contentCid}];
+  });
+  const execution = combined.execution.map(row => {
+    assert(row.key.startsWith(key + ':'), 'An execution decision must belong to the original Run');
+    return {key: row.key, revision: row.revision, digest: createHash('sha256').update(row.body).digest('hex')};
+  });
   return {request: {key, ...request, run_definition_cid: ref.runDefinitionCid, materialCid},
-    sources: [], model: {resume_model_scopes: 0, resume_model_slots: 0, resume_model_attempts: 0}};
+    sources, execution, physicalStarts: Number(physicalStartClaimed),
+    model: {resume_model_scopes: 0, resume_model_slots: 0, resume_model_attempts: 0}};
+}
+
+type StoreAttempts = ReturnType<typeof observeProjectFileStoreAttempts>;
+
+export function projectFileStoreAttemptDelta(before: StoreAttempts, after: StoreAttempts) {
+  assert.deepEqual(after.request, before.request, 'The attempt snapshots must refer to the same original Run');
+  const sourceHoldings = new Set(before.sources.map(source => source.holding));
+  const executionAttempts = new Set(before.execution.map(attempt => attempt.key));
+  return {
+    acquisitions: after.sources.length,
+    executionAttempts: after.execution.length,
+    physicalStarts: after.physicalStarts,
+    additionalAttempts: after.sources.filter(source => !sourceHoldings.has(source.holding)).length,
+    additionalExecutionAttempts: after.execution.filter(attempt => !executionAttempts.has(attempt.key)).length,
+    additionalStarts: after.physicalStarts - before.physicalStarts,
+  };
 }
 
 export async function observeProjectFileStoreLedger(stateDir: string, expectedFiles: readonly {path: string; body: string | Uint8Array}[],
