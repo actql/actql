@@ -2,7 +2,6 @@
 test "installed method and selection counts use one tariff in all binding shapes" {
   let shapes : Array[InstalledBindingShape] = [
     OperationFamilies(kinds=3),
-    OrderedFields(fields=2, input_units=100, retained_units=20, key_lookups=1),
     MappingIndex(
       mappings=1,
       fields=2,
@@ -44,4 +43,31 @@ test "installed method and selection counts use one tariff in all binding shapes
       installed_binding_capacity(shape, methods=1, credentials=-1) is None,
     )
   }
+}
+
+///|
+test "installed mapping quote separates borrowed input workspace from retained operation text" {
+  fn mapping_quote(fields, input_units, operation_units) {
+    installed_binding_capacity(
+      MappingIndex(
+        mappings=1,
+        fields~,
+        resources=2,
+        input_units~,
+        operation_units~,
+        observed_reads=3,
+      ),
+      methods=12,
+    )
+  }
+
+  assert_true(mapping_quote(0, 64, 12) is None)
+  assert_true(mapping_quote(1, 0, 12) is None)
+  assert_true(mapping_quote(1, 64, -1) is None)
+  let original = mapping_quote(3, 4096, 200).unwrap()
+  let larger_borrow = mapping_quote(3, 8192, 200).unwrap()
+  let larger_return = mapping_quote(3, 8192, 400).unwrap()
+  assert_eq(larger_borrow.retained_bytes, original.retained_bytes)
+  assert_true(larger_borrow.execution_bytes > original.execution_bytes)
+  assert_true(larger_return.retained_bytes > larger_borrow.retained_bytes)
 }

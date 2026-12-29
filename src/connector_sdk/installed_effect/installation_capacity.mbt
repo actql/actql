@@ -3,12 +3,6 @@
 /// tables. None of these dimensions is a byte price or a reservation.
 pub(all) enum InstalledBindingShape {
   OperationFamilies(kinds~ : Int32)
-  OrderedFields(
-    fields~ : Int32,
-    input_units~ : Int32,
-    retained_units~ : Int32,
-    key_lookups~ : Int32,
-  )
   MappingIndex(
     mappings~ : Int32,
     fields~ : Int32,
@@ -88,44 +82,6 @@ pub fn installed_binding_capacity(
         return None
       }
       @execution.preparation_retained_capacity([held])
-    }
-    OrderedFields(fields~, input_units~, retained_units~, key_lookups~) => {
-      if fields < 1 || input_units < 1 || retained_units < 0 || key_lookups < 0 {
-        return None
-      }
-      let f = fields.to_int64()
-      let lookups = key_lookups.to_int64()
-      guard @execution.preparation_layout_units(
-          [
-            // Initial and maximum vectors, key selectors, saved request codecs
-            // and the original pending and result holders.
-            Records(1L, headers=96L, references=768L, words=256L),
-            Records(lookups, headers=24L, references=96L, words=16L),
-            Records(f, headers=0L, references=8L, words=8L),
-            ReferenceArrays(1L, arrays=64L, items=1024L),
-            ReferenceArrays(lookups, arrays=8L, items=32L),
-            ReferenceArrays(f, arrays=0L, items=8L),
-            ScalarArrays(1L, arrays=16L, items=512L),
-            Maps(1L, maps=8L, entries=2L),
-          ],
-          [OwnedText(retained_units.to_int64(), copies=1L)],
-          base=methods,
-        )
-        is Some(held) &&
-        @execution.preparation_layout_units(
-          [
-            Records(1L, headers=256L, references=2048L, words=256L),
-            Records(f, headers=0L, references=16L, words=0L),
-          ],
-          [
-            OwnedText(input_units.to_int64(), copies=24L),
-            OwnedWire(input_units.to_int64(), copies=12L),
-          ],
-        )
-        is Some(conversion) else {
-        return None
-      }
-      @execution.preparation_workspace_capacity(held, [conversion])
     }
     MappingIndex(
       mappings~,

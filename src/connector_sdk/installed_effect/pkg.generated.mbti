@@ -164,7 +164,6 @@ pub(all) enum CodecWrite {
 
 pub(all) enum InstalledBindingShape {
   OperationFamilies(kinds~ : Int32)
-  OrderedFields(fields~ : Int32, input_units~ : Int32, retained_units~ : Int32, key_lookups~ : Int32)
   MappingIndex(mappings~ : Int32, fields~ : Int32, resources~ : Int32, input_units~ : Int32, operation_units~ : Int32, observed_reads~ : Int32)
 }
 

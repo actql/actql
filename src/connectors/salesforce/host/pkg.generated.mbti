@@ -96,8 +96,6 @@ pub fn recover_installed_salesforce_observation(InstalledSalesforceSite, String,
 
 pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[InstalledSalesforceDeclaration, InstalledSalesforceIssue]
 
-pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
-
 pub fn restore_selected_salesforce_source_publication(InstalledSalesforceSite, @decode_core.Cursor, String, Array[String], @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> (InstalledSalesforceDeclaration, @client_local_host.InstalledDiscoveryCatalog, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue
 
 pub fn salesforce_catalog_effect_writes(@decode_core.Cursor) -> Bool
@@ -166,13 +164,11 @@ pub fn InstalledSalesforceQueryRoutes::describe_request(Self, @client_local_host
 pub struct InstalledSalesforceResourceCatalog {
   // private fields
 }
-pub fn InstalledSalesforceResourceCatalog::disclosure_issue(Self, String, String) -> SalesforceResourceDisclosureIssue?
 pub fn InstalledSalesforceResourceCatalog::inspect(Self, String, Int32) -> Result[SalesforceResourceInspection, SalesforceResourceInspectionIssue]
 pub fn InstalledSalesforceResourceCatalog::listing_entry(Self, Int32) -> (String, String)
 pub fn InstalledSalesforceResourceCatalog::listing_flags(Self) -> (Bool, Bool)
 pub fn InstalledSalesforceResourceCatalog::listing_size(Self) -> Int32
 pub fn InstalledSalesforceResourceCatalog::observation_cid(Self) -> String
-pub fn InstalledSalesforceResourceCatalog::reader(Self) -> @check_environment.InstalledResourceCatalogReader
 
 pub struct InstalledSalesforceSite {
   namespace_id : String
@@ -220,11 +216,6 @@ pub(all) enum SalesforceReadPreparationIssue {
   InvalidInputSchema
   UnexpectedPrefilter
   Undeclared(@catalog.DeclarationUseIssue)
-}
-
-pub(all) enum SalesforceResourceDisclosureIssue {
-  ConnectionNotFound
-  PrincipalMismatch
 }
 
 pub(all) enum SalesforceResourceInspection {

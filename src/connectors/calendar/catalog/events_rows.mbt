@@ -49,16 +49,6 @@ pub fn calendar_events_column_names() -> Array[String] {
 }
 
 ///|
-pub fn calendar_events_column_names_fixed() -> FixedArray[String] {
-  let columns = events_columns()
-  let names = FixedArray::make(columns.length(), "")
-  for index, column in columns {
-    names[index] = column.0
-  }
-  names
-}
-
-///|
 fn events_text_value(
   text : String,
   limits : CalendarEventsLimits,

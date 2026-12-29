@@ -69,36 +69,4 @@ test "UPDATE initialization quantity refuses invalid selected dimensions" {
     })
     is None,
   )
-  assert_true(
-    record_update_installation_construction_capacity(0, 64, 12) is None,
-  )
-  assert_true(
-    record_update_installation_construction_capacity(1, 0, 12) is None,
-  )
-  assert_true(
-    record_update_installation_construction_capacity(1, 64, -1) is None,
-  )
-}
-
-///|
-test "UPDATE installed driver separates borrowed input workspace from newly retained text" {
-  let original = record_update_installation_construction_capacity(3, 4096, 200).unwrap()
-  let larger_borrow = record_update_installation_construction_capacity(
-    3, 8192, 200,
-  ).unwrap()
-  assert_eq(
-    @execution.execution_capacity_retained_bytes(original),
-    @execution.execution_capacity_retained_bytes(larger_borrow),
-  )
-  assert_true(
-    @execution.execution_capacity_execution_bytes(larger_borrow) >
-    @execution.execution_capacity_execution_bytes(original),
-  )
-  let larger_return = record_update_installation_construction_capacity(
-    3, 8192, 400,
-  ).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(larger_return) >
-    @execution.execution_capacity_retained_bytes(larger_borrow),
-  )
 }

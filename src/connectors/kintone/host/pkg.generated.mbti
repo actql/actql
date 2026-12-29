@@ -40,8 +40,6 @@ pub fn kintone_effect_site_reference(@installed_effect.InstalledLinkedEffectSour
 
 pub fn kintone_effect_source_reference(@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
-pub fn kintone_http_route(String) -> KintoneHttpRoute?
-
 pub fn kintone_http_scope_matches(KintoneHttpTarget, String, String?, String?, String?) -> Bool
 
 pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
@@ -184,8 +182,6 @@ pub fn record_key_upsert_finalization_construction_capacity(RecordKeyUpsertMappi
 
 pub fn record_key_upsert_form_construction_capacity(RecordKeyUpsertMapping, Int32, @catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_key_upsert_installation_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn record_key_upsert_mapping(RecordKeyUpsertMapping) -> @client_row_source_host.RowMapping
 
 pub fn record_key_upsert_mapping_construction_capacity(RecordDeclaration, String, Int32, Int64, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
@@ -233,8 +229,6 @@ pub fn record_update_finalization_construction_inventory(RecordUpdateMapping, @c
 pub fn record_update_form_construction_capacity(RecordUpdateMapping, Int32, @catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn record_update_form_construction_inventory(RecordUpdateMapping, Int32, @catalog.FormFieldLimits) -> @execution_relation.PreparationStorage?
-
-pub fn record_update_installation_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn record_update_mapping(RecordUpdateMapping) -> @client_row_source_host.RowMapping
 

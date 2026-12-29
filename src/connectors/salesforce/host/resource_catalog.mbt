@@ -9,28 +9,6 @@ pub struct InstalledSalesforceResourceCatalog {
 }
 
 ///|
-/// Called under the existing declaration construction reservation.
-pub fn restore_installed_salesforce_resource_catalog(
-  site : InstalledSalesforceSite,
-  observation : @catalog.CatalogObservation,
-  connector_id : String,
-  expected_catalog_cid : String,
-  limits : @catalog.DeclarationLimits,
-) -> Result[
-  (InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog),
-  InstalledSalesforceIssue,
-] {
-  restore_installed_salesforce_declaration(
-    site, observation, connector_id, expected_catalog_cid, limits,
-  ).map(declaration => {
-    (
-      declaration,
-      installed_salesforce_resource_catalog(observation, declaration),
-    )
-  })
-}
-
-///|
 fn installed_salesforce_resource_catalog(
   observation : @catalog.CatalogObservation,
   declaration : InstalledSalesforceDeclaration,
@@ -68,44 +46,10 @@ fn InstalledSalesforceResourceCatalog::discovery_catalog(
 }
 
 ///|
-/// The declaration and observation were joined at installation; this borrows
-/// only their typed metadata. Callers still hold current read disclosure.
-pub fn InstalledSalesforceResourceCatalog::reader(
-  self : InstalledSalesforceResourceCatalog,
-) -> @environment.InstalledResourceCatalogReader {
-  @environment.installed_resource_catalog_reader(self.snapshot)
-}
-
-///|
 pub fn InstalledSalesforceResourceCatalog::observation_cid(
   self : InstalledSalesforceResourceCatalog,
 ) -> String {
   self.observation.cid
-}
-
-///|
-pub(all) enum SalesforceResourceDisclosureIssue {
-  ConnectionNotFound
-  PrincipalMismatch
-}
-
-///|
-pub fn InstalledSalesforceResourceCatalog::disclosure_issue(
-  self : InstalledSalesforceResourceCatalog,
-  principal : String,
-  connection : String,
-) -> SalesforceResourceDisclosureIssue? {
-  match self.observation.binding {
-    SiteCatalog(binding) =>
-      if connection != "salesforce:" + binding.org_id {
-        Some(ConnectionNotFound)
-      } else if binding.principal != principal {
-        Some(PrincipalMismatch)
-      } else {
-        None
-      }
-    DirectLocalCatalog(_) => Some(ConnectionNotFound)
-  }
 }
 
 ///|

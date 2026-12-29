@@ -17,19 +17,6 @@ pub(all) struct KintoneHttpTarget {
 }
 
 ///|
-pub fn kintone_http_route(operation : String) -> KintoneHttpRoute? {
-  match operation {
-    "kintone:form:read" => Some(FormRead)
-    "kintone:records:read" => Some(RecordsRead)
-    "kintone:records:target-read" => Some(TargetRead)
-    "kintone:records:create" => Some(CreateRecord)
-    "kintone:records:update" => Some(UpdateRecord)
-    "kintone:records:delete" => Some(DeleteRecord)
-    _ => None
-  }
-}
-
-///|
 pub fn kintone_http_target(
   route : KintoneHttpRoute,
   guest_space : String?,
