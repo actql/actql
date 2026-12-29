@@ -1063,13 +1063,6 @@ pub fn[E] ClientRecordedDirectEffect::read_resume_submission(
 }
 
 ///|
-pub fn ClientRecordedDirectEffect::publication_ledger(
-  self : Self,
-) -> ClientDirectEffectLedgerPlan {
-  self.ledger
-}
-
-///|
 pub fn ClientRecordedDirectEffect::guards(
   self : Self,
 ) -> FixedArray[ClientJournalPhysicalExactRow] {
@@ -1121,55 +1114,6 @@ pub fn[E] ClientRecordedDirectEffect::read_unsettled_dispatches(
     read,
     authorized,
   )
-}
-
-///|
-pub fn[E] ClientRecordedDirectEffect::prepare_outcome(
-  self : Self,
-  preview : @publication.EffectPreviewIdentity,
-  outcome : ClientEffectDispatchOutcome,
-  credential_use_cid : String,
-  status_code : Int32,
-  body : Bytes,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-  before_receipt_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[
-  (
-    FixedArray[@effect.EffectLedgerEntry],
-    (Self, ClientJournalPhysicalWritePlan)?,
-  ),
-  ClientEffectDispatchWriteIssue[E],
-] {
-  self.ledger
-  .prepare_outcomes(
-    preview,
-    [outcome],
-    credential_use_cid,
-    status_code,
-    body,
-    read,
-    before_encode,
-    before_receipt_encode~,
-  )
-  .map(result => {
-    let (terminals, next) = result
-    (
-      terminals,
-      next.map(ledger => {
-        (
-          { ..self, entries: FixedArray::from_array(ledger.entries), ledger, },
-          ledger.write,
-        )
-      }),
-    )
-  })
 }
 
 ///|

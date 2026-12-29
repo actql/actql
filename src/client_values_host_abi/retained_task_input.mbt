@@ -65,17 +65,6 @@ pub fn client_values_host_prepare_retained_task_input(
 }
 
 ///|
-/// Match the saved identity of the handoff prepared by the current operation.
-#export_name("clientValuesHostMatchSavedRetainedTaskInput")
-pub fn client_values_host_match_saved_retained_task_input(
-  value : ClientValuesHostRetainedTaskInput,
-  saved_wire : String,
-  saved_cid : String,
-) -> Result[Unit, @host.ClientRetainedTaskInputIssue] {
-  @host.match_saved_client_retained_task_handoff(value, saved_wire, saved_cid)
-}
-
-///|
 /// Historical binding wire is not authorization or a borrow/start claim.
 pub fn client_values_host_retained_task_input_facts(
   value : ClientValuesHostRetainedTaskInput,

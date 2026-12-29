@@ -69,25 +69,21 @@ test "Effect Checkpoint retained metadata reads the admitted original" {
     sealed_checkpoint.wire,
     limits,
   ).unwrap()
-  let expected = [
-    sealed_checkpoint.checkpoint_cid,
-    sealed_checkpoint.wire,
-    "original-run",
-    client_effect_compilation_unit_id(allowed.compilation),
-    @publication.publication_contract_identity(definition),
-    "sha256:" + "2".repeat(64),
-    "sha256:" + "3".repeat(64),
-    "sha256:" + "1".repeat(64),
-  ]
-  assert_eq(
-    client_effect_review_checkpoint_binding_fields(original).unwrap(),
-    expected,
-  )
-  assert_eq(
-    client_effect_review_checkpoint_binding_fields(original).unwrap(),
-    expected,
-  )
+  assert_eq(original.checkpoint_cid, sealed_checkpoint.checkpoint_cid)
   assert_eq(original.wire, sealed_checkpoint.wire)
+  assert_eq(original.checkpoint.subject, body.subject)
+  assert_eq(
+    original.checkpoint.required_artifact_cid,
+    body.required_artifact_cid,
+  )
+  assert_eq(
+    original.checkpoint.review_projection_cid,
+    body.review_projection_cid,
+  )
+  assert_eq(
+    original.checkpoint.continuation_state_cid,
+    body.continuation_state_cid,
+  )
 }
 
 ///|

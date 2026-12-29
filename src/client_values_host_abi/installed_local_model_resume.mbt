@@ -124,54 +124,6 @@ fn recover_effect_stop_before_claim(
 }
 
 ///|
-/// Discover a saved Model continuation on the same authorized SDK connection
-/// when its existing submission slot is available. This does not claim or
-/// enter the selected continuation.
-#export_name("clientInstalledLocalReadModelResumeRecoveryPage")
-pub fn client_installed_local_read_model_resume_recovery_page(
-  lease : InstalledLocalSdkLease,
-  after : String,
-  now : Double,
-) -> Result[
-  @installed_host.NativeModelResumeRecoveryPage,
-  InstalledLocalRuntimeIssue,
-] {
-  let original = lease.original
-  guard lease.connection.is_open() &&
-    original.journal is Some(journal) &&
-    original.foreground_submission() is None &&
-    original.saved_read is None &&
-    original.checkpoint_answer is None else {
-    return Err(Adoption(OriginalResourceScopePending))
-  }
-  journal
-  .with_original_read(_ => {
-    journal
-    .bind_adopted_sdk_run_policy_in_original_read()
-    .bind(policy => {
-      let (principal, connection) = policy.subjects()
-      guard policy.sdk_publication_store() is Some(installation) else {
-        return Err(CustodyLost)
-      }
-      journal
-      .authority_scope_cid_in_original_read(principal, connection)
-      .bind(scope => {
-        journal.read_model_resume_recovery_page_in_original_read(
-          principal,
-          connection,
-          installation.namespace_id,
-          scope,
-          after,
-          now,
-        )
-      })
-    })
-  })
-  .bind(value => value)
-  .map_err(issue => Adoption(issue))
-}
-
-///|
 priv struct InstalledLocalModelResumeOriginal {
   submission : InstalledLocalSubmission
   input : InstalledLocalSubmissionInput

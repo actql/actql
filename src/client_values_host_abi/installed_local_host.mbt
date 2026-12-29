@@ -445,27 +445,6 @@ fn opening_refused(
 }
 
 ///|
-/// Assemble and open the existing Host's Runtime in its original Read.
-/// Failed closes stay on the original MoonBit carrier.
-#export_name("clientOpenInstalledLocalRuntime")
-pub fn client_open_installed_local_runtime(
-  profile : @installed_arena.InstalledArenaPinnedLocalReadProfile,
-  selection : InstalledLocalRuntimeSelection,
-  filesystem : @local_filesystem.LocalRootPrimitives,
-  crypto : @local_crypto.LocalCryptoPrimitives,
-  journal_open : @installed_host.NativeLocalJournalOpen,
-) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
-  open_installed_local_runtime(
-    profile,
-    selection,
-    filesystem,
-    crypto,
-    journal_open,
-    None,
-  )
-}
-
-///|
 fn open_installed_local_runtime(
   profile : @installed_arena.InstalledArenaPinnedLocalReadProfile,
   selection : InstalledLocalRuntimeSelection,
@@ -1375,19 +1354,6 @@ pub fn client_open_retained_connector_publication(
         )
     }
   })
-}
-
-///|
-#export_name("clientCheckRetainedConnectorPublication")
-pub fn client_check_retained_connector_publication(
-  original : InstalledLocalRuntime,
-) -> Result[Unit, InstalledLocalRuntimeIssue] {
-  guard original.retained is Some(retained) else {
-    return Err(Adoption(CustodyLost))
-  }
-  retained
-  .check_connector_publication_current()
-  .map_err(issue => Adoption(issue))
 }
 
 ///|

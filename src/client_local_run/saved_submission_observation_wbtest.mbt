@@ -511,4 +511,7 @@ test "first admitted Run reobserves exact original generations without visiting 
   physical[3] = ("client_submitted_intents", { ..submitted, revision: 2L, })
   assert_true(observe(preparation, false) is Err(Inspection("original")))
   assert_eq(queries, ["client_submitted_intents"])
+  physical[3] = ("client_submitted_intents", { ..submitted, body: b"foreign", })
+  assert_true(observe(preparation, false) is Err(Inspection("original")))
+  assert_eq(queries, ["client_submitted_intents"])
 }

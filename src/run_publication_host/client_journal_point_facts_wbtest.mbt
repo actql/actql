@@ -133,6 +133,17 @@ test "Journal facts bind known own bytes to the mark inside their write" {
   }
   let known : Result[ClientJournalPhysicalRow?, String] = Ok(Some(row))
   let before = facts.admit_read(mark).unwrap()
+  let absent_key = { ..key, key: "unpublished", }
+  let missing : Result[ClientJournalPhysicalRow?, String] = Ok(None)
+  let before_absence = retain_client_journal_point_fact(
+    before,
+    ReadKey(absent_key),
+    missing,
+  ).unwrap()
+  assert_true(
+    before_absence.lookup(before, absent_key, accept_point_fact_test_extent)
+    is Ok(PointObserved(None)),
+  )
   let write = facts.begin_write(mark).unwrap()
   let foreign = bind_client_journal_fact_generation(physical)
     .begin_write(mark)
@@ -146,6 +157,10 @@ test "Journal facts bind known own bytes to the mark inside their write" {
     facts.finish_write(write, Commit, TransactionAcknowledged) is None,
   )
   assert_false(before.same_original_data(ack))
+  assert_true(
+    before_absence.lookup(ack, absent_key, accept_point_fact_test_extent)
+    is Ok(PointUnobserved),
+  )
   let saved = retain_client_journal_point_fact(ack, ReadKey(key), known).unwrap()
   guard saved.lookup(
       facts.admit_read(mark).unwrap(),
@@ -243,6 +258,10 @@ test "Journal facts reject a foreign connection even with identical file and mar
   let mark = physical.observe_read_stamp(database, 17U).unwrap()
   let facts = bind_client_journal_fact_generation(physical)
   let before = facts.admit_read(mark).unwrap()
+  let different_generation = bind_client_journal_fact_generation(physical)
+  let same_raw = different_generation.admit_read(mark).unwrap()
+  assert_true(before.same_original_data(facts.admit_read(mark).unwrap()))
+  assert_false(before.same_original_data(same_raw))
   let other = bind_client_journal_physical_connection(database)
   assert_true(
     facts.admit_read(other.observe_read_stamp(database, 17U).unwrap()) is None,
@@ -461,54 +480,4 @@ test "installation rows follow the original guest Reader and its actual return" 
     Err("inventory"),
   )
   assert_eq(calls, 8)
-}
-
-///|
-test "retained selections belong to their original mark" {
-  let database : ClientJournalPhysicalDatabaseIdentity = {
-    device: 3UL,
-    inode: 5UL,
-  }
-  let physical = bind_client_journal_physical_connection(database)
-  let facts = bind_client_journal_fact_generation(physical)
-  let mark = physical.observe_read_stamp(database, 17U).unwrap()
-  let before = facts.admit_read(mark).unwrap()
-  let retained = retain_client_journal_selection("result", before, "value")
-  assert_eq(retained.read("result", before), Some("value"))
-  assert_eq(retained.read("other", before), None)
-  let same_raw = bind_client_journal_fact_generation(physical)
-    .admit_read(mark)
-    .unwrap()
-  assert_eq(retained.read("result", same_raw), None)
-
-  let write = facts.begin_write(mark).unwrap()
-  let after = facts
-    .finish_write(write, Commit, TransactionAcknowledged)
-    .unwrap()
-  assert_false(retained.is_current())
-  assert_eq(retained.read("result", after), None)
-}
-
-///|
-test "point selection checks retained rows and absences on every return" {
-  let points = new_client_journal_point_selection()
-  let present = { namespace_name: "runs", key: "run", }
-  let absent = { namespace_name: "runs", key: "unpublished", }
-  let original = { key: "run", revision: 2L, body: b"original", }
-  points.retain(present, Some(original))
-  points.retain(absent, None)
-  let mut matches = 0
-  assert_true(
-    points.matches((key, row) => {
-      matches += 1
-      match row {
-        Some(row) =>
-          key == present && row.revision == 2L && row.body == b"original"
-        None => key == absent
-      }
-    }),
-  )
-  assert_eq(matches, 2)
-  // A same-connection write does not need to change SQLite's physical mark.
-  assert_false(points.matches((key, _) => key != absent))
 }

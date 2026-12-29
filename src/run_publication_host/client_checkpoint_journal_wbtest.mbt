@@ -313,70 +313,6 @@ test "cancelling a stopped Effect keeps physical stop without resolving unknown 
 }
 
 ///|
-test "Effect input retirement requires a terminal Run checkpoint with no unknown Effects or active settlement or resume" {
-  let (waiting, _) = checkpoint_journal_test_original()
-  assert_true(eligible_effect_retirement_checkpoint(waiting) is None)
-  let limits = client_checkpoint_journal_limits()
-  let failed = @checkpoint.issue_lifecycle_run_state(
-      waiting.state.run_id,
-      Failed,
-      waiting.updated_at,
-      waiting.declared_results,
-      limits,
-    )
-    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-    .unwrap()
-  let original = { ..waiting, state: failed, }
-  assert_true(eligible_effect_retirement_checkpoint(original) is Some(_))
-  let prepared = @checkpoint.seal_checkpoint(
-    {
-      ..original.artifact.checkpoint,
-      subject: PrepareAttempt(prepare_attempt_id="prepared"),
-      phase: Preflight,
-      kind: ReadAccess,
-      requirements: [InvocationScopeApproved],
-    },
-    limits,
-  ).unwrap()
-  assert_true(
-    eligible_effect_retirement_checkpoint({ ..original, artifact: prepared, })
-    is None,
-  )
-  assert_true(
-    eligible_effect_retirement_checkpoint({
-      ..original,
-      unknown_effects: ["unknown"],
-    })
-    is None,
-  )
-  let claiming : @checkpoint.ResumeIntentView = {
-    state: ResumeClaimed,
-    generation: 1L,
-    claimant: "owner",
-    lease_expires_ms: 1000L,
-  }
-  assert_true(
-    eligible_effect_retirement_checkpoint({
-      ..original,
-      resume_intent: Some(claiming),
-    })
-    is None,
-  )
-  let completed = {
-    ..original,
-    resume_intent: Some({ ..claiming, state: ResumeCompleted, }),
-  }
-  assert_true(eligible_effect_retirement_checkpoint(completed) is Some(_))
-  assert_true(
-    eligible_effect_retirement_checkpoint({
-      ..completed,
-      settlement_only: true,
-    })
-    is None,
-  )
-}
-
-///|
 fn checkpoint_journal_dispatch_claim(
   request : ClientRequestIdentity,
   checkpoint : ClientCheckpointJournalRecord,
@@ -496,6 +432,42 @@ test "unsent revalidation closes only the current claim without entered or unkno
   assert_true(cancelled.state.status is Cancelled)
   assert_true(cancelled.resume_intent is Some({ state: ResumeCompleted, .. }))
   assert_eq(cancelled.effect_ledger.map(entry => entry.cid), [prepared.cid])
+  // The stopped approval uses the completed claim above. An unclaimed
+  // review uses the original cancelled checkpoint and its untouched ledger.
+  let cancelled_review = {
+    ..cancelled,
+    resume_intent_id: None,
+    resume_intent: None,
+  }
+  assert_true(cancelled_review.is_unsent_cancelled_effect())
+  assert_false(waiting.is_unsent_cancelled_effect())
+  assert_false(cancelled.is_unsent_cancelled_effect())
+  assert_false(
+    {
+      ..cancelled_review,
+      resume_intent_id: Some("original-intent"),
+      resume_intent: Some(intent),
+    }.is_unsent_cancelled_effect(),
+  )
+  assert_false(
+    { ..cancelled_review, unknown_effects: ["unknown"], }.is_unsent_cancelled_effect(),
+  )
+  assert_false(
+    { ..cancelled_review, settlement_only: true, }.is_unsent_cancelled_effect(),
+  )
+  let preflight = @checkpoint.seal_checkpoint(
+    {
+      ..cancelled_review.artifact.checkpoint,
+      subject: PrepareAttempt(prepare_attempt_id="prepared"),
+      phase: Preflight,
+      kind: ReadAccess,
+      requirements: [InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  assert_false(
+    { ..cancelled_review, artifact: preflight, effect_ledger: [], }.is_unsent_cancelled_effect(),
+  )
   guard client_effect_unsent_capacity_successor(
       unsent, "original-intent", claim, now,
     )

@@ -25,7 +25,6 @@ pub(all) suberror NodeHostFailure {
   RemoteCredential(@credential.RemoteCredentialIssue)
   RemoteBundle(@bundle.RemoteBundleIssue)
   PhysicalManifest(@manifest.PhysicalManifestIssue)
-  LocalManagedStart(@binding15.LocalDispatchIssue)
 }
 
 ///|
@@ -3325,12 +3324,7 @@ pub fn strategy_host_managed_result_import_begin(
   // The managed bridge admits original producer names before Result
   // projection. Reuse this exact Run's sealed Local metadata allowance;
   // final schema bytes belong only to the projected durable Result encoder.
-  let bridge_limits = match
-    @builtin.configured_local_module(@builtin.configured_host_modules(host)) {
-    Some(original_module) =>
-      @binding15.local_publication_bridge_limits(original_module, run)
-    None => None
-  }
+  let bridge_limits : @execution.ManagedPublicationBridgeLimits? = None
   // Non-Local callers keep their explicit legacy bridge profile. No Local
   // funding is inferred for an unrelated backend or an unsealed installation.
   let bridge_entries = bridge_limits
@@ -12624,104 +12618,4 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition_funded__js(
     js_arg_15,
   )
   js_boundary_export_result
-}
-
-///|
-#export_name("strategyModule_local_Registration")
-pub fn local_registration(
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> @connector.CapabilityRegistration {
-  @binding15.local_dispatch_registration(
-    @builtin.configured_local_module(@builtin.configured_host_modules(setup)).unwrap(),
-  )
-}
-
-///|
-#export_name("strategyModule_local_Dispatch")
-pub fn local_dispatch(
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : @host_driver.PreparedTaskDispatch,
-) -> @binding15.LocalDispatchJsOperations raise NodeHostFailure {
-  match
-    @builtin.dispatch_local(
-      @builtin.configured_host_modules(setup),
-      @host_driver.compute_host_dispatch(
-        @builtin.configured_host_runtime(setup),
-      ),
-      task,
-    ) {
-    Ok(value) => @binding15.project_local_dispatch_js(value)
-    Err(MissingImplementation) => raise InvalidCommand
-    Err(Implementation(issue)) => raise Execution(issue)
-  }
-}
-
-///|
-pub fn local_managed_dispatch(
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : Array[@execution.ManagedCompletedOutput[Int32]],
-  output_file_bytes : Int64,
-) -> @binding15.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
-  let obligations = match
-    @strategy.captured_next_managed_obligations(
-      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
-      @host_driver.compute_host_max_entries(
-        @builtin.configured_host_runtime(setup),
-      ),
-    ) {
-    Ok(value) => value
-    Err(_) => raise InvalidCommand
-  }
-  match
-    @builtin.dispatch_managed_local(
-      @builtin.configured_host_modules(setup),
-      completed,
-      obligations,
-      output_file_bytes,
-    ) {
-    Ok(value) => value
-    Err(MissingImplementation) => raise InvalidCommand
-    Err(Implementation(issue)) => raise Execution(issue)
-  }
-}
-
-///|
-#export_name("strategyModule_local_ManagedDispatch")
-pub fn local_managed_dispatch__js(
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : FixedArray[@execution.ManagedCompletedOutput[Int32]],
-  output_file_bytes : Int64,
-) -> @binding15.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
-  local_managed_dispatch(
-    setup,
-    Array::from_fixed_array(completed),
-    output_file_bytes,
-  )
-}
-
-///|
-#export_name("strategyModule_local_ManagedDuration")
-pub fn local_managed_duration(
-  setup : @binding15.LocalManagedDispatchConfiguration[Int32],
-) -> Int64? {
-  @binding15.local_managed_dispatch_duration(setup)
-}
-
-///|
-#export_name("strategyModule_local_ManagedCapacity")
-pub fn local_managed_capacity(
-  setup : @binding15.LocalManagedDispatchConfiguration[Int32],
-) -> (Int64, Int64)? {
-  @binding15.local_managed_dispatch_site_capacity(setup)
-}
-
-///|
-#export_name("strategyModule_local_ManagedStart")
-pub fn local_managed_start(
-  setup : @binding15.LocalManagedDispatchConfiguration[Int32],
-) -> @binding15.LocalManagedDispatchOperations[Int32] raise NodeHostFailure {
-  match @binding15.start_local_managed_dispatch_node(setup) {
-    Ok(value) => value
-    Err(issue) => raise LocalManagedStart(issue)
-  }
 }

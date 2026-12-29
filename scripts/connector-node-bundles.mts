@@ -332,8 +332,12 @@ const strategyTypes = strategyTypesOutput === undefined ? undefined : [
   '): Promise<readonly Contribution[]>;',
   '',
 ].join('\n');
-const bridgeEntries = withStrategyModule ? entries : selected.flatMap(({name, compute}) =>
-  compute === undefined ? [] : [{name, compute}]);
+// The shared Host dispatches through the selected MoonBit Compute modules.
+// Only a generated Node strategy, or a separate Compute bridge, needs the
+// per-module JavaScript entry points.
+const bridgeEntries = withStrategyModule ? entries
+  : bridgePackage === 'client_values_host_abi' ? []
+  : selected.flatMap(({name, compute}) => compute === undefined ? [] : [{name, compute}]);
 const bridgeOutputs = bridgePaths.length
   ? renderStrategyBridge(coreRoot, assembly, bridgeEntries, formatter, options)
   : [];

@@ -73,49 +73,6 @@ pub fn client_remote_effect_task_progress_scopes(
 }
 
 ///|
-/// Prepare the same saved physical claim, using the original Effect request
-/// identity. The Host must persist it and recheck current input/Source custody
-/// before sending. This decision grants no Effect approval or protected apply.
-pub fn prepare_client_remote_effect_task_physical_start(
-  value : ClientRemoteEffectTaskProgress,
-  task_key : String,
-  dispatch_cid : String,
-  requested : ClientRequestIdentity,
-  retained : ClientRequestIdentity,
-  retained_definition_cid : String,
-  dispatch_reserved : Bool,
-  physically_unstarted : Bool,
-  current_authorization : Bool,
-  cancellation_requested : Bool,
-  pre_start_failure_confirmed : Bool,
-) -> Result[Bool, ClientRemoteTaskStartIssue] {
-  let original = match
-    prepare_client_effect_request_identity(
-      value.allowed.compilation.owner,
-      value.progress.authority,
-      client_request_caller_id(retained),
-      source_free_caller_input_intent_cid(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Request(issue))
-  }
-  prepare_bound_client_remote_task_physical_start(
-    value.progress,
-    original,
-    task_key,
-    dispatch_cid,
-    requested,
-    retained,
-    retained_definition_cid,
-    dispatch_reserved,
-    physically_unstarted,
-    current_authorization,
-    cancellation_requested,
-    pre_start_failure_confirmed,
-  )
-}
-
-///|
 /// Original saved Host claim facts, not a dispatch or cancellation permit.
 /// Every checked task is supplied once; the existing Coordinator Owner binds
 /// any observed request to its exact original dispatch identity.

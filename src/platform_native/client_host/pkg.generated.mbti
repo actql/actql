@@ -3467,7 +3467,6 @@ pub fn NativeLocalJournalCapture::read_adopted_operator_http_effect_in_original_
 pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read(Self, NativeLocalPolicyAuthority, String, String, @publication_store.Store, Int32, Double) -> Result[String, String]
 pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read(Self, NativeModelHttpConfigurationFiles, String, String, @check_environment.ModelTaskLimits, execution_file? : String?, policy_file? : String?) -> Result[NativeModelHttpConfiguration, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_model_resume_preparation_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue]) -> Result[@run_publication_host.ClientModelResumePreparationOriginal, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::read_model_resume_recovery_page_in_original_read(Self, String, String, String, String, String, Double) -> Result[NativeModelResumeRecoveryPage, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_original_model_http_configurations(Self, ArrayView[LocalModelHttpInstallationSettings], @check_environment.ModelTaskLimits) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[@run_publication_host.ClientSubmittedIntent, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(Self, NativeLocalPolicyAuthority, String, @publication_store.Store, Double, String, Int32, String?) -> Result[String, NativeLocalAdoptionIssue]
@@ -5065,12 +5064,6 @@ pub enum NativeModelResumeReadiness {
   NativeModelReady(NativeClaimedModelResume)
   NativeModelStopOnly(NativeClaimedModelResume)
   NativeModelNotClaimed(@run_publication_host.ClientModelResumeClaim)
-}
-
-pub struct NativeModelResumeRecoveryPage {
-  target : NativeLocalCheckpointSelection?
-  next : String?
-  next_ready_at_ms : Int64?
 }
 
 pub enum NativeModelWaitingSaveIssue {

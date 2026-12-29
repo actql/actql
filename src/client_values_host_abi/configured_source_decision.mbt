@@ -224,12 +224,13 @@ fn NodeConfiguredSourceDecision::host_answer(
     match observed {
       Ok(answer) => answer
       Err(cause) =>
-        authorization_host_answer(
-          "failure",
-          [],
-          "",
-          [],
-          node_host_decision_failure(cause),
+        @authorization.Failure(
+          match node_host_decision_failure(cause) {
+            "timeout" => Timeout
+            "unavailable" => Unavailable
+            "malformed_answer" => MalformedAnswer
+            detail => AdapterError(detail)
+          },
         )
     }
   }

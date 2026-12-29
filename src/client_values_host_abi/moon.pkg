@@ -65,11 +65,9 @@ import {
   "actql/actql/platform_native/http_client" @physical_http,
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/physical_manifest" @manifest,
-  "actql/actql/connectors/local/driver" @binding15,
   "actql/actql/effect_application" @effect,
   "actql/actql/canonical_json" @identity,
   "actql/actql/canonical_value",
   "actql/actql/execution_authorization" @authorization,
-  "moonbitlang/core/debug",
   "moonbitlang/core/async",
 }

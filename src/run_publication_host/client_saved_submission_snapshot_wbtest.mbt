@@ -392,7 +392,7 @@ test "single-pass nominal saved reader keeps construction fences and fresh mater
 }
 
 ///|
-test "complete saved submission facts match the held bodies and bounded Task closure" {
+test "saved submission reads the exact Run and bounded Task materials once" {
   let wire = "original task materials"
   let run = saved_snapshot_run()
   let key = client_request_scope_cid(run.request)
@@ -422,79 +422,26 @@ test "complete saved submission facts match the held bodies and bounded Task clo
     )
     .unwrap()
     .unwrap()
-  assert_eq(reads.val, 6)
-  let expected = client_saved_submission_run_row(snapshot).unwrap()
+  let (_, original_run) = rows[2]
+  let (_, original_submission) = rows[3]
+  let actual_run = client_saved_submission_run_row(snapshot).unwrap()
   let submission = client_saved_submission_row(snapshot)
-  let identity : ClientJournalPhysicalDatabaseIdentity = {
-    device: 1,
-    inode: 2,
-  }
-  let connection = bind_client_journal_physical_connection(identity)
-  let facts = bind_client_journal_fact_generation(connection)
-  let mark = connection.observe_read_stamp(identity, 1).unwrap()
-  let stamp = facts.admit_read(mark).unwrap()
-  let prepared = prepare_client_saved_submission_point_facts(
-    stamp,
-    snapshot,
-    expected,
-    submission.key,
-    submission.body,
-    Some(original),
-  ).unwrap()
-  let current = facts.admit_read(mark).unwrap()
   assert_eq(
-    prepared.submission_revision(
-      current,
-      expected.key,
-      expected.revision,
-      submission.key,
-      Some(cid),
+    (actual_run.key, actual_run.revision, actual_run.body),
+    (original_run.key, original_run.revision, original_run.body),
+  )
+  assert_eq(
+    (submission.key, submission.revision, submission.body),
+    (
+      original_submission.key,
+      original_submission.revision,
+      original_submission.body,
     ),
-    Some(submission.revision),
   )
-  assert_true(
-    prepared.submission_revision(
-      current,
-      expected.key,
-      expected.revision + 1L,
-      submission.key,
-      Some(cid),
-    )
-    is None,
-  )
-  assert_true(
-    prepared.submission_revision(
-      current,
-      expected.key,
-      expected.revision,
-      submission.key,
-      None,
-    )
-    is None,
-  )
-  assert_true(
-    prepare_client_saved_submission_point_facts(
-      stamp,
-      snapshot,
-      expected,
-      submission.key,
-      b"changed",
-      Some(original),
-    )
-    is None,
-  )
-  let different = facts
-    .admit_read(connection.observe_read_stamp(identity, 2).unwrap())
-    .unwrap()
-  assert_true(
-    prepared.submission_revision(
-      different,
-      expected.key,
-      expected.revision,
-      submission.key,
-      Some(cid),
-    )
-    is None,
+  assert_eq(snapshot.inspection.unwrap().task_materials_cid, Some(cid))
+  assert_eq(
+    client_saved_submission_task_materials_original(snapshot),
+    Some(wire),
   )
   assert_eq(reads.val, 6)
 }

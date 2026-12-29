@@ -277,22 +277,6 @@ fn prepare_current_client_retained_task_handoff(
 }
 
 ///|
-/// Check the saved canonical identity of an already prepared handoff.
-/// Preparation observed current custody. Using the handoff still requires
-/// observation at the next dispatch or borrow boundary.
-pub fn match_saved_client_retained_task_handoff(
-  value : ClientRetainedTaskHandoff,
-  saved_wire : String,
-  saved_cid : String,
-) -> Result[Unit, ClientRetainedTaskInputIssue] {
-  if @remote.remote_input_binding_body(value.saved) != saved_wire ||
-    @remote.remote_input_binding_cid(value.saved) != saved_cid {
-    return Err(InvalidBinding)
-  }
-  Ok(())
-}
-
-///|
 /// Historical binding wire is not authorization or a borrow/start claim.
 pub fn client_retained_task_handoff_facts(
   value : ClientRetainedTaskHandoff,

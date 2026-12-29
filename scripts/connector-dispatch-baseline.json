@@ -351,7 +351,7 @@
   "src/client_row_source_host/relation_update_mapping_wbtest.mbt": 1,
   "src/client_values_host_abi/installed_local_options.mbt": 2,
   "src/client_values_host_abi/installed_local_registered_sdk_options_wbtest.mbt": 4,
-  "src/client_values_host_abi/moon.pkg": 2,
+  "src/client_values_host_abi/moon.pkg": 1,
   "src/client_wire_policy/export/credential_http_authorization.mbt": 1,
   "src/client_wire_policy/http_host.mbt": 1,
   "src/cmd/native_client/local_configured_inventory_wbtest.mbt": 3,
