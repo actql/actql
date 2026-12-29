@@ -4314,14 +4314,17 @@ function joinedCliApprovalJournal(project: string, run: RunReference, checkpoint
   }
 }
 
-async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow' | 'approval' | 'reply-loss' = 'allow') {
-  const requireModelApproval = scenario === 'approval';
+async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow' | 'approval' | 'reply-loss' |
+  'dependent-allow' | 'dependent-approval' = 'allow') {
+  const requireModelApproval = scenario === 'approval' || scenario === 'dependent-approval';
+  const serial = scenario === 'dependent-allow' || scenario === 'dependent-approval';
   const replyLoss = scenario === 'reply-loss';
   const suffix = scenario === 'allow' ? '' : '-' + scenario;
   const inputs = await installedModelInputs(modelContext, 'joined-model-' + mode + suffix, 16, ['answer']);
   const {root, environment} = inputs;
-  const evidence = await observeInstalledModel({...inputs, joinedFile: !replyLoss, standardProviderPair: !replyLoss,
-    dependent: replyLoss ? 'lost-reply' : null,
+  const independent = !replyLoss && !serial;
+  const evidence = await observeInstalledModel({...inputs, joinedFile: independent, standardProviderPair: independent,
+    dependent: replyLoss ? 'lost-reply' : serial ? 'completed' : null,
     installedClientJoin: {
       adopt: project => adoptInstalledModelClient(project, platformPackage, environment, mode === 'remote', {requireModelApproval}),
       async verify(project, certificate, fixture, providerCalls) {
@@ -4354,6 +4357,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
           await rename(file, file + '.withheld');
           let resumed;
           let cliApproval: {checkpoint: string; pid: number; elapsed: number} | undefined;
+          let remoteApproval: typeof cliApproval;
           try {
             if (mode === 'local') {
               const checkpoint = waiting.original.checkpoint;
@@ -4388,6 +4392,18 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
               assert.equal(providerCalls(), 1);
               cliApproval = {checkpoint, pid: decision.child.pid, elapsed: Math.round(performance.now() - started)};
               await writeFile(handoff, canonicalText({...waiting.original, checkpoint: nextCheckpoint}));
+            } else if (serial) {
+              const first = await invoke('approve-saved-first', handoff);
+              const checkpoint = waiting.original.checkpoint;
+              assert(checkpoint && first.original.checkpoint && first.original.approvalMilliseconds);
+              assert.equal(first.original.status, 'waiting_checkpoint');
+              assert.deepEqual(first.original.approved, [checkpoint]);
+              assert.equal(first.original.approvalMilliseconds.length, 1);
+              assert.deepEqual(first.original.ref, waiting.original.ref);
+              assert.equal(first.original.runId, waiting.original.runId);
+              assert.equal(providerCalls(), 1);
+              remoteApproval = {checkpoint, pid: first.pid, elapsed: first.original.approvalMilliseconds[0]};
+              await writeFile(handoff, canonicalText({...waiting.original, checkpoint: first.original.checkpoint}));
             }
             resumed = await invoke('approve-saved', handoff);
           } catch (error) {
@@ -4396,8 +4412,9 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
             throw error;
           }
           const {approved, approvalMilliseconds, ...result} = resumed.original;
-          const checkpoints = [...(cliApproval ? [cliApproval.checkpoint] : []), ...(approved ?? [])];
-          const durations = [...(cliApproval ? [cliApproval.elapsed] : []), ...(approvalMilliseconds ?? [])];
+          const firstApproval = cliApproval ?? remoteApproval;
+          const checkpoints = [...(firstApproval ? [firstApproval.checkpoint] : []), ...(approved ?? [])];
+          const durations = [...(firstApproval ? [firstApproval.elapsed] : []), ...(approvalMilliseconds ?? [])];
           assert.equal(checkpoints.length, 2);
           assert.equal(new Set(checkpoints).size, 2);
           assert.equal(durations.length, 2);
@@ -4406,12 +4423,12 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
           assert.deepEqual(result.ref, waiting.original.ref);
           assert.equal(providerCalls(), 2);
           const cold = await invoke('saved', handoff);
-          const processes = [waiting.pid, resumed.pid, cold.pid, ...(cliApproval ? [cliApproval.pid] : [])];
+          const processes = [waiting.pid, resumed.pid, cold.pid, ...(firstApproval ? [firstApproval.pid] : [])];
           assert.equal(new Set(processes).size, processes.length);
           assert.deepEqual(cold.original, result);
           assert.equal(providerCalls(), 2);
           console.log(JSON.stringify({mode, sourceSha, approvalMilliseconds: durations}));
-          return {waiting, cliApproval, resumed, cold};
+          return {waiting, cliApproval, ...(remoteApproval ? {remoteApproval} : {}), resumed, cold};
         }
         let denied;
         if (mode === 'remote') {
@@ -4437,7 +4454,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
         return {fresh, cold, denied};
       },
     }});
-  report.push({mode, joinedModel: evidence});
+  report.push({mode, ...(serial ? {scenario} : {}), joinedModel: evidence});
   console.log(replyLoss
     ? `Installed ${mode} dependent Model retained the first settlement and stopped the original unknown reply without a resend`
     : `Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
@@ -5482,6 +5499,10 @@ async function checkInstalledSourceInterop() {
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
+  for (const scenario of ['dependent-allow', 'dependent-approval'] as const) {
+    checks.push(...await Promise.allSettled([checkJoinedModelClient('local', scenario),
+      checkJoinedModelClient('remote', scenario)]));
+  }
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([checkProjectModelApproval()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));

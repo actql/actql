@@ -653,7 +653,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
   assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
-  assert(installedClientJoin === undefined || standardProviderPair || dependent === 'lost-reply');
+  assert(installedClientJoin === undefined || standardProviderPair || dependent === 'lost-reply' || dependent === 'completed');
   assert(installedClientEffect === undefined || fileModelEffect);
   assert(installedClientJoin || installedClientEffect || modelImage?.role === 'model-http',
     'Use the installed Model HTTPS member or the installed client’s adopted HTTP providers');

@@ -148,6 +148,7 @@ try {
     assert.deepEqual((await client.checkpoints({checkpointId: checkpoint})).items.map(item => item.kind), ['model_invocation']);
     console.log(JSON.stringify({ref: run.ref, submissionRef, runId: waiting.run_id, status: waiting.status, checkpoint}));
   } else {
+    let next;
     const approved = [];
     const approvalMilliseconds = [];
     if (phase === 'reconcile-model-lease') {
@@ -157,7 +158,7 @@ try {
       assert.equal(resumed.run_id, pending.run_id);
       console.error(JSON.stringify({phase, point: 'after-reconcile', ...observeRunState(resumed)}));
     }
-    if (phase === 'approve-saved' || phase === 'approve-saved-lease') {
+    if (phase === 'approve-saved' || phase === 'approve-saved-lease' || phase === 'approve-saved-first') {
       const signer = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
       let waiting = await run.status();
       assert.equal(waiting.status, 'waiting_checkpoint');
@@ -191,20 +192,35 @@ try {
             checkpoint: observed.checkpoint?.id, terminalError: observed.terminal_error, control: observed.control}));
           throw error;
         }
+        if (phase === 'approve-saved-first') {
+          assert.equal(waiting.status, 'waiting_checkpoint');
+          assert.equal(waiting.run_id, inputValue.runId);
+          assert(waiting.checkpoint?.id);
+          assert.notEqual(waiting.checkpoint.id, checkpointId);
+          next = {ref: run.ref, submissionRef, runId: waiting.run_id, status: waiting.status,
+            checkpoint: waiting.checkpoint.id};
+          break;
+        }
       } while (waiting.status === 'waiting_checkpoint');
       assert.notEqual(phase, 'approve-saved-lease', 'The second Model settlement must cross the existing crash boundary');
     }
-    const state = await run.wait({until: 'terminal', signal: signal()});
-    assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
-    assert.equal(state.result_available, !denied);
-    const result = run.result('answer');
-    const original = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status};
-    if (denied) {
-      await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
-      console.log(JSON.stringify(original));
+    if (phase === 'approve-saved-first') {
+      assert.equal(approved.length, 1);
+      assert(next);
+      console.log(JSON.stringify({...next, approved, approvalMilliseconds}));
     } else {
-      console.log(JSON.stringify({...original, rows: await result.all(),
-        ...(phase === 'approve-saved' ? {approved, approvalMilliseconds} : {})}));
+      const state = await run.wait({until: 'terminal', signal: signal()});
+      assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
+      assert.equal(state.result_available, !denied);
+      const result = run.result('answer');
+      const original = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status};
+      if (denied) {
+        await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        console.log(JSON.stringify(original));
+      } else {
+        console.log(JSON.stringify({...original, rows: await result.all(),
+          ...(phase === 'approve-saved' ? {approved, approvalMilliseconds} : {})}));
+      }
     }
   }
 } finally {
@@ -277,7 +293,7 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
 
 export type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
   'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved' |
-  'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease';
+  'approve-saved-first' | 'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease';
 
 function readJoinedModelRun(database: DatabaseSync, ref: RunReference) {
   return database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
