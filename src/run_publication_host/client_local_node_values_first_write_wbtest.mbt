@@ -167,7 +167,7 @@ fn verify_node_values_first_write(
   retained_locator.val = None
   let selected = select(anchor, None, true, binding, first).unwrap()
   assert_true(caps.val > 0)
-  verify_node_values_publisher(
+  verify_node_values_committed_context(
     selected, installed, publication_namespace, store_authority,
   )
   let guards = client_local_node_values_first_write_guards(selected)

@@ -460,10 +460,13 @@ test "publisher port current fences reject revocation without replacing original
     },
   ).unwrap()
   current.val = false
-  assert_eq(
-    port.check(fixture.request, fixture.attempt, store, Request, None),
-    Err(NotCurrent),
-  )
+  for stage in [Request, Commit, ReturnCommitted] {
+    let index = if stage == Request { None } else { Some(fixture.index_entry) }
+    assert_eq(
+      port.check(fixture.request, fixture.attempt, store, stage, index),
+      Err(NotCurrent),
+    )
+  }
   assert_eq(calls.val, 0)
   current.val = true
   revoke_in_callback.val = true

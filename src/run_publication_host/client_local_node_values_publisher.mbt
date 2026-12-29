@@ -7,63 +7,6 @@ fn client_local_node_values_publication_policy_cid() -> String {
 }
 
 ///|
-/// The accepted Run and Store originals needed by the existing publisher.
-/// Preparing a publisher never requires the first Write's issuance rows.
-pub struct ClientLocalNodeValuesPublicationOriginal {
-  priv request : ClientRequestIdentity
-  priv definition : @publication.PublicationContract
-  priv binding : String
-  priv account : ClientLocalNodePolicyAccount
-}
-
-///|
-pub fn ClientLocalNodeValuesFirstWrite::publication_original(
-  self : Self,
-) -> ClientLocalNodeValuesPublicationOriginal {
-  let first = self.original
-  {
-    request: first.request,
-    definition: first.definition,
-    binding: self.publication.body,
-    account: self.account,
-  }
-}
-
-///|
-/// Bind the actual Node Values Run and its selected Store to the shared
-/// publication port. The trusted Host supplies current Run/Store custody and
-/// the live Account. An unchanged policy CID does not imply current consent.
-pub fn install_client_local_node_values_publisher(
-  original : ClientLocalNodeValuesPublicationOriginal,
-  store : ClientLocalPublicationStoreOriginal,
-  request : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
-  principal : String,
-  connection : String,
-  read_account : () -> @authorization.AdmittedAccountConfiguration?,
-  current : () -> Bool,
-  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
-) -> Result[
-  @publication.PublicationPublisherPort,
-  @publication.PublicationPublisherIssue,
-] {
-  install_client_local_node_publisher(
-    original.request,
-    original.definition,
-    original.binding,
-    original.account,
-    store,
-    request,
-    attempt,
-    principal,
-    connection,
-    read_account,
-    current,
-    authorize,
-  )
-}
-
-///|
 /// The Run, compiled inputs, and publication Store used to stage private
 /// Effect payloads. This value never grants permission to send an Effect.
 pub struct ClientEffectCaptureOriginal {

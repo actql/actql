@@ -2815,8 +2815,6 @@ pub fn[E] inspect_client_submitted_name_inventory_with_retained(ClientSubmittedN
 
 pub fn[E] inspect_client_submitted_name_selection(ClientSubmittedNameKey, ClientSubmittedNameInventory, String, ClientSubmittedIntent, (Bytes) -> Result[Bytes, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (Bytes) -> Result[ClientSubmittedJournalEncoding, E], E) -> Result[ClientSubmittedNameSelection, E]
 
-pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicationOriginal, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
-
 pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> ClientRetainedInputCurrent
 
 pub fn install_client_retained_input_owner_current((String, String, String) -> Bool, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool, destination? : @remote_site_protocol.RemoteRetainedInputDestination?) -> ClientRetainedInputCurrent
@@ -7123,7 +7121,6 @@ pub(all) enum ClientLocalNodeValuesAdmissionIssue {
 type ClientLocalNodeValuesExecutionOwnerReceipt
 
 type ClientLocalNodeValuesFirstWrite
-pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLocalNodeValuesPublicationOriginal
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
@@ -7141,10 +7138,6 @@ pub fn ClientLocalNodeValuesObservedStartStep::revision(Self) -> Int64
 type ClientLocalNodeValuesPendingStart
 
 type ClientLocalNodeValuesPublicationBinding
-
-pub struct ClientLocalNodeValuesPublicationOriginal {
-  // private fields
-}
 
 pub(all) enum ClientLocalNodeValuesReadyIssue {
   ChangedOriginal
