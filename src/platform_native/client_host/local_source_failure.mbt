@@ -67,7 +67,8 @@ fn site_read_work_issue(
     Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
     Some(FileResponse(issue)) => RelationFile(issue)
     Some(
-      FileCapacity(_)
+      RowLimit(_)
+      | FileCapacity(_)
       | FileReadLimit(_)
       | CsvResponse(_)
       | HttpStatus(_)

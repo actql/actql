@@ -142,3 +142,14 @@ async fn check_project_csv_acquisition(body : Bytes, count : Int32?) -> Unit {
     nullable=false,
   )
 }
+
+///|
+#cfg(target="js")
+test "an admitted CSV row ceiling reaches the same Site refusal as the saved Run" {
+  let failure = project_csv_response_failure(@rows.Csv(LocalCsvRowsLimit))
+  guard site_read_work_issue(Some(failure)) is SiteReadFailure(original) else {
+    fail("missing CSV row refusal")
+  }
+  assert_eq(original.diagnostic(), failure.diagnostic())
+  assert_eq(original.diagnostic().0, "ACTQL_E_SOURCE_ROW_LIMIT")
+}
