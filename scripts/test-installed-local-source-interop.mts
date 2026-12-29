@@ -4904,6 +4904,13 @@ async function checkProjectModelApproval() {
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
           ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
         await mkdir(home, {mode: 0o700});
+        if (sources.endsWith('file-store')) {
+          // Initial signing opens the operator Host before Project adoption.
+          const operator = join(home, '.config', 'actql');
+          await mkdir(operator, {recursive: true, mode: 0o700});
+          await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}),
+            {mode: 0o600, flag: 'wx'});
+        }
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, ...runtimeArguments],
           {cwd: consumer, env, timeout: 30000});
