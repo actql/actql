@@ -54,7 +54,10 @@ test "saved Capture uses its full codec peak before the restored Effect peak" {
   ).unwrap()
   let former = @execution.add_execution_capacity(restore, capture).unwrap()
   assert_eq(@execution.execution_capacity_execution_bytes(former), 733802848L)
-  let ordered = saved_effect_capture_then_restore_capacity(capture, restore).unwrap()
+  // Use a hypothetical prior holding below the point where Capture dominates.
+  let ordered = saved_effect_capture_then_restore_capacity(
+    capture, restore, 219411584L,
+  ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(ordered)
   let peak = @execution.execution_capacity_execution_bytes(ordered)
   assert_eq(retained, 346733152L)
@@ -95,6 +98,40 @@ test "saved Capture uses its full codec peak before the restored Effect peak" {
     is Err(ExecutionLimit),
   )
   assert_eq(@resources.ledger_usage(byte_short).reserved_execution_bytes, 0L)
+}
+
+///|
+test "saved Capture accounts for the material already alive before either constructor" {
+  let single = @execution.execution_capacity(281540160L, 377989272L).unwrap()
+  let single_capture = @execution.execution_capacity(4597856L, 31617676L).unwrap()
+  // The recorded 57,046 UTF-16 units price 262,867,968 B of Value slots
+  // and the original text, wire and container roles on the same recipe.
+  let material = @local.request_model_recovery_capacity(57046L * 3L, 1).unwrap()
+  let prior = @execution.execution_capacity_retained_bytes(single) -
+    @execution.execution_capacity_retained_bytes(material)
+  assert_eq(prior, 4979104L)
+  let ordered = saved_effect_capture_then_restore_capacity(
+    single_capture, single, prior,
+  ).unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(ordered), 286138016L)
+  assert_eq(@execution.execution_capacity_execution_bytes(ordered), 382587128L)
+
+  // Base retention is common to both phases. For a larger retained Preview
+  // the early Capture can dominate, so taking the later extent loses bytes.
+  let large_capture = @execution.execution_capacity(36171480L, 257195632L).unwrap()
+  let restore = @execution.execution_capacity(310561672L, 476607216L).unwrap()
+  let prior = 219411585L
+  let ordered = saved_effect_capture_then_restore_capacity(
+    large_capture, restore, prior,
+  ).unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(ordered), 346733152L)
+  assert_eq(@execution.execution_capacity_execution_bytes(ordered), 512778697L)
+  assert_true(
+    saved_effect_capture_then_restore_capacity(
+      large_capture, restore, 310561673L,
+    )
+    is None,
+  )
 }
 
 ///|

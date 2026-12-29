@@ -14,11 +14,17 @@ test "Native saved restoration separates outer JSON text from compiler fallback"
     max_total_string_bytes: 200000,
   }).unwrap()
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
-  let capacity = saved_effect_restoration_capacity("{}", wire, geometry, 2).unwrap()
+  let (capacity, computation_retained) = saved_effect_restoration_capacities(
+    "{}", wire, geometry, 2,
+  ).unwrap()
   let material = @local.request_model_recovery_capacity(6L, 1).unwrap()
   let metadata = @local.request_model_recovery_material_capacity(
     wire, geometry, 2, 1,
   ).unwrap()
+  assert_eq(
+    computation_retained,
+    @execution.execution_capacity_retained_bytes(material),
+  )
   assert_eq(
     @execution.execution_capacity_retained_bytes(capacity),
     @execution.execution_capacity_retained_bytes(material) +

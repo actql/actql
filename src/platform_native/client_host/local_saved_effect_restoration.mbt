@@ -5,6 +5,7 @@ priv struct NativeLocalSavedEffectRestoration {
   packet : NativeClientRetainedEffectMaterials
   retained_submission_input : @host.ClientEffectRetainedSubmissionInput?
   mut capacity : @execution.ExecutionCapacity
+  computation_retained_bytes : Int64
   fields : @decode.ObjectView
   original_review_wire : String
   submission_cid : String
@@ -48,7 +49,7 @@ priv enum NativeLocalSavedEffectRestorationPhase {
 let native_saved_restoration_control_bytes : Int64 = @execution.preparation_representation_cost({
     record_headers: 136L,
     reference_slots: 538L,
-    scalar_words: 268L,
+    scalar_words: 269L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -222,13 +223,13 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Err(issue) => return Err(issue)
   }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
-  guard saved_effect_restoration_capacity(
+  guard saved_effect_restoration_capacities(
       packet.materials_wire,
       wire,
       geometry,
       wire_limits.max_depth,
     )
-    is Some(capacity) else {
+    is Some((capacity, computation_retained_bytes)) else {
     return Err(ConfigurationLimit)
   }
   let preview_geometry = match
@@ -249,6 +250,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     packet,
     retained_submission_input,
     capacity,
+    computation_retained_bytes,
     fields,
     original_review_wire,
     submission_cid,
@@ -650,6 +652,8 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     saved_effect_capture_then_restore_capacity(
       construction,
       restoration.capacity,
+      @execution.execution_capacity_retained_bytes(restoration.capacity) -
+      restoration.computation_retained_bytes,
     )
     is Some(combined) else {
     return Err(StoreOperationCapture(ConfigurationLimit))
@@ -664,15 +668,24 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
 // workspaces. Fund the unchanged complete codec peak with the returned
 // Capture/receipt family live during dependency admission. Only the typed
 // Capture and dependencies, and the Read's borrowed wire, reach restoration.
+// Metadata, Preview and schema inputs were already retained before Capture
+// admission. They cohold with both phases; include them once in each peak.
 fn saved_effect_capture_then_restore_capacity(
   capture : @execution.ExecutionCapacity,
   restoration : @execution.ExecutionCapacity,
+  prior_retained_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
   let retained = @execution.execution_capacity_retained_bytes(capture)
-  guard @execution.checked_preparation_add_product(
+  guard prior_retained_bytes <=
+    @execution.execution_capacity_retained_bytes(restoration) &&
+    @execution.checked_preparation_add_product(
       @execution.execution_capacity_execution_bytes(capture),
       retained,
       1L,
+    )
+    is Some(capture_peak) &&
+    @execution.checked_preparation_add_product(
+      capture_peak, prior_retained_bytes, 1L,
     )
     is Some(peak) &&
     @execution.execution_capacity(retained, peak) is Some(capture_phase) else {
@@ -782,12 +795,12 @@ fn native_saved_material_input_raw(units : Int32) -> Int64? {
 // The surrounding review is already admitted JSON DATA: the same original
 // cursor geometry supplies its tree/text roles, never compiler syntax nodes.
 // Neither component is counted again as another whole compiler allowance.
-fn saved_effect_restoration_capacity(
+fn saved_effect_restoration_capacities(
   material : String,
   review : String,
   geometry : @decode.SubtreeConstructionGeometry,
   depth : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> (@execution.ExecutionCapacity, Int64)? {
   guard @execution.checked_preparation_add_product(
       0L,
       material.length().to_int64(),
@@ -804,7 +817,9 @@ fn saved_effect_restoration_capacity(
     is Some(controls) else {
     return None
   }
-  @execution.add_execution_capacity(combined, controls)
+  @execution.add_execution_capacity(combined, controls).map(capacity => {
+    (capacity, @execution.execution_capacity_retained_bytes(computation))
+  })
 }
 
 ///|
