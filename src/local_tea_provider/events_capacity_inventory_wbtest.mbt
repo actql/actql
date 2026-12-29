@@ -25,6 +25,15 @@ test "Events record quote keeps two storage generations and finite metadata" {
     2L * 100L * 71L * 8L
   assert_eq(events_projection_record_workspace(limits, 100000L), Some(expected))
   assert_eq(expected, 17341184L)
+  // A wider per-record allowance cannot grow the aggregate field inventory
+  // beyond the shared append workspace.
+  assert_eq(
+    events_projection_record_workspace(
+      { ..limits, max_fields_per_record: 101, },
+      100000L,
+    ),
+    Some(expected),
+  )
   assert_eq(
     events_projection_record_workspace(
       { ..limits, max_retained_value_bytes: 100001, },

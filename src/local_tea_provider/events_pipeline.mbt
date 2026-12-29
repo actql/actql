@@ -1162,6 +1162,9 @@ fn events_projection_record_workspace(
     is Some(cells) else {
     return None
   }
+  // Both synchronous and incremental record append retain width + 2
+  // workspace slots per row. All fields together fit this same inventory.
+  let cells = Int64::min(cells, limits.max_workspace_slots.to_int64())
   @execution.execution_capacity_inventory_bytes([
     { unit: QuotedBytes, count: storage_bytes, copies: 2, },
     {

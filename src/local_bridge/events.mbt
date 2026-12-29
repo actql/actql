@@ -361,11 +361,20 @@ fn start_rows_to_records(
     return Err(InvalidKernel)
   }
   let schema = @execution.producer_read_schema(input)
+  let received = @execution.producer_read_row_count(input)
   let output = match
     @records.prepare_output(
       owner,
       @pipeline.Step(step),
-      limits,
+      {
+        ..limits,
+        max_input_records: Int32::min(limits.max_input_records, received),
+        max_records: Int32::min(limits.max_records, received),
+        max_fields_per_record: Int32::min(
+          limits.max_fields_per_record,
+          @schema.field_count(schema),
+        ),
+      },
       storage_bytes,
       available,
     ) {

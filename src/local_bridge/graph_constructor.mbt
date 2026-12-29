@@ -280,6 +280,8 @@ pub fn start_rows_to_graph(
   if max_workspace_slots < 16 {
     return Err(GraphWorkspaceLimit)
   }
+  let mut received = 0
+  let mut nodes = 0
   for index, input in inputs {
     if !@execution.producer_read_matches_operation_input(
         input, owner, step, index,
@@ -288,6 +290,14 @@ pub fn start_rows_to_graph(
     }
     if !@execution.producer_read_available(input) {
       return Err(GraphInputUnavailable)
+    }
+    let count = @execution.producer_read_row_count(input)
+    if count < 0 || count > 2147483647 - received {
+      return Err(GraphWorkspaceLimit)
+    }
+    received += count
+    if index < n {
+      nodes += count
     }
   }
   // Account for the copied column maps and the maximum live row buffers. The
@@ -350,7 +360,12 @@ pub fn start_rows_to_graph(
       owner,
       @pipeline.Step(step),
       @graph_storage.DeclaredNodes,
-      limits,
+      {
+        ..limits,
+        max_input_rows: Int32::min(limits.max_input_rows, received),
+        max_nodes: Int32::min(limits.max_nodes, nodes),
+        max_edges: Int32::min(limits.max_edges, received - nodes),
+      },
       storage_bytes,
       available,
     ) {

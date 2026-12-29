@@ -1,12 +1,32 @@
 ///|
-fn selected_graph_limits() -> @graph_storage.Limits {
+/// One carrier generation is backed by the original provider holding. The
+/// builders charge actual encoded and retained bytes as each input arrives.
+/// This ceiling is not multiplied by the number of rows.
+priv struct CarrierBudget {
+  bytes : Int32
+  slots : Int32
+}
+
+///|
+fn carrier_budget(capacity : @execution.ExecutionCapacity) -> CarrierBudget {
   {
-    max_input_rows: 100,
-    max_nodes: 100,
-    max_edges: 100,
-    max_value_bytes: 10000,
-    max_total_value_bytes: 10000,
-    max_retained_value_bytes: 10000,
+    bytes: Int64::min(capacity.retained_bytes, 2147483647L).to_int(),
+    slots: Int64::min(
+      capacity.execution_bytes / @execution.execution_capacity_node_bytes(),
+      2147483647L,
+    ).to_int(),
+  }
+}
+
+///|
+fn selected_graph_limits(budget : CarrierBudget) -> @graph_storage.Limits {
+  {
+    max_input_rows: budget.slots,
+    max_nodes: budget.slots,
+    max_edges: budget.slots,
+    max_value_bytes: budget.bytes,
+    max_total_value_bytes: budget.bytes,
+    max_retained_value_bytes: budget.bytes,
     max_value_nodes: 10000,
     max_value_depth: 100,
     max_contract_work: 10000,
@@ -16,14 +36,14 @@ fn selected_graph_limits() -> @graph_storage.Limits {
 }
 
 ///|
-fn selected_record_limits() -> @record_storage.Limits {
+fn selected_record_limits(budget : CarrierBudget) -> @record_storage.Limits {
   {
-    max_input_records: 100,
-    max_records: 100,
-    max_fields_per_record: 100,
-    max_value_bytes: 10000,
-    max_total_value_bytes: 100000,
-    max_retained_value_bytes: 100000,
+    max_input_records: budget.slots,
+    max_records: budget.slots,
+    max_fields_per_record: budget.slots,
+    max_value_bytes: budget.bytes,
+    max_total_value_bytes: budget.bytes,
+    max_retained_value_bytes: budget.bytes,
     max_value_nodes: 10000,
     max_value_depth: 100,
     max_contract_work: 10000,
@@ -126,9 +146,10 @@ pub fn has_graph() -> Bool {
 fn construct_graph_family(
   capacity : @execution.ExecutionCapacity,
 ) -> @local.ManagedProvider {
+  let budget = carrier_budget(capacity)
   @local_sga_provider.provider(
-    selected_graph_limits(),
-    10000L,
+    selected_graph_limits(budget),
+    budget.bytes.to_int64(),
     capacity,
     snapshot_policy=Some(selected_graph_snapshot_policy()),
     delta_policy=Some(selected_graph_delta_policy()),
@@ -160,7 +181,7 @@ fn construct_installed_client_family(
     Events =>
       @local_tea_provider.provider(
         records,
-        100000L,
+        records.max_retained_value_bytes.to_int64(),
         capacity,
         bounded_constructor=true,
       )
@@ -192,7 +213,7 @@ fn construct_installed_client_family(
     Vectors =>
       @local_veca_provider.provider(
         records,
-        100000L,
+        records.max_retained_value_bytes.to_int64(),
         capacity,
         bounded_constructor=true,
       )
@@ -203,7 +224,7 @@ fn construct_installed_client_family(
 pub fn providers(
   capacity : @execution.ExecutionCapacity,
 ) -> Array[@local.ManagedProvider] {
-  let records = selected_record_limits()
+  let records = selected_record_limits(carrier_budget(capacity))
   installed_client_family_composition.map(family => {
     construct_installed_client_family(family, records, capacity)
   })
