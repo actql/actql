@@ -43,6 +43,8 @@ pub fn broad_host_attempt(BroadHostRun) -> @acquisition.DuckDBBroadAttempt
 
 pub fn broad_host_metadata(BroadHostRun, Int32, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
 
+pub fn broad_host_residual_limits(BroadHostRun, BroadHostConfiguration) -> (Int32, Int64)?
+
 pub fn broad_host_scan(BroadHostRun) -> @adapter.BroadScan
 
 pub fn broad_host_source_capture_document(BroadHostSourceCapture) -> String
@@ -98,8 +100,6 @@ pub fn configured_broad_host_limits(BroadHostConfiguration) -> BroadHostLimits
 pub fn configured_broad_host_source(BroadHostConfiguration) -> (String, String)
 
 pub fn configured_broad_physical_capacity(BroadHostConfiguration, Int64) -> NativeCapacity?
-
-pub fn configured_broad_receive_frame_scratch(BroadHostConfiguration) -> Int64?
 
 pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
 

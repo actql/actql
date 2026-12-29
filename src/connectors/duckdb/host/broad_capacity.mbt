@@ -155,12 +155,20 @@ fn broad_evidence_retention(l : BroadHostLimits) -> Int64? {
 }
 
 ///|
-/// Scratch for decoding one physical frame. The captured scan's owned cells
-/// and metadata are separately covered by broad_receiving_retention.
-pub fn configured_broad_receive_frame_scratch(
+/// Borrow the residual record limit and disposable frame quote from the
+/// same Broad scan. The caller owns physical return confirmation and any
+/// reservation change.
+pub fn broad_host_residual_limits(
+  run : BroadHostRun,
   setup : BroadHostConfiguration,
-) -> Int64? {
-  broad_receive_frame_scratch(setup.limits)
+) -> (Int32, Int64)? {
+  guard !run.closed && physical_equal(run.configuration, setup) else {
+    return None
+  }
+  let limits = run.configuration.limits
+  broad_receive_frame_scratch(limits).map(frame => {
+    (limits.completion.records.max_bytes, frame)
+  })
 }
 
 ///|

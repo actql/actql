@@ -25,20 +25,15 @@ fn prepare_resident_broad_source(
   // Both scan ports confirm physical stop before returning a BroadSourceScan.
   // Decoded scan cells have moved to retainable rows. Only the physical
   // database and frame workspace are gone; keep residual and evidence scratch.
-  guard @duckdb_host.configured_broad_receive_frame_scratch(setup)
-    is Some(returned_frame) else {
+  guard @duckdb_host.broad_host_residual_limits(scan.run, setup)
+    is Some((record_bytes, returned_frame)) else {
     return Err((Capacity(InvalidCharge), close))
   }
   match started.return_transport(returned_frame~) {
     Ok(_) => ()
     Err(issue) => return Err((Capacity(issue), close))
   }
-  let limits = @duckdb_host.configured_broad_host_limits(setup)
-  match
-    @broad_source.prepare_client_broad_residual(
-      scan.run,
-      limits.completion.records.max_bytes,
-    ) {
+  match @broad_source.prepare_client_broad_residual(scan.run, record_bytes) {
     Ok(residual) => Ok({ started, scan, residual, })
     Err(issue) => Err((BroadResidualPreparation(issue), close))
   }
