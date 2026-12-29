@@ -165,28 +165,64 @@ fn NativeLocalHostConnection::check_initial_signing_grant_original_locked(
       reads~,
     )
   }
-  let control = match
+  guard scope.purpose == @credential.ReviewerProof else {
+    return Err(CustodyLost)
+  }
+  let control = match self.read_initial_signing_original_control(reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard read_local_initial_signing_control(self, control) is Ok(Some(fields)) else {
+    return Err(CustodyLost)
+  }
+  let file = match
+    self.select_initial_signing_original_configuration(
+      original, scope, control, fields, capture,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if !initial_reviewer_host_configuration(file.body) {
+    return Err(CustodyLost)
+  }
+  self.check_initial_signing_original_generation(fields, fields)
+}
+
+///|
+fn NativeLocalHostConnection::read_initial_signing_original_control(
+  self : Self,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  match
     read_client_journal_value(
       self.database,
       "client_local_installation_custody",
       "host",
       reads,
     ) {
-    Ok(value) if value.revision == 0L => value
-    _ => return Err(CustodyLost)
+    Ok(value) if value.revision == 0L => Ok(value.body)
+    _ => Err(CustodyLost)
   }
-  guard read_local_initial_signing_control(self, control.body)
-    is Ok(Some(fields)) else {
-    return Err(CustodyLost)
-  }
+}
+
+///|
+// Historical correspondence only. The caller selects the original key role
+// and validates the selected configuration for that role before its final fence.
+fn NativeLocalHostConnection::select_initial_signing_original_configuration(
+  self : Self,
+  original : NativeLocalGrantOriginal,
+  scope : @credential.LocalSigningCredentialScope,
+  control : Bytes,
+  fields : NativeLocalInitialSigningFields,
+  capture : NativeLocalJournalCapture?,
+) -> Result[NativeLocalSelectedFile, NativeClientRunJournalIssue] {
   let metadata = match
     read_local_initial_signing_issue_record(self, original, fields) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard scope.purpose == @credential.ReviewerProof &&
-    initial_checkpoint_subject(scope) &&
-    local_adoption_digest(self.epoch.crypto, control.body) is Ok(configuration) &&
+  guard initial_checkpoint_subject(scope) &&
+    local_adoption_digest(self.epoch.crypto, control) is Ok(configuration) &&
     configuration == scope.key_configuration_cid &&
     original.issuer_selection_cid == configuration &&
     local_adoption_digest(self.epoch.crypto, fields.exported) is Ok(generation) &&
@@ -221,12 +257,17 @@ fn NativeLocalHostConnection::check_initial_signing_grant_original_locked(
     Some(owner) => owner.selected_configuration_in_original_read(file.name)
     None => self.selected_configuration(file.name)
   }
-  guard body is Ok(body) &&
-    body == file.body &&
-    initial_reviewer_host_configuration(body) else {
-    return Err(CustodyLost)
-  }
-  if self.require_initial_signing_separation(fields) is Err(_) ||
+  guard body is Ok(body) && body == file.body else { return Err(CustodyLost) }
+  Ok(file)
+}
+
+///|
+fn NativeLocalHostConnection::check_initial_signing_original_generation(
+  self : Self,
+  reviewer : NativeLocalInitialSigningFields,
+  fields : NativeLocalInitialSigningFields,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if self.require_initial_signing_separation(reviewer) is Err(_) ||
     self.session.root.restore_private_file_projection(fields.exported) is Err(_) {
     return Err(CustodyLost)
   }

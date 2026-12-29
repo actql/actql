@@ -44,69 +44,29 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
     return Err(CustodyLost)
   }
   let scope = @credential.local_signing_credential_grant_scope(grant)
-  let control = match
-    read_client_journal_value(
-      self.database,
-      "client_local_installation_custody",
-      "host",
-      reads,
-    ) {
-    Ok(value) if value.revision == 0L => value
-    _ => return Err(CustodyLost)
+  guard scope.purpose == @credential.HostAttestation else {
+    return Err(CustodyLost)
+  }
+  let control = match self.read_initial_signing_original_control(reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   // One authenticated control admission already contains both original roles
   // and the optional Host subject. Do not discard and admit the Reviewer again.
-  guard read_local_initial_signing_control_with_host_key(self, control.body)
+  guard read_local_initial_signing_control_with_host_key(self, control)
     is Ok(Some((reviewer, Some((fields, _))))) &&
     fields.policy.cid() == reviewer.policy.cid() &&
     fields.issuer == reviewer.issuer else {
     return Err(CustodyLost)
   }
-  let metadata = match
-    read_local_initial_signing_issue_record(self, original, fields) {
+  let file = match
+    self.select_initial_signing_original_configuration(
+      original, scope, control, fields, capture,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard scope.purpose == @credential.HostAttestation &&
-    initial_checkpoint_subject(scope) &&
-    local_adoption_digest(self.epoch.crypto, control.body) is Ok(configuration) &&
-    configuration == scope.key_configuration_cid &&
-    original.issuer_selection_cid == configuration &&
-    local_adoption_digest(self.epoch.crypto, fields.exported) is Ok(generation) &&
-    generation == scope.key_generation_cid &&
-    scope.key_public_key_cid == fields.public_key.cid() &&
-    scope.key_id == fields.public_key.cid() &&
-    self.session.configuration.configuration_cid() ==
-    scope.account_configuration_cid &&
-    self.session.configuration.account_id() == scope.account_id &&
-    self.adoption_cid == scope.host_adoption_cid &&
-    self.authority_scope_cid(
-      scope.principal,
-      metadata.connection,
-      self.epoch.crypto,
-      capture~,
-    )
-    is Ok(authority) &&
-    authority == scope.authority_scope_cid else {
-    return Err(CustodyLost)
-  }
-  guard self.session.settings.files
-    .iter()
-    .find_first(file => file.name == metadata.host_configuration_file)
-    is Some(file) &&
-    file.content_cid == metadata.host_configuration_cid else {
-    return Err(CustodyLost)
-  }
-  // The scope check above already joined this SAME Host/Library/Read. Select
-  // its admitted bytes without another full Source/package walk; the final
-  // physical/current fence after key-generation checks remains below.
-  let body = match capture {
-    Some(owner) => owner.selected_configuration_in_original_read(file.name)
-    None => self.selected_configuration(file.name)
-  }
-  guard body is Ok(body) &&
-    body == file.body &&
-    self.attestation_configuration_matches(file, scope.checkpoint_kind) else {
+  if !self.attestation_configuration_matches(file, scope.checkpoint_kind) {
     return Err(CustodyLost)
   }
   // Compare actual raw keys and file identities. The Reviewer separation
@@ -122,11 +82,7 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
     Some(false) else {
     return Err(CustodyLost)
   }
-  if self.require_initial_signing_separation(reviewer) is Err(_) ||
-    self.session.root.restore_private_file_projection(fields.exported) is Err(_) {
-    return Err(CustodyLost)
-  }
-  self.check_binding().map_err(_ => CustodyLost)
+  self.check_initial_signing_original_generation(reviewer, fields)
 }
 
 ///|
