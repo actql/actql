@@ -199,6 +199,7 @@ fn chain_lifetime_generated(
 fn chain_lifetime_fixture(
   body : String,
   source_name~ : String = "id",
+  seed~ : Array[Int32] = [2, 1, 2],
 ) -> (
   @execution.GeneratedSequence,
   @execution.ProducerRead,
@@ -218,12 +219,8 @@ fn chain_lifetime_fixture(
         "[{\"values\":{\"schema\":{\"" +
         source_name +
         "\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"" +
-        source_name +
-        "\":2},{\"" +
-        source_name +
-        "\":1},{\"" +
-        source_name +
-        "\":2}]},\"as\":\"seed\"}]",
+        seed.map(n => source_name + "\":" + n.to_string()).join("},{\"") +
+        "}]},\"as\":\"seed\"}]",
       ),
       [],
       None,

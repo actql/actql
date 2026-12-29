@@ -998,6 +998,10 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
           installed.implementation,
           slot,
           sequence,
+          input?=match completion_inputs {
+            [binding] => Some(binding)
+            _ => None
+          },
         ) {
         Some((capacity, slots)) => (Some(capacity), MeteredRows(slots))
         None => (None, Prepaid)

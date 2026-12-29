@@ -14,6 +14,7 @@ fn whole_source_result_publication_fixture(
   native_retention~ : Bool = false,
   producer_result~ : Bool = false,
   projected_file~ : Bool = false,
+  projection_rows~ : Int32 = 4096,
   file_query~ : (String, String)? = None,
 ) -> Unit raise {
   let declaration = if numeric_case {
@@ -188,7 +189,7 @@ fn whole_source_result_publication_fixture(
     if projected_file {
       installed_projected_file_input_policy({
         ..projection_window,
-        max_rows: 4096,
+        max_rows: projection_rows,
       })
     } else if native_identity {
       // The actual Native mock File profile, through its existing policy.
@@ -1495,16 +1496,22 @@ test "declared File controls use the source window without prepaying the full ou
         "[{\"average\":8}]",
       ),
     ] {
-    whole_source_result_publication_fixture(
-      false,
-      selected_result=true,
-      native_geometry=true,
-      native_execution=true,
-      numeric_case=true,
-      native_identity=true,
-      projected_file=true,
-      file_query=Some(query),
-    )
+    let ceiling = client_local_materialized_row_ceiling(
+      client_local_resource_policy(),
+    ).unwrap()
+    for projection_rows in [4096, ceiling] {
+      whole_source_result_publication_fixture(
+        false,
+        selected_result=true,
+        native_geometry=true,
+        native_execution=true,
+        numeric_case=true,
+        native_identity=true,
+        projected_file=true,
+        projection_rows~,
+        file_query=Some(query),
+      )
+    }
   }
 }
 

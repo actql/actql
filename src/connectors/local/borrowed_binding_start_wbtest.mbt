@@ -340,3 +340,75 @@ test "constructed Text row chain keeps final holding prepaid and reclaims child 
   }
   @connector.close_capability_registry(registry)
 }
+
+///|
+test "captured row roots price only the matching non-expanding fragment" {
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let original = chain_lifetime_limits()
+  let limits = { ..original, rows: { ..original.rows, max_rows: 2097152, }, }
+  for
+    (body, seed) in [
+      (
+        (
+          #|[{"from":"source","filter":"id >= 0"},{"select":["id"]}]
+        ),
+        [1],
+      ),
+      (
+        (
+          #|[{"from":"source","derive":{"n":{"literal":1}}},{"select":["id","n"]}]
+        ),
+        [2, 1],
+      ),
+    ] {
+    let (sequence, read, _) = chain_lifetime_fixture(body, seed~)
+    let (_, other, _) = chain_lifetime_fixture(body, seed~)
+    let installed = prepare_local_compute_module(
+      registry,
+      registration,
+      [sequence],
+      limits,
+      chain_lifetime_measurement(),
+      100000,
+      1,
+    ).unwrap()
+    let original = local_module_managed_start_capacity(installed, 0, sequence).unwrap()
+    let price = read => {
+      local_module_managed_start_capacity(
+        installed,
+        0,
+        sequence,
+        input=@execution.ordinary_relation_input_binding(read),
+      ).unwrap()
+    }
+    let (priced, slots) = price(read)
+    assert_eq(slots, original.1)
+    assert_eq(priced.retained_bytes, original.0.retained_bytes)
+    assert_true(priced.execution_bytes < original.0.execution_bytes)
+    assert_eq(price(other).0.execution_bytes, original.0.execution_bytes)
+    assert_eq(
+      local_module_execution_limits(installed).rows.max_rows,
+      limits.rows.max_rows,
+    )
+    assert_eq(@execution.producer_read_row_count(read), seed.length())
+    assert_true(original.0.execution_bytes > 536870912L)
+    assert_true(priced.execution_bytes < 536870912L)
+  }
+  let (expanded, read, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","derive":{"n":{"literal":1}}},{"unpivot":{"columns":["id","n"],"keep":[],"name_column":"label","value_column":"value"}}]
+    ),
+  )
+  assert_true(
+    local_bound_fragment_rows(
+      expanded,
+      @execution.ordinary_relation_input_binding(read),
+    )
+    is None,
+  )
+}

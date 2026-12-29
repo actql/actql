@@ -150,7 +150,7 @@ pub fn local_module_managed_provider(LocalComputeModule, Int32, @execution_relat
 
 pub fn local_module_managed_sequence_supported(LocalComputeModule, Int32) -> Bool
 
-pub fn local_module_managed_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence) -> (@execution_relation.ExecutionCapacity, Int32)?
+pub fn local_module_managed_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, input? : @execution_relation.ManagedInputBinding) -> (@execution_relation.ExecutionCapacity, Int32)?
 
 pub fn local_module_materializing_start_capacity(LocalComputeModule, Int32) -> (@execution_relation.ExecutionCapacity, Bool?)?
 

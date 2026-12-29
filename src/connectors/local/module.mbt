@@ -541,10 +541,31 @@ pub fn local_module_managed_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
+  input? : @execution.ManagedInputBinding,
 ) -> (@execution.ExecutionCapacity, Int32)? {
   guard local_module_metered_output_start_capacity(installed, slot, sequence)
     is Some(start) else {
     return None
+  }
+  // A captured input can price the bounded child roots. Reuse the selected
+  // constructor and its retention policy, without changing any runtime limit.
+  if input is Some(binding) &&
+    installed.sequences.get(slot) is Some(original) &&
+    physical_equal(original, sequence) &&
+    local_bound_fragment_rows(sequence, binding) is Some(rows) &&
+    rows < installed.execution.rows.max_rows {
+    let limits = installed.execution
+    let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
+    if local_module_default_output_start_capacity(
+        { ..installed, execution: quote, },
+        slot,
+        sequence,
+      )
+      is Some(priced) &&
+      priced.retained_bytes == start.retained_bytes &&
+      priced.execution_bytes < start.execution_bytes {
+      return Some((priced, limits.rows.operation_entries))
+    }
   }
   let entries = installed.execution.rows.operation_entries
   guard selected_metered_join_chain_prefix(sequence) is Some(prefix) &&
@@ -567,6 +588,57 @@ pub fn local_module_managed_start_capacity(
     return Some((start, entries))
   }
   Some((quoted, prefix))
+}
+
+///|
+/// Only a single linked chain of non-expanding row steps can borrow this
+/// receiving edge's count for every input and output. An unproved edge
+/// keeps the original quote, including for a guarded or expanding branch.
+fn local_bound_fragment_rows(
+  sequence : @execution.GeneratedSequence,
+  input : @execution.ManagedInputBinding,
+) -> Int32? {
+  let owner = @execution.generated_sequence_owner(sequence)
+  let prepared = @lower.bound_preparation(owner)
+  guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
+    @execution.managed_input_binding_captured_rows(input, owner, first, 0)
+    is Some(rows) &&
+    rows >= 0 else {
+    return None
+  }
+  let mut previous = first
+  let mut fragment = false
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @execution.generated_sequence_step_at(sequence, index)
+      is Some(@lower.RowStep(kernel)) &&
+      @lower.node_at(prepared, step) is Some(node) &&
+      (
+        index == 0 ||
+        @lower.node_input_target(node, 0) == Some(@pipeline.Step(previous))
+      ) &&
+      @lower.node_input_count(node) == 1 &&
+      (
+        @lower.node_borrows_rows_without_expansion(node) ||
+        @lower.payload(node) is @lower.Derive(_)
+      ) else {
+      return None
+    }
+    match @lower.kernel_body(kernel) {
+      @lower.Filter(_)
+      | @lower.AssertAll(_)
+      | @lower.OrderedBindings(_)
+      | @lower.SnapshotMap(_) => fragment = true
+      _ => ()
+    }
+    previous = step
+  }
+  if fragment {
+    Some(rows)
+  } else {
+    None
+  }
 }
 
 ///|
