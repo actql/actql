@@ -2096,6 +2096,12 @@ try {
     if (terminalProgram) {
       const classify = program.stages.find(stage => stage.id === 'classify');
       classify.steps.splice(1, 0, {filter: 'id = 1'});
+      // Otherwise the later outcome=ok filter drops the rejected row and publishes empty results.
+      if (rateLimited) {
+        const barriers = classify.steps.filter(step => step.infer);
+        assert.equal(barriers.length, 1);
+        barriers[0].infer.on_non_success = 'fail';
+      }
       const apply = program.stages.find(stage => stage.id === 'apply');
       assert.ok(apply.effects.save);
       if (terminalProgram.endsWith('-pure')) delete apply.effects;

@@ -565,6 +565,28 @@ test('the submitted JSON fixture binds only the newly published MappingRef', () 
   assert.throws(() => compositionProgram(''));
 });
 
+test('packed Model response scenarios require strict publication only for settled rate limits', () => {
+  const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
+  const {compositionCases, settledFailures} = fixtureSelection(script,
+    ['--model-approval-only', '--model-approval-response-timeout'], '{compositionCases, settledFailures}');
+  assert.deepEqual(compositionCases, ['infer-timeout-pure', 'infer-timeout-effect',
+    'infer-rate-limit-pure', 'infer-rate-limit-effect']);
+  const start = script.indexOf('if (terminalProgram) {');
+  const end = script.indexOf('let installedSourceProfiles', start);
+  assert.ok(start >= 0 && end > start);
+  for (const terminalProgram of compositionCases) {
+    const program = compositionProgram('fixture-mapping');
+    runInNewContext(script.slice(start, end), {assert, program, terminalProgram,
+      rateLimited: settledFailures.includes(terminalProgram)});
+    const classify = program.stages.find(stage => stage.id === 'classify')!;
+    const barriers = classify.steps.filter(step => 'infer' in step);
+    assert.equal(barriers.length, 1);
+    assert.equal((barriers[0].infer as {on_non_success?: string}).on_non_success,
+      terminalProgram.startsWith('infer-rate-limit-') ? 'fail' : undefined, terminalProgram);
+    assert.equal(!!program.stages.find(stage => stage.id === 'apply')!.effects, terminalProgram.endsWith('-effect'));
+  }
+});
+
 test('the authored text fixture binds only its published MappingRef', () => {
   for (const mapping of ['fixture-mapping-first', 'fixture-mapping-second']) {
     const text = compositionText(mapping);
