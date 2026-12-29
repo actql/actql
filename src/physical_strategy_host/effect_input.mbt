@@ -557,36 +557,6 @@ pub(all) enum CapturedEffectGuardIssue {
 }
 
 ///|
-/// Check all current target guards while every required checked input remains
-/// pinned. The caller must obtain observations under current Site authority.
-/// This preflight is not a mutation permit or evidence of payload equality.
-pub fn check_captured_effect_preview_target_guards(
-  value : CapturedEffectPreviewInputs,
-  observations : Array[@effect.EffectTargetVersionObservation],
-  max_rows : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectGuardIssue] {
-  if max_rows < 0 || max_work < 0 {
-    return Err(InvalidLimits)
-  }
-  if !captured_effect_inputs_current(value.inputs) {
-    return Err(NotReady)
-  }
-  for index in 0..<value.member_indexes.length() {
-    if captured_effect_preview_expects_source(value, index) &&
-      !captured_effect_preview_source_available(value, index) {
-      return Err(NotReady)
-    }
-  }
-  @effect.check_effect_preview_target_guards(
-    @effect_binding.effect_program_run_preview_identity(value.preview),
-    observations,
-    max_rows,
-    max_work,
-  ).map_err(issue => Current(issue))
-}
-
-///|
 #derive(Debug)
 pub(all) enum CapturedEffectCurrentBindingIssue {
   InvalidLimits
@@ -644,116 +614,10 @@ pub fn captured_effect_preview_inputs_retained(
 }
 
 ///|
-/// Compare all currently observed source, resolved Contract, capability, and
-/// authority bindings against the same private Preview and captured input.
-/// The Site must establish current observations under authenticated authority;
-/// matching caller-supplied CIDs alone never grant an apply permit.
-pub fn check_captured_effect_preview_current_bindings(
-  value : CapturedEffectPreviewInputs,
-  source_binding_cids : Array[String],
-  resolved_contract_cids : Array[String],
-  capability_evidence_cids : Array[String],
-  authority_scope_cids : Array[String],
-  max_members : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectCurrentBindingIssue] {
-  if !captured_effect_preview_inputs_available(value) {
-    return Err(NotReady)
-  }
-  check_effect_preview_current_bindings(
-    @effect_binding.effect_program_run_preview_identity(value.preview),
-    source_binding_cids,
-    resolved_contract_cids,
-    capability_evidence_cids,
-    authority_scope_cids,
-    max_members,
-    max_work,
-  )
-}
-
-///|
-/// Compare authenticated current observations with an admitted Preview.
-/// This does not establish physical source availability or authenticate the
-/// observations; the Host must prove both before any recovered send.
-pub fn check_effect_preview_current_bindings(
-  identity : @publication.EffectPreviewIdentity,
-  source_binding_cids : Array[String],
-  resolved_contract_cids : Array[String],
-  capability_evidence_cids : Array[String],
-  authority_scope_cids : Array[String],
-  max_members : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectCurrentBindingIssue] {
-  if max_members < 1 || max_members > 1000 || max_work < 1 {
-    return Err(InvalidLimits)
-  }
-  let count = @publication.effect_preview_member_count(identity)
-  if count < 1 ||
-    count > max_members ||
-    source_binding_cids.length() != count ||
-    resolved_contract_cids.length() != count ||
-    capability_evidence_cids.length() != count ||
-    authority_scope_cids.length() != count {
-    return Err(InventoryMismatch)
-  }
-  if count > max_work / 4 {
-    return Err(CapacityExceeded)
-  }
-  for index in 0..<count {
-    if @publication.effect_preview_member_source_binding_cid(identity, index) !=
-      Some(source_binding_cids[index]) {
-      return Err(ForeignSource(index))
-    }
-    if @publication.effect_preview_member_resolved_contract_cid(identity, index) !=
-      Some(resolved_contract_cids[index]) {
-      return Err(ForeignContract(index))
-    }
-    if @publication.effect_preview_member_capability_evidence_cid(
-        identity, index,
-      ) !=
-      Some(capability_evidence_cids[index]) {
-      return Err(ForeignCapability(index))
-    }
-    if @publication.effect_preview_member_authority_scope_cid(identity, index) !=
-      Some(authority_scope_cids[index]) {
-      return Err(ForeignAuthority(index))
-    }
-  }
-  Ok(())
-}
-
-///|
 #derive(Debug)
 pub(all) enum CapturedEffectCapabilityIssue {
   NotReady
   Current(@effect.EffectApplyCapabilityIssue)
-}
-
-///|
-/// Selected-route capability must be rechecked for every member while the
-/// captured inputs remain available. The Site authenticates the observations;
-/// this semantic check alone is not permission to send.
-pub fn check_captured_effect_preview_capabilities(
-  value : CapturedEffectPreviewInputs,
-  observations : Array[@effect.EffectApplyCapabilityObservation],
-  max_members : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectCapabilityIssue] {
-  if !captured_effect_inputs_current(value.inputs) {
-    return Err(NotReady)
-  }
-  for index in 0..<value.member_indexes.length() {
-    if captured_effect_preview_expects_source(value, index) &&
-      captured_effect_preview_input_available_at(value, index) is None {
-      return Err(NotReady)
-    }
-  }
-  @effect.check_effect_preview_apply_capabilities(
-    @effect_binding.effect_program_run_preview_identity(value.preview),
-    observations,
-    max_members,
-    max_work,
-  ).map_err(issue => Current(issue))
 }
 
 ///|
@@ -764,114 +628,12 @@ pub(all) enum CapturedEffectRiskIssue {
 }
 
 ///|
-/// The risk body must name this exact live Preview. The Host authenticates
-/// issuer, policy, validity, and reviewer authority before this comparison;
-/// neither the transported body nor this check is a physical send permit.
-/// `require_partial_application` is the Host-declared delegated-decision
-/// policy, never derived from the member count.
-pub fn check_captured_effect_risk_acceptance_body(
-  value : CapturedEffectPreviewInputs,
-  body : @effect.EffectRiskAcceptanceBody,
-  review_projection_cid : String,
-  authority_scope_cid : String,
-  policy_cid : String,
-  validity_evidence_cid : String,
-  issuer_evidence_cid : String,
-  authentication_evidence_cid : String,
-  issuer_kind : String,
-  decision : String,
-  require_partial_application : Bool,
-) -> Result[Unit, CapturedEffectRiskIssue] {
-  if !captured_effect_inputs_current(value.inputs) {
-    return Err(NotReady)
-  }
-  for index in 0..<value.member_indexes.length() {
-    if captured_effect_preview_expects_source(value, index) &&
-      captured_effect_preview_input_available_at(value, index) is None {
-      return Err(NotReady)
-    }
-  }
-  @effect.check_effect_risk_acceptance_body(
-    @effect_binding.effect_program_run_preview_identity(value.preview),
-    body,
-    review_projection_cid,
-    authority_scope_cid,
-    policy_cid,
-    validity_evidence_cid,
-    issuer_evidence_cid,
-    authentication_evidence_cid,
-    issuer_kind,
-    decision,
-    require_partial_application,
-  ).map_err(issue => Risk(issue))
-}
-
-///|
 #derive(Debug)
 pub(all) enum CapturedEffectApplyKeyIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   Keys(@effect.EffectPreviewApplyIdentityIssue)
-}
-
-///|
-/// Check the derived keys of the whole Effect Set against the same captured
-/// Preview while every required Result pin remains live. The logical request
-/// scope is distinct from a physical attempt; this check does not grant apply.
-pub fn check_captured_effect_preview_apply_keys(
-  value : CapturedEffectPreviewInputs,
-  scope : @effect.LogicalRequestScope,
-  keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectApplyKeyIssue] {
-  if !captured_effect_preview_inputs_available(value) {
-    return Err(NotReady)
-  }
-  check_effect_preview_apply_keys(
-    @effect_binding.effect_program_run_preview_identity(value.preview),
-    scope,
-    keys,
-    max_rows,
-    max_work,
-  )
-}
-
-///|
-/// Check every derived dispatch key against an admitted private Preview.
-/// A recovered caller must separately prove current source custody and
-/// authorization; matching these keys alone never permits a physical send.
-pub fn check_effect_preview_apply_keys(
-  identity : @publication.EffectPreviewIdentity,
-  scope : @effect.LogicalRequestScope,
-  keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int32,
-  max_work : Int32,
-) -> Result[Unit, CapturedEffectApplyKeyIssue] {
-  if max_rows < 0 || max_work < 1 {
-    return Err(InvalidLimits)
-  }
-  let member_count = @publication.effect_preview_member_count(identity)
-  if member_count > max_work / 2 {
-    return Err(CapacityExceeded)
-  }
-  let mut remaining = max_work - 2 * member_count
-  let mut total_rows = 0
-  for member_index in 0..<member_count {
-    let row_count = @publication.effect_preview_row_count(
-      identity, member_index,
-    ).unwrap()
-    if row_count > max_rows - total_rows || row_count > remaining {
-      return Err(CapacityExceeded)
-    }
-    total_rows += row_count
-    remaining -= row_count
-  }
-  @effect.check_admitted_effect_preview_apply_keys(identity, scope, keys).map_err(issue => {
-      Keys(issue)
-    },
-  )
 }
 
 ///|
@@ -1181,44 +943,6 @@ pub fn captured_effect_input_matches_carrier(
 }
 
 ///|
-/// Prepare the authored Result projection and order from this exact retained
-/// Effect source. The existing bounded Result exporter owns the row traversal;
-/// this port does not materialize a second table or accept caller rows. The
-/// Effect input pin must remain live until the export has finished or cancelled.
-/// The resulting bytes are input evidence, not an Effect Plan or apply permit.
-pub fn start_captured_effect_input_export(
-  value : CapturedEffectInput,
-  result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int32,
-  values : @execution.ValueLimits,
-  payload_wire : @execution.RowWireLimits,
-  logical_wire : @execution.RowWireLimits,
-  schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int32,
-) -> Result[
-  @execution.CompletedResultRelationExportPreparation,
-  @execution.CompletedExportIssue,
-] {
-  start_captured_any_result_borrow_export(
-    value.borrow,
-    result_view,
-    max_rows,
-    values,
-    payload_wire,
-    logical_wire,
-    schema_limits,
-    max_batch_bytes,
-  )
-}
-
-///|
-/// End the Effect consumer's retention once its Preview input has been safely
-/// captured or abandoned. This does not acknowledge any mutation outcome.
-pub fn release_captured_effect_input(value : CapturedEffectInput) -> Bool {
-  release_captured_any_result_borrow(value.borrow)
-}
-
-///|
 /// Sealed Effect Set Preview identity of one live captured Preview: the
 /// exact decision subject for the Effect commit boundary. It is the same
 /// semantic CID a risk body binds as `effect_preview_cid`. `None` once the
@@ -1234,17 +958,6 @@ pub fn captured_effect_preview_subject_cid(
       @effect_binding.effect_program_run_preview_identity(value.preview),
     ),
   )
-}
-
-///|
-/// Number of members of the live captured Preview.
-pub fn captured_effect_preview_member_count(
-  value : CapturedEffectPreviewInputs,
-) -> Int32? {
-  if !value.inputs.live {
-    return None
-  }
-  Some(value.member_indexes.length())
 }
 
 ///|

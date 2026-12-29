@@ -12,7 +12,6 @@ import {
   "actql/actql/execution_authorization",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
-  "actql/actql/logical_request_scope",
   "actql/actql/lowering_relation",
   "actql/actql/managed_carrier_runtime",
   "actql/actql/numeric_reduction",
@@ -315,8 +314,6 @@ pub fn captured_effect_preview_inputs_retained(CapturedEffectPreviewInputs) -> B
 
 pub fn captured_effect_preview_ledger_identity(CapturedEffectPreviewInputs) -> @run_publication.EffectPreviewIdentity
 
-pub fn captured_effect_preview_member_count(CapturedEffectPreviewInputs) -> Int32?
-
 pub fn captured_effect_preview_member_occurrence(CapturedEffectPreviewInputs, Int32) -> Result[(Int32, Int32, String, String), RunIssue]
 
 pub fn captured_effect_preview_owner(CapturedEffectPreviewInputs) -> @effect_program_binding.EffectProgramRunPreview
@@ -573,27 +570,9 @@ pub fn charge_resident_transfer(CapturedDAG, ResidentTransfer, Int64) -> Result[
 
 pub fn charge_task_execution_transfer(CapturedDAG, TaskExecution, Int64, grow? : Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn check_captured_effect_apply_preflight(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32, recovery_guards? : @effect_application.RecoveredEffectTargetGuards) -> Result[Unit, CapturedEffectApplyPreflightIssue]
-
 pub fn check_captured_effect_plan_proofs(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Int32, Int32) -> Result[Unit, CapturedEffectPlanInventoryIssue]
 
 pub fn check_captured_effect_plan_row(CapturedEffectPlanVerifier, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, CapturedEffectPlanVerifyIssue]
-
-pub fn check_captured_effect_preview_apply_keys(CapturedEffectPreviewInputs, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[Unit, CapturedEffectApplyKeyIssue]
-
-pub fn check_captured_effect_preview_capabilities(CapturedEffectPreviewInputs, Array[@effect_application.EffectApplyCapabilityObservation], Int32, Int32) -> Result[Unit, CapturedEffectCapabilityIssue]
-
-pub fn check_captured_effect_preview_current_bindings(CapturedEffectPreviewInputs, Array[String], Array[String], Array[String], Array[String], Int32, Int32) -> Result[Unit, CapturedEffectCurrentBindingIssue]
-
-pub fn check_captured_effect_preview_target_guards(CapturedEffectPreviewInputs, Array[@effect_application.EffectTargetVersionObservation], Int32, Int32) -> Result[Unit, CapturedEffectGuardIssue]
-
-pub fn check_captured_effect_risk_acceptance_body(CapturedEffectPreviewInputs, @effect_application.EffectRiskAcceptanceBody, String, String, String, String, String, String, String, String, Bool) -> Result[Unit, CapturedEffectRiskIssue]
-
-pub fn check_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[Unit, CapturedEffectApplyKeyIssue]
-
-pub fn check_effect_preview_apply_semantics(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32, recovery_guards? : @effect_application.RecoveredEffectTargetGuards, selected_member? : Int32) -> Result[Unit, CapturedEffectApplyPreflightIssue]
-
-pub fn check_effect_preview_current_bindings(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Int32, Int32) -> Result[Unit, CapturedEffectCurrentBindingIssue]
 
 pub fn checked_effect_computation_graph(@physical_strategy.CheckedEffectComputationDAG) -> @physical_strategy.CheckedDAG
 
@@ -1043,8 +1022,6 @@ pub fn release_captured_any_result_output_set(CapturedAnyResultOutputSet) -> Boo
 
 pub fn release_captured_completed_unit_results(CapturedCompletedUnitResults) -> Bool
 
-pub fn release_captured_effect_input(CapturedEffectInput) -> Bool
-
 pub fn release_captured_effect_inputs(CapturedEffectInputs) -> Bool
 
 pub fn release_captured_effect_local_unit_inputs(CapturedEffectLocalUnitInputs) -> Bool
@@ -1176,8 +1153,6 @@ pub fn start_captured_any_result_borrow_export(CapturedAnyResultBorrow, @executi
 pub fn start_captured_coordinator_file_execution(CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], String, @connector_sdk.ExecutionCapacity, () -> Bool, @connector_sdk.ExecutionLifecycleOperations[RunIssue], () -> Result[Int64, RunIssue]) -> Result[TaskExecution, RunIssue]
 
 pub fn start_captured_effect_command_key_validation(@bounded_execution.Control, CapturedEffectInputs, Int32, Int32, CapturedEffectLocalResultExport, Int32, Int32, Int32, Int32) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue]
-
-pub fn start_captured_effect_input_export(CapturedEffectInput, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
 pub fn start_captured_effect_local_result_export(CapturedEffectInputs, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, converted_output? : @execution_relation.CompletedOutput) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
