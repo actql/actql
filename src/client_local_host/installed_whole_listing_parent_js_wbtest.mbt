@@ -128,10 +128,29 @@ test "registered Effect Whole listing keeps its Site report and opens the same R
 
 ///|
 #cfg(target="js")
-fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
+test "keyed Effect census counts actual holdings with zero one and two Whole listings" {
+  let query = effect_operation_source_plan_fixture()
+  assert_true(query.whole_sources.all(input => input is None))
+  assert_eq(query.captures.length(), 1)
+  let query_tasks = @strategy.graph_task_count(query.graph)
+  assert_eq(
+    installed_effect_keyed_base_inventory(query),
+    Some((request_preparation_borrow_limit + query_tasks + 2, query_tasks + 2)),
+  )
+  check_effect_whole_listing_growth(false, whole_source_count=1)
+  check_effect_whole_listing_growth(false, whole_source_count=2)
+}
+
+///|
+#cfg(target="js")
+fn check_effect_whole_listing_growth(
+  site_listing_report : Bool,
+  whole_source_count~ : Int32 = 2,
+) -> Unit raise {
   let declaration = whole_listing_effect_declaration()
   let plan = effect_operation_source_plan_fixture(
     whole_inputs=true,
+    whole_source_count~,
     source_request=Some("{\"paths\":null,\"glob\":null}"),
     source_declaration=Some(declaration),
     whole_capacity=if site_listing_report {
@@ -160,12 +179,48 @@ fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
     plan.request,
     plan,
   ).unwrap()
+  assert_true(plan.captures.is_empty())
+  assert_eq(plan.whole_sources.length(), whole_source_count)
+  let tasks = @strategy.graph_task_count(plan.graph)
+  let (reservations, holdings) = installed_effect_keyed_base_inventory(plan).unwrap()
+  let prefix = if whole_source_count > 1 { 1 } else { 0 }
+  assert_eq(reservations, request_preparation_borrow_limit + holdings + prefix)
+  let initial_holdings = @resources.ledger_usage(ledger).holdings
+  let reads = []
+  for occurrence in 0..<whole_source_count {
+    reads.push(
+      capture_effect_whole_listing(
+        owner, plan, ledger, occurrence, site_listing_report,
+      ),
+    )
+  }
+  let actual_whole_holdings = @resources.ledger_usage(ledger).holdings -
+    initial_holdings
+  assert_eq(actual_whole_holdings, whole_source_count)
+  assert_eq(holdings, actual_whole_holdings + tasks + 1)
+  for read in reads {
+    retire_installed_source_read(read).unwrap()
+  }
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+#cfg(target="js")
+fn capture_effect_whole_listing(
+  owner : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  ledger : @resources.Ledger,
+  occurrence : Int32,
+  site_listing_report : Bool,
+) -> ClientInstalledSourceRead raise {
+  let declaration = plan.whole_sources[occurrence].unwrap().0
   let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
     owner,
     plan.prepared,
     plan.request,
     declaration,
-    0,
+    occurrence,
   ).unwrap()
   assert_true(read.ledger is Some(actual) && physical_equal(actual, ledger))
   assert_eq(
@@ -175,7 +230,7 @@ fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
   let run = start_installed_whole_source_read_rows(
     read,
     acquisition,
-    "same-effect-listing",
+    "same-effect-listing-" + occurrence.to_string(),
     _ => true,
     2048L,
     2048L,
@@ -222,7 +277,5 @@ fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
     @query.captured_source_matches_input_acquisition(source, original),
   )
   assert_eq(@query.captured_source_row_count(source), Some(1))
-  retire_installed_source_read(read).unwrap()
-  retire_installed_managed_run(owner).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  read
 }

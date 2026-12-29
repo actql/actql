@@ -271,6 +271,7 @@ fn effect_operation_source_plan_fixture(
   same_unit_results~ : Bool = false,
   provider~ : @execution.ExecutionCapacity? = None,
   whole_inputs~ : Bool = false,
+  whole_source_count~ : Int32 = 2,
   whole_capacity~ : ClientInstalledEffectRowCapacity? = None,
   source_request~ : String? = None,
   source_declaration~ : @row_source_host.RowDeclaration? = None,
@@ -440,7 +441,7 @@ fn effect_operation_source_plan_fixture(
   } else {
     document
   }
-  let document = if whole_inputs {
+  let document = if whole_inputs && whole_source_count == 2 {
     document.replace(
       old="\"inputs\":{\"remote\":{\"connector\":\"operation-source\",\"resource\":\"r\"}},\"steps\":[{\"filter\":\"id > 0\"},{\"select\":[\"id\"],\"as\":\"captured\"}]",
       new="\"inputs\":{\"remote\":{\"connector\":\"operation-source\",\"resource\":\"r\"},\"other\":{\"connector\":\"operation-source\",\"resource\":\"r\"}},\"from\":\"remote\",\"steps\":[{\"join\":{\"with\":\"other\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\"}},\"as\":\"captured\"}]",
@@ -574,22 +575,17 @@ fn effect_operation_source_plan_fixture(
     let whole_plan = prepare_installed_effect_managed_source_plan(
       prepared,
       request,
-      [
+      Array::makei(whole_source_count, _ => {
         prepare_installed_effect_row_source_input(
           declaration,
           row_capacity,
           input_limits=Some(policy),
-        ).unwrap(),
-        prepare_installed_effect_row_source_input(
-          declaration,
-          row_capacity,
-          input_limits=Some(policy),
-        ).unwrap(),
-      ],
+        ).unwrap()
+      }),
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
-      [transfer_bytes, transfer_bytes],
-      [page_bytes, page_bytes],
+      Array::make(whole_source_count, transfer_bytes),
+      Array::make(whole_source_count, page_bytes),
       contracts,
       source_query_original_values,
       Some(source_query_original_fragment),

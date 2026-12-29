@@ -189,27 +189,32 @@ fn installed_effect_keyed_plan_field_bytes() -> Int64 {
 }
 
 ///|
-// Fixed coexistence inventory from this actual selected Plan. The input/body
-// borrowers, Source/task children and operation controls remain independent
-// original obligations; two slots cover the lookup assembly and its receiver.
+// Coexisting original owners from the selected Plan. The per-response and
+// operation inventories grow from actual requests after this base census.
 fn installed_effect_keyed_base_inventory(
   plan : ClientInstalledEffectManagedPlan,
 ) -> (Int32, Int32)? {
-  // held_children is a checked operation-coordinate CEILING, not allocated token
-  // Map storage. Actual operation entries grow this same inventory below.
-  let children = plan.captures.length().to_int64() +
-    @strategy.graph_task_count(plan.graph).to_int64() +
-    2L
+  let mut source_reads = plan.captures.length().to_int64()
+  // A supplied Whole input keeps its own RowRun holding. Its Input port is
+  // neither a Query capture nor one of the completed tasks in the graph.
+  for input in plan.whole_sources {
+    if input is Some(_) {
+      source_reads += 1L
+    }
+  }
+  let tasks = @strategy.graph_task_count(plan.graph).to_int64()
+  let lookup_assembly = 1L
+  let holdings = source_reads + tasks + lookup_assembly
   // Composed listings keep the prefix attempt beside the original lookup.
   // Its reservation does not add a holding.
-  let prefix = if plan.captures.length() > 1 { 1L } else { 0L }
+  let prefix = if source_reads > 1L { 1L } else { 0L }
   let reservations = request_preparation_borrow_limit.to_int64() +
-    children +
+    holdings +
     prefix
-  if children < 0L || reservations > 2147483647L {
+  if tasks < 0L || reservations > 2147483647L {
     return None
   }
-  Some((reservations.to_int(), children.to_int()))
+  Some((reservations.to_int(), holdings.to_int()))
 }
 
 ///|
