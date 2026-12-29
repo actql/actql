@@ -1547,7 +1547,17 @@ fn effect_whole_selected_capture_bytes_fixture(
       match @row_source_host.accept_charged_row_run_page(run, charged, body) {
         Ok(count) => assert_eq(count, 16)
         Err(Source(Capture(CaptureLimit))) if explicit_small => refused = true
-        Err(Physical(RetentionLimit)) if initial_only => refused = true
+        Err(PhysicalCapacity(refusal)) if initial_only => {
+          assert_true(refusal.dimension is RetentionLimit)
+          assert_eq(
+            refusal.limit,
+            @resources.ledger_limits(ledger).retained_bytes,
+          )
+          assert_true(
+            refusal.available >= 0L && refusal.requested > refusal.available,
+          )
+          refused = true
+        }
         Err(_) => fail("unexpected Whole Effect page refusal")
       }
   }
