@@ -1121,17 +1121,24 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
   ).unwrap()
   assert_eq(ordered[1].limits.model.ledger, child)
   assert_eq(@resources.ledger_limits(ledger), parent)
-  // Bind EVERY original execution to the SAME complete issuer. The second
-  // execution still owns the one publication borrow; child order is not a
-  // substitute for the checked Unit coordinate in either observation.
-  let bindings = ordered.map(active => {
-    bind_issued_invocation(active, compiled, definition, issued).unwrap()
-  })
-  let originals = bindings.mapi((index, binding) => {
-    let outcomes = invocation_binding_original_model_outcomes(binding).unwrap()
+  // Each actual output remains independently held under this complete issuer.
+  // The second execution still owns the one publication borrow.
+  let outputs = ordered.map(active => acquire_output(active).unwrap())
+  let originals = outputs.mapi((index, output_use) => {
+    let active = ordered[index]
+    let (_, outcomes) = borrow_original_model_observation_relations(
+      output_use,
+      compiled,
+      definition,
+      plans[index],
+    ).unwrap()
     let receipt = local_model_observation_test_export(outcomes)
-    let projection = invocation_binding_original_model_observation_capacity(
-      binding, receipt, 4096,
+    let scope = active.call_scope.unwrap()
+    let projection = local_model_observation_projection_capacity(
+      scope,
+      receipt,
+      4096,
+      @relation.execution_capacity(0L, 0L).unwrap(),
     ).unwrap()
     grow_original_infer_publication_capacity(
       ordered[1],
@@ -1143,12 +1150,23 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
       1L +
       @relation.execution_capacity_execution_bytes(projection),
     ).unwrap()
-    let original = issue_invocation_binding_original_model_observation(
-      binding, receipt, 4096, 1024, 20,
+    let original = issue_original_local_model_observation_from_scope(
+      output_use, issued, receipt, 4096, 1024, 20,
     ).unwrap()
-    assert_eq(
-      original_local_model_observation_coordinates(original).unwrap().1,
-      index,
+    let (_, stage, _) = @publication_host.client_infer_occurrence_coordinates(
+      active.occurrence,
+    )
+    assert_eq(stage, index)
+    let (unit, ordinal) = @publication_host.client_infer_call_scope_local_coordinate(
+      scope,
+    )
+    assert_true(
+      @publication.local_model_observation_matches_input(
+        original_local_model_observation_body(original).unwrap(),
+        unit,
+        ordinal,
+        @publication_host.client_infer_call_scope_artifact(scope),
+      ),
     )
     let inputs = original_local_model_observation_input_bodies(original).unwrap()
     assert_eq(
@@ -1171,12 +1189,14 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
       original_local_model_observation_body(originals[1]).unwrap(),
     ),
   )
-  assert_false(cleanup_observation_issuance(issued).unwrap())
-  for binding in bindings {
-    assert_true(release_invocation_binding(binding))
+  for active in ordered {
+    assert_false(cleanup(active).unwrap())
+  }
+  for output_use in outputs {
+    assert_true(release_output(output_use))
   }
   for original in originals {
-    assert_true(original_local_model_observation_coordinates(original) is None)
+    assert_true(original_local_model_observation_body(original) is None)
   }
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(

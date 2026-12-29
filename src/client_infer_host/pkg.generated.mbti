@@ -141,17 +141,9 @@ pub fn invocation_binding_matches_run(InvocationBinding, @run_publication_host.C
 
 pub fn invocation_binding_observation(InvocationBinding) -> @run_publication.RunEvidenceValue?
 
-pub fn invocation_binding_original_model_identity_start_capacity(InvocationBinding) -> @execution_relation.ExecutionCapacity?
-
-pub fn invocation_binding_original_model_observation_capacity(InvocationBinding, @execution_relation.CompletedRelationExportReceipt, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn invocation_binding_original_model_outcomes(InvocationBinding) -> @execution_relation.CompletedOutput?
-
 pub fn invocation_binding_output(InvocationBinding) -> @execution_relation.CompletedOutput?
 
 pub fn invocation_evidence(Execution, Int32) -> @run_publication.RunEvidenceValue?
-
-pub fn issue_invocation_binding_original_model_observation(InvocationBinding, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> LocalModelObservation?
 
 pub fn issue_original_local_model_acquired_evidence(LocalModelObservation, @run_publication.PublicationContract, Int32, Int32, Int32, imports~ : ModelResultImports, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelAcquiredEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
 
@@ -160,8 +152,6 @@ pub fn issue_original_local_model_effect_artifact(LocalModelObservation, @run_pu
 pub fn issue_original_local_model_effect_artifact_with_context(LocalModelObservation, @run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientEffectModelAcquiredEvidence, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32, funding? : @run_publication_host.ClientEffectModelArtifactFunding?) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalResultArtifactIssue]
 
 pub fn issue_original_local_model_effect_invocation(LocalModelObservation, Int32, Int32, Int32) -> @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
-
-pub fn issue_original_local_model_observation(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> LocalModelObservation?
 
 pub fn issue_original_local_model_observation_from_scope(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> LocalModelObservation?
 
@@ -214,8 +204,6 @@ pub fn original_infer_usage_item_attempt(OriginalInferUsagePublication, Int32) -
 pub fn original_infer_usage_item_count(OriginalInferUsagePublication) -> Int32
 
 pub fn original_local_model_observation_body(LocalModelObservation) -> @run_publication.CapturedEffectDependencyBody?
-
-pub fn original_local_model_observation_coordinates(LocalModelObservation) -> (Int32, Int32, Int32)?
 
 pub fn original_local_model_observation_input_bodies(LocalModelObservation) -> Array[(String, String)]?
 
@@ -338,8 +326,6 @@ pub fn start_composed(@run_publication_host.ClientInferOccurrence, @run_publicat
 pub fn start_generated(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @model_execution.ModelProvider, Limits) -> Result[Execution, Issue]
 
 pub fn start_generated_inputs(@run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, Array[@local.ManagedProviderInput], @model_execution.ModelProvider, Limits) -> Result[Execution, Issue]
-
-pub fn start_invocation_binding_original_model_identity(InvocationBinding) -> Result[@execution_relation.CompletedRelationIdentityScan, @execution_relation.CompletedExportIssue]
 
 pub fn start_observation_issuance(Execution, @physical_resources.Ledger, ObservationIssuanceLimits, generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[ObservationIssuance, Issue]
 

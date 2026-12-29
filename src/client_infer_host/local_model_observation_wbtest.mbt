@@ -115,8 +115,8 @@ test "local Model semantic projection preserves non-success outcomes across dist
     issuance_finish(issued)
     let (audit, _) = observation_issuance_value(issued).unwrap()
     audit_cids.push(@publication.run_evidence_value_identity(audit))
-    let projected = issue_original_local_model_observation(
-      held, issued, input_receipt, outcome_receipt, 4096, 1024, 20,
+    let projected = issue_original_local_model_observation_from_scope(
+      held, issued, outcome_receipt, 4096, 1024, 20,
     ).unwrap()
     local_cids.push(
       @publication.captured_effect_dependency_body_cid(
@@ -206,27 +206,27 @@ test "local Model observation binds original complete relations before Result su
     issuance_limits(),
   ).unwrap()
   assert_true(
-    issue_original_local_model_observation(
-      held, issued, input_receipt, outcome_receipt, 4096, 1024, 20,
+    issue_original_local_model_observation_from_scope(
+      held, issued, outcome_receipt, 4096, 1024, 20,
     )
     is None,
   )
   issuance_finish(issued)
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    issue_original_local_model_observation(
-      held, issued, input_receipt, filtered_receipt, 4096, 1024, 20,
+    issue_original_local_model_observation_from_scope(
+      held, issued, filtered_receipt, 4096, 1024, 20,
     )
     is None,
   )
   assert_true(
-    issue_original_local_model_observation(
-      held, issued, outcome_receipt, input_receipt, 4096, 1024, 20,
+    issue_original_local_model_observation_from_scope(
+      held, issued, input_receipt, 4096, 1024, 20,
     )
     is None,
   )
-  let observation = issue_original_local_model_observation(
-    held, issued, input_receipt, outcome_receipt, 4096, 1024, 20,
+  let observation = issue_original_local_model_observation_from_scope(
+    held, issued, outcome_receipt, 4096, 1024, 20,
   ).unwrap()
   let body = original_local_model_observation_body(observation).unwrap()
   let scope = active.call_scope.unwrap()
@@ -247,20 +247,25 @@ test "local Model observation binds original complete relations before Result su
     issue_original_local_model_effect_invocation(observation, 4096, 1024, 20)
     is None,
   )
-  let reused = issue_original_local_model_observation_from_scope(
-    held, issued, outcome_receipt, 4096, 1024, 20,
+  assert_true(
+    @relation.completed_relation_export_matches_output(input_receipt, input),
+  )
+  assert_false(
+    @relation.completed_relation_export_matches_output(outcome_receipt, input),
+  )
+  let earlier = prepare_preconsumer_model_unit_observation(
+    held,
+    binding.compiled,
+    binding.definition,
+    active.plan.unwrap(),
+    outcome_receipt,
+    4096,
+    1024,
+    20,
   ).unwrap()
   assert_eq(
-    @publication.captured_effect_dependency_body_json(
-      original_local_model_observation_body(reused).unwrap(),
-    ),
+    @publication.captured_effect_dependency_body_json(earlier),
     @publication.captured_effect_dependency_body_json(body),
-  )
-  assert_true(
-    issue_original_local_model_observation_from_scope(
-      held, issued, filtered_receipt, 4096, 1024, 20,
-    )
-    is None,
   )
   assert_eq(
     @publication.captured_effect_dependency_body_kind(body),
@@ -282,8 +287,8 @@ test "local Model observation binds original complete relations before Result su
   assert_true(fixture_finish(foreign) is Complete(_, ..))
   let foreign_use = acquire_output(foreign).unwrap()
   assert_true(
-    issue_original_local_model_observation(
-      foreign_use, issued, input_receipt, outcome_receipt, 4096, 1024, 20,
+    issue_original_local_model_observation_from_scope(
+      foreign_use, issued, outcome_receipt, 4096, 1024, 20,
     )
     is None,
   )

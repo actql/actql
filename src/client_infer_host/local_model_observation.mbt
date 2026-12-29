@@ -9,95 +9,6 @@ pub struct LocalModelObservation {
 }
 
 ///|
-/// Borrow the original unfiltered Model outcomes through the SAME accepted
-/// invocation binding used by the installed publisher. A Result suffix is not
-/// this relation; the existing output use and issuer retain its lifetime.
-pub fn invocation_binding_original_model_outcomes(
-  binding : InvocationBinding,
-) -> @relation.CompletedOutput? {
-  guard binding.issuance is Some(issued) &&
-    binding.output_use.owner.plan is Some(plan) &&
-    original_local_model_observation_current(binding.output_use, issued) else {
-    return None
-  }
-  borrow_original_model_observation_relations(
-    binding.output_use,
-    issued.state.compiled,
-    issued.state.definition,
-    plan,
-  ).map(pair => pair.1)
-}
-
-///|
-/// Immutable original checked coordinates, alongside the same live Model
-/// observation. The task and Unit are distinct and are never inferred from
-/// a Source's position in a JavaScript array.
-pub fn original_local_model_observation_coordinates(
-  value : LocalModelObservation,
-) -> (Int32, Int32, Int32)? {
-  if !original_local_model_observation_current(value.held, value.issued) {
-    return None
-  }
-  Some(
-    @publication_host.client_infer_occurrence_coordinates(
-      value.held.owner.occurrence,
-    ),
-  )
-}
-
-///|
-/// Connect the installed binding to the existing Model observation owner.
-/// The receipt must be the complete original outcome export; the input comes
-/// from its first checked CallScope scan. No Source/Model is read again, and
-/// neither raw body DATA nor a filtered Result can stand in for this receipt.
-pub fn issue_invocation_binding_original_model_observation(
-  binding : InvocationBinding,
-  outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> LocalModelObservation? {
-  guard binding.issuance is Some(issued) else { return None }
-  issue_original_local_model_observation_from_scope(
-    binding.output_use,
-    issued,
-    outcome_receipt,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-/// Actual outcome scan controls before allocation. The installed caller must
-/// back this extent on its SAME terminal Model publication borrow first.
-pub fn invocation_binding_original_model_identity_start_capacity(
-  binding : InvocationBinding,
-) -> @relation.ExecutionCapacity? {
-  invocation_binding_original_model_outcomes(binding).bind(outcomes => {
-    @relation.completed_relation_identity_scan_start_construction_capacity(
-      outcomes,
-      retain_body=true,
-    )
-  })
-}
-
-///|
-/// Scan the original unfiltered outcomes under that execution's existing
-/// row/value/wire/work bounds. The original input identity is not scanned.
-pub fn start_invocation_binding_original_model_identity(
-  binding : InvocationBinding,
-) -> Result[
-  @relation.CompletedRelationIdentityScan,
-  @relation.CompletedExportIssue,
-] {
-  guard invocation_binding_original_model_outcomes(binding) is Some(outcomes) else {
-    return Err(Unavailable)
-  }
-  start_original_model_outcome_identity(binding.output_use, outcomes)
-}
-
-///|
 fn start_original_model_outcome_identity(
   held : OutputUse,
   outcomes : @relation.CompletedOutput,
@@ -118,22 +29,6 @@ fn start_original_model_outcome_identity(
     limits.identity.workspace,
     incremental_metadata=true,
     retain_body~,
-  )
-}
-
-///|
-/// Closed eight-member observation metadata, beside the retained outcome
-/// scan/body. The existing shared writer/representation recipes price the
-/// actual original CID strings; byte DATA is not funding or permission.
-pub fn invocation_binding_original_model_observation_capacity(
-  binding : InvocationBinding,
-  receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int32,
-) -> @relation.ExecutionCapacity? {
-  original_model_observation_construction_capacity(
-    binding.output_use,
-    receipt,
-    max_wire_bytes,
   )
 }
 
@@ -390,54 +285,6 @@ pub fn borrow_original_model_observation_relations(
       @relation.restrict_completed_output(input, current),
       @relation.restrict_completed_output(outcomes, current),
     ),
-  )
-}
-
-///|
-/// Issue only from exact complete export receipts of this Model's original
-/// input and unfiltered outcomes. The existing complete issuer retains all
-/// slot/audit/Run evidence outside the semantic preimage. The caller must back
-/// these bounded metadata writers before entering, as for local Invocations.
-pub fn issue_original_local_model_observation(
-  held : OutputUse,
-  issued : ObservationIssuance,
-  input_receipt : @relation.CompletedRelationExportReceipt,
-  outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> LocalModelObservation? {
-  guard original_local_model_observation_current(held, issued) &&
-    held.owner.plan is Some(plan) &&
-    held.owner.call_scope is Some(scope) &&
-    borrow_original_model_observation_relations(
-      held,
-      issued.state.compiled,
-      issued.state.definition,
-      plan,
-    )
-    is Some((input, outcomes)) &&
-    @relation.completed_relation_export_matches_output(input_receipt, input) &&
-    @relation.completed_relation_export_matches_output(
-      outcome_receipt, outcomes,
-    ) &&
-    original_local_model_observation_current(held, issued) else {
-    return None
-  }
-  issue_local_model_observation_body(
-    held,
-    issued,
-    scope,
-    @relation.logical_relation_cid(
-      @relation.completed_relation_export_identity(input_receipt),
-    ),
-    @relation.relation_schema_cid(
-      @relation.completed_relation_export_schema_identity(input_receipt),
-    ),
-    outcome_receipt,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
   )
 }
 

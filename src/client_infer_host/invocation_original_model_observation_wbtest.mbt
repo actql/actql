@@ -1,7 +1,7 @@
 ///|
-// Actual completed Core Model/issuer/binding and identity scan. Physical
+// Actual completed Core Model/output use/issuer and identity scan. Physical
 // provider and metadata funding are explicit component fixture inputs.
-test "installed invocation binding keeps original Model outcomes distinct from its Result suffix" {
+test "original Model observation keeps unfiltered outcomes distinct from its Result suffix" {
   for restored_input in [false, true] {
     let calls = Ref(0)
     let current = Ref(true)
@@ -91,38 +91,40 @@ test "installed invocation binding keeps original Model outcomes distinct from i
       issuance_limits(),
     ).unwrap()
     issuance_finish(issued)
-    let binding = bind_issued_invocation(
-      active,
-      original.compiled,
-      original.definition,
-      issued,
-    ).unwrap()
+    let held = acquire_output(active).unwrap()
+    let plan = active.plan.unwrap()
     if restored_input {
-      // The live-only entrance must not silently become a Saved decoder.
       assert_true(
         borrow_original_live_model_relations(
-          binding.output_use,
+          held,
           original.compiled,
           original.definition,
-          active.plan.unwrap(),
+          plan,
         )
         is None,
       )
     }
-    let start = invocation_binding_original_model_identity_start_capacity(
-      binding,
-    ).unwrap()
-    let outcomes = invocation_binding_original_model_outcomes(binding).unwrap()
-    let filtered = invocation_binding_output(binding).unwrap()
-    let (_, effect_outcomes) = borrow_original_model_observation_relations(
-      binding.output_use,
-      original.compiled,
-      original.definition,
-      active.plan.unwrap(),
-    ).unwrap()
+    let borrow = () => {
+      borrow_original_model_observation_relations(
+        held,
+        original.compiled,
+        original.definition,
+        plan,
+      )
+    }
+    let start_capacity = () => {
+      preconsumer_model_unit_identity_start_capacity(
+        held,
+        original.compiled,
+        original.definition,
+        plan,
+      )
+    }
+    let start = start_capacity().unwrap()
+    let (_, outcomes) = borrow().unwrap()
+    let filtered = output(held).unwrap()
     assert_eq(@relation.completed_column_count(outcomes), 3)
-    assert_eq(@relation.completed_column_count(effect_outcomes), 3)
-    assert_true(@relation.completed_output_available(effect_outcomes))
+    assert_true(@relation.completed_output_available(outcomes))
     assert_eq(@relation.completed_column_count(filtered), 2)
     let mut retained = @relation.execution_capacity_retained_bytes(start)
     let mut workspace = @relation.execution_capacity_execution_bytes(start)
@@ -132,7 +134,12 @@ test "installed invocation binding keeps original Model outcomes distinct from i
       65664L + retained,
       7L + workspace,
     ).unwrap()
-    let scan = start_invocation_binding_original_model_identity(binding).unwrap()
+    let scan = start_preconsumer_model_unit_identity(
+      held,
+      original.compiled,
+      original.definition,
+      plan,
+    ).unwrap()
     let mut done = false
     for _ in 0..<100000 {
       let next = @relation.completed_relation_identity_scan_next_construction_capacity(
@@ -164,57 +171,43 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     assert_true(
       @relation.completed_relation_identity_scan_body(scan, receipt) is Some(_),
     )
-    let projecting = invocation_binding_original_model_observation_capacity(
-      binding, receipt, 4096,
-    ).unwrap()
-    // Price the same observation with and without the live Native owner.
-    // Its full retained and execution extents still overlap the projection.
-    let scope = binding.output_use.owner.call_scope.unwrap()
-    let held = @relation.execution_capacity(32768L, 65536L).unwrap()
+    let scope = active.call_scope.unwrap()
+    let scan_capacity = @relation.execution_capacity(retained, workspace).unwrap()
     let metadata = local_model_observation_projection_capacity(
       scope,
       receipt,
       4096,
       @relation.execution_capacity(0L, 0L).unwrap(),
     ).unwrap()
-    let native = local_model_observation_projection_capacity(
-      scope, receipt, 4096, held,
+    let projecting = local_model_observation_projection_capacity(
+      scope, receipt, 4096, scan_capacity,
     ).unwrap()
-    assert_true(
-      @relation.execution_capacity_retained_bytes(projecting) >=
-      @relation.execution_capacity_retained_bytes(metadata),
-    )
-    assert_true(
-      @relation.execution_capacity_execution_bytes(projecting) >=
-      @relation.execution_capacity_execution_bytes(metadata),
-    )
-    let overlapping = @relation.add_execution_capacity(metadata, held).unwrap()
+    // The real projection quote adds the writers to the existing scan peak.
+    let overlapping = @relation.add_execution_capacity(metadata, scan_capacity).unwrap()
     assert_eq(
-      @relation.execution_capacity_retained_bytes(native),
+      @relation.execution_capacity_retained_bytes(projecting),
       @relation.execution_capacity_retained_bytes(overlapping),
     )
     assert_eq(
-      @relation.execution_capacity_execution_bytes(native),
+      @relation.execution_capacity_execution_bytes(projecting),
       @relation.execution_capacity_execution_bytes(overlapping),
     )
     grow_original_infer_publication_capacity(
       active,
       capacity,
-      65664L +
-      retained +
-      @relation.execution_capacity_retained_bytes(projecting),
-      7L + workspace + @relation.execution_capacity_execution_bytes(projecting),
+      65664L + @relation.execution_capacity_retained_bytes(projecting),
+      7L + @relation.execution_capacity_execution_bytes(projecting),
     ).unwrap()
     let before = @resources.ledger_usage(ledger)
     let filtered_receipt = local_model_observation_test_export(filtered)
     assert_true(
-      issue_invocation_binding_original_model_observation(
-        binding, filtered_receipt, 4096, 1024, 20,
+      issue_original_local_model_observation_from_scope(
+        held, issued, filtered_receipt, 4096, 1024, 20,
       )
       is None,
     )
-    let projected = issue_invocation_binding_original_model_observation(
-      binding, receipt, 4096, 1024, 20,
+    let projected = issue_original_local_model_observation_from_scope(
+      held, issued, receipt, 4096, 1024, 20,
     ).unwrap()
     let input_scan = active.identity.unwrap()
     let input_work = @relation.completed_relation_identity_scan_work(input_scan)
@@ -243,23 +236,19 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     assert_true(body_bytes <= 4096)
     assert_true(
       body_bytes.to_int64() <=
-      @relation.execution_capacity_retained_bytes(projecting),
+      @relation.execution_capacity_retained_bytes(metadata),
     )
     assert_eq(@resources.ledger_usage(ledger), before)
-    // The completed projection retains semantic metadata with this binding,
-    // not a new row borrower. Retire the export cursor/receipt while preserving
-    // the actual original output/issuer and its charged publication lifetime.
+    // Retire the export cursor and receipt while keeping the original output,
+    // issuer and charged publication lifetime of the projected metadata.
     @relation.cancel_completed_relation_export_receipt(receipt)
     @relation.cancel_completed_relation_identity_scan(scan) |> ignore
     assert_true(original_local_model_observation_body(projected) is Some(_))
     if restored_input {
       current.val = false
-      assert_false(@relation.completed_output_available(effect_outcomes))
-      assert_true(invocation_binding_original_model_outcomes(binding) is None)
-      assert_true(
-        invocation_binding_original_model_identity_start_capacity(binding)
-        is None,
-      )
+      assert_false(@relation.completed_output_available(outcomes))
+      assert_true(borrow() is None)
+      assert_true(start_capacity() is None)
       assert_true(original_local_model_observation_body(projected) is None)
       assert_true(
         original_local_model_observation_input_bodies(projected) is None,
@@ -268,25 +257,22 @@ test "installed invocation binding keeps original Model outcomes distinct from i
       assert_true(original_local_model_observation_body(projected) is Some(_))
       reenter.val = () => {
         reenter.val = () => ()
-        released.val = release_invocation_binding(binding)
+        released.val = release_output(held)
       }
-      assert_true(
-        invocation_binding_original_model_identity_start_capacity(binding)
-        is None,
-      )
+      assert_true(start_capacity() is None)
       assert_true(released.val)
       reenter.val = () => ()
     } else {
-      assert_true(release_invocation_binding(binding))
+      assert_true(release_output(held))
     }
-    assert_true(invocation_binding_original_model_outcomes(binding) is None)
+    assert_true(borrow() is None)
     assert_true(original_local_model_observation_body(projected) is None)
     assert_true(
       original_local_model_observation_input_bodies(projected) is None,
     )
     assert_true(
-      issue_invocation_binding_original_model_observation(
-        binding, receipt, 4096, 1024, 20,
+      issue_original_local_model_observation_from_scope(
+        held, issued, receipt, 4096, 1024, 20,
       )
       is None,
     )
@@ -298,7 +284,7 @@ test "installed invocation binding keeps original Model outcomes distinct from i
 }
 
 ///|
-test "installed invocation observation refuses a foreign Saved scope with equal input data" {
+test "original Model observation refuses a foreign Saved scope with equal input data" {
   let calls = Ref(0)
   let (active, _, _) = original_observation_test_start(
     provider=original_funded_start_provider(calls),
@@ -313,12 +299,24 @@ test "installed invocation observation refuses a foreign Saved scope with equal 
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
-  let binding = bind_issued_invocation(
-    active,
-    original.compiled,
-    original.definition,
-    issued,
-  ).unwrap()
+  let held = acquire_output(active).unwrap()
+  let plan = active.plan.unwrap()
+  let borrow = () => {
+    borrow_original_model_observation_relations(
+      held,
+      original.compiled,
+      original.definition,
+      plan,
+    )
+  }
+  let start_capacity = () => {
+    preconsumer_model_unit_identity_start_capacity(
+      held,
+      original.compiled,
+      original.definition,
+      plan,
+    )
+  }
   let foreign_prepared = fixture_prepared()
   let foreign_plan = call_identity_plan(foreign_prepared)
   let (foreign_compiled, foreign_definition) = original_input_capacity_run(
@@ -338,18 +336,13 @@ test "installed invocation observation refuses a foreign Saved scope with equal 
   // has equal authored input rows. Neither those values nor Some(Saved) can
   // replace this actual execution's original scope/occurrence/Plan.
   active.saved_call_scope = Some(foreign_saved)
-  assert_true(invocation_binding_original_model_outcomes(binding) is None)
-  assert_true(
-    invocation_binding_original_model_identity_start_capacity(binding) is None,
-  )
+  assert_true(borrow() is None)
+  assert_true(start_capacity() is None)
   active.saved_call_scope = None
-  assert_true(invocation_binding_original_model_outcomes(binding) is Some(_))
-  assert_true(
-    invocation_binding_original_model_identity_start_capacity(binding)
-    is Some(_),
-  )
+  assert_true(borrow() is Some(_))
+  assert_true(start_capacity() is Some(_))
   assert_eq(calls.val, 1, msg="no Model re-execution or replacement output")
-  assert_true(release_invocation_binding(binding))
+  assert_true(release_output(held))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
