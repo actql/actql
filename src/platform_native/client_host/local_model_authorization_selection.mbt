@@ -399,9 +399,7 @@ fn NativeLocalInstalledSources::model_approval_configuration(
   let mut chosen = None
   for index, source in self.originals {
     let (name, body) = source.original_configuration()
-    guard settings.source_configurations[index] == name else {
-      return None
-    }
+    guard settings.source_configurations[index] == name else { return None }
     let participates = match selected {
       None => name == primary
       Some(input) =>
@@ -428,7 +426,8 @@ fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   guard self.opening is JournalAcquired(host) &&
     host.session.source_originals is Some(sources) &&
-    sources.model_approval_configuration(settings, selected) is Some((name, body)) else {
+    sources.model_approval_configuration(settings, selected)
+    is Some((name, body)) else {
     return Err(ModelAuthorizationSourceBindingRequired)
   }
   self
