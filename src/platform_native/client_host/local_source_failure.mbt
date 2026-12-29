@@ -832,44 +832,84 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           let mut stopped_target = None
           let mut model_unknown = None
           let prior_unknown = if stopped_http_entry is Some(stopped) {
-            guard start is FirstValuesStart(start) &&
-              start.target_claim() is None &&
-              execution_unknown &&
+            guard execution_unknown &&
               model_failure is None &&
-              physical_equal(start.journal, journal) &&
-              @publication.publication_contract_identity(run.definition) ==
-              start.definition_cid &&
+              physical_equal(start.journal(), journal) &&
               run.dispatch_reserved &&
-              run.physical_start_claimed &&
-              run.checkpoint is None else {
+              run.physical_start_claimed else {
               return Err(CustodyLost)
             }
-            match (run.effect_material_originals, stopped_effect) {
-              (None, None) => ()
-              (Some(wire), Some(effect)) =>
+            let resumed_scope = match start {
+              FirstValuesStart(first) => {
+                guard first.target_claim() is None &&
+                  @publication.publication_contract_identity(run.definition) ==
+                  first.definition_cid &&
+                  run.checkpoint is None else {
+                  return Err(CustodyLost)
+                }
+                match (run.effect_material_originals, stopped_effect) {
+                  (None, None) => ()
+                  (Some(wire), Some(effect)) =>
+                    match
+                      confirm_stopped_file_effect_materials(
+                        journal.database,
+                        operations.reads,
+                        wire,
+                        effect,
+                        original,
+                        run,
+                      ) {
+                      Ok(_) => ()
+                      Err(issue) => return Err(issue)
+                    }
+                  _ => return Err(CustodyLost)
+                }
+                let already_stopped = original.restored_state_original
+                  is Some({ control: Some((_, true)), .. })
+                if run.cancellation_head is Some(head) {
+                  guard head.observed_revision > first.observed_revision &&
+                    (head.observed_revision == run.revision || already_stopped) else {
+                    return Err(CustodyLost)
+                  }
+                } else if run.revision != first.observed_revision &&
+                  !already_stopped {
+                  return Err(CustodyLost)
+                }
+                None
+              }
+              ResumedModelValuesStart(resumed) => {
+                guard resumed.owner is CheckpointOwner(claim) &&
+                  run.publication_binding == Some(resumed.binding) &&
+                  claim.matches_run(run) else {
+                  return Err(CustodyLost)
+                }
                 match
-                  confirm_stopped_file_effect_materials(
-                    journal.database,
-                    operations.reads,
-                    wire,
-                    effect,
+                  claim.require_waiting_model_producer_stop(
                     original,
                     run,
+                    observed_at,
+                    operations.reads,
                   ) {
                   Ok(_) => ()
                   Err(issue) => return Err(issue)
                 }
-              _ => return Err(CustodyLost)
-            }
-            if run.cancellation_head is Some(head) {
-              guard head.observed_revision > start.observed_revision &&
-                (
-                  head.observed_revision == run.revision ||
-                  original.restored_state_original
-                  is Some({ control: Some((_, true)), .. })
-                ) else {
-                return Err(CustodyLost)
+                match
+                  run.confirm_model_terminal_materials(
+                    journal,
+                    operations.reads,
+                    original,
+                    stopped_effect,
+                    initial=false,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
+                supersede_producer_stop = true
+                Some(claim.original.input.scope)
               }
+              ResumedTargetReadValuesStart(_) => return Err(CustodyLost)
+            }
+            if run.cancellation_head is Some(_) {
               match
                 journal.confirmed_save_cancellation(
                   run,
@@ -879,13 +919,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 Ok(_) => ()
                 Err(issue) => return Err(issue)
               }
-            } else if run.revision != start.observed_revision &&
-              !(original.restored_state_original
-              is Some({ control: Some((_, true)), .. })) {
-              return Err(CustodyLost)
             }
             match stopped {
-              OriginalEntry(scope, slot, attempt) =>
+              OriginalEntry(scope, slot, attempt) => {
+                if resumed_scope is Some(claimed) &&
+                  @publication.model_invocation_scope_cid(claimed) !=
+                  @publication.model_invocation_scope_cid(scope) {
+                  return Err(CustodyLost)
+                }
                 match
                   confirm_unsettled_file_model_entry(
                     run,
@@ -894,15 +935,24 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     attempt,
                     self.max_snapshot_bytes,
                     operations.reads,
+                    resumed_scope~,
                   ) {
                   Ok(_) => ()
                   Err(issue) => return Err(issue)
                 }
+              }
               DependentEntry(entry) => {
-                guard original.run_state_original is None &&
-                  original.run_state_observation == Some((0L, None)) &&
-                  run.publication_binding == Some(publisher.store_binding) else {
+                guard run.publication_binding == Some(publisher.store_binding) else {
                   return Err(CustodyLost)
+                }
+                match resumed_scope {
+                  Some(claimed) if @publication.model_invocation_scope_cid(
+                      claimed,
+                    ) ==
+                    @publication.model_invocation_scope_cid(entry.scope) => ()
+                  None if original.run_state_original is None &&
+                    original.run_state_observation == Some((0L, None)) => ()
+                  _ => return Err(CustodyLost)
                 }
                 match
                   require_unsettled_model_ordinal(
@@ -921,7 +971,8 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 }
               }
             }
-            if original.run_state_original is Some(_) {
+            if !supersede_producer_stop &&
+              original.run_state_original is Some(_) {
               guard original.restored_state_original is Some(saved) &&
                 saved.resolve() is Ok(prior) &&
                 prior.needs_physical_reconciliation() else {
@@ -1475,13 +1526,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   let (unsettled_call, unfinished) = unsettled_model_owner(models, work => {
     // The transport proves this exact entry unsent and every other slot
     // resolved. An unrelated unfinished Work still blocks the stopped write.
-    work.entry_recorded &&
+    work.has_unsettled_entered_call() &&
     !(evidence is Some(DispatchRefusal(_)) &&
     owner is Some(unsent) &&
-    physical_equal(unsent, work)) &&
-    !(work.active is Some(active) &&
-    @infer.execution_stopped(active) &&
-    !@infer.unknown_calls(active))
+    physical_equal(unsent, work))
   })
   // Keep the entered call alive through the same terminal transaction as
   // a standalone Model. A saved Entry alone is not physical stop evidence.

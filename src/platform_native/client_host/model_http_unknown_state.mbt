@@ -87,6 +87,14 @@ fn NativeClientMockModelWork::claimed_model_resume(
 }
 
 ///|
+fn NativeClientMockModelWork::has_unsettled_entered_call(self : Self) -> Bool {
+  self.entry_recorded &&
+  !(self.active is Some(active) &&
+  @infer.execution_stopped(active) &&
+  !@infer.unknown_calls(active))
+}
+
+///|
 /// The single initial or resumed Model Work and its original Run publication.
 /// The step still needs a live stop and a current Read.
 pub struct NativeOriginalModelCancellation {
@@ -105,7 +113,7 @@ priv enum NativeStoppedFileModelEntry {
 priv enum NativeFileModelTerminalObservation {
   FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
   RefusedModel(NativeClientWorkFirstStart, @local.LocalModelDispatchRefusal?)
-  UnknownModel(NativeClientWorkFirstStart, NativeStoppedFileModelEntry)
+  UnknownModel(NativeValuesWorkStart, NativeStoppedFileModelEntry)
   AcknowledgedCancellation
 }
 
@@ -177,7 +185,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
         )
       UnknownModel(start, entry) =>
         capture.retain_original_work_failure_in_original_read(
-          FirstValuesStart(start),
+          start,
           self.publisher,
           self.reference,
           names,
@@ -518,7 +526,7 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
       work.file_model_terminal(
         publisher,
         reference,
-        UnknownModel(start, stopped),
+        UnknownModel(FirstValuesStart(start), stopped),
       ),
     ),
   )
