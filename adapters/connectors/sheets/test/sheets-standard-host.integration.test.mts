@@ -19,7 +19,8 @@ await registerSheetsAcceptance({connect, connectLocal,
   canonicalJson, fixtureCertificates, openHttpsExchangeFixture,
   async approveLocal(directory, checkpoint, token) {
     const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-    const runtime = await nativeLocalAdoptionRuntimeForTest();
+    const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')));
+    const runtime = await nativeLocalAdoptionRuntimeForTest(artifactDirectory);
     assert(binary && runtime, 'Use the same Native CLI and Local runtime as adoption');
     const {stdout} = await promisify(execFile)(binary, ['--mode', 'local', '--config-root', join(directory, 'source'),
       '--config-file', 'config.json', 'approve', checkpoint, '--wait', '--json'], {
