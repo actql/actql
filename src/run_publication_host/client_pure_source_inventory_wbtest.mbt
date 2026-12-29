@@ -10,6 +10,7 @@ fn pure_three_source_capture(
   stage : Int32,
   live : Ref[Bool],
   count~ : Int32 = 1,
+  registered_rows~ : @local_query_time.ClientQueryRowBound? = None,
 ) -> (
   @query.CapturedInputSource,
   @query.CapturedSourceRelationIdentity,
@@ -33,6 +34,7 @@ fn pure_three_source_capture(
     compiler_registered_values_wire(),
     fragment,
     ordered,
+    registered_rows~,
   ).unwrap()
   let sequence = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
@@ -452,11 +454,16 @@ test "Query and Direct invocation retain the exact sealed Source under separate 
     run, "original-source-extent", "original-run", "2026-11-11T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let count = 256
+  let original = prepare_client_query_acquisition(prepared, 0, 0).unwrap()
+  let source_ref = @planning.query_acquisition_source_evidence_facts(original).unwrap().source_ref
+  // Use the selected Source's exact bound to prepare its Filter and receipt.
+  // Changing the driver row limit does not change the checked Filter budget.
   let (capture, identity, requirement, _, input) = pure_three_source_capture(
     prepared,
     0,
     Ref(true),
     count~,
+    registered_rows=Some({ source_ref, max_rows: count, }),
   )
   let fields = pure_source_observation_fields(requirement, input, 0)
   let reports : Array[@publication.CompletedFileListingReportRow] = Array::makei(
@@ -570,7 +577,8 @@ test "Query and Direct invocation retain the exact sealed Source under separate 
     base + needed,
   ).unwrap()
   let usage = @resources.ledger_usage(ledger)
-  assert_eq(usage.attempts, 1)
+  assert_eq(usage.attempts, 0)
+  assert_eq(usage.live_reservations, 1)
   assert_eq(usage.reserved_retention_bytes, base + needed)
   assert_eq(usage.reserved_execution_bytes, base + needed)
   for direct in [false, true] {
