@@ -1944,6 +1944,19 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(pure[0]!.if, composition.steps.find(step => step.id === 'packed-cli-model-approval')!.if);
   assert.equal(pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
     composition.steps.find(step => step.id === 'packed-cli-model-approval')!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  const entryUnknown = composition.steps.filter(step => step.run?.includes('--model-approval-entry-unknown'));
+  assert.equal(entryUnknown.length, 1);
+  assert.equal(entryUnknown[0]!.if, pure[0]!.if);
+  assert.equal(entryUnknown[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  const nativeStage = composition.steps.findIndex(step => step.id === 'composition-native');
+  assert(nativeStage >= 0 && composition.steps.indexOf(entryUnknown[0]!) > nativeStage);
+  const unknownRun = shell.run(entryUnknown[0]!.run!);
+  assert.equal(unknownRun.status, 0, unknownRun.stderr);
+  assert.equal(unknownRun.calls.length, 1);
+  const [{command, argv}] = unknownRun.calls;
+  assert.equal(command, 'node');
+  assert.equal(argv[0], 'scripts/test-packed-salesforce-source.mjs');
+  assert(argv.includes('--model-approval-only'));
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
   assert(!remote.calls.some(call => sourceBackedCases.some(file => call.argv.includes(file))));

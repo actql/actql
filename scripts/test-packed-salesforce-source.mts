@@ -2641,7 +2641,7 @@ try {
     passed = true;
     break acceptance;
   }
-  if (!ordinaryLocalOnly && !immediateAfterApprovalOnly && !modelApprovalCliOnly) {
+  if (!ordinaryLocalOnly && !modelEntryUnknownOnly && !immediateAfterApprovalOnly && !modelApprovalCliOnly) {
   await writeFile(join(root, 'effect-original-identity.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -3902,7 +3902,8 @@ try {
     await rce(async () => {
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
-      const originalModel = ordinaryLocalOnly ? await ordinaryModelSettlement() : undefined;
+      const originalModel = compositionKind === 'infer' && transport === 'local'
+        ? await ordinaryModelSettlement() : undefined;
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       effectWriteCounts.push(patches().length);
@@ -3940,7 +3941,7 @@ try {
         assert.equal(server.modelRequests(), modelRequestsBeforeCold);
         assert.equal(await physicalStarts(), startsBeforeCold);
         console.log('packed ordinary INFER Model settlement ' + JSON.stringify({
-          runId: originalModel.runId, slots: originalModel.records.map(record => record.slot),
+          sourceRevision, transport, runId: originalModel.runId, slots: originalModel.records.map(record => record.slot),
           retainedOnColdRead: originalModel.records.length, addedModelRequests: 0, addedStarts: 0,
         }));
       }

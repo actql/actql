@@ -2911,10 +2911,15 @@ jobs:
       - name: Test packed Source JOIN INFER Effect approval and process recovery
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         # One installation of this job's exact tarballs covers ordinary Source
-        # and composed Programs on Local/HTTPS; flags only narrow local probes.
+        # and composed Programs on Local and HTTPS.
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs
+      - name: Test packed Model recovery after Entry persistence and before settlement
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-entry-unknown
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
