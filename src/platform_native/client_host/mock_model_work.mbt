@@ -642,73 +642,6 @@ pub fn NativeClientMockModelWork::open(
   compiled_prefix~ : Bool = false,
   compiled_suffix~ : @execution.GeneratedSequence? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  self.open_original_model(
-    sequence,
-    consumer,
-    read_retained_bytes,
-    read_execution_bytes,
-    model_retained_bytes,
-    model_execution_bytes,
-    sources,
-    input_body_read,
-    inputs,
-    prior_input_work,
-    compiled_prefix,
-    compiled_suffix,
-    None,
-  )
-}
-
-///|
-/// Open the stored input of an acknowledged Model claim. No live Source
-/// provider is supplied; a retained Reference can use its existing issuer.
-pub fn NativeClientMockModelWork::open_approved(
-  self : Self,
-  prefix : @execution.GeneratedSequence,
-  suffix : @execution.GeneratedSequence?,
-  consumer : @host.ClientModelReadConsumer,
-  read_retained_bytes : Int64,
-  read_execution_bytes : Int64,
-  model_retained_bytes : Int64,
-  model_execution_bytes : Int64,
-  input_body_read~ : @host.ClientModelReadPreparation? = None,
-  reference_issuer? : @values.ReferenceIssuer,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.resumption is Some(_) else { return Err(ForeignOriginal) }
-  self.open_original_model(
-    prefix,
-    consumer,
-    read_retained_bytes,
-    read_execution_bytes,
-    model_retained_bytes,
-    model_execution_bytes,
-    None,
-    input_body_read,
-    [],
-    0L,
-    true,
-    suffix,
-    reference_issuer,
-  )
-}
-
-///|
-fn NativeClientMockModelWork::open_original_model(
-  self : Self,
-  sequence : @execution.GeneratedSequence,
-  consumer : @host.ClientModelReadConsumer,
-  read_retained_bytes : Int64,
-  read_execution_bytes : Int64,
-  model_retained_bytes : Int64,
-  model_execution_bytes : Int64,
-  sources : @host.ClientInferComposedSources?,
-  input_body_read : @host.ClientModelReadPreparation?,
-  inputs : Array[@compute_local.ManagedProviderInput],
-  prior_input_work : Int64,
-  compiled_prefix : Bool,
-  compiled_suffix : @execution.GeneratedSequence?,
-  reference_issuer : @values.ReferenceIssuer?,
-) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     if self.open_attempted ||
       self.closing ||
@@ -773,7 +706,6 @@ fn NativeClientMockModelWork::open_original_model(
           read_execution_bytes,
           model_retained_bytes,
           model_execution_bytes,
-          reference_issuer?,
           sources~,
           input_body_read~,
         )
