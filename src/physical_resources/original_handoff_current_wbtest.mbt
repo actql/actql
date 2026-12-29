@@ -469,7 +469,6 @@ test "handed off capacity growth rechecks original identity after one reentrant 
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: None,
     acquire_window: None,
     acquiring_window: false,

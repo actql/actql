@@ -108,7 +108,6 @@ test "byte-only shrink checks post-callback bytes and never regrows a reentrant 
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: None,
     acquire_window: None,
     acquiring_window: false,

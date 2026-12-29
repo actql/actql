@@ -26,8 +26,7 @@ pub fn[P, C, R] resize_backed_original_child_waiting_holdings(
     Ok(value) => value
   }
   guard !access.closing &&
-    access.region is Some(region) &&
-    region.working is None &&
+    access.region is Some(_) &&
     access.ticket is Some(ticket) &&
     ticket.logical is Some(logical) &&
     access.child_origin is Some(origin) &&
@@ -120,9 +119,6 @@ pub fn[P, C, R] prepare_backed_original_child_ledger(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  if access.region is Some(region) {
-    value.origin.working = region.working
-  }
   if access.ticket is Some(ticket) {
     value.origin.current_window = ticket.current_window
   }
@@ -147,7 +143,6 @@ fn retire_backed_original_child_origin(
   origin.report = retired_backed_original_child_report
   origin.stop = retired_backed_original_child_status
   origin.ledger = None
-  origin.working = None
   origin.current_window = None
   origin.acquire_window = None
 }

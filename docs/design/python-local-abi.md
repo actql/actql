@@ -4493,42 +4493,12 @@ with the captured Store, Instance, Memory and Caller. This was the former
 Python Wasm bridge. The installed Native Host uses the workspace and
 original Read described above.
 
-The opaque `PlatformVMCapacity` represents a view of the same VM
-reservation. Equal limits on a different Root, reservation or copied view
-do not match. Closing and lost observations fence new claims on that
-original; a later observation does not clear the fence.
-
-#### Demand-sized working claims
-
-`PlatformVMWorkingCapacity` is an original view of one shared allocation on
-that same VM reservation. Its supplier must already back the entry/controller
-prefix before calling the constructor. The retained and execution extents are
-the complete simultaneous demand, not the unused policy ceilings. Growth checks
-the same live VM original and the original Resource mutation fence, then updates
-the same allocation atomically. A failed grow leaves its previous extents and
-sibling/input allocations unchanged. Earlier retained and execution peaks stay
-charged until cleanup; a smaller later quote does not release them.
-
-Construction and exported-body users retain the existing `SharedBorrow` before
-use. Closing forbids new growth and borrowers, but cannot release an allocation
-with outstanding borrowers. Only their original after-use returns permit the
-enclosing owner to finish cleanup of this suballocation. That operation does
-not return the whole VM reservation or acknowledge physical Store destruction.
-Other shared allocations retain their existing fixed-size behavior; only the
-closed original VM working-claim implementation changes its own byte extent.
-
-This view does not issue an imported child, a Request admission, a resource
-policy, a read/send grant or a Run. The installing Host must connect its actual
-original preparation admission, controller/constructor/output overlap and
-failure retirement to these claims. Equal byte counts alone cannot replace that
-connection. Node and mapped/native backing retain their own existing contracts.
-
 #### Original child policy and acquired byte window
 
 An in-process exclusive child may retain a declared policy larger than its
 initial physical payload. `initial_window` selects only this closed, single
-child purpose. The existing default mapped-extent route and VM working route
-keep their original rules. The ticket and imported child origin retain the
+child purpose. The default mapped-extent route keeps its fixed window. The
+ticket and imported child origin retain the
 same current byte window separately from `Ledger.limits`; these two additional
 reference slots and the shared Ref byte-counter/Option constructor need backing in
 the original entry envelope before delegation. They are not another Resource
@@ -4544,8 +4514,8 @@ The same physical issuer can pass `acquire_window` through
 on that original growable-window origin, including its later initialized
 Request continuation. The original entry envelope must cover its additional
 optional reference, acquisition-busy scalar and actual closure/captures before
-frame construction. Fixed-window and VM callers omit it and keep their existing
-behavior. It cannot issue an owner, Ledger, reservation, authority or receipt.
+frame construction. Fixed-window callers omit the callback. It cannot issue an
+owner, Ledger, reservation, authority or receipt.
 
 Only a canonical child reserve/resize whose simultaneous retained-plus-execution
 demand exceeds that acquired pool invokes the callback. Common supplies the
@@ -4586,40 +4556,6 @@ transfer and consumed history remain unchanged. The portable window controls
 exercise these logical identities and refusal paths with explicit physical
 owner stand-ins; actual Native receipt/backing and ordinary acceptance require
 their separate installed consumer connection.
-
-#### Original Request admission and demand growth
-
-The fixed platform preparation connection uses the existing backed region,
-execution delegation, read use, live projection and `BackedPreparationAdmission`.
-It does not create another admission framework or Root. Its caller already
-funds the complete entry prefix, including region, origin, callback and receipt
-controls. The region snapshots those original entry extents once. Only one
-exclusive child can use this working claim; its extent describes current
-allocation coordinates, not a mapped address or a promise to allocate policy
-ceilings. Mapped and Native regions keep their existing fixed-window rules.
-
-The existing delegation still reserves and reports the same nonbyte quotas on
-the parent. Its existing logical byte projection avoids charging VM backing a
-second time. Full child byte usage remains bounded and retained separately.
-For a platform region, every canonical reservation or byte resize first claims
-the entry prefix plus the child's complete retained/scratch coexistence from
-the same VM. That fixed private Resource cut invokes no external callback
-between validating demand and committing the ledger mutation. If physical
-coexistence is insufficient, the old usage, serial and allocation remain
-unchanged. Other imported origins have no platform binding and keep their
-existing mutation path.
-
-Reports cannot grow this claim or substitute for backing before construction.
-Closing forbids new admission while existing covered disposal remains possible.
-Original construction and body borrowers must retire before the child becomes
-quiescent. The same enclosing owner then supplies its actual runtime/reader
-retirement to the existing after-owner-ACK boundary, returns the read borrow,
-settles the original delegation and closes its region. Only then can it finish
-cleanup of the working suballocation. Neither logical quiescence nor a successful
-report acknowledges physical Store destruction or returns the VM reservation.
-The ordinary Host must retain this complete original chain before entering the
-shared Request driver; numeric limits or a detached prepared value do not
-replace that connection.
 
 ### Immutable SDK Run row validation
 

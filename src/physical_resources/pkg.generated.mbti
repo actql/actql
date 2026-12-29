@@ -87,13 +87,9 @@ pub fn[P] begin_prepared_run_publication_work(PreparedRunAdmission[P], P, Ledger
 
 pub fn begin_shared_capacity_growth(SharedCapacity, SharedAllocation, Int64, Int64) -> Result[SharedCapacityGrowth, LedgerIssue]
 
-pub fn bind_platform_vm_capacity(Int64, Ledger, SharedCapacity) -> Result[PlatformVMCapacity, ImportedChildLedgerIssue]
-
 pub fn[P, C] borrow_backed_execution_read_use(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C]) -> Result[BackedExecutionReadUse[P, C], BackedExecutionIssue]
 
 pub fn[T] borrow_original_read_workspace_claim(OriginalReadWorkspaceBinding[T], T, SharedCapacity) -> FundedReadClaim[T]?
-
-pub fn borrow_platform_vm_working_capacity(PlatformVMWorkingCapacity) -> Result[SharedBorrow, ImportedChildLedgerIssue]
 
 pub fn[I, P] borrow_preparation_body(PreparationCapacity[I, P]) -> Result[PreparationBodyBorrow[P], PreparationCapacityIssue]
 
@@ -207,8 +203,6 @@ pub fn close_model_io_access(ModelIoAccess) -> Result[Bool, ModelIoAdmissionIssu
 
 pub fn[T] close_model_io_admission(ModelIoAdmission[T], T) -> Result[Bool, ModelIoAdmissionIssue]
 
-pub fn close_platform_vm_working_capacity_after_cleanup(PlatformVMWorkingCapacity) -> Result[Unit, ImportedChildLedgerIssue]
-
 pub fn close_preparation_account_read(PreparationAccountRead, Bool) -> Result[Bool, PreparationCapacityIssue]
 
 pub fn close_shared_capacity(SharedCapacity) -> Result[Unit, LedgerIssue]
@@ -267,10 +261,6 @@ pub fn finish_preparation_phase_work_continuation64(PreparationPhaseWorkContinua
 
 pub fn[T] fund_original_read(Ledger, T, OriginalLedgerDescriptor[T], Int64, Int64) -> Result[FundedReadClaim[T], OriginalReadIssue]
 
-pub fn[P, C, I] fund_platform_vm_preparation_run(BackedPreparationAdmission[I], BackedExecutionLiveAccess[P, C, I], I, Int32, Int32, Int64) -> Result[Unit, ImportedChildLedgerIssue]
-
-pub fn[P, C, I, Plan] fund_platform_vm_prepared_run(BackedExecutionLiveAccess[P, C, I], BackedPreparationAdmission[I], I, PreparationCapacity[I, Plan], Plan, Int32, Int32, Int64, initial_transfer_bytes? : Int64?) -> Result[Unit, BackedExecutionIssue]
-
 pub fn[T] funded_read_available(FundedReadClaim[T], T) -> Bool
 
 pub fn[T] funded_read_consumer_available(FundedReadConsumer[T], T, Int64, Int64) -> Bool
@@ -294,8 +284,6 @@ pub fn[T] grow_funded_read_consumer_capacity(FundedReadConsumer[T], T, Int64, In
 pub fn[T] grow_funded_read_consumer_span(FundedReadConsumer[T], T, Int64, Int64) -> Result[(Int64, Int64), OriginalReadIssue]
 
 pub fn[T] grow_funded_read_preparing_capacity(FundedReadConsumer[T], T, Int64, Int64) -> Result[Unit, OriginalReadIssue]
-
-pub fn grow_platform_vm_working_capacity(PlatformVMWorkingCapacity, Int64, Int64) -> Result[Unit, ImportedChildLedgerIssue]
 
 pub fn[P] grow_preparation_body_inventory(PreparationBodyBorrow[P], P, OriginalLedgerIdentity, Int64, Int64, Int32, Int32, Int32) -> Result[Unit, PreparationCapacityIssue]
 
@@ -336,8 +324,6 @@ pub fn[T] issue_model_io_access(ModelIoAdmission[T], T) -> Result[ModelIoAccess,
 pub fn[T] issue_model_io_admission(T, Int32, Int32) -> Result[ModelIoAdmission[T], ModelIoAdmissionIssue]
 
 pub fn[T] issue_original_read_workspace_binding(FundedReadClaim[T], T, SharedCapacity) -> Result[OriginalReadWorkspaceBinding[T], OriginalReadIssue]
-
-pub fn[P, C] issue_platform_vm_preparation_region(PlatformVMWorkingCapacity, P) -> Result[BackedExecutionRegion[P, C], BackedExecutionIssue]
 
 pub fn[T] issue_recorded_original_ledger_descriptor(OriginalLedgerIdentity, T) -> Result[OriginalLedgerDescriptor[T], OriginalReadIssue]
 
@@ -593,8 +579,6 @@ pub fn require_imported_child_vm_capacity(ImportedChildLedger, Ledger, SharedCap
 
 pub fn require_intact_transfer_reservation(Ledger, Reservation, Int64) -> Result[Unit, LedgerIssue]
 
-pub fn require_platform_vm_capacity(PlatformVMCapacity, Ledger, SharedCapacity) -> Result[Unit, ImportedChildLedgerIssue]
-
 pub fn reservation_capacity_amounts(Ledger, Reservation) -> Result[(Int64, Int64), LedgerIssue]
 
 pub fn reservation_open(Reservation) -> Bool
@@ -620,8 +604,6 @@ pub fn[P, E] reserve_node_managed_run_operation(NodeManagedRunAdmission[P], P, L
 pub fn[P, E] reserve_node_managed_run_operation_controls(NodeManagedRunAdmission[P], P, Ledger, () -> Result[Unit, E], CapacityReservation?, Int64, Int64) -> Result[CapacityReservation, NodeManagedRunOperationIssue[E]]
 
 pub fn[P] reserve_node_managed_run_read_bootstrap(NodeManagedRunAdmission[P], P, Ledger, Int64, Int64) -> Result[CapacityReservation, ImportedChildLedgerIssue]
-
-pub fn reserve_platform_vm_working_capacity(PlatformVMCapacity, Int64, Int64) -> Result[PlatformVMWorkingCapacity, ImportedChildLedgerIssue]
 
 pub fn[I, P] reserve_preparation_capacity(Ledger, I, Int64, Int64, max_borrowers~ : Int32) -> Result[PreparationCapacity[I, P], PreparationCapacityIssue]
 
@@ -933,7 +915,6 @@ pub struct BackedExecutionRegion[P, C] {
   mut owner_borrow : SharedBorrow?
   children : Array[BackedExecutionDelegation[P, C]]
   mut closing : Bool
-  // private fields
 }
 
 type BackedInitializationAdmission[I]
@@ -1209,10 +1190,6 @@ pub(all) enum OriginalStateWritePoll {
   StateWriteComplete(work~ : Int32)
   StateWriteFailed(OriginalStateWriteIssue, work~ : Int32)
 }
-
-type PlatformVMCapacity
-
-type PlatformVMWorkingCapacity
 
 type PreparationAccountRead
 

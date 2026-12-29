@@ -148,7 +148,6 @@ test "candidate byte-only return rechecks same reservation after generic current
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: None,
     acquire_window: None,
     acquiring_window: false,

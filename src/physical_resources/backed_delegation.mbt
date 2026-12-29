@@ -28,7 +28,6 @@ pub struct BackedExecutionRegion[P, C] {
   mut owner_borrow : SharedBorrow?
   children : Array[BackedExecutionDelegation[P, C]]
   mut closing : Bool
-  priv mut working : (PlatformVMWorkingCapacity, Int64, Int64)?
 }
 
 ///|
@@ -103,7 +102,6 @@ pub fn[P, C] issue_backed_execution_region(
     owner_borrow: Some(borrow),
     children: [],
     closing: false,
-    working: None,
   })
 }
 
@@ -125,21 +123,12 @@ fn[P, C] backed_region_current_issue(
     !physical_equal(borrow.allocation, allocation) ||
     borrow.returned ||
     allocation.released ||
-    (region.working is None && !allocation.retiring) ||
+    !allocation.retiring ||
     !capacity.reservation.open {
     return Some(Retired)
   }
   if original_resources_mutable_issue(capacity.ledger) is Some(issue) {
     return Some(Resource(issue))
-  }
-  if region.working is Some((working, _, _)) {
-    if platform_vm_capacity_issue(working.vm, capacity.ledger, capacity)
-      is Some(_) {
-      return Some(Resource(ChildFundingUnavailable))
-    }
-    if !physical_equal(working.allocation, allocation) {
-      return Some(ForeignOriginal)
-    }
   }
   None
 }
@@ -191,16 +180,13 @@ pub fn[P, C] reserve_backed_execution_delegation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if region.closing ||
-    capacity.closing ||
-    (region.working is Some((working, _, _)) && working.closing) {
+  if region.closing || capacity.closing {
     return Err(RegionClosing)
   }
   if !backed_extent_valid(extent, allocation.bytes) ||
     limits.retained_bytes < 0L ||
     limits.execution_bytes < 0L ||
     (
-      region.working is None &&
       initial_window is None &&
       (
         limits.retained_bytes > extent.payload_length ||
@@ -211,7 +197,6 @@ pub fn[P, C] reserve_backed_execution_delegation(
   }
   if initial_window is Some(bytes) &&
     (
-      region.working is Some(_) ||
       access != ExclusiveWrite ||
       !region.children.is_empty() ||
       bytes <= 0L ||
@@ -223,19 +208,6 @@ pub fn[P, C] reserve_backed_execution_delegation(
     if existing.current_window is Some(_) {
       return Err(ExtentConflict)
     }
-  }
-  // This closed VM binding delegates one original child and grows only that
-  // child's actual claim. It is not a mapped window or shared read region.
-  if region.working is Some(_) &&
-    (
-      access != ExclusiveWrite ||
-      !region.children.is_empty() ||
-      extent.offset != 0L ||
-      extent.payload_offset != 0L ||
-      extent.length != allocation.bytes ||
-      extent.payload_length != allocation.bytes
-    ) {
-    return Err(InvalidExtent)
   }
   for other in region.children {
     if other.child is Some(original) && physical_equal(original, child) {
@@ -365,20 +337,7 @@ pub fn[P, C] backed_execution_delegation_description(
   match
     check_backed_execution_delegation_current(region, provider, child, ticket) {
     Err(issue) => Err(issue)
-    Ok(_) => {
-      let extent = if region.working is Some(_) {
-        let bytes = region.allocation.unwrap().bytes
-        {
-          offset: 0L,
-          length: bytes,
-          payload_offset: 0L,
-          payload_length: bytes,
-        }
-      } else {
-        ticket.extent
-      }
-      Ok((extent, ticket.access, ticket.limits))
-    }
+    Ok(_) => Ok((ticket.extent, ticket.access, ticket.limits))
   }
 }
 
@@ -447,8 +406,7 @@ pub fn[P, C] report_backed_execution_delegation(
   if !logical.reservation.open {
     return Err(Retired)
   }
-  if !backed_usage_valid(ticket, usage) ||
-    !platform_vm_backed_usage_fits(region, usage) {
+  if !backed_usage_valid(ticket, usage) {
     return Err(Resource(InvalidCharge))
   }
   match
@@ -520,11 +478,7 @@ pub fn[P, C] settle_backed_execution_after_owner_ack(
     return Err(CleanupPending)
   }
   if logical.reservation.open {
-    if final_usage is Some(usage) &&
-      (
-        !backed_usage_valid(ticket, usage) ||
-        !platform_vm_backed_usage_fits(region, usage)
-      ) {
+    if final_usage is Some(usage) && !backed_usage_valid(ticket, usage) {
       return Err(Resource(InvalidCharge))
     }
     match
@@ -585,6 +539,5 @@ pub fn[P, C] close_backed_execution_region(
   region.allocation = None
   region.provider = None
   region.owner_borrow = None
-  region.working = None
   Ok(true)
 }

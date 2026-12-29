@@ -109,7 +109,6 @@ test "Account completion current callback cannot retire the parent and refund it
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: None,
     acquire_window: None,
     acquiring_window: false,

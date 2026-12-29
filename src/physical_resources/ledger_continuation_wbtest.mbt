@@ -254,7 +254,6 @@ test "ledger continuation checks imported currentness before final snapshot and 
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: None,
     acquire_window: None,
     acquiring_window: false,

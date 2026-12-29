@@ -226,44 +226,6 @@ pub fn[I, A] inspect_request_whole_file_plan_original(
 }
 
 ///|
-/// Fund this finished captured Plan on the same backed execution ticket.
-/// The caller still owns the original Store and authorization. No Run is
-/// adopted, no source attempt is reserved, and no physical response is read.
-pub fn[P, C, I] fund_platform_vm_request_whole_file_plan(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-  access : @resources.BackedExecutionLiveAccess[P, C, I],
-) -> Result[Unit, @resources.BackedExecutionIssue] {
-  guard inspect_request_whole_file_plan_original(owner, input, (original, _, _) => {
-      physical_equal(original, request)
-    })
-    is Some(true) &&
-    owner.initial is BackedRequestInitial(initial) &&
-    owner.program_capacity is Some(capacity) &&
-    owner.compiled_program is Some(prepared) &&
-    owner.program_captured is Some(plan) &&
-    plan.transport_bytes is [source_transfer] else {
-    return Err(ForeignOriginal)
-  }
-  let limits = plan.limits
-  owner.phase = Selecting
-  let funded = @resources.fund_platform_vm_prepared_run(
-    access,
-    initial,
-    input,
-    capacity,
-    prepared,
-    limits.attempts,
-    limits.holdings,
-    limits.transfer_bytes,
-    initial_transfer_bytes=Some(source_transfer),
-  )
-  owner.phase = ProgramBodyReady
-  funded
-}
-
-///|
 fn[I] request_whole_file_materials_current(
   owner : ClientRequestPreparation[I],
   input : I,

@@ -11,7 +11,6 @@ priv struct ImportedChildLedgerOrigin {
   mut report : (Int64, LedgerUsage) -> Int32
   mut stop : (Int64) -> Int32
   fixed_capacities : Bool
-  mut working : (PlatformVMWorkingCapacity, Int64, Int64)?
   // Same physical owner's acquired byte window; policy remains ledger.limits.
   mut current_window : Ref[Int64]?
   // The same backed issuer's acquisition boundary, never a byte grant.
@@ -90,7 +89,6 @@ fn prepare_imported_child_port(
       report,
       stop,
       fixed_capacities,
-      working: None,
       current_window: None,
       acquire_window: None,
       acquiring_window: false,

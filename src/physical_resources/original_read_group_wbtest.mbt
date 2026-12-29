@@ -151,7 +151,6 @@ fn original_read_group_install_current(
     report: (_, _) => 0,
     stop: _ => 0,
     fixed_capacities: false,
-    working: None,
     current_window: window,
     acquire_window: acquire,
     acquiring_window: false,

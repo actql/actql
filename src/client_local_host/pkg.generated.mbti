@@ -710,8 +710,6 @@ pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain?
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[P, C, I] fund_platform_vm_request_whole_file_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @physical_resources.BackedExecutionLiveAccess[P, C, I]) -> Result[Unit, @physical_resources.BackedExecutionIssue]
-
 pub fn[I] fund_request_result_read_wire_rows(ClientRequestPreparation[I], I, FixedArray[String]) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn fund_terminal_serialization_store(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.PreparationRepresentationUnits) -> Result[Unit, ClientInstalledManagedRunIssue]
