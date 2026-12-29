@@ -595,9 +595,9 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
   original~ : NativeModelHttpExecution? = None,
   saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue] {
-  guard physical_equal(configuration.capture, self) &&
-    @host.client_infer_occurrence_model_task_cid(occurrence) ==
-    Some(configuration.task_cid()) &&
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) &&
+    physical_equal(configuration.capture, self) &&
+    @environment.model_task_identity(task).2 == configuration.task_cid() &&
     configuration.execution_file is Some(name) else {
     return Err(ForeignOriginal)
   }
@@ -667,7 +667,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       return Err(CustodyLost)
     }
     read_original_model_execution_materials(
-      materials, occurrence, limits, operations, saved,
+      materials, task, limits, operations, saved,
     ).map(result => {
       result.map(pair => {
         let (contract, dependencies) = pair
@@ -682,7 +682,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
 ///|
 fn read_original_model_execution_materials(
   materials : NativeLocalSelectedFile,
-  occurrence : @host.ClientInferOccurrence,
+  task : @environment.ModelTaskContract,
   limits : @environment.ModelTaskLimits,
   operations : NativeClientJournalOperationAccess,
   saved : @environment.ModelExecutionContract?,
@@ -737,13 +737,14 @@ fn read_original_model_execution_materials(
     return Err(issue)
   }
   Ok(
-    @host.read_client_infer_occurrence_model_execution(
-      occurrence,
+    @environment.read_model_execution_contract(
+      task,
       @utf8.encode(execution),
       cid,
       bodies,
       limits.max_work,
     )
+    .map_err(issue => @host.ClientInferPlanGraphIssue::Execution(issue))
     .map_err(issue => NativeClientModelHttpIssue::Execution(issue))
     .bind(contract => {
       @host.client_model_recovery_execution_contract(contract, saved).map_err(issue => {
@@ -771,10 +772,19 @@ pub fn select_native_model_http_configuration(
   occurrence : @host.ClientInferOccurrence,
   configurations : Array[NativeModelHttpConfiguration],
 ) -> Int32? {
-  guard @host.client_infer_occurrence_model_task_cid(occurrence)
-    is Some(task_cid) else {
-    return None
-  }
+  @host.client_infer_occurrence_original_task(occurrence).bind(task => {
+    select_native_model_http_task_configuration(task, configurations)
+  })
+}
+
+///|
+/// Select the installed configuration for the same checked Task before any
+/// execution or transport admission.
+pub fn select_native_model_http_task_configuration(
+  task : @environment.ModelTaskContract,
+  configurations : Array[NativeModelHttpConfiguration],
+) -> Int32? {
+  let task_cid = @environment.model_task_identity(task).2
   let mut selected = None
   for index, candidate in configurations {
     if candidate.task_cid() == task_cid {

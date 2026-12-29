@@ -4443,7 +4443,12 @@ try {
   if (phase === 'submit') {
     const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
     assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
-    requireAdoptedModelCheck(await client.check(original, {kind: 'program', scope: 'bound_input'}), journal);
+    const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
+    const explained = await client.explain(original);
+    assert.equal(explained.plan.provider_io, 0);
+    assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
+      ['model-task:first.v1']);
+    requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
     await client.start(original, {submissionRef});
   }
@@ -4562,6 +4567,10 @@ async function checkProjectModelApproval() {
             assert.equal(restGets, 0);
           }
           const modelCheck = await native('check', '--format', 'json', '--program-file', basename(program), '--json');
+          const modelExplain = await native('explain', '--format', 'json', '--program-file', basename(program), '--explanation-json');
+          assert.equal(modelExplain.value.plan.provider_io, 0);
+          assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
+            .map((item: {task_id: string}) => item.task_id), ['model-task:first.v1']);
           requireAdoptedModelCheck(modelCheck.value, journal);
           assert.equal(modelSends, before);
           assert.equal(restGets, 0);

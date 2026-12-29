@@ -747,6 +747,7 @@ pub fn client_program_project_original_static_effect_check(
   parameters_bytes : Int32,
   correlation_ref : String,
   registered_mappings~ : RegisteredEffectCheckMappings = RegisteredEffectCheckMappings::empty(),
+  model_installed~ : Bool = true,
 ) -> String {
   let findings : Array[CheckFinding] = []
   if !physical_equal(
@@ -1085,7 +1086,11 @@ pub fn client_program_project_original_static_effect_check(
         } else {
           Some(false)
         }
-        if @host.client_effect_normalization_profile_unavailable(
+        if !@host.client_program_model_runtime_available(
+            @checked.effect_program_static_checked_computation(complete),
+            model_installed,
+          ) ||
+          @host.client_effect_normalization_profile_unavailable(
             complete,
             published_store~,
             allow_file_mutation~,

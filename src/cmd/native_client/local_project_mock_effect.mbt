@@ -72,6 +72,25 @@ fn LocalProjectMockDeclarations::select_request_mock_model(
   ),
   String,
 ] {
+  guard @run_host.client_infer_occurrence_original_task(occurrence)
+    is Some(task) else {
+    return Err("LocalOriginalModelUnavailable")
+  }
+  self.select_request_mock_model_task(task, environment)
+}
+
+///|
+fn LocalProjectMockDeclarations::select_request_mock_model_task(
+  self : Self,
+  task : @compiler_environment.ModelTaskContract,
+  environment : @checked.CheckEnvironment,
+) -> Result[
+  (
+    @compiler_environment.ModelExecutionContract,
+    @local_host.NativeLocalEffectModelProvider,
+  ),
+  String,
+] {
   guard !self.closing &&
     !self.retired &&
     self.model_environment is Some((_, original_environment)) &&
@@ -82,12 +101,10 @@ fn LocalProjectMockDeclarations::select_request_mock_model(
   let mut selected = None
   for entry in self.models {
     if entry.execution is Some(execution) &&
-      @run_host.client_infer_occurrence_model_task_cid(occurrence) ==
-      Some(
-        @compiler_environment.model_task_identity(
-          @compiler_environment.model_execution_task(execution),
-        ).2,
-      ) {
+      @compiler_environment.model_task_identity(task).2 ==
+      @compiler_environment.model_task_identity(
+        @compiler_environment.model_execution_task(execution),
+      ).2 {
       guard selected is None else {
         return Err("LocalOriginalModelUnavailable")
       }

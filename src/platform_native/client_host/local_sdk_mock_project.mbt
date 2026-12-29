@@ -368,10 +368,25 @@ pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_occurrence(
   (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
   NativeClientMockModelIssue,
 ] {
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
+    return Err(ForeignOriginal)
+  }
+  self.select_sdk_mock_model_task_in_original_read(task, limits)
+}
+
+///|
+/// Select the existing Mock definition without entering Model Work.
+pub fn NativeLocalJournalCapture::select_sdk_mock_model_task_in_original_read(
+  self : Self,
+  task : @environment.ModelTaskContract,
+  limits : @environment.ModelTaskLimits,
+) -> Result[
+  (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
+  NativeClientMockModelIssue,
+] {
   guard self.original_resources is Some(resources) &&
     resources.mock_project is Some(project) &&
     project.profile is Some(profile) &&
-    @host.client_infer_occurrence_original_task(occurrence) is Some(task) &&
     self.configuration_in_original_read() is Ok(account) &&
     account.bootstrap_profile() ==
     Some(@authorization.local_mock_profile_identity()) &&

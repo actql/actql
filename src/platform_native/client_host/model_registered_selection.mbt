@@ -307,62 +307,55 @@ fn select_registered_sdk_model_in_original_read(
 /// Borrow the already admitted Task profile and policy for both first execution
 /// and cold resume. A self-consistent profile for a different installed SDK
 /// cannot borrow this provider's physical operation.
-fn bind_native_registered_model_original(
+fn native_registered_model_original(
   selected : NativeRegisteredSdkSelection,
   response : @environment.ModelResponseProfile,
   profile : @environment.ModelResponseProfileInstallation,
   policy_file : String,
-  dependencies : @environment.SingleAttemptModelDependencies,
-  bind : NativeRegisteredSdkPorts,
-) -> Result[NativeRegisteredSdkModelRecovery, NativeLocalAdoptionIssue] {
+) -> Result[NativeRegisteredSdkModelOriginal, NativeLocalAdoptionIssue] {
   guard profile.sdk == Some(selected.sdk) &&
     profile.build_artifact_cid == selected.build_artifact &&
     profile.validator_artifact_cid == selected.build_artifact else {
     return Err(CustodyLost)
   }
   Ok({
-    original: {
-      binding: selected.binding,
-      configuration_wire: selected.configuration,
-      route: selected.route,
-      response,
-      profile,
-      policy_file,
-      credential_file: None,
-    },
-    dependencies,
-    port: Some(
-      (bind.model_port)(
-        selected.provider,
-        selected.route.selector,
-        selected.credential,
-        @environment.model_response_profile_limits(response),
-      ),
-    ),
+    binding: selected.binding,
+    configuration_wire: selected.configuration,
+    route: selected.route,
+    response,
+    profile,
+    policy_file,
+    credential_file: None,
   })
 }
 
 ///|
-pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original_read(
+fn NativeLocalJournalCapture::select_registered_model_execution_original(
   self : Self,
-  occurrence : @host.ClientInferOccurrence,
+  task : @environment.ModelTaskContract,
   limits : @environment.ModelTaskLimits,
-  physical : NativeRegisteredSdkPorts?,
-  saved~ : @environment.ModelExecutionContract? = None,
+  provider_original : ((String) -> String?)?,
+  saved : @environment.ModelExecutionContract?,
 ) -> Result[
-  (@environment.ModelExecutionContract, NativeRegisteredSdkModelRecovery)?,
+  (
+    NativeLocalRegisteredModelMaterials,
+    NativeRegisteredSdkSelection,
+    NativeRegisteredSdkModelOriginal,
+  )?,
   NativeClientModelHttpIssue,
 ] {
   self
-  .read_registered_model_materials_in_original_read(occurrence, limits, saved~)
+  .read_registered_model_task_materials_in_original_read(task, limits, saved)
   .bind(materials => {
     guard materials is Some(materials) else { return Ok(None) }
-    guard physical is Some(sdk) else { return Err(ForeignOriginal) }
+    guard provider_original is Some(provider) else {
+      return Err(ForeignOriginal)
+    }
     select_registered_sdk_model_in_original_read(
       self,
       materials.task,
       limits,
-      sdk.provider_original,
+      provider,
       saved,
     ).bind(original => {
       let codec = @model.registered_sdk_response_codec_id(
@@ -383,16 +376,76 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
         validator_artifact_cid: original.build_artifact,
         completion_basis: "generation_finish",
       }
-      bind_native_registered_model_original(
+      native_registered_model_original(
         original,
         materials.response,
         profile,
         materials.policy_file,
-        materials.dependencies,
-        sdk,
       )
       .map_err(issue => NativeClientModelHttpIssue::Original(issue))
-      .map(registered => Some((materials.execution, registered)))
+      .map(registered => Some((materials, original, registered)))
     })
+  })
+}
+
+///|
+/// Select the same registered definition and recipe used for execution.
+/// Static readers lend only the installed recipe lookup.
+pub fn NativeLocalJournalCapture::select_registered_model_execution_in_original_read(
+  self : Self,
+  task : @environment.ModelTaskContract,
+  limits : @environment.ModelTaskLimits,
+  provider_original : ((String) -> String?)?,
+) -> Result[@environment.ModelExecutionContract?, NativeClientModelHttpIssue] {
+  self
+  .select_registered_model_execution_original(
+    task,
+    limits,
+    provider_original,
+    None,
+  )
+  .map(selected => selected.map(value => value.0.execution))
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original_read(
+  self : Self,
+  occurrence : @host.ClientInferOccurrence,
+  limits : @environment.ModelTaskLimits,
+  physical : NativeRegisteredSdkPorts?,
+  saved~ : @environment.ModelExecutionContract? = None,
+) -> Result[
+  (@environment.ModelExecutionContract, NativeRegisteredSdkModelRecovery)?,
+  NativeClientModelHttpIssue,
+] {
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
+    return Err(ForeignOriginal)
+  }
+  self
+  .select_registered_model_execution_original(
+    task,
+    limits,
+    physical.map(sdk => sdk.provider_original),
+    saved,
+  )
+  .bind(selected => {
+    guard selected is Some((materials, selected, original)) else {
+      return Ok(None)
+    }
+    guard physical is Some(sdk) else { return Err(ForeignOriginal) }
+    let port = (sdk.model_port)(
+      selected.provider,
+      selected.route.selector,
+      selected.credential,
+      @environment.model_response_profile_limits(materials.response),
+    )
+    Ok(
+      Some(
+        (
+          materials.execution,
+          { original, dependencies: materials.dependencies, port: Some(port), },
+        ),
+      ),
+    )
   })
 }

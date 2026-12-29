@@ -441,6 +441,10 @@ try {
       assert.equal(check.outcome, 'completed');
       assert.equal(check.report.verdict, 'verified');
       assert.deepEqual(check.report.runnable, {verdict: 'yes', reasons: []});
+      const explanation = await client.explain(program);
+      assert.equal(explanation.plan.provider_io, 0);
+      assert.deepEqual(explanation.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
+        [task]);
       assert.deepEqual([physicalStarts, tlsAttempts, posts, credentialReads], [0, 0, 0, 0]);
     }
     if (park) {

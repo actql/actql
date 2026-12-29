@@ -385,6 +385,47 @@ fn[I] project_request_structural_check_observation(
 }
 
 ///|
+/// Borrow the original checked Tasks for the static runtime availability
+/// decision. The owning Request keeps its original semantic outcome.
+pub fn[I] request_checked_model_tasks_available(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  selected : (@environment.ModelTaskContract, Bool) -> Bool,
+) -> Bool {
+  guard owner.phase == ProgramCheck &&
+    owner.input is Some(held) &&
+    physical_equal(held, input) &&
+    owner.program_check is Some(child) &&
+    !child.busy &&
+    child.work is None &&
+    child.policy_subject_work is None else {
+    return false
+  }
+  let phase = child.phase
+  let available = match phase {
+    CompilationQuoted =>
+      child.static_effect_check is Some(effect_check) &&
+      effect_check.result is Some(Ok(effect)) &&
+      @publication_host.client_program_model_tasks_available(
+        @checked.effect_program_static_checked_computation(effect),
+        task => selected(task, true),
+      )
+    SemanticCheckComplete =>
+      child.check_outcome is Some(@checked.Checked(program)) &&
+      @publication_host.client_program_model_tasks_available(program, task => {
+        selected(task, false)
+      })
+    _ => false
+  }
+  available &&
+  owner.phase == ProgramCheck &&
+  owner.program_check is Some(current) &&
+  physical_equal(current, child) &&
+  child.phase == phase &&
+  !child.busy
+}
+
+///|
 /// Observe the SAME completed semantic outcome for static checks. This does
 /// not compile, select a Plan, transfer the body or manufacture a refusal.
 pub fn[I] project_request_completed_check_outcome(
@@ -411,9 +452,20 @@ pub fn[I] project_request_completed_check_outcome(
     child.static_effect_check is Some(selected) &&
     selected.result is Some(Ok(_)) {
     return project_request_static_effect_observation(
-      owner, input, visible_publication, context_ref, input_kind, input_revision,
-      input_bytes, declarations_revision, declarations_bytes, parameters_revision,
-      parameters_bytes, correlation_ref, registered_mappings,
+      owner,
+      input,
+      visible_publication,
+      context_ref,
+      input_kind,
+      input_revision,
+      input_bytes,
+      declarations_revision,
+      declarations_bytes,
+      parameters_revision,
+      parameters_bytes,
+      correlation_ref,
+      registered_mappings,
+      model_installed~,
     )
   }
   guard owner.program_check is Some(child) &&
@@ -708,6 +760,7 @@ fn[I] project_request_static_effect_observation(
   parameters_bytes : Int32,
   correlation_ref : String,
   registered_mappings : @local_preparation.RegisteredEffectCheckMappings,
+  model_installed~ : Bool = true,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(held) &&
@@ -855,6 +908,7 @@ fn[I] project_request_static_effect_observation(
             parameters_bytes,
             correlation_ref,
             registered_mappings~,
+            model_installed~,
           ),
         ),
       )

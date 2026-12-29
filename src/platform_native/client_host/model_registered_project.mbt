@@ -250,16 +250,13 @@ pub struct NativeLocalRegisteredModelMaterials {
 }
 
 ///|
-/// Select the funded profile and execution files for the exact Task and provider.
-pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_read(
+// Select the funded profile and execution files for the exact Task and provider.
+fn NativeLocalJournalCapture::read_registered_model_task_materials_in_original_read(
   self : Self,
-  occurrence : @host.ClientInferOccurrence,
+  task : @environment.ModelTaskContract,
   limits : @environment.ModelTaskLimits,
-  saved~ : @environment.ModelExecutionContract? = None,
+  saved : @environment.ModelExecutionContract?,
 ) -> Result[NativeLocalRegisteredModelMaterials?, NativeClientModelHttpIssue] {
-  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
-    return Err(ForeignOriginal)
-  }
   let (task_id, _, _) = @environment.model_task_identity(task)
   let provider = @environment.model_task_connector(task)
   self
@@ -293,7 +290,7 @@ pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_re
       Err(issue) => return Err(issue)
     }
     read_original_model_execution_materials(
-      materials, occurrence, limits, operations, saved,
+      materials, task, limits, operations, saved,
     ).map(result => {
       result.map(pair => {
         let (execution, dependencies) = pair

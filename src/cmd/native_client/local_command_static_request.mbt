@@ -165,6 +165,210 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
 }
 
 ///|
+fn LocalCheckContext::prepare_static_model_graphs(
+  self : Self,
+  original : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  kind : @local_values.ClientRequestComputationKind,
+  installed_contracts : @local_values.ClientInstalledSequenceContracts?,
+) -> Array[@run_host.ClientInferPlanGraph] raise ClientStop {
+  guard original.business is Some(business) &&
+    business.request_input is Some(input) &&
+    business.request_parent is Some(parent) &&
+    business.request_body is None else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  let (occurrences, has_source) = original.with_business_request(capture, () => {
+    let body = match
+      @local_host.borrow_native_client_request_plan_input(parent, input) {
+      Err(issue) => local_stop_submitted_preparation(issue)
+      Ok(value) => value
+    }
+    business.request_body = Some(body)
+    match body {
+      Effect(borrow) if kind == @local_values.Effect => {
+        guard @initial_resources.preparation_body_borrow_value(borrow)
+          is Some(prepared) &&
+          @run_host.prepared_client_effect_infer_occurrences(prepared)
+          is Some(occurrences) else {
+          stop("LocalOriginalModelUnavailable")
+        }
+        (occurrences, false)
+      }
+      Program(borrow) if kind == @local_values.Pure => {
+        guard @initial_resources.preparation_body_borrow_value(borrow)
+          is Some(prepared) &&
+          @run_host.prepared_client_composed_infer_count(prepared)
+          is Some(count) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        if count == 0 {
+          return ([], false)
+        }
+        let occurrences = match
+          @local_host.borrow_original_local_model_plan(
+            parent,
+            input,
+            body,
+            prepared,
+            selected => business.request_body = selected,
+          ) {
+          Ok(value) => value
+          Err(ModelPlanBodyReturn(_)) => stop("LocalRequestBodyReturnPending")
+          Err(ModelPlanRequest(issue)) =>
+            local_stop_submitted_preparation(
+              @local_host.RequestPreparation(issue),
+            )
+          Err(ModelPlanUnavailable) => stop("LocalOriginalModelUnavailable")
+        }
+        (occurrences, @run_host.prepared_client_has_checked_sources(prepared))
+      }
+      _ => stop("LocalBusinessOriginalUnavailable")
+    }
+  })
+  if occurrences.is_empty() {
+    return []
+  }
+  guard installed_contracts is Some(contracts) else {
+    stop("LocalOriginalModelUnavailable")
+  }
+  let mock = original.project.bind(project => project.mock_declarations)
+  guard configuration.settings.model_http_installations is Some(described) else {
+    guard mock is Some(mock) else { stop("LocalOriginalModelUnavailable") }
+    return original.with_business_request(capture, () => {
+      match
+        mock.prepare_request_models(
+          parent,
+          input,
+          kind~,
+          occurrences,
+          self.environment,
+          contracts,
+        ) {
+        ModelsPrepared(value) => value.map(model => model.graph)
+        ModelPlanDeclined(issue) => {
+          original.retain_primary(CommandBusinessModelGraph(issue))
+          stop("LocalOriginalModelGraphUnavailable")
+        }
+      }
+    })
+  }
+  if kind == @local_values.Effect &&
+    mock.map(value => !value.models.is_empty()) == Some(true) {
+    stop("LocalOriginalModelHttpEffectUnavailable")
+  }
+  let limits = @run_host.client_local_model_task_limits()
+  let configurations = match
+    original.project.bind(project => project.portable_model) {
+    Some(project) if kind == @local_values.Pure =>
+      project.configurations.unwrap_or_else(() => {
+        stop("LocalProjectBindingsUnavailable")
+      })
+    _ => original.read_model_http_configurations(capture, described, limits)
+  }
+  let mut graphs = None
+  for index, occurrence in occurrences {
+    let selected = match
+      capture.select_original_model_http_execution(
+        occurrence, configurations, limits,
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        stop(original.model_occurrence_issue(issue, show_egress=false))
+    }
+    original.with_business_request(capture, () => {
+      let count = if index == 0 { occurrences.length() } else { 0 }
+      let contract = selected.execution_contract()
+      let graph = match kind {
+        Pure =>
+          match
+            @local_host.prepare_native_model_request_graph(
+              parent, input, occurrence, contract, contracts, count, has_source,
+            ) {
+            Ok((graph, _)) => graph
+            Err(_) => stop("LocalOriginalModelGraphUnavailable")
+          }
+        Effect => {
+          guard @local_host.native_local_effect_model_selection_storage(count)
+            is Some(caller_material) else {
+            stop("LocalOriginalModelBoundsUnavailable")
+          }
+          let graph = @local_values.prepare_request_model_graph(
+            parent,
+            input,
+            occurrence,
+            contract,
+            contracts,
+            manifests=native_request_manifests,
+            compilation_limits=@run_host.client_standard_pure_compilation_limits(),
+            caller_material=Some(caller_material),
+          ) catch {
+            issue => {
+              original.retain_primary(CommandBusinessModelGraph(issue))
+              stop("LocalOriginalModelGraphUnavailable")
+            }
+          }
+          guard @infer.prepared_composed_bounds(occurrence, graph) is Ok(_) else {
+            stop("LocalOriginalModelBoundsUnavailable")
+          }
+          graph
+        }
+      }
+      if graphs is None {
+        graphs = Some(Array(capacity=occurrences.length()))
+      }
+      graphs.unwrap().push(graph)
+    })
+  }
+  graphs.unwrap()
+}
+
+///|
+fn LocalCheckContext::check_static_model_tasks(
+  self : Self,
+  original : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
+  input : LocalCommandBusinessInput,
+) -> Bool {
+  let mock = original.project.bind(project => project.mock_declarations)
+  let limits = @run_host.client_local_model_task_limits()
+  let mut configurations = None
+  @local_values.request_checked_model_tasks_available(parent, input, (
+    task,
+    effect,
+  ) => {
+    guard configuration.settings.model_http_installations is Some(described) else {
+      return mock is Some(declared) &&
+        declared.select_request_mock_model_task(task, self.environment) is Ok(_)
+    }
+    if effect && mock.map(declared => !declared.models.is_empty()) == Some(true) {
+      return false
+    }
+    let selected = match configurations {
+      Some(configurations) => configurations
+      None => {
+        let models = match
+          original.project.bind(project => project.portable_model) {
+          Some(project) if !effect => project.configurations
+          _ =>
+            capture
+            .read_original_model_http_configurations(described[:], limits)
+            .to_option()
+        }
+        guard models is Some(models) else { return false }
+        configurations = Some(models)
+        models
+      }
+    }
+    @local_host.select_native_model_http_task_configuration(task, selected)
+    is Some(_)
+  })
+}
+
+///|
 fn LocalCheckContext::project_request(
   self : LocalCheckContext,
   original : LocalCommandPreparationOriginal,
@@ -397,8 +601,8 @@ fn LocalCheckContext::project_request(
   } else {
     Some(self.observation(input, publication_wire, namespace_evidence~))
   }
-  let report = original.with_business_request(capture, () => {
-    let checked = Ok(
+  let checked = original.with_business_request(capture, () => {
+    Ok(
       @local_values.prepare_request_native_document_check(
         parent,
         producer,
@@ -413,13 +617,14 @@ fn LocalCheckContext::project_request(
     ) catch {
       issue => Err(issue)
     }
-    if explain {
-      match checked {
-        Err(issue) =>
-          local_stop_submitted_preparation(@local_host.Request(issue))
-        Ok(_) => ()
-      }
-      let kind = @local_values.finish_request_checked_computation(
+  })
+  let static_plan = if explain {
+    match checked {
+      Err(issue) => local_stop_submitted_preparation(@local_host.Request(issue))
+      Ok(_) => ()
+    }
+    let kind = original.with_business_request(capture, () => {
+      @local_values.finish_request_checked_computation(
         parent,
         producer,
         self.environment,
@@ -427,202 +632,90 @@ fn LocalCheckContext::project_request(
       ) catch {
         issue => local_stop_submitted_preparation(@local_host.Request(issue))
       }
-      let view = if kind == @local_values.Effect {
-        guard business.request_body is None else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        let body = match
-          @local_host.borrow_native_client_request_plan_input(parent, producer) {
-          Err(issue) => local_stop_submitted_preparation(issue)
-          Ok(value) => value
-        }
-        // Retain before any Graph constructor. Existing command cleanup owns
-        // this same token on failure/current loss or an unacknowledged return.
-        business.request_body = Some(body)
-        guard body is @local_host.Effect(borrow) &&
-          @initial_resources.preparation_body_borrow_value(borrow)
-          is Some(prepared) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        let occurrences = @run_host.prepared_client_effect_infer_occurrences(
-          prepared,
-        ).unwrap_or_else(() => stop("LocalOriginalModelUnavailable"))
-        let models = if occurrences.is_empty() {
-          []
-        } else {
-          guard original.project is Some(project) &&
-            project.mock_declarations is Some(mock) &&
-            installed_contracts is Some(contracts) else {
-            stop("LocalOriginalModelUnavailable")
-          }
-          match
-            mock.prepare_request_models(
+    })
+    let infers = if kind == @local_values.Effect ||
+      explanation_current is Some(_) {
+      self.prepare_static_model_graphs(
+        original, capture, configuration, kind, installed_contracts,
+      )
+    } else {
+      []
+    }
+    Some((kind, infers))
+  } else {
+    None
+  }
+  let model_installed = !explain &&
+    checked is Ok(_) &&
+    self.check_static_model_tasks(
+      original, capture, configuration, parent, producer,
+    )
+  let report = original.with_business_request(capture, () => {
+    if static_plan is Some((kind, infers)) {
+      let view = if explanation_current is Some(_) {
+        // The original Journal Read stays suspended during compiler work.
+        let policy = @local_values.client_local_preparation_initial_limits(
+          @local_values.client_local_resource_policy(),
+        ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+        let language = native_static_explanation_language(producer.arguments)
+        let result = match (kind, language) {
+          (Effect, None) =>
+            @local_values.request_prepared_static_effect_explanation_wire(
               parent,
               producer,
-              kind~,
-              occurrences,
-              self.environment,
-              contracts,
-            ) {
-            ModelsPrepared(value) => value
-            ModelPlanDeclined(issue) => {
-              original.retain_primary(CommandBusinessModelGraph(issue))
-              stop("LocalOriginalModelGraphUnavailable")
-            }
-          }
+              native_request_manifests,
+              65536,
+              8192,
+              64,
+              policy.planning_work,
+              infers~,
+            )
+          (Effect, Some(language)) =>
+            @local_values.request_prepared_static_effect_explanation_narrative(
+              parent,
+              producer,
+              native_request_manifests,
+              65536,
+              8192,
+              64,
+              policy.planning_work,
+              language,
+              infers~,
+            )
+          (Pure, _) =>
+            @local_values.request_prepared_static_pure_explanation_output(
+              parent,
+              producer,
+              native_request_manifests,
+              65536,
+              8192,
+              64,
+              policy.planning_work,
+              language,
+              infers~,
+            )
         }
-        let infers = models.map(value => value.graph)
-        let view = if explanation_current is Some(_) {
-          // The original Journal Read is suspended during compiler work.
-          // Account calls stay on the entered Read outside this callback.
-          let policy = @local_values.client_local_preparation_initial_limits(
-            @local_values.client_local_resource_policy(),
-          ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
-          let report = match
-            native_static_explanation_language(producer.arguments) {
-            None =>
-              @local_values.request_prepared_static_effect_explanation_wire(
-                parent,
-                producer,
-                native_request_manifests,
-                65536,
-                8192,
-                64,
-                policy.planning_work,
-                infers~,
-              )
-            Some(language) =>
-              @local_values.request_prepared_static_effect_explanation_narrative(
-                parent,
-                producer,
-                native_request_manifests,
-                65536,
-                8192,
-                64,
-                policy.planning_work,
-                language,
-                infers~,
-              )
-          }
-          native_static_explanation_value(report)
-        } else {
-          @local_values.request_prepared_static_plan_view(
-            parent,
-            producer,
-            native_request_manifests,
-            65536,
-            8192,
-            64,
-            infers~,
-          ) catch {
-            issue =>
-              local_stop_submitted_preparation(@local_host.Request(issue))
-          }
+        native_static_explanation_value(result)
+      } else {
+        @local_values.request_prepared_static_plan_view(
+          parent,
+          producer,
+          native_request_manifests,
+          65536,
+          8192,
+          64,
+          infers~,
+        ) catch {
+          issue => local_stop_submitted_preparation(@local_host.Request(issue))
         }
+      }
+      if business.request_body is Some(body) {
         @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
             stop("LocalRequestBodyReturnPending")
           },
         )
         |> ignore
         business.request_body = None
-        view
-      } else if explanation_current is Some(_) {
-        guard business.request_body is None else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        let body = match
-          @local_host.borrow_native_client_request_plan_input(parent, producer) {
-          Err(issue) => local_stop_submitted_preparation(issue)
-          Ok(value) => value
-        }
-        business.request_body = Some(body)
-        guard body is @local_host.Program(borrow) &&
-          @initial_resources.preparation_body_borrow_value(borrow)
-          is Some(prepared) else {
-          stop("LocalBusinessOriginalUnavailable")
-        }
-        let occurrences = @run_host.prepared_client_composed_infer_occurrences(
-          prepared,
-        ).unwrap_or_else(() => stop("LocalOriginalModelUnavailable"))
-        let infers = if occurrences.is_empty() {
-          []
-        } else {
-          guard original.project is Some(project) &&
-            project.mock_declarations is Some(mock) &&
-            installed_contracts is Some(contracts) else {
-            stop("LocalOriginalModelUnavailable")
-          }
-          // Switch the inventory loan to the existing Model Plan loan on
-          // this same Request before graph construction.
-          @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
-              stop("LocalRequestBodyReturnPending")
-            },
-          )
-          |> ignore
-          business.request_body = None
-          let selected_body = match
-            @local_host.borrow_native_client_model_plan_input(parent, producer) {
-            Err(issue) =>
-              local_stop_submitted_preparation(
-                @local_host.RequestPreparation(issue),
-              )
-            Ok(value) => value
-          }
-          business.request_body = Some(selected_body)
-          guard selected_body is @local_host.Program(model) &&
-            @initial_resources.preparation_body_borrow_value(model)
-            is Some(selected) &&
-            physical_equal(prepared, selected) else {
-            stop("LocalBusinessOriginalUnavailable")
-          }
-          match
-            mock.prepare_request_models(
-              parent,
-              producer,
-              kind~,
-              occurrences,
-              self.environment,
-              contracts,
-            ) {
-            ModelsPrepared(value) => value.map(original => original.graph)
-            ModelPlanDeclined(issue) => {
-              original.retain_primary(CommandBusinessModelGraph(issue))
-              stop("LocalOriginalModelGraphUnavailable")
-            }
-          }
-        }
-        let policy = @local_values.client_local_preparation_initial_limits(
-          @local_values.client_local_resource_policy(),
-        ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
-        let reply = native_static_explanation_value(
-          @local_values.request_prepared_static_pure_explanation_output(
-            parent,
-            producer,
-            native_request_manifests,
-            65536,
-            8192,
-            64,
-            policy.planning_work,
-            native_static_explanation_language(producer.arguments),
-            infers~,
-          ),
-        )
-        let retained = business.request_body.unwrap_or_else(() => {
-          stop("LocalBusinessOriginalUnavailable")
-        })
-        @local_host.return_native_client_submitted_request_body(retained).unwrap_or_else(() => {
-            stop("LocalRequestBodyReturnPending")
-          },
-        )
-        |> ignore
-        business.request_body = None
-        reply
-      } else {
-        @local_values.request_prepared_static_plan_view(
-          parent, producer, native_request_manifests, 65536, 8192, 64,
-        ) catch {
-          issue => local_stop_submitted_preparation(@local_host.Request(issue))
-        }
       }
       if explanation_current is Some(_) {
         return view
@@ -643,8 +736,7 @@ fn LocalCheckContext::project_request(
         input.parameters,
         input.declarations,
         observation.unwrap(),
-        model_installed=configuration.settings.model_http_installations
-          is Some(_),
+        model_installed~,
       ) {
       Ok(wire) => wire
       Err(Capacity(_)) => stop("LocalCheckReportCapacityUnavailable")

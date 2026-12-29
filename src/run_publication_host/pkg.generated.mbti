@@ -2009,6 +2009,8 @@ pub fn client_preparation_checkpoint_id(ClientSubmissionReferenceRecord) -> Stri
 
 pub fn client_program_model_runtime_available(@program_check.CheckedProgram, Bool) -> Bool
 
+pub fn client_program_model_tasks_available(@program_check.CheckedProgram, (@check_environment.ModelTaskContract) -> Bool) -> Bool
+
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
 pub fn client_program_query_syntax_limits(ClientProgramPreparationLimits) -> @query_syntax.QueryLimits

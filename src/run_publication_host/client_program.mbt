@@ -2589,14 +2589,21 @@ pub fn client_program_model_runtime_available(
   program : @checked.CheckedProgram,
   model_installed : Bool,
 ) -> Bool {
-  if model_installed {
-    return true
-  }
+  model_installed || client_program_model_tasks_available(program, _ => false)
+}
+
+///|
+/// Read the Model Tasks retained by the original checked computation.
+pub fn client_program_model_tasks_available(
+  program : @checked.CheckedProgram,
+  selected : (@environment.ModelTaskContract) -> Bool,
+) -> Bool {
   for stage in 0..<@checked.unit_count(program) {
     let pipeline = @checked.unit_pipeline(program, stage).unwrap()
     for index in 0..<@pipeline.step_count(pipeline) {
       if @pipeline.step_at(pipeline, index).unwrap().operation
-        is @pipeline.Infer(_) {
+        is @pipeline.Infer(infer) &&
+        !selected(@infer.model_task(infer)) {
         return false
       }
     }

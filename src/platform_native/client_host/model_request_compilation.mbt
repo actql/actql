@@ -334,7 +334,7 @@ pub(all) enum NativeOriginalModelHttpExecutionIssue {
 ///|
 /// Repeated occurrences in one Program reuse its selected configuration's
 /// first admitted execution. The SDK's single occurrence needs no cache.
-fn NativeLocalJournalCapture::select_original_model_http_execution(
+pub fn NativeLocalJournalCapture::select_original_model_http_execution(
   self : Self,
   occurrence : @host.ClientInferOccurrence,
   configurations : Array[NativeModelHttpConfiguration],
