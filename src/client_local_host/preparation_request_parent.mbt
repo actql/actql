@@ -2,7 +2,6 @@
 #derive(Eq)
 priv enum ClientRequestPreparationPhase {
   Open
-  ResultRead
   Selecting
   QuerySyntaxQuoted
   QuerySyntaxParsed
@@ -137,8 +136,6 @@ struct ClientRequestPreparation[I] {
   capacity : @resources.PreparationCapacity[I, Unit]
   mut input : I?
   mut snapshot_base : (Int64, Int64)?
-  mut result_read : ClientRequestResultReadBudget?
-  mut result_read_metadata : ClientRequestResultMetadataBudget?
   mut snapshot_units : Int64
   mut snapshot_values : Int64
   snapshot_key_units : Ref[Int32]
@@ -371,8 +368,6 @@ pub fn client_request_preparation_control_capacity(
   // its fixed argument tuple/codec closure before the phase grow. Its two
   // purpose arrays, complete returned bodies and parser/writer scratch are
   // separately funded by the same Request before their constructors start.
-  // The exclusive ResultRead phase retains its bounded budget/control tuple
-  // in this same group; variable frames/rows/output reserve separately.
   let growth = @resources.preparation_inventory_growth_entry_construction()
   guard @execution.preparation_representation_cost({
       record_headers: growth.record_headers,
@@ -484,8 +479,6 @@ fn[I] begin_request_preparation_original(
     capacity,
     input: Some(input),
     snapshot_base: None,
-    result_read: None,
-    result_read_metadata: None,
     snapshot_units: 0L,
     snapshot_values: 0L,
     snapshot_key_units: Ref(-1),
@@ -906,8 +899,6 @@ fn[I] retire_request_preparation_payload(
   clear_request_source_input(owner)
   owner.submitted_intent = None
   owner.snapshot_base = None
-  owner.result_read = None
-  owner.result_read_metadata = None
   owner.snapshot_key_units.val = -1
   owner.intent_base = None
   owner.intent_source_quote = None

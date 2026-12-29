@@ -1,12 +1,18 @@
 ///|
 #cfg(target="js")
-test "saved explanation binds the current RunRead to exactly one original Read" {
-  let (_, _, prepared) = source_policy_preparation()
-  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
-  defer close()
+fn save_observed_run_fixture(
+  capture : NativeLocalJournalCapture,
+  scope : String,
+  account : Bytes,
+) -> (
+  NativeClientSubmissionReference,
+  @host.ClientSubmittedIntent,
+  @host.ClientRequestIdentity,
+  @host.ClientCompiledRun,
+  @publication.PublicationContract,
+) raise {
   let principal = "operator"
   let connection = "actql-remote-host"
-  let account = @utf8.encode(wire)
   let (_, epoch) = capture
     .with_original_read(_ => {
       capture
@@ -22,10 +28,6 @@ test "saved explanation binds the current RunRead to exactly one original Read" 
     "saved-explanation",
     scope~,
   )
-  let namespace_id = @publication.publication_contract_run_definition_scope(
-    definition,
-  ).unwrap()
-  let definition_cid = @publication.publication_contract_identity(definition)
   capture
   .with_original_read(_ => {
     let write = capture
@@ -74,6 +76,24 @@ test "saved explanation binds the current RunRead to exactly one original Read" 
     |> ignore
   })
   .unwrap()
+  (reference, intent, request, compiled, definition)
+}
+
+///|
+#cfg(target="js")
+test "saved explanation binds the current RunRead to exactly one original Read" {
+  let (_, _, prepared) = source_policy_preparation()
+  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let account = @utf8.encode(wire)
+  let (_, _, request, compiled, definition) = save_observed_run_fixture(
+    capture, scope, account,
+  )
+  let principal = "operator"
+  let namespace_id = @publication.publication_contract_run_definition_scope(
+    definition,
+  ).unwrap()
+  let definition_cid = @publication.publication_contract_identity(definition)
   let select = current => {
     capture.select_configured_https_saved_run_in_original_read(
       principal, current, namespace_id, scope, definition_cid,
@@ -357,4 +377,173 @@ test "a delegated HTTPS Result grants only its own name and original Run" {
     capture.with_original_read(_ => select("main")).unwrap()
     is Err(RunReadDenied),
   )
+}
+
+///|
+#cfg(target="js")
+fn saved_journal_decoder_execution_boundary(
+  submission : Bool,
+  shortage : Int64,
+) -> Unit raise {
+  let (_, _, prepared) = source_policy_preparation()
+  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let (reference, intent, request, _, definition) = save_observed_run_fixture(
+    capture,
+    scope,
+    @utf8.encode(wire),
+  )
+  let policy_limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let (budget, limits) = @arena.installed_local_read_budget(
+    policy_limits,
+    8L * 1048576L,
+  )
+  let available = limits.execution_bytes -
+    budget.bootstrap_execution -
+    budget.workspace_execution -
+    budget.read_execution
+  let original = capture.original_resources.unwrap()
+  let before = original.metadata_retained()
+  let earlier = capture.lend_original_read_metadata().unwrap()
+  let selected = capture.lend_original_read_metadata().unwrap()
+  assert_true(
+    capture
+    .with_original_read(
+      _ => capture.fund_saved_result_read_metadata(120L, 120L),
+      retained_metadata=earlier,
+    )
+    .unwrap(),
+  )
+  let prefix = original.metadata_retained()
+  assert_eq(prefix, before + 120L)
+  let reached = Ref(0)
+  let handed_off = Ref(0)
+  let pressure_returned = Ref(false)
+  let observed = Ref(None)
+  let result = capture.with_original_read(
+    _ => {
+      observed.val = Some(
+        capture.with_original_journal_queries((host, queries) => {
+          let reads = queries.access()
+          let version = (reads.read_data_version)().unwrap()
+          let admit = (quote, construct) => {
+            reached.val += 1
+            let pressure = original.lend_metadata()
+            original.metadata_read = Some(pressure)
+            queries
+            .fund_read_metadata(
+              available - original.metadata_retained() - quote + shortage,
+              0L,
+            )
+            .unwrap()
+            original.metadata_read = Some(selected)
+            let outcome = construct()
+            pressure_returned.val = original.return_metadata(pressure)
+            outcome
+          }
+          let restored = if submission {
+            let reads = {
+              ..reads,
+              before_submitted_decode: Some(stage => {
+                if stage is @host.SubmittedJournalIntent(_, _, _, _) {
+                  return admit(
+                    journal_submitted_decode_working(stage).unwrap().1,
+                    () => queries.prepare_submitted_decode(stage),
+                  )
+                }
+                if stage is @host.SubmittedJournalRetained(_, _, _, _) {
+                  handed_off.val += 1
+                }
+                queries.prepare_submitted_decode(stage)
+              }),
+            }
+            let run = Ref(None)
+            host.journal
+            .read_saved_submission_snapshot(reference, Some(reads), run)
+            .map(snapshot => {
+              snapshot is Some(saved) &&
+              @host.client_saved_submission_record(saved).intent == intent &&
+              @host.client_saved_submission_record(saved).reference.wire ==
+              reference.wire &&
+              run.val is Some(record) &&
+              @host.client_request_scope_cid(record.request) ==
+              @host.client_request_scope_cid(request) &&
+              !(record.dispatch_reserved || record.physical_start_claimed)
+            })
+          } else {
+            let reads = {
+              ..reads,
+              before_run_decode: Some(stage => {
+                if stage is @host.RunJournalDefinition(_, _, _, _, _) {
+                  return admit(journal_run_decode_working(stage).unwrap().1, () => {
+                    queries.prepare_run_decode(stage)
+                  })
+                }
+                if stage is @host.RunJournalRetained(_, _, _, _) {
+                  handed_off.val += 1
+                }
+                queries.prepare_run_decode(stage)
+              }),
+            }
+            host.journal
+            .retained(request, reads=Some(reads))
+            .map(restored => {
+              restored is Some(record) &&
+              @publication.publication_contract_identity(record.definition) ==
+              @publication.publication_contract_identity(definition) &&
+              !(record.dispatch_reserved || record.physical_start_claimed)
+            })
+          }
+          restored
+          .map(same => {
+            same &&
+            (reads.read_data_version)() is Ok(current) &&
+            current == version
+          })
+          .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        }),
+      )
+    },
+    retained_metadata=selected,
+  )
+  assert_eq(reached.val, 1)
+  assert_true(pressure_returned.val)
+  if shortage == 0L {
+    result.unwrap()
+    assert_true(observed.val is Some(Ok(true)))
+    assert_eq(handed_off.val, 1)
+  } else {
+    assert_true(
+      result
+      is Err(
+        OriginalResources(
+          @arena.Read(
+            @arena.Domain(Accounting(Resource(ExecutionLimit)))
+            | @arena.Read(Resource(ExecutionLimit)),
+          ),
+        ),
+      ),
+    )
+    assert_eq(handed_off.val, 0)
+  }
+  assert_true(capture.return_original_read_metadata(selected))
+  assert_eq(original.metadata_retained(), prefix)
+  assert_true(capture.return_original_read_metadata(earlier))
+  assert_eq(original.metadata_retained(), before)
+}
+
+///|
+#cfg(target="js")
+test "saved Run Definition uses exact execution and refuses one byte short before handoff" {
+  saved_journal_decoder_execution_boundary(false, 0L)
+  saved_journal_decoder_execution_boundary(false, 1L)
+}
+
+///|
+#cfg(target="js")
+test "saved Submission Intent uses exact execution and refuses one byte short before handoff" {
+  saved_journal_decoder_execution_boundary(true, 0L)
+  saved_journal_decoder_execution_boundary(true, 1L)
 }
