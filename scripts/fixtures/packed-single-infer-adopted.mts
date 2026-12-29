@@ -1212,10 +1212,25 @@ async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<C
 
 async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal: AbortSignal,
   {runId, returned}: {runId?: string; returned?: () => Promise<void>}) {
+  if (mode === 'approval-stop-cancel') {
+    // The provider remains held while this observer abandons its wait.
+    // Cancellation still uses the current revision read after that wait.
+    const controller = new AbortController();
+    const abandoned = assert.rejects(run.wait({
+      until: 'terminal', signal: AbortSignal.any([signal, controller.signal]),
+    }), {code: 'WaitAborted'});
+    await nextIoTurn();
+    controller.abort();
+    await abandoned;
+  }
   const active = await run.status({signal});
   if (runId !== undefined) assert.equal(active.run_id, runId);
   assert.equal(active.result_available, false);
   assert.ok(active.control);
+  if (mode === 'approval-stop-cancel') {
+    assert.equal(active.status, 'resuming');
+    assert.equal(active.control.cancellation_requested, false);
+  }
   assert(provider);
   const deliverClose = provider.holdProviderClose();
   let beforeStop;
@@ -1224,7 +1239,10 @@ async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal:
     assert.equal(reply.kind, 'accepted');
     assert.equal(reply.cancellation.kind, 'accepted');
     assert.deepEqual(reply.cancellation.ref, run.ref);
-    beforeStop = await run.status({signal});
+    assert.equal(reply.cancellation.cancelRef.expectedRevision, active.control.revision);
+    beforeStop = await run.status({signal}).catch(cause => {
+      throw new Error(`Status before provider return (aborted: ${signal.aborted})`, {cause});
+    });
     assert.equal(beforeStop.run_id, active.run_id);
     assert.ok(beforeStop.control);
     assert.equal(beforeStop.control.cancellation_requested, true);
@@ -1241,10 +1259,14 @@ async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal:
   // A first Values observation can start at its own result revision. Wait
   // for the original submit to return before reading its control state.
   if (returned !== undefined) await returned();
-  let stopped = await run.status({signal});
+  let stopped = await run.status({signal}).catch(cause => {
+    throw new Error(`Status after releasing the provider (aborted: ${signal.aborted})`, {cause});
+  });
   while (stopped.control?.physical_stop !== 'confirmed') {
     signal.throwIfAborted();
-    stopped = await run.wait({since: stopped.revision, signal});
+    stopped = await run.wait({since: stopped.revision, signal}).catch(cause => {
+      throw new Error(`Wait for physical stop (aborted: ${signal.aborted})`, {cause});
+    });
   }
   // The real HTTP response was held until cancellation. The host fenced Raw
   // capture, so physical retirement confirms stop while the attempt is unknown.

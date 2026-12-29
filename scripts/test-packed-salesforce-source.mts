@@ -1156,6 +1156,20 @@ function assertModelStoreCapacityState(state) {
   assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
     message: 'Result publication exceeded the Store capacity.'});
 }
+async function waitForCapacityThenReadStatus(execution, expectedCode) {
+  const signal = AbortSignal.timeout(observationPolls * observationIntervalMs);
+  const failed = await execution.wait({until: 'terminal', signal});
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.terminal_error?.code, expectedCode);
+  assert.equal(failed.control?.physical_stop, 'confirmed');
+  const observed = await execution.status({signal});
+  assert.equal(observed.run_id, failed.run_id);
+  assert.equal(observed.revision, failed.revision);
+  assert.equal(observed.status, failed.status);
+  assert.deepEqual(observed.control, failed.control);
+  assert.deepEqual(observed.terminal_error, failed.terminal_error);
+  return observed;
+}
 function recordRestartBoundary(boundary, ref) {
   appendFileSync('restart-boundaries.jsonl', JSON.stringify({boundary, ref,
     transport: process.env.PACKED_RCE_TRANSPORT}) + '\\n');
@@ -1247,9 +1261,11 @@ async function terminate(boundary, ref) {
     () => process.exit(77));
   return new Promise(() => {});
 }
-const pause = () => new Promise(resolve => setTimeout(resolve, 50));
+const observationPolls = 400;
+const observationIntervalMs = 50;
+const pause = () => new Promise(resolve => setTimeout(resolve, observationIntervalMs));
 async function waitFor(check) {
-  for (let attempt = 0; attempt < 400; attempt++) {
+  for (let attempt = 0; attempt < observationPolls; attempt++) {
     const value = await check();
     if (value) return value;
     await pause();
@@ -1433,6 +1449,39 @@ try {
       assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
       console.log('target-rejection-not-carried');
     }
+  } else if (step === 'target-capacity-answer' || step === 'target-capacity-reopen') {
+    assert.ok(targetReadApproval && targetReadCombined);
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    let state;
+    if (step === 'target-capacity-answer') {
+      const {items: [checkpoint]} = await client.checkpoints();
+      assert.equal(checkpoint.kind, 'read_access');
+      assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+      const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
+        userInfo().username, ref.authorityScopeCid);
+      const acknowledged = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      assert.deepEqual(acknowledged.results.map(item => [item.checkpointCid, item.status]),
+        [[checkpoint.checkpointCid, 'committed']]);
+      assert.equal(typeof acknowledged.results[0].resolutionCid, 'string');
+      writeFileSync('target-capacity-approval.json', JSON.stringify({
+        resolutionCid: acknowledged.results[0].resolutionCid, checkpointCid: checkpoint.checkpointCid,
+      }));
+      state = await waitForCapacityThenReadStatus(execution, 'ACTQL_E_UNPUBLISHED_RUN');
+      assert.equal(state.run_id, checkpoint.subject.runId);
+    } else {
+      state = await execution.status();
+    }
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
+      message: 'Saving the Effect review exceeded the Store capacity.'});
+    assert.equal(state.result_available, false);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({ref, runId: state.run_id, revision: state.revision,
+      control: state.control, terminalError: state.terminal_error, pid: process.pid}));
   } else if (step === 'target-answer' || step === 'target-resume') {
     assert.ok(targetReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -1624,13 +1673,16 @@ try {
       targetOperation = 'resolve';
       const answer = await client.resolveCheckpoints([signed]);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-      const observed = await waitFor(async () => {
-        targetOperation = 'status-await-terminal';
-        const state = await execution.status();
-        assert.equal(state.run_id, checkpoint.subject.runId);
-        return state.status === (settlementCapacity || rateLimited ? 'failed' : 'needs_reconciliation') &&
-          state.control?.physical_stop === 'confirmed' ? state : undefined;
-      });
+      targetOperation = 'status-await-terminal';
+      const observed = settlementCapacity
+        ? await waitForCapacityThenReadStatus(execution, 'ACTQL_E_UNPUBLISHED_RUN')
+        : await waitFor(async () => {
+          const state = await execution.status();
+          assert.equal(state.run_id, checkpoint.subject.runId);
+          return state.status === (rateLimited ? 'failed' : 'needs_reconciliation') &&
+            state.control?.physical_stop === 'confirmed' ? state : undefined;
+        });
+      assert.equal(observed.run_id, checkpoint.subject.runId);
       assert.equal(observed.result_available, false);
       await observeModelEntryState(execution, ref);
     } else if (step === 'model-next') {
@@ -1765,6 +1817,7 @@ try {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
+    let state;
     if (step === 'application-capacity-answer') {
       const [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint.kind, 'effect_set');
@@ -1773,12 +1826,15 @@ try {
         userInfo().username, ref.authorityScopeCid);
       const answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+      state = await waitForCapacityThenReadStatus(execution, 'ACTQL_E_EXECUTION_LIMIT');
+      assert.equal(state.run_id, checkpoint.subject.runId);
+    } else {
+      state = await waitFor(async () => {
+        const status = await execution.status();
+        return ['failed', 'cancelled', 'needs_reconciliation', 'succeeded'].includes(status.status)
+          && status.control?.physical_stop === 'confirmed' ? status : undefined;
+      });
     }
-    const state = await waitFor(async () => {
-      const status = await execution.status();
-      return ['failed', 'cancelled', 'needs_reconciliation', 'succeeded'].includes(status.status)
-        && status.control?.physical_stop === 'confirmed' ? status : undefined;
-    });
     assert.equal(state.status, 'failed');
     assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
     assert.equal(state.result_available, false);
@@ -3161,6 +3217,42 @@ try {
       assert.equal((await runChild('effect-run.mjs', rejected, ['target-rejected-replay'])).trim(),
         'target-rejection-not-carried');
       assert.equal(server.seen.length, start, 'a rejected target scope does not authorize any provider I/O');
+      // The first ReadAccess holds its checkpoint, continuation and review.
+      // The successor needs its own holdings before the first approval can
+      // be archived. Three objects fit the first Review and refuse the next.
+      const storeObjects = 3;
+      const capacity = await adoptTargetRead({...environment,
+        ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-capacity'}, storeObjects);
+      assert.equal((await runChild('effect-run.mjs', capacity, ['target-seed-root'])).trim(), 'combined-root-ready');
+      assert.equal((await runChild('effect-run.mjs', capacity, ['submit'])).trim(), 'held');
+      const database = new DatabaseSync(join(capacity.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'),
+        {readOnly: true});
+      try {
+        const held = database.prepare("SELECT SUM(reserved_objects) AS used FROM actql_capacity " +
+          "WHERE namespace = 'publication_payload'").get();
+        assert.equal(held?.used, storeObjects);
+        const live = JSON.parse(await runChild('effect-run.mjs', capacity, ['target-capacity-answer']));
+        assert.equal(server.seen.length, start, 'no target acquisition precedes every ReadAccess approval');
+        const cold = JSON.parse(await runChild('effect-run.mjs', capacity, ['target-capacity-reopen']));
+        assert.notEqual(cold.pid, live.pid);
+        assert.deepEqual(cold, {...live, pid: cold.pid});
+        assert.equal(server.seen.length, start);
+        const runs = database.prepare(
+          "SELECT json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint " +
+          "FROM actql_records WHERE namespace = 'client_runs'").all();
+        assert.equal(runs.length, 1);
+        const checkpoint = JSON.parse(runs[0].checkpoint as string);
+        const original = JSON.parse(await readFile(join(root, 'target-capacity-approval.json'), 'utf8'));
+        assert.equal(checkpoint.resolution_cid, original.resolutionCid);
+        assert.equal(JSON.parse(checkpoint.checkpoint).checkpoint_cid, original.checkpointCid);
+        assert.equal(JSON.parse(checkpoint.verified_wire).resolution.resolution_cid, original.resolutionCid);
+        assert.equal(JSON.parse(checkpoint.resume_intent).state, 'completed');
+        const effects = database.prepare("SELECT COUNT(*) AS n FROM actql_records " +
+          "WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_row_receipt', " +
+          "'client_run_checkpoint_archives')").get();
+        assert.equal(effects?.n, 0);
+        console.log('packed ReadAccess approval Store capacity ' + JSON.stringify({transport, live, coldPid: cold.pid}));
+      } finally {database.close();}
     }
   }
 
