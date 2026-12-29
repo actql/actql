@@ -1466,11 +1466,25 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.equal(job.strategy['fail-fast'], false);
   assert.equal(job['timeout-minutes'], 30);
   assert.deepEqual(select(), ['interop', 'connectors']);
-  assert.deepEqual(select('phase2-source-run'), ['all']);
+  const diagnostic = 'phase2-source-run';
+  assert.deepEqual(select(diagnostic), ['all']);
   const [interop, connectors] = select();
-  assert.deepEqual([boundary, cases.length - boundary], [11, 20]);
-  assert.deepEqual(selected(cases, interop!), cases.slice(0, boundary));
+  const interopCases = cases.slice(0, boundary);
+  const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
+  const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
+  const reports = cases.filter(step => step.with?.name === 'phase2-source-listing-and-lease-${{ github.sha }}');
+  assert.deepEqual([listing.length, lease.length, reports.length], [1, 1, 1]);
+  const addedInterop = [...listing, ...lease, ...reports];
+  assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
+  assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
+    `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
+  const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
+  assert.deepEqual([originalInterop.length, cases.length - boundary], [11, 20]);
+  assert.deepEqual(selected(cases, interop!), interopCases);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary));
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic), addedInterop);
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
   const warehouse = cases.filter(step => /^Exercise (ordered|original) (BigQuery|Snowflake)/u.test(step.name!));
   assert.equal(warehouse.length, 4);
   assert.deepEqual(selected([...warehouse, artifact], connectors!), [...warehouse, artifact]);
@@ -1479,7 +1493,6 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     assert.deepEqual(selected(cases, scope, '', 'failure'), []);
     assert.deepEqual(selected(cases, scope, '', 'success', true), []);
   }
-  const diagnostic = 'phase2-source-run';
   assert.deepEqual(selected(cases, 'all', diagnostic), cases.filter(step => !step.if?.includes('!inputs.diagnostic_job')));
   assert.deepEqual(selected([artifact], 'all', diagnostic), []);
   assert.equal(job.name, "phase2-source-run${{ matrix.scope != 'all' && format(' ({0})', matrix.scope) || '' }}");
