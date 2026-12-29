@@ -8,7 +8,6 @@ pub(all) suberror ClientValuesHostDeliveryIssue {
 ///|
 /// Internal durable Result-generation hold owner for installed Hosts. These
 /// handles are in-process; the Store persists canonical bodies before I/O.
-#export_name("clientValuesHostBeginResultMaterialHolds")
 pub fn client_values_host_begin_result_material_holds(
   binding_cid : String,
   material_generation_cid : String,
@@ -23,7 +22,6 @@ pub fn client_values_host_begin_result_material_holds(
 }
 
 ///|
-#export_name("clientValuesHostAdmitResultMaterialHolds")
 pub fn client_values_host_admit_result_material_holds(
   wire : String,
 ) -> @publication.ResultMaterialHolds raise ClientValuesHostDeliveryIssue {
@@ -34,7 +32,6 @@ pub fn client_values_host_admit_result_material_holds(
 }
 
 ///|
-#export_name("clientValuesHostResultMaterialHoldsWire")
 pub fn client_values_host_result_material_holds_wire(
   value : @publication.ResultMaterialHolds,
 ) -> String raise ClientValuesHostDeliveryIssue {
@@ -45,7 +42,6 @@ pub fn client_values_host_result_material_holds_wire(
 }
 
 ///|
-#export_name("clientValuesHostResultMaterialHoldsRevision")
 pub fn client_values_host_result_material_holds_revision(
   value : @publication.ResultMaterialHolds,
 ) -> Int32 {
@@ -53,7 +49,6 @@ pub fn client_values_host_result_material_holds_revision(
 }
 
 ///|
-#export_name("clientValuesHostResultMaterialHoldsBinding")
 pub fn client_values_host_result_material_holds_binding(
   value : @publication.ResultMaterialHolds,
 ) -> String {
@@ -61,7 +56,6 @@ pub fn client_values_host_result_material_holds_binding(
 }
 
 ///|
-#export_name("clientValuesHostResultMaterialHoldsGeneration")
 pub fn client_values_host_result_material_holds_generation(
   value : @publication.ResultMaterialHolds,
 ) -> String {
@@ -69,7 +63,6 @@ pub fn client_values_host_result_material_holds_generation(
 }
 
 ///|
-#export_name("clientValuesHostResultMaterialHoldsReclaimable")
 pub fn client_values_host_result_material_holds_reclaimable(
   value : @publication.ResultMaterialHolds,
 ) -> Bool {
@@ -77,7 +70,6 @@ pub fn client_values_host_result_material_holds_reclaimable(
 }
 
 ///|
-#export_name("clientValuesHostPrepareResultMaterialHoldsStep")
 pub fn client_values_host_prepare_result_material_holds_step(
   value : @publication.ResultMaterialHolds,
   operation : String,
@@ -91,7 +83,6 @@ pub fn client_values_host_prepare_result_material_holds_step(
 }
 
 ///|
-#export_name("clientValuesHostPublicationContractName")
 pub fn client_values_host_publication_contract_name(
   contract : @publication.PublicationContract,
 ) -> String {
@@ -99,7 +90,6 @@ pub fn client_values_host_publication_contract_name(
 }
 
 ///|
-#export_name("clientValuesHostPublicationContractIdentityField")
 pub fn client_values_host_publication_contract_identity_field(
   contract : @publication.PublicationContract,
 ) -> String {
@@ -107,7 +97,6 @@ pub fn client_values_host_publication_contract_identity_field(
 }
 
 ///|
-#export_name("clientValuesHostExistingDeliveryAttemptAction")
 pub fn client_values_host_existing_delivery_attempt_action(
   record : @publication.PublicationContract?,
 ) -> Int32 {
@@ -117,7 +106,6 @@ pub fn client_values_host_existing_delivery_attempt_action(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryRecordTransition")
 pub fn client_values_host_delivery_record_transition(
   previous : @publication.PublicationContract?,
   next : @publication.PublicationContract,
@@ -126,7 +114,6 @@ pub fn client_values_host_delivery_record_transition(
 }
 
 ///|
-#export_name("clientValuesHostDeliverySuccessValid")
 pub fn client_values_host_delivery_success_valid(
   attempt : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
@@ -137,7 +124,6 @@ pub fn client_values_host_delivery_success_valid(
 }
 
 ///|
-#export_name("clientValuesHostTrustedClockNotBefore")
 pub fn client_values_host_trusted_clock_not_before(
   previous : String?,
   observed_at : String,
@@ -146,7 +132,6 @@ pub fn client_values_host_trusted_clock_not_before(
 }
 
 ///|
-#export_name("clientValuesHostPrepareDeliveryGrantUsageClaim")
 pub fn client_values_host_prepare_delivery_grant_usage_claim(
   grant : @publication.PublicationContract,
   existing_wire : String?,
@@ -165,7 +150,6 @@ pub fn client_values_host_prepare_delivery_grant_usage_claim(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryGrantUsageClaimWire")
 pub fn client_values_host_delivery_grant_usage_claim_wire(
   claim : @publication.DeliveryGrantUsageClaim,
 ) -> String {
@@ -173,7 +157,6 @@ pub fn client_values_host_delivery_grant_usage_claim_wire(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryGrantUsageClaimIsNew")
 pub fn client_values_host_delivery_grant_usage_claim_is_new(
   claim : @publication.DeliveryGrantUsageClaim,
 ) -> Bool {
@@ -181,13 +164,11 @@ pub fn client_values_host_delivery_grant_usage_claim_is_new(
 }
 
 ///|
-#export_name("clientValuesHostBeginResultAccessProgress")
 pub fn client_values_host_begin_result_access_progress() -> @publication.ResultAccessProgress {
   @publication.begin_result_access_progress()
 }
 
 ///|
-#export_name("clientValuesHostResultAccessProgressAction")
 pub fn client_values_host_result_access_progress_action(
   progress : @publication.ResultAccessProgress,
 ) -> Int32 {
@@ -195,7 +176,6 @@ pub fn client_values_host_result_access_progress_action(
 }
 
 ///|
-#export_name("clientValuesHostRecordResultAccessRequestAuthorization")
 pub fn client_values_host_record_result_access_request_authorization(
   progress : @publication.ResultAccessProgress,
   authorized : Bool,
@@ -205,7 +185,6 @@ pub fn client_values_host_record_result_access_request_authorization(
 }
 
 ///|
-#export_name("clientValuesHostRecordResultAccessResolution")
 pub fn client_values_host_record_result_access_resolution(
   progress : @publication.ResultAccessProgress,
   resolved : Bool,
@@ -214,7 +193,6 @@ pub fn client_values_host_record_result_access_resolution(
 }
 
 ///|
-#export_name("clientValuesHostRecordResultAccessInitialAvailability")
 pub fn client_values_host_record_result_access_initial_availability(
   progress : @publication.ResultAccessProgress,
   available : Bool,
@@ -224,7 +202,6 @@ pub fn client_values_host_record_result_access_initial_availability(
 }
 
 ///|
-#export_name("clientValuesHostRecordResultAccessReadAdmission")
 pub fn client_values_host_record_result_access_read_admission(
   progress : @publication.ResultAccessProgress,
   admitted : Bool,
@@ -233,7 +210,6 @@ pub fn client_values_host_record_result_access_read_admission(
 }
 
 ///|
-#export_name("clientValuesHostRecordResultAccessGrant")
 pub fn client_values_host_record_result_access_grant(
   progress : @publication.ResultAccessProgress,
   issued : Bool,
@@ -242,7 +218,6 @@ pub fn client_values_host_record_result_access_grant(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryFailureTerminalAction")
 pub fn client_values_host_delivery_failure_terminal_action(
   cancellation_observed : Bool,
 ) -> Int32 {
@@ -252,7 +227,6 @@ pub fn client_values_host_delivery_failure_terminal_action(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryRecordRetryAction")
 pub fn client_values_host_delivery_record_retry_action(
   next_record : Int32,
   record_count : Int32,
@@ -263,7 +237,6 @@ pub fn client_values_host_delivery_record_retry_action(
 }
 
 ///|
-#export_name("clientValuesHostIssueResultReadGrant")
 pub fn client_values_host_issue_result_read_grant(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -305,7 +278,6 @@ pub fn client_values_host_issue_result_read_grant(
 }
 
 ///|
-#export_name("clientValuesHostIssueDeliveryAttempt")
 pub fn client_values_host_issue_delivery_attempt(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -329,7 +301,6 @@ pub fn client_values_host_issue_delivery_attempt(
 }
 
 ///|
-#export_name("clientValuesHostDeliveryResultDefinitionCid")
 pub fn client_values_host_delivery_result_definition_cid(
   manifest : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -341,7 +312,6 @@ pub fn client_values_host_delivery_result_definition_cid(
 }
 
 ///|
-#export_name("clientValuesHostResultReadRetentionPolicyCid")
 pub fn client_values_host_result_read_retention_policy_cid(
   manifest : @publication.PublicationContract,
   result_name : String,
@@ -353,7 +323,6 @@ pub fn client_values_host_result_read_retention_policy_cid(
 }
 
 ///|
-#export_name("clientValuesHostResultReadDefinitionCid")
 pub fn client_values_host_result_read_definition_cid(
   manifest : @publication.PublicationContract,
   result_name : String,
@@ -365,7 +334,6 @@ pub fn client_values_host_result_read_definition_cid(
 }
 
 ///|
-#export_name("clientValuesHostResultReadExtendedAvailability")
 pub fn client_values_host_result_read_extended_availability(
   manifest : @publication.PublicationContract,
   result_name : String,
@@ -383,7 +351,6 @@ pub fn client_values_host_result_read_extended_availability(
 }
 
 ///|
-#export_name("clientValuesHostResultRetentionClockContractCid")
 pub fn client_values_host_result_retention_clock_contract_cid(
   retention : @publication.PublicationContract,
 ) -> String raise ClientValuesHostDeliveryIssue {
@@ -394,7 +361,6 @@ pub fn client_values_host_result_retention_clock_contract_cid(
 }
 
 ///|
-#export_name("clientValuesHostResultReadGrantAllowsBytes")
 pub fn client_values_host_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
   byte_count : Int64,
@@ -403,7 +369,6 @@ pub fn client_values_host_result_read_grant_allows_bytes(
 }
 
 ///|
-#export_name("clientValuesHostResultReadGrantValidAt")
 pub fn client_values_host_result_read_grant_valid_at(
   grant : @publication.PublicationContract,
   observed_at : String,
@@ -412,7 +377,6 @@ pub fn client_values_host_result_read_grant_valid_at(
 }
 
 ///|
-#export_name("clientValuesHostIssueResultDeliveryReceipt")
 pub fn client_values_host_issue_result_delivery_receipt(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -463,7 +427,6 @@ pub fn client_values_host_issue_delivery_record(
 }
 
 ///|
-#export_name("clientValuesHostPrepareResultDeliverySuccess")
 pub fn client_values_host_prepare_result_delivery_success(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -488,7 +451,6 @@ pub fn client_values_host_prepare_result_delivery_success(
 }
 
 ///|
-#export_name("clientValuesHostPrepareResultDeliverySerializer")
 pub fn client_values_host_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
@@ -512,7 +474,6 @@ pub fn client_values_host_prepare_result_delivery_serializer(
 }
 
 ///|
-#export_name("clientValuesHostBeginResultDelivery")
 pub fn client_values_host_begin_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
 ) -> String raise ClientValuesHostDeliveryIssue {
@@ -523,7 +484,6 @@ pub fn client_values_host_begin_result_delivery(
 }
 
 ///|
-#export_name("clientValuesHostNextResultDeliveryRow")
 pub fn client_values_host_next_result_delivery_row(
   serializer : @publication.ResultDeliverySerializer,
   row_wire : String,
@@ -535,7 +495,6 @@ pub fn client_values_host_next_result_delivery_row(
 }
 
 ///|
-#export_name("clientValuesHostFinishResultDelivery")
 pub fn client_values_host_finish_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
 ) -> String raise ClientValuesHostDeliveryIssue {
@@ -546,7 +505,6 @@ pub fn client_values_host_finish_result_delivery(
 }
 
 ///|
-#export_name("clientValuesHostPrepareDurableResultRowFrames")
 pub fn client_values_host_prepare_durable_result_row_frames(
   max_bytes : Int64,
   max_rows : Int64,
@@ -564,7 +522,6 @@ pub fn client_values_host_prepare_durable_result_row_frames(
 }
 
 ///|
-#export_name("clientValuesHostFeedDurableResultRowFrames")
 pub fn client_values_host_feed_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
@@ -576,7 +533,6 @@ pub fn client_values_host_feed_durable_result_row_frames(
 }
 
 ///|
-#export_name("clientValuesHostFinishDurableResultRowFrames")
 pub fn client_values_host_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
 ) -> FixedArray[Int64] raise ClientValuesHostDeliveryIssue {
@@ -587,7 +543,6 @@ pub fn client_values_host_finish_durable_result_row_frames(
 }
 
 ///|
-#export_name("clientValuesHostCancelDurableResultRowFrames")
 pub fn client_values_host_cancel_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
 ) -> Unit {
@@ -595,7 +550,6 @@ pub fn client_values_host_cancel_durable_result_row_frames(
 }
 
 ///|
-#export_name("clientValuesHostIssueDeliveryRecord")
 pub fn client_values_host_issue_delivery_record__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract?,

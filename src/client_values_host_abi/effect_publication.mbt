@@ -1,6 +1,5 @@
 ///|
 /// Reuse the original Checkpoint/Run owner for independent authoring binding.
-#export_name("clientValuesHostAdmitEffectCheckpointPreview")
 pub fn client_values_host_admit_effect_checkpoint_preview(
   original : @checkpoint.SealedCheckpoint,
   allowed : @host.ClientEffectAllowedRun,
@@ -27,7 +26,6 @@ pub fn client_values_host_admit_effect_checkpoint_preview(
 ///|
 /// Admit historical Preview DATA against an independently supplied original
 /// Run/context tuple. This supplies no current approval or dispatch authority.
-#export_name("clientValuesHostAdmitEffectPreviewIdentity")
 pub fn client_values_host_admit_effect_preview_identity(
   preview_wire : String,
   expected_run_identity_cid : String,
@@ -47,7 +45,6 @@ pub fn client_values_host_admit_effect_preview_identity(
 
 ///|
 /// Read the original immutable inventory bound without admitting it again.
-#export_name("clientValuesHostEffectPreviewMemberCount")
 pub fn client_values_host_effect_preview_member_count(
   preview : @publication.EffectPreviewIdentity,
 ) -> Int32 {
@@ -56,7 +53,6 @@ pub fn client_values_host_effect_preview_member_count(
 
 ///|
 /// Return the admitted semantic identity, distinct from a Store byte digest.
-#export_name("clientValuesHostEffectPreviewSemanticIdentity")
 pub fn client_values_host_effect_preview_semantic_identity(
   preview : @publication.EffectPreviewIdentity,
 ) -> String {
@@ -184,7 +180,6 @@ pub fn client_values_host_admit_effectful_final_run_evidence(
 }
 
 ///|
-#export_name("clientValuesHostEffectfulFinalRunReceipt")
 pub fn client_values_host_effectful_final_run_receipt(
   value : @publication.EffectfulFinalRunEvidence,
 ) -> @publication.PublicationContract {
@@ -192,7 +187,6 @@ pub fn client_values_host_effectful_final_run_receipt(
 }
 
 ///|
-#export_name("clientValuesHostEffectfulFinalRunStatus")
 pub fn client_values_host_effectful_final_run_status(
   value : @publication.EffectfulFinalRunEvidence,
 ) -> String {
@@ -202,7 +196,6 @@ pub fn client_values_host_effectful_final_run_status(
 }
 
 ///|
-#export_name("clientValuesHostEffectfulFinalRunAllUnattempted")
 pub fn client_values_host_effectful_final_run_all_unattempted(
   value : @publication.EffectfulFinalRunEvidence,
 ) -> Bool {
@@ -212,7 +205,6 @@ pub fn client_values_host_effectful_final_run_all_unattempted(
 }
 
 ///|
-#export_name("clientValuesHostEffectfulFinalRunReconciliationState")
 pub fn client_values_host_effectful_final_run_reconciliation_state(
   value : @publication.EffectfulFinalRunEvidence,
   updated_at : String,
@@ -226,7 +218,6 @@ pub fn client_values_host_effectful_final_run_reconciliation_state(
 }
 
 ///|
-#export_name("clientValuesHostEffectfulFinalRunFailedState")
 pub fn client_values_host_effectful_final_run_failed_state(
   value : @publication.EffectfulFinalRunEvidence,
   updated_at : String,
@@ -266,7 +257,6 @@ pub(all) enum ClientValuesHostOriginalResultOccurrenceIssue {
 ///|
 /// Admit the actual saved originals against independent observed facts. No
 /// derivation/ordering/issuer/scope contract is issued or serialized here.
-#export_name("clientValuesHostAdmitOriginalResultOccurrenceEvidence")
 pub fn client_values_host_admit_original_result_occurrence_evidence(
   definition : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
@@ -331,7 +321,6 @@ pub fn client_values_host_issue_effect_succeeded_run_state_wire(
 }
 
 ///|
-#export_name("clientValuesHostIssueEffectfulFinalRunReceipt")
 pub fn client_values_host_issue_effectful_final_run_receipt__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract,
@@ -361,7 +350,6 @@ pub fn client_values_host_issue_effectful_final_run_receipt__js(
 }
 
 ///|
-#export_name("clientValuesHostValidateEffectfulPublicationCommit")
 pub fn client_values_host_validate_effectful_publication_commit__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract,
@@ -412,7 +400,6 @@ pub fn client_values_host_validate_effectful_publication_commit__js(
 }
 
 ///|
-#export_name("clientValuesHostAdmitEffectfulFinalRunEvidence")
 pub fn client_values_host_admit_effectful_final_run_evidence__js(
   js_arg_0 : @publication.PublicationContract,
   js_arg_1 : @publication.PublicationContract,
@@ -458,7 +445,6 @@ pub fn client_values_host_admit_effectful_final_run_evidence__js(
 }
 
 ///|
-#export_name("clientValuesHostValidateRetainedEffectfulPublicationCommit")
 pub fn client_values_host_validate_retained_effectful_publication_commit__js(
   js_arg_0 : @publication.EffectfulFinalRunEvidence,
   js_arg_1 : FixedArray[@publication.PublicationContract],
@@ -480,7 +466,6 @@ pub fn client_values_host_validate_retained_effectful_publication_commit__js(
 }
 
 ///|
-#export_name("clientValuesHostIssueEffectSucceededRunStateWire")
 pub fn client_values_host_issue_effect_succeeded_run_state_wire__js(
   js_arg_0 : @host.PreparedClientEffectComputation,
   js_arg_1 : @host.ClientEffectAllowedRun,
