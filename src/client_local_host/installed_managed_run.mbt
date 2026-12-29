@@ -472,16 +472,12 @@ fn source_free_installed_managed_preparation_owned(
   let capacity_plan = client_local_capacity_plan(
     sequences,
     max_rows,
-    // Effect operation, Model, and Content still compose their separate
-    // transfer inventory into the admission quote.
+    // All validated source-free graphs use the same task growth owner.
+    // Model, Content and Effect keep their separate physical obligations.
     scalar_values=true,
     graph=Some(graph),
     meter_unbounded_inner_join~,
-    runtime_admission=owner is Pure(_) &&
-      !mock_model &&
-      model is None &&
-      model_graphs is None &&
-      content is None,
+    runtime_admission=true,
     content~,
     source_free_max_work~,
   )

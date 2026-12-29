@@ -1,5 +1,5 @@
 ///|
-test "borrowed analytic chain keeps full retention and all staged Text within the original physical recipe" {
+test "borrowed analytic chain keeps metered retention and all staged Text within the original physical recipe" {
   let (sequence, _, _) = chain_lifetime_fixture(
     (
       #|[{"from":"source","analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"frame":{"start":{"preceding":1},"end":"current_row"},"functions":{"aql_order_window_0":{"fn":"string_agg","expr":{"literal":"x"},"delimiter":"|","max_bytes":65536}}}},{"sort":[{"aql_order_window_0":"desc"},{"id":"desc"}]},{"select":["id"]}]
@@ -47,7 +47,7 @@ test "borrowed analytic chain keeps full retention and all staged Text within th
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   // This is the original alongside-retained materializer convention, not an
   // E==R assumption or a completed-output retention discount.

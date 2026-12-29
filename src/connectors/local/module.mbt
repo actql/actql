@@ -388,12 +388,8 @@ pub fn local_module_capacity_for_sequence(
 }
 
 ///|
-/// Startup DATA for exact built-in Values/rows/Append, primitive Set/Join and
-/// checked bounded row/CROSS JOIN/immediate JOIN chains. The unchanged
-/// full capacity remains the fallback and semantic bound. Persistent output
-/// DATA is charged by the same task before each buffer commit; all fixed
-/// child metadata, input/measurement/traversal and one live child scratch
-/// remain prepaid. An injected provider selected for this slot cannot use this constructor proof.
+/// Only the original provider can lend its before-commit growth receipt.
+/// The complete capacity remains the enforcement bound.
 pub fn local_module_metered_output_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
@@ -534,27 +530,96 @@ fn local_metered_model_supplied_unique_capacity(
 }
 
 ///|
-/// The managed driver can attach the same reservation to the structural
-/// workspace. The reclaimed JOIN/bindings/projection chain needs only the
-/// constructor metadata before that workspace begins metering.
+/// Use the same checked input occurrence for startup and prepaid geometry.
+/// Counts are pricing evidence only. They never replace execution limits.
+fn local_received_rows(
+  bindings : Array[@execution.ManagedInputBinding],
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  port : Int32,
+  target : @pipeline.Target,
+) -> Int32? {
+  if bindings.get(port) is Some(binding) &&
+    @execution.managed_input_binding_matches_operation_input(
+      binding, owner, step, port,
+    ) {
+    return @execution.managed_input_binding_captured_rows(
+      binding, owner, step, port,
+    )
+  }
+  guard target is @pipeline.Input(index) && bindings.get(index) is Some(binding) else {
+    return None
+  }
+  @execution.managed_input_binding_captured_rows(binding, owner, step, port)
+}
+
+///|
+/// Include every live input and output in the constructor envelope. Unknown
+/// input geometry cannot price a JOIN using the other occurrence's count.
+fn local_received_row_bound(
+  sequence : @execution.GeneratedSequence,
+  bindings : Array[@execution.ManagedInputBinding],
+) -> Int32? {
+  let owner = @execution.generated_sequence_owner(sequence)
+  let prepared = @lower.bound_preparation(owner)
+  let known : Map[Int32, Int32] = Map([])
+  let mut maximum = 0
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @lower.node_at(prepared, step) is Some(node) else {
+      return None
+    }
+    let inputs = []
+    for port in 0..<@lower.node_input_count(node) {
+      guard @lower.node_input_target(node, port) is Some(target) else {
+        return None
+      }
+      let value = match target {
+        @pipeline.Step(source) if known.get(source) is Some(rows) => Some(rows)
+        _ => local_received_rows(bindings, owner, step, port, target)
+      }
+      guard value is Some(rows) && rows >= 0 else { return None }
+      inputs.push(rows)
+      maximum = Int32::max(maximum, rows)
+    }
+    guard local_relation_row_bound(node, inputs) is Some(rows) else {
+      return None
+    }
+    known.set(step, rows)
+    maximum = Int32::max(maximum, rows)
+  }
+  Some(maximum)
+}
+
+///|
+fn local_relation_row_bound(
+  node : @lower.PreparedNode,
+  inputs : Array[Int32],
+) -> Int32? {
+  match @lower.node_row_count_bound(node, inputs) {
+    Some(rows) => Some(rows)
+    None => @lower.node_input_independent_row_count_bound(node)
+  }
+}
+
+///|
 pub fn local_module_managed_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
-  input? : @execution.ManagedInputBinding,
+  inputs~ : Array[@execution.ManagedInputBinding] = [],
 ) -> (@execution.ExecutionCapacity, Int32)? {
   guard local_module_metered_output_start_capacity(installed, slot, sequence)
     is Some(start) else {
     return None
   }
-  // A captured input can price the bounded child roots. Reuse the selected
-  // constructor and its retention policy, without changing any runtime limit.
-  if input is Some(binding) &&
-    installed.sequences.get(slot) is Some(original) &&
+  let limits = installed.execution
+  let entries = limits.rows.operation_entries
+  if installed.sequences.get(slot) is Some(original) &&
     physical_equal(original, sequence) &&
-    local_bound_fragment_rows(sequence, binding) is Some(rows) &&
-    rows < installed.execution.rows.max_rows {
-    let limits = installed.execution
+    local_received_row_bound(sequence, inputs) is Some(rows) &&
+    rows < limits.rows.max_rows {
     let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
     if local_module_default_output_start_capacity(
         { ..installed, execution: quote, },
@@ -564,164 +629,10 @@ pub fn local_module_managed_start_capacity(
       is Some(priced) &&
       priced.retained_bytes == start.retained_bytes &&
       priced.execution_bytes < start.execution_bytes {
-      return Some((priced, limits.rows.operation_entries))
+      return Some((priced, entries))
     }
   }
-  let entries = installed.execution.rows.operation_entries
-  guard selected_metered_join_chain_prefix(sequence) is Some(prefix) &&
-    prefix < entries &&
-    local_module_capacity_for_sequence(installed, slot, sequence) is Some(full) &&
-    start.retained_bytes < full.retained_bytes &&
-    @execution.execution_capacity_inventory_add(
-      0L,
-      @execution.CursorRootSlots,
-      (entries - prefix).to_int64(),
-      1,
-    )
-    is Some(deferred) &&
-    start.execution_bytes >= deferred &&
-    @execution.execution_capacity(
-      start.retained_bytes,
-      Int64::max(start.retained_bytes, start.execution_bytes - deferred),
-    )
-    is Some(quoted) else {
-    return Some((start, entries))
-  }
-  Some((quoted, prefix))
-}
-
-///|
-/// Only a single linked chain of non-expanding row steps can borrow this
-/// receiving edge's count for every input and output. An unproved edge
-/// keeps the original quote, including for a guarded or expanding branch.
-fn local_bound_fragment_rows(
-  sequence : @execution.GeneratedSequence,
-  input : @execution.ManagedInputBinding,
-) -> Int32? {
-  let owner = @execution.generated_sequence_owner(sequence)
-  guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
-    @execution.managed_input_binding_captured_rows(input, owner, first, 0)
-    is Some(rows) &&
-    rows >= 0 else {
-    return None
-  }
-  let mut previous = first
-  let mut fragment = false
-  for index in 0..<@execution.generated_sequence_step_count(sequence) {
-    guard @execution.generated_sequence_step_index_at(sequence, index)
-      is Some(step) &&
-      @execution.generated_sequence_step_at(sequence, index)
-      is Some(@lower.RowStep(kernel)) &&
-      @lower.kernel_non_expanding_input(kernel) is Some(target) &&
-      (index == 0 || target == @pipeline.Step(previous)) else {
-      return None
-    }
-    match @lower.kernel_body(kernel) {
-      @lower.Filter(_)
-      | @lower.AssertAll(_)
-      | @lower.OrderedBindings(_)
-      | @lower.SnapshotMap(_) => fragment = true
-      _ => ()
-    }
-    previous = step
-  }
-  if fragment {
-    Some(rows)
-  } else {
-    None
-  }
-}
-
-///|
-// Match the same built-in constructors as the reclaimed metered chain quote.
-// Each child has one operation-slot allowance in its E recipe and acknowledges
-// cleanup before the next starts. The row-step constructors admit a metadata
-// prefix before opening RowWorkspace, including the wider stepped name path.
-fn selected_metered_join_chain_prefix(
-  sequence : @execution.GeneratedSequence,
-) -> Int32? {
-  guard @execution.generated_sequence_step_count(sequence) == 3 &&
-    @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.JoinStep(join)) &&
-    @execution.bounded_join_borrows_input(join) &&
-    @execution.generated_sequence_step_at(sequence, 1)
-    is Some(@lower.RowStep(bindings)) &&
-    @lower.kernel_bindings(bindings) is Some(_) &&
-    @execution.generated_sequence_step_at(sequence, 2)
-    is Some(@lower.RowStep(projection)) &&
-    (
-      @lower.kernel_body(projection) is @lower.Select(_) ||
-      @lower.kernel_is_projection(projection)
-    ) else {
-    return None
-  }
-  // JOIN starts with three key/order slots and at most four borrowed Text
-  // source slots. Both row children reserve the complete selected view and
-  // their input/output names and ordinal arrays. One extra slot covers the
-  // optional stepped metadata source.
-  let mut prefix = 7L
-  for kernel in [bindings, projection] {
-    let view = @lower.kernel_view_entries(kernel).to_int64()
-    let bindings = @lower.kernel_bindings(kernel)
-      .map(@lower.bindings_count)
-      .unwrap_or(0)
-      .to_int64()
-    let input = @schema.field_count(@lower.kernel_input_schema(kernel)).to_int64()
-    let output = @schema.field_count(@lower.kernel_output_schema(kernel)).to_int64()
-    if view < 0L || bindings < 0L || input < 0L || output < 0L {
-      return None
-    }
-    prefix = Int64::max(prefix, view + bindings + 2L * input + 3L * output + 1L)
-  }
-  if prefix > 2147483647L {
-    None
-  } else {
-    Some(prefix.to_int())
-  }
-}
-
-///|
-// This closed unkeyed group reads one original Text cell and one row count.
-// ANY_VALUE keeps at most one borrowed non-NULL cell. The bounded group child
-// retains its full output allowance and retires scratch before its successor.
-fn local_module_borrowed_text_singleton_group(
-  kernel : @lower.PreparedKernel,
-) -> Bool {
-  let input = @lower.kernel_input_schema(kernel)
-  guard @lower.kernel_group(kernel) is Some(group) &&
-    !@lower.group_is_window(group) &&
-    @lower.group_key_count(group) == 0 &&
-    @schema.all_fields_required(input) &&
-    @schema.field_count(input) == 1 &&
-    @schema.field_at(input, 0) is Some(field) &&
-    @schema.field_contract(field).shape is @contract.Text(_) &&
-    @lower.group_aggregate_count(group) == 2 else {
-    return false
-  }
-  let mut saw_value = false
-  let mut saw_count = false
-  for index in 0..<2 {
-    guard @lower.group_aggregate_at(group, index) is Some(aggregate) &&
-      @lower.group_aggregate_filter(aggregate) is None &&
-      @lower.group_aggregate_distinct(aggregate) != Some(true) &&
-      @lower.group_aggregate_order_count(aggregate) == 0 else {
-      return false
-    }
-    match
-      (
-        @lower.group_aggregate_function(aggregate),
-        @lower.group_aggregate_argument(aggregate),
-      ) {
-      (@relation.AnyValue, @lower.AggregateField(_)) =>
-        saw_value = @lower.group_aggregate_result(aggregate).shape
-          is @contract.Text(_)
-      (@relation.Count, @lower.AggregateRows) =>
-        saw_count = @lower.group_aggregate_result(aggregate).shape
-          is @contract.Number
-      _ => return false
-    }
-  }
-  saw_value && saw_count
+  Some((start, entries))
 }
 
 ///|
@@ -733,591 +644,8 @@ fn local_module_default_output_start_capacity(
   let count = @execution.generated_sequence_step_count(sequence)
   guard installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
     count > 0 &&
-    // Only these existing bounded singletons attach their output budget to
-    // this same sequence's before-commit growth owner.
-    // Other single-step families keep their original full envelope.
-    (
-      count > 1 ||
-      @execution.generated_sequence_step_at(sequence, 0)
-      is Some(
-        @lower.ValuesStep(_)
-        | @lower.RowStep(_)
-        | @lower.AppendStep(_)
-        | @lower.SetStep(_)
-        | @lower.JoinStep(_)
-        | @lower.CrossJoinStep(_),
-      )
-    ) &&
-    relation_chain_reclaimed_prefix(
-      sequence,
-      installed.execution,
-      installed.measurement,
-      installed.managed_providers,
-    ) ==
-    count &&
     local_module_capacity_for_sequence(installed, slot, sequence) is Some(full) else {
     return None
-  }
-  if count == 1 &&
-    @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.CrossJoinStep(_)) {
-    let prepared = @lower.bound_preparation(
-      @execution.generated_sequence_owner(sequence),
-    )
-    guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
-      @lower.node_at(prepared, step) is Some(node) &&
-      @lower.node_input_count(node) == 2 else {
-      return None
-    }
-    for index in -1..<2 {
-      let target = if index < 0 {
-        Some(@pipeline.Step(step))
-      } else {
-        @lower.node_input_target(node, index)
-      }
-      guard target.bind(target => @lower.preparation_schema_at(prepared, target))
-        is Some(schema) &&
-        @schema.all_fields_required(schema) else {
-        return None
-      }
-    }
-  }
-  let borrowed_join = count == 1 &&
-    (match @execution.generated_sequence_step_at(sequence, 0) {
-      Some(@lower.JoinStep(kernel)) =>
-        @execution.bounded_join_borrows_input(kernel)
-      _ => false
-    })
-  if count == 1 &&
-    !borrowed_join &&
-    @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.SetStep(_) | @lower.JoinStep(_)) {
-    let prepared = @lower.bound_preparation(
-      @execution.generated_sequence_owner(sequence),
-    )
-    guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
-      @lower.node_at(prepared, step) is Some(node) &&
-      @lower.node_input_count(node) == 2 else {
-      return None
-    }
-    // Only borrowed immediate cells can defer output DATA here. Recursive,
-    // text and absent-field shapes keep the existing full prepaid path.
-    for index in -1..<2 {
-      let target = if index < 0 {
-        Some(@pipeline.Step(step))
-      } else {
-        @lower.node_input_target(node, index)
-      }
-      guard target.bind(target => @lower.preparation_schema_at(prepared, target))
-        is Some(schema) &&
-        @schema.all_fields_required(schema) else {
-        return None
-      }
-      for field in 0..<@schema.field_count(schema) {
-        match @schema.field_at(schema, field).unwrap().contract.shape {
-          @contract.Number | @contract.Boolean => ()
-          _ => return None
-        }
-      }
-    }
-  }
-  // These selected singleton constructors use their bounded operation
-  // workspace, not the generic sequence's retained table and metadata arrays.
-  // Keep their exact input, measurement, output and frame allowances in the original
-  // bounded recipe before deferring only output DATA to the same growth owner.
-  let base = if count == 1 {
-    @execution.generated_sequence_step_index_at(sequence, 0)
-    .bind(step => @execution.select_generated_sequence_step(sequence, step))
-    .bind(selected => {
-      @execution.generated_bounded_sequence_capacity(
-        selected,
-        installed.execution,
-        installed.measurement,
-      )
-    })
-  } else {
-    @execution.generated_sequence_capacity(
-      sequence,
-      installed.execution,
-      installed.measurement,
-    )
-  }
-  guard base is Some(base) else { return None }
-  // Only this built-in row chain gets a constructor-local startup baseline.
-  // Each child borrows immutable input backing, attaches output to the same
-  // task growth owner, and confirms scratch cleanup before its successor.
-  // Other chains keep their generic floor. Constructed row outputs retain
-  // their full final-output holding when DATA retention is not deferred.
-  let mut unnest_chain = count > 1
-  let mut has_unnest = false
-  let mut required_row_chain = count > 1
-  let unpivot_chain = selected_literal_unpivot_chain(sequence)
-  for index in 0..<count {
-    match @execution.generated_sequence_step_at(sequence, index) {
-      Some(@lower.RowStep(kernel)) => {
-        if (
-            !selected_binding_rows_supported(kernel) &&
-            !@execution.bounded_number_group_borrows_input(kernel) &&
-            !@execution.bounded_string_group_borrows_input(kernel) &&
-            !(@execution.bounded_analytic_borrows_input(kernel) &&
-            @execution.bounded_analytic_staged_text_capacity(
-              kernel,
-              installed.execution,
-            )
-            is Some(_))
-          ) ||
-          !@schema.all_fields_required(@lower.kernel_input_schema(kernel)) ||
-          !@schema.all_fields_required(@lower.kernel_output_schema(kernel)) {
-          required_row_chain = false
-        }
-        if @lower.kernel_unnest(kernel) is Some(_) {
-          has_unnest = true
-        } else if !selected_binding_rows_supported(kernel) {
-          unnest_chain = false
-        }
-      }
-      _ => {
-        unnest_chain = false
-        required_row_chain = false
-      }
-    }
-  }
-  unnest_chain = unnest_chain && has_unnest
-  // This built-in window chain constructs no legacy sequence table. Keep
-  // complete bounded child scratch, while the existing chain confirms cleanup
-  // before its next child. Each accepted completion grows on the same task
-  // before row transfer; carried cells retain their original input owner.
-  let mut window_chain = count > 1
-  let mut has_window = false
-  for index in 0..<count {
-    match @execution.generated_sequence_step_at(sequence, index) {
-      Some(@lower.WindowStep(_)) => has_window = true
-      Some(@lower.RowStep(kernel)) =>
-        if !selected_binding_rows_supported(kernel) &&
-          !(@lower.kernel_body(kernel) is @lower.Groups(_)) {
-          window_chain = false
-        }
-      _ => window_chain = false
-    }
-  }
-  window_chain = window_chain && has_window
-  // Append borrows both original inputs in this reclaimed bounded chain.
-  // A JOIN is not a prerequisite; if present, retain its original carried-
-  // value constructor proof as well. Every child confirms scratch cleanup
-  // before its successor; no legacy sequence table is constructed.
-  let mut append_chain = count > 1
-  for index in 0..<count {
-    if @execution.generated_sequence_step_at(sequence, index)
-      is Some(@lower.JoinStep(kernel)) {
-      if !@execution.bounded_join_borrows_input(kernel) {
-        append_chain = false
-      }
-    }
-  }
-  let mut bounded_family_chain = false
-  let mut metered_retention = true
-  for index in 0..<count {
-    match @execution.generated_sequence_step_at(sequence, index) {
-      Some(@lower.WindowStep(_)) if window_chain => ()
-      Some(@lower.RowStep(kernel)) if window_chain &&
-        @lower.kernel_body(kernel) is @lower.Groups(_) => {
-        // Scalar window reductions use the bounded borrowed-cell recipe.
-        // Dynamic arguments and filters retain their complete Fragment
-        // context, maps and pending rows in operation workspace; persistent
-        // output grows before CommitOutput appends the original checked row.
-        let direct = @lower.kernel_group(kernel)
-          .map(group => {
-            let mut direct = @lower.group_is_window(group)
-            for aggregate in 0..<@lower.group_aggregate_count(group) {
-              let aggregate = @lower.group_aggregate_at(group, aggregate).unwrap()
-              match @lower.group_aggregate_argument(aggregate) {
-                @lower.AggregateExpression(expression) =>
-                  match @lower.expression_contract(expression).shape {
-                    @contract.Number | @contract.Boolean => ()
-                    // A scalar result such as COUNT can still consume a
-                    // newly constructed Text or collection argument.
-                    _ => direct = false
-                  }
-                _ => ()
-              }
-              if @lower.group_aggregate_filter(aggregate) is Some(filter) &&
-                !(@lower.expression_contract(filter).shape is @contract.Boolean) {
-                direct = false
-              }
-              // A newly built text/collection aggregate needs its own full
-              // construction backing before the row's persistent-output grow.
-              match @lower.group_aggregate_result(aggregate).shape {
-                @contract.Number | @contract.Boolean => ()
-                _ => direct = false
-              }
-            }
-            direct
-          })
-          .unwrap_or(false)
-        if !direct {
-          metered_retention = false
-        }
-      }
-      // The bounded Values child retains its original complete literal
-      // recipe below. Its same row-charge owner funds accepted output before
-      // transfer; a Values seed does not construct a legacy sequence table.
-      Some(@lower.ValuesStep(_)) => ()
-      Some(@lower.CrossJoinStep(_)) => ()
-      Some(@lower.AppendStep(_)) if count == 1 || append_chain =>
-        if count > 1 {
-          let prepared = @lower.bound_preparation(
-            @execution.generated_sequence_owner(sequence),
-          )
-          guard @execution.generated_sequence_step_index_at(sequence, index)
-            is Some(step) &&
-            @lower.node_at(prepared, step) is Some(node) &&
-            @lower.node_input_count(node) == 2 else {
-            return None
-          }
-          // Append's existing row-charge owner funds the SAME checked row
-          // before push. Preserve both exact original input occurrences;
-          // recursive/text/presence shapes retain their prior full recipe.
-          for port in -1..<2 {
-            let target = if port < 0 {
-              Some(@pipeline.Step(step))
-            } else {
-              @lower.node_input_target(node, port)
-            }
-            guard target.bind(target => {
-                @lower.preparation_schema_at(prepared, target)
-              })
-              is Some(schema) &&
-              @schema.all_fields_required(schema) else {
-              return None
-            }
-            for field in 0..<@schema.field_count(schema) {
-              match @schema.field_at(schema, field).unwrap().contract.shape {
-                @contract.Number | @contract.Boolean => ()
-                _ => return None
-              }
-            }
-          }
-        }
-      Some(@lower.SetStep(_)) if count == 1 => ()
-      Some(@lower.JoinStep(kernel)) =>
-        // The same bounded JOIN child funds every complete output row before
-        // commit, including inside a reclaimed Relation chain. Admit only
-        // required scalar cells. Text and Signed64 require the same
-        // borrowed-cell proof under the checked Join kind; other DATA keeps
-        // its full prepaid lifecycle. This changes no comparison or row bound.
-        if count > 1 {
-          let prepared = @lower.bound_preparation(
-            @lower.join_kernel_owner(kernel),
-          )
-          let step = @lower.join_kernel_step(kernel)
-          guard @lower.node_at(prepared, step) is Some(node) &&
-            @lower.node_input_count(node) == 2 else {
-            return None
-          }
-          for port in -1..<2 {
-            let target = if port < 0 {
-              Some(@pipeline.Step(step))
-            } else {
-              @lower.node_input_target(node, port)
-            }
-            guard target.bind(target => {
-                @lower.preparation_schema_at(prepared, target)
-              })
-              is Some(schema) &&
-              @schema.all_fields_required(schema) else {
-              return None
-            }
-            for field in 0..<@schema.field_count(schema) {
-              match @schema.field_at(schema, field).unwrap().contract.shape {
-                @contract.Number | @contract.Boolean => ()
-                @contract.Text(_) | @contract.Signed64 =>
-                  if !append_chain {
-                    return None
-                  }
-                _ => return None
-              }
-            }
-          }
-        }
-      // The same bounded Number group also runs as a reclaimed chain child.
-      // It borrows input cells and funds pending rows in its complete child
-      // workspace; this existing chain confirms cleanup before its successor.
-      Some(@lower.RowStep(kernel)) if @execution.bounded_number_group_borrows_input(
-          kernel,
-        ) => ()
-      Some(@lower.RowStep(kernel)) if @lower.kernel_pivot(kernel) is Some(pivot) => {
-        // The existing bounded group/PIVOT child reads original scalar
-        // cells, retaining the text axis and aggregate workspace. Scalar
-        // pending rows use workspace; complete output grows before transfer.
-        // Reclaimed chains stop and clean this same child before its
-        // successor; they construct no legacy sequence table.
-        let input = @lower.kernel_input_schema(kernel)
-        let output = @lower.kernel_output_schema(kernel)
-        if !@schema.all_fields_required(input) ||
-          !@schema.all_fields_required(output) {
-          return None
-        }
-        for field in 0..<@schema.field_count(input) {
-          match @schema.field_at(input, field).unwrap().contract.shape {
-            @contract.Number | @contract.Boolean | @contract.Text(_) => ()
-            _ => return None
-          }
-        }
-        for field in 0..<@schema.field_count(output) {
-          match @schema.field_at(output, field).unwrap().contract.shape {
-            @contract.Number | @contract.Boolean => ()
-            // Canonical schema order need not put index keys first. Match
-            // the checked field identity, not its position in that schema.
-            @contract.Text(_) => {
-              let name = @schema.field_at(output, field).unwrap().name
-              let mut index_key = false
-              for index in 0..<@lower.pivot_index_count(pivot) {
-                if @lower.pivot_index_at(pivot, index) == Some(name) {
-                  index_key = true
-                }
-              }
-              if !index_key {
-                return None
-              }
-            }
-            _ => return None
-          }
-        }
-      }
-      Some(@lower.RowStep(kernel)) if (count == 1 || unpivot_chain) &&
-        @lower.kernel_unpivot_outputs(kernel) is Some(_) =>
-        // This bounded constructor borrows original admitted cells, including
-        // Text/Array/Object backing, and prepared column labels. Its stepped
-        // contract recheck returns the SAME immutable value, not a copied
-        // forest. Preserve all independent traversal scratch, while the same
-        // row-charge owner funds complete output before transfer.
-        if !@schema.all_fields_required(@lower.kernel_input_schema(kernel)) ||
-          !@schema.all_fields_required(@lower.kernel_output_schema(kernel)) {
-          return None
-        }
-      Some(@lower.RowStep(kernel)) if count == 1 &&
-        @lower.kernel_analytic(kernel) is Some(analytic) => {
-        // The existing bounded analytic child funds its accepted buffer row
-        // before transfer. Keep all ordering/input/evaluation scratch prepaid;
-        // immediate ROW_NUMBER DATA keeps its existing growth owner. Other
-        // qualified analytics retain complete staged and returned output DATA.
-        if @lower.analytic_call_count(analytic) < 1 {
-          return None
-        }
-        let mut immediate = true
-        for index in 0..<@lower.analytic_call_count(analytic) {
-          let call = @lower.analytic_call_at(analytic, index).unwrap()
-          if !(@lower.analytic_call_function(call) is @lower.PreparedRowNumber) {
-            immediate = false
-          }
-        }
-        for
-          schema in [
-            @lower.kernel_input_schema(kernel),
-            @lower.kernel_output_schema(kernel),
-          ] {
-          if !@schema.all_fields_required(schema) {
-            immediate = false
-          }
-          for field in 0..<@schema.field_count(schema) {
-            match @schema.field_at(schema, field).unwrap().contract.shape {
-              @contract.Number | @contract.Boolean => ()
-              _ => immediate = false
-            }
-          }
-        }
-        if !immediate {
-          if !@execution.bounded_analytic_borrows_input(kernel) ||
-            @execution.bounded_analytic_staged_text_capacity(
-              kernel,
-              installed.execution,
-            )
-            is None {
-            return None
-          }
-          // All staged frame Text and the complete returned DATA remain
-          // prepaid; only the actual bounded constructor replaces the absent
-          // input forest/measurement body. Ranking's old immediate path stays.
-          metered_retention = false
-        }
-      }
-      Some(@lower.RowStep(kernel)) if count > 1 &&
-        required_row_chain &&
-        (
-          @execution.bounded_string_group_borrows_input(kernel) ||
-          @execution.bounded_analytic_borrows_input(kernel)
-        ) =>
-        // Ordered StringAgg and qualified analytics retain complete returned
-        // output DATA. Analytic frame Text is independently prepaid before
-        // output admission; their current builder and all operation/Fragment
-        // storage remain in the bounded constructor quote. Keep full R while
-        // this original ACK-qualified chain replaces the absent legacy table.
-        metered_retention = false
-      Some(@lower.RowStep(kernel)) if count > 1 &&
-        local_module_borrowed_text_singleton_group(kernel) &&
-        @execution.bounded_group_step_supported(sequence, kernel) => {
-        // The bounded group borrows the input Text and detaches its accepted
-        // output before cleanup. Keep complete returned DATA prepaid; the
-        // same before-commit attachment funds each live intermediate row.
-        bounded_family_chain = true
-        metered_retention = false
-      }
-      Some(@lower.RowStep(kernel)) if @lower.kernel_count_group(kernel)
-        is Some(group) => {
-        // Bounded COUNT now shares this task's before-commit output funding.
-        // Keep text, recursive and absent-field inputs on their full recipe;
-        // scalar input/output cells retain all original count/null semantics.
-        if @lower.count_group_aggregate_count(group) < 1 {
-          return None
-        }
-        for
-          schema in [
-            @lower.kernel_input_schema(kernel),
-            @lower.kernel_output_schema(kernel),
-          ] {
-          if !@schema.all_fields_required(schema) {
-            return None
-          }
-          for field in 0..<@schema.field_count(schema) {
-            match @schema.field_at(schema, field).unwrap().contract.shape {
-              @contract.Number | @contract.Boolean => ()
-              _ => return None
-            }
-          }
-        }
-      }
-      Some(@lower.RowStep(kernel)) if @lower.kernel_unnest(kernel) is Some(_) =>
-        if !@schema.all_fields_required(@lower.kernel_input_schema(kernel)) ||
-          !@schema.all_fields_required(@lower.kernel_output_schema(kernel)) {
-          return None
-        }
-      Some(@lower.RowStep(kernel)) if selected_binding_rows_supported(kernel) =>
-        match @lower.kernel_body(kernel) {
-          @lower.Filter(_)
-          | @lower.Select(_)
-          | @lower.StableSort(_)
-          | @lower.Limit(_, _, _)
-          | @lower.AssertAll(_)
-          | @lower.AssertUnique(_) => ()
-          @lower.DistinctRows => {
-            // The bounded comparator keeps original scalar cells, including
-            // immutable Text and NULL, while its original input roots live.
-            // CommitOutputRow funds complete output before persistent transfer
-            // on this same attachment. Recursive/reference/optional presence
-            // keeps the full retained envelope and original constructor recipe.
-            let input = @lower.kernel_input_schema(kernel)
-            let output = @lower.kernel_output_schema(kernel)
-            let mut immediate = @schema.all_fields_required(input) &&
-              @schema.all_fields_required(output)
-            for port in 0..<2 {
-              let schema = if port == 0 { input } else { output }
-              for field in 0..<@schema.field_count(schema) {
-                match @schema.field_at(schema, field).unwrap().contract.shape {
-                  @contract.Number | @contract.Boolean | @contract.Text(_) => ()
-                  _ => immediate = false
-                }
-              }
-            }
-            if !immediate {
-              metered_retention = false
-            }
-          }
-          _ => {
-            // Ordered bindings may convert a snapshot cell before output
-            // retention is funded. Only Number/Boolean outputs are immediate
-            // cells with no copied text/container forest. Their row arrays
-            // and logical roots use the already attached workspace owner,
-            // and CommitOutputRow funds the complete output before transfer.
-            // Other outputs need their own complete constructor funding below.
-            let schema = @execution.generated_sequence_step_index_at(
-              sequence, index,
-            ).bind(step => {
-              @lower.preparation_schema_at(
-                @lower.bound_preparation(
-                  @execution.generated_sequence_owner(sequence),
-                ),
-                @pipeline.Step(step),
-              )
-            })
-            let primitive = @lower.kernel_bindings(kernel) is Some(_) &&
-              schema
-              .map(schema => {
-                let mut immediate = true
-                for field in 0..<@schema.field_count(schema) {
-                  match
-                    @schema.field_at(schema, field).unwrap().contract.shape {
-                    @contract.Number | @contract.Boolean => ()
-                    _ => immediate = false
-                  }
-                }
-                immediate
-              })
-              .unwrap_or(false)
-            let input = @lower.kernel_input_schema(kernel)
-            let mut funded_snapshot = (
-                @lower.kernel_body(kernel) is @lower.SnapshotMap(_) ||
-                @lower.kernel_body(kernel) is @lower.OrderedBindings(_)
-              ) &&
-              @lower.kernel_bindings(kernel) is Some(_) &&
-              @schema.all_fields_required(input)
-            for field in 0..<@schema.field_count(input) {
-              match @schema.field_at(input, field).unwrap().contract.shape {
-                @contract.Number | @contract.Boolean => ()
-                _ => funded_snapshot = false
-              }
-            }
-            // This constructor borrows immediate input cells. Its original
-            // logical roots fund Object/Array builders before mutation, with
-            // the complete fragment-live/traversal scratch still prepaid.
-            // CommitOutputRow then funds recursive persistent DATA on the
-            // same attachment before releasing those temporary roots.
-            // Alias/literal leaves borrow from input or preparation. Bounded
-            // CAST values are constructed in the same fully funded Fragment.
-            // The existing before-commit charge measures the resulting row.
-            let metered_bindings = @schema.all_fields_required(input) &&
-              selected_binding_outputs_meterable(kernel)
-            if !primitive && !funded_snapshot && !metered_bindings {
-              metered_retention = false
-            }
-          }
-        }
-      _ => {
-        guard @execution.generated_sequence_step_index_at(sequence, index)
-          is Some(step) &&
-          @execution.select_generated_sequence_step(sequence, step)
-          is Some(selected) &&
-          bounded_relation_step_provider(
-            selected,
-            installed.execution,
-            installed.measurement,
-            family=installed.managed_providers,
-          )
-          is Some(provider) &&
-          managed_provider_bounded_relation_capacity(
-            provider,
-            selected,
-            installed.execution,
-            installed.measurement,
-          )
-          is Some(_) else {
-          return None
-        }
-        bounded_family_chain = true
-        metered_retention = false
-      }
-    }
-    let schema = @execution.generated_sequence_step_index_at(sequence, index).bind(step => {
-        @lower.preparation_schema_at(
-          @lower.bound_preparation(
-            @execution.generated_sequence_owner(sequence),
-          ),
-          @pipeline.Step(step),
-        )
-      },
-    )
-    if schema.map(@schema.all_fields_required) != Some(true) {
-      metered_retention = false
-    }
   }
   let output = installed.execution.rows.output_values
   guard @execution.execution_capacity_inventory_bytes([
@@ -1332,66 +660,21 @@ fn local_module_default_output_start_capacity(
         copies: 1,
       },
     ])
-    is Some(data) &&
-    base.execution_bytes >= data else {
+    is Some(data) else {
     return None
   }
-  // These default singleton constructors retain the SAME admitted output row,
-  // not an input forest, measurement wire body or second output forest. Its
-  // same before-commit owner pays that row before transfer.
-  // Keep the bounded constructor's real maps/row arrays/cursors/frames/depth
-  // and every fragment allowance alongside it. The generic provider bound
-  // remains unchanged; an injected provider never enters this recipe.
-  if count == 1 &&
-    @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.RowStep(kernel)) &&
-    (
-      @lower.kernel_unpivot_outputs(kernel) is Some(_) ||
-      @lower.kernel_pivot(kernel) is Some(_)
-    ) {
-    // Constructor DATA grows before append; keep fixed output metadata and
-    // all independent workspace. The driver adds those retained metadata
-    // bytes alongside workspace, then the same attachment reserves each
-    // actual complete row in both dimensions before transfer.
-    guard base.execution_bytes >= data &&
-      full.retained_bytes >= base.retained_bytes &&
-      @execution.execution_capacity_inventory_add(
-        base.execution_bytes - data,
-        @execution.CursorRootSlots,
-        2L * count.to_int64() + 2L,
-        1,
-      )
-      is Some(scratch) &&
-      full.retained_bytes >= data &&
-      Int64::max(full.retained_bytes - data, scratch) <= full.execution_bytes else {
-      return None
-    }
-    return @execution.execution_capacity(
-      full.retained_bytes - data,
-      Int64::max(full.retained_bytes - data, scratch),
-    )
-  }
+  // Only the receiving provider's own constructor may defer output DATA.
+  // A family that has no growth attachment keeps its full receipt.
+  let reclaimed = relation_chain_reclaimed_prefix(
+    sequence,
+    installed.execution,
+    installed.measurement,
+    installed.managed_providers,
+  )
+  let mut pending_scratch = 0L
   let mut fixed = 0L
   let mut coheld_prefix_peak = 0L
-  // Every selected child above is the same bounded before-commit constructor.
-  // Its chain retires child scratch before the next child. No legacy generic
-  // sequence table is built; keep every child's full scratch and fixed roots,
-  // while actual output DATA grows on the original shared attachment.
-  // The same bounded row children retire scratch before their successor even
-  // when they construct Text and keep the full final-output holding prepaid.
-  // Retained-output deferral is independent: preserve full R when it is false,
-  // while the shared attachment still funds all live intermediate DATA in E.
-  let constructor_chain = (count > 1 && metered_retention) ||
-    window_chain ||
-    required_row_chain ||
-    unpivot_chain ||
-    selected_literal_binding_chain(sequence) ||
-    bounded_family_chain
-  let mut scratch = if constructor_chain {
-    0L
-  } else {
-    base.execution_bytes - data
-  }
+  let mut bounded_family_chain = false
   for index in 0..<count {
     guard @execution.generated_sequence_step_index_at(sequence, index)
       is Some(step) &&
@@ -1412,6 +695,14 @@ fn local_module_default_output_start_capacity(
       installed.execution,
       installed.measurement,
     )
+    if bounded is Some(_) {
+      bounded_family_chain = true
+    } else if installed.managed_providers.any(original => {
+        physical_equal(original, provider)
+      }) {
+      // An injected child without a bounded quote owns its entire recipe.
+      return None
+    }
     let child = match bounded {
       Some(value) => value
       None =>
@@ -1464,17 +755,27 @@ fn local_module_default_output_start_capacity(
       is Some(peak) else {
       return None
     }
-    coheld_prefix_peak = Int64::max(coheld_prefix_peak, peak)
+    if index < reclaimed {
+      coheld_prefix_peak = Int64::max(coheld_prefix_peak, peak)
+    } else {
+      // A child with no cleanup acknowledgement coholds its private scratch
+      // with every later child. Its output still uses the same growth link.
+      guard @execution.checked_preparation_add_product(
+          pending_scratch,
+          child.execution_bytes - child.retained_bytes,
+          1L,
+        )
+        is Some(pending) else {
+        return None
+      }
+      pending_scratch = pending
+    }
     fixed = next
-    scratch = Int64::max(scratch, child.execution_bytes - deferred_data)
   }
-  if bounded_family_chain {
-    // Only an actual same-profile receipt and the ACK-qualified whole prefix
-    // select this serial composition. Preserve every accepted output at end.
-    fixed = Int64::max(fixed, coheld_prefix_peak)
-    scratch = 0L
-  }
-  if constructor_chain {
+  // Child execution already includes its own retained inventory. The
+  // acknowledged prefix holds only earlier completions beside the live child.
+  let scratch = Int64::max(pending_scratch, coheld_prefix_peak - fixed)
+  if count > 1 {
     // The legacy sequence table is never constructed by this path. Retain
     // every child's fixed completion metadata, the largest complete live
     // child scratch, and the original chain handles/input-selection cursors.
@@ -1510,9 +811,9 @@ fn local_module_default_output_start_capacity(
     total <= full.execution_bytes else {
     return None
   }
-  let retained = if metered_retention && full.retained_bytes >= data {
+  let retained = if !bounded_family_chain && full.retained_bytes >= data {
     let prepaid = full.retained_bytes - data
-    if count > 1 && !bounded_family_chain {
+    if count > 1 {
       // The reclaimed built-in chain retains the quoted child completions
       // and its own handles. Its attachment funds output DATA before transfer.
       // The generic sequence's retained root tables are absent here.

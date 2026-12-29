@@ -77,9 +77,7 @@ fn prepare_installed_compute_preparation(
         tail.push(sequences[task])
       }
       let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
-      let meter_whole_inputs = runtime_admission &&
-        owner is Pure(_) &&
-        !whole_capacities.is_empty()
+      let meter_whole_inputs = runtime_admission && !whole_capacities.is_empty()
       // The same Source policy also bounds its receiving Compute. Preserve
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {

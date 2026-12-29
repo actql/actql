@@ -40,24 +40,7 @@ pub fn[T] local_module_prepaid_capacity(
       step,
       port,
       target,
-    ) => {
-      if bindings.get(port) is Some(binding) &&
-        @execution.managed_input_binding_matches_operation_input(
-          binding, owner, step, port,
-        ) {
-        @execution.managed_input_binding_captured_rows(
-          binding, owner, step, port,
-        )
-      } else {
-        guard target is @pipeline.Input(index) &&
-          bindings.get(index) is Some(binding) else {
-          return None
-        }
-        @execution.managed_input_binding_captured_rows(
-          binding, owner, step, port,
-        )
-      }
-    })
+    ) => local_received_rows(bindings, owner, step, port, target))
     is Some(demand) else {
     return Some(full)
   }
@@ -184,14 +167,7 @@ fn local_prepaid_relation_demand(
       })
     }
     let declared = @lower.node_input_independent_row_count_bound(node)
-    let bound = if inputs.length() == ports {
-      match @lower.node_row_count_bound(node, inputs) {
-        Some(rows) => Some(rows)
-        None => declared
-      }
-    } else {
-      declared
-    }
+    let bound = local_relation_row_bound(node, inputs)
     guard bound is Some(rows) else { return None }
     prior_rows.set(step, rows)
     nodes = Int64::max(nodes, local_prepaid_scalar_nodes(rows, width))

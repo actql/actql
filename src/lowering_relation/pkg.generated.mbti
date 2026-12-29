@@ -678,8 +678,6 @@ pub fn kernel_lag_partition_at(PreparedKernel, Int32) -> @relation_schema.FieldN
 
 pub fn kernel_lag_partition_count(PreparedKernel) -> Int32
 
-pub fn kernel_non_expanding_input(PreparedKernel) -> @pipeline_typing.Target?
-
 pub fn kernel_output_schema(PreparedKernel) -> @relation_schema.Schema
 
 pub fn kernel_owner(PreparedKernel) -> BoundPrepared
@@ -723,6 +721,8 @@ pub fn kernel_view_entries(PreparedKernel) -> Int32
 pub fn kernel_watermark(PreparedKernel) -> (@relation_schema.FieldName, Bool, @relation_typing.LatePolicy, PreparedWatermarkThreshold)?
 
 pub fn lower_expression(BoundPrepared, Int32, Int32, ExpressionLimits) -> Result[Expression, ExpressionIssue]
+
+pub fn nearest_row_count_bound(Int32, Int32, Int64) -> Int32?
 
 pub fn nest_kernel_checked(PreparedNestKernel) -> @relation_nest.CheckedNest
 

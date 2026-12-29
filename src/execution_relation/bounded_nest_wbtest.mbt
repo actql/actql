@@ -1,6 +1,7 @@
 ///|
 fn bounded_nest_fixture(
   nest~ : String = "\"on\":[{\"left\":\"key\",\"right\":\"key\"}],\"into\":\"items\",\"fields\":[{\"amount\":\"value\"}],\"max_items\":3",
+  funding~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
   grouped_bytes~ : Int64 = 10000L,
   attached_bytes~ : Int64 = 10000L,
   max_work~ : Int32 = 1000,
@@ -84,6 +85,18 @@ fn bounded_nest_fixture(
     NestAttachedBytes,
     attached_bytes,
   ).unwrap()
+  let generated = match funding {
+    None => generated
+    Some(reserve) =>
+      bind_generated_workspace_growth(
+        generated,
+        { rows: run_limits(), max_work, max_frames: 100, },
+        10000000L,
+        _ => Ok(()),
+        meter_retained_outputs=true,
+        reserve_retained=Some(reserve),
+      ).unwrap()
+  }
   let left = prepare_producer_read(
     receiver,
     bind_completed_input(receiver, 0, left_owner, left_output).unwrap(),
@@ -549,5 +562,34 @@ fn nest_phase_id(phase : BoundedNestPhase) -> Int32 {
     CommitRow => 17
     FinishOutput => 18
     Terminal => 19
+  }
+}
+
+///|
+test "bounded nest funds original nested DATA before commit and cleans up on refusal" {
+  for accept in [true, false] {
+    let charged = Ref(0L)
+    let (_, started, reads) = bounded_nest_fixture(
+      max_work=100000,
+      max_entries=1000,
+      funding=Some((_, bytes) => {
+        charged.val = bytes
+        if accept {
+          Ok(())
+        } else {
+          Err(WorkspaceUnavailable)
+        }
+      }),
+    )
+    let execution = started.unwrap()
+    match drive_bounded_nest(execution) {
+      BoundedNestComplete(output, ..) if accept =>
+        assert_eq(bounded_nest_item_counts(output), [2, 2, 0, 0])
+      BoundedNestFailed(Capture(CaptureLimit), ..) if !accept => ()
+      _ => fail("unexpected nested output funding result")
+    }
+    assert_true(charged.val > 0L)
+    assert_true(cleanup_bounded_nest(execution).unwrap())
+    assert_true(reads.all(read => producer_read_available(read)))
   }
 }

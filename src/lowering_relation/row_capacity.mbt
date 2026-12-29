@@ -89,6 +89,17 @@ fn node_row_count_bound_from_inputs(
       )
     // ASOF emits at most one match (or one NULL-extended row) per left row.
     AsOfJoinRows(_) => if inputs.count == 2 { Some(inputs.first) } else { None }
+    // NEST emits one row per parent. Children only change its value size.
+    NestRows(_) => if inputs.count == 2 { Some(inputs.first) } else { None }
+    NearestValue(checked) => {
+      guard inputs.count == 2 else { return None }
+      let options = @vector.nearest_pair_options(@vector.nearest_pair(checked))
+      nearest_row_count_bound(
+        inputs.first,
+        inputs.second,
+        @vector.nearest_k(options),
+      )
+    }
     SetRows(set) =>
       if inputs.count == 2 {
         Some(
@@ -140,14 +151,17 @@ fn node_row_count_bound_from_inputs(
       } else {
         None
       }
-    Derive(_)
+    Analytic(_)
+    | Derive(_)
     | Where(_)
     | Select(_)
     | Distinct(_)
     | Dedupe(_)
     | Sort(_)
     | AssertRows(_) => if inputs.count == 1 { Some(inputs.first) } else { None }
-    CountGroup(_) =>
+    // A pivot emits at most one row per distinct index. Allow one
+    // aggregate group even when the input is empty.
+    Pivot(_) | CountGroup(_) =>
       if inputs.count == 1 {
         Some(Int32::max(1, inputs.first))
       } else {
@@ -162,6 +176,20 @@ fn node_row_count_bound_from_inputs(
       }
     _ => None
   }
+}
+
+///|
+/// The KNN producer visits candidate port zero and query port one.
+/// The same product bounds both preparation and the actual output check.
+pub fn nearest_row_count_bound(
+  candidates : Int32,
+  queries : Int32,
+  k : Int64,
+) -> Int32? {
+  if candidates < 0 || queries < 0 || k < 0L || k > 2147483647L {
+    return None
+  }
+  expanded_row_count_bound(queries, Int64::min(k, candidates.to_int64()))
 }
 
 ///|
@@ -192,21 +220,6 @@ pub fn node_borrows_rows_without_expansion(node : PreparedNode) -> Bool {
     | AssertRows(_) => true
     _ => false
   })
-}
-
-///|
-/// Return the single input whose row count bounds this resolved kernel.
-/// Bindings can construct new cells, so this is not a cell borrowing proof.
-pub fn kernel_non_expanding_input(kernel : PreparedKernel) -> @pipeline.Target? {
-  guard node_at(kernel.owner.prepared, kernel.step_index) is Some(node) &&
-    node.input_targets.length() == 1 &&
-    (
-      node_borrows_rows_without_expansion(node) ||
-      kernel_bindings(kernel) is Some(_)
-    ) else {
-    return None
-  }
-  node_input_target(node, 0)
 }
 
 ///|

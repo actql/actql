@@ -31,12 +31,9 @@ fn unpivot_label_chain_sequence(
 }
 
 ///|
-test "literal UNPIVOT chain preserves full Text DATA and charges original output before transfer" {
+test "literal UNPIVOT chain meters Text DATA and charges original output before transfer" {
   let sequence = unpivot_label_chain_sequence()
   assert_eq(@execution.generated_sequence_step_count(sequence), 6)
-  assert_true(selected_literal_unpivot_chain(sequence))
-  let recursive = unpivot_label_chain_sequence(recursive_output=true)
-  assert_false(selected_literal_unpivot_chain(recursive))
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,
@@ -67,11 +64,26 @@ test "literal UNPIVOT chain preserves full Text DATA and charges original output
     100000,
     1,
   ).unwrap()
+  let recursive = unpivot_label_chain_sequence(recursive_output=true)
+  let other = prepare_local_compute_module(
+    registry,
+    registration,
+    [recursive],
+    limits,
+    chain_lifetime_measurement(),
+    100000,
+    1,
+  ).unwrap()
+  let recursive_full = local_module_capacity_for_sequence(other, 0, recursive).unwrap()
+  let recursive_start = local_module_metered_output_start_capacity(
+    other, 0, recursive,
+  ).unwrap()
+  assert_true(recursive_start.retained_bytes < recursive_full.retained_bytes)
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.execution_bytes < 536870912L)
   assert_true(

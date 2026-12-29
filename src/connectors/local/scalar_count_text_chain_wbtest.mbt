@@ -71,7 +71,7 @@ test "constructed Text followed by scalar COUNT retains full DATA and its genuin
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
   let replacement = managed_provider(_ => true, _ => Some(full), (_, _, _, _, _) => {
@@ -101,7 +101,10 @@ test "constructed Text followed by scalar COUNT retains full DATA and its genuin
     1,
   ).unwrap()
   assert_true(
-    local_module_metered_output_start_capacity(fallback, 0, recursive) is None,
+    local_module_metered_output_start_capacity(fallback, 0, recursive)
+    is Some(start) &&
+    start.retained_bytes <
+    local_module_capacity(fallback, 0).unwrap().retained_bytes,
   )
   @connector.close_capability_registry(registry)
 }

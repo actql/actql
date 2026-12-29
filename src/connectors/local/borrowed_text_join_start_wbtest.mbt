@@ -442,3 +442,27 @@ fn check_borrowed_join(
   }
   @connector.close_capability_registry(registry)
 }
+
+///|
+test "startup propagates each received JOIN occurrence and rejects an absent or swapped edge" {
+  for count in [2, 3] {
+    let (sequence, reads, _) = borrowed_join_fixture(count, false)
+    let inputs = reads.map(@execution.ordinary_relation_input_binding)
+    assert_eq(
+      local_received_row_bound(sequence, inputs),
+      Some(if count == 2 { 4 } else { 8 }),
+    )
+    assert_true(local_received_row_bound(sequence, [inputs[0]]) is None)
+    assert_true(
+      local_received_row_bound(sequence, [inputs[1], inputs[0]]) is None,
+    )
+  }
+  let (limited, reads, _) = borrowed_join_fixture(2, false, guarded_text=true)
+  assert_eq(
+    local_received_row_bound(
+      limited,
+      reads.map(@execution.ordinary_relation_input_binding),
+    ),
+    Some(2),
+  )
+}

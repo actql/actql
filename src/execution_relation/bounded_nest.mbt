@@ -1100,6 +1100,15 @@ fn bounded_nest_step(
           state.recheck is Some(_) {
           return bounded_nest_failure(InvalidExecution, progress, used + 1)
         }
+        if !fund_output_retention(
+            output.buffer.budget,
+            output.buffer.budget.nodes,
+            output.buffer.budget.text,
+          ) ||
+          !output.buffer.open ||
+          output.buffer.reading {
+          return bounded_nest_failure(Capture(CaptureLimit), progress, used)
+        }
         output.buffer.rows.push(state.output_row)
         state.output_row = []
         state.output_row_open = false
@@ -1205,8 +1214,8 @@ pub fn start_bounded_nest(
     return Err(InvalidExecution)
   }
   let output = match
-    prepare_bounded_admitted_output(
-      owner,
+    prepare_bounded_sequence_admitted_output(
+      generated,
       @pipeline.Step(step),
       max_rows,
       output_values,

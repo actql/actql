@@ -1411,8 +1411,8 @@ fn start_nearest_producers(
   let k = k64.to_int()
   let candidate_count = candidate_input.records
   let query_count = query_input.records
-  let selected = Int32::min(k, candidate_count)
-  guard nearest_checked_multiply(query_count, selected) is Some(output_rows) &&
+  guard @lower.nearest_row_count_bound(candidate_count, query_count, k64)
+    is Some(output_rows) &&
     output_rows <= max_rows else {
     return Err(NearestOutputLimit)
   }

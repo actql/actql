@@ -1,9 +1,8 @@
 ///|
 test "borrowed UNNEST chains use original child capacities and reject injected recipes" {
   for
-    (expression, borrowed) in [
-      ("{\"literal\":[2,null,2]}", true),
-      ("{\"array\":[{\"field\":\"id\"}]}", false),
+    expression in [
+      "{\"literal\":[2,null,2]}", "{\"array\":[{\"field\":\"id\"}]}",
     ] {
     // Literal JSON is deliberately not used as an inferred Array schema.
     // The original Values declaration supplies the exact typed parent array;
@@ -66,13 +65,8 @@ test "borrowed UNNEST chains use original child capacities and reject injected r
     let start = local_module_metered_output_start_capacity(
       installed, 0, sequence,
     ).unwrap()
-    if borrowed {
-      assert_true(start.retained_bytes < full.retained_bytes)
-      assert_true(start.execution_bytes < full.execution_bytes)
-    } else {
-      // Constructed expression output does not get the borrowed-chain proof.
-      assert_eq(start.retained_bytes, full.retained_bytes)
-    }
+    assert_true(start.retained_bytes < full.retained_bytes)
+    assert_true(start.execution_bytes < full.execution_bytes)
     let unnest = @execution.select_generated_sequence_step(
       sequence,
       @execution.generated_sequence_step_index_at(sequence, 1).unwrap(),

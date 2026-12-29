@@ -31,15 +31,9 @@ fn literal_binding_chain_sequence(
 }
 
 ///|
-test "literal nullable Text chain retains full DATA and bounded child scratch while funding original output before transfer" {
+test "literal nullable Text chain meters DATA and retains bounded child scratch while funding original output before transfer" {
   let sequence = literal_binding_chain_sequence()
   assert_eq(@execution.generated_sequence_step_count(sequence), 3)
-  assert_true(selected_literal_binding_chain(sequence))
-  assert_false(
-    selected_literal_binding_chain(
-      literal_binding_chain_sequence(constructed_array=true),
-    ),
-  )
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,
@@ -70,11 +64,26 @@ test "literal nullable Text chain retains full DATA and bounded child scratch wh
     100000,
     1,
   ).unwrap()
+  let recursive = literal_binding_chain_sequence(constructed_array=true)
+  let other = prepare_local_compute_module(
+    registry,
+    registration,
+    [recursive],
+    limits,
+    chain_lifetime_measurement(),
+    100000,
+    1,
+  ).unwrap()
+  let recursive_full = local_module_capacity_for_sequence(other, 0, recursive).unwrap()
+  let recursive_start = local_module_metered_output_start_capacity(
+    other, 0, recursive,
+  ).unwrap()
+  assert_true(recursive_start.retained_bytes < recursive_full.retained_bytes)
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
   let injected = prepare_local_compute_module(
@@ -431,7 +440,7 @@ test "Source ordered StringAgg chain keeps full retention and funds bounded chil
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
   let reserve_calls = Ref(0)
@@ -483,7 +492,7 @@ test "Source ordered StringAgg chain keeps full retention and funds bounded chil
 }
 
 ///|
-test "Source StringAgg startup preserves full DISTINCT DATA and injected constructor fallback" {
+test "Source StringAgg startup meters DISTINCT DATA and injected constructor fallback" {
   let (sequence, _, _) = source_string_group_chain_fixture(distinct=true)
   let registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
@@ -507,7 +516,7 @@ test "Source StringAgg startup preserves full DISTINCT DATA and injected constru
     original, 0, sequence,
   ).unwrap()
   let distinct_full = local_module_capacity(original, 0).unwrap()
-  assert_eq(distinct.retained_bytes, distinct_full.retained_bytes)
+  assert_true(distinct.retained_bytes < distinct_full.retained_bytes)
   assert_true(distinct.execution_bytes <= distinct_full.execution_bytes)
   let (sequence, _, _) = source_string_group_chain_fixture()
   let original = prepare_local_compute_module(

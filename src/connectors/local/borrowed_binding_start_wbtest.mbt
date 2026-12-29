@@ -1,35 +1,14 @@
 ///|
 test "singleton bindings meter bounded output DATA without admitting unbounded constructors or injected providers" {
   for
-    (expression, metered_output) in [
-      ("{\"literal\":\"ÿ\"}", true),
-      ("\"1 + 2\"", true),
-      ("\"1 = 2\"", true),
-      ("{\"field\":\"payload\"}", true),
-      ("{\"literal\":[1,2]}", true),
-      ("{\"literal\":{\"x\":1}}", true),
-      ("{\"object\":{\"x\":{\"field\":\"payload\"}}}", false),
-      ("{\"array\":[{\"field\":\"payload\"}]}", false),
-      (
-        "{\"cast\":{\"value\":{\"field\":\"payload\"},\"target\":{\"type\":\"string\"}}}",
-        false,
-      ),
-      (
-        "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"string\"}}}",
-        true,
-      ),
-      (
-        "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"int64\"}}}",
-        true,
-      ),
-      (
-        "{\"cast\":{\"value\":{\"literal\":\"-1.25\"},\"target\":{\"type\":\"decimal\",\"precision\":38,\"scale\":2}}}",
-        true,
-      ),
-      (
-        "{\"cast\":{\"value\":{\"literal\":\"-9223372036854775808\"},\"target\":{\"type\":\"int64\"}}}",
-        true,
-      ),
+    expression in [
+      "{\"literal\":\"ÿ\"}", "\"1 + 2\"", "\"1 = 2\"", "{\"field\":\"payload\"}",
+      "{\"literal\":[1,2]}", "{\"literal\":{\"x\":1}}", "{\"object\":{\"x\":{\"field\":\"payload\"}}}",
+      "{\"array\":[{\"field\":\"payload\"}]}", "{\"cast\":{\"value\":{\"field\":\"payload\"},\"target\":{\"type\":\"string\"}}}",
+      "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"string\"}}}",
+      "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"int64\"}}}",
+      "{\"cast\":{\"value\":{\"literal\":\"-1.25\"},\"target\":{\"type\":\"decimal\",\"precision\":38,\"scale\":2}}}",
+      "{\"cast\":{\"value\":{\"literal\":\"-9223372036854775808\"},\"target\":{\"type\":\"int64\"}}}",
     ] {
     let (chain, _, _) = chain_lifetime_fixture(
       "[{\"values\":{\"schema\":{\"payload\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"payload\":\"é\"}]},\"as\":\"value\"},{\"from\":\"value\",\"derive\":{\"result\":" +
@@ -40,11 +19,6 @@ test "singleton bindings meter bounded output DATA without admitting unbounded c
       chain,
       @execution.generated_sequence_step_index_at(chain, 1).unwrap(),
     ).unwrap()
-    guard @execution.generated_sequence_step_at(selected, 0)
-      is Some(@lower.RowStep(kernel)) else {
-      fail("original binding kernel")
-    }
-    assert_eq(selected_binding_outputs_meterable(kernel), metered_output)
     let registry = @connector.prepare_capability_registry(
       [
         {
@@ -71,11 +45,7 @@ test "singleton bindings meter bounded output DATA without admitting unbounded c
     let metered = local_module_metered_output_start_capacity(
       original, 0, selected,
     ).unwrap()
-    if metered_output {
-      assert_true(metered.retained_bytes < full.retained_bytes)
-    } else {
-      assert_eq(metered.retained_bytes, full.retained_bytes)
-    }
+    assert_true(metered.retained_bytes < full.retained_bytes)
     // The logical constructor and traversal recipe itself stays unchanged;
     // this selection defers only persistent output to the existing growth link.
     let more_output = @execution.generated_bounded_sequence_capacity(
@@ -171,11 +141,10 @@ test "ordered borrowed bindings retain repeated original prior-slot occurrences"
       is @lower.Field(_, @relation.PriorSlot(0)),
     )
   }
-  assert_true(selected_binding_outputs_meterable(kernel))
 }
 
 ///|
-test "constructed Text row chain keeps final holding prepaid and reclaims child scratch" {
+test "constructed Text row chain meters final holding and reclaims child scratch" {
   let check : @pipeline.Limits = {
     max_steps: 100,
     max_work: 10000,
@@ -224,11 +193,6 @@ test "constructed Text row chain keeps final holding prepaid and reclaims child 
   )
   let sequence = chain_lifetime_generated(receiver, fragment_work=20000000L)
   assert_eq(@execution.generated_sequence_step_count(sequence), 2)
-  guard @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.RowStep(kernel)) else {
-    fail("original constructed binding kernel")
-  }
-  assert_false(selected_binding_outputs_meterable(kernel))
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,
@@ -265,7 +229,7 @@ test "constructed Text row chain keeps final holding prepaid and reclaims child 
   // New Text remains owned DATA. Only the legacy whole-sequence scratch
   // floor is absent: complete child Fragment/workspace and intermediate
   // output growth still belong to this same bounded chain.
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
   let read = @execution.prepare_producer_read(
@@ -342,7 +306,7 @@ test "constructed Text row chain keeps final holding prepaid and reclaims child 
 }
 
 ///|
-test "captured row roots price only the matching non-expanding fragment" {
+test "captured row roots price matching inputs and proven expansion" {
   let registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
     1,
@@ -379,12 +343,9 @@ test "captured row roots price only the matching non-expanding fragment" {
     ).unwrap()
     let original = local_module_managed_start_capacity(installed, 0, sequence).unwrap()
     let price = read => {
-      local_module_managed_start_capacity(
-        installed,
-        0,
-        sequence,
-        input=@execution.ordinary_relation_input_binding(read),
-      ).unwrap()
+      local_module_managed_start_capacity(installed, 0, sequence, inputs=[
+        @execution.ordinary_relation_input_binding(read),
+      ]).unwrap()
     }
     let (priced, slots) = price(read)
     assert_eq(slots, original.1)
@@ -404,12 +365,11 @@ test "captured row roots price only the matching non-expanding fragment" {
       #|[{"from":"source","derive":{"n":{"literal":1}}},{"unpivot":{"columns":["id","n"],"keep":[],"name_column":"label","value_column":"value"}}]
     ),
   )
-  assert_true(
-    local_bound_fragment_rows(
-      expanded,
+  assert_eq(
+    local_received_row_bound(expanded, [
       @execution.ordinary_relation_input_binding(read),
-    )
-    is None,
+    ]),
+    Some(2 * @execution.producer_read_row_count(read)),
   )
 }
 
@@ -447,12 +407,9 @@ test "typed source bindings grow persistent DATA at row commit through projectio
     1,
   ).unwrap()
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
-  let (start, _) = local_module_managed_start_capacity(
-    installed,
-    0,
-    sequence,
-    input=@execution.ordinary_relation_input_binding(read),
-  ).unwrap()
+  let (start, _) = local_module_managed_start_capacity(installed, 0, sequence, inputs=[
+    @execution.ordinary_relation_input_binding(read),
+  ]).unwrap()
   assert_true(full.retained_bytes > 536870912L)
   assert_true(start.execution_bytes < 536870912L)
   assert_true(start.retained_bytes < full.retained_bytes)

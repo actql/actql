@@ -998,10 +998,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
           installed.implementation,
           slot,
           sequence,
-          input?=match completion_inputs {
-            [binding] => Some(binding)
-            _ => None
-          },
+          inputs=completion_inputs,
         ) {
         Some((capacity, slots)) => (Some(capacity), MeteredRows(slots))
         None => (None, Prepaid)
@@ -1015,11 +1012,9 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     )
     .map(full => start.retained_bytes < full.retained_bytes)
     .unwrap_or(false)
-  // A bounded family chain can meter its workspace while keeping the whole
-  // output prepaid. Price that output from the same delivered geometry as
-  // any other prepaid task. A truly metered holding keeps its original path.
-  let prepaid = if metered_retention || original_funding is MeteredModel {
-    None
+  // Funding follows the selected constructor, never a price comparison.
+  let base = if metered_start is Some(_) {
+    metered_start
   } else {
     @local.local_module_prepaid_capacity(
       installed.implementation,
@@ -1054,16 +1049,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       },
     )
   }
-  let (base, output_funding) = match (metered_start, prepaid) {
-    (Some(start), Some(quote)) if quote.retained_bytes <= start.retained_bytes &&
-      quote.execution_bytes <= start.execution_bytes &&
-      (
-        quote.retained_bytes < start.retained_bytes ||
-        quote.execution_bytes < start.execution_bytes
-      ) => (Some(quote), ManagedOutputFunding::Prepaid)
-    (Some(start), _) => (Some(start), original_funding)
-    (None, _) => (prepaid, ManagedOutputFunding::Prepaid)
-  }
+  let output_funding = original_funding
   guard base is Some(base) &&
     @local.local_import_retention_capacity(imports) is Some(per_input) else {
     return Err(Configuration(InvalidLimits))

@@ -103,3 +103,12 @@ test "intrinsic join bounds preserve guard minima and representation limits" {
     None,
   )
 }
+
+///|
+test "nearest row proof uses both ports, the original k and checked multiplication" {
+  assert_eq(nearest_row_count_bound(5, 3, 2L), Some(6))
+  assert_eq(nearest_row_count_bound(2, 5, 3L), Some(10))
+  assert_eq(nearest_row_count_bound(0, 5, 3L), Some(0))
+  assert_true(nearest_row_count_bound(2, 2147483647, 2L) is None)
+  assert_true(nearest_row_count_bound(3, -1, 1L) is None)
+}

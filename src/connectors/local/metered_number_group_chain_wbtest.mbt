@@ -350,7 +350,7 @@ test "nullable Text choice LENGTH COUNT and arithmetic retain their original bor
 }
 
 ///|
-test "mixed Number chain preserves field COUNT fallback and cancellation between children" {
+test "mixed Number chain meters field COUNT and cancellation between children" {
   let (unsupported, _, _, _) = metered_text_number_group_chain_fixture(
     count_field=true,
   )
@@ -371,7 +371,9 @@ test "mixed Number chain preserves field COUNT fallback and cancellation between
   ).unwrap()
   assert_true(
     local_module_metered_output_start_capacity(installed, 0, unsupported)
-    is None,
+    is Some(start) &&
+    start.retained_bytes <
+    local_module_capacity(installed, 0).unwrap().retained_bytes,
   )
   let (sequence, read, source, numeric) = metered_text_number_group_chain_fixture()
   let (active, state) = bounded_relation_chain_execution_state(

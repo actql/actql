@@ -227,6 +227,7 @@ test "Model module constructor reserves before factory and retains same module t
         parent.program_source_free is Some(same) &&
         physical_equal(same, original),
       )
+      assert_true(original.capacity_plan.runtime_admission)
       prepare_installed_mock_model_source_free_plan(
         original, request, compiled, definition, occurrence, graph, effect_model_plan_limits,
         500L, 700L, 20, 20, 20,

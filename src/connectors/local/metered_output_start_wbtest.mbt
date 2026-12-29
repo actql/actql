@@ -216,7 +216,7 @@ test "singleton Append startup uses its bounded constructor and preserves inject
 }
 
 ///|
-test "singleton Set borrows scalar Text without metering and preserves recursive and injected fallbacks" {
+test "singleton Set meters scalar and recursive outputs while preserving injected fallback" {
   for
     (contract, literal, metered_scalar, borrowed_scalar) in [
       ("{\"type\":\"number\",\"nullable\":false}", "1", true, true),
@@ -279,11 +279,11 @@ test "singleton Set borrows scalar Text without metering and preserves recursive
         metered is Some(value) && value.execution_bytes < full.execution_bytes,
       )
     } else {
-      assert_true(metered is None)
+      assert_true(
+        metered is Some(value) && value.retained_bytes < full.retained_bytes,
+      )
       if borrowed_scalar {
-        // The fixed Set constructor borrows original flat Text inputs, but
-        // keeps its complete output DATA prepaid. It does not opt Text into
-        // the Number/Boolean output-growth protocol or copy input forests.
+        // Metering preserves the original constructor ceiling.
         let output = chain_lifetime_limits().rows.output_values
         let retained_output = @execution.execution_capacity_inventory_bytes([
           { unit: @execution.CursorRootSlots, count: 3L, copies: 1, },
@@ -443,7 +443,7 @@ test "singleton Join borrows carried values with immediate keys and preserves in
 }
 
 ///|
-test "singleton SnapshotMap meters recursive output only with prepaid construction and immediate input" {
+test "singleton SnapshotMap meters recursive output with the original construction workspace" {
   for
     (contract, literal, primitive) in [
       ("{\"type\":\"number\",\"nullable\":false}", "1", true),
@@ -507,8 +507,7 @@ test "singleton SnapshotMap meters recursive output only with prepaid constructi
       )
     } else {
       assert_true(
-        metered is None ||
-        metered.map(value => value.retained_bytes) == Some(full.retained_bytes),
+        metered is Some(value) && value.retained_bytes < full.retained_bytes,
       )
     }
     let more_output = @execution.generated_bounded_sequence_capacity(
@@ -882,7 +881,7 @@ test "singleton CROSS JOIN borrows original inputs and refuses injected construc
 }
 
 ///|
-test "recursive carried Join funding borrows bounded text keys and preserves nullable and outer fallback" {
+test "recursive carried Join funding borrows bounded text keys and meters nullable and outer outputs" {
   for
     (kind, contract, literal, borrowed) in [
       ("inner", "{\"type\":\"number\",\"nullable\":false}", "1", true),
@@ -946,26 +945,30 @@ test "recursive carried Join funding borrows bounded text keys and preserves nul
         (full.retained_bytes, full.execution_bytes),
         (generic.retained_bytes, generic.execution_bytes),
       )
-      assert_true(start is None)
+      assert_true(
+        start is Some(value) &&
+        value.retained_bytes < full.retained_bytes &&
+        value.execution_bytes < full.execution_bytes,
+      )
     }
     @connector.close_capability_registry(registry)
   }
 }
 
 ///|
-test "chained Join output funding retains recursive and injected provider fallbacks" {
+test "chained Join output funding meters recursive values and preserves injected fallback" {
   for
-    (contract, literal, borrowed) in [
-      ("{\"type\":\"number\",\"nullable\":false}", "1", true),
-      ("{\"type\":\"boolean\",\"nullable\":false}", "true", true),
-      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", true),
+    (contract, literal) in [
+      ("{\"type\":\"number\",\"nullable\":false}", "1"),
+      ("{\"type\":\"boolean\",\"nullable\":false}", "true"),
+      ("{\"type\":\"string\",\"nullable\":false}", "\"text\""),
       (
         "{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}",
-        "[1,2]", false,
+        "[1,2]",
       ),
       (
         "{\"type\":\"object\",\"nullable\":false,\"fields\":{\"x\":{\"type\":\"number\",\"nullable\":false}}}",
-        "{\"x\":1}", false,
+        "{\"x\":1}",
       ),
     ] {
     let (whole, _, _) = chain_lifetime_fixture(
@@ -1003,15 +1006,9 @@ test "chained Join output funding retains recursive and injected provider fallba
     let start = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if borrowed {
-      assert_true(
-        start is Some(value) &&
-        value.retained_bytes < full.retained_bytes &&
-        value.execution_bytes < full.execution_bytes,
-      )
-    } else {
-      assert_true(start is None)
-    }
+    let startup = start.unwrap()
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
     let replacement = managed_provider(_ => true, _ => Some(full), (
       _,
@@ -1047,19 +1044,19 @@ test "chained Join output funding retains recursive and injected provider fallba
 }
 
 ///|
-test "Count chains borrow Text but retain recursive and injected provider funding" {
+test "Count chains borrow Text but meter recursive values and preserve injected funding" {
   for
-    (contract, literal, immediate) in [
-      ("{\"type\":\"number\",\"nullable\":false}", "1", true),
-      ("{\"type\":\"boolean\",\"nullable\":false}", "true", true),
-      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", true),
+    (contract, literal) in [
+      ("{\"type\":\"number\",\"nullable\":false}", "1"),
+      ("{\"type\":\"boolean\",\"nullable\":false}", "true"),
+      ("{\"type\":\"string\",\"nullable\":false}", "\"text\""),
       (
         "{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}",
-        "[1,2]", false,
+        "[1,2]",
       ),
       (
         "{\"type\":\"object\",\"nullable\":false,\"fields\":{\"x\":{\"type\":\"number\",\"nullable\":false}}}",
-        "{\"x\":1}", false,
+        "{\"x\":1}",
       ),
     ] {
     let (whole, _, _) = chain_lifetime_fixture(
@@ -1097,15 +1094,9 @@ test "Count chains borrow Text but retain recursive and injected provider fundin
     let start = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if immediate {
-      assert_true(
-        start is Some(value) &&
-        value.retained_bytes < full.retained_bytes &&
-        value.execution_bytes < full.execution_bytes,
-      )
-    } else {
-      assert_true(start is None)
-    }
+    let startup = start.unwrap()
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
     let replacement = managed_provider(_ => true, _ => Some(full), (
       _,
@@ -1196,17 +1187,9 @@ test "window chain startup uses original row funding and preserves injected full
 ///|
 test "window reductions retain constructing aggregate backing before row funding" {
   for
-    (aggregate, borrowed) in [
-      ("{\"fn\":\"count\"}", true),
-      (
-        "{\"fn\":\"sum\",\"expr\":{\"add\":[{\"field\":\"id\"},{\"literal\":1}]},\"filter\":{\"gt\":[{\"field\":\"id\"},{\"literal\":0}]},\"distinct\":true}",
-        true,
-      ),
-      ("{\"fn\":\"count\",\"expr\":{\"literal\":\"text\"}}", false),
-      (
-        "{\"fn\":\"array_agg\",\"field\":\"id\",\"max_items\":100,\"order_by\":[{\"id\":\"asc\"}]}",
-        false,
-      ),
+    aggregate in [
+      "{\"fn\":\"count\"}", "{\"fn\":\"sum\",\"expr\":{\"add\":[{\"field\":\"id\"},{\"literal\":1}]},\"filter\":{\"gt\":[{\"field\":\"id\"},{\"literal\":0}]},\"distinct\":true}",
+      "{\"fn\":\"count\",\"expr\":{\"literal\":\"text\"}}", "{\"fn\":\"array_agg\",\"field\":\"id\",\"max_items\":100,\"order_by\":[{\"id\":\"asc\"}]}",
     ] {
     let checked = @pipeline.check(
       chain_lifetime_cursor(
@@ -1260,19 +1243,14 @@ test "window reductions retain constructing aggregate backing before row funding
     let startup = local_module_metered_output_start_capacity(
       original, 0, sequence,
     ).unwrap()
-    if borrowed {
-      assert_true(startup.retained_bytes < full.retained_bytes)
-    } else {
-      // This aggregate constructs its own array before the managed row is
-      // committed. Its complete original output backing remains prepaid.
-      assert_eq(startup.retained_bytes, full.retained_bytes)
-    }
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes < full.execution_bytes)
     @connector.close_capability_registry(registry)
   }
 }
 
 ///|
-test "ROW_NUMBER startup keeps nonprimitive other-function and injected providers fully prepaid" {
+test "analytic startup meters nonprimitive outputs and keeps injected providers fully prepaid" {
   for
     (contract, literal, function_name) in [
       ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", "row_number"),
@@ -1342,14 +1320,12 @@ test "ROW_NUMBER startup keeps nonprimitive other-function and injected provider
     )
     if borrowed {
       assert_true(full.execution_bytes <= generic.execution_bytes)
-      if startup is Some(value) {
-        assert_eq(value.retained_bytes, full.retained_bytes)
-        assert_true(value.execution_bytes <= full.execution_bytes)
-      }
     } else {
       assert_eq(full.execution_bytes, generic.execution_bytes)
-      assert_true(startup is None)
     }
+    let value = startup.unwrap()
+    assert_true(value.retained_bytes < full.retained_bytes)
+    assert_true(value.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
     let replacement = managed_provider(_ => true, _ => Some(full), (
       _,
@@ -1488,7 +1464,7 @@ test "unpivot borrowed cells use original row funding and preserve injected prov
 }
 
 ///|
-test "numeric pivot borrows Text index keys and preserves recursive aggregate or injected fallback" {
+test "numeric pivot borrows Text index keys and meters recursive aggregates and preserves injected fallback" {
   // resource-case-id: numeric_pivot_start_capacity
   for
     (extra, key, value, aggregate, borrowed) in [
@@ -1515,6 +1491,15 @@ test "numeric pivot borrows Text index keys and preserves recursive aggregate or
       whole,
       @execution.generated_sequence_step_index_at(whole, 1).unwrap(),
     ).unwrap()
+    let prepared = @lower.bound_preparation(
+      @execution.generated_sequence_owner(sequence),
+    )
+    let node = @lower.node_at(
+      prepared,
+      @execution.generated_sequence_step_index_at(sequence, 0).unwrap(),
+    ).unwrap()
+    assert_eq(@lower.node_row_count_bound(node, [43]), Some(43))
+    assert_true(@lower.node_row_count_bound(node, []) is None)
     let registry = @connector.prepare_capability_registry(
       [
         {
@@ -1566,7 +1551,11 @@ test "numeric pivot borrows Text index keys and preserves recursive aggregate or
         (full.retained_bytes, full.execution_bytes),
         (generic.retained_bytes, generic.execution_bytes),
       )
-      assert_true(start is None)
+      assert_true(
+        start is Some(value) &&
+        value.retained_bytes < full.retained_bytes &&
+        value.execution_bytes < full.execution_bytes,
+      )
     }
     let starts = Ref(0)
     let replacement = managed_provider(_ => true, _ => Some(full), (
@@ -1603,20 +1592,20 @@ test "numeric pivot borrows Text index keys and preserves recursive aggregate or
 }
 
 ///|
-test "joined branch Append keeps recursive and injected provider fallbacks" {
+test "joined branch Append meters recursive values and preserves injected fallback" {
   for
-    (contract, literal, kind, borrowed) in [
-      ("{\"type\":\"number\",\"nullable\":false}", "1", "inner", true),
-      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", "inner", false),
+    (contract, literal, kind) in [
+      ("{\"type\":\"number\",\"nullable\":false}", "1", "inner"),
+      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", "inner"),
       (
         "{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}",
-        "[1,2]", "inner", false,
+        "[1,2]", "inner",
       ),
       (
         "{\"type\":\"object\",\"nullable\":false,\"fields\":{\"x\":{\"type\":\"number\",\"nullable\":false}}}",
-        "{\"x\":1}", "inner", false,
+        "{\"x\":1}", "inner",
       ),
-      ("{\"type\":\"number\",\"nullable\":false}", "1", "right", true),
+      ("{\"type\":\"number\",\"nullable\":false}", "1", "right"),
     ] {
     let joined = "\"join\":{\"with\":\"value\",\"kind\":\"" +
       kind +
@@ -1660,13 +1649,9 @@ test "joined branch Append keeps recursive and injected provider fallbacks" {
     let startup = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if borrowed {
-      let startup = startup.unwrap()
-      assert_true(startup.retained_bytes < full.retained_bytes)
-      assert_true(startup.execution_bytes < full.execution_bytes)
-    } else {
-      assert_true(startup is None)
-    }
+    let startup = startup.unwrap()
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes < full.execution_bytes)
     let starts = Ref(0)
     let replacement = managed_provider(_ => true, _ => Some(full), (
       _,
@@ -1702,7 +1687,7 @@ test "joined branch Append keeps recursive and injected provider fallbacks" {
 }
 
 ///|
-test "nullable Text DISTINCT defers only actual same-task output and keeps recursive or injected retention" {
+test "nullable Text DISTINCT defers only actual same-task output and preserves injected retention" {
   for recursive in [false, true] {
     let (chain, _, _) = chain_lifetime_fixture(
       "[{\"from\":\"source\",\"derive\":{\"tag\":" +
@@ -1758,13 +1743,9 @@ test "nullable Text DISTINCT defers only actual same-task output and keeps recur
     let startup = local_module_metered_output_start_capacity(
       original, 0, sequence,
     ).unwrap()
-    if recursive {
-      assert_eq(startup.retained_bytes, full.retained_bytes)
-    } else {
-      assert_true(startup.retained_bytes < full.retained_bytes)
-      assert_true(startup.execution_bytes < full.execution_bytes)
-      assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
-    }
+    assert_true(startup.retained_bytes < full.retained_bytes)
+    assert_true(startup.execution_bytes < full.execution_bytes)
+    assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
     let unchanged = local_module_capacity(original, 0).unwrap()
     assert_eq(unchanged.retained_bytes, full.retained_bytes)
     assert_eq(unchanged.execution_bytes, full.execution_bytes)

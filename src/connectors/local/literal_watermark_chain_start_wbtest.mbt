@@ -22,9 +22,8 @@ fn literal_watermark_start_sequence() -> @execution.GeneratedSequence raise {
 }
 
 ///|
-test "literal watermark keeps full output DATA without reserving a legacy sequence table" {
+test "literal watermark meters output DATA without reserving a legacy sequence table" {
   let sequence = literal_watermark_start_sequence()
-  assert_true(selected_literal_binding_chain(sequence))
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,
@@ -66,7 +65,7 @@ test "literal watermark keeps full output DATA without reserving a legacy sequen
   let startup = local_module_metered_output_start_capacity(
     installed, 0, sequence,
   ).unwrap()
-  assert_eq(startup.retained_bytes, full.retained_bytes)
+  assert_true(startup.retained_bytes < full.retained_bytes)
   assert_true(startup.execution_bytes < full.execution_bytes)
   assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
 }
