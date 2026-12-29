@@ -135,6 +135,7 @@ jobs:
           jq -e --arg source "$PRODUCT_SOURCE" '.sourceSha == $source' "$artifacts/native/release/release.json" > /dev/null
           jq -e --arg source "$PRODUCT_SOURCE" '.revision == $source' "$artifacts/node/packed-client-packages.json" > /dev/null
       - name: Install shared packages without running package build scripts
+        id: fixed-packages
         if: matrix.suite != 'source-free-install'
         run: |
           set -euo pipefail
@@ -199,6 +200,18 @@ jobs:
           done
           cat "$evidence/outcomes.txt"
           exit "$failed"
+      - name: Verify registered Model checkpoint selection
+        if: ${{ !cancelled() && matrix.suite == 'source-checks' && steps.fixed-packages.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/focused-cohort-evidence"
+          consumer="$RUNNER_TEMP/fixed-consumer"
+          export ACTQL_PACKED_CLIENT_PACKAGES="$RUNNER_TEMP/fixed-cohort/node"
+          export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/actql-npm-cache"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --experimental-strip-types scripts/prepare-packed-client-install-cache.mts "$ACTQL_TEST_NPM_CACHE"
+          node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/registered-checkpoints" --registered-checkpoints-only \
+            2>&1 | tee "$evidence/registered-checkpoints.tap"
       - name: Verify the existing approved Model and Effect routes
         if: matrix.suite == 'model-routes'
         run: |
@@ -238,6 +251,7 @@ jobs:
           name: cohort-f5fc-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/focused-cohort-evidence
+            ${{ runner.temp }}/registered-checkpoints/summary.json
             ${{ runner.temp }}/fixed-cohort/native/release/source-free-install-*.json
             ${{ runner.temp }}/fixed-cohort/native/release/source-free-observed-*.json
           if-no-files-found: warn
