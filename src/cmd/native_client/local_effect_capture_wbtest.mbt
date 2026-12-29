@@ -803,11 +803,17 @@ test "measured Model Preview keeps the imported bodies and excludes cold recover
   assert_true(physical_equal(held[0], imported))
   assert_true(physical_equal(original[0], warm))
   let live_row = @execution.execution_capacity(1L, 1L).unwrap()
-  let unfinished = [imported, live_row, zero, zero, zero, zero]
-  assert_true(
-    @local_host.native_local_measured_effect_preview_recipe(
-      unfinished, original, preview,
-    )
-    is None,
+  let with_rows = [imported, live_row, zero, zero, zero, zero]
+  let grown = @local_host.native_local_measured_effect_preview_recipe(
+    with_rows, original, preview,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(grown[0]),
+    @execution.execution_capacity_retained_bytes(selected[0]),
   )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(grown[0]),
+    @execution.execution_capacity_execution_bytes(selected[0]),
+  )
+  assert_true(physical_equal(grown[1], live_row))
 }

@@ -610,8 +610,6 @@ pub fn complete_installed_effect_operation_response_projection(ClientInstalledEf
 
 pub fn complete_installed_effect_owned_physical_operation(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn complete_installed_effect_preview_dispatch_wire(String, InstalledEffectPreviewDispatchKeys, String, String, Int32, Int32, Int32) -> Result[(String, @run_publication.EffectPreviewIdentity), @run_publication.EffectPreviewIdentityIssue]
-
 pub fn[I, S] complete_installed_source_material(@physical_resources.PreparationCapacity[I, (S, @client_source_publication.PreparedPublishedQueryEnvironment)], I, S, @client_source_publication.PreparedPublishedQueryEnvironment, @execution_relation.ExecutionCapacity) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
 
 pub fn complete_installed_whole_source_input(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, @execution_query.CapturedInputSource) -> Unit raise ClientInstalledCaptureHostIssue

@@ -49,7 +49,7 @@ test "warm File Preview grows the same reservation from the completed writer usa
   let fixed = @execution.execution_capacity(402744160L, 536961888L).unwrap()
   let held = [imported, empty, empty, empty, empty, empty]
   let original = [fixed, empty, empty, empty, empty, empty]
-  let frame = native_local_measured_effect_preview_workspace(held, original).unwrap()
+  let frame = native_local_measured_effect_preview_workspace(original).unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(frame), 0L)
   assert_eq(@execution.execution_capacity_execution_bytes(frame), 134217728L)
   let (scope, _, _) = native_application_projection_fixture()

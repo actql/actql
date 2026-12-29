@@ -190,21 +190,11 @@ pub(all) enum NativeLocalEffectPreviewStage {
 }
 
 ///|
-// The Model producer has returned the import and row constructors. Its
-// originals still belong to the same capture. Only the warm constructor
-// workspace is needed before the Preview writer reports its actual shape.
+// File Preview borrows the original capture's bounded metadata workspace.
 fn native_local_measured_effect_preview_workspace(
-  held : Array[@execution.ExecutionCapacity],
   warm : Array[@execution.ExecutionCapacity],
 ) -> @execution.ExecutionCapacity? {
-  guard held.length() == 6 &&
-    warm.length() == 6 &&
-    @execution.execution_capacity_retained_bytes(held[1]) == 0L &&
-    @execution.execution_capacity_execution_bytes(held[1]) == 0L &&
-    @execution.execution_capacity_execution_bytes(held[0]) ==
-    @execution.execution_capacity_retained_bytes(held[0]) else {
-    return None
-  }
+  guard warm.length() == 6 else { return None }
   @execution.execution_capacity(
     0L,
     @execution.execution_capacity_execution_bytes(warm[0]) -
@@ -221,12 +211,15 @@ pub fn native_local_measured_effect_preview_recipe(
   warm : Array[@execution.ExecutionCapacity],
   preview : @execution.ExecutionCapacity,
 ) -> Array[@execution.ExecutionCapacity]? {
-  guard native_local_measured_effect_preview_workspace(held, warm)
-    is Some(frame) else {
+  guard held.length() == 6 &&
+    native_local_measured_effect_preview_workspace(warm) is Some(frame) else {
     return None
   }
   let previous = @execution.execution_capacity_retained_bytes(held[0])
-  let workspace = @execution.execution_capacity_execution_bytes(frame)
+  let workspace = Int64::max(
+    @execution.execution_capacity_execution_bytes(frame),
+    @execution.execution_capacity_execution_bytes(held[0]) - previous,
+  )
   let preview_r = @execution.execution_capacity_retained_bytes(preview)
   guard @execution.execution_capacity_execution_bytes(preview) - preview_r <=
     workspace &&
@@ -369,9 +362,8 @@ fn build_native_local_effect_preview(
   let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let warm_preview = if construction.funding is File(_) &&
-    proposals.uses_measured_model_proposal() {
-    guard construction.workspace == 0L && capture_recipes.get(1) is Some(warm) else {
+  let warm_preview = if construction.funding is File(_) {
+    guard capture_recipes.get(1) is Some(warm) else {
       let issue = NativeLocalEffectProposalIssue::Managed(InsufficientCapacity)
       report(issue)
       fail_native_local_effect_preview(Growth, cause=Some(issue))
@@ -386,10 +378,7 @@ fn build_native_local_effect_preview(
   let staged = match warm_preview {
     Some(warm) =>
       construction.prepare_body_result(
-        native_local_measured_effect_preview_workspace(
-          construction.recipe,
-          warm,
-        ),
+        native_local_measured_effect_preview_workspace(warm),
       )
     None => construction.rebase(construction.recipe)
   }
@@ -458,14 +447,6 @@ fn build_native_local_effect_preview(
   let checked_preview = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
-  let mut measured_preview = proposals.measured_model_capture
-  for index in 0..<@syntax.effect_header_count(checked_preview) {
-    if @syntax.effect_header_at(checked_preview, index) is Some(header) &&
-      @syntax.effect_header_kind(header) == "create" {
-      measured_preview = true
-      break
-    }
-  }
   // Result width is a per-member limit. The static inventory spends the
   // checked selector and change fields across the entire Effect Set.
   let mut plan_fields = 0L
@@ -610,29 +591,25 @@ fn build_native_local_effect_preview(
         .map_err(issue => NativeLocalEffectProposalIssue::PreviewIdentity(issue))
         .require_native_local_preview_proposal(report)
       identities.push(identity)
-      if measured_preview {
-        // Both growing per-member vectors remain live through their digest
-        // and member construction. Keep their backing with all earlier rows.
-        guard @execution.preparation_array_representation(
-            2L,
-            2L * entry.rows.length().to_int64(),
-            true,
-          )
-          .bind(@execution.preparation_representation_cost)
-          .bind(bytes => {
-            @execution.checked_preparation_add_product(
-              draft_row_bytes, bytes, 1L,
-            )
-          })
-          is Some(retained) else {
-          report(Managed(InsufficientCapacity))
-          raise NativeLocalEffectPreviewIssue::TargetUnavailable
-        }
-        draft_row_bytes = retained
-        construction
-        .prepare_body_result(@execution.execution_capacity(0L, draft_row_bytes))
-        .require_native_local_preview_proposal(report)
+      // Both growing per-member vectors remain live through their digest
+      // and member construction. Keep their backing with all earlier rows.
+      guard @execution.preparation_array_representation(
+          2L,
+          2L * entry.rows.length().to_int64(),
+          true,
+        )
+        .bind(@execution.preparation_representation_cost)
+        .bind(bytes => {
+          @execution.checked_preparation_add_product(draft_row_bytes, bytes, 1L)
+        })
+        is Some(retained) else {
+        report(Managed(InsufficientCapacity))
+        raise NativeLocalEffectPreviewIssue::TargetUnavailable
       }
+      draft_row_bytes = retained
+      construction
+      .prepare_body_result(@execution.execution_capacity(0L, draft_row_bytes))
+      .require_native_local_preview_proposal(report)
       let (changes, capability, footprint) = match target {
         RegisteredPreviewTarget(selected) => {
           let changes : Array[Json] = []
@@ -746,11 +723,9 @@ fn build_native_local_effect_preview(
                 target.prepared_request() is Some((request_wire, request_cid)) else {
                 raise NativeLocalEffectPreviewIssue::TargetUnavailable
               }
-              if measured_preview {
-                draft_row_bytes = construction.fund_preview_target_row(
-                  request_wire, draft_row_bytes, report,
-                )
-              }
+              draft_row_bytes = construction.fund_preview_target_row(
+                request_wire, draft_row_bytes, report,
+              )
               guard native_local_effect_preview_json(request_wire)
                 is Object(request) &&
                 request.get("target") is Some(target_value) &&
@@ -955,11 +930,9 @@ fn build_native_local_effect_preview(
       "executed": false,
       "effect_preview_cid": Json::string(pending),
     }
-    if measured_preview {
-      construction.fund_preview_draft_encoding(
-        draft_json, draft_row_bytes, max_bytes, max_nodes, max_depth, report,
-      )
-    }
+    construction.fund_preview_draft_encoding(
+      draft_json, draft_row_bytes, max_bytes, max_nodes, max_depth, report,
+    )
     let (draft, draft_bytes, draft_nodes, draft_depth) = encode_with_usage(
       draft_json,
     )
@@ -967,54 +940,44 @@ fn build_native_local_effect_preview(
       draft, draft_bytes, draft_nodes, draft_depth, sources, identities, row_count,
     )
   }
-  let (semantic, authored, identity) = if measured_preview {
-    // Member/row/digest placeholders use the same 71 ASCII units as their
-    // issued CIDs. The emitted shape adds only row_order strings to this
-    // draft; row_count includes both authored inserts and observed targets.
-    construction
-    .prepare_body_result(
-      @publication.effect_preview_semantic_authoring_construction_inventory(
-        draft_bytes, draft_nodes, draft_depth, row_count, max_bytes, max_nodes,
-      ).bind(inventory => {
-        @execution.preparation_representation_cost({
-          // The authored and later completion carriers stay paid here.
-          record_headers: inventory.record_headers + 5L,
-          reference_slots: inventory.reference_slots + 7L,
-          scalar_words: inventory.scalar_words + 9L,
-          owned_utf16_units: inventory.owned_utf16_units +
-          draft.length().to_int64(),
-          owned_wire_bytes: inventory.owned_wire_bytes,
-        }).bind(bytes => @execution.execution_capacity(0L, bytes))
-      }),
+  // Member/row/digest placeholders use the same 71 ASCII units as their
+  // issued CIDs. The emitted shape adds only row_order strings to this
+  // draft; row_count includes both authored inserts and observed targets.
+  construction
+  .prepare_body_result(
+    @publication.effect_preview_semantic_authoring_construction_inventory(
+      draft_bytes, draft_nodes, draft_depth, row_count, max_bytes, max_nodes,
+    ).bind(inventory => {
+      @execution.preparation_representation_cost({
+        // The authored and later completion carriers stay paid here.
+        record_headers: inventory.record_headers + 5L,
+        reference_slots: inventory.reference_slots + 7L,
+        scalar_words: inventory.scalar_words + 9L,
+        owned_utf16_units: inventory.owned_utf16_units +
+        draft.length().to_int64(),
+        owned_wire_bytes: inventory.owned_wire_bytes,
+      }).bind(bytes => @execution.execution_capacity(0L, bytes))
+    }),
+  )
+  .require_native_local_preview_proposal(report)
+  let authored = @publication.prepare_authored_effect_preview(
+      draft, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
     )
+    .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
     .require_native_local_preview_proposal(report)
-    let authored = @publication.prepare_authored_effect_preview(
-        draft, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
-      .require_native_local_preview_proposal(report)
-    let identity = @publication.authored_effect_preview_identity(authored)
-    let capacity = @local.installed_effect_preview_dispatch_capacity(identity)
-      .map_err(issue => {
-        match issue {
-          CapacityExceeded =>
-            NativeLocalEffectProposalIssue::Managed(InsufficientCapacity)
-          _ => NativeLocalEffectProposalIssue::PreviewDispatch(issue)
-        }
-      })
-      .require_native_local_preview_proposal(report)
-    construction
-    .prepare_body_result(Some(capacity))
+  let identity = @publication.authored_effect_preview_identity(authored)
+  let capacity = @local.installed_effect_preview_dispatch_capacity(identity)
+    .map_err(issue => {
+      match issue {
+        CapacityExceeded =>
+          NativeLocalEffectProposalIssue::Managed(InsufficientCapacity)
+        _ => NativeLocalEffectProposalIssue::PreviewDispatch(issue)
+      }
+    })
     .require_native_local_preview_proposal(report)
-    ("", Some(authored), identity)
-  } else {
-    let (semantic, identity) = @publication.author_effect_preview_semantic_wire(
-        draft, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
-      .require_native_local_preview_proposal(report)
-    (semantic, None, identity)
-  }
+  construction
+  .prepare_body_result(Some(capacity))
+  .require_native_local_preview_proposal(report)
   let dispatch = @local.prepare_installed_effect_preview_dispatch_keys(
       identity, scope,
     )
@@ -1027,49 +990,36 @@ fn build_native_local_effect_preview(
       }
     })
     .require_native_local_preview_proposal(report)
-  let completion = match authored {
-    Some(original) => {
-      let prepared = @local.prepare_installed_effect_preview_dispatch_completion(
-          original, dispatch,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
-        .require_native_local_preview_proposal(report)
-      let usage = @publication.prepared_effect_preview_dispatch_usage(prepared)
-      if warm_preview is Some(warm) {
-        let (bytes, nodes, depth) = usage
-        guard @local.installed_physical_write_preview_capacity(
-            bytes, nodes, depth,
-          )
-          is Some(document) &&
-          native_local_measured_effect_preview_recipe(
-            construction.recipe,
-            warm,
-            document,
-          )
-          is Some(recipe) else {
-          let issue = NativeLocalEffectProposalIssue::Managed(
-            InsufficientCapacity,
-          )
-          report(issue)
-          fail_native_local_effect_preview(Growth, cause=Some(issue))
-        }
-        construction
-        .rebase(recipe)
-        .require_native_local_preview_proposal(report)
-      }
-      construction
-      .prepare_body_result(
-        @local.installed_effect_preview_completion_capacity(usage, dispatch),
+  let prepared = @local.prepare_installed_effect_preview_dispatch_completion(
+      authored, dispatch,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
+    .require_native_local_preview_proposal(report)
+  let usage = @publication.prepared_effect_preview_dispatch_usage(prepared)
+  if warm_preview is Some(warm) {
+    let (bytes, nodes, depth) = usage
+    guard @local.installed_physical_write_preview_capacity(bytes, nodes, depth)
+      is Some(document) &&
+      native_local_measured_effect_preview_recipe(
+        construction.recipe,
+        warm,
+        document,
       )
-      .require_native_local_preview_proposal(report)
-      @publication.admit_prepared_effect_preview_dispatch(prepared)
+      is Some(recipe) else {
+      let issue = NativeLocalEffectProposalIssue::Managed(InsufficientCapacity)
+      report(issue)
+      fail_native_local_effect_preview(Growth, cause=Some(issue))
     }
-    None =>
-      @local.complete_installed_effect_preview_dispatch_wire(
-        semantic, dispatch, run_cid, authoring_cid, max_bytes, max_nodes, max_depth,
-      )
+    construction.rebase(recipe).require_native_local_preview_proposal(report)
   }
-  let (completed, completed_identity) = completion
+  construction
+  .prepare_body_result(
+    @local.installed_effect_preview_completion_capacity(usage, dispatch),
+  )
+  .require_native_local_preview_proposal(report)
+  let (completed, completed_identity) = @publication.admit_prepared_effect_preview_dispatch(
+      prepared,
+    )
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
     .require_native_local_preview_proposal(report)
   let keys = @local.confirm_installed_effect_preview_dispatch_keys(
@@ -1108,20 +1058,18 @@ fn build_native_local_effect_preview(
       raise NativeLocalEffectPreviewIssue::ProposalUnavailable
     }
   }
-  if measured_preview {
-    // Keep the eventual geometry reference on this same Preview record.
-    construction
-    .prepare_body_result(
-      @execution.preparation_representation_cost({
-        record_headers: 1L,
-        reference_slots: 2L,
-        scalar_words: 2L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      }).bind(bytes => @execution.execution_capacity(bytes, bytes)),
-    )
-    .require_native_local_preview_proposal(report)
-  }
+  // Keep the eventual geometry reference on this same Preview record.
+  construction
+  .prepare_body_result(
+    @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 2L,
+      scalar_words: 2L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).bind(bytes => @execution.execution_capacity(bytes, bytes)),
+  )
+  .require_native_local_preview_proposal(report)
   let held : NativeLocalEffectPreview = {
     _retained_observation: observation,
     _retained_invocation: invocation,

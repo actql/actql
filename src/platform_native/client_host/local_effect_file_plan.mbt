@@ -144,8 +144,28 @@ pub fn prepare_native_local_file_effect_operation_demand(
     })
     // Retain the SAME initial recipe. The first capture grows only for its
     // actual original bodies; its maximum is a refusal bound, not a grant.
-    let quantities = warm_capture.copy()
-    let maximum = warm_capture.copy()
+    let preview_basis = warm_capture.copy()
+    let maximum = warm_capture
+    let fixed = warm_capture[0]
+    // Preview joins the existing capture after the target reads. Keep the
+    // independent recovery allowance and the constructor workspace before
+    // then. The original maximum still bounds growth on the same token.
+    guard @local.installed_physical_write_preview_capacity(
+        record_bytes,
+        policy.effects.max_admission_nodes,
+        policy.effects.max_admission_depth,
+      )
+      is Some(preview) else {
+      raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+    }
+    let deferred = @execution.execution_capacity_retained_bytes(preview)
+    preview_basis[0] = @execution.execution_capacity(
+      @execution.execution_capacity_retained_bytes(fixed) - deferred,
+      @execution.execution_capacity_execution_bytes(fixed) - deferred,
+    ).unwrap_or_else(() => {
+      raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+    })
+    let quantities = preview_basis.copy()
     if index == 0 {
       if @execution.execution_capacity_retained_bytes(imports.0) > 0L {
         quantities[0] = imports.0
@@ -163,7 +183,7 @@ pub fn prepare_native_local_file_effect_operation_demand(
     })
     let capture = if index == 0 {
       capture_recipes.push(quantities)
-      capture_recipes.push(warm_capture)
+      capture_recipes.push(preview_basis)
       @local.prepare_installed_effect_staged_extent(
         initial,
         @local.prepare_installed_effect_capture_recipe_extent(

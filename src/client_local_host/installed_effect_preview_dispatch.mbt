@@ -77,30 +77,6 @@ pub fn prepare_installed_effect_preview_dispatch_completion(
 }
 
 ///|
-pub fn complete_installed_effect_preview_dispatch_wire(
-  wire : String,
-  dispatch : InstalledEffectPreviewDispatchKeys,
-  run : String,
-  authoring : String,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> Result[
-  (String, @publication.EffectPreviewIdentity),
-  @publication.EffectPreviewIdentityIssue,
-] {
-  @publication.complete_effect_preview_dispatch_keys_with_identity(
-    wire,
-    dispatch.cids,
-    run,
-    authoring,
-    bytes,
-    nodes,
-    depth,
-  )
-}
-
-///|
 pub fn confirm_installed_effect_preview_dispatch_keys(
   identity : @publication.EffectPreviewIdentity,
   dispatch : InstalledEffectPreviewDispatchKeys,
@@ -142,23 +118,35 @@ pub fn installed_effect_preview_dispatch_capacity(
   let mut text = 0L
   let mut largest = 1
   for index in 0..<members {
-    guard @publication.effect_preview_member_kind(preview, index)
-      is Some("create" | "update" | "delete" | "upsert") &&
+    guard @publication.effect_preview_member_kind(preview, index) is Some(kind) &&
       @publication.effect_preview_row_count(preview, index) is Some(count) else {
       return Err(InvalidRowKey)
     }
     rows += count.to_int64()
     for row in 0..<count {
-      guard @publication.effect_preview_row_correlation_wire(
-          preview, index, row,
-        )
-        is Some(correlation) &&
-        @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
-        bytes > 0 else {
-        return Err(InvalidRowKey)
+      let (bytes, units) = if kind == "command" && count > 1 {
+        // The key constructor quotes the admitted row CID for each Command
+        // row of a multirow member, rather than using its collection target.
+        guard @publication.effect_preview_row_identity(preview, index, row)
+          is Some(identity) &&
+          identity.length() + 2 <= max_key_bytes else {
+          return Err(InvalidRowKey)
+        }
+        let units = identity.length() + 2
+        (units, units.to_int64())
+      } else {
+        guard @publication.effect_preview_row_correlation_wire(
+            preview, index, row,
+          )
+          is Some(correlation) &&
+          @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
+          bytes > 0 else {
+          return Err(InvalidRowKey)
+        }
+        (bytes, correlation.length().to_int64())
       }
       largest = Int32::max(largest, bytes)
-      text += correlation.length().to_int64()
+      text += units
     }
   }
   let nodes = Int32::min(largest, max_key_nodes)
