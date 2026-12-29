@@ -2615,8 +2615,6 @@ pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, Client
 
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
-pub fn[E] confirm_client_local_node_values_first_write(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
-
 pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWrite, ClientLocalNodeValuesSubmission, read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)?) -> ClientSavedSubmissionSnapshot?
 
 pub fn[E] confirm_client_model_waiting_checkpoint_write(ClientModelWaitingCheckpointWrite, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCheckpointJournalRecord, E]

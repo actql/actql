@@ -377,34 +377,6 @@ pub fn client_local_node_values_first_write_matches_reference(
 }
 
 ///|
-/// Read back the original candidate after an ambiguous physical return. The
-/// same pending caller may use this observation only under its existing
-/// dispatch guard. An advanced Submission or Run is handled by ordinary
-/// refresh and cannot satisfy this original Preparing continuation.
-pub fn[E] confirm_client_local_node_values_first_write(
-  value : ClientLocalNodeValuesFirstWrite,
-  reference : ClientSubmissionReferenceRecord,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-) -> Result[Unit, E] {
-  if !client_local_node_values_first_write_matches_reference(value, reference) {
-    return Err(custody_lost)
-  }
-  let preparing = value.original.preparing
-  let (target, _) = client_local_node_values_preparing_point(
-    value.original.reference,
-  )
-  confirm_node_values_exact_row(
-    read,
-    target.namespace_name,
-    preparing.key,
-    preparing.revision,
-    preparing.body,
-    custody_lost,
-  ).bind(_ => confirm_node_values_first_run_rows(value, read, custody_lost))
-}
-
-///|
 fn[E] confirm_node_values_exact_row(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   namespace_name : String,

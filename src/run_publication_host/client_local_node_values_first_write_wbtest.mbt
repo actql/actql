@@ -218,59 +218,9 @@ fn verify_node_values_first_write(
     )
   })
   original_rows.insert(3, ("client_submitted_intents", preparing))
-  fn confirm(rows) {
-    confirm_client_local_node_values_first_write(
-      selected,
-      reference,
-      (table, row, _) => inventory_read(rows, table, row),
-      "foreign",
-    )
-  }
-  assert_true(confirm(original_rows) is Ok(_))
-  let public_locator = original_rows[4]
-  original_rows[4] = (public_locator.0, { ..public_locator.1, revision: 1L, })
-  assert_true(confirm(original_rows) is Err("foreign"))
-  original_rows[4] = public_locator
   verify_local_saved_run_original(first, installed, binding, original_rows)
   verify_node_values_submission_completion(first, installed, original_rows)
   verify_node_values_pending_start(first, selected, original_rows)
-  let other_reference = prepare_client_submission_reference_record(
-    client_submission_reference_record_epoch(reference),
-    "first-write-foreign",
-  ).unwrap()
-  assert_true(
-    confirm_client_local_node_values_first_write(
-      selected,
-      other_reference,
-      (_, _, _) => Err("should not read"),
-      "foreign",
-    )
-    is Err("foreign"),
-  )
-  let original_run = original_rows[1]
-  original_rows[1] = (original_run.0, { ..original_run.1, revision: 1L, })
-  assert_true(confirm(original_rows) is Err("foreign"))
-  original_rows[1] = original_run
-  let original_locator = original_rows[2]
-  original_rows[2] = (
-    original_locator.0,
-    {
-      ..original_locator.1,
-      body: Bytes::makei(locator_body.length(), _ => 65),
-    },
-  )
-  assert_true(confirm(original_rows) is Err("foreign"))
-  original_rows[2] = original_locator
-  original_rows[0] = (
-    "client_run_custody",
-    inventory_row("issued", b"2", revision=4L),
-  )
-  assert_true(confirm(original_rows) is Ok(_))
-  original_rows[3] = (
-    "client_submitted_intents",
-    { ..preparing, revision: preparing.revision + 1L, },
-  )
-  assert_true(confirm(original_rows) is Err("foreign"))
   let before_failure = caps.val
   assert_true(
     select(

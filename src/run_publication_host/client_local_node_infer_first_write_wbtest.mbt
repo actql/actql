@@ -223,63 +223,13 @@ fn verify_node_infer_first_write(
     Some(source_free_policy_originals_wire),
   )
   assert_eq(mutations[4].3, @utf8.encode(material.wire))
-  let rows = mutations.map(mutation => {
-    (
-      mutation.0,
-      inventory_row(
-        mutation.1,
-        mutation.3,
-        revision=mutation.2.map(rev => rev + 1L).unwrap_or(0L),
-      ),
-    )
-  })
-  rows.push(("client_submitted_intents", preparing))
-  fn confirm() {
-    confirm_client_local_node_values_first_write(
-      staged,
-      reference,
-      (ns, row_key, _) => inventory_read(rows, ns, row_key),
-      "custody lost",
-    )
-  }
-  assert_true(confirm() is Ok(_))
-  // A valid alternate packet cannot acknowledge this submission's
-  // original Model Write, even when the Run identity and revision still match.
-  let foreign_policy =
-    #|{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":false,"version":"actql-effective-data-policy/0.1"}
-  let foreign_policy_cid = "sha256:c85fc550a861f767d757f1a578443e4ca62ffbcce149f8803f0fedd5da64d6bc"
-  let foreign_packet = encode_client_run_policy_originals([
-    ("data_policy", foreign_policy_cid, foreign_policy),
-  ]).unwrap()
-  let foreign_bodies = read_client_run_policy_originals(foreign_packet).unwrap()
   assert_eq(
-    @publication.captured_effect_dependency_body_cid(foreign_bodies[0]),
-    foreign_policy_cid,
-  )
-  let original_run = rows[1]
-  fn encode_run(record : ClientRunJournalEncoding) {
     client_run_journal_row_body(
-      record,
+      stored,
       local_run_policy_originals=policy,
       run_observation_originals=observation,
-    ).unwrap()
-  }
-  assert_eq(encode_run(stored), original_run.1.body)
-  let replacement = encode_run({
-    ..stored,
-    publication_policy_originals: Some(foreign_packet),
-  })
-  rows[1] = (original_run.0, { ..original_run.1, body: replacement, })
-  assert_true(confirm() is Err("custody lost"))
-  rows[1] = original_run
-  assert_true(confirm() is Ok(_))
-  assert_eq(quotes.length(), paid_quotes)
-  let saved = rows[4]
-  rows[4] = (saved.0, { ..saved.1, revision: 1L, })
-  assert_true(confirm() is Err("custody lost"))
-  rows[4] = saved
-  rows.push(
-    ("client_task_run_materials", inventory_row(chunk_keys[3], b"foreign")),
+    ).unwrap(),
+    mutations[1].3,
   )
-  assert_true(confirm() is Err("custody lost"))
+  assert_eq(quotes.length(), paid_quotes)
 }
