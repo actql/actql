@@ -2,6 +2,14 @@
 type EffectCaptureCustody
 
 ///|
+pub fn Store::effect_capture_custody_construction(
+  _self : Store,
+  _wire : String,
+) -> PrivateEvidenceCustodyConstruction? {
+  None
+}
+
+///|
 pub fn[Issue] Store::observe_effect_capture(
   _self : Store,
   _definition : @publication.PublicationContract,

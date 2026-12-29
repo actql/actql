@@ -52,7 +52,11 @@ fn prepare_private_effect_custody(
     Err(issue) => return Err(PrivateEvidence(issue))
   }
   if envelope.length() > store.max_record_bytes {
-    return Err(InvalidConfiguration)
+    guard table == "effect_capture_custody" &&
+      store.max_record_bytes >= effect_capture_parts_reference_bytes &&
+      envelope.length() <= effect_capture_max_envelope_bytes() else {
+      return Err(InvalidConfiguration)
+    }
   }
   Ok({
     store,
@@ -97,6 +101,25 @@ struct EffectCaptureCustody {
 }
 
 ///|
+pub fn Store::effect_capture_custody_construction(
+  self : Store,
+  wire : String,
+) -> PrivateEvidenceCustodyConstruction? {
+  guard !self.closed &&
+    !self.retiring &&
+    private_evidence_custody_wire_construction(wire) is Some(layout) else {
+    return None
+  }
+  if layout.envelope_bytes <= self.max_record_bytes {
+    Some(layout)
+  } else if self.max_record_bytes >= effect_capture_parts_reference_bytes {
+    Some(effect_capture_parts_construction(layout, layout.envelope_bytes))
+  } else {
+    None
+  }
+}
+
+///|
 /// Fund the exact ciphertext extent and authenticate its body in one Store
 /// Read. The continued Run supplies its semantic identity, never the row key.
 pub fn[Issue] Store::observe_effect_capture(
@@ -121,15 +144,40 @@ pub fn[Issue] Store::observe_effect_capture(
       Err(issue) => return Err(Database(issue))
     }
     guard header.revision == 0L &&
-      header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(header.body_bytes) is Some(layout) else {
+      header.body_bytes <= self.max_record_bytes.to_int64() else {
       return Err(RecoveryRequired)
+    }
+    let (layout, original_wire_bound) = if header.body_bytes ==
+      effect_capture_parts_reference_bytes.to_int64() {
+      let row = match
+        read.rows.read_exact_body_extent(
+          "effect_capture_custody", holding, header,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Database(issue))
+      }
+      guard EffectCaptureRecordParts::decode(row.body, self.max_record_bytes)
+        is Ok(Some(parts)) &&
+        private_evidence_envelope_construction(parts.reference.bytes.to_int64())
+        is Some(layout) else {
+        return Err(RecoveryRequired)
+      }
+      (
+        effect_capture_parts_construction(layout, parts.reference.bytes),
+        parts.reference.bytes.to_int64(),
+      )
+    } else {
+      guard private_evidence_envelope_construction(header.body_bytes)
+        is Some(layout) else {
+        return Err(RecoveryRequired)
+      }
+      (layout, header.body_bytes)
     }
     let retained = {
       ..layout.retained,
       // The returned UTF16 wire survives the cipher workspace. The observed
       // envelope dominates the UTF8 plaintext's byte and UTF16 unit counts.
-      owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
+      owned_utf16_units: layout.retained.owned_utf16_units + original_wire_bound,
     }
     let key = match fund({ ..layout, retained, }) {
       Ok(value) => value
@@ -230,8 +278,21 @@ fn Store::read_private_evidence_bytes_at_extent(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
+  let envelope = if table == "effect_capture_custody" {
+    match EffectCaptureRecordParts::decode(row.body, self.max_record_bytes) {
+      Ok(None) => row.body
+      Ok(Some(parts)) =>
+        match parts.read(store_read, holding) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    row.body
+  }
   let plain = match
-    crypto.open_private_evidence(key, kind, semantic_cid, row.body) {
+    crypto.open_private_evidence(key, kind, semantic_cid, envelope) {
     Ok(value) => value
     Err(issue) => return Err(PrivateEvidence(issue))
   }
@@ -458,7 +519,12 @@ fn EffectCaptureCustody::retry_cleanup_in_scope(
 pub fn EffectCaptureCustody::reserved_bytes(
   self : EffectCaptureCustody,
 ) -> Int64 {
-  self.private_custody.reserved_bytes()
+  let body = self.private_custody.reserved_bytes()
+  if body > self.private_custody.store.max_record_bytes.to_int64() {
+    body + effect_capture_parts_reference_bytes.to_int64()
+  } else {
+    body
+  }
 }
 
 ///|
@@ -1087,7 +1153,18 @@ fn PrivateEffectEvidenceCustody::read(
     return Ok((row, true))
   }
   guard row.revision == 0L else { return Err(StateCollision) }
-  let envelope = if model_files &&
+  let envelope = if self.table == "effect_capture_custody" {
+    match
+      EffectCaptureRecordParts::decode(row.body, self.store.max_record_bytes) {
+      Ok(None) => row.body
+      Ok(Some(parts)) =>
+        match parts.read(store_read, self.holding) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+      Err(issue) => return Err(issue)
+    }
+  } else if model_files &&
     row.body.length() == @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES {
     guard @run_host.ClientModelEvidenceFileReference::decode(
         row.body,
@@ -1154,6 +1231,22 @@ fn PrivateEffectEvidenceCustody::persist(
   if self.transaction_uncertain {
     return Err(CleanupPending)
   }
+  let parts = if self.table == "effect_capture_custody" &&
+    self.envelope.length() > self.store.max_record_bytes {
+    Some(EffectCaptureRecordParts::{
+      reference: {
+        bytes: self.envelope.length(),
+        digest: @sha.hex(self.envelope),
+      },
+      part_bytes: self.store.max_record_bytes,
+    })
+  } else {
+    None
+  }
+  let (reservation_bytes, reservation_objects) = match parts {
+    Some(parts) => parts.reservation()
+    None => (self.reservation_bytes, self.reservation_objects)
+  }
   let db = self.store.database
   match db.begin_immediate() {
     Ok(_) => ()
@@ -1165,18 +1258,18 @@ fn PrivateEffectEvidenceCustody::persist(
       Ok(true) => return Err(RecoveryRequired)
       Err(issue) => return Err(issue)
     }
-    match self.read(store_write.read_access()) {
+    let exists = match self.read(store_write.read_access()) {
       Ok((_, true)) => return Err(RecoveryRequired)
-      Ok((_, false)) => ()
-      Err(Database(@sqlite.NotFound)) => ()
+      Ok((_, false)) => true
+      Err(Database(@sqlite.NotFound)) => false
       Err(issue) => return Err(issue)
     }
     match
       store_write.reserve_capacity_in_transaction(
         "publication_payload",
         self.capacity_key,
-        self.reservation_bytes,
-        self.reservation_objects,
+        reservation_bytes,
+        reservation_objects,
         self.store.capacity_bytes,
         self.store.max_objects,
       ) {
@@ -1186,6 +1279,27 @@ fn PrivateEffectEvidenceCustody::persist(
     }
     match
       allocation_prepare(self.store, self.step_prefix + "-before-persist", () => {
+        if parts is Some(parts) {
+          if exists {
+            return Ok(())
+          }
+          return parts
+            .insert(store_write, self.holding, self.envelope)
+            .bind(_ => {
+              let locator = parts.encode()
+              match
+                store_write.insert_with_body_extent(
+                  self.table,
+                  self.holding,
+                  locator,
+                  locator.length().to_int64(),
+                ) {
+                Ok(0L) => Ok(())
+                Ok(_) => Err(StateCollision)
+                Err(issue) => Err(Database(issue))
+              }
+            })
+        }
         // A prepared raw observation reserves both the descriptor and response.
         let inserted = if self.preparation is Some(_) {
           store_write.insert(self.table, self.holding, self.envelope)
@@ -1277,6 +1391,36 @@ fn PrivateEffectEvidenceCustody::retry_cleanup(
       }
     }
     Err(issue) => return Err(issue)
+  }
+  if !complete &&
+    self.table == "effect_capture_custody" &&
+    EffectCaptureRecordParts::decode(row.body, self.store.max_record_bytes)
+    is Ok(Some(parts)) {
+    let result = self.store.with_payload_admission_transaction(() => {
+      let read = store_write.read_access()
+      let current = match
+        read.read_with_body_limit(self.table, self.holding, row.body.length().to_int64()) {
+        Ok(value) => value
+        Err(issue) => return Err(Database(issue))
+      }
+      guard current.revision == row.revision && current.body == row.body else {
+        return Err(StateCollision)
+      }
+      allocation_prepare(self.store, self.step_prefix + "-before-cleanup", () => {
+        // `self.read` authenticated the envelope. The current locator
+        // binds the same ciphertext length and digest in this transaction.
+        parts.read(read, self.holding).bind(envelope => {
+          parts.retire_in_transaction(
+            store_write, self.holding, row, envelope, Some(self.terminal),
+          )
+        })
+      })
+    })
+    if result is Err(issue) {
+      return Err(issue)
+    }
+    observe(self.store, self.step_prefix + "-terminal-saved")
+    return Ok(true)
   }
   if !complete {
     match

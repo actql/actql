@@ -172,8 +172,16 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     max_depth: 16,
   }
   let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(preview))
-  for retain_review in [false, true] {
-    let name = "retired-review-" + retain_review.to_string()
+  for
+    (retain_review, split_capture) in [
+      (false, false),
+      (true, false),
+      (false, true),
+    ] {
+    let name = "retired-review-" +
+      retain_review.to_string() +
+      "-" +
+      split_capture.to_string()
     guard native_payload_fixture(name, 65536L)
       is Some((store, authority, library, root)) else {
       fail("terminal Effect retirement requires physical SQLite")
@@ -181,6 +189,19 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     let fixture = native_commit_fixture(store, authority, name)
     let run = fixture.run_definition
     let captured = fixture.captured_run
+    let capture_wire = @publication.publication_contract_json(captured)
+    let record_limit = if split_capture {
+      store.effect_capture_custody_construction(capture_wire).unwrap().envelope_bytes.to_int64() -
+      1L
+    } else {
+      65536L
+    }
+    // The split fixture adds two physical rows to the same selected owners.
+    let objects = if split_capture { 10L } else { 8L }
+    assert_true(store.close().unwrap())
+    let store = open_store(
+      library, root, authority, 65536L, objects, record_limit,
+    ).unwrap()
     let checkpoint = private_result_test_checkpoint(
         run,
         @publication.run_definition_run_id(run).unwrap(),
@@ -215,7 +236,7 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
       capture_holding,
       "effect_capture",
       @publication.publication_contract_identity(captured),
-      @publication.publication_contract_json(captured),
+      capture_wire,
       "effect_capture_custody",
       "effect-capture",
       "retired",
@@ -270,13 +291,22 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     let sibling = store.database
       .read("effect_preview_custody", keys[1])
       .unwrap()
-    let selected = [
+    let selected_holds = [
       ("effect_capture_custody", capture_holding),
       ("effect_preview_custody", keys[0]),
       ("effect_checkpoint_custody", artifact.checkpoint_cid),
       ("effect_continuation_custody", artifact.checkpoint_cid),
       (target.namespace_name, target.key),
-    ].map(pair => {
+    ]
+    if split_capture {
+      selected_holds.push(
+        (effect_capture_parts_namespace, capture_holding + ":0"),
+      )
+      selected_holds.push(
+        (effect_capture_parts_namespace, capture_holding + ":1"),
+      )
+    }
+    let selected = selected_holds.map(pair => {
       let (table, holding) = pair
       (table, holding, store.database.read(table, holding).unwrap())
     })
@@ -328,7 +358,9 @@ test "Native terminal Effect retirement returns only the selected ciphertext and
     retire(_ => true).unwrap()
     store.database.commit().unwrap()
     store.close().unwrap() |> ignore
-    let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+    let reopened = open_store(
+      library, root, authority, 65536L, objects, record_limit,
+    ).unwrap()
     let other = reopened.database
       .read("effect_preview_custody", keys[1])
       .unwrap()
@@ -726,16 +758,27 @@ test "Native cold Checkpoint preserves the admitted one MiB plaintext boundary" 
 
 ///|
 test "Native exact Capture read authenticates the cold Run holding and refuses replacement" {
+  native_exact_capture_read_and_retirement("capture-cold-exact", false)
+}
+
+///|
+test "Native split Capture keeps its original cold wire and atomically returns its records" {
+  native_exact_capture_read_and_retirement("capture-cold-parts", true)
+}
+
+///|
+fn native_exact_capture_read_and_retirement(
+  label : String,
+  split : Bool,
+) -> Unit raise {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) &&
-    native_payload_fixture("capture-cold-exact", 262144L)
+    native_payload_fixture(label, 262144L)
     is Some((store, authority, library, root)) else {
     abort("Native cold Capture requires physical Crypto and SQLite")
   }
   let crypto = @signature.load_library(path).unwrap()
   let key = Bytes::makei(32, i => i.to_byte())
-  let original = native_commit_fixture(
-    store, authority, "capture-cold-original",
-  )
+  let original = native_commit_fixture(store, authority, label)
   let captured = original.captured_run
   let wire = @publication.publication_contract_json(captured)
   let cid = @publication.publication_contract_identity(captured)
@@ -743,6 +786,15 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
     original.run_definition,
     authority,
   ).unwrap()
+  let layout = store.effect_capture_custody_construction(wire).unwrap()
+  let record_bytes = if split {
+    layout.envelope_bytes.to_int64() - 1L
+  } else {
+    65536L
+  }
+  assert_true(store.close().unwrap())
+  let store = open_store(library, root, authority, 262144L, 8L, record_bytes).unwrap()
+  let previous = store.capacity_usage().unwrap()
   // Install the original encrypted body through the same independent durable
   // Capture writer. This control targets Store custody, not Effect approval.
   let child = prepare_private_effect_custody(
@@ -751,8 +803,20 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
   ).unwrap()
   child.store.with_write(store_write => child.persist(store_write)).unwrap()
   let usage = store.capacity_usage().unwrap()
+  assert_eq(
+    usage.reserved_bytes - previous.reserved_bytes,
+    child.envelope.length().to_int64() + (if split { 72L } else { 0L }),
+  )
+  assert_eq(
+    usage.reserved_objects - previous.reserved_objects,
+    if split {
+      3L
+    } else {
+      1L
+    },
+  )
   assert_true(store.close().unwrap())
-  let reopened = open_store(library, root, authority, 262144L, 8L, 65536L).unwrap()
+  let reopened = open_store(library, root, authority, 262144L, 8L, record_bytes).unwrap()
   let entry = standalone_publication_read_entry()
   let funded = Ref(0)
   let captured_units = Ref(0L)
@@ -818,6 +882,17 @@ test "Native exact Capture read authenticates the cold Run holding and refuses r
       entry,
     )
     is Err(RecoveryRequired),
+  )
+  let remaining = reopened.capacity_usage().unwrap()
+  assert_eq(remaining.reserved_bytes, previous.reserved_bytes)
+  assert_eq(remaining.reserved_objects, previous.reserved_objects)
+  assert_false(
+    reopened
+    .with_write(
+      store_write => reopened_child.retry_cleanup(store_write),
+      cleanup_work=true,
+    )
+    .unwrap(),
   )
   assert_eq(funded.val, 2)
   assert_true(reopened.close().unwrap())

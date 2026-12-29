@@ -287,7 +287,11 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               results[index - extra.length()].0,
             )
           }
-          store.private_evidence_custody_construction(extra[index])
+          if index == 0 && material is Computed(_) {
+            store.effect_capture_custody_construction(extra[index])
+          } else {
+            store.private_evidence_custody_construction(extra[index])
+          }
         },
         additional_retained=retained_metadata + existing_metadata,
       ),

@@ -233,6 +233,16 @@ fn Store::retire_terminal_effect_holdings(
       Ok(value) => value
       Err(issue) => return Err(Database(issue))
     }
+    if role == "effect_capture" &&
+      header.body_bytes == effect_capture_parts_reference_bytes.to_int64() {
+      match
+        self.retire_terminal_effect_capture_parts(
+          write, holding, header, semantic, digest, crypto, key, fund,
+        ) {
+        Ok(_) => continue
+        Err(issue) => return Err(issue)
+      }
+    }
     guard header.revision == 0L &&
       header.body_bytes <= self.max_record_bytes.to_int64() &&
       private_evidence_envelope_construction(header.body_bytes) is Some(layout) &&
@@ -262,6 +272,45 @@ fn Store::retire_terminal_effect_holdings(
     }
   }
   Ok(())
+}
+
+///|
+fn Store::retire_terminal_effect_capture_parts(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  semantic : String,
+  digest : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let read = write.read_access()
+  let row = match
+    read.read_exact_body_extent("effect_capture_custody", holding, header) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard row.revision == 0L &&
+    EffectCaptureRecordParts::decode(row.body, self.max_record_bytes)
+    is Ok(Some(parts)) &&
+    private_evidence_envelope_construction(parts.reference.bytes.to_int64())
+    is Some(layout) &&
+    fund(effect_capture_parts_construction(layout, parts.reference.bytes)) else {
+    return Err(RecoveryRequired)
+  }
+  parts
+  .read(read, holding)
+  .bind(envelope => {
+    match
+      crypto.open_private_evidence(key, "effect_capture", semantic, envelope) {
+      Ok(plaintext) if @sha.hex(plaintext) == digest =>
+        parts.retire_in_transaction(write, holding, row, envelope, None)
+      Ok(_) => Err(StateCollision)
+      Err(issue) => Err(PrivateEvidence(issue))
+    }
+  })
 }
 
 ///|
