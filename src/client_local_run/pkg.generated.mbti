@@ -668,7 +668,7 @@ pub(all) enum LocalSDKReadDeliveryObservationIssue[E] {
 
 type LocalSDKReadDeliveryPreparation
 pub fn LocalSDKReadDeliveryPreparation::observe_first_commit(Self, LocalSDKFirstDeliveryOutcome) -> Bool
-pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(Self, Int64, (String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, E]) -> Result[@run_publication_host.ClientPublicationReadEvidenceReservation, LocalSDKReadDeliveryIssue[E]]
+pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(Self, @run_publication_host.ClientJournalPhysicalCapacity, (String, @run_publication_host.ClientJournalPhysicalInventory) -> Result[@run_publication_host.ClientJournalPhysicalInventory, E]) -> Result[@run_publication_host.ClientPublicationReadEvidenceReservation, LocalSDKReadDeliveryIssue[E]]
 pub fn[E] LocalSDKReadDeliveryPreparation::validate_first_applied_commit(Self, Array[@run_publication_host.ClientJournalPhysicalStagedMutation], () -> Result[Unit, E]) -> Result[Unit, LocalSDKReadDeliveryIssue[E]]
 pub fn[E] LocalSDKReadDeliveryPreparation::validate_first_commit(Self, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKReadDeliveryIssue[E]]
 

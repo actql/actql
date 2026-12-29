@@ -51,6 +51,10 @@ fn journal_test_operation_access(
       calls.push("capacity:" + table)
       database.capacity_usage(table)
     },
+    apply_read_evidence_charge: plan => {
+      calls.push("charge-read-evidence")
+      database.apply_read_evidence_charge(plan)
+    },
     read_evidence_usage: (wire, max_rows, max_bytes) => {
       calls.push("read-evidence-usage")
       database.client_read_evidence_usage(wire, max_rows, max_bytes)

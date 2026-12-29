@@ -67,7 +67,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   commit_issue : (NativeClientRunJournalIssue) -> Issue,
   commit_cause : (NativeClientRunJournalIssue) -> Cause,
   return_cause : (Issue) -> Cause?,
-  delivery_reservation~ : (String, Int64)? = None,
+  delivery_reservation~ : (String, @host.ClientJournalPhysicalCapacity)? = None,
   delivery_clock~ : (@host.ClientJournalPhysicalWritePlan, () -> Unit)? = None,
   delivery_deletion~ : @host.LocalSDKDeliveryDeletionFence? = None,
 ) -> @host.ClientJournalCommitObservation[
@@ -217,7 +217,7 @@ struct NativeSavedResultEvidence {
   schema : String
   max_bytes : Int64
   request_scope : String
-  maximum_scopes : Int64
+  evidence_capacity : @host.ClientJournalPhysicalCapacity
   clock : (String, String, @host.ClientJournalPhysicalWritePlan)?
   deletion : @host.LocalSDKDeliveryDeletionFence
 }
@@ -285,7 +285,7 @@ pub fn[Cause] bind_native_saved_result_ports(
             }
           },
           delivery_reservation=Some(
-            (evidence.request_scope, evidence.maximum_scopes),
+            (evidence.request_scope, evidence.evidence_capacity),
           ),
           delivery_clock=evidence.clock.map(clock => {
             let (key, at, plan) = clock

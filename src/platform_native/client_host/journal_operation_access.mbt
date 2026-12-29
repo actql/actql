@@ -15,6 +15,10 @@ priv struct NativeClientJournalOperationAccess {
   publication_read : @publication_store.NativePublicationReadEntry
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   construction : NativeJournalConstruction
+  apply_read_evidence_charge : (@host.ClientPublicationReadEvidenceReservation) -> Result[
+    Unit,
+    @sqlite.NativeSqliteIssue,
+  ]
   read_evidence_usage : (String, Int64, Int64) -> Result[
     (Int64, Int64),
     @sqlite.NativeSqliteIssue,
@@ -105,6 +109,9 @@ fn standalone_journal_access(
     },
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     construction: StandaloneConstruction,
+    apply_read_evidence_charge: plan => {
+      database.apply_read_evidence_charge(plan)
+    },
     read_evidence_usage: (wire, rows, bytes) => {
       database.client_read_evidence_usage(wire, rows, bytes)
     },

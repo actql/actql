@@ -232,3 +232,109 @@ test "publication replay checks the Store extent and immutable original across W
     },
   )
 }
+
+///|
+#cfg(target="js")
+test "measured delivery evidence shares Store capacity and rolls back a one byte short Write" {
+  let scope = captured_recovery_cid("original-request")
+  let request : Json = { "logical_request_scope_cid": Json::string(scope) }
+  let packet : Json = {
+    "authorization_context": "original",
+    "data_ceiling": "limit",
+    "egress_admission": "approved",
+    "request": Json::string(request.stringify()),
+  }
+  let body = @utf8.encode(packet.stringify())
+  let bytes = body.length().to_int64()
+  let namespace_name = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
+  for shortage in [1L, 0L] {
+    captured_recovery_store(
+      writer_loan_test_directory(),
+      captured_recovery_cid("original-store"),
+      initialize=true,
+      payload_bytes=bytes * 2L + 1L - shortage,
+      max_objects=3L,
+      store => {
+        let db = store.database
+        let maximum = store.read_evidence_capacity()
+        fn append(
+          key : String,
+          rollback : Bool,
+        ) -> Result[Unit, NativePublicationStoreIssue] {
+          store.with_write(_ => {
+            store.with_payload_admission_transaction(() => {
+              match
+                db.reserve_publication_read_evidence(scope, maximum, bytes) {
+                Ok(_) => ()
+                Err(issue) => return Err(Database(issue))
+              }
+              match db.insert(namespace_name, key, body) {
+                Ok(_) => ()
+                Err(issue) => return Err(Database(issue))
+              }
+              if rollback {
+                Err(StateCollision)
+              } else {
+                Ok(())
+              }
+            })
+          })
+        }
+        store
+        .with_write(_ => {
+          store.with_payload_admission_transaction(() => {
+            db
+            .reserve_capacity_in_transaction(
+              "publication_payload",
+              "peer",
+              1L,
+              1L,
+              maximum.reserved_bytes,
+              maximum.reserved_objects,
+            )
+            .map(_ => ())
+            .map_err(issue => Database(issue))
+          })
+        })
+        .unwrap()
+        append("original", false).unwrap()
+        if shortage == 1L {
+          assert_true(
+            append("next", false) is Err(Database(@sqlite.CapacityExceeded)),
+          )
+        } else {
+          assert_true(append("next", true) is Err(StateCollision))
+        }
+        let held = store.capacity_usage().unwrap()
+        assert_eq(
+          (held.reserved_bytes, held.reserved_objects),
+          (bytes + 1L, 2L),
+        )
+        store
+        .with_read(read => {
+          guard read.read_header(namespace_name, "next")
+            is Err(@sqlite.NotFound) &&
+            read.read_with_body_limit(namespace_name, "original", bytes)
+            is Ok(row) &&
+            row.body == body else {
+            return Err(StateCollision)
+          }
+          Ok(())
+        })
+        .unwrap()
+        if shortage == 0L {
+          append("next", false).unwrap()
+          let exact = store.capacity_usage().unwrap()
+          assert_eq(
+            (exact.reserved_bytes, exact.reserved_objects),
+            (bytes * 2L + 1L, 3L),
+          )
+        }
+        assert_false(
+          store.operation_body_active || store.operation_return_pending,
+        )
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+}

@@ -128,7 +128,7 @@ pub fn Database::client_read_evidence_usage(
 
 ///|
 /// Count only extent metadata for the original logical Request scope inside
-/// the current bound Publication Write. The caller chooses capacity and ACK.
+/// the current bound Publication transaction. The caller chooses capacity and ACK.
 pub fn Database::publication_read_evidence_scope_usage(
   self : Database,
   scope_cid : String,

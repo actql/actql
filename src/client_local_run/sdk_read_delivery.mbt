@@ -753,7 +753,7 @@ pub fn[E] prepare_local_sdk_read_delivery_group_for_source(
 /// Existing delivery lookup bypasses this reservation plan.
 pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(
   self : LocalSDKReadDeliveryPreparation,
-  maximum_scopes : Int64,
+  maximum : @host.ClientJournalPhysicalCapacity,
   observe_usage : (String, @host.ClientJournalPhysicalInventory) -> Result[
     @host.ClientJournalPhysicalInventory,
     E,
@@ -769,7 +769,7 @@ pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(
   match
     @host.prepare_client_publication_read_evidence_reservation(
       self.request_scope,
-      maximum_scopes,
+      maximum,
       self.evidence.body.length().to_int64(),
       observe_usage,
     ) {

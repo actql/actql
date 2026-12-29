@@ -99,6 +99,8 @@ pub const CLIENT_MODEL_RESOURCE_CUT_NAMESPACE : String = "client_model_resource_
 
 pub const CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE : String = "upstream-model-outputs.json"
 
+pub const CLIENT_READ_EVIDENCE_PACKET_BYTES : Int32 = 65536
+
 pub const CLIENT_RELATION_SAMPLE_ADOPTIONS : String = "client_relation_sample_adoptions"
 
 pub const CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES : Int32 = 478
@@ -2045,10 +2047,6 @@ pub fn client_publication_plan_fact_entries(ClientPublicationPlanFacts) -> Array
 
 pub fn client_publication_plan_fact_limits(ClientPublicationPlanFacts) -> Array[String]
 
-pub fn client_publication_read_evidence_append_fits(ClientJournalPhysicalInventory, Int64) -> Bool
-
-pub fn client_publication_read_evidence_limits() -> ClientJournalPhysicalInventory
-
 pub fn client_publication_store_binding_body(String, String, UInt64, UInt64) -> Result[String, ClientPublicationStoreBindingIssue]
 
 pub fn client_publication_witness_bodies(ClientPublicationWitnesses) -> Array[String]
@@ -2070,6 +2068,8 @@ pub fn client_query_time_preparation_context_for_run(ClientQueryTimePreparation,
 pub fn client_query_time_preparation_created_at(ClientQueryTimePreparation) -> String
 
 pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, PreparedClientProgram) -> (ClientQueryTimePreparation, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract)?
+
+pub fn client_read_evidence_charge_matches(ClientJournalPhysicalCapacity, ClientJournalPhysicalCapacity) -> Bool
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
@@ -2410,6 +2410,8 @@ pub fn client_static_source_pushdown_wire(ClientStaticPureExplanationOriginal, C
 pub fn client_status_journal_only_wire(String) -> String?
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, access? : ClientSavedStatusAccess, observe_owner? : ((@run_publication.RunOwnerObservation) -> Unit)?) -> Result[String, ClientStatusIssue[Cause]] noraise
+
+pub fn client_store_capacity_peers(String) -> Array[String]
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -3579,7 +3581,7 @@ pub fn prepare_client_placed_retained_input_cleanup(ClientRetainedTaskRoute, @re
 
 pub fn prepare_client_placed_retained_input_producer(ClientRetainedTaskRoute, () -> ClientRetainedConsumerCurrent?) -> ClientRetainedInputProducer
 
-pub fn[E] prepare_client_publication_read_evidence_reservation(String, Int64, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]
+pub fn[E] prepare_client_publication_read_evidence_reservation(String, ClientJournalPhysicalCapacity, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]
 
 pub fn prepare_client_query_acquisition(PreparedClientProgram, Int32, Int32) -> Result[@sourceview_resolution.QueryAcquisition, ClientAcquisitionIssue]
 
@@ -8551,11 +8553,11 @@ pub struct ClientPublicationPlanFacts {
   entries : Array[String]
 }
 
-pub(all) struct ClientPublicationReadEvidenceReservation {
+pub struct ClientPublicationReadEvidenceReservation {
   key : ClientJournalPhysicalKey
+  previous : ClientJournalPhysicalCapacity
   amount : ClientJournalPhysicalCapacity
   maximum : ClientJournalPhysicalCapacity
-  insert_required : Bool
 }
 
 pub(all) enum ClientPublicationReadPlan {

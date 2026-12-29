@@ -1202,8 +1202,9 @@ Submission scope determine its stable lookup key. The intent binds the exact
 grant CID and selected issuer original; changing grant bytes changes the intent,
 not the original operation ID. Records are immutable, and the existing journal
 transaction commits packet and custody count together under its capacity Owner.
-Per-Run custody is limited to 64 originals and 65,536 bytes, with reservation
-before packet encoding. Lost originals, witnesses or reservations refuse without
+Each new attempt reserves the encoded packet length and one object from the
+configured Store in the same transaction as insertion. Reopening an attempt
+uses its existing reservation. Lost originals, witnesses or reservations refuse without
 repair. Lookup never issues a grant or mutates the Run control revision.
 
 The private append additionally requires the real current post-approval resume
@@ -3086,11 +3087,11 @@ schema admission or unrelated history scan. Missing indexes refuse rather than
 falling back to a scan. A foreign named format refuses the entry check.
 
 The usage port returns only bounded entry and body-byte totals for that exact
-request, including the same connection's uncommitted rows. It stops at the
-sixty-fifth selected row or the supplied byte bound, copies no row body, and
-starts or completes no transaction. These are used amounts, not the separately
-retained per-Run capacity reservation, available credit, semantic admission or
-a COMMIT acknowledgement. The caller retains the original reservation,
+request, including the same connection's uncommitted rows. It stops when the supplied
+object or byte budget is exceeded, copies no row body, and starts or completes
+no transaction. A legacy prepaid reservation for one nonempty scope remains
+readable. The next append replaces it with the measured reservation for all
+original packets and the new packet in the same Write. The caller retains the original reservation,
 insertion, issued-counter CAS, rollback and sticky Unknown responsibilities.
 Fresh setup or explicit maintenance installs the index inside its original
 transaction after a complete finite table-work prepass. No ordinary read

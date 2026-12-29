@@ -1,97 +1,78 @@
 ///|
 test "read evidence accounts for one actual row and bytes per logical request" {
-  assert_eq(client_publication_read_evidence_limits().rows, 64L)
-  assert_eq(client_publication_read_evidence_limits().body_bytes, 65536L)
-  assert_true(
-    client_publication_read_evidence_append_fits(
-      { rows: 63L, body_bytes: 65535L, },
-      1L,
-    ),
+  let capacity : ClientJournalPhysicalCapacity = {
+    reserved_bytes: 709200L,
+    reserved_objects: 200L,
+  }
+  fn plan(
+    rows : Int64,
+    bytes : Int64,
+    delta : Int64,
+  ) -> ClientPublicationReadEvidenceReservation? {
+    prepare_client_publication_read_evidence_reservation(
+      "request",
+      capacity,
+      delta,
+      (_, _) => {
+        (
+          Ok({ rows, body_bytes: bytes, }) :
+          Result[ClientJournalPhysicalInventory, Unit])
+      },
+    ).unwrap()
+  }
+  let fit = plan(199L, 705654L, 3546L).unwrap()
+  assert_eq(
+    (fit.amount.reserved_bytes, fit.amount.reserved_objects),
+    (3546L, 1L),
   )
-  assert_false(
-    client_publication_read_evidence_append_fits(
-      { rows: 64L, body_bytes: 64L, },
-      1L,
-    ),
-  )
-  assert_false(
-    client_publication_read_evidence_append_fits(
-      { rows: 63L, body_bytes: 65535L, },
-      2L,
-    ),
-  )
-  assert_true(
-    client_publication_read_evidence_append_fits(
-      { rows: 0L, body_bytes: 0L, },
-      65536L,
-    ),
-  )
-  assert_false(
-    client_publication_read_evidence_append_fits(
-      { rows: 0L, body_bytes: 0L, },
-      0L,
-    ),
-  )
-  assert_false(
-    client_publication_read_evidence_append_fits(
-      { rows: -1L, body_bytes: 0L, },
-      1L,
-    ),
-  )
-  assert_false(
-    client_publication_read_evidence_append_fits(
-      { rows: 1L, body_bytes: 9223372036854775807L, },
-      1L,
-    ),
-  )
+  assert_true(plan(199L, 705654L, 3547L) is None)
+  assert_true(plan(200L, 705654L, 1L) is None)
+  assert_true(plan(0L, 0L, 65536L) is Some(_))
+  assert_true(plan(0L, 0L, 0L) is None)
+  assert_true(plan(-1L, 0L, 1L) is None)
+  assert_true(plan(1L, 9223372036854775807L, 1L) is None)
 }
 
 ///|
 test "first evidence reservation preserves exact scope inventory and profile bounds" {
   let scope = "sha256:" + "a".repeat(64)
-  let calls = Ref(0)
-  fn observed(
-    scope_input : String,
-    maximum : ClientJournalPhysicalInventory,
-  ) -> Result[ClientJournalPhysicalInventory, String] {
-    if scope_input != scope ||
-      maximum.rows != 64L ||
-      maximum.body_bytes != 65536L {
-      return Err("wrong original scope query")
-    }
-    calls.val += 1
-    Ok({ rows: 63L, body_bytes: 65535L, })
+  let maximum : ClientJournalPhysicalCapacity = {
+    reserved_bytes: 100000L,
+    reserved_objects: 1024L,
   }
-  let reserved = prepare_client_publication_read_evidence_reservation(
-      scope, 1024L, 1L, observed,
+  let calls = Ref(0)
+  let result = prepare_client_publication_read_evidence_reservation(
+      scope,
+      maximum,
+      1L,
+      (name, limit) => {
+        if name != scope ||
+          limit.rows != maximum.reserved_objects ||
+          limit.body_bytes != maximum.reserved_bytes {
+          return Err("wrong scope")
+        }
+        calls.val += 1
+        Ok({ rows: 63L, body_bytes: 65535L, })
+      },
     )
     .unwrap()
     .unwrap()
-  assert_eq(reserved.key.key, scope)
-  assert_false(reserved.insert_required)
-  assert_eq(
-    (reserved.amount.reserved_bytes, reserved.amount.reserved_objects),
-    (65536L, 1L),
+  assert_eq(result.key.key, scope)
+  assert_eq(calls.val, 1)
+  let legacy : ClientJournalPhysicalCapacity = {
+    reserved_bytes: 65536L,
+    reserved_objects: 1L,
+  }
+  assert_true(client_read_evidence_charge_matches(result.previous, legacy))
+  assert_true(
+    client_read_evidence_charge_matches(result.previous, result.previous),
   )
-  assert_eq(
-    (reserved.maximum.reserved_bytes, reserved.maximum.reserved_objects),
-    (67108864L, 1024L),
+  assert_false(client_read_evidence_charge_matches(maximum, legacy))
+  assert_false(
+    client_read_evidence_charge_matches(result.previous, result.amount),
   )
   assert_true(
-    prepare_client_publication_read_evidence_reservation(
-      scope, 1024L, 2L, observed,
-    )
-    is Ok(None),
-  )
-  assert_true(
-    prepare_client_publication_read_evidence_reservation(
-      scope, 9223372036854775807L, 1L, observed,
-    )
-    is Ok(None),
-  )
-  assert_eq(calls.val, 2)
-  assert_true(
-    prepare_client_publication_read_evidence_reservation(scope, 1024L, 1L, (
+    prepare_client_publication_read_evidence_reservation(scope, maximum, 1L, (
       _,
       _,
     ) => Err("physical refusal"))

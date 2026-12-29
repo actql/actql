@@ -131,7 +131,7 @@ fn State::index_evidence(
     guard row is Some(row) else { continue }
     guard row.revision == 0L &&
       row.body.length().to_int64() <=
-      @host.client_publication_read_evidence_limits().body_bytes &&
+      @host.CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64() &&
       json_row(row) is Some(fields) &&
       fields.length() == 4 &&
       fields.get("authorization_context") is Some(String(_)) &&
@@ -174,19 +174,14 @@ fn Connection::evidence_usage(
   key : String,
   maximum : @host.ClientJournalPhysicalInventory,
 ) -> Result[@host.ClientJournalPhysicalInventory, @sqlite.NativeSqliteIssue] {
-  let limit = @host.client_publication_read_evidence_limits()
   guard !key.is_empty() &&
     @utf8.encode(key).length() <= 4096 &&
     maximum.rows >= 0L &&
-    maximum.rows <= limit.rows &&
-    maximum.body_bytes >= 0L &&
-    maximum.body_bytes <= limit.body_bytes else {
+    maximum.body_bytes >= 0L else {
     return Err(InvalidLimit)
   }
   let index = if publication {
-    guard self.writable && valid_scope_cid(key[:]) else {
-      return Err(InvalidName)
-    }
+    guard valid_scope_cid(key[:]) else { return Err(InvalidName) }
     EvidenceIndex::ByScope(key)
   } else {
     ByRequest(key)

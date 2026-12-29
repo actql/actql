@@ -7000,25 +7000,31 @@ fn Store::capacity_usage_in_scope(
   let payload_usage = () => {
     database(store_read.capacity_usage("publication_payload"))
   }
-  if !self.uses_combined_publication() ||
-    !self.database.uses_pinned_local_journal() ||
-    !(self.database.journal_durability() is @run_host.Durable) {
+  if !self.uses_combined_publication() {
     return payload_usage()
   }
   let read = () => {
     payload_usage().bind(payload => {
-      database(store_read.capacity_usage("model_evidence_custody")).bind(model => {
+      let mut total = payload
+      for
+        namespace_name in @run_host.client_store_capacity_peers(
+          "publication_payload",
+        ) {
+        let peer = match database(store_read.capacity_usage(namespace_name)) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
         let maximum = 9223372036854775807L
-        if payload.reserved_bytes > maximum - model.reserved_bytes ||
-          payload.reserved_objects > maximum - model.reserved_objects {
+        if total.reserved_bytes > maximum - peer.reserved_bytes ||
+          total.reserved_objects > maximum - peer.reserved_objects {
           return Err(Database(@sqlite.CapacityExceeded))
         }
-        let total : @sqlite.NativeCapacityUsage = {
-          reserved_bytes: payload.reserved_bytes + model.reserved_bytes,
-          reserved_objects: payload.reserved_objects + model.reserved_objects,
+        total = {
+          reserved_bytes: total.reserved_bytes + peer.reserved_bytes,
+          reserved_objects: total.reserved_objects + peer.reserved_objects,
         }
-        Ok(total)
-      })
+      }
+      Ok(total)
     })
   }
   match self.database.transaction_state() {

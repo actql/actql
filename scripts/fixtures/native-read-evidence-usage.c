@@ -132,6 +132,18 @@ int main(void) {
   assert(database.result_record_count == 0 && database.result_record_body_bytes == 0);
   puts("zero exact miss and entry/byte/65th-row bounds preserve distinct results: PASS");
 
+  for (int i = 65; i < 800; i++) {
+    char key[32]; snprintf(key, sizeof(key), "selected-%04d", i);
+    insert(database.database, key, selected);
+  }
+  const int64_t measured = 800 * (int64_t)strlen(selected);
+  assert(measured > 65536);
+  assert(usage(&database, "selected", 800, measured - 1) == 6);
+  assert(usage(&database, "selected", 799, measured) == 6);
+  assert(usage(&database, "selected", 800, measured) == 0);
+  assert(database.result_record_count == 800 && database.result_record_body_bytes == measured);
+  assert(scan_steps == 0 && finalizes == 1);
+
   const char *invalid[] = {
     "{\"request\":\"selected\"}",
     "{\"authorization_context\":\"a\",\"data_ceiling\":\"c\",\"egress_admission\":\"e\",\"request\":\"selected\",\"request\":\"hidden\"}",

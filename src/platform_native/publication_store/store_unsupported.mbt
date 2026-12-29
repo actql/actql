@@ -563,6 +563,13 @@ pub fn NativePublicationRead::resolve_committed_result(
 }
 
 ///|
+pub fn Store::read_evidence_capacity(
+  _self : Store,
+) -> @run_host.ClientJournalPhysicalCapacity {
+  { reserved_objects: 0L, reserved_bytes: 0L, }
+}
+
+///|
 type NativePublicationFirstDeliveryEvidence
 
 ///|
@@ -583,7 +590,6 @@ pub fn Store::prepare_first_delivery_evidence(
   _authorization : String,
   _ceiling : String,
   _egress : String,
-  _maximum_scopes : Int32,
 ) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

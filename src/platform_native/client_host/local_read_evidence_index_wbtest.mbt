@@ -149,14 +149,24 @@ test "authorized bounded evidence migration preserves prior originals and permit
     binding.retain_read_admission(original, facts, policy).unwrap().egress_admission_cid,
     bodies.egress.cid,
   )
-  binding
-  .retain_read_admission(
-    original,
-    { ..facts, request: { ..facts.request, attempt_id: "new-after-index", }, },
-    policy,
+  let appended = binding
+    .retain_read_admission(
+      original,
+      { ..facts, request: { ..facts.request, attempt_id: "new-after-index", }, },
+      policy,
+    )
+    .unwrap()
+  let third = host.database
+    .read("client_local_read_evidence", appended.egress_admission_cid)
+    .unwrap()
+  let measured = host.database
+    .capacity_usage("client_local_read_evidence")
+    .unwrap()
+  assert_eq(measured.reserved_objects, 3L)
+  assert_eq(
+    measured.reserved_bytes,
+    (packet.length() + second_packet.length() + third.body.length()).to_int64(),
   )
-  .unwrap()
-  |> ignore
   assert_eq(
     host.database.read("client_local_read_custody", "issued").unwrap().body,
     b"3",

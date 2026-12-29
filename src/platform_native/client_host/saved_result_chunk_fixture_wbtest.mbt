@@ -68,7 +68,7 @@ fn saved_result_chunk_inputs(
     "\"}}",
     max_bytes: 256L,
     request_scope: cid("scope"),
-    maximum_scopes: 2L,
+    evidence_capacity: { reserved_objects: 2L, reserved_bytes: 131072L, },
     clock: None,
     deletion: @host.local_sdk_delivery_deletion_fence_coordinates(
       "fixture",

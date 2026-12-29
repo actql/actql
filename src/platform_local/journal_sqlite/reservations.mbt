@@ -205,7 +205,6 @@ fn LocalJournalSqlite::change_reservation(
   next : (Int64, Int64)?,
   namespace_limit : (Int64, Int64)?,
   store_limit : Int64,
-  store_peer~ : String? = None,
 ) -> Result[Unit, LocalJournalSqliteIssue] {
   self
   .read_namespace_usage(key.namespace_name)
@@ -217,13 +216,20 @@ fn LocalJournalSqlite::change_reservation(
       Err(@arithmetic.TotalsOverflow) => return Err(CapacityExceeded)
     }
     if namespace_limit is Some(limit) {
-      let peer = match store_peer {
-        None => (0L, 0L)
-        Some(namespace_name) =>
-          match self.read_namespace_usage(namespace_name) {
-            Ok((_, bytes, objects)) => (bytes, objects)
-            Err(issue) => return Err(issue)
-          }
+      let mut peer = (0L, 0L)
+      for name in @host.client_store_capacity_peers(key.namespace_name) {
+        let (_, bytes, objects) = match self.read_namespace_usage(name) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard @arithmetic.journal_reservation_fits(
+          peer,
+          (bytes, objects),
+          limit,
+        ) else {
+          return Err(CapacityExceeded)
+        }
+        peer = (peer.0 + bytes, peer.1 + objects)
       }
       if !@arithmetic.journal_reservation_fits(
           peer,
@@ -300,11 +306,6 @@ pub fn LocalJournalSqlite::reserve_capacity(
           Some(requested),
           Some(limit),
           store_limit,
-          store_peer=if key.namespace_name == "publication_payload" {
-            Some("model_evidence_custody")
-          } else {
-            None
-          },
         )
         .map(_ => true)
       @arithmetic.DifferentOriginal => Err(OriginalChanged)
@@ -395,13 +396,6 @@ pub fn LocalJournalSqlite::grow_capacity(
       Some(next),
       namespace_limit,
       store_limit,
-      store_peer=if scope is @host.SharedNamespace &&
-        key.namespace_name == "model_evidence_custody" &&
-        key.key == "store" {
-        Some("publication_payload")
-      } else {
-        None
-      },
     )
   })
 }

@@ -61,8 +61,7 @@ pub fn LocalJournalSqlite::observe_publication_evidence_usage(
   scope_cid : String,
   maximum : @host.ClientJournalPhysicalInventory,
 ) -> Result[@host.ClientJournalPhysicalInventory, LocalJournalSqliteIssue] {
-  guard self.in_write &&
-    scope_cid.has_prefix("sha256:") &&
+  guard scope_cid.has_prefix("sha256:") &&
     scope_cid.length() == 71 &&
     scope_cid[7:]
     .iter()
@@ -90,14 +89,15 @@ fn LocalJournalSqlite::observe_selected_evidence_usage(
   guard wire.length() > 0 &&
     wire.length() <= 4096 &&
     maximum.rows >= 0L &&
-    maximum.rows <= 64L &&
-    maximum.body_bytes >= 0L &&
-    maximum.body_bytes <= 65536L else {
+    maximum.body_bytes >= 0L else {
     return Err(RowUnavailable)
   }
   self.with_statement(
     query,
-    [@sqlite.Text(wire), @sqlite.Int64(maximum.rows + 1L)],
+    [
+      @sqlite.Text(wire),
+      @sqlite.Int64(maximum.rows.min(9223372036854775806L) + 1L),
+    ],
     statement => {
       let mut rows = 0L
       let mut body_bytes = 0L
@@ -109,7 +109,7 @@ fn LocalJournalSqlite::observe_selected_evidence_usage(
         }
         guard statement.column(0) is @sqlite.Int64(length) &&
           length >= 1L &&
-          length <= 65536L else {
+          length <= @host.CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64() else {
           return Err(RowUnavailable)
         }
         if rows == maximum.rows || length > maximum.body_bytes - body_bytes {

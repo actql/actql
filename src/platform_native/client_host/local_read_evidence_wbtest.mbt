@@ -163,8 +163,16 @@ test "Native read originals are durable idempotent per attempt and preserve Run 
   let usage = host.database
     .capacity_usage("client_local_read_evidence")
     .unwrap()
-  assert_eq(usage.reserved_bytes, 65536L)
-  assert_eq(usage.reserved_objects, 1L)
+  let size = fn(key) {
+    host.database.read("client_local_read_evidence", key).unwrap().body
+    .length()
+    .to_int64()
+  }
+  assert_eq(
+    usage.reserved_bytes,
+    size(first.egress_admission_cid) + size(second.egress_admission_cid),
+  )
+  assert_eq(usage.reserved_objects, 2L)
   guard host.run_journal().unwrap().lookup(original, true)
     is Ok(Retained(before)) else {
     fail("Run missing")
@@ -245,7 +253,7 @@ test "Native read originals refuse missing rewritten custody or lost reservation
         .release_capacity(
           "client_local_read_evidence",
           @host.client_request_scope_cid(original),
-          65536L,
+          host.database.read(table, key).unwrap().body.length().to_int64(),
           1L,
         )
         .unwrap(),
@@ -342,7 +350,7 @@ test "Native finite read evidence capacity refuses new attempts without changing
   let first = binding.retain_read_admission(original, facts, policy).unwrap()
   let mut exhausted = false
   let mut accepted = 1
-  // The explicit finite pool is at most 64 originals and 65,536 bytes/Run.
+  // The fixture explicitly selects a finite 64 KiB Store.
   // Do not evict prior evidence, enlarge it or retry an exhausted pool.
   for index in 1..<=64 {
     let next = {
@@ -363,11 +371,15 @@ test "Native finite read evidence capacity refuses new attempts without changing
     host.database.read("client_local_read_custody", "issued").unwrap().body,
     @utf8.encode(accepted.to_string()),
   )
+  let before_repeat = host.database
+    .capacity_usage("client_local_read_evidence")
+    .unwrap()
+  assert_eq(before_repeat.reserved_objects, accepted.to_int64())
   let repeat = binding.retain_read_admission(original, facts, policy).unwrap()
   assert_eq(repeat.egress_admission_cid, first.egress_admission_cid)
   assert_eq(
     host.database.capacity_usage("client_local_read_evidence").unwrap().reserved_bytes,
-    65536L,
+    before_repeat.reserved_bytes,
   )
   guard host.run_journal().unwrap().lookup(original, true)
     is Ok(Retained(after)) else {
@@ -404,6 +416,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
+      evidence_test_capacity(),
       operations=failed,
     )
     is Err(Journal(Physical(@sqlite.Collision))),
@@ -431,6 +444,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
+      evidence_test_capacity(),
       operations=access,
     )
     .unwrap()
@@ -439,12 +453,14 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       original,
       facts,
       policy,
+      evidence_test_capacity(),
       operations=access,
     )
     .unwrap()
   assert_eq(admitted.egress_admission_cid, repeated.egress_admission_cid)
   assert_eq(calls.filter(value => value == "read-evidence-schema").length(), 2)
   assert_eq(calls.filter(value => value == "read-evidence-usage").length(), 2)
+  assert_eq(calls.filter(value => value == "charge-read-evidence").length(), 1)
   assert_false(
     calls.any(value => value.has_prefix("scan:client_local_read_evidence:")),
   )
@@ -487,7 +503,14 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
   ).unwrap()
   assert_eq(
     (reservation.reserved_bytes, reservation.reserved_objects),
-    (65536L, 1L),
+    (
+      host.database
+      .read("client_local_read_evidence", admitted.egress_admission_cid)
+      .unwrap().body
+      .length()
+      .to_int64(),
+      1L,
+    ),
   )
   let packet = host.database
     .read("client_local_read_evidence", admitted.egress_admission_cid)
@@ -532,4 +555,29 @@ fn read_evidence_wrong_packet(request : String) -> Bytes {
     ("egress_admission", "changed"),
     ("request", request),
   ]).unwrap()
+}
+
+///|
+#cfg(target="native")
+fn evidence_test_capacity() -> @host.ClientJournalPhysicalCapacity {
+  { reserved_bytes: 65536L, reserved_objects: 128L, }
+}
+
+///|
+#cfg(target="native")
+fn NativeLocalReadPolicyBinding::retain_read_admission(
+  self : NativeLocalReadPolicyBinding,
+  original : @host.ClientRequestIdentity,
+  facts : @result_access.NativeResultReadFacts,
+  actual_policy_cid : String,
+) -> Result[
+  @result_access.NativeResultReadAdmission,
+  NativeLocalReadBindingIssue,
+] {
+  self.retain_measured_read_admission(
+    original,
+    facts,
+    actual_policy_cid,
+    evidence_test_capacity(),
+  )
 }

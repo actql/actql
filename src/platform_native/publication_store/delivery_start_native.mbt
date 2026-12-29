@@ -8,7 +8,6 @@ struct NativePublicationFirstDeliveryEvidence {
   authorization_cid : String
   ceiling_cid : String
   egress_cid : String
-  maximum_scopes : Int64
   body : Bytes
 }
 
@@ -23,14 +22,12 @@ pub fn Store::prepare_first_delivery_evidence(
   authorization : String,
   ceiling : String,
   egress : String,
-  maximum_scopes : Int32,
 ) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue] {
   if !self.canonical_publication ||
     self.operation_original is None ||
     self.closed ||
     self.retiring ||
-    attempt_id.is_empty() ||
-    maximum_scopes <= 0 {
+    attempt_id.is_empty() {
     return Err(InvalidConfiguration)
   }
   let request_wire = match
@@ -54,7 +51,6 @@ pub fn Store::prepare_first_delivery_evidence(
     authorization_cid: "sha256:" + @sha.hex(@utf8.encode(authorization)),
     ceiling_cid: "sha256:" + @sha.hex(@utf8.encode(ceiling)),
     egress_cid: "sha256:" + @sha.hex(@utf8.encode(egress)),
-    maximum_scopes: maximum_scopes.to_int64(),
     body,
   })
 }
@@ -98,42 +94,18 @@ fn apply_first_delivery_metadata(
     Err(@sqlite.NotFound) => ()
     Err(issue) => return Err(Database(issue))
   }
-  let limits = @run_host.client_publication_read_evidence_limits()
-  let reservation = match
-    @run_host.prepare_client_publication_read_evidence_reservation(
-      evidence.request_scope,
-      evidence.maximum_scopes,
-      evidence.body.length().to_int64(),
-      (scope, limit) => {
-        store_write
-        .read_access()
-        .publication_read_evidence_scope_usage(
-          scope,
-          limit.rows,
-          limit.body_bytes,
-        )
-        .map(usage => {
-          let (rows, body_bytes) = usage
-          @run_host.ClientJournalPhysicalInventory::{ rows, body_bytes, }
-        })
-      },
-    ) {
-    Ok(Some(value)) => value
-    Ok(None) | Err(@sqlite.CapacityExceeded) => return Err(DeliveryLimit)
-    Err(issue) => return Err(Database(issue))
+  guard store_write.read_access().belongs_to(evidence.store.database) else {
+    return Err(StateCollision)
   }
   match
-    store_write.reserve_capacity_in_transaction(
-      reservation.key.namespace_name,
-      reservation.key.key,
-      reservation.amount.reserved_bytes,
-      reservation.amount.reserved_objects,
-      reservation.maximum.reserved_bytes,
-      reservation.maximum.reserved_objects,
+    evidence.store.database.reserve_publication_read_evidence(
+      evidence.request_scope,
+      evidence.store.read_evidence_capacity(),
+      evidence.body.length().to_int64(),
     ) {
-    Ok(fresh) if fresh == reservation.insert_required => ()
-    Ok(_) => return Err(StateCollision)
+    Ok(_) => ()
     Err(@sqlite.CapacityExceeded) => return Err(DeliveryLimit)
+    Err(@sqlite.Collision) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
   let usage_key = @publication.publication_contract_identity(grant)
@@ -143,7 +115,7 @@ fn apply_first_delivery_metadata(
     .read_with_body_limit(
       @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       usage_key,
-      limits.body_bytes,
+      @run_host.CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64(),
     ) {
     Ok(row) => Some((row.revision, row.body))
     Err(@sqlite.NotFound) => None
@@ -280,12 +252,32 @@ pub fn Store::require_first_delivery_evidence_reservation(
     return Err(InvalidConfiguration)
   }
   let namespace_name = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
-  let limits = @run_host.client_publication_read_evidence_limits()
   let scope = @run_host.client_request_scope_cid(request)
+  let usage = match
+    store_read.publication_read_evidence_scope_usage(
+      scope,
+      self.max_objects,
+      self.capacity_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
   match store_read.read_capacity(namespace_name, scope) {
-    Ok(usage) if usage.reserved_bytes == limits.body_bytes &&
-      usage.reserved_objects == 1L => Ok(())
+    Ok(charge) if @run_host.client_read_evidence_charge_matches(
+        { reserved_objects: usage.0, reserved_bytes: usage.1, },
+        {
+          reserved_objects: charge.reserved_objects,
+          reserved_bytes: charge.reserved_bytes,
+        },
+      ) => Ok(())
     Ok(_) => Err(StateCollision)
     Err(issue) => Err(Database(issue))
   }
+}
+
+///|
+pub fn Store::read_evidence_capacity(
+  self : Store,
+) -> @run_host.ClientJournalPhysicalCapacity {
+  { reserved_objects: self.max_objects, reserved_bytes: self.capacity_bytes, }
 }

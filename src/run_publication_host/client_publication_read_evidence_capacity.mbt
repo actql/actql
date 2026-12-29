@@ -1,59 +1,66 @@
 ///|
-/// Bounds for retained evidence of the same original logical request.
-/// These measure actual rows and bytes separately from reserved space.
-pub fn client_publication_read_evidence_limits() -> ClientJournalPhysicalInventory {
-  { rows: 64L, body_bytes: 65536L, }
+/// Wire bound of one indexed four-string packet. The aggregate belongs to
+/// the selected Store, across requests and attempts.
+pub const CLIENT_READ_EVIDENCE_PACKET_BYTES : Int32 = 65536
+
+///|
+pub struct ClientPublicationReadEvidenceReservation {
+  key : ClientJournalPhysicalKey
+  previous : ClientJournalPhysicalCapacity
+  amount : ClientJournalPhysicalCapacity
+  maximum : ClientJournalPhysicalCapacity
 }
 
 ///|
-/// Admit one new absent evidence row using the physical inventory observed
-/// in its own Write. An existing attempt is observed without an append.
-pub fn client_publication_read_evidence_append_fits(
-  used : ClientJournalPhysicalInventory,
-  body_bytes : Int64,
+/// Before measured charging a nonempty request prepaid a single 64 KiB
+/// reservation. Accept it only with the original inventory in hand.
+pub fn client_read_evidence_charge_matches(
+  used : ClientJournalPhysicalCapacity,
+  charge : ClientJournalPhysicalCapacity,
 ) -> Bool {
-  let limit = client_publication_read_evidence_limits()
-  body_bytes > 0L &&
-  @journal_capacity.journal_reservation_fits(
-    (used.rows, used.body_bytes),
-    (1L, body_bytes),
-    (limit.rows, limit.body_bytes),
+  used.reserved_objects > 0L &&
+  used.reserved_bytes >= used.reserved_objects &&
+  (
+    (
+      charge.reserved_objects == used.reserved_objects &&
+      charge.reserved_bytes == used.reserved_bytes
+    ) ||
+    (
+      charge.reserved_objects == 1L &&
+      charge.reserved_bytes == 65536L &&
+      used.reserved_bytes <= charge.reserved_bytes
+    )
   )
 }
 
 ///|
-/// The original physical Write must reserve this exact scope or confirm its
-/// existing reservation, then install the proposal in that same transaction.
-pub(all) struct ClientPublicationReadEvidenceReservation {
-  key : ClientJournalPhysicalKey
-  amount : ClientJournalPhysicalCapacity
-  maximum : ClientJournalPhysicalCapacity
-  insert_required : Bool
-}
-
-///|
-/// Query one bounded scope inventory and select the fixed reservation from
-/// the admitted profile. The physical caller still owns all effects and ACKs.
 pub fn[E] prepare_client_publication_read_evidence_reservation(
   request_scope : String,
-  maximum_scopes : Int64,
+  maximum : ClientJournalPhysicalCapacity,
   body_bytes : Int64,
   observe_usage : (String, ClientJournalPhysicalInventory) -> Result[
     ClientJournalPhysicalInventory,
     E,
   ],
 ) -> Result[ClientPublicationReadEvidenceReservation?, E] {
-  let limits = client_publication_read_evidence_limits()
   if request_scope.is_empty() ||
-    maximum_scopes <= 0L ||
-    maximum_scopes > 9223372036854775807L / limits.body_bytes ||
+    maximum.reserved_objects <= 0L ||
     body_bytes <= 0L ||
-    body_bytes > limits.body_bytes {
+    body_bytes > maximum.reserved_bytes ||
+    body_bytes > CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64() {
     return Ok(None)
   }
-  observe_usage(request_scope, limits).map(used => {
+  observe_usage(request_scope, {
+    rows: maximum.reserved_objects,
+    body_bytes: maximum.reserved_bytes,
+  }).map(used => {
     if (used.rows == 0L) != (used.body_bytes == 0L) ||
-      !client_publication_read_evidence_append_fits(used, body_bytes) {
+      used.rows > used.body_bytes ||
+      !@journal_capacity.journal_reservation_fits(
+        (used.rows, used.body_bytes),
+        (1L, body_bytes),
+        (maximum.reserved_objects, maximum.reserved_bytes),
+      ) {
       None
     } else {
       Some({
@@ -61,13 +68,28 @@ pub fn[E] prepare_client_publication_read_evidence_reservation(
           namespace_name: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
           key: request_scope,
         },
-        amount: { reserved_bytes: limits.body_bytes, reserved_objects: 1L, },
-        maximum: {
-          reserved_bytes: maximum_scopes * limits.body_bytes,
-          reserved_objects: maximum_scopes,
+        previous: {
+          reserved_bytes: used.body_bytes,
+          reserved_objects: used.rows,
         },
-        insert_required: used.rows == 0L,
+        amount: { reserved_bytes: body_bytes, reserved_objects: 1L, },
+        maximum,
       })
     }
   })
+}
+
+///|
+/// The three custody ledgers spend one Store allocation.
+pub fn client_store_capacity_peers(namespace_name : String) -> Array[String] {
+  let evidence = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
+  if namespace_name == evidence {
+    ["publication_payload", "model_evidence_custody"]
+  } else if namespace_name == "publication_payload" {
+    ["model_evidence_custody", evidence]
+  } else if namespace_name == "model_evidence_custody" {
+    ["publication_payload", evidence]
+  } else {
+    []
+  }
 }

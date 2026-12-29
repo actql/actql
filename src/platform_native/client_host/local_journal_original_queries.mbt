@@ -739,6 +739,12 @@ fn NativeLocalJournalReadQueries::operation_access(
       .map(native_journal_sqlite_capacity)
       .map_err(issue => issue.sqlite_issue())
     },
+    apply_read_evidence_charge: plan => {
+      (self.invalidate_snapshot)(Some(plan.key.namespace_name))
+      self
+      .physical_sql(() => self.database.apply_read_evidence_charge(plan))
+      .map_err(issue => issue.sqlite_issue())
+    },
     read_evidence_usage: (wire, max_rows, max_bytes) => {
       (native_local_journal_physical_port.observe_evidence_usage)(self, wire, {
         rows: max_rows,
@@ -932,7 +938,7 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   commit_cause : (NativeClientRunJournalIssue) -> Cause,
   return_cause : (Issue) -> Cause?,
-  delivery_reservation~ : (String, Int64)? = None,
+  delivery_reservation~ : (String, @host.ClientJournalPhysicalCapacity)? = None,
   delivery_deletion~ : @host.LocalSDKDeliveryDeletionFence? = None,
 ) -> @host.ClientJournalCommitObservation[Unit, Unit, Cause, Issue] {
   let mut progress = BeforeJournalWrite
@@ -1042,7 +1048,7 @@ fn NativeLocalJournalReadQueries::reserve_saved_result_evidence(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
   scope : String,
-  maximum : Int64,
+  maximum : @host.ClientJournalPhysicalCapacity,
   deletion : @host.LocalSDKDeliveryDeletionFence?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   for mutation in plan.mutations {
@@ -1083,43 +1089,20 @@ fn NativeLocalJournalReadQueries::reserve_saved_result_evidence(
         return Err(issue)
       }
     }
-    let operations = self.operation_access()
-    let prepared = @host.prepare_client_publication_read_evidence_reservation(
-      scope,
-      maximum,
-      mutation.body.length().to_int64(),
-      (scope, limit) => {
-        self
-        .physical_sql(() => {
-          self.database.publication_read_evidence_scope_usage(
-            scope,
-            limit.rows,
-            limit.body_bytes,
-          )
-        })
-        .map(usage => {
-          let (rows, body_bytes) = usage
-          @host.ClientJournalPhysicalInventory::{ rows, body_bytes, }
-        })
-        .map_err(issue => issue.sqlite_issue())
-      },
-    )
-    let reservation = match prepared {
-      Ok(Some(value)) => value
-      Ok(None) | Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
-      Err(issue) => return Err(Physical(issue))
-    }
+    (self.invalidate_snapshot)(Some(mutation.target.namespace_name))
     return match
-      (operations.reserve_capacity)(
-        reservation.key.namespace_name,
-        reservation.key.key,
-        reservation.amount.reserved_bytes,
-        reservation.amount.reserved_objects,
-        reservation.maximum.reserved_bytes,
-        reservation.maximum.reserved_objects,
-      ) {
-      Ok(fresh) if fresh == reservation.insert_required => Ok(())
-      Ok(_) => Err(CustodyLost)
+      self
+      .physical_sql(() => {
+        self.database.reserve_publication_read_evidence(
+          scope,
+          maximum,
+          mutation.body.length().to_int64(),
+        )
+      })
+      .map_err(issue => issue.sqlite_issue()) {
+      Ok(_) => Ok(())
+      Err(@sqlite.CapacityExceeded) => Err(CapacityExceeded)
+      Err(@sqlite.Collision) => Err(CustodyLost)
       Err(issue) => Err(Physical(issue))
     }
   }

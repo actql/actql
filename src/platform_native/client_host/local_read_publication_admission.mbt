@@ -67,7 +67,6 @@ pub fn NativeLocalReadPolicyBinding::prepare_publication_read_admission(
     bodies.authorization.wire,
     bodies.ceiling.wire,
     bodies.egress.wire,
-    self.host.journal.max_records,
   )
   .map(evidence => (self.publication_read_admission(bodies), evidence))
   .map_err(issue => Journal(PublicationObservation(issue)))

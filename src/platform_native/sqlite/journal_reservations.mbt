@@ -358,3 +358,98 @@ pub fn Database::claim_ordinal_action_in_transaction(
 ) -> Result[NativeOrdinalClaim, NativeSqliteIssue] {
   self.claim_ordinal_owned(scope, key, max_claims, true)
 }
+
+///|
+/// Charge the observed scope in the original Write. The caller owns the
+/// packet insert and rollback of the entire Write on any refusal.
+pub fn Database::reserve_publication_read_evidence(
+  self : Database,
+  scope : String,
+  maximum : @host.ClientJournalPhysicalCapacity,
+  bytes : Int64,
+) -> Result[Unit, NativeSqliteIssue] {
+  let prepared = @host.prepare_client_publication_read_evidence_reservation(
+    scope,
+    maximum,
+    bytes,
+    (name, limit) => {
+      self
+      .publication_read_evidence_scope_usage(name, limit.rows, limit.body_bytes)
+      .map(value => { rows: value.0, body_bytes: value.1, })
+    },
+  )
+  match prepared {
+    Ok(None) => Err(CapacityExceeded)
+    Err(issue) => Err(issue)
+    Ok(Some(plan)) => self.apply_read_evidence_charge(plan)
+  }
+}
+
+///|
+pub fn Database::apply_read_evidence_charge(
+  self : Database,
+  plan : @host.ClientPublicationReadEvidenceReservation,
+) -> Result[Unit, NativeSqliteIssue] {
+  let key = plan.key
+  let previous = plan.previous
+  let maximum = plan.maximum
+  let amount = plan.amount
+  let original = match self.read_capacity(key.namespace_name, key.key) {
+    Err(NotFound) if previous.reserved_objects == 0L => None
+    Err(NotFound) => return Err(Collision)
+    Err(issue) => return Err(issue)
+    Ok(charge) => {
+      guard @host.client_read_evidence_charge_matches(previous, {
+        reserved_bytes: charge.reserved_bytes,
+        reserved_objects: charge.reserved_objects,
+      }) else {
+        return Err(Collision)
+      }
+      Some(charge)
+    }
+  }
+  if original is None ||
+    (
+      original is Some(old) &&
+      old.reserved_objects == previous.reserved_objects &&
+      old.reserved_bytes == previous.reserved_bytes
+    ) {
+    if self.grow_pinned_capacity(
+        @host.SharedNamespace,
+        key,
+        previous,
+        amount,
+        maximum,
+      )
+      is Some(result) {
+      return result
+    }
+  }
+  // Replace the exact prepaid legacy reservation only within this Write.
+  if original is Some(old) {
+    match
+      self.release_capacity_in_transaction(
+        key.namespace_name,
+        key.key,
+        old.reserved_bytes,
+        old.reserved_objects,
+      ) {
+      Ok(true) => ()
+      Ok(false) => return Err(Collision)
+      Err(issue) => return Err(issue)
+    }
+  }
+  match
+    self.reserve_capacity_in_transaction(
+      key.namespace_name,
+      key.key,
+      previous.reserved_bytes + amount.reserved_bytes,
+      previous.reserved_objects + amount.reserved_objects,
+      maximum.reserved_bytes,
+      maximum.reserved_objects,
+    ) {
+    Ok(true) => Ok(())
+    Ok(false) => Err(Collision)
+    Err(issue) => Err(issue)
+  }
+}

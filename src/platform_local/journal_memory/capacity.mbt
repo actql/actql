@@ -30,9 +30,18 @@ fn Connection::set_capacity(
     Err(DifferentTotals) => return Err(Collision)
     Err(TotalsOverflow) => return Err(CapacityExceeded)
   }
-  if maximum is Some(bound) &&
-    !@arithmetic.journal_reservation_fits((0L, 0L), (totals.1, totals.2), bound) {
-    return Err(CapacityExceeded)
+  if maximum is Some(bound) {
+    let mut used = (totals.1, totals.2)
+    guard @arithmetic.journal_reservation_fits((0L, 0L), used, bound) else {
+      return Err(CapacityExceeded)
+    }
+    for name in @host.client_store_capacity_peers(key.namespace_name) {
+      let (_, bytes, objects) = state.usage(name)
+      guard @arithmetic.journal_reservation_fits(used, (bytes, objects), bound) else {
+        return Err(CapacityExceeded)
+      }
+      used = (used.0 + bytes, used.1 + objects)
+    }
   }
   if next is Some(_) &&
     (prior is None || maximum is Some(_)) &&

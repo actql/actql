@@ -88,9 +88,7 @@ fn Database::legacy_client_read_evidence_usage(
   if request.length() < 1 ||
     request.length() > 4096 ||
     max_entries < 0L ||
-    max_entries > 64L ||
-    max_body_bytes < 0L ||
-    max_body_bytes > 65536L {
+    max_body_bytes < 0L {
     return Err(InvalidLimit)
   }
   self.with_original_store_sql(true, fn() {
@@ -132,11 +130,7 @@ fn Database::legacy_publication_read_evidence_scope_usage(
   max_body_bytes : Int64,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {
   let scope = @utf8.encode(scope_cid)
-  if scope.length() != 71 ||
-    max_entries < 0L ||
-    max_entries > 64L ||
-    max_body_bytes < 0L ||
-    max_body_bytes > 65536L {
+  if scope.length() != 71 || max_entries < 0L || max_body_bytes < 0L {
     return Err(InvalidLimit)
   }
   self.with_original_store_sql(false, fn() {
@@ -1690,7 +1684,19 @@ fn Database::legacy_reserve_capacity_transaction(
             AlreadySatisfied => Ok(false)
             DifferentOriginal => Err(2)
             Apply => {
+              let mut maximum = maximum
               if store_limit > 0L {
+                for peer in @host.client_store_capacity_peers(scope) {
+                  let (_, bytes, objects) = match
+                    self.canonical_namespace_totals(@utf8.encode(peer)) {
+                    Ok(value) => value
+                    Err(code) => return Err(code)
+                  }
+                  if bytes > maximum.0 || objects > maximum.1 {
+                    return Err(6)
+                  }
+                  maximum = (maximum.0 - bytes, maximum.1 - objects)
+                }
                 return self
                   .change_canonical_journal_reservation(
                     scope_bytes,

@@ -377,35 +377,39 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
     },
     None,
   ).unwrap()
+  let capacity : @host.ClientJournalPhysicalCapacity = {
+    reserved_bytes: 131072L,
+    reserved_objects: 2L,
+  }
   let usage_observations = Ref(0)
   fn scope_usage(
     scope : String,
     limit : @host.ClientJournalPhysicalInventory,
   ) -> Result[@host.ClientJournalPhysicalInventory, String] {
     if scope != first.request_scope ||
-      limit.rows != 64L ||
-      limit.body_bytes != 65536L {
+      limit.rows != capacity.reserved_objects ||
+      limit.body_bytes != capacity.reserved_bytes {
       return Err("wrong original scope query")
     }
     usage_observations.val += 1
     Ok({ rows: 0L, body_bytes: 0L, })
   }
   let reservation = first
-    .prepare_first_evidence_reservation(2L, scope_usage)
+    .prepare_first_evidence_reservation(capacity, scope_usage)
     .unwrap()
   assert_eq(reservation.key.namespace_name, "client_local_read_evidence")
   assert_eq(reservation.key.key, first.request_scope)
   assert_eq(
     (reservation.amount.reserved_bytes, reservation.amount.reserved_objects),
-    (65536L, 1L),
+    (first.evidence.body.length().to_int64(), 1L),
   )
   assert_eq(
     (reservation.maximum.reserved_bytes, reservation.maximum.reserved_objects),
     (131072L, 2L),
   )
-  assert_true(reservation.insert_required)
+  assert_eq(reservation.previous.reserved_objects, 0L)
   assert_true(
-    original.prepare_first_evidence_reservation(2L, scope_usage)
+    original.prepare_first_evidence_reservation(capacity, scope_usage)
     is Err(UnresolvedUsage),
   )
   assert_eq(usage_observations.val, 1)
@@ -549,7 +553,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
         ])
       }),
     ).bind(prepared => {
-      prepared.prepare_first_evidence_reservation(2L, scope_usage)
+      prepared.prepare_first_evidence_reservation(capacity, scope_usage)
     })
     is Err(ExistingAttempt),
   )

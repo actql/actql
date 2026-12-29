@@ -514,7 +514,7 @@ fn NativeLocalHostConnection::read_evidence_custody(
   capture~ : NativeLocalJournalCapture? = None,
   max_inspect_rows~ : Int64? = None,
 ) -> Result[
-  (Int32, Int64, Map[String, (Int32, Int32)]),
+  (Int32, Int64, Map[String, (Int32, Int64)]),
   NativeClientRunJournalIssue,
 ] {
   let reads = Some(operations.reads)
@@ -557,7 +557,7 @@ fn NativeLocalHostConnection::read_evidence_custody(
   if max_inspect_rows is Some(limit) && (limit < 0L || count.to_int64() > limit) {
     return Err(CapacityExceeded)
   }
-  let runs : Map[String, (Int32, Int32)] = Map([])
+  let runs : Map[String, (Int32, Int64)] = Map([])
   let mut cursor = ""
   let mut observed = 0
   // This is a complete evidence-namespace inventory attempt, even if empty.
@@ -583,11 +583,8 @@ fn NativeLocalHostConnection::read_evidence_custody(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let (entries, bytes) = runs.get(scope).unwrap_or((0, 0))
-    if entries >= 64 || row.body.length() > 65536 - bytes {
-      return Err(CustodyLost)
-    }
-    runs[scope] = (entries + 1, bytes + row.body.length())
+    let (entries, bytes) = runs.get(scope).unwrap_or((0, 0L))
+    runs[scope] = (entries + 1, bytes + row.body.length().to_int64())
     if runs.length() > self.journal.max_records {
       return Err(CustodyLost)
     }
@@ -596,14 +593,33 @@ fn NativeLocalHostConnection::read_evidence_custody(
   if observed != count {
     return Err(CustodyLost)
   }
+  let mut total = (0L, 0L)
+  for scope, used in runs {
+    guard read_client_journal_capacity(
+        self.database,
+        "client_local_read_evidence",
+        scope,
+        operations,
+      )
+      is Ok(charge) &&
+      @host.client_read_evidence_charge_matches(
+        { reserved_bytes: used.1, reserved_objects: used.0.to_int64(), },
+        {
+          reserved_bytes: charge.reserved_bytes,
+          reserved_objects: charge.reserved_objects,
+        },
+      ) else {
+      return Err(CustodyLost)
+    }
+    total = (total.0 + charge.reserved_bytes, total.1 + charge.reserved_objects)
+  }
   guard client_journal_capacity_usage(
       self.database,
       "client_local_read_evidence",
       operations,
     )
     is Ok(usage) &&
-    usage.reserved_objects == runs.length().to_int64() &&
-    usage.reserved_bytes == runs.length().to_int64() * 65536L else {
+    (usage.reserved_bytes, usage.reserved_objects) == total else {
     return Err(CustodyLost)
   }
   Ok((count, issued.revision, runs))
@@ -626,20 +642,22 @@ pub fn NativeLocalReadPolicyBinding::admit_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.retain_read_admission(
+  self.retain_measured_read_admission(
     original,
     facts,
     @publication.captured_effect_dependency_body_cid(policy),
+    store.read_evidence_capacity(),
   )
 }
 
 ///|
 // Internal custody step; the public caller above resolves actual Store facts.
-fn NativeLocalReadPolicyBinding::retain_read_admission(
+fn NativeLocalReadPolicyBinding::retain_measured_read_admission(
   self : NativeLocalReadPolicyBinding,
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
   actual_policy_cid : String,
+  maximum : @host.ClientJournalPhysicalCapacity,
 ) -> Result[
   @result_access.NativeResultReadAdmission,
   NativeLocalReadBindingIssue,
@@ -650,6 +668,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission(
         original,
         facts,
         actual_policy_cid,
+        maximum,
         operations=standalone_journal_access(self.host.database),
       )
     Some(capture) =>
@@ -661,6 +680,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission(
           original,
           facts,
           actual_policy_cid,
+          maximum,
           operations~,
         )
       })
@@ -673,6 +693,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
   actual_policy_cid : String,
+  maximum : @host.ClientJournalPhysicalCapacity,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   @result_access.NativeResultReadAdmission,
@@ -735,46 +756,17 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         Ok(value) => value
         Err(_) => return Err(Encoding)
       }
-      let limits = @host.client_publication_read_evidence_limits()
-      let (entry_count, byte_count) = match
+      let scope = @host.client_request_scope_cid(original)
+      let used = match
         read_client_journal_evidence_usage(
           self.host.database,
           request_wire,
-          limits.rows,
-          limits.body_bytes,
+          maximum.reserved_objects,
+          maximum.reserved_bytes,
           operations,
         ) {
-        Ok(value) => value
-        Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
-        Err(issue) => return Err(Physical(issue))
-      }
-      if entry_count < 0L ||
-        entry_count > limits.rows ||
-        entry_count > count.to_int64() ||
-        byte_count < 0L ||
-        byte_count > limits.body_bytes {
-        return Err(CustodyLost)
-      }
-      let entries = entry_count.to_int()
-      let usage : @host.ClientJournalPhysicalInventory = {
-        rows: entry_count,
-        body_bytes: byte_count,
-      }
-      let scope = @host.client_request_scope_cid(original)
-      // The same durable per-Run reservation covers bounded originals, before
-      // copying/encoding. Existing reservation loss cannot be silently repaired.
-      match
-        reserve_client_journal_capacity(
-          self.host.database,
-          "client_local_read_evidence",
-          scope,
-          65536L,
-          1L,
-          self.host.journal.max_records.to_int64() * 65536L,
-          self.host.journal.max_records.to_int64(),
-          operations,
-        ) {
-        Ok(fresh) if fresh == (entries == 0) => ()
+        Ok((rows, bytes)) if rows <= count.to_int64() =>
+          @host.ClientJournalPhysicalInventory::{ rows, body_bytes: bytes, }
         Ok(_) => return Err(CustodyLost)
         Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
         Err(issue) => return Err(Physical(issue))
@@ -805,18 +797,44 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
           bodies.egress.cid,
           reads,
         ) {
-        Ok(row) if row.revision == 0L && row.body == packet => ()
+        Ok(row) if row.revision == 0L && row.body == packet => {
+          guard read_client_journal_capacity(
+              self.host.database,
+              "client_local_read_evidence",
+              scope,
+              operations,
+            )
+            is Ok(charge) &&
+            @host.client_read_evidence_charge_matches(
+              { reserved_objects: used.rows, reserved_bytes: used.body_bytes, },
+              {
+                reserved_objects: charge.reserved_objects,
+                reserved_bytes: charge.reserved_bytes,
+              },
+            ) else {
+            return Err(CustodyLost)
+          }
+        }
         Ok(_) => return Err(CustodyLost)
         Err(@sqlite.NotFound) => {
-          if !local_journal_related_append_available(
+          guard local_journal_related_append_available(
               count,
               self.host.journal.max_records,
-            ) ||
-            !@host.client_publication_read_evidence_append_fits(
-              usage,
+            ) &&
+            @host.prepare_client_publication_read_evidence_reservation(
+              scope,
+              maximum,
               packet.length().to_int64(),
-            ) {
+              (_, _) => (Ok(used) : Result[_, Unit]),
+            )
+            is Ok(Some(plan)) else {
             return Err(CapacityExceeded)
+          }
+          match (operations.apply_read_evidence_charge)(plan) {
+            Ok(_) => ()
+            Err(@sqlite.Collision) => return Err(CustodyLost)
+            Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
+            Err(issue) => return Err(Physical(issue))
           }
           match
             insert_client_journal_value(

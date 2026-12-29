@@ -110,8 +110,8 @@ static int32_t actql_read_evidence_usage_in_transaction(
     int64_t max_entries, int64_t max_body_bytes) {
   actql_clear_result(database);
   if (request_wire == NULL || request_length < 1 || request_length > 4096 ||
-      max_entries < 0 || max_entries > 64 ||
-      max_body_bytes < 0 || max_body_bytes > 65536 ||
+      max_entries < 0 ||
+      max_body_bytes < 0 ||
       database->library->get_autocommit(database->database)) return -1;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
@@ -123,7 +123,7 @@ static int32_t actql_read_evidence_usage_in_transaction(
   code = database->library->bind_text(statement, 1,
     (const char *)request_wire, request_length, SQLITE_TRANSIENT);
   if (code == SQLITE_OK)
-    code = database->library->bind_int64(statement, 2, max_entries + 1);
+    code = database->library->bind_int64(statement, 2, max_entries == INT64_MAX ? max_entries : max_entries + 1);
   int result = code == SQLITE_OK ? 0 : actql_operation_code(code);
   int64_t entries = 0, bytes = 0;
   while (result == 0 &&
@@ -166,7 +166,7 @@ int32_t actql_native_client_read_evidence_usage(
     request_wire, request_length, max_entries, max_body_bytes);
 }
 
-/* Compare only the actual scope on the already admitted AQLP Write. The
+/* Compare only the actual scope on the already admitted AQLP transaction. The
  * generated index is obligatory; this does not admit or repair a catalog. */
 MOONBIT_FFI_EXPORT int32_t actql_native_publication_read_evidence_scope_usage(
     actql_native_sqlite_database *database,
@@ -174,7 +174,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_publication_read_evidence_scope_usage(
     int64_t max_entries, int64_t max_body_bytes) {
   if (!actql_read_evidence_database_current(database) ||
       !actql_local_publication_catalog_scope(database) || database->store_operation->cleanup) return 5;
-  if (!database->journal_immediate_transaction || scope_cid == NULL ||
+  if (scope_cid == NULL ||
       scope_length != 71 || memcmp(scope_cid, "sha256:", 7) != 0) return -1;
   for (int i = 7; i < scope_length; i++) {
     unsigned char digit = scope_cid[i];

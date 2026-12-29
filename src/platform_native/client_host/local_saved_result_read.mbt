@@ -34,7 +34,7 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
     (store_read, record, original, target, read, denied) => {
       let prepared = if self.account_purpose is ConfiguredHttpsResultDelivery(_) {
         prepare_configured_https_delivery_materials(
-          self, record, original, request, at, read, cause,
+          self, store, record, original, request, at, read, cause,
         )
       } else {
         self.prepare_saved_result_read_materials(
@@ -452,7 +452,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
       namespace_name: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
       key: @publication.delivery_attempt_storage_key(request.attempt_id),
     },
-    max_body_bytes: @host.client_publication_read_evidence_limits().body_bytes,
+    max_body_bytes: @host.CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64(),
   }
   if file is Some(_) &&
     attempt is @host.RetainedSavedResult(_, _, _, Some(_)) &&
@@ -611,7 +611,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
         schema,
         max_bytes: self.selection.max_bytes,
         request_scope: @host.client_request_scope_cid(record.request),
-        maximum_scopes: self.host.journal.max_records.to_int64(),
+        evidence_capacity: store.read_evidence_capacity(),
         clock,
         deletion,
       },
@@ -636,6 +636,7 @@ fn configured_https_delivery_read(
 ///|
 fn[Cause] prepare_configured_https_delivery_materials(
   binding : NativeLocalReadPolicyBinding,
+  store : @publication_store.Store,
   run : NativeClientRunRecord,
   original : @host.ClientCommittedResultRead,
   request : @host.ClientSavedResultReadRequest,
@@ -679,7 +680,7 @@ fn[Cause] prepare_configured_https_delivery_materials(
         schema,
         max_bytes: binding.selection.max_bytes,
         request_scope: @host.client_request_scope_cid(run.request),
-        maximum_scopes: @journal_batch.LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT.to_int64(),
+        evidence_capacity: store.read_evidence_capacity(),
         clock: None,
         deletion,
       },
