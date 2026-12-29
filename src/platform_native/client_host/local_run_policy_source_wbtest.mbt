@@ -660,6 +660,7 @@ fn open_source_policy_https_test(
   prepared : @host.PreparedClientProgram,
   read~ : (String, String)? = None,
   filesystem~ : @filesystem.LocalRootPrimitives = @node_filesystem.node_local_filesystem(),
+  read_retained_limit? : Int64,
 ) -> (NativeLocalJournalCapture, () -> Unit, String, String) {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/delegated-source"
@@ -672,7 +673,7 @@ fn open_source_policy_https_test(
     None,
   )
   let wire = source_policy_delegation_account(prepared, connection, read~)
-  let resources = open_fixed_test_read_resources()
+  let resources = open_fixed_test_read_resources(read_retained_limit?)
   let (host, read, pair) = resources.originals().unwrap()
   let opening = prepare_native_local_retained_product_opening(
     path,

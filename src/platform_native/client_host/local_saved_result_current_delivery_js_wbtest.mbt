@@ -9,12 +9,15 @@ async fn with_named_result_delivery_store(
     String,
   ) -> Unit,
   payload_capacity~ : Int64 = 65536L,
+  read_retained_limit? : Int64,
+  store_filesystem~ : @filesystem.LocalRootPrimitives = @node_filesystem.node_local_filesystem(),
 ) -> Unit {
   let (_, _, prepared) = source_policy_preparation()
   let connection = "actql-remote-host"
   let (capture, close, scope, wire) = open_source_policy_https_test(
     prepared,
     read=Some((connection, "result/answer")),
+    read_retained_limit?,
   )
   defer close()
   let authority = "sha256:" + @sha.hex(b"current-result-store")
@@ -62,7 +65,7 @@ async fn with_named_result_delivery_store(
         8L,
         payload_capacity,
         root_ownership=Some(owner),
-        root_primitives=@node_filesystem.node_local_filesystem(),
+        root_primitives=store_filesystem,
       ).unwrap()
     })
     .unwrap()
@@ -391,6 +394,131 @@ async test "saved Result grows the same physical Read above one and sixteen MiB"
     },
     payload_capacity=18L * 1048576L,
   )
+}
+
+///|
+#cfg(target="js")
+async test "saved Result reserves its original delivery workspace exactly before opening a Reader" {
+  let mib = 1048576L
+  let frame = 262144
+  let schema = "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}"
+  let payload_bytes = 25
+  let expected = b"{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n"
+  let (quote, _, _) = native_local_result_delivery_preparation_capacity(
+    payload_bytes,
+    frame,
+    schema.length() + 1,
+    32,
+  ).unwrap()
+  // The fixture reserves one MiB for the bootstrap and one for its consumer
+  // before the first delivery quote. Its execution limit is independent.
+  for shortage in [0L, 1L] {
+    let observing = Ref(false)
+    let opened = Ref(0)
+    let reads = Ref(0)
+    let returned = Ref(0)
+    let descriptor = Ref(None)
+    let filesystem = @node_filesystem.node_local_filesystem()
+    let store_filesystem : @filesystem.LocalRootPrimitives = {
+      ..filesystem,
+      open_read: path => {
+        (filesystem.open_read)(path).map(fd => {
+          if observing.val && path.contains("/payload-") {
+            opened.val += 1
+            descriptor.val = Some(fd)
+          }
+          fd
+        })
+      },
+      read_at: (fd, offset, length) => {
+        if descriptor.val == Some(fd) {
+          reads.val += 1
+        }
+        (filesystem.read_at)(fd, offset, length)
+      },
+      close: fd => {
+        (filesystem.close)(fd).map(_ => {
+          if descriptor.val == Some(fd) {
+            returned.val += 1
+            descriptor.val = None
+          }
+        })
+      },
+    }
+    with_named_result_delivery_store(
+      (capture, store, route, authority, wire) => {
+        let (evidence, base) = saved_result_chunk_inputs(
+          capture, store, authority,
+        )
+        assert_eq(evidence.schema, schema)
+        assert_eq(evidence.selected.byte_count, payload_bytes.to_int64())
+        let request = { ..base, chunk_bytes: frame, }
+        capture
+        .with_original_read(_ => {
+          capture.admit_configured_https_result_read_in_original_read(
+            request.principal_id,
+            @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+            request.result_name,
+          )
+        })
+        .unwrap()
+        .unwrap()
+        |> ignore
+        let (_, port) = saved_result_chunk_ports(store, evidence, request)
+        let original = route.receiver.original.unwrap()
+        assert_eq(route.receiver.delivery_preparation_bytes, 0L)
+        observing.val = true
+        let result = (port.open)(evidence.selected, request.format, evidence)
+        if shortage == 1L {
+          assert_true(
+            result is Err(SavedResultNativeStore(OperationRouting(_, _))),
+          )
+          assert_true(
+            route.receiver.primary
+            is Some(
+              StoreOperationResources(
+                @arena.Read(
+                  @arena.Domain(Accounting(Resource(RetentionLimit)))
+                  | @arena.Read(@resources.Resource(@resources.RetentionLimit)),
+                ),
+              ),
+            ),
+          )
+          assert_true(route.pending_scope().unwrap())
+          assert_true(store.reconcile_original_return().unwrap())
+          assert_false(store.reconcile_original_return().unwrap())
+          assert_eq((opened.val, reads.val, returned.val), (0, 0, 0))
+          assert_false(route.pending_scope().unwrap())
+        } else {
+          let lease = result.unwrap()
+          defer @async.protect_from_cancel(() => {
+            (lease.release)().unwrap()
+            assert_eq((opened.val, returned.val), (1, 1))
+            assert_false(route.pending_scope().unwrap())
+          })
+          assert_eq((opened.val, reads.val), (1, 0))
+          let prefix = (lease.read)(0L, 4).unwrap().unwrap()
+          assert_true(
+            (port.open)(evidence.selected, request.format, evidence)
+            is Err(SavedResultNativeStore(@publication_store.CleanupPending)),
+          )
+          assert_eq(opened.val, 1)
+          let suffix = (lease.read)(4L, 32).unwrap().unwrap()
+          assert_true(prefix.bytes[:] == expected[:4])
+          assert_true(suffix.bytes[:] == expected[4:])
+          assert_eq(prefix.rows + suffix.rows, 3L)
+          assert_true(
+            (lease.read)(expected.length().to_int64(), 32).unwrap() is None,
+          )
+          assert_true(reads.val > 0)
+        }
+        assert_eq(route.receiver.delivery_preparation_bytes, quote)
+        assert_true(physical_equal(route.receiver.original.unwrap(), original))
+      },
+      read_retained_limit=2L * mib + quote - shortage,
+      store_filesystem~,
+    )
+  }
 }
 
 ///|
