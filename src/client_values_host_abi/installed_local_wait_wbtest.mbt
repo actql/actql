@@ -66,6 +66,66 @@ test "an approved Effect configuration refusal keeps its closed cause off the wi
 }
 
 ///|
+async test "status and wait retain one answer until the original Read actually contends" {
+  let authorization : InstalledStatusAuthorization[Int32] = { loan: None, }
+  let acquired = Ref(0)
+  let released : Array[Int32] = []
+  let observed : Array[Int32] = []
+  let withdrawn = Ref(false)
+  let contended = Ref(false)
+  let acquire : async () -> Result[Int32, InstalledLocalRuntimeIssue] noraise = () => {
+    acquired.val += 1
+    Ok(acquired.val)
+  }
+  let read : async (Int32) -> Result[String, InstalledLocalRuntimeIssue] = loan => {
+    observed.push(loan)
+    if contended.val {
+      Err(Adoption(OriginalReadContended))
+    } else if withdrawn.val {
+      Err(Adoption(Journal(AuthorizationDenied)))
+    } else {
+      Ok("same Run and revision")
+    }
+  }
+  let release = loan => {
+    released.push(loan)
+    true
+  }
+  for _ in 0..<3 {
+    assert_true(authorization.observe(acquire, read, release) is Ok(_))
+  }
+  assert_eq(acquired.val, 1)
+  assert_eq(observed, [1, 1, 1])
+  assert_true(released.is_empty())
+  contended.val = true
+  assert_true(
+    authorization.observe(acquire, read, release)
+    is Err(("watch", Adoption(OriginalReadContended))),
+  )
+  assert_eq(released, [1])
+  contended.val = false
+  assert_true(authorization.observe(acquire, read, release) is Ok(_))
+  assert_eq(acquired.val, 2)
+  withdrawn.val = true
+  assert_true(
+    authorization.observe(acquire, read, release)
+    is Err(("watch", Adoption(Journal(AuthorizationDenied)))),
+  )
+  assert_eq(observed, [1, 1, 1, 1, 2, 2])
+  assert_eq(acquired.val, 2)
+  assert_true(authorization.release(release))
+  assert_eq(released, [1, 2])
+
+  withdrawn.val = false
+  contended.val = true
+  assert_true(
+    authorization.observe(acquire, read, _ => false)
+    is Err(("watch", Adoption(OriginalResourceScopePending))),
+  )
+  assert_eq(acquired.val, 3)
+}
+
+///|
 test "a returned Effect refusal matches the authorized poll by original Run revision and deadline" {
   let reference : InstalledLocalRunRef = {
     namespace_id: "workspace",

@@ -321,12 +321,137 @@ async fn read_authorized_installed_status(
   decide : NodeConfiguredSourceDecision,
   realization~ : String? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let (original, connection) = match owner {
-    LocalStatus(lease, _) => (lease.original, Some(lease.connection))
-    ConfiguredHttpsStatus(runtime, _, _, _) => (runtime, None)
+  let (original, connection, _) = owner.read_authorization_context()
+  let contended = Ref(None)
+  let authorization : InstalledStatusAuthorization[InstalledLocalReadLoan] = {
+    loan: None,
   }
-  let read = async fn() {
-    owner.with_authorized_run(reference, decide, issue => issue, selected => {
+  defer ignore(authorization.release(InstalledLocalReadLoan::release))
+  while true {
+    match
+      read_installed_status_step(
+        original,
+        connection,
+        owner,
+        reference,
+        now,
+        decide,
+        authorization,
+        contended,
+        realization~,
+      ) {
+      Ok(Some(wire)) =>
+        return if authorization.release(InstalledLocalReadLoan::release) {
+          Ok(wire)
+        } else {
+          Err(Adoption(OriginalResourceScopePending))
+        }
+      Err((_, issue)) => return Err(issue)
+      Ok(None) => {
+        let journal = contended.val.unwrap()
+        let returned = original.await_installed_original_read_return(journal, () => {
+          true
+        }) catch {
+          _ => return Err(Adoption(OriginalReadContended))
+        }
+        if returned is Err(issue) {
+          return Err(issue)
+        }
+      }
+    }
+  } nobreak {
+    Err(Adoption(Closed))
+  }
+}
+
+///|
+priv struct InstalledStatusAuthorization[Loan] {
+  mut loan : Loan?
+}
+
+///|
+fn[Loan] InstalledStatusAuthorization::release(
+  self : Self[Loan],
+  release : (Loan) -> Bool,
+) -> Bool {
+  match self.loan {
+    None => true
+    Some(loan) => {
+      self.loan = None
+      release(loan)
+    }
+  }
+}
+
+///|
+/// Keep the answer across polls. Each observation still enters a fresh
+/// original Read with its own current Account check.
+async fn[Loan] InstalledStatusAuthorization::observe(
+  self : Self[Loan],
+  acquire : async () -> Result[Loan, InstalledLocalRuntimeIssue] noraise,
+  read : async (Loan) -> Result[String, InstalledLocalRuntimeIssue],
+  release : (Loan) -> Bool,
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
+  let loan = match self.loan {
+    Some(loan) => loan
+    None =>
+      match acquire() {
+        Ok(loan) => {
+          self.loan = Some(loan)
+          loan
+        }
+        Err(issue) => return Err(("authorization", issue))
+      }
+  }
+  let result = read(loan)
+  if result is Err(Adoption(OriginalReadContended)) && !self.release(release) {
+    return Err(("watch", Adoption(OriginalResourceScopePending)))
+  }
+  result.map_err(issue => ("watch", issue))
+}
+
+///|
+/// Use the same live authorization for status and for successive wait reads.
+/// Only actual Read contention releases it before the original Read returns.
+async fn read_installed_status_step(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+  authorization : InstalledStatusAuthorization[InstalledLocalReadLoan],
+  contended : Ref[@installed_host.NativeLocalJournalCapture?],
+  realization~ : String?,
+) -> Result[String?, (String, InstalledLocalRuntimeIssue)] {
+  if contended.val is Some(journal) {
+    if original.installed_read_return_issue(journal) is Some(issue) {
+      return Err(("watch", Adoption(issue)))
+    }
+    if journal.original_read_is_entered() {
+      return Ok(None)
+    }
+    contended.val = None
+  }
+  let journal = original.journal
+  let (_, authorization_connection, https) = owner.read_authorization_context()
+  let result = authorization.observe(
+    () => {
+      original.acquire_read_transfer(
+        authorization_connection,
+        https,
+        reference.definition_cid,
+        Some(reference.scope),
+        None,
+        decide,
+      )
+    },
+    loan => {
+      guard original.journal is Some(current) &&
+        physical_equal(current, loan.journal) else {
+        return Err(Adoption(Closed))
+      }
+      let selected = owner.with_selected_transfer(loan.transfer)
       observe_installed_original_status(
         original,
         connection,
@@ -335,25 +460,18 @@ async fn read_authorized_installed_status(
         now,
         realization~,
       )
-    })
+    },
+    InstalledLocalReadLoan::release,
+  )
+  if result is Err((stage, Adoption(OriginalReadContended))) &&
+    journal is Some(journal) {
+    if original.installed_read_return_issue(journal) is Some(issue) {
+      return Err((stage, Adoption(issue)))
+    }
+    contended.val = Some(journal)
+    return Ok(None)
   }
-  let journal = original.journal
-  let first = read()
-  guard first is Err(Adoption(OriginalReadContended)) &&
-    journal is Some(journal) else {
-    return first
-  }
-  // Release the original authorization transfer before parking. Reauthorize
-  // and reselect as soon as this Journal can lend its Read again.
-  let returned = original.await_installed_original_read_return(journal, () => {
-    true
-  }) catch {
-    _ => return first
-  }
-  match returned {
-    Ok(_) => read()
-    Err(issue) => Err(issue)
-  }
+  result.map(wire => Some(wire))
 }
 
 ///|

@@ -1212,18 +1212,20 @@ async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<C
 
 async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal: AbortSignal,
   {runId, returned}: {runId?: string; returned?: () => Promise<void>}) {
-  if (mode === 'approval-stop-cancel') {
-    // The provider remains held while this observer abandons its wait.
-    // Cancellation still uses the current revision read after that wait.
+  const observe = async () => {
+    if (mode !== 'approval-stop-cancel') return run.status({signal});
+    // Approval drives its own connection. Poll and read through the SDK
+    // while the same provider response is held, then abandon only the wait.
     const controller = new AbortController();
     const abandoned = assert.rejects(run.wait({
       until: 'terminal', signal: AbortSignal.any([signal, controller.signal]),
     }), {code: 'WaitAborted'});
-    await nextIoTurn();
-    controller.abort();
-    await abandoned;
-  }
-  const active = await run.status({signal});
+    const [active] = await Promise.all([
+      run.status({signal}), abandoned, nextIoTurn().then(() => controller.abort()),
+    ]);
+    return active;
+  };
+  const active = await observe();
   if (runId !== undefined) assert.equal(active.run_id, runId);
   assert.equal(active.result_available, false);
   assert.ok(active.control);

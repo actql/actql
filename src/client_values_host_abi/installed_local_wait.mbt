@@ -365,53 +365,50 @@ async fn wait_original_installed_run(
     return Err(installed_local_wait_issue(reason))
   }
   let limits = installed_run_observation_limits
-  owner.with_authorized_run(
-    reference,
-    decide,
-    issue => {
-      observed_installed_local_wait_issue(
-        original,
-        "authorization",
-        interrupted().unwrap_or(Callback(issue)),
-      )
-    },
-    owner => {
-      @installed_host.watch_original_local_run_status(
-        {
-          interrupted,
-          current: () => connection.is_open(),
-          pause_ms: milliseconds => {
-            if delay(milliseconds).wait() {
-              Ok(())
-            } else {
-              Err(interrupted().unwrap_or(WaitUnavailable))
-            }
-          },
-          read_original: () => {
-            // A scheduled Model on this connection can still own the original Read.
-            if original.foreground_submission() is Some(submission) &&
-              physical_equal(submission.connection, connection) &&
-              submission.model.resume_reference == Some(reference) {
-              return Ok(None)
-            }
-            let observed = observe_installed_original_status(
-              original,
-              Some(connection),
-              owner,
-              reference,
-              now,
-              realization~,
-            )
-            if observed is Ok(_) && interrupted() is Some(_) {
-              return Ok(None)
-            }
+  let contended = Ref(None)
+  let authorization : InstalledStatusAuthorization[InstalledLocalReadLoan] = {
+    loan: None,
+  }
+  defer ignore(authorization.release(InstalledLocalReadLoan::release))
+  let stage = Ref("watch")
+  let result = @installed_host.watch_original_local_run_status(
+    {
+      interrupted,
+      current: () => connection.is_open(),
+      pause_ms: milliseconds => {
+        if delay(milliseconds).wait() {
+          Ok(())
+        } else {
+          Err(interrupted().unwrap_or(WaitUnavailable))
+        }
+      },
+      read_original: () => {
+        let step = read_installed_status_step(
+          original,
+          Some(connection),
+          owner,
+          reference,
+          now,
+          decide,
+          authorization,
+          contended,
+          realization~,
+        )
+        match step {
+          Err((at, issue)) => {
+            stage.val = at
+            Err(issue)
+          }
+          Ok(None) => Ok(None)
+          Ok(Some(_)) if interrupted() is Some(_) => Ok(None)
+          Ok(Some(wire)) => {
             let at = now().to_int64()
             original.returned_run_failures = live_returned_run_failures(
               original.returned_run_failures,
               at,
             )
             let observed = observe_returned_run_failure(
-              observed,
+              Ok(wire),
               reference,
               limits,
               at,
@@ -431,17 +428,27 @@ async fn wait_original_installed_run(
                 journal_only: false,
               })
             })
-          },
-          progress: _ => Ok(true),
-        },
-        @publication.Stable,
-        since~,
-        limits~,
-      )
-      .map(sample => sample.wire)
-      .map_err(issue => {
-        observed_installed_local_wait_issue(original, "watch", issue)
-      })
+          }
+        }
+      },
+      progress: _ => Ok(true),
     },
+    @publication.Stable,
+    since~,
+    limits~,
   )
+  let result = match result {
+    Ok(_) if !authorization.release(InstalledLocalReadLoan::release) =>
+      Err(@installed_host.Callback(Adoption(OriginalResourceScopePending)))
+    _ => result
+  }
+  result
+  .map(sample => sample.wire)
+  .map_err(issue => {
+    observed_installed_local_wait_issue(
+      original,
+      stage.val,
+      interrupted().unwrap_or(issue),
+    )
+  })
 }
