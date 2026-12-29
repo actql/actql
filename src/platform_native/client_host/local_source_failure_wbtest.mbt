@@ -820,6 +820,16 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
   let cases : Array[(@resident.ResidentSourceComputeIssue, String)] = [
     (Acquisition(Database(Query("private"))), "ACTQL_E_SOURCE_READ_UNAVAILABLE"),
     (
+      Acquisition(Database(DatabaseOpen("private"))),
+      "ACTQL_E_SOURCE_READ_UNAVAILABLE",
+    ),
+    (
+      CooperativeAcquisition(
+        Read({ primary: Runtime(Query("private")), rollback: None, }),
+      ),
+      "ACTQL_E_SOURCE_READ_UNAVAILABLE",
+    ),
+    (
       Execution({ primary: Runtime(Query("private")), rollback: None, }),
       "ACTQL_E_SOURCE_READ_UNAVAILABLE",
     ),
@@ -855,6 +865,39 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
     )
     assert_true(
       NativeClientSourceWorkIssue::Work(cause).response_diagnostic() is None,
+    )
+  }
+}
+
+///|
+test "binding and Local residual refusals are not physical Source read failures" {
+  let causes : Array[@resident.ResidentSourceComputeIssue] = [
+    Acquisition(ForeignSource),
+    Acquisition(InvalidConfiguration),
+    Acquisition(Database(InvalidLimits)),
+    Acquisition(AcquisitionHost(InvalidState)),
+    CooperativeAcquisition(Binding(ForeignSource)),
+    CooperativeAcquisition(Binding(InvalidConfiguration)),
+    CooperativeAcquisition(
+      Read({ primary: Host(InvalidState), rollback: None, }),
+    ),
+    CooperativeAcquisition(Transport),
+    CooperativeAcquisition(TransportFailure(Observed(None))),
+    CooperativeAcquisition(TransportFailure(Observed(Some("ReceiptRefused")))),
+    CooperativeAcquisition(Capture),
+    BroadAcquisition(InvalidState),
+    BroadResidualExecution(Local(InvalidLimits)),
+    BroadResidualExecution(Local(Execution(InputSet))),
+  ]
+  for cause in causes {
+    assert_true(
+      NativeClientSourceWorkIssue::Work(cause).response_diagnostic() is None,
+    )
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause),
+      )
+      is None,
     )
   }
 }

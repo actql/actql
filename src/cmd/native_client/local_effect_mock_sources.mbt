@@ -163,6 +163,9 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
     }
     @local_host.NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) => {
       let issue = @local_host.NativeClientSourceWorkIssue::Work(cause)
+      guard issue.response_diagnostic() is Some(_) else {
+        stop("LocalOriginalSourceCaptureUnavailable")
+      }
       self.original.retain_primary(CommandBusinessEffectStart(issue))
       stop(local_file_open_failure_message(issue))
     }

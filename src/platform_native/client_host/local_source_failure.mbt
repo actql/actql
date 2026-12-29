@@ -90,24 +90,23 @@ fn registered_read_refusal(row_limit : Bool) -> NativeLocalSourceReadFailure {
 }
 
 ///|
-// Only a physical acquisition refusal can supply a public read diagnostic.
-// A pending return, stale source or unconfirmed rollback is not that proof.
+// Acquisition also covers binding, receipt construction and Local residuals.
+// Only a database refusal or an observed physical row limit proves a read
+// failure. A transport error alone may precede the first database operation.
 fn registered_acquisition_refusal(
   cause : @resident.ResidentSourceComputeIssue,
 ) -> NativeLocalSourceReadFailure? {
-  guard is_source_acquisition_failure(cause) else { return None }
   match cause {
-    CooperativeAcquisition(
-      ReturnPending
-      | SourceNotCurrent
-      | Rollback(_)
-      | TransportFailure(ReplyUnavailable),
-    ) => None
+    Acquisition(Database(DatabaseOpen(_) | Query(_)))
+    | CooperativeAcquisition(Binding(Database(DatabaseOpen(_) | Query(_)))) =>
+      Some(SourceUnavailable)
     Execution(failure) | CooperativeAcquisition(Read(failure)) if failure.rollback
-      is Some(_) => None
-    CooperativeAcquisition(issue) =>
-      Some(registered_read_refusal(issue.observed_row_limit()))
-    _ => Some(SourceUnavailable)
+      is None &&
+      failure.primary is Runtime(Query(_) | CapacityExceeded) =>
+      Some(SourceUnavailable)
+    CooperativeAcquisition(issue) if issue.observed_row_limit() =>
+      Some(registered_read_refusal(true))
+    _ => None
   }
 }
 
