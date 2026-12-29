@@ -1399,7 +1399,11 @@ fn PrivateEffectEvidenceCustody::retry_cleanup(
     let result = self.store.with_payload_admission_transaction(() => {
       let read = store_write.read_access()
       let current = match
-        read.read_with_body_limit(self.table, self.holding, row.body.length().to_int64()) {
+        read.read_with_body_limit(
+          self.table,
+          self.holding,
+          row.body.length().to_int64(),
+        ) {
         Ok(value) => value
         Err(issue) => return Err(Database(issue))
       }
@@ -1409,9 +1413,15 @@ fn PrivateEffectEvidenceCustody::retry_cleanup(
       allocation_prepare(self.store, self.step_prefix + "-before-cleanup", () => {
         // `self.read` authenticated the envelope. The current locator
         // binds the same ciphertext length and digest in this transaction.
-        parts.read(read, self.holding).bind(envelope => {
+        parts
+        .read(read, self.holding)
+        .bind(envelope => {
           parts.retire_in_transaction(
-            store_write, self.holding, row, envelope, Some(self.terminal),
+            store_write,
+            self.holding,
+            row,
+            envelope,
+            Some(self.terminal),
           )
         })
       })

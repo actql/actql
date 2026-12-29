@@ -200,7 +200,9 @@ fn project_csv_response_failure(
       | LocalFilesPageBytesLimit as issue,
     ) => CsvResponse(issue)
     @rows.Csv(
-      InvalidLocalCsvLimits | InvalidLocalCsvColumns | InvalidLocalCsvKey,
+      InvalidLocalCsvLimits
+      | InvalidLocalCsvColumns
+      | InvalidLocalCsvKey,
     ) => SourceUnavailable
   }
 }

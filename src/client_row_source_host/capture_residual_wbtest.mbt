@@ -46,7 +46,9 @@ fn measured_csv_wire(keys : Array[String]) -> Int32 raise {
   let mut size = 1
   for page in pages {
     let end = Int32::min(keys.length(), offset + 1000)
-    let rows = keys[offset:end].to_owned().map(key => "{\"key\":\"" + key + "\"}")
+    let rows = keys[offset:end]
+      .to_owned()
+      .map(key => "{\"key\":\"" + key + "\"}")
     assert_eq(page, "[" + rows.join(",") + "]")
     // Adjacent pages share one array separator in the complete wire.
     size += @utf8.encode(page).length() - 1
@@ -73,7 +75,7 @@ test "CSV measured Query keeps wire growth through parser retirement and returns
     let limits : @planning.QueryRetentionLimits = {
       received_wire_bytes: received,
       retained_wire_bytes: retained,
-      measurement: { ..original_capture_wire_limits(), max_bytes: retained },
+      measurement: { ..original_capture_wire_limits(), max_bytes: retained, },
     }
     let credit = row_initial_wire_credit(limits)
     let extra = measured.to_int64() - credit
@@ -87,13 +89,32 @@ test "CSV measured Query keeps wire growth through parser retirement and returns
     let provider = @execution.execution_capacity(rows, backing).unwrap()
     let fields = 64L
     let base = original + credit + fields + progress.projected_peak
-    let ledger = listing_capacity_ledger(base + rows + extra, base + backing + extra)
-    let reservation = @resources.reserve_attempt(ledger, 0L, base + rows, base + backing).unwrap()
+    let ledger = listing_capacity_ledger(
+      base + rows + extra,
+      base + backing + extra,
+    )
+    let reservation = @resources.reserve_attempt(
+      ledger,
+      0L,
+      base + rows,
+      base + backing,
+    ).unwrap()
     let physical : RowPhysical = {
-      ledger, reservation, provider_capacity: Some(provider), execution_scratch: 0L,
-      holding: None, dag: None, cleanup_confirmed: None, retained_companion: None,
+      ledger,
+      reservation,
+      provider_capacity: Some(provider),
+      execution_scratch: 0L,
+      holding: None,
+      dag: None,
+      cleanup_confirmed: None,
+      retained_companion: None,
     }
-    fund_measured_query_wire(physical, limits, retained_bytes=measured, received_bytes=scan).unwrap()
+    fund_measured_query_wire(
+      physical,
+      limits,
+      retained_bytes=measured,
+      received_bytes=scan,
+    ).unwrap()
     let held = original + measured.to_int64()
     let holding = @resources.retain_allocation(ledger, reservation, held).unwrap()
     physical.holding = Some(holding)

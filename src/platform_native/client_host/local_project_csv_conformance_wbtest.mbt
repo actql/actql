@@ -167,11 +167,14 @@ test "Project CSV preserves file, field and page byte limits on the original Sit
       row.length(),
       1,
       PROJECT_CSV_PAGE_BYTES,
-    ) is Err(LocalFilesPageBytesLimit) else {
+    )
+    is Err(LocalFilesPageBytesLimit) else {
     fail("expected the original CSV page limit")
   }
   let issues : Array[@rows.LocalCsvPageIssue] = [
-    LocalCsvBytesLimit, LocalCsvFieldLimit, LocalFilesPageBytesLimit,
+    LocalCsvBytesLimit,
+    LocalCsvFieldLimit,
+    LocalFilesPageBytesLimit,
   ]
   for issue in issues {
     let failure = project_csv_response_failure(@rows.Csv(issue))

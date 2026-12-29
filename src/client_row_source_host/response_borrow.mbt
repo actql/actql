@@ -592,7 +592,6 @@ fn row_response_configuration_matches(
   )
 }
 
-
 ///|
 fn projected_query_remainder(
   physical : RowPhysical,
@@ -600,29 +599,36 @@ fn projected_query_remainder(
   progress : RowInputProgress,
   rows : Int64,
 ) -> Result[(Int64, Int64), RowHostIssue] {
-      guard @execution.checked_preparation_add_product(
-          rows,
-          progress.projected_backing_bytes,
-          1L,
-        )
-        is Some(bytes) else {
-        return Err(Physical(InvalidLimits))
-      }
-      let (peak_r, peak_e) = match
-        row_provider_capacity_sum(
-          progress.projected_peak, progress.projected_peak, 0L, Some(provider),
-        ) {
-        Ok(amounts) => amounts
-        Err(issue) => return Err(issue)
-      }
-      let (retained, execution) = match
-        @resources.reservation_capacity_amounts(physical.ledger, physical.reservation) {
-        Ok(amounts) => amounts
-        Err(issue) => return Err(Physical(issue))
-      }
-      guard peak_r >= bytes && retained >= peak_r - bytes &&
-        execution >= peak_e - bytes else {
-        return Err(Physical(InvalidCharge))
-      }
-      Ok((retained - (peak_r - bytes), execution - (peak_e - bytes)))
+  guard @execution.checked_preparation_add_product(
+      rows,
+      progress.projected_backing_bytes,
+      1L,
+    )
+    is Some(bytes) else {
+    return Err(Physical(InvalidLimits))
+  }
+  let (peak_r, peak_e) = match
+    row_provider_capacity_sum(
+      progress.projected_peak,
+      progress.projected_peak,
+      0L,
+      Some(provider),
+    ) {
+    Ok(amounts) => amounts
+    Err(issue) => return Err(issue)
+  }
+  let (retained, execution) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(amounts) => amounts
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard peak_r >= bytes &&
+    retained >= peak_r - bytes &&
+    execution >= peak_e - bytes else {
+    return Err(Physical(InvalidCharge))
+  }
+  Ok((retained - (peak_r - bytes), execution - (peak_e - bytes)))
 }

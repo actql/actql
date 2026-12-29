@@ -1386,15 +1386,27 @@ test "private Effect Capture keeps its original reservation until authenticated 
 test "private Effect Capture reopens its exact split holding across storage interruptions" {
   let authority = captured_recovery_cid("split Effect Store")
   let definition = model_evidence_capacity_definition("split-capture-run")
-  let holding = @publication.effect_computation_record_holding_cid(definition, authority).unwrap()
+  let holding = @publication.effect_computation_record_holding_cid(
+    definition, authority,
+  ).unwrap()
   let wire = "[{\"value\":\"" + "列".repeat(299) + "\"}]"
   let semantic = captured_recovery_cid(wire)
-  let envelope_bytes = @publication.private_evidence_record_bytes(@utf8.encode(wire).length()).unwrap().to_int64()
+  let envelope_bytes = @publication.private_evidence_record_bytes(
+      @utf8.encode(wire).length(),
+    )
+    .unwrap()
+    .to_int64()
   let record_limit = envelope_bytes - 1L
   let key = Bytes::makei(32, i => i.to_byte())
-  let crypto = @signature.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
   defer crypto.close_checked().unwrap()
-  for (cut, committed) in [("effect-capture-before-persist", false), ("effect-capture-after-persist-readback", true)] {
+  for
+    (cut, committed) in [
+      ("effect-capture-before-persist", false),
+      ("effect-capture-after-persist-readback", true),
+    ] {
     let path = writer_loan_test_directory()
     let original = Ref(b"")
     let prepare = (store : Store) => {
@@ -1403,42 +1415,102 @@ test "private Effect Capture reopens its exact split holding across storage inte
         "effect-capture", "retired", crypto, key,
       ).unwrap()
     }
-    captured_recovery_store(path, authority, initialize=true, payload_bytes=65536L, max_objects=3L, record_bytes=record_limit, store => {
-      let child = prepare(store)
-      original.val = child.envelope
-      store.allocation_failure.val = Some(step => if step == cut { Some(StateCollision) } else { None })
-      assert_true(store.with_write(write => child.persist(write)) is Err(StateCollision))
-      store.allocation_failure.val = None
-      assert_true(store.close().unwrap())
-    })
-    captured_recovery_store(path, authority, initialize=false, payload_bytes=65536L, max_objects=3L, record_bytes=record_limit, store => {
-      let child = prepare(store)
-      let seen : Result[Result[String, Unit], NativePublicationStoreIssue] = store.observe_effect_capture(definition, semantic, crypto, _ => Ok(key), standalone_publication_read_entry())
-      let used = store.capacity_usage().unwrap()
-      if committed {
-        assert_eq(seen.unwrap().unwrap(), wire)
-        assert_eq((used.reserved_bytes, used.reserved_objects), (envelope_bytes + 72L, 3L))
-        let first = store.database.read(effect_capture_parts_namespace, holding + ":0").unwrap()
-        let second = store.database.read(effect_capture_parts_namespace, holding + ":1").unwrap()
-        assert_eq(first.body.length().to_int64(), record_limit)
-        assert_eq(second.body.length(), 1)
-        assert_eq(first.body + second.body, original.val)
-        // A fresh owner can confirm the same holding without rewriting either part.
-        store.with_write(write => child.persist(write)).unwrap()
-        assert_eq(store.database.read(effect_capture_parts_namespace, holding + ":0").unwrap().body, first.body)
-        assert_eq(store.database.read(effect_capture_parts_namespace, holding + ":1").unwrap().body, second.body)
-        assert_true(store.with_write(write => child.retry_cleanup(write)).unwrap())
-        assert_false(store.with_write(write => child.retry_cleanup(write)).unwrap())
-      } else {
-        assert_true(seen is Err(Database(@sqlite.NotFound)))
-        assert_eq((used.reserved_bytes, used.reserved_objects), (0L, 0L))
-      }
-      assert_true(store.database.read(effect_capture_parts_namespace, holding + ":0") is Err(@sqlite.NotFound))
-      assert_true(store.database.read(effect_capture_parts_namespace, holding + ":1") is Err(@sqlite.NotFound))
-      let remaining = store.capacity_usage().unwrap()
-      assert_eq((remaining.reserved_bytes, remaining.reserved_objects), (0L, 0L))
-      assert_true(store.close().unwrap())
-    })
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=true,
+      payload_bytes=65536L,
+      max_objects=3L,
+      record_bytes=record_limit,
+      store => {
+        let child = prepare(store)
+        original.val = child.envelope
+        store.allocation_failure.val = Some(step => {
+          if step == cut {
+            Some(StateCollision)
+          } else {
+            None
+          }
+        })
+        assert_true(
+          store.with_write(write => child.persist(write)) is Err(StateCollision),
+        )
+        store.allocation_failure.val = None
+        assert_true(store.close().unwrap())
+      },
+    )
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=false,
+      payload_bytes=65536L,
+      max_objects=3L,
+      record_bytes=record_limit,
+      store => {
+        let child = prepare(store)
+        let seen : Result[Result[String, Unit], NativePublicationStoreIssue] = store.observe_effect_capture(
+          definition,
+          semantic,
+          crypto,
+          _ => Ok(key),
+          standalone_publication_read_entry(),
+        )
+        let used = store.capacity_usage().unwrap()
+        if committed {
+          assert_eq(seen.unwrap().unwrap(), wire)
+          assert_eq(
+            (used.reserved_bytes, used.reserved_objects),
+            (envelope_bytes + 72L, 3L),
+          )
+          let first = store.database
+            .read(effect_capture_parts_namespace, holding + ":0")
+            .unwrap()
+          let second = store.database
+            .read(effect_capture_parts_namespace, holding + ":1")
+            .unwrap()
+          assert_eq(first.body.length().to_int64(), record_limit)
+          assert_eq(second.body.length(), 1)
+          assert_eq(first.body + second.body, original.val)
+          // A fresh owner can confirm the same holding without rewriting either part.
+          store.with_write(write => child.persist(write)).unwrap()
+          assert_eq(
+            store.database
+            .read(effect_capture_parts_namespace, holding + ":0")
+            .unwrap().body,
+            first.body,
+          )
+          assert_eq(
+            store.database
+            .read(effect_capture_parts_namespace, holding + ":1")
+            .unwrap().body,
+            second.body,
+          )
+          assert_true(
+            store.with_write(write => child.retry_cleanup(write)).unwrap(),
+          )
+          assert_false(
+            store.with_write(write => child.retry_cleanup(write)).unwrap(),
+          )
+        } else {
+          assert_true(seen is Err(Database(@sqlite.NotFound)))
+          assert_eq((used.reserved_bytes, used.reserved_objects), (0L, 0L))
+        }
+        assert_true(
+          store.database.read(effect_capture_parts_namespace, holding + ":0")
+          is Err(@sqlite.NotFound),
+        )
+        assert_true(
+          store.database.read(effect_capture_parts_namespace, holding + ":1")
+          is Err(@sqlite.NotFound),
+        )
+        let remaining = store.capacity_usage().unwrap()
+        assert_eq(
+          (remaining.reserved_bytes, remaining.reserved_objects),
+          (0L, 0L),
+        )
+        assert_true(store.close().unwrap())
+      },
+    )
   }
 }
 
