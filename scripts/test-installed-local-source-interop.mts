@@ -4753,7 +4753,7 @@ const cases = JSON.parse(await readFile(file, 'utf8'));
 const client = await connect({mode: 'local', durability: 'durable',
   installation: {directory: adopted ? directory : join(directory, '.actql')}});
 try {
-  for (const {name, source, format, rows, issue, resultName = 'main', registration} of cases) {
+  for (const {name, source, format, rows, issue, conditional, resultName = 'main', registration} of cases) {
     if (issue) {
       const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
       assert.equal(checked.report?.verdict, 'invalid');
@@ -4761,6 +4761,10 @@ try {
         [['query_expression_invalid', issue]]);
       console.log(JSON.stringify({name, issue}));
       continue;
+    }
+    if (conditional) {
+      const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
+      assert.equal(checked.report?.verdict, 'verified');
     }
     const run = await client.startSource(source, {format, requestId: 'sum-sdk-' + name});
     const state = await run.wait({until: 'terminal'});
@@ -4771,9 +4775,11 @@ try {
     } else {
       assert.equal(state.status, 'succeeded');
       const result = run.result(resultName);
-      const description = await result.describe();
-      assert.deepEqual(description.columns.find(column => column.name === 'total')?.contract,
-        {type: 'int64', nullable: true});
+      if (!conditional) {
+        const description = await result.describe();
+        assert.deepEqual(description.columns.find(column => column.name === 'total')?.contract,
+          {type: 'int64', nullable: true});
+      }
       assert.deepEqual(await result.all(), rows);
       if (registration) {
         const plan = await run.explain();
@@ -4853,9 +4859,22 @@ async function checkInstalledSigned64Sum() {
       name, format: formatSql, source: 'SELECT ' + expression + ' AS total FROM ' + relation, issue,
     })),
   ];
-  for (const scenario of cases) {
+  const conditional = [true, false].flatMap(group => [0, 1, 2].map(count => {
+    const values = [4, -3].slice(0, count);
+    const totals = {pos: count ? 4 : 0, neg: count === 2 ? -3 : 0};
+    return {name: 'conditional-' + (group ? 'group-' : 'all-') + count, conditional: true, format: formatSql,
+      source: 'WITH t AS (SELECT 1 AS k, n FROM UNNEST(ARRAY<NUMBER>[' + values.join(',') + ']) AS n) SELECT ' +
+        (group ? 'k, ' : '') + 'COALESCE(SUM(CASE WHEN n > 0 THEN n ELSE 0 END), 0) AS pos, ' +
+        'COALESCE(SUM(CASE WHEN n < 0 THEN n ELSE 0 END), 0) AS neg FROM t' + (group ? ' GROUP BY k' : ''),
+      rows: group && !count ? [] : [group ? {k: 1, ...totals} : totals]};
+  }));
+  for (const scenario of [...cases, ...conditional]) {
     const path = scenario.name + (scenario.format === 'json' ? '.json' : '.sql');
     await writeFile(join(directory, path), scenario.source, {flag: 'wx'});
+    if ('conditional' in scenario) {
+      const checked = JSON.parse(native(scenario.name + '-check', ['check', path, '--format', 'sql', '--json']).stdout);
+      assert.equal(checked.report.verdict, 'verified');
+    }
     if ('issue' in scenario) {
       const checked = JSON.parse(native(scenario.name, ['check', path, '--format', scenario.format, '--json'], 1).stdout);
       assert.equal(checked.report.verdict, 'invalid');
@@ -4881,7 +4900,8 @@ async function checkInstalledSigned64Sum() {
     }
   }
   for (const [group, selected] of [['values', cases.slice(0, 3)],
-    ['group-window-empty', cases.slice(3, 6)], ['overflow', cases.slice(6, 8)], ['checks', cases.slice(8)]] as const) {
+    ['group-window-empty', cases.slice(3, 6)], ['overflow', cases.slice(6, 8)], ['checks', cases.slice(8)],
+    ['conditional-group', conditional.slice(0, 3)], ['conditional-all', conditional.slice(3)]] as const) {
     const sdkCases = join(directory, group + '-sdk-cases.json');
     await writeFile(sdkCases, JSON.stringify(selected), {flag: 'wx'});
     const sdk = child(['--input-type=module', '-e', signed64SumConsumer, directory, sdkCases], consumer,

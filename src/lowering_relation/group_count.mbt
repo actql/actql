@@ -663,12 +663,12 @@ fn emit_group_params(
       }
       AggregateExpression(expression) => {
         @encode.key(out, "expr")
-        emit_expression_source(expression, out)
+        @syntax.emit_source(@typing.expression(expression.typed_owner), out)
       }
     }
     if aggregate.filter is Some(filter) {
       @encode.key(out, "filter")
-      emit_expression_source(filter, out)
+      @syntax.emit_source(@typing.expression(filter.typed_owner), out)
     }
     @encode.key(out, "fn")
     @encode.string_value(out, group_aggregate_function_name(aggregate.function))

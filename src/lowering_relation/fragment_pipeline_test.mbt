@@ -178,3 +178,29 @@ test "fragment pipeline writer budgets are cumulative and overflow is not publis
   assert_true(unpublished)
   assert_eq(fragment_wire(fragment, false), expected)
 }
+
+///|
+test "aggregate expression keys are canonical in both pipeline projections" {
+  let sequence = @lowering_relation.prepare_sequence(
+    expression_pipeline(
+      (
+        #|,{"group":{"by":[],"aggregates":{"total":{"fn":"sum","expr":{"case":{"when":[{"when":{"gt":[{"field":"id"},{"literal":0}]},"then":{"field":"id"}}],"else":{"literal":0}}}}}}}
+      ),
+    ),
+    sequence_limits(),
+  ).unwrap()
+  let fragment = @lowering_relation.prepare_fragment_pipeline(
+    sequence,
+    1,
+    root_limits(),
+  ).unwrap()
+  for source in [true, false] {
+    assert_true(
+      fragment_wire(fragment, source).contains(
+        (
+          #|{"case":{"else":{"literal":0},"when":[{"then":{"field":"id"},"when":{"gt":[{"field":"id"},{"literal":0}]}}]}}
+        ),
+      ),
+    )
+  }
+}
