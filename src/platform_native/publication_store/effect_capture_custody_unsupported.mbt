@@ -96,28 +96,6 @@ pub fn NativePublicationRead::confirm_effect_preview_custody(
 type EffectPreviewReadExtent
 
 ///|
-pub fn Store::effect_preview_restore_construction(
-  _self : Store,
-  _checkpoint : @checkpoint.PersistedCheckpoint,
-  _authoring_cid : String,
-  _preview_wire_cid : String,
-) -> Result[
-  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn EffectPreviewReadExtent::read_original_wire(
-  _self : EffectPreviewReadExtent,
-  _crypto : @signature.Library,
-  _key : Bytes,
-) -> Result[String, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn NativePublicationRead::effect_preview_restore_construction(
   _read : NativePublicationRead,
   _checkpoint : @checkpoint.PersistedCheckpoint,
@@ -137,16 +115,6 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
   _crypto : @signature.Library,
   _key : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn NativePublicationRead::read_effect_preview_original_bytes(
-  _read : NativePublicationRead,
-  _extent : EffectPreviewReadExtent,
-  _crypto : @signature.Library,
-  _key : Bytes,
-) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

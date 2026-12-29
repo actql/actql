@@ -95,7 +95,6 @@ pub fn EffectPreviewCustody::same_binding(Self, Self) -> Bool
 
 type EffectPreviewReadExtent
 pub fn EffectPreviewReadExtent::fits_review_bound(Self, Int32) -> Bool
-pub fn EffectPreviewReadExtent::read_original_wire(Self, @signature.Library, Bytes) -> Result[String, NativePublicationStoreIssue]
 
 type EffectSourceCustody
 pub fn EffectSourceCustody::begin_payload(Self) -> Result[PayloadWriter, NativePublicationStoreIssue]
@@ -229,7 +228,6 @@ pub fn NativePublicationRead::model_settlement_restore_construction(Self, @run_p
 pub fn NativePublicationRead::read_captured_model_source(Self, @run_publication.PublicationContract, Int32, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_checkpoint_review_holding(Self, String, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes?, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_direct_effect_continuation_wire(Self, String, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[String, NativePublicationStoreIssue]
-pub fn NativePublicationRead::read_effect_preview_original_bytes(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_preview_original_wire(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[String, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_result_payload(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.CapturedResultSnapshot, @run_publication.PublicationContract, String, @signature.Library, Bytes, @checkpoint_runtime.WireLimits) -> Result[@run_publication.CapturedResultSnapshot, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_review_checkpoint_wire(Self, String, Int32, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[String?, NativePublicationStoreIssue]
@@ -405,7 +403,6 @@ pub fn Store::confirm_remote_output_payload_in_original_write(Self, @sqlite.Nati
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
 pub fn Store::defer_unconfirmed_publication_cleanup(Self, Array[String], String) -> Bool
 pub fn Store::effect_capture_custody_construction(Self, String) -> PrivateEvidenceCustodyConstruction?
-pub fn Store::effect_preview_restore_construction(Self, @checkpoint_runtime.PersistedCheckpoint, String, String) -> Result[(EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn Store::effect_result_payload_construction(Self, @run_publication.CapturedResultSnapshot) -> PrivateEvidenceCustodyConstruction?
 pub fn Store::generated_content_custody_construction_inventory(Self, Int32, @run_publication.GeneratedContentReference) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::inspect_committed_result_manifest_in_original_read(Self, @sqlite.NativeStoreRead, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]

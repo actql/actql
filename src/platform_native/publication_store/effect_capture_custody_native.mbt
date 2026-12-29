@@ -553,25 +553,6 @@ struct EffectPreviewReadExtent {
 }
 
 ///|
-/// Observe the selected Preview's extent before the caller funds decryption.
-/// The Checkpoint and its original authoring context select exactly one holding.
-pub fn Store::effect_preview_restore_construction(
-  self : Store,
-  checkpoint : @checkpoint.PersistedCheckpoint,
-  authoring_cid : String,
-  preview_wire_cid : String,
-) -> Result[
-  (EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  self.with_publication_read(read => {
-    read.effect_preview_restore_construction(
-      checkpoint, authoring_cid, preview_wire_cid,
-    )
-  })
-}
-
-///|
 pub fn NativePublicationRead::effect_preview_restore_construction(
   read : NativePublicationRead,
   checkpoint : @checkpoint.PersistedCheckpoint,
@@ -625,17 +606,6 @@ pub fn NativePublicationRead::effect_preview_restore_construction(
 }
 
 ///|
-pub fn EffectPreviewReadExtent::read_original_wire(
-  self : EffectPreviewReadExtent,
-  crypto : @signature.Library,
-  key : Bytes,
-) -> Result[String, NativePublicationStoreIssue] {
-  self.store.with_publication_read(read => {
-    read.read_effect_preview_original_wire(self, crypto, key)
-  })
-}
-
-///|
 pub fn NativePublicationRead::read_effect_preview_original_wire(
   read : NativePublicationRead,
   extent : EffectPreviewReadExtent,
@@ -649,7 +619,7 @@ pub fn NativePublicationRead::read_effect_preview_original_wire(
 
 ///|
 /// Return the authenticated private Preview to its authorized execution reader.
-pub fn NativePublicationRead::read_effect_preview_original_bytes(
+fn NativePublicationRead::read_effect_preview_original_bytes(
   read : NativePublicationRead,
   extent : EffectPreviewReadExtent,
   crypto : @signature.Library,
