@@ -347,14 +347,10 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     return Err(OriginalUnavailable)
   }
   let file = directory.filter(_ => {
-    native_project_directory_access(installed, selected.map(s => s.connections))
-    is DirectoryAvailable &&
+    selected is Some(_) ||
     (
-      selected is Some(_) ||
-      (
-        declarations is None &&
-        installed.map(source => source.originals.is_empty()).unwrap_or(true)
-      )
+      declarations is None &&
+      installed.map(source => source.originals.is_empty()).unwrap_or(true)
     )
   })
   let file = if file is Some(open_directory) {
@@ -363,6 +359,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         selection,
         base,
         principal,
+        installed,
         visibility=https_visibility,
       )
     } else {
@@ -374,7 +371,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         open_directory,
         visibility=https_visibility,
         physical_workspace~,
-        expected_selection=expected,
+        selected_sources=expected.map(cid => (cid, installed)),
       )
     }
     match result {

@@ -381,6 +381,7 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
   selection : NativeLocalProjectSourceSelection,
   environment : @checked.CheckEnvironment,
   principal : String,
+  installed : NativeLocalInstalledSources?,
   visibility~ : ((String, String) -> Bool)? = None,
 ) -> Result[
   (
@@ -391,7 +392,9 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
   NativeLocalFilePreparationIssue,
 ] {
   journal
-  .prepare_selected_project_files(selection, environment, principal, visibility)
+  .prepare_selected_project_files(
+    selection, environment, principal, installed, visibility,
+  )
   .map(original => {
     original.map(value => {
       let check = value.check
@@ -414,11 +417,20 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
   selection : NativeLocalProjectSourceSelection,
   environment : @checked.CheckEnvironment,
   principal : String,
+  installed : NativeLocalInstalledSources?,
   visibility : ((String, String) -> Bool)?,
 ) -> Result[NativeLocalPreparedProjectFiles?, NativeLocalFilePreparationIssue] {
   guard journal.opening is JournalAcquired(host) &&
-    selection.adoption_cid == host.adoption_cid &&
-    journal.configuration_in_original_read() is Ok(current) else {
+    selection.adoption_cid == host.adoption_cid else {
+    return Err(Environment)
+  }
+  // An excluded directory contributes no File declarations to the selected
+  // Project. The Project's independently selected HTTP sources remain usable.
+  guard native_project_directory_access(installed, Some(selection.connections))
+    is DirectoryAvailable else {
+    return Ok(None)
+  }
+  guard journal.configuration_in_original_read() is Ok(current) else {
     return Err(Environment)
   }
   let visible = visibility.unwrap_or((_, _) => true)
@@ -890,33 +902,28 @@ fn NativeLocalJournalCapture::prepare_project_file_declaration(
   environment : @checked.CheckEnvironment,
   principal : String,
   visibility : ((String, String) -> Bool)?,
-  expected_selection : String?,
+  selected_sources : (String, NativeLocalInstalledSources?)?,
 ) -> Result[NativeLocalProjectFileDeclaration?, NativeLocalFilePreparationIssue] {
   guard journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
-  let installed = host.session.retained_product.bind(product => {
-    product.operator_source
-  })
+  let installed = match selected_sources {
+    Some((_, installed)) => installed
+    None =>
+      host.session.retained_product.bind(product => product.operator_source)
+  }
   let selection = match journal.project_source_selection_in_original_read() {
     Ok(value) => value
     Err(issue) => return Err(Authority(issue))
   }
-  if expected_selection is Some(cid) &&
+  if selected_sources is Some((cid, _)) &&
     selection.map(original => original.selection_cid) != Some(cid) {
     return Err(Authority(CustodyLost))
-  }
-  guard native_project_directory_access(
-      installed,
-      selection.map(s => s.connections),
-    )
-    is DirectoryAvailable else {
-    return Ok(None)
   }
   if selection is Some(selection) {
     return journal
       .prepare_selected_project_files(
-        selection, environment, principal, visibility,
+        selection, environment, principal, installed, visibility,
       )
       .map(project => {
         project.map(original => {
@@ -965,7 +972,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   open_directory : NativeLocalProjectDirectoryOpen,
   visibility~ : ((String, String) -> Bool)? = None,
   physical_workspace~ : Int64 = 0L,
-  expected_selection~ : String? = None,
+  selected_sources~ : (String, NativeLocalInstalledSources?)? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -979,7 +986,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   }
   let declaration = match
     journal.prepare_project_file_declaration(
-      environment, principal, visibility, expected_selection,
+      environment, principal, visibility, selected_sources,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

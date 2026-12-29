@@ -235,10 +235,6 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     if http is Some(original) {
       self.retain_project_source_selection(original)
     }
-    if native_project_directory_access(installed, Some(selected.connections))
-      is DirectoryExcluded {
-      return Err(WholeModelFile(RecoveredFileSelection))
-    }
     let base = match base_environment() {
       Ok(value) => value
       Err(issue) => return Err(WholeModelAdoption(issue))
@@ -250,7 +246,13 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     match
       prepared.bind(environment => {
         journal
-        .prepare_selected_project_files(selected, environment, principal, None)
+        .prepare_selected_project_files(
+          selected,
+          environment,
+          principal,
+          installed,
+          None,
+        )
         .bind(project => {
           guard project is Some(original) else { return Ok(None) }
           guard project_files is Some(open_directory) else {

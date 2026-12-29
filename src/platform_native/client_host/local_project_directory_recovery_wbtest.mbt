@@ -1,0 +1,231 @@
+///|
+#cfg(target="js")
+async test "Project Model start and recovery omit an excluded directory but keep its HTTP original" {
+  let document =
+    #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}},"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64"},"key":["id"]}}}}}
+  let definition =
+    #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"records":{"read":{"method":"GET","path":"/v1/records","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["records"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"key","type":"string","nullable":false},{"name":"id","type":"integer","nullable":false}],"uniqueKey":"key"}}}
+  let (path, opening, custody) = product_staging_test_roots(
+    name="project-directory-recovery",
+  )
+  let root = local_adoption_open_private_root(
+    path,
+    custody,
+    root_opening=opening,
+  ).unwrap()
+  root.create_directory("data").unwrap() |> ignore
+  let data = root.open_child("data").unwrap()
+  local_adoption_write(data, "records.csv", b"id\n7\n").unwrap() |> ignore
+  data.close().unwrap()
+  // Standard Local derives the same principal for both Project read surfaces.
+  let principal = "local-cli"
+  let (journal, close, base) = open_conformance_journal(
+    path,
+    opening,
+    root,
+    "local",
+    "records",
+    principal~,
+  )
+  defer close()
+  let connections = @host.admit_client_project_connections(document).unwrap()
+  journal
+  .with_original_read(_ => {
+    let account = journal.configuration_in_original_read().unwrap()
+    journal.adopt_project_sources_in_original_read(
+      path,
+      connections,
+      principal,
+      standard_account=Some(account.configuration_cid()),
+      read_definition=requested => {
+        if requested == path + "/connector.json" {
+          Some(definition)
+        } else {
+          None
+        }
+      },
+    )
+  })
+  .unwrap()
+  .unwrap()
+
+  let unused = source_policy_declaration().views[0]
+  let engine = Some(
+    model_conformance_original(unused.source_ref, unused.view_cid),
+  )
+  let no_open : NativeLocalProjectFiles = (_, _, _, _) => {
+    abort("preparation must not open the Project data root")
+  }
+  let normal = NativeLocalFileRun::new()
+  let start = NativeLocalFileRun::new()
+  let restored = NativeLocalFileRun::new()
+  defer normal.retire_declarations()
+  defer start.retire_declarations()
+  defer restored.retire_declarations()
+  let (cid, scope, normal_check, excluded_check, static_check) = journal
+    .with_original_read(_ => {
+      let selection = journal
+        .project_source_selection_in_original_read()
+        .unwrap()
+        .unwrap()
+      let selected = Some(selection)
+      let http = journal
+        .project_http_originals_in_original_read(selected, principal)
+        .unwrap()
+      let scope = journal
+        .authority_scope_cid_in_original_read(principal, "cli")
+        .unwrap()
+      let (normal_check, normal_file, _) = normal
+        .prepare_adopted_source_context(
+          journal,
+          base,
+          None,
+          principal,
+          "cli",
+          scope,
+          Some(no_open),
+          selected,
+          http,
+          CurrentAccount,
+          None,
+        )
+        .unwrap()
+      guard normal_file else { abort("expected the admitted File catalog") }
+      let (excluded_check, excluded_file, _) = start
+        .prepare_adopted_source_context(
+          journal,
+          base,
+          engine,
+          principal,
+          "cli",
+          scope,
+          Some(no_open),
+          selected,
+          http,
+          CurrentAccount,
+          None,
+        )
+        .unwrap()
+      guard !excluded_file else {
+        abort("unexpected File catalog in submission")
+      }
+      let (static_check, static_file, _) = NativeLocalFileRun::new()
+        .prepare_adopted_source_context(
+          journal,
+          base,
+          engine,
+          principal,
+          "cli",
+          scope,
+          Some(no_open),
+          selected,
+          http,
+          CurrentAccount,
+          None,
+          static_request=true,
+        )
+        .unwrap()
+      guard !static_file else { abort("unexpected File catalog in Check") }
+      (
+        selection.selection_cid,
+        scope,
+        normal_check,
+        excluded_check,
+        static_check,
+      )
+    })
+    .unwrap()
+  let http_query = "SELECT id FROM dock.records"
+  let directory_query = "SELECT id FROM local.records"
+  fn prepare(
+    check : (
+      @checked.CheckEnvironment,
+      @source_publication.PreparedPublishedQueryEnvironment,
+      String,
+    ),
+    sql : String,
+  ) -> Result[
+    NativeClientSubmittedPreparation,
+    NativeClientSubmittedPreparationIssue,
+  ] {
+    let (environment, _, publication) = check
+    let context = @source_publication.bind_published_query_context(
+      environment,
+      publication,
+      None,
+    ).unwrap()
+    let text = Json::string(sql).stringify()
+    let submitted =
+      $|{"kind":"aql","input":{"text":\{text},"format":"sql"},"parameters":null}
+    let intent = @host.prepare_client_submitted_intent(
+      submitted, 65536, 8192, 64,
+    ).unwrap()
+    prepare_native_client_submitted_program(
+      intent,
+      environment,
+      Some(context),
+      [],
+      @host.client_standard_effect_computation_limits(),
+    )
+  }
+  guard prepare(normal_check, directory_query)
+    is Ok({ preparation: Computation(directory_owner), .. }) else {
+    fail("expected the File program to bind with the directory available")
+  }
+  guard prepare(excluded_check, http_query)
+    is Ok({ preparation: Computation(http_owner), .. }) else {
+    fail("expected the REST program to bind independently")
+  }
+  assert_true(start.project_site is None)
+  assert_eq(
+    @checked.checking_environment_cid(static_check.0),
+    @checked.checking_environment_cid(excluded_check.0),
+  )
+  guard prepare(excluded_check, directory_query)
+    is Err(Preparation(Frontend(@frontend.QueryLowering(issue)))) else {
+    fail("expected the excluded directory to fail relation resolution")
+  }
+  assert_eq(
+    @query.unresolved_relation_reference(issue),
+    Some([
+      { value: "local", quoted: false, },
+      { value: "records", quoted: false, },
+    ]),
+  )
+  let live = start.input_catalog(
+    None,
+    start.recovered_request_sites(None),
+    engine,
+  )
+  let input = live.model_inputs(http_owner).unwrap()
+  assert_eq(start.selected_project_model_source(Some(input)), Some(cid))
+  assert_true(live.model_inputs(directory_owner) is None)
+
+  let (binding, denied) = journal
+    .with_original_read(_ => {
+      restored
+      .restore_model_project_in_original_read(
+        journal,
+        Some(cid),
+        engine,
+        None,
+        principal,
+        scope,
+        Some(no_open),
+        0L,
+        () => Ok(base),
+      )
+      .unwrap()
+      let recovered = restored.input_catalog(
+        None,
+        restored.recovered_request_sites(None),
+        engine,
+      )
+      let (binding, _) = recovered.recovered_model_inputs(http_owner).unwrap()
+      (binding, recovered.recovered_model_inputs(directory_owner))
+    })
+    .unwrap()
+  assert_true(restored.project_site is None)
+  assert_eq(restored.selected_project_model_source(Some(binding)), Some(cid))
+  assert_true(denied is Err(WholeModelFile(RecoveredFileSelection)))
+}

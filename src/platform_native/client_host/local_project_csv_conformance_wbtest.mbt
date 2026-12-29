@@ -400,7 +400,7 @@ async fn check_project_csv_acquisition(
           .unwrap()
           .unwrap()
         journal
-        .prepare_selected_project_files(selected, base, "operator", None)
+        .prepare_selected_project_files(selected, base, "operator", None, None)
         .unwrap()
         .unwrap()
       } else {
