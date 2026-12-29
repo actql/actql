@@ -391,12 +391,7 @@ pub fn select_native_local_registered_effect_inputs(
       None =>
         match
           readers.select_effect_borrowed_query(
-            direct,
-            occurrence,
-            input.position,
-            bodies,
-            protocols,
-            contracts,
+            direct, occurrence, input, bodies, protocols, contracts,
           ) {
           Ok(Some(query)) =>
             ordered.push((ResidentQuery(query), input.position))

@@ -480,28 +480,35 @@ fn NativeLocalInstalledSources::input_position(
   reference : String,
   cid : String,
   profile : NativeLocalSiteProfile?,
-) -> ModelApprovalSelection {
+) -> (ModelApprovalSelection, NativeLocalResidentSourceBinding?) {
   let owner = match profile {
     Some(row) => {
       guard @rows.row_declaration_view(row.declaration, reference) is Some(view) &&
         view.view_cid == cid &&
         row.installation is Some(source) else {
-        return MissingOriginal
+        return (MissingOriginal, None)
       }
       Some(source.original_configuration())
     }
     None => None
   }
-  self.unique_input_position(source => {
+  let mut binding = None
+  let position = self.unique_input_position(source => {
     match owner {
       Some(original) => source.original_configuration() == original
-      None =>
-        source.registered_engine() is Some(engine) &&
-        installed_engine_binding(engine.settings.sources, reference)
-        is Some(binding) &&
-        binding.source_contract_cid == cid
+      None => {
+        guard source.registered_engine() is Some(engine) &&
+          installed_engine_binding(engine.settings.sources, reference, cid)
+          is Some(selected) else {
+          return false
+        }
+        binding = Some(selected)
+        true
+      }
     }
   })
+  // An ambiguous document or sibling must never lend a partial match.
+  (position, if position is Selected(_, _) { binding } else { None })
 }
 
 ///|
@@ -509,11 +516,14 @@ fn NativeLocalInstalledSources::input_position(
 /// documents exposing the same kind of reader.
 fn NativeLocalInstalledSources::unique_input_position(
   self : Self,
-  matches : (NativeLocalSourceInstallation) -> Bool,
+  matches : (NativeLocalSourceInstallation) -> Bool raise AmbiguousEngineBinding,
 ) -> ModelApprovalSelection {
   let mut selected = ModelApprovalSelection::NoInput
   for position, source in self.originals {
-    if matches(source) {
+    let matched = matches(source) catch {
+      DuplicateCheckedView => return MissingOriginal
+    }
+    if matched {
       guard selected is NoInput else { return MissingOriginal }
       selected = Selected(position, source)
     }

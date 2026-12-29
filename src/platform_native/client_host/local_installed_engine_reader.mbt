@@ -14,11 +14,24 @@ priv struct NativeBorrowedQuery {
 }
 
 ///|
+priv suberror AmbiguousEngineBinding {
+  DuplicateCheckedView
+}
+
+///|
 fn installed_engine_binding(
   bindings : Array[NativeLocalResidentSourceBinding],
   reference : String,
-) -> NativeLocalResidentSourceBinding? {
-  bindings.iter().find_first(source => source.source_ref == reference)
+  cid : String,
+) -> NativeLocalResidentSourceBinding? raise AmbiguousEngineBinding {
+  let mut selected = None
+  for source in bindings {
+    if source.source_ref == reference && source.source_contract_cid == cid {
+      guard selected is None else { raise DuplicateCheckedView }
+      selected = Some(source)
+    }
+  }
+  selected
 }
 
 ///|
@@ -26,7 +39,7 @@ fn installed_engine_binding(
 /// returns its RowRun. A Query operation lends the approved input on the
 /// existing Ledger. Neither receipt can substitute for the other.
 fn[Request, Receipt] installed_engine_source(
-  settings : NativeLocalResidentSourceSettings,
+  binding : NativeLocalResidentSourceBinding,
   read : async (Request) -> Receipt noraise,
 ) -> @reader.InstalledSource[
   NativeLocalResidentSourceBinding,
@@ -38,7 +51,13 @@ fn[Request, Receipt] installed_engine_source(
 ] {
   {
     collections: [],
-    describe: reference => installed_engine_binding(settings.sources, reference),
+    describe: reference => {
+      if binding.source_ref == reference {
+        Some(binding)
+      } else {
+        None
+      }
+    },
     read,
     read_keyed: _ => {
       capture: None,
@@ -54,14 +73,10 @@ fn installed_engine_reader(
   port : NativeRegisteredInput,
 ) -> NativeLocalRequestReadPort {
   let settings = port.original.settings
-  let site = installed_engine_source(settings, (
-    task : @resident.ResidentSourceAcquisitionTask,
-  ) => task.acquire_cooperative())
-  (reference, cid) => {
-    guard (site.describe)(reference) is Some(binding) &&
-      binding.source_contract_cid == cid else {
-      return None
-    }
+  binding => {
+    let site = installed_engine_source(binding, (
+      task : @resident.ResidentSourceAcquisitionTask,
+    ) => task.acquire_cooperative())
     let receive = (settings.source_engine.query_receive)(settings.compute)
     let prepare = fn(
       index,
@@ -81,7 +96,7 @@ fn installed_engine_reader(
         site.read,
       )
     }
-    Some({
+    {
       max_rows: receive.max_rows(),
       scratch_bytes: binding.memory_bytes,
       effect: Some(prepare),
@@ -115,6 +130,6 @@ fn installed_engine_reader(
         )
         (input, bytes, demand.scratch_bytes, Some(demand))
       },
-    })
+    }
   }
 }

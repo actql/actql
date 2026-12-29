@@ -414,6 +414,7 @@ fn model_conformance_original(
   reference : String,
   cid : String,
   name~ : String = "source.json",
+  additional~ : String? = None,
 ) -> NativeLocalInstalledSources raise {
   let root = model_conformance_root()
   let (bytes, _) = local_adoption_read(root, "source-installation.json", 65536L).unwrap()
@@ -426,6 +427,18 @@ fn model_conformance_original(
   }
   source["source_ref"] = Json::string(reference)
   source["source_contract_cid"] = Json::string(cid)
+  if additional is Some(other) {
+    source["additional_sources"] = [
+      {
+        "source_ref": Json::string(reference),
+        "source_contract_cid": Json::string(other),
+        "database_file": "additional.db",
+        "memory_bytes": 67108864,
+        "schema": "main",
+        "table": "additional",
+      },
+    ]
+  }
   let installed = NativeLocalInstalledSources::empty()
   installed.originals.push(
     admit_native_local_source_installation(name, value.stringify()),

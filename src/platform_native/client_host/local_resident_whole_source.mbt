@@ -196,7 +196,7 @@ fn prepare_resident_whole_input(
           width,
         ),
       }
-      let site = installed_engine_source(settings, input => {
+      let site = installed_engine_source(source, input => {
         binding.read(capacity, input)
       })
       Some(site.read)

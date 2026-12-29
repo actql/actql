@@ -189,6 +189,7 @@ priv struct NativeLocalInputCatalog {
 ///|
 priv struct NativeLocalInputSelection {
   view : InstalledView?
+  binding : NativeLocalResidentSourceBinding?
   position : ModelApprovalSelection
 }
 
@@ -215,21 +216,21 @@ fn NativeLocalInputCatalog::resolve(
       }
     }
   }
-  let position = if view is Some({ owner: Project, .. }) {
-    NoInput
+  let (position, binding) = if view is Some({ owner: Project, .. }) {
+    (NoInput, None)
   } else {
     self.adopted
     .map(sources => {
       sources.input_position(reference, cid, view.map(row => row.profile))
     })
-    .unwrap_or(MissingOriginal)
+    .unwrap_or((MissingOriginal, None))
   }
   if view is Some({ profile: { installation: Some(_), .. }, .. }) &&
     self.adopted is Some(_) &&
     position is MissingOriginal {
     return None
   }
-  Some({ view, position, })
+  Some({ view, binding, position, })
 }
 
 ///|
@@ -279,7 +280,7 @@ fn checked_direct_inputs_match(
 ///|
 // A request borrows descriptions from installed connectors. No physical
 // source is opened until the checked View and its contract have matched.
-type NativeLocalRequestReadPort = (String, String) -> NativeLocalSelectedReader?
+type NativeLocalRequestReadPort = (NativeLocalResidentSourceBinding) -> NativeLocalSelectedReader
 
 ///|
 priv struct NativeLocalSelectedReader {
@@ -344,7 +345,7 @@ pub struct NativeLocalFileCompute {
 pub struct NativeLocalRequestSourceReaders {
   priv selected : Array[(String, String, NativeLocalInputSelection)]?
   priv catalog : NativeLocalInputCatalog
-  priv engine : (Int32, String, String) -> NativeLocalSelectedReader?
+  priv engine : (NativeLocalInputSelection) -> NativeLocalSelectedReader?
   priv compute : Result[
     NativeLocalFileCompute?,
     NativeLocalFilePreparationIssue,
@@ -375,7 +376,7 @@ fn native_local_declared_request_readers(
       site: None,
       adopted: None,
     },
-    engine: (_, _, _) => None,
+    engine: _ => None,
     compute,
   }
 }
@@ -440,11 +441,14 @@ fn NativeLocalInputCatalog::request_readers(
   {
     selected: None,
     catalog,
-    engine: (position, reference, cid) => {
-      guard ports is Some(engines) && engines.get(position) is Some(Some(port)) else {
+    engine: input => {
+      guard input.position is Selected(position, _) &&
+        input.binding is Some(binding) &&
+        ports is Some(engines) &&
+        engines.get(position) is Some(Some(port)) else {
         return None
       }
-      port(reference, cid)
+      Some(port(binding))
     },
     compute,
   }
@@ -677,8 +681,7 @@ fn NativeLocalRequestSourceReaders::select(
       )
     Some(_) => raise FilePreparationStop(Selection)
     None => {
-      guard input.position is Selected(index, _) &&
-        (self.engine)(index, source_ref, contract_cid) is Some(reader) else {
+      guard (self.engine)(input) is Some(reader) else {
         raise FilePreparationStop(Selection)
       }
       reader
@@ -903,7 +906,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
   self : Self,
   direct : @host.ClientDirectAcquisitionOccurrences,
   occurrence : NativeEffectInputOccurrence,
-  position : ModelApprovalSelection,
+  selected : NativeLocalInputSelection,
   bodies : (String, String),
   admitted : Ref[@planning.QueryEvidenceContracts?],
   contracts : @local.ClientInstalledSequenceContracts,
@@ -912,11 +915,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
   @local.ClientInstalledManagedRunIssue,
 ] {
   let facts = occurrence.facts
-  guard position is Selected(index, _) &&
-    (self.engine)(index, facts.source_ref, facts.source_contract_cid)
-    is Some(reader) else {
-    return Ok(None)
-  }
+  guard (self.engine)(selected) is Some(reader) else { return Ok(None) }
   guard reader.effect is Some(prepare) else { return Ok(None) }
   guard @host.client_direct_acquisition_binding_at(direct, occurrence.slot)
     is Some(@host.CaptureTask(task)) else {

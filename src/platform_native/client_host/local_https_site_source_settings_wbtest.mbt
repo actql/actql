@@ -685,7 +685,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   assert_true(duplicate.effect_input(view.source_ref, view.view_cid) is None)
   let ordinary = NativeLocalFileRun::new()
     .input_catalog(None, sites, Some(overlapping))
-    .request_readers(_ => (_, _) => panic())
+    .request_readers(_ => _ => panic())
   let reader = ordinary.select(view.source_ref, view.view_cid)
   assert_true(reader.effect is None)
   assert_eq(reader.scratch_bytes, 1000L)
@@ -745,7 +745,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       assert_true(changed.model_approval_configuration(settings, input) is None)
     }
     assert_true(
-      sources.input_position(view.source_ref, "foreign", profile)
+      sources.input_position(view.source_ref, "foreign", profile).0
       is MissingOriginal,
     )
     assert_eq(
@@ -786,7 +786,7 @@ test "selected original requires a unique reference and contract across the whol
     originals: [first.originals[0], second.originals[0]],
   }
   assert_true(
-    ambiguous.input_position(view.source_ref, view.view_cid, None)
+    ambiguous.input_position(view.source_ref, view.view_cid, None).0
     is MissingOriginal,
   )
   assert_true(
@@ -828,4 +828,77 @@ test "selected original requires a unique reference and contract across the whol
     .direct_engine(prepared)
     is Some(_),
   )
+}
+
+///|
+#cfg(target="js")
+test "one installed engine document selects a unique checked contract before approval and read" {
+  let declaration = source_policy_declaration()
+  let view = declaration.views[0]
+  let (_, _, prepared) = source_policy_preparation(declaration~)
+  let cid = view.view_cid
+  let other = "sha256:" + "0".repeat(64)
+  assert_true(other != cid)
+  let first = model_conformance_original(
+    view.source_ref,
+    cid,
+    additional=Some(other),
+  )
+  let last = model_conformance_original(
+    view.source_ref,
+    other,
+    additional=Some(cid),
+  )
+  let duplicate = model_conformance_original(
+    view.source_ref,
+    cid,
+    additional=Some(cid),
+  )
+  let crossed = {
+    ..first,
+    originals: [duplicate.originals[0], last.originals[0]],
+  }
+  for
+    (sources, expected) in [
+      (first, Some(134217728L)),
+      (last, Some(67108864L)),
+      (duplicate, None),
+      (crossed, None),
+    ] {
+    let catalog = NativeLocalFileRun::new().input_catalog(
+      None,
+      None,
+      Some(sources),
+    )
+    let initial = catalog.model_inputs(prepared)
+    let restored = catalog.recovered_model_inputs(prepared)
+    let approval = checked_effect_approval_sources(prepared, catalog)
+    let reader = catalog.request_readers(original => {
+      installed_engine_reader({ original, physical: None, })
+    })
+    let measured = Some(reader.select(view.source_ref, cid).scratch_bytes) catch {
+      FilePreparationStop(Selection) => None
+      _ => panic()
+    }
+    assert_eq(measured, expected)
+    if expected is Some(bytes) {
+      guard initial is Some(start) &&
+        restored is Ok((cold, ports)) &&
+        approval is Ok(Selected(0, selected)) else {
+        fail("missing adopted view")
+      }
+      assert_true(
+        start.approval is Selected(0, _) && cold.approval is Selected(0, _),
+      )
+      assert_eq(
+        selected.original_configuration(),
+        sources.originals[0].original_configuration(),
+      )
+      assert_eq(ports.select(view.source_ref, cid).scratch_bytes, bytes)
+    } else {
+      assert_true(initial is None && catalog.direct_engine(prepared) is None)
+      assert_true(restored is Err(WholeModelFile(RecoveredFileSelection)))
+      assert_true(approval is Err(ModelAuthorizationSourceBindingRequired))
+    }
+  }
 }
