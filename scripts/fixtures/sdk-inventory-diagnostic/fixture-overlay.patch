@@ -1,0 +1,19 @@
+--- installed-project-file-store.mjs
++++ installed-project-file-store.mjs
+@@ -141,0 +142,8 @@
++            const defaults = JSON.parse(await readFile(process.env.ACTQL_TABLE111_POLICY, 'utf8'));
++            assert.equal(defaults.readBytes, defaults.resultPayloadBytes);
++            assert.equal(defaults.resultPayloadBytes, nativeSourceResultStore.capacityBytes);
++            run.native.run.result_payload_bytes = defaults.resultPayloadBytes;
++            const readPath = join(configuration, 'read-installation.json');
++            const read = JSON.parse(await readFile(readPath, 'utf8'));
++            read.native.result_read.max_bytes = defaults.readBytes;
++            await writeFile(readPath, canonicalText(read));
+@@ -256,6 +264 @@
+-                const diagnosticEnv = inventory === 'cli-101' || inventory === 'sdk-101'
+-                    ? { ...env, ACTQL_TEST_PROJECT_FILE_SOURCE_FAILURE: '1' } : env;
+-                const timing = inventory === 'sdk-82' && label === 'submit'
+-                    ? process.env.ACTQL_TEST_PROJECT_FILE_STORE_TIMING : undefined;
+-                const child = spawnSync(process.execPath, args, { cwd,
+-                    env: { ...diagnosticEnv, ACTQL_TEST_PROJECT_FILE_STORE_TIMING: timing },
++                const child = spawnSync(process.execPath, args, { cwd, env,

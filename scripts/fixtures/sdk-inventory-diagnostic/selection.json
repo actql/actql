@@ -1,0 +1,25 @@
+{
+  "run": 52419145113,
+  "attempt": 1,
+  "sourceSha": "1a20ea93a223f2ef46a4b85f8c05d90663632da1",
+  "nativeArtifact": 18101252856,
+  "nativeZipSha256": "57e9cc5707661d6961ddab4a73be4d3b6dd8c39bfbd7bd90ff53cfb85f75f339",
+  "nodeArtifact": 18100709261,
+  "nodeZipSha256": "cdc34984168bffa28484f484524ebee5ffdaeeaecb4fc91036e383534cfe0b20",
+  "fixtureSha": "941bf6aa62197958fa1c21ec3109d540538d8932",
+  "nodeVersion": "22.22.0",
+  "platform": "linux",
+  "architecture": "x64",
+  "inventory": ["cli-82", "cli-101", "sdk-82", "sdk-101"],
+  "publicationBytes": 536870912,
+  "storeRecordBytes": 1048576,
+  "sourceKeyedDeadlineMs": 30000,
+  "sdkWaitMs": 90000,
+  "phaseTimeoutMs": 100000,
+  "fixtureInputs": {
+    "installed-project-file-store.mjs": "9beb871ada6a7b587cba26033572d82d7c562ff0340490a78fbd83bfd043e322",
+    "project-file-store-inventory-cases.mjs": "9522474c31dece3c3b9dbb7fb3427bf3c23fcc72f50215bb3df277d8074e07c2",
+    "project-file-store-ledger-observation.mjs": "10dbc9f8b664e4fc122e248e9af6c0a0cc57de70242213f89e8219bf79567c93",
+    "native-local-adoption.mjs": "4c6d411d07a82fc3721752232c12a23a11178e28d7221dc01fea6ce13f92378f"
+  }
+}

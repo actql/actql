@@ -88,7 +88,7 @@ jobs:
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'local-inventory-1a20' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
@@ -162,6 +162,126 @@ jobs:
           const lines = [`wheels=${include.length > 0}`, `matrix=${JSON.stringify({include})}`];
           appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
           JS
+  local-inventory-1a20:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' &&
+      github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/diagnostics/') &&
+      inputs.diagnostic_job == 'local-inventory-1a20' && !inputs.diagnostic_test_pattern &&
+      !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
+      !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SDK_INVENTORY: scripts/fixtures/sdk-inventory-diagnostic
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - name: Read the fixed inventory selection
+        id: selection
+        run: |
+          node --no-warnings "$SDK_INVENTORY/launch.mjs" --plan
+          echo "fixture-sha=$(jq -er .fixtureSha "$SDK_INVENTORY/selection.json")" >> "$GITHUB_OUTPUT"
+          echo "source-sha=$(jq -er .sourceSha "$SDK_INVENTORY/selection.json")" >> "$GITHUB_OUTPUT"
+          printf 'ACTQL_TABLE111_ARCHIVES=%s\n' "$RUNNER_TEMP/sdk-inventory-artifacts" >> "$GITHUB_ENV"
+          printf 'ACTQL_TABLE111_OUTPUT=%s\n' "$RUNNER_TEMP/sdk-inventory-observations" >> "$GITHUB_ENV"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.selection.outputs.fixture-sha }}
+          path: sdk-inventory-fixture
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.selection.outputs.source-sha }}
+          path: sdk-inventory-official
+          persist-credentials: false
+      - name: Verify the completed producers and install their original packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          selection="$SDK_INVENTORY/selection.json"
+          run="$(jq -er .run "$selection")"
+          revision="$(jq -er .sourceSha "$selection")"
+          attempt="$(jq -er .attempt "$selection")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt" \
+            | jq -e --arg revision "$revision" --argjson attempt "$attempt" \
+                '.head_sha == $revision and .run_attempt == $attempt' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs" --paginate --slurp \
+            | jq -e '[.[].jobs[] | select((.name == "native-cli-linux-local" or .name == "client-packages") and .conclusion == "success")] | length == 2' >/dev/null
+          mkdir "$ACTQL_TABLE111_ARCHIVES" "$ACTQL_TABLE111_OUTPUT"
+          for key in nativeArtifact nodeArtifact; do
+            artifact="$(jq -er ".$key" "$selection")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$ACTQL_TABLE111_ARCHIVES/$artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$ACTQL_TABLE111_ARCHIVES/$artifact.zip"
+          done
+          python3 "$SDK_INVENTORY/cohort.py" stage > "$ACTQL_TABLE111_OUTPUT/official-cohort.json"
+          consumer="$RUNNER_TEMP/sdk-inventory-consumer"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund "$ACTQL_TABLE111_ARCHIVES"/packages/*.tgz
+          python3 "$SDK_INVENTORY/cohort.py" verify "$consumer" > "$ACTQL_TABLE111_OUTPUT/installed-cohort.json"
+      - name: Prepare the original test harness
+        working-directory: sdk-inventory-fixture
+        run: |
+          test "$(git rev-parse HEAD)" = "$(jq -er .fixtureSha "../$SDK_INVENTORY/selection.json")"
+          npm ci
+      - name: Prepare the official CLI fixture dependencies
+        id: cli-setup
+        continue-on-error: true
+        working-directory: sdk-inventory-official
+        run: |
+          test "$(git rev-parse HEAD)" = "$(jq -er .sourceSha "../$SDK_INVENTORY/selection.json")"
+          npm ci
+      - name: Exercise the original CLI82 and CLI101 inventories once each
+        id: cli
+        if: steps.cli-setup.outcome == 'success'
+        continue-on-error: true
+        run: |
+          selection="$SDK_INVENTORY/selection.json"
+          bash "$SDK_INVENTORY/run-cli.sh" "$GITHUB_WORKSPACE/sdk-inventory-official" \
+            "$RUNNER_TEMP/sdk-inventory-consumer" "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nativeArtifact "$selection").zip" \
+            "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nodeArtifact "$selection").zip" \
+            "$ACTQL_TABLE111_OUTPUT/cli" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
+      - name: Exercise the original SDK82 and SDK101 inventories once each
+        id: sdk
+        continue-on-error: true
+        run: |
+          ACTQL_TABLE111_OUTPUT="$ACTQL_TABLE111_OUTPUT/sdk" \
+            node "$SDK_INVENTORY/launch.mjs" --run "$RUNNER_TEMP/sdk-inventory-consumer" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
+      - name: Retain the inventory and separate process observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: local-inventory-1a20-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/official-cohort.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/installed-cohort.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/cli/*.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/sdk/trial-1/*.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/sdk/trial-1/standard-policy/*.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require all four acceptance results after preserving the originals
+        if: always()
+        env:
+          CLI_OUTCOME: ${{ steps.cli.outcome }}
+          SDK_OUTCOME: ${{ steps.sdk.outcome }}
+        run: |
+          printf 'CLI=%s SDK=%s\n' "$CLI_OUTCOME" "$SDK_OUTCOME"
+          failed=0
+          for size in 82 101; do
+            for case_path in "cli/cli-$size" "sdk/trial-1/sdk-$size"; do
+              outcome="$(jq -er .outcome "$ACTQL_TABLE111_OUTPUT/$case_path.json" 2>/dev/null)" || outcome=missing
+              printf '%s %s\n' "${case_path##*/}" "$outcome"
+              test "$outcome" = passed || failed=1
+            done
+          done
+          test "$failed" = 0 && test "$CLI_OUTCOME" = success && test "$SDK_OUTCOME" = success
   packed-query-evidence-probe:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (!inputs.diagnostic_job && github.event_name == 'workflow_dispatch' && inputs.packed_query_evidence_probe) }}
     uses: ./.github/workflows/packed-query-evidence-probe.yml

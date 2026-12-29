@@ -1,0 +1,66 @@
+--- project-file-store-cli-inventory-evidence.mjs
++++ project-file-store-cli-inventory-evidence.mjs
+@@ -11,2 +11,2 @@
+-import { projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17, } from './project-file-store-inventory-cases.mjs';
+-import { assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted, observeProjectFileStoreAttempts, observeProjectFileStoreLedger, } from './project-file-store-ledger-observation.mjs';
++import { projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17, } from './project-file-store-cli-inventory-cases.mjs';
++import { assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted, observeProjectFileStoreAttempts, observeProjectFileStoreLedger, } from './project-file-store-cli-inventory-ledger.mjs';
+@@ -114 +114 @@
+-async function prepareInstalledStore({ root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, lowStore }) {
++async function prepareInstalledStore({ root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, lowStore, standardCapacity, nativeBinary }) {
+@@ -123,0 +124,9 @@
++    const runFile = join(configuration, 'run-installation.json');
++    const readFilePath = join(configuration, 'read-installation.json');
++    const runOriginal = JSON.parse(await readFile(runFile, 'utf8'));
++    const readOriginal = JSON.parse(await readFile(readFilePath, 'utf8'));
++    runOriginal.native.run.result_payload_bytes = standardCapacity.resultPayloadBytes;
++    runOriginal.native.run.store_capacity_bytes = standardCapacity.storeCapacityBytes;
++    readOriginal.native.result_read.max_bytes = standardCapacity.readBytes;
++    await writeFile(runFile, canonicalText(runOriginal));
++    await writeFile(readFilePath, canonicalText(readOriginal));
+@@ -140 +149 @@
+-            run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
++            assert.equal(run.native.run.store_capacity_bytes, nativeSourceResultStore.capacityBytes);
+@@ -200 +209 @@
+-        ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client') };
++        ACTQL_TEST_NATIVE_LOCAL_CLI: nativeBinary ?? join(platformPackage, 'bin/actql-native-client') };
+@@ -233,3 +242 @@
+-    const cases = [one, projectFileStoreMembers2(), projectFileStoreMembers17(), projectFileStoreEmptyContent(),
+-        { ...one, name: one.name + '-conflict', conflict: true },
+-        { ...one, name: one.name + '-without-write', refuse: true }];
++    const cases = [one];
+@@ -242 +249 @@
+-    for (const entry of ['cli', 'sdk']) {
++    for (const entry of ['cli']) {
+@@ -250 +257 @@
+-            const { directory, configuration, destination, source, env, key } = await prepareInstalledStore({ ...options, root, entry, writeAuthorized: !refuse, sourceFiles: authored.inputs, lowStore });
++            const { directory, configuration, destination, source, env, key } = await prepareInstalledStore({ ...options, root, entry, writeAuthorized: !refuse, sourceFiles: authored.inputs, lowStore, standardCapacity: options.standardCapacity, nativeBinary: options.nativeBinary });
+@@ -256,6 +263 @@
+-                const diagnosticEnv = inventory === 'cli-101' || inventory === 'sdk-101'
+-                    ? { ...env, ACTQL_TEST_PROJECT_FILE_SOURCE_FAILURE: '1' } : env;
+-                const timing = inventory === 'sdk-82' && label === 'submit'
+-                    ? process.env.ACTQL_TEST_PROJECT_FILE_STORE_TIMING : undefined;
+-                const child = spawnSync(process.execPath, args, { cwd,
+-                    env: { ...diagnosticEnv, ACTQL_TEST_PROJECT_FILE_STORE_TIMING: timing },
++                const child = spawnSync(process.execPath, args, { cwd, env,
+@@ -383,4 +385,13 @@
+-            const approved = entry === 'cli'
+-                ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve');
+-            const approval = JSON.parse(approved.stdout);
+-            const terminal = entry === 'cli' ? approval : approval.state;
++            const database = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
++            let sealedAtReview;
++            try {
++                sealedAtReview = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.actual_bytes') AS bytes
++                    FROM actql_records WHERE namespace='publication_payload'
++                    AND json_extract(CAST(body AS TEXT), '$.state')='sealed'`).all().map(row => Number(row.bytes));
++            } finally { database.close(); }
++            assert.equal(sealedAtReview.length, 1);
++            assert(sealedAtReview[0] > 65536 && sealedAtReview[0] <= options.standardCapacity.resultPayloadBytes);
++            options.report.push({case: inventory, stage: 'before-approval', originalRun: waiting.run_id,
++                sealedAtReview, selectedStandardCapacity: options.standardCapacity, destinationWrites: 0});
++            const approved = cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json');
++            const terminal = JSON.parse(approved.stdout);
+@@ -476 +487 @@
+-                successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0 });
++                rows: rows?.length, successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0 });
