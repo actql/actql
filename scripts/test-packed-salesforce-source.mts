@@ -3159,7 +3159,9 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
-    const graphStoreObjects = graphRawCapacityOnly ? undefined : nativeSourceResultStore.maxObjects;
+    // Positive Model cases retain the original input and each settlement in
+    // the same Store. Only the explicit Raw capacity control uses the small fixture.
+    const compositionStoreObjects = graphRawCapacityOnly ? undefined : nativeSourceResultStore.maxObjects;
     async function adoptComposition(environment: ProfileEnvironment, {filenames, configuredHttps, storeObjects}: {
       filenames?: string; configuredHttps?: boolean; storeObjects?: number;
     } = {}) {
@@ -3240,7 +3242,7 @@ try {
           }
         }
         cliModelAdoption = undefined;
-        const adopted = await adoptPackedEffect(environment, profile, publication, account, undefined,
+        const adopted = await adoptPackedEffect(environment, profile, publication, account, compositionStoreObjects,
           undefined, site ? siteModelPolicy(fileHttp) : undefined, undefined,
           {input: testCase.input, resultNames: results.map(result => result.name)});
         assert(cliModelAdoption);
@@ -3277,10 +3279,10 @@ try {
       const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
       rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1',
         PACKED_MODEL_APPROVAL_TWICE: twice ? '1' : '0'}, coinstalledProfile,
-        join(root, 'effect-publication.json'), authorization.accountConfiguration, undefined,
+        join(root, 'effect-publication.json'), authorization.accountConfiguration, compositionStoreObjects,
         undefined, siteModelPolicy());
     } else if (composed && !immediateAfterApprovalOnly) {
-      rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: graphStoreObjects});
+      rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: compositionStoreObjects});
     }
     if (!composed) {
       const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
@@ -4438,7 +4440,7 @@ try {
         // Keep the original submit and signer. The adopted HTTPS profile
         // allows the later process to observe the operator's current Account.
         const environment = await adoptComposition(scenario, {
-          configuredHttps: currentAccountProbe ? true : undefined, storeObjects: graphStoreObjects,
+          configuredHttps: currentAccountProbe ? true : undefined, storeObjects: compositionStoreObjects,
         });
         const writesBefore = patches().length;
         const modelsBefore = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
