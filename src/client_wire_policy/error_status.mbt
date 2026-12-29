@@ -87,6 +87,7 @@ pub fn client_error_http_status(code : String) -> Int32 {
     | "InvalidResultAccessRequest"
     | "InvalidCheckpointPage" => 400
     "ClientOperationUnavailable" | "ResultAttemptLookupUnavailable" => 501
+    _ if is_saved_effect_application_refusal(code) => 503
     _ if authorization_code_family(code, "ACTQL_E_ACCOUNT_") ||
       authorization_code_family(code, "ACTQL_E_DELEGATION_") => 403
     _ => 500

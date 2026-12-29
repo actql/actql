@@ -6,6 +6,7 @@ fn command_preparation_cleanup_cause(
   issue : LocalCommandPreparationIssue,
 ) -> String {
   match issue {
+    CommandSavedEffectRefusal(refusal) => refusal.code()
     CommandInvalidProfile => "CommandInvalidProfile"
     CommandNativeStorage(cause) =>
       match cause {

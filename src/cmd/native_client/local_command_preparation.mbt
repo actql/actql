@@ -33,6 +33,7 @@ priv enum LocalCommandPreparationIssue {
   CommandRead(@initial_arena.InstalledArenaOriginalReadIssue)
   CommandRetainedExecution(@initial_arena.InstalledArenaRetainedExecutionIssue)
   CommandStoreOperation(@local_host.NativeLocalStoreOperationIssue)
+  CommandSavedEffectRefusal(@wire_policy.SavedEffectApplicationRefusal)
   CommandSavedResolution(@local_host.NativeLocalSavedEffectResolutionIssue)
   CommandBusinessChildren
   CommandSavedFileResource(@initial_resources.LedgerIssue)

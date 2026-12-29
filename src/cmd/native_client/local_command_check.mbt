@@ -45,6 +45,7 @@ fn command_preparation_cleanup_kind(
     CommandRead(_) => "read"
     CommandRetainedExecution(_) => "business-execution"
     CommandStoreOperation(_) => "business-operation"
+    CommandSavedEffectRefusal(_) => "saved-effect-refusal"
     CommandSavedResolution(_) => "checkpoint-resolution"
     CommandBusinessChildren => "business-children"
     CommandSavedFileResource(_) => "saved-file-resource"
@@ -178,6 +179,8 @@ fn[T] command_preparation_result(
     // it must not become an unrelated preparation/supplier error.
     Err(CommandApplication(message)) =>
       stop(local_command_recovery_failure(message))
+    Err(CommandSavedEffectRefusal(refusal)) =>
+      stop(local_command_recovery_failure(refusal.code()))
     Err(issue) => {
       // Closed caller-owned labels and the existing error-family projection
       // identify the failed boundary without exposing paths, keys or messages.

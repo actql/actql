@@ -8,6 +8,7 @@ import {
   "actql/actql/platform_native/installed_arena_control" @arena,
   "actql/actql/platform_native/host_bootstrap" @bootstrap,
   "actql/actql/run_publication_host" @host,
+  "actql/actql/client_wire_policy" @wire_policy,
   "actql/actql/model_execution" @model,
   "actql/actql/client_infer_host" @infer,
   "actql/actql/check_environment" @environment,

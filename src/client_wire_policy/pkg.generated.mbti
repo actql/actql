@@ -16,6 +16,8 @@ pub fn default_http_request_bytes() -> Int32
 
 pub fn host_observation_profile(FixedArray[String]) -> HostObservationProfile
 
+pub fn is_saved_effect_application_refusal(String) -> Bool
+
 pub fn request_limits() -> RequestLimits
 
 pub fn request_text(String, maximum? : Int32) -> Bool
@@ -235,6 +237,20 @@ pub(all) struct RunReferenceFacts {
   authority_scope_cid : String
   run_definition_cid : String
 }
+
+pub(all) enum SavedEffectApplicationRefusal {
+  EffectResumeClaimStale
+  EffectApplicationJournalCapacity
+  EffectApplicationJournalCustodyLost
+  EffectApplicationJournalChangedIntent
+  EffectApplicationReadExecutionLimit
+  EffectApplicationReadRetentionLimit
+  EffectApplicationExecutionLimit
+  EffectApplicationRetentionLimit
+  EffectApplicationPublicationConstructionUnavailable
+  EffectApplicationPublicationCapacity
+}
+pub fn SavedEffectApplicationRefusal::code(Self) -> String
 
 // Type aliases
 

@@ -471,9 +471,8 @@ fn installed_reconcile_public_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
   match issue {
-    EffectCheckpointAnswer(
-      SavedEffectAnswerResume(HostAttestationJournal(Checkpoint(StaleRevision))),
-    ) => ("ResumeClaimStale", issue)
+    EffectCheckpointAnswer(original) if original.public_application_refusal()
+      is Some(refusal) => (refusal.code(), issue)
     _ =>
       installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
   }

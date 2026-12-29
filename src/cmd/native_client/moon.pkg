@@ -18,6 +18,7 @@ import {
   "actql/actql/canonical_value",
   "actql/actql/run_publication" @publication,
   "actql/actql/client_sdk",
+  "actql/actql/client_wire_policy" @wire_policy,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/checkpoint_document",
   "actql/actql/run_publication_host" @run_host,

@@ -500,6 +500,9 @@ fn local_reconcile_saved_run_status(
 fn local_saved_effect_answer_issue(
   issue : @local_host.NativeLocalSavedEffectAnswerIssue,
 ) -> LocalCommandPreparationIssue {
+  if issue.public_application_refusal() is Some(refusal) {
+    return CommandSavedEffectRefusal(refusal)
+  }
   match issue {
     SavedEffectAnswerAdoption(cause) => CommandAdoption(cause)
     SavedEffectAnswerRequestScope(Host(cause)) => CommandHost(cause)

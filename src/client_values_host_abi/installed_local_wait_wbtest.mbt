@@ -62,9 +62,12 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   }
   let resuming =
     #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"resuming","revision":9,"updated_at":"2026-10-16T00:00:00.000Z","result_available":false,"result_availability":{},"next_action":{"kind":"none"}}
-  let issue : InstalledLocalRuntimeIssue = EffectCheckpointAnswer(
-    SavedEffectAnswerResume(HostAttestationUnavailable),
+  let original : @installed_host.NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerResume(
+    HostAttestationOriginal(
+      OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+    ),
   )
+  let issue = installed_saved_effect_answer_issue(original)
   let failure : InstalledLocalReturnedEffectFailure = {
     reference,
     revision: 9L,
@@ -84,7 +87,11 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
     observe(Ok(resuming), reference, 1000L)
     is Err(
       EffectCheckpointAnswer(
-        SavedEffectAnswerResume(HostAttestationUnavailable),
+        SavedEffectAnswerResume(
+          HostAttestationOriginal(
+            OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+          ),
+        ),
       ),
     ),
   )
@@ -109,6 +116,22 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   assert_true(observe(Ok(resuming), reference, -1L) is Ok(_))
   assert_eq(
     installed_local_wait_issue(Callback(issue)),
+    "EffectApplicationReadExecutionLimit",
+  )
+  let (reconcile_code, _) = installed_reconcile_public_issue(issue)
+  assert_eq(reconcile_code, "EffectApplicationReadExecutionLimit")
+  let denied = installed_saved_effect_answer_issue(
+    SavedEffectAnswerResume(HostAttestationJournal(AuthorizationDenied)),
+  )
+  assert_eq(
+    installed_local_wait_issue(Callback(denied)),
+    "RunStateObservationUnavailable",
+  )
+  let unavailable = installed_saved_effect_answer_issue(
+    SavedEffectAnswerResume(HostAttestationUnavailable),
+  )
+  assert_eq(
+    installed_local_wait_issue(Callback(unavailable)),
     "RunStateObservationUnavailable",
   )
   for

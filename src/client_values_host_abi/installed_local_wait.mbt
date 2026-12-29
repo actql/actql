@@ -96,6 +96,11 @@ fn installed_local_wait_issue(
         | CustodyLost,
       ),
     ) => "RunStateAccessDenied"
+    Callback(EffectCheckpointAnswer(original)) =>
+      original
+      .public_application_refusal()
+      .map(refusal => refusal.code())
+      .unwrap_or("RunStateObservationUnavailable")
     ClockUnavailable | ProgressFailed | WaitUnavailable | Callback(_) =>
       "RunStateObservationUnavailable"
   }

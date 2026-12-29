@@ -445,6 +445,9 @@ fn local_command_failure_text(
   json : Bool,
   primary~ : LocalCommandPreparationIssue? = None,
 ) -> String {
+  if @wire_policy.is_saved_effect_application_refusal(message) {
+    return local_command_diagnostic_text(message, message, json)
+  }
   // Borrow the already retained first failure before command cleanup. Only
   // specific legacy failures disclose their closed constructor labels.
   let message = if primary

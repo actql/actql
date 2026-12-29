@@ -2,6 +2,9 @@
 fn installed_saved_effect_answer_issue(
   issue : @installed_host.NativeLocalSavedEffectAnswerIssue,
 ) -> InstalledLocalRuntimeIssue {
+  if issue.public_application_refusal() is Some(_) {
+    return EffectCheckpointAnswer(issue)
+  }
   match issue {
     SavedEffectAnswerAdoption(cause) => Adoption(cause)
     SavedEffectAnswerRequestScope(cause) => Submission(RequestScope(cause))

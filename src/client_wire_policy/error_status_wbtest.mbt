@@ -48,3 +48,23 @@ test "public Host errors retain named codes and hide private failures" {
   )
   assert_eq(client_public_http_error(""), (500, "ClientHostFailure"))
 }
+
+///|
+test "only closed saved Effect application refusals survive public HTTP projection" {
+  assert_eq(
+    client_public_http_error("EffectApplicationReadExecutionLimit"),
+    (503, "EffectApplicationReadExecutionLimit"),
+  )
+  assert_eq(
+    client_public_http_error("EffectApplicationReadRetentionLimit"),
+    (503, "EffectApplicationReadRetentionLimit"),
+  )
+  assert_eq(
+    client_public_http_error("ResumeClaimStale"),
+    (409, "ResumeClaimStale"),
+  )
+  assert_eq(
+    client_public_http_error("EffectApplicationPrivateProviderMessage"),
+    (500, "ClientHostFailure"),
+  )
+}

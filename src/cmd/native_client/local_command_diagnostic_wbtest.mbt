@@ -973,3 +973,31 @@ test "Model HTTP preparation retains closed stage and cause without provider tex
     "LocalModelHttpInstallationRefused:Installation:ModelHttpLibraryLoad",
   )
 }
+
+///|
+test "saved Effect application reports its original closed Run Read refusal" {
+  let original : @local_host.NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerResume(
+    HostAttestationOriginal(
+      OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+    ),
+  )
+  let error = local_saved_effect_answer_issue(original)
+  let stopped = command_preparation_result(Err(error)) catch {
+    ClientStop(message) => message
+  }
+  assert_eq(stopped, "EffectApplicationReadExecutionLimit")
+  assert_eq(
+    @json.parse(local_command_failure_text(stopped, true)),
+    @json.parse(
+      (
+        #|{"code":"EffectApplicationReadExecutionLimit","message":"EffectApplicationReadExecutionLimit"}
+      ),
+    ),
+  )
+  assert_true(
+    local_saved_effect_answer_issue(
+      SavedEffectAnswerResume(HostAttestationJournal(AuthorizationDenied)),
+    )
+    is CommandSavedFileResume(HostAttestationJournal(AuthorizationDenied)),
+  )
+}

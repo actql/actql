@@ -11,6 +11,7 @@ import {
   "actql/actql/client_local_run",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
+  "actql/actql/client_wire_policy",
   "actql/actql/connector_io",
   "actql/actql/connector_read",
   "actql/actql/connector_sdk",
@@ -4368,6 +4369,7 @@ pub(all) enum NativeLocalSavedEffectAnswerIssue {
   SavedEffectAnswerOutput(@actql/actql/platform_native/run_publication.NativePublicationOutputIssue)
   SavedEffectAnswerCompletion(NativeFileEffectEvidenceIssue)
 }
+pub fn NativeLocalSavedEffectAnswerIssue::public_application_refusal(Self) -> @client_wire_policy.SavedEffectApplicationRefusal?
 
 pub(all) enum NativeLocalSavedEffectAnswerResult {
   SavedEffectAnswered(String)
