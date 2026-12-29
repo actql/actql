@@ -51,6 +51,22 @@ pub fn native_local_effect_dependency_inventory_detail(
     SerializationPrefix(_) => "SerializationPrefix"
     MetadataCapacityUnavailable => "MetadataCapacityUnavailable"
     RuntimeFragmentWorkLimit(_, _) => "RuntimeFragmentWorkLimit"
+    DependencyInventory(issue) =>
+      "DependencyInventory(" +
+      (match issue {
+        InvalidLimits => "InvalidLimits"
+        EntryLimit => "EntryLimit"
+        ByteLimit => "ByteLimit"
+        ReferenceLimit => "ReferenceLimit"
+        DepthLimit => "DepthLimit"
+        DuplicateIdentity => "DuplicateIdentity"
+        MissingDependency => "MissingDependency"
+        WrongDependencyKind => "WrongDependencyKind"
+        DependencyCycle => "DependencyCycle"
+        UnusedDependency => "UnusedDependency"
+        InvalidBody => "InvalidBody"
+      }) +
+      ")"
   }
   "LocalOriginalEffectDependencyInventoryUnavailable:Managed(" + cause + ")"
 }

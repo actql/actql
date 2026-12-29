@@ -15,6 +15,39 @@ fn catalog_group_root(
 }
 
 ///|
+test "funded inventory keeps the closed reason for an unreachable dependency" {
+  let cid = "sha256:58aca71c9645edf63bfebadb8d0717cccebbc1a7092ad6f12ee9192304401bc3"
+  let kind = "acquisition_scope"
+  let wire = "{\"self_cid\":\"" +
+    cid +
+    "\",\"sources\":[],\"version\":\"actql-acquisition-scope/0.1\"}"
+  let original = @publication.admit_captured_effect_dependency_body(
+    kind,
+    Some(cid),
+    wire,
+    10000,
+    1000,
+    32,
+  ).unwrap()
+  let prepare = roots => {
+    prepare_funded_effect_dependency_inventory(
+      [kind],
+      [Some(cid)],
+      [wire],
+      roots,
+      None,
+      10000,
+      1000,
+      32,
+      _ => Ok(()),
+      body => body(_ => true),
+    )
+  }
+  assert_true(prepare([original]) is Ok(_))
+  assert_true(prepare([]) is Err(DependencyInventory(UnusedDependency)))
+}
+
+///|
 // Use the actual same-Run Resource/Work runner. The semantic root is already
 // admitted fixture DATA; this exercises construction, not a physical Source
 // read, Artifact issuer, public permission or ordinary cold campaign.
@@ -216,9 +249,12 @@ test "COMMON missing Catalog and cold absent resolver refuse complete closure wi
         "sha256:" + "0".repeat(64)
       },
     )
-    assert_true(
-      catalog_group_test_issue(owner, plan, [root], cold~) is Err(Unsupported),
-    )
+    let result = catalog_group_test_issue(owner, plan, [root], cold~)
+    if cold {
+      assert_true(result is Err(DependencyInventory(MissingDependency)))
+    } else {
+      assert_true(result is Err(Unsupported))
+    }
     assert_eq(
       owner.effect_operation_controls.unwrap().dependency_group,
       Some((1, 1)),

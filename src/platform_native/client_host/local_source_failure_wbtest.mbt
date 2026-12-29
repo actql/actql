@@ -499,8 +499,10 @@ test "Effect dependency preparation retains its report without changing terminal
     "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Ledger(resource.retention_limit))",
   )
   assert_eq(
-    native_local_effect_dependency_inventory_detail(Unsupported),
-    "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Unsupported)",
+    native_local_effect_dependency_inventory_detail(
+      DependencyInventory(UnusedDependency),
+    ),
+    "LocalOriginalEffectDependencyInventoryUnavailable:Managed(DependencyInventory(UnusedDependency))",
   )
 }
 

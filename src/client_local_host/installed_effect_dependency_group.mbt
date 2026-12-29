@@ -456,7 +456,7 @@ fn prepare_funded_effect_dependency_inventory(
           bodies, roots, 2147483647, max_depth, work,
         ) {
         Ok(value) => Ok(Prepared(value))
-        Err(_) => Err(Unsupported)
+        Err(issue) => Err(DependencyInventory(issue))
       }
     }) {
     Ok(Prepared(value)) => value
@@ -484,7 +484,7 @@ fn prepare_funded_effect_dependency_inventory(
           prepared, work,
         ) {
         Ok(value) => Ok(Issued(value))
-        Err(_) => Err(Unsupported)
+        Err(issue) => Err(DependencyInventory(issue))
       }
     }) {
     Ok(Issued(value)) =>
