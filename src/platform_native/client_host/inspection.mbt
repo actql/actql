@@ -108,6 +108,7 @@ fn inspect_native_client_custody_rows(
     operation_prepared_binding: None,
     operation_record: None,
     operation_submission: None,
+    operation_checkpoint_version: None,
     admitted_adoption: None,
     authorization_observer: None,
     accepted_observer: None,

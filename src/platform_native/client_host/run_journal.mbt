@@ -36,6 +36,8 @@ struct NativeClientRunJournal {
     NativeClientSubmittedIntentRecord,
     NativeClientRunRecord?,
   )?
+  // The SQLite snapshot that admitted both slots for Checkpoint projection.
+  mut operation_checkpoint_version : (UInt32, Int64)?
   mut admitted_record : @host.ClientJournalRunRowObservation[
     NativeClientRunRecord,
   ]?
@@ -687,6 +689,7 @@ fn open_native_client_run_journal_with_reads(
         admitted_publications: [],
         operation_record: None,
         operation_submission: None,
+        operation_checkpoint_version: None,
         admitted_record: None,
         operation_run_identity: None,
         operation_prepared_binding: None,
@@ -1931,6 +1934,7 @@ fn NativeClientRunJournal::invalidate_operation_submission(
   self : NativeClientRunJournal,
 ) -> Unit {
   self.operation_submission = None
+  self.operation_checkpoint_version = None
 }
 
 ///|
@@ -1950,6 +1954,7 @@ fn NativeClientRunJournal::invalidate_cached_run_relationship(
   self : NativeClientRunJournal,
 ) -> Unit {
   self.operation_record = None
+  self.operation_checkpoint_version = None
   if self.operation_submission is Some((original, _)) {
     self.operation_submission = Some((original, None))
   }

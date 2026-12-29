@@ -724,7 +724,7 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
 // Actual original rows and SQLite calls with explicit fixture authorization.
 // This is not a normal installed Host/Read or a resource-funding qualification.
 #cfg(target="native")
-test "closed Checkpoint metadata keeps one epoch clock ACK without another metadata transaction" {
+test "closed Checkpoint metadata reuses the first admitted snapshot without another metadata transaction" {
   let (host, reference, request, artifact) = local_checkpoint_lookup_fixture(
     "checkpoint-metadata-closed-original",
   )
@@ -759,13 +759,133 @@ test "closed Checkpoint metadata keeps one epoch clock ACK without another metad
     assert_eq(value.cancellation_requested, original.cancellation_requested())
     assert_eq(value.state, original.checkpoint.unwrap().state)
   }
-  // Epoch authentication still owns its real initial clock/CAS COMMIT.
-  assert_eq(calls.filter(value => value == "begin").length(), 1)
-  assert_eq(calls.filter(value => value == "commit").length(), 1)
+  // The first epoch ACK and the first metadata snapshot each own a COMMIT.
+  assert_eq(calls.filter(value => value == "begin").length(), 2)
+  assert_eq(calls.filter(value => value == "commit").length(), 2)
   host.epoch.end_operation()
   host.journal.operation_active = false
   host.journal.invalidate_operation_record()
   host.close().unwrap()
+}
+
+///|
+test "Checkpoint cache refreshes both Run slots after a sibling SQLite cancellation" {
+  for submission_only in [false, true] {
+    let (path, remove) = prepare_test_pinned_journal_path(
+      "checkpoint-cancel-fence-" + submission_only.to_string(),
+    )
+    defer remove()
+    let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+    defer database.close_checked().unwrap()
+    initialize_test_pinned_journal_catalog(database)
+    let crypto = epoch_test_crypto()
+    defer crypto.close_checked().unwrap()
+    initialize_native_client_epoch_authority(database, crypto).unwrap()
+    initialize_native_client_run_journal(database).unwrap()
+    seed_test_journal_counters(database, SubmittedIntent).unwrap()
+    let authority = open_native_client_epoch_authority(database, crypto, 100.0).unwrap()
+    let journal = open_native_client_run_journal(database, 8).unwrap()
+    let scope = "sha256:" + "a".repeat(64)
+    let (reference, request, artifact) = seed_checkpoint_lookup_original(
+      journal, authority, scope,
+    )
+    let sibling_db = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+    defer sibling_db.close_checked().unwrap()
+    let sibling = open_native_client_run_journal(sibling_db, 8).unwrap()
+    let calls : Array[String] = []
+    let operations = journal_test_operation_access(database, calls)
+    authority.begin_operation(false)
+    journal.operation_active = true
+    let look = access => {
+      journal
+      .lookup_checkpoint_metadata(
+        authority,
+        reference,
+        scope,
+        request,
+        1003.0,
+        () => true,
+        access,
+      )
+      .unwrap()
+      .unwrap()
+    }
+    fn run_reads() -> Int32 {
+      calls
+      .iter()
+      .filter(value => {
+        value.has_prefix("read:client_runs:") ||
+        value.has_prefix("read-bounded:client_runs:")
+      })
+      .count()
+    }
+    let before = look(operations)
+    let admitted_reads = run_reads()
+    assert_true(admitted_reads > 0)
+    assert_eq(before.checkpoint_cid, artifact.checkpoint_cid)
+    assert_false(before.cancellation_requested)
+    guard journal.operation_submission is Some((_, Some(admitted))) else {
+      fail("the original Submission/Run snapshot is missing")
+    }
+    if !submission_only {
+      // Exercise the independent Run slot with the same admitted snapshot.
+      journal.operation_record = Some(admitted)
+    }
+    let version = journal.operation_checkpoint_version.unwrap()
+    for _ in 1..<9 {
+      if submission_only {
+        journal.operation_record = None
+      }
+      let unchanged = look(operations)
+      assert_eq(unchanged.revision, before.revision)
+      assert_false(unchanged.cancellation_requested)
+    }
+    assert_eq(run_reads(), admitted_reads)
+    assert_eq(calls.filter(value => value == "begin").length(), 2)
+    assert_eq(calls.filter(value => value == "commit").length(), 2)
+    println(
+      "Checkpoint Run reads after 1 and 9 lookups: \{admitted_reads}/\{run_reads()}, submission only: \{submission_only}",
+    )
+
+    let saved = sibling.retained(request).unwrap().unwrap()
+    let cancellation = sibling
+      .cancellation_test_operation(
+        request,
+        @publication.run_definition_namespace(saved.definition).unwrap(),
+        "sibling-checkpoint-cancel",
+        before.revision.to_int(),
+        () => true,
+        () => false,
+      )
+      .unwrap()
+    assert_eq(cancellation.action, @host.AcceptCancellation)
+    assert_true(operations.reads.effect_version().unwrap() != Some(version))
+    let after = look(operations)
+    assert_eq(after.revision, native_client_cancellation_revision(cancellation))
+    assert_eq(after.checkpoint_cid, before.checkpoint_cid)
+    assert_eq(after.state.wire, before.state.wire)
+    assert_true(after.cancellation_requested)
+    assert_true(run_reads() > admitted_reads)
+
+    // An unavailable version requires a new original snapshot and does not
+    // stamp that observation for reuse, even when the Run has not changed.
+    let refreshed_reads = run_reads()
+    let no_version = {
+      ..operations,
+      reads: {
+        ..operations.reads,
+        read_effect_data_version: () => Err(@sqlite.Busy),
+      },
+    }
+    let unknown = look(no_version)
+    assert_eq(unknown.revision, after.revision)
+    assert_true(unknown.cancellation_requested)
+    assert_true(run_reads() > refreshed_reads)
+    assert_true(journal.operation_checkpoint_version is None)
+    authority.end_operation()
+    journal.operation_active = false
+    journal.invalidate_operation_record()
+  }
 }
 
 ///|

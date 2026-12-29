@@ -133,7 +133,6 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
 ] {
-  let reads = Some(operations.reads)
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -147,55 +146,63 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let journal = self.journal
-  let admitted_submission_run = if journal.operation_active &&
-    journal.operation_submission is Some((selected, Some(record))) &&
-    selected.reference.wire == reference.wire {
-    Some(record)
-  } else {
-    None
-  }
-  let original = match
-    self.journal.lookup_submitted_intent_with_operations(
-      self.epoch,
-      reference,
-      authority.scope,
-      authority.current_for(self.journal, request),
-      now,
-      operations~,
-    ) {
-    Ok(Submitted(value)) => value
-    Ok(UnresolvedSubmissionHistory) => return Err(UnresolvedHistory)
-    Err(issue) => return Err(Journal(issue))
-  }
-  guard original.run_admission is Some(admission) else {
-    return Err(MissingRunAdmission)
-  }
-  if @host.client_request_identity_relation(admission.request, request) !=
-    @host.SameRequest {
-    return Err(Journal(ChangedIntent))
-  }
-  let project = fn(
-    record : NativeClientRunRecord,
+  self.journal.lookup_checkpoint_metadata(
+    self.epoch,
+    reference,
+    authority.scope,
+    request,
+    now,
+    () => authority.current_for(self.journal, request),
+    operations,
+    resume_locator~,
+  )
+}
+
+///|
+fn NativeClientRunJournal::lookup_checkpoint_metadata(
+  self : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  reference : NativeClientSubmissionReference,
+  scope : String,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+  resume_locator~ : @host.ClientCheckpointLocator? = None,
+) -> Result[
+  NativeClientOriginalCheckpointMetadata?,
+  NativeClientOriginalCheckpointLookupIssue,
+] {
+  fn project(
+    submission : NativeClientSubmittedIntentRecord,
+    run : NativeClientRunRecord?,
   ) -> Result[
     NativeClientOriginalCheckpointMetadata?,
-    NativeClientRunJournalIssue,
+    NativeClientOriginalCheckpointLookupIssue,
   ] {
+    guard submission.run_admission is Some(admission) else {
+      return Err(MissingRunAdmission)
+    }
+    guard @host.client_request_identity_relation(admission.request, request)
+      is SameRequest else {
+      return Err(Journal(ChangedIntent))
+    }
+    guard run is Some(record) else { return Err(Journal(CustodyLost)) }
     let run_definition_cid = @publication.publication_contract_identity(
       record.definition,
     )
     if run_definition_cid != admission.run_definition_cid {
-      return Err(ForeignRun)
+      return Err(Journal(ForeignRun))
     }
-    // The original terminal metadata ends resumption. Retain the checkpoint
-    // itself for authenticated inspection and duplicate answers.
+    // Terminal metadata ends resumption but remains inspectable and available
+    // to a duplicate answer.
     match record.checkpoint {
       None => Ok(None)
       Some(checkpoint) if resume_locator is Some(locator) &&
         checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-        original.run_state_original is Some(_) &&
+        submission.run_state_original is Some(_) &&
         !ready_model_resume_after_producer_stop(
-          original,
+          submission,
           record,
           checkpoint,
           locator,
@@ -213,79 +220,114 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
         )
     }
   }
-  // Same admitted record after current; this is a projection, not a new
-  // read, Allow or transaction ACK. OriginalRead supplies reads~ unchanged.
-  fn admitted_run() -> NativeClientRunRecord? {
-    if journal.operation_record is Some(record) {
-      Some(record)
-    } else if admitted_submission_run is Some(original) &&
-      journal.operation_submission is Some((selected, Some(record))) &&
-      selected.reference.wire == reference.wire &&
-      physical_equal(record, original) {
-      // Reuse a Submission/Run relationship already admitted on this Read.
-      // A new lookup after invalidation must follow the ordinary path.
-      Some(record)
-    } else {
-      None
+  fn read(
+    reads : NativeClientJournalReadAccess?,
+  ) -> Result[
+    Result[
+      NativeClientOriginalCheckpointMetadata?,
+      NativeClientOriginalCheckpointLookupIssue,
+    ],
+    NativeClientRunJournalIssue,
+  ] {
+    if !current() {
+      return Err(AuthorizationDenied)
+    }
+    let projection = match
+      self.retained_submission_with_run(
+        reference,
+        reads~,
+        unreadable_admission_is_unresolved=true,
+      ) {
+      Ok(Some((submission, Some(record)))) =>
+        confirm_task_material_original_custody(self.database, record, reads~)
+        .map_err(issue => {
+          NativeClientOriginalCheckpointLookupIssue::Journal(issue)
+        })
+        .bind(_ => project(submission, Some(record)))
+      Ok(Some((submission, None))) => project(submission, None)
+      Ok(None) => Err(UnresolvedHistory)
+      Err(issue) => Err(Journal(issue))
+    }
+    if !current() {
+      return Err(AuthorizationDenied)
+    }
+    match projection {
+      Err(Journal(issue)) => Err(issue)
+      _ => Ok(projection)
     }
   }
-  if journal.operation_active && admitted_run() is Some(_) {
-    match journal.check_transaction_context(reads~) {
-      Ok(_) => ()
-      Err(issue) => return Err(Journal(issue))
-    }
-    if !authority.current_for(journal, request) {
-      journal.invalidate_operation_record()
-      return Err(Journal(AuthorizationDenied))
-    }
-    // Current ports can leave/reenter the original Read. Select its record
-    // only after that callback, never retain a candidate across invalidation.
-    if journal.operation_active &&
-      !journal.fenced &&
-      !journal.transaction_active &&
-      !journal.publication_read_locked &&
-      admitted_run() is Some(record) &&
-      @host.client_request_identity_relation(record.request, request) ==
-      @host.SameRequest {
-      // Only immutable fields and a stored identity getter follow current.
-      // There is no callback/IO here to require another authority traversal
-      // or another physical Read exchange before returning the projection.
-      return project(record).map_err(issue => {
-        journal.invalidate_operation_record()
-        Journal(issue)
-      })
-    }
-    // A missing/replaced record after current keeps the full owned
-    // transaction below, including its original COMMIT/rollback/Unknown.
+  let allowed = current()
+  if !allowed {
+    self.invalidate_operation_record()
   }
-  self.journal
-  .transaction_with_reads(
-    () => {
-      if !authority.current_for(self.journal, request) {
+  self
+  .with_submitted_intent_lookup(
+    authority,
+    reference,
+    scope,
+    allowed,
+    now,
+    (reads, _) => {
+      if !self.operation_active {
+        // The ordinary Submission lookup already holds the original transaction.
+        return read(reads)
+      }
+      if !current() {
+        self.invalidate_operation_record()
         return Err(AuthorizationDenied)
       }
-      let read = fn() -> Result[
-        NativeClientOriginalCheckpointMetadata?,
-        NativeClientRunJournalIssue,
-      ] {
-        let record = match self.journal.retained(request, reads~) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(CustodyLost)
-          Err(issue) => return Err(issue)
+      // Sample after current authority. Both handles must belong to the same
+      // admitted SQLite snapshot. A foreign commit changes its data version
+      // even when this connection has not touched either cached object.
+      if self.operation_active &&
+        self.operation_checkpoint_version is Some(version) &&
+        self.operation_submission is Some((submission, submitted_run)) &&
+        submission.reference.wire == reference.wire &&
+        operations.reads.effect_version() is Ok(Some(actual)) &&
+        actual == version &&
+        !self.fenced &&
+        !self.transaction_active &&
+        !self.publication_read_locked &&
+        !client_journal_transaction_fenced(self.database, reads) {
+        let run = match self.operation_record {
+          Some(record) if @host.client_request_identity_relation(
+              record.request,
+              request,
+            )
+            is SameRequest => Some(record)
+          _ => submitted_run
         }
-        project(record)
+        if run is Some(_) {
+          let projection = project(submission, run)
+          if projection is Err(_) {
+            self.invalidate_operation_record()
+          }
+          return Ok(projection)
+        }
       }
-      let result = read()
-      // Current authorization also precedes disclosure of a custody refusal or
-      // an authenticated empty result. No journal revision is changed by lookup.
-      if !authority.current_for(self.journal, request) {
-        return Err(AuthorizationDenied)
-      }
-      result
+      // Re-admit both rows inside the original transaction. A version that
+      // cannot be observed or a failed COMMIT never stamps the new handles.
+      self.invalidate_operation_record()
+      self
+      .transaction_with_reads(
+        () => {
+          let version = operations.reads.effect_version().unwrap_or(None)
+          read(reads).map(value => (value, version))
+        },
+        reads~,
+      )
+      .map(pair => {
+        let (value, version) = pair
+        if value is Ok(_) && self.operation_active {
+          self.operation_checkpoint_version = version
+        }
+        value
+      })
     },
-    reads~,
+    operations~,
   )
-  .map_err(issue => Journal(issue))
+  .map_err(issue => NativeClientOriginalCheckpointLookupIssue::Journal(issue))
+  .bind(value => value)
 }
 
 ///|
