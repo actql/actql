@@ -686,6 +686,31 @@ pub fn[E] map_stored_committed_result_issue(
 }
 
 ///|
+/// An original Run may carry a larger manifest than an individual Result.
+/// Only the manifest CID from the committed head selects this point read.
+pub(all) struct StoredManifestRead[E] {
+  wire_bytes : Int32
+  read : (String, String) -> Result[Bytes?, E]
+}
+
+///|
+fn[E] read_result_manifest(
+  cid : String,
+  read : (String, String) -> Result[Bytes?, E],
+  limits : CommittedPublicationLimits,
+  manifest_read : StoredManifestRead[E]?,
+) -> Result[PublicationContract, StoredPublicationReadIssue[E]] {
+  let (point, bound) = match manifest_read {
+    Some(original) => (original.read, original.wire_bytes)
+    None => (read, limits.wire_bytes)
+  }
+  read_committed_publication_contract("result_manifest", cid, point, {
+    ..limits,
+    wire_bytes: bound,
+  })
+}
+
+///|
 /// The exact selected result and the original contracts used by its caller.
 pub(all) struct StoredCommittedResult {
   public_index_entry : PublicationContract
@@ -703,12 +728,19 @@ pub fn[E] read_stored_committed_result(
   read : (String, String) -> Result[Bytes?, E],
   limits : CommittedPublicationLimits,
   invalid : (CommittedPublicationIssue) -> E,
+  manifest_read~ : StoredManifestRead[E]? = None,
 ) -> Result[StoredCommittedResult, E] {
   decode_committed_result_record(body, limits)
   .map_err(invalid)
   .bind(record => {
     confirm_committed_result_record(
-      head, result_name, record, body, read, limits,
+      head,
+      result_name,
+      record,
+      body,
+      read,
+      limits,
+      manifest_read~,
     ).map_err(issue => map_stored_committed_result_issue(issue, invalid))
   })
 }
@@ -725,12 +757,19 @@ pub fn[E] select_stored_committed_result(
   read_schema : (String) -> Result[Bytes?, E],
   limits : CommittedPublicationLimits,
   invalid : (CommittedPublicationIssue) -> E,
+  manifest_read~ : StoredManifestRead[E]? = None,
 ) -> Result[CommittedResultSelection, E] {
   decode_committed_result_record(body, limits)
   .map_err(invalid)
   .bind(record => {
     confirm_committed_result_record(
-      head, result_name, record, body, read, limits,
+      head,
+      result_name,
+      record,
+      body,
+      read,
+      limits,
+      manifest_read~,
     )
     .map_err(issue => map_stored_committed_result_issue(issue, invalid))
     .bind(_ => {
@@ -755,6 +794,7 @@ fn[E] confirm_committed_result_record(
   body : Bytes,
   read : (String, String) -> Result[Bytes?, E],
   limits : CommittedPublicationLimits,
+  manifest_read~ : StoredManifestRead[E]? = None,
 ) -> Result[StoredCommittedResult, StoredPublicationReadIssue[E]] {
   let root = head.root
   let result = record.result
@@ -776,16 +816,15 @@ fn[E] confirm_committed_result_record(
     }
     Ok(originals)
   }
-  let roots = match
-    contracts([
-      ("public_index_entry", root.index_cid),
-      ("result_manifest", root.manifest_cid),
-    ]) {
+  let index = match contract("public_index_entry", root.index_cid) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let index = roots[0]
-  let manifest = roots[1]
+  let manifest = match
+    read_result_manifest(root.manifest_cid, read, limits, manifest_read) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   guard project_public_index_read(index) is Ok(projected) &&
     validate_public_read_root(index, manifest) is Ok(_) &&
     projected.namespace_id == root.namespace_id &&
@@ -880,14 +919,10 @@ pub fn[E] confirm_undeclared_committed_result(
   result_name : String,
   read : (String, String) -> Result[Bytes?, E],
   limits : CommittedPublicationLimits,
+  manifest_read~ : StoredManifestRead[E]? = None,
 ) -> Result[Unit, StoredPublicationReadIssue[E]] {
   let root = head.root
-  read_committed_publication_contract(
-    "result_manifest",
-    root.manifest_cid,
-    read,
-    limits,
-  ).bind(manifest => {
+  read_result_manifest(root.manifest_cid, read, limits, manifest_read).bind(manifest => {
     guard contract_string(manifest, "run_definition_cid") ==
       Some(root.run_definition_cid) &&
       contract_string(manifest, "invocation_cid") == Some(root.invocation_cid) &&

@@ -41,7 +41,11 @@ fn observe_run_result_availability(
       @publication.publication_contract_identity(original.definition),
       name,
       observed_at,
-      { wire_bytes: 65536, nodes: 8192, depth: 64, },
+      {
+        wire_bytes: @host.CLIENT_RESULT_METADATA_BYTES,
+        nodes: 8192,
+        depth: 64,
+      },
       resolved => {
         if @publication.publication_contract_identity(resolved.result_manifest) !=
           @publication.publication_contract_identity(manifest) {

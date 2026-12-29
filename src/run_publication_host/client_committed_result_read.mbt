@@ -1,4 +1,38 @@
 ///|
+/// Per-Result metadata framing for ordinary availability and delivery.
+pub const CLIENT_RESULT_METADATA_BYTES : Int32 = 65536
+
+///|
+/// The Run state envelope already admits this shared manifest. Other records
+/// stay on the Result request's original bound and the Store caps every row.
+pub fn[E] client_saved_manifest_read(
+  read : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  limits : @publication.CommittedPublicationLimits,
+  changed : E,
+) -> @publication.StoredManifestRead[E]? {
+  if limits.wire_bytes != CLIENT_RESULT_METADATA_BYTES {
+    return None
+  }
+  Some({
+    wire_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
+    read: (namespace_name, key) => {
+      read_client_publication_store_row(
+        read,
+        {
+          key: { namespace_name, key, },
+          max_body_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES.to_int64(),
+        },
+        Some(0L),
+        changed,
+      ).map(row => row.map(row => row.body))
+    },
+  })
+}
+
+///|
 /// The selected Result and its exact head from a single original Read.
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
@@ -45,6 +79,7 @@ pub fn[E] read_client_committed_result_in_original(
   ],
 ) -> Result[ClientCommittedResultRead, E] {
   let changed = invalid(CommittedPublicationOriginal)
+  let manifest_read = client_saved_manifest_read(read, limits, changed)
   fn point(namespace_name : String, key : String) {
     read_client_publication_store_row(
       read,
@@ -143,7 +178,11 @@ pub fn[E] read_client_committed_result_in_original(
               .map_err(invalid)
               .bind(_ => {
                 @publication.confirm_undeclared_committed_result(
-                  head, result_name, body, limits,
+                  head,
+                  result_name,
+                  body,
+                  limits,
+                  manifest_read~,
                 )
                 .map_err(stored_issue)
                 .bind(_ => Err(missing_result))
@@ -174,6 +213,7 @@ pub fn[E] read_client_committed_result_in_original(
           },
           limits,
           invalid,
+          manifest_read~,
         ).bind(selected => {
           let data_policy_original = match select_policy {
             None => None

@@ -107,6 +107,8 @@ pub const CLIENT_RELATION_SAMPLE_STARTS : String = "client_relation_sample_start
 
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
+pub const CLIENT_RESULT_METADATA_BYTES : Int32 = 65536
+
 pub const CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE : String = "client_run_cancellation_transfers"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -2262,6 +2264,8 @@ pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate
 pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
 
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
+
+pub fn[E] client_saved_manifest_read((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], @run_publication.CommittedPublicationLimits, E) -> @run_publication.StoredManifestRead[E]?
 
 pub fn client_saved_owner_observations(@json.Json, @json.Json, Int64, ArrayView[@effect_application.EffectLedgerEntry], Double, ClientSavedOwnerCursorKey?) -> Result[String, String]
 

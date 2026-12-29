@@ -394,6 +394,11 @@ fn Store::resolve_combined_store_result(
         StateCollision,
       ).map(row => row.map(row => row.body))
     }
+    let manifest_read = @run_host.client_saved_manifest_read(
+      target => self.read_publication_point(store_read, target),
+      limits,
+      StateCollision,
+    )
     @publication.committed_result_record_key(
       head.index_cid(),
       result_name,
@@ -405,11 +410,21 @@ fn Store::resolve_combined_store_result(
       match body {
         Some(body) =>
           @publication.read_stored_committed_result(
-            head, result_name, body, read, limits, invalid,
+            head,
+            result_name,
+            body,
+            read,
+            limits,
+            invalid,
+            manifest_read~,
           ).map(value => Some(value))
         None =>
           @publication.confirm_undeclared_committed_result(
-            head, result_name, read, limits,
+            head,
+            result_name,
+            read,
+            limits,
+            manifest_read~,
           )
           .map_err(issue => {
             @publication.map_stored_committed_result_issue(issue, invalid)

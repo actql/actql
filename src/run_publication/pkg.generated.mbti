@@ -472,7 +472,7 @@ pub async fn[T, E] confirm_publication_store_commit_async(PublicationPublisherPh
 
 pub fn confirm_saved_effect_file_outcome(EffectFileOperationReceipt, String, String, Int32, Int32, Int32) -> Bool
 
-pub fn[E] confirm_undeclared_committed_result(CommittedPublicationHead, String, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[Unit, StoredPublicationReadIssue[E]]
+pub fn[E] confirm_undeclared_committed_result(CommittedPublicationHead, String, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits, manifest_read? : StoredManifestRead[E]?) -> Result[Unit, StoredPublicationReadIssue[E]]
 
 pub fn content_byte_completed_rows(ContentByteEncoder) -> Int32
 
@@ -1476,7 +1476,7 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_committed_result(CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[StoredCommittedResult, E]
+pub fn[E] read_stored_committed_result(CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E, manifest_read? : StoredManifestRead[E]?) -> Result[StoredCommittedResult, E]
 
 pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
@@ -1702,7 +1702,7 @@ pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Orig
 
 pub fn select_run_reconciliation_observation(RunStateWire, PublicationContract, Int64) -> Result[RunReconciliationObservation, RunStateWireIssue]
 
-pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E) -> Result[CommittedResultSelection, E]
+pub fn[E] select_stored_committed_result(CommittedPublicationHead, PublicationRequestContext, String, String, Bytes, (String, String) -> Result[Bytes?, E], (String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E, manifest_read? : StoredManifestRead[E]?) -> Result[CommittedResultSelection, E]
 
 pub fn source_capture_evidence_aad(String) -> Bytes?
 
@@ -4028,6 +4028,11 @@ pub(all) struct StoredCommittedResult {
 }
 
 type StoredGeneratedContentReference
+
+pub(all) struct StoredManifestRead[E] {
+  wire_bytes : Int32
+  read : (String, String) -> Result[Bytes?, E]
+}
 
 pub(all) enum StoredPublicationReadIssue[E] {
   Read(E)

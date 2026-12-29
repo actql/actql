@@ -47,7 +47,12 @@ pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(
     self.account_purpose {
     ConfiguredHttpsResultDescription(_) =>
       { wire_bytes: 1000000, nodes: 100000, depth: 64, }
-    _ => { wire_bytes: 65536, nodes: 8192, depth: 64, }
+    _ =>
+      {
+        wire_bytes: @host.CLIENT_RESULT_METADATA_BYTES,
+        nodes: 8192,
+        depth: 64,
+      }
   }
   { row_bytes, chunk_bytes, limits, }
 }
