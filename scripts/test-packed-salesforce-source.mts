@@ -41,7 +41,7 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
 import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
 import {nativeFileModelEffect} from './fixtures/native-file-model-effect.mjs';
 import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
-import {observePackedCliModelApproval, mixedApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
+import {observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
@@ -63,7 +63,8 @@ type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment &
   NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 type DuckDbComposition = Omit<AdoptedDuckDbSources, 'directory' | 'sources'> & {
   sources: readonly [string, string];
-  sourceDataPolicy: (mixed?: MixedInput) => string;
+  rightEnvironment: CompositionSourceEnvironment;
+  sourceDataPolicy: (mixed?: MixedInput, selected?: 'file' | 'resident') => string;
 };
 type ProfileEnvironment = NodeJS.ProcessEnv & {ACTQL_LOCAL_STATE_DIR: string};
 type Selection = {status: string; selectionBasis: unknown; selectedCandidate: unknown; nativeSupported: boolean; broadSupported: boolean};
@@ -722,7 +723,8 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
       checkedEnvironment: {...checkedEnvironment, evidence_bundle_cid: contentCid(checkedEnvironment)},
       capacity: hostBaseEnvironment.host_policy_profile.capacity,
       sources: [originals[0].source_ref, originals[1].source_ref],
-      sourceDataPolicy(mixed) {
+      rightEnvironment: selected[1],
+      sourceDataPolicy(mixed, selected) {
         const response = (snapshot: typeof originals[number], classification: string) => contentCid({
           version: 'actql-source-response-policy/0.1', classification, minimum_classification: null,
           source_data_policy_cid: snapshot.source_data_policy_cid, source_ref: snapshot.source_ref,
@@ -740,6 +742,11 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
           assert(view);
           data[0] = view.source_data_policy_cid;
           responses[0] = response(view, view.data_classification);
+        }
+        if (selected) {
+          const unused = selected === 'file' ? 1 : 0;
+          data.splice(unused, 1);
+          responses.splice(unused, 1);
         }
         return canonicalJson({version: 'actql-effective-data-policy/0.1',
           classification: 'unknown', unknown_provenance: true,
@@ -2292,7 +2299,9 @@ try {
           ? {requestMemory: {retainedBytes: 96_784_455, executionBytes: 536_870_912}} : {}),
         ...(modelFixture ? {resultNames: modelFixture.resultNames} :
           graph || siteModel ? {resultNames: ['classified', 'updates']} : {})});
-    if (modelApprovalTargets) {
+    // A declared File supplies its own View at Check. Only an installed
+    // HTTP reader adds the published Site material to the runtime.
+    if (modelApprovalTargets && mixed !== 'file') {
       assert(sourceDataPolicy !== undefined);
       const environmentPath = join(configuration, 'environment.json');
       const resident = await readFile(environmentPath, 'utf8');
@@ -2468,11 +2477,11 @@ try {
   }
 
   async function adoptDuckDbComposition(environment: ProfileEnvironment, {
-    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false, mixed,
+    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false, mixed, selected,
     publication = join(root, 'effect-publication.json'), profile = coinstalledProfile,
     configuredHttps = environment.PACKED_RCE_TRANSPORT === 'https',
   }: {
-    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean; mixed?: MixedInput;
+    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean; mixed?: MixedInput; selected?: 'file' | 'resident';
     publication?: string; profile?: object; configuredHttps?: boolean;
   } = {}) {
     assert(duckDbComposition);
@@ -2493,12 +2502,13 @@ try {
     return adoptPackedEffect({...environment, PACKED_COMPOSITION_DATABASES: adoptedDatabases},
       profile, publication, account.accountConfiguration, undefined, {
         directory, sources: mixed ? [acquire('right', right)] : [acquire('left', left), acquire('right', right)],
-        checkedEnvironment: duckDbComposition.checkedEnvironment, capacity: duckDbComposition.capacity,
+        checkedEnvironment: mixed ? duckDbComposition.rightEnvironment : duckDbComposition.checkedEnvironment,
+        capacity: duckDbComposition.capacity,
         configuredHttps,
         standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
         ...(delegateSource ? {delegatedSource: {sourceRef: right, answeringAuthority: principal},
           selectDuckDbCompute: true} : {}),
-      }, model ? duckDbComposition.sourceDataPolicy(mixed) : undefined, mixed);
+      }, model ? duckDbComposition.sourceDataPolicy(mixed, selected) : undefined, mixed);
   }
 
   if (effectApplicationCapacityOnly) {
@@ -3120,30 +3130,46 @@ try {
         entry.write.resource === 'Test_Record__c');
       const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly || siteModelApprovalCliOnly
         ? [undefined] : [undefined, 'file', 'http'];
-      for (const input of variants) {
+      const cases: {input?: MixedInput; selected?: 'file' | 'resident'}[] = variants.map(input => ({input}));
+      if (variants.includes('file')) cases.push({input: 'file', selected: 'file'}, {input: 'file', selected: 'resident'});
+      const observeCase = async ({input, selected}: typeof cases[number]) => {
+        const name = selected ? 'cli-single-' + selected : undefined;
         let environment = rceEnvironment;
         if (input) {
           cliModelAdoption = undefined;
           environment = await adoptDuckDbComposition({...rceEnvironment,
-            ACTQL_LOCAL_STATE_DIR: rceEnvironment.ACTQL_LOCAL_STATE_DIR + '-' + input}, {model: true, mixed: input});
+            ACTQL_LOCAL_STATE_DIR: rceEnvironment.ACTQL_LOCAL_STATE_DIR + '-' + (name ?? input)}, {model: true, mixed: input, selected});
         }
         assert(cliModelAdoption);
         const providerStart = server.seen.length;
         const queries = () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length;
-        const mixed = input && {input, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right,
+        const mixed = input && {input, selected, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right,
           queries};
         await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment,
           artifactDirectory: sourceAdoption.artifactDirectory,
-          document: siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref)
+          scenario: name ? {name, completion: 'pure', sourceCount: 1,
+            results: [{name: 'classified', rows: expectations.classified}]} : undefined,
+          document: selected ? singleApprovalProgram(mapping.mapping_ref, selected)
+            : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref)
             : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
           initialOnly: modelApprovalCliInitialOnly, mixed,
           siteOnlyQueries: siteModelApprovalCliOnly ? queries : undefined,
-          expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites,
+          expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites: selected ? [] : expectedWrites,
           requests: () => server.seen.length, modelRequests: server.modelRequests,
           writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
             id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
           }))});
+      };
+      const failures = [];
+      for (const testCase of cases) {
+        try {
+          await observeCase(testCase);
+        } catch (cause) {
+          failures.push(new Error(testCase.selected ? 'cli-single-' + testCase.selected :
+            'cli-085-' + (testCase.input ?? 'original'), {cause}));
+        }
       }
+      if (failures.length) throw new AggregateError(failures, 'Packed CLI Model input selection differed');
       if (normalRelease !== undefined) {
         await normalRelease.verifyUnchanged();
         auditPackedPackages(root, normalRelease.manifest.cohort.packages);

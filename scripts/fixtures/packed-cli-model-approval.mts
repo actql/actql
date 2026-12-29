@@ -86,6 +86,28 @@ export function mixedApprovalProgram(mapping: string, input: MixedInput) {
   return {...program, stages: [...(file ? [right, site] : [site, right]), ...tail]};
 }
 
+// Use the same two installed sources, but only one checked input per Run.
+export function singleApprovalProgram(mapping: string, selected: 'file' | 'resident') {
+  const program = compositionProgram(mapping);
+  const [, right, classify] = program.stages;
+  const file = selected === 'file';
+  const field = file ? 'notes' : 'id';
+  const choose = (factor: number) => ({if: [
+    {eq: [{field}, {literal: file ? 'record-1' : 1}]}, {literal: factor},
+    {if: [{eq: [{field}, {literal: file ? 'record-2' : 2}]}, {literal: 2 * factor}, {literal: 3 * factor}]},
+  ]});
+  const source = {...right, ...(file ? {inputs: {remote: {connector: 'drive', resource: 'files', view: 'records'}}} : {}),
+    steps: [{select: file ? ['notes'] : ['id', 'amount']}, {derive: {
+      ...(file ? {id: choose(1)} : {}), left_amount: choose(10),
+      right_amount: file ? choose(100) : {field: 'amount'},
+    }, as: 'captured'}],
+    results: {rows: {from: 'captured', fields: ['id', 'left_amount', 'right_amount']}}};
+  return {...program, id: program.id + '.' + selected, stages: [source, {
+    ...classify, inputs: {left_rows: {result: {stage: source.id, result: 'rows'}}},
+    steps: [{from: 'left_rows', filter: 'id < 3'}, ...classify.steps.slice(1)],
+  }], results: {classified: {from: {stage: classify.id, result: 'rows'}}}};
+}
+
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
   expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
   initialOnly = false, mixed, siteOnlyQueries, scenario}: {
@@ -93,7 +115,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   initialOnly?: boolean;
   scenario?: PackedCliApprovalScenario;
   siteOnlyQueries?: () => number;
-  mixed?: {input: MixedInput; database: string; queries: () => number};
+  mixed?: {input: MixedInput; selected?: 'file' | 'resident'; database: string; queries: () => number};
   expectedModelInputs: readonly number[]; expectedClassified: readonly object[];
   expectedUpdates: readonly object[]; expectedWrites: readonly object[];
   requests: () => number; modelRequests: () => number; writes: () => readonly object[];
@@ -172,9 +194,9 @@ export async function observePackedCliModelApproval({root, adoption, environment
     } finally { db.close(); }
   }
 
-  // Withhold only physical data during cold delivery. The configuration
+  // Withhold only physical data during replay and cold delivery. The configuration
   // and signed holdings remain in place for every new process.
-  async function coldDelivery(phase: string, args: string[]) {
+  async function withoutPhysicalInputs(phase: string, args: string[]) {
     const held: string[] = [];
     try {
       if (mixed) {
@@ -215,7 +237,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     const workCounts = Object.fromEntries([...new Set(saved.work.map(row => row.namespace))]
       .map(namespace => [String(namespace), saved.work.filter(row => row.namespace === namespace).length]));
     const traceStdout = phase === 'new-submission' ? undefined : response.stdout;
-    await appendFile(trace, JSON.stringify({phase, input: mixed?.input, pid, startedAt, finishedAt, code: response.code, stdout: traceStdout,
+    await appendFile(trace, JSON.stringify({phase, input: mixed?.input, selected: mixed?.selected, pid, startedAt, finishedAt, code: response.code, stdout: traceStdout,
       stderr: response.stderr, runCount: saved.runCount,
       runId: saved.definition?.run_id, runDefinitionCid: saved.definition?.run_definition_cid,
       resolutions: saved.resolutions, workCounts, modelRequests: modelRequests() - modelBefore,
@@ -285,7 +307,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   if (mixed || siteOnlyQueries || scenario && completion !== 'pure') {
     // Restore the exact adoption before signing the original waiting checkpoint.
     const denial = scenario && completion !== 'pure' ? 'effect-commit'
-      : siteOnlyQueries ? 'target-read' : mixed?.input === 'file' ? 'read-drive-files' : undefined;
+      : siteOnlyQueries ? 'target-read' : (mixed?.selected ?? mixed?.input) === 'file' ? 'read-drive-files' : undefined;
     const path = join(configurationDirectory, denial ? 'account.json' : 'source-installation.json');
     const originalBytes = await readFile(path);
     const replacement = JSON.parse(originalBytes.toString());
@@ -317,7 +339,9 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(unchanged.revision, waiting.revision);
     assert.deepEqual(unchanged.checkpoint, model);
   }
-  const resumed = await approve('model-approve', model!.checkpoint_id);
+  const resumed = mixed?.selected
+    ? await withoutPhysicalInputs('model-approve', ['approve', model!.checkpoint_id, '--wait', '--json'])
+    : await approve('model-approve', model!.checkpoint_id);
   const held = resumed.stdout ? reveal(resumed) : undefined;
   const expectedBoundary = completion === 'review' ? held?.checkpoint?.kind === 'effect_set' : held?.status === 'succeeded';
   if (resumed.code !== 0 || !expectedBoundary) {
@@ -378,7 +402,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const provider = requests(), models = modelRequests();
   assert.equal(sourceQueries(), expectedQueries);
   const beforeColdStatus = sqliteSnapshot();
-  const cold = await coldDelivery('cold-status', ['status', state.run_id, '--json']);
+  const cold = await withoutPhysicalInputs('cold-status', ['status', state.run_id, '--json']);
   const difference = sqliteDifference(beforeColdStatus, sqliteSnapshot());
   await writeFile(join(root, prefix + '-cold-sqlite-diff.json'), JSON.stringify({
     pid: cold.pid, startedAt: cold.startedAt, finishedAt: cold.finishedAt, ...difference,
@@ -424,7 +448,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     ...(completion === 'review' ? [applied.pid] : []), cold.pid];
   for (const result of results) {
     const phase = scenario === undefined && result.name === 'updates' ? 'cold-result' : 'cold-' + result.name;
-    const reply = await coldDelivery(phase, ['result', state.run_id, '--result', result.name, '--format', 'jsonl']);
+    const reply = await withoutPhysicalInputs(phase, ['result', state.run_id, '--result', result.name, '--format', 'jsonl']);
     assert.equal(reply.code, 0);
     const rows = reply.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
     if ('rows' in result) {
