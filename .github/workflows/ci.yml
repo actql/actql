@@ -85,12 +85,12 @@ concurrency:
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
   focused-cohort-store-consumer:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'source-free-install' || inputs.diagnostic_test_pattern == 'public-sdk') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'source-free-install' || inputs.diagnostic_test_pattern == 'public-sdk' || inputs.diagnostic_test_pattern == 'large-results') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
     name: Verify fixed 435cc artifacts (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.diagnostic_test_pattern == 'source-free-install' && '["source-free-install"]' || inputs.diagnostic_test_pattern == 'public-sdk' && '["signed64-sum","named-results"]' || '["project-file-store","source-free-install"]') }}
+        suite: ${{ fromJSON(inputs.diagnostic_test_pattern == 'source-free-install' && '["source-free-install"]' || inputs.diagnostic_test_pattern == 'public-sdk' && '["signed64-sum","named-results"]' || inputs.diagnostic_test_pattern == 'large-results' && '["large-results"]' || '["project-file-store","source-free-install"]') }}
     permissions:
       contents: read
       actions: read
@@ -233,6 +233,115 @@ jobs:
           grep -Fx '# tests 1' "$evidence/named-results.tap"
           grep -Fx '# pass 1' "$evidence/named-results.tap"
           grep -Fx '# skipped 0' "$evidence/named-results.tap"
+      - name: Run the two original README phases for saved large rows
+        if: matrix.suite == 'large-results'
+        run: |
+          set -euo pipefail
+          tester="$RUNNER_TEMP/run-packed-large-results.mjs"
+          receipt="$RUNNER_TEMP/s5-2-verified-cohort.json"
+          cat > "$tester" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {copyFile, cp, mkdir, readFile, symlink, unlink, writeFile} from 'node:fs/promises';
+          import {dirname, join, resolve} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+
+          const [checkout, consumer, output, receiptPath] = process.argv.slice(2).map(path => resolve(path));
+          const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+          const expectedSource = '435cc5245dddb9fedceebcef423e403eaa30fd0e';
+          const digest = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+          const readJson = async path => JSON.parse(await readFile(path, 'utf8'));
+          assert.deepEqual([receipt.source, receipt.run, receipt.attempt], [expectedSource, 52488194800, 1]);
+          assert.deepEqual([process.platform, process.arch, process.version], ['linux', 'x64', 'v22.22.0']);
+          for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) {
+            assert(!process.env[name], 'The installed public run requires the original configuration');
+          }
+
+          const modules = join(consumer, 'node_modules');
+          const localPackage = join(modules, '@actql/local-node');
+          const cli = join(modules, '@actql/cli-linux-x64-gnu/bin/actql-native-client');
+          const runtime = join(localPackage, '_build/local-runtime');
+          const abi = join(localPackage, '_build/js/release/build/client_values_host_abi/client_values_host_abi.js');
+          const artifact = await readJson(join(runtime, 'artifact.json'));
+          assert.equal(artifact.sourceSha, expectedSource);
+          assert.equal(await digest(cli), receipt.native_cli);
+          assert.equal(await digest(abi), receipt.node_component);
+          assert.equal(await digest(join(runtime, 'local-runtime.json')), receipt.local_runtime);
+
+          const fromCheckout = path => import(pathToFileURL(join(checkout, path)));
+          const {runCollectionPhase, completedLargeRowCapture} = await fromCheckout('scripts/test-packed-readme-workflows.mjs');
+          const {collectionStateDirectory} = await fromCheckout('scripts/fixtures/packed-collection-program.fixture.mjs');
+          const {writeFiniteValuesOperatorFixture} = await fromCheckout('scripts/test-native-local-source-result.mjs');
+          const {adoptNativeLocalForTest} = await fromCheckout('scripts/fixtures/native-local-adoption.mjs');
+          const {execute} = await fromCheckout('scripts/health-monitor-adapters.mjs');
+
+          const collection = join(output, 'collection');
+          const raw = join(output, 'raw');
+          await mkdir(output);
+          await mkdir(collection);
+          await mkdir(raw);
+          for (const path of [
+            'scripts/fixtures/packed-result-collection.mjs',
+            'scripts/fixtures/packed-collection-program.fixture.mjs',
+            'scripts/fixtures/record-approval/scoped-fds.fixture.mjs',
+          ]) {
+            const destination = join(collection, path);
+            await mkdir(dirname(destination), {recursive: true});
+            await copyFile(join(checkout, path), destination);
+          }
+          await writeFile(join(collection, 'package.json'), '{"private":true,"type":"module"}\n', {flag: 'wx'});
+          const alias = join(collection, 'node_modules');
+          await symlink(modules, alias, 'dir');
+          const command = (program, args, options) => execute(program, args, {...options, raw});
+          const capture = {phase: 'large-row-capture', status: 'unexecuted', completed: false};
+          const saved = {phase: 'large-row-saved', status: 'unexecuted', completed: false};
+          try {
+            await runCollectionPhase({
+              collection, command, record: capture, initialize: async () => {
+                const directory = join(collection, collectionStateDirectory(capture.phase));
+                const configurationDirectory = await writeFiniteValuesOperatorFixture({
+                  artifactDirectory: runtime, artifact, directory, resultNames: ['answer', 'main'],
+                  resultBytes: 17 * 1024 * 1024, storeCapacityRuns: 33,
+                  sourceFreeMaxWork: 100000000,
+                  requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824},
+                });
+                const {native: {run}} = await readJson(join(configurationDirectory, 'run-installation.json'));
+                const {native: {result_read: read}} = await readJson(join(configurationDirectory, 'read-installation.json'));
+                assert.deepEqual(
+                  [run.result_payload_bytes, read.max_bytes, run.store_capacity_bytes, run.store_record_bytes],
+                  [17825792, 17825792, 34603008, 1048576],
+                );
+                await adoptNativeLocalForTest({
+                  runtime, directory, configurationDirectory,
+                  environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: cli},
+                });
+              },
+            });
+            assert(await completedLargeRowCapture(collection, capture.pid), 'Original Result handoff is required');
+            const state = join(collection, collectionStateDirectory(capture.phase));
+            await cp(state, join(output, 'before-saved'), {recursive: true, errorOnExist: true});
+            await runCollectionPhase({collection, command, record: saved, capturePid: capture.pid});
+          } catch (error) {
+            const child = error.commandResult;
+            console.error(JSON.stringify({
+              capture: capture.status, saved: saved.status, name: error.name, code: error.code,
+              childExit: child?.code, signal: child?.signal, timedOut: child?.timedOut,
+            }));
+            process.exitCode = 1;
+          } finally {
+            await unlink(alias);
+            for (const record of [capture, saved]) {
+              await writeFile(join(output, record.phase + '-acceptance.json'), JSON.stringify(record, null, 2) + '\n', {
+                flag: 'wx', mode: 0o600,
+              });
+            }
+          }
+          NODE
+          printf '%s  %s\n' 04c42887bbb0d8d06fc0321ad3882cab1793be846cd82ffb6f177ef00b35d9d6 "$tester" | sha256sum --check
+          cat > "$receipt" <<'JSON'
+          {"source":"435cc5245dddb9fedceebcef423e403eaa30fd0e","run":52488194800,"attempt":1,"native_cli":"58161adb2312368e57e6c8637781f79b2fd1949502907b4c1e43e8aa44470e8c","node_component":"513ed27eafdd14974b793d88216ae050b4c0a3e70da608fad42c7152fb3b03f0","local_runtime":"fc3970bb502ec2278e84c486854c7ab9f7958e38d1f3401189999e15c56c2614"}
+          JSON
+          node "$tester" "$PWD" "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/s5-2-435cc" "$receipt"
       - name: Require actual fresh installed source-free Local execution
         if: matrix.suite == 'source-free-install'
         run: >-
@@ -245,6 +354,7 @@ jobs:
           name: cohort-435cc-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/store-cohort-evidence
+            ${{ runner.temp }}/s5-2-435cc/large-row-*-acceptance.json
             ${{ runner.temp }}/fixed-cohort/native/release/source-free-install-*.json
             ${{ runner.temp }}/fixed-cohort/native/release/source-free-observed-*.json
           if-no-files-found: warn
