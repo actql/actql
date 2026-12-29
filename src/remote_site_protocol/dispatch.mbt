@@ -609,21 +609,6 @@ pub fn project_adopted_remote_managed_registration(
 }
 
 ///|
-pub fn remote_execution_capability_scope(
-  capability : RemoteExecutionCapability,
-) -> Array[String] {
-  [
-    capability.site_key,
-    capability.site_generation.to_string(),
-    capability.runtime_bundle_cid,
-    capability.connector_registration,
-    capability.connector_revision,
-    capability.strategy_revision,
-    capability.operation_capability_cid,
-  ]
-}
-
-///|
 /// Exact managed runtime registration selected before durable dispatch
 /// admission. Execution permission and evidence issuance remain distinct, but
 /// both must name the same installed implementation and Site generation.

@@ -604,8 +604,6 @@ pub fn remote_effect_resume_delivery_json(RemoteEffectResumeDelivery) -> String
 
 pub fn remote_effect_resume_delivery_resolution(RemoteEffectResumeDelivery) -> @checkpoint_runtime.VerifiedResolution
 
-pub fn remote_execution_capability_scope(RemoteExecutionCapability) -> Array[String]
-
 pub fn remote_execution_evidence_cid(RemoteExecutionEvidence) -> String
 
 pub fn remote_execution_evidence_json(RemoteExecutionEvidence) -> Result[String, DispatchIssue]

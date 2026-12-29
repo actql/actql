@@ -84,13 +84,6 @@ fn borrow_captured_table_input_output_in_admission(
 }
 
 ///|
-pub fn captured_table_input_borrow_occurrence(
-  value : CapturedTableInputBorrow,
-) -> @execution.ManagedTableInputOccurrence {
-  value.occurrence
-}
-
-///|
 pub fn captured_table_input_borrow_available(
   value : CapturedTableInputBorrow,
 ) -> Bool {

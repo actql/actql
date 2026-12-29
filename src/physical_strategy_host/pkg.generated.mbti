@@ -358,8 +358,6 @@ pub fn captured_effect_table_input_borrow(CapturedEffectTableInput) -> CapturedT
 
 pub fn captured_effect_table_input_member(CapturedEffectTableInput) -> Int32
 
-pub fn captured_effect_table_input_name(CapturedEffectTableInput) -> String
-
 pub fn captured_effect_table_input_occurrence(CapturedEffectTableInput) -> @execution_relation.ManagedTableInputOccurrence
 
 pub fn captured_effect_table_input_stage(CapturedEffectTableInput) -> Int32
@@ -469,8 +467,6 @@ pub fn captured_table_input_borrow_available(CapturedTableInputBorrow) -> Bool
 pub fn captured_table_input_borrow_cell_output(CapturedTableInputBorrow) -> @execution_relation.CompletedOutput?
 
 pub fn[T] captured_table_input_borrow_matches_managed(CapturedTableInputBorrow, @execution_relation.ManagedCompletedOutput[T]) -> Bool
-
-pub fn captured_table_input_borrow_occurrence(CapturedTableInputBorrow) -> @execution_relation.ManagedTableInputOccurrence
 
 pub fn captured_table_input_borrow_row_count(CapturedTableInputBorrow) -> Int32?
 

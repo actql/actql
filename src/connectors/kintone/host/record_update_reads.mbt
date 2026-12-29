@@ -21,11 +21,6 @@ pub fn record_update_mapping_recheck_form(
 }
 
 ///|
-pub fn record_update_proposal_app_id(proposal : RecordUpdateProposal) -> String {
-  proposal.mapping.original.catalog.app_id
-}
-
-///|
 /// One exact API-id lookup with the complete original before-field inventory.
 /// A Record Number, guessed revision or caller query never supplies this body.
 pub fn record_update_target_read_body(

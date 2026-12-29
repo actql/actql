@@ -40,25 +40,6 @@ pub fn local_dispatch_next_carrier_path(
 }
 
 ///|
-/// A row-file predecessor may be read through captured_task_input. A
-/// Carrier predecessor must supply its exact managed material instead.
-pub fn local_dispatch_predecessor_is_carrier(
-  installed : LocalDispatchModule,
-  producer : Int32,
-) -> Bool {
-  let first = @strategy.captured_compute_first_task(installed.run)
-  if producer < first ||
-    producer >=
-    @strategy.graph_task_count(@strategy.captured_dag_graph(installed.run)) {
-    return false
-  }
-  @local.local_module_sequence_outputs_carrier(
-    installed.implementation,
-    local_task_slot(installed, producer),
-  )
-}
-
-///|
 priv enum LocalDispatchPlan {
   Materializing(
     @connector.PreparedExecution[

@@ -252,8 +252,6 @@ pub fn record_update_preview_revision(RecordUpdatePreview) -> String
 
 pub fn record_update_preview_version_cid(RecordUpdatePreview) -> String
 
-pub fn record_update_proposal_app_id(RecordUpdateProposal) -> String
-
 pub fn record_update_proposal_construction_capacity(RecordUpdateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn record_update_proposal_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.PreparationStorage?

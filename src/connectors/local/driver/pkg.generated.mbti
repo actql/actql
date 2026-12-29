@@ -56,8 +56,6 @@ pub fn local_dispatch_next_carrier_path(LocalDispatchModule) -> Bool
 
 pub fn local_dispatch_original_preparation(LocalDispatchModule) -> LocalDispatchPreparation?
 
-pub fn local_dispatch_predecessor_is_carrier(LocalDispatchModule, Int32) -> Bool
-
 pub fn local_dispatch_preparation_input_scan_work(LocalDispatchPreparation, Int32) -> Int32?
 
 pub fn local_dispatch_preparation_managed_task_capacity(LocalDispatchPreparation, Int32) -> @physical_strategy_host.PhysicalEnvelope?
