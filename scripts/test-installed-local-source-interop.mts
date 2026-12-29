@@ -63,7 +63,8 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 const storeCase = selection === '--project-file-store' && extra.length === 1 &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
     extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
-    extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk')
+    extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
+    extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery')
   ? extra[0] : undefined;
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
@@ -5432,7 +5433,16 @@ try {
       }
     };
     const entries = ['cli', 'sdk'] as const;
-    if (storeCase === 'keyed-1' || storeCase === 'keyed-1-cli') {
+    if (storeCase === 'claim-recovery' || storeCase === 'receipt-recovery') {
+      const cut = storeCase === 'claim-recovery' ? 'claim' : 'receipts';
+      const approvalEntries = cut === 'claim' ? entries : ['sdk'] as const;
+      for (const entry of approvalEntries) {
+        for (const reconcile of entries) {
+          const label = `${cut}-${entry}-to-${reconcile}`;
+          await check({kind: 'recovery', entry, cut, reconcile}, label, label);
+        }
+      }
+    } else if (storeCase === 'keyed-1' || storeCase === 'keyed-1-cli') {
       const authored = projectFileStoreKeyedSource();
       for (const entry of storeCase === 'keyed-1-cli' ? ['cli'] as const : entries) {
         await check({kind: 'ordinary', entry, authored}, 'keyed-1', 'keyed-1');

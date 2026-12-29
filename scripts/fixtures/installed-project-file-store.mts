@@ -12,7 +12,7 @@ import {
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore}
   from './native-local-adoption.mjs';
 import {
-  projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1,
+  projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
   projectFileStoreOrdinaryCases, projectFileStoreRows101,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -25,19 +25,25 @@ const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {writeSync} from 'node:fs';
+import {realpathSync, writeSync} from 'node:fs';
+import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {connect, signCheckpointAnswer} from '@actql/node';
 
-const [phase, directory, input, handoff, key, timeout, format] = process.argv.slice(1);
+const [phase, directory, input, handoff, key, timeout, format, expectedWrites] = process.argv.slice(1);
 let starts = 0;
 let cutRef;
-if (phase === 'approve-claim-cut') {
+const receiptCut = phase === 'approve-receipt-cut';
+const approveCut = receiptCut || phase === 'approve-claim-cut';
+if (approveCut) {
+  const originalDb = realpathSync(join(directory, 'state', 'client.sqlite3'));
   const exec = DatabaseSync.prototype.exec;
   DatabaseSync.prototype.exec = function(sql) {
     const returned = exec.call(this, sql);
-    if (sql !== 'COMMIT' || !cutRef || !this.prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get()) return returned;
+    if (sql !== 'COMMIT' || !cutRef ||
+        this.location('main') !== originalDb) {
+      return returned;
+    }
     const row = this.prepare("SELECT revision, body FROM actql_records WHERE namespace='client_runs' " +
       "AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid')=?").get(cutRef.runDefinitionCid);
     if (!row) return returned;
@@ -50,13 +56,26 @@ if (phase === 'approve-claim-cut') {
       "AND json_extract(CAST(body AS TEXT), '$.state') != 'prepared'").get().count;
     const receipts = this.prepare("SELECT count(*) AS count FROM actql_records " +
       "WHERE namespace IN ('client_effect_response_meta','client_effect_row_receipt')").get().count;
-    assert.equal(entered, 0);
-    assert.equal(receipts, 0);
+    if (receiptCut) {
+      const count = Number(expectedWrites);
+      const applied = this.prepare("SELECT count(*) AS count FROM actql_records " +
+        "WHERE namespace='client_effect_ledger_entries' " +
+        "AND json_extract(CAST(body AS TEXT), '$.state')='applied'").get().count;
+      if (applied !== count) return returned;
+      assert.equal(entered, 2 * count);
+      assert.equal(receipts, 2 * count);
+      const index = this.prepare("SELECT count(*) AS count FROM actql_records " +
+        "WHERE namespace IN ('public_index','committed_result')").get().count;
+      assert.equal(index, 0, 'The receipt slot must precede Run Result publication');
+    } else {
+      assert.equal(entered, 0);
+      assert.equal(receipts, 0);
+    }
     assert.equal(starts, 0);
     assert(Number(lease.lease_expires_ms) > Date.now());
     writeSync(1, JSON.stringify({runId: JSON.parse(run.run_definition).run_id,
       ref: cutRef, generation: Number(lease.generation), revision: Number(row.revision),
-      expires: Number(lease.lease_expires_ms), dispatched: entered, receipts, starts}) + '\n');
+      expires: Number(lease.lease_expires_ms), entered, receipts, starts}) + '\n');
     process.exit(0);
   };
 }
@@ -95,7 +114,7 @@ try {
     const {ref, runId, checkpoint, conflict, capacityRefusal} = JSON.parse(await readFile(handoff, 'utf8'));
     const run = await client.attach(ref);
     assert.equal((await run.status()).run_id, runId);
-    if (phase === 'approve' || phase === 'approve-claim-cut') {
+    if (phase === 'approve' || approveCut) {
       const {items} = await client.checkpoints({checkpointId: checkpoint});
       assert.equal(items.length, 1);
       const signingKey = createPrivateKey(await readFile(key));
@@ -103,9 +122,9 @@ try {
         keyId: 'file-store-key', reviewerId: 'file-store-reviewer',
         authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, signingKey),
       });
-      if (phase === 'approve-claim-cut') cutRef = ref;
+      if (approveCut) cutRef = ref;
       const response = await client.resolveCheckpoints([signed]);
-      assert.notEqual(phase, 'approve-claim-cut', 'Expected the actual claim COMMIT before returning');
+      assert(!approveCut, 'Expected the original COMMIT before approval returns');
       assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', 'approved']]);
     }
     const signal = AbortSignal.timeout(Number(timeout));
@@ -322,7 +341,8 @@ export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
-  {kind: 'single-listing'; count: 82 | 101; publicationLimit?: '64-kib'}
+  {kind: 'single-listing'; count: 82 | 101; publicationLimit?: '64-kib'} |
+  {kind: 'recovery'; cut: 'claim' | 'receipts'; reconcile: 'cli' | 'sdk'}
 );
 
 export async function checkInstalledProjectFileStore(
@@ -338,14 +358,18 @@ export async function checkInstalledProjectFileStore(
     : listingCapacityRefusal ? 'listing-64-kib' : undefined;
   const splitListing = selected.kind === 'split-listing';
   const standardStore = splitListing || selected.kind === 'single-listing';
-  const claimCut = capacityBoundary === 'claim-cut';
+  const recovery = selected.kind === 'recovery' ? selected : undefined;
+  const receiptCut = recovery?.cut === 'receipts';
+  const claimCut = capacityBoundary === 'claim-cut' || recovery?.cut === 'claim';
+  const resumeEntry = recovery?.reconcile ?? entry;
+  assert(!receiptCut || entry === 'sdk', 'The SDK receipt cut observes its original SQLite COMMIT');
   const capacityRefusal = capacityBoundary !== undefined && capacityBoundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = listingCapacityRefusal ? 64 * 1024
     : capacityBoundary !== undefined ? (capacityRefusal ? 1625 : 1626) : undefined;
   const authored = selected.kind === 'ordinary' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
-    : splitListing ? projectFileStoreRows101(true) : one;
+    : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   const conflict = 'conflict' in authored;
   const refuse = 'refuse' in authored;
@@ -378,12 +402,12 @@ export async function checkInstalledProjectFileStore(
     '--input-root', root, ...args,
   ];
   const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
-  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
+  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' | 'reconcile') =>
     run(phase, [
       ...(splitListing && selected.observeFirstFailure && phase === 'submit'
         ? ['--import', new URL('./project-file-store-split-failure-observer.mjs', import.meta.url).href] : []),
       '--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-      String(timeout), authored.format], options.consumer);
+      String(timeout), authored.format, String(authored.expectedWrites)], options.consumer);
   if (refuse) {
     if (entry === 'sdk') sdk('refuse');
     else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
@@ -483,7 +507,10 @@ export async function checkInstalledProjectFileStore(
   let interruptedPid: number | undefined;
   let claimedRevision: number | undefined;
   let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreClaim>> | undefined;
-  if (claimCut) {
+  let savedRecoveryClaim: ReturnType<typeof observeProjectFileStoreClaim> | undefined;
+  let committedBeforeReopen: Awaited<ReturnType<typeof observeProjectFileStoreLedger>> | undefined;
+  let filesBeforeReopen: Awaited<ReturnType<typeof observeFile>>[] | undefined;
+  if (claimCut || receiptCut) {
     let expires: number;
     if (entry === 'cli') {
       nativeClaim = await cutNativeStoreClaim(join(options.platformPackage, 'bin/actql-native-client'),
@@ -504,26 +531,47 @@ export async function checkInstalledProjectFileStore(
       assert(expires > Date.now());
     } else {
       // Exit after the actual SDK Store COMMIT and before its caller can receive the claim.
-      const cut = sdk('approve-claim-cut');
+      const cut = sdk(receiptCut ? 'approve-receipt-cut' : 'approve-claim-cut');
       interruptedPid = cut.pid;
       const claimed = JSON.parse(cut.stdout);
       claimedRevision = claimed.revision;
       assert.equal(claimed.runId, waiting.run_id);
       assert.deepEqual(claimed.ref, ref);
       assert(Number.isSafeInteger(claimed.generation) && claimed.generation > 0);
-      assert.equal(claimed.dispatched, 0);
-      assert.equal(claimed.receipts, 0);
+      assert.equal(claimed.entered, receiptCut ? 2 * expected.length : 0);
+      assert.equal(claimed.receipts, receiptCut ? 2 * expected.length : 0);
       assert.equal(claimed.starts, 0);
       expires = claimed.expires;
     }
-    await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
-    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    if (receiptCut) {
+      committedBeforeReopen = await observeProjectFileStoreLedger(directory, expected);
+      filesBeforeReopen = await Promise.all(expected.map(file => observeFile(destination, file.path)));
+    } else {
+      await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+      assert.deepEqual(await readdir(destination), ['existing.txt']);
+    }
     await wait(Math.max(0, expires - Date.now()) + 1);
+    if (recovery) {
+      const saved = observeProjectFileStoreClaim(directory, ref);
+      assert.equal(saved.runId, waiting.run_id);
+      assert.equal(saved.lease?.state, 'claimed');
+      assert(saved.resolution);
+      assert.equal(saved.revision, nativeClaim?.revision ?? claimedRevision);
+      assert.equal(saved.dispatched, receiptCut ? 2 * expected.length : 0);
+      assert.equal(saved.receipts, receiptCut ? 3 * expected.length : 0);
+      assert(Date.now() > expires);
+      assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+      savedRecoveryClaim = saved;
+      options.report.push({case: authored.name, entry, runId: waiting.run_id,
+        phase: 'recovery-cut', cut: recovery.cut, reconcileEntry: resumeEntry, pid: interruptedPid,
+        revision: saved.revision, generation: saved.lease.generation, writes: receiptCut ? expected.length : 0,
+        receipts: receiptCut ? expected.length : 0});
+    }
   }
   let approved: ReturnType<typeof run>;
   try {
-    approved = claimCut
-      ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
+    approved = claimCut || receiptCut
+      ? (resumeEntry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
       : (entry === 'cli'
         ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
   } catch (issue) {
@@ -543,14 +591,16 @@ export async function checkInstalledProjectFileStore(
     }
     throw issue;
   }
-  const approval = JSON.parse(approved.stdout);
-  const terminal: RunState = entry === 'cli' ? approval : approval.state;
+  const approval = recovery && resumeEntry === 'cli'
+    ? JSON.parse(cli('reconciled-status', 'status', waiting.run_id, '--json').stdout)
+    : JSON.parse(approved.stdout);
+  const terminal: RunState = resumeEntry === 'cli' ? approval : approval.state;
   assert.equal(terminal.run_id, waiting.run_id);
-  if (entry === 'sdk') assert.equal(approval.starts, 0);
+  if (resumeEntry === 'sdk') assert.equal(approval.starts, 0);
   const approvedAttempts = observeProjectFileStoreAttempts(directory, ref);
   const afterApproval = projectFileStoreAttemptDelta(attempts, approvedAttempts);
   options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'after-approval',
-    ...afterApproval, observedStarts: entry === 'sdk' ? approval.starts : undefined});
+    ...afterApproval, observedStarts: resumeEntry === 'sdk' ? approval.starts : undefined});
   assert.deepEqual(approvedAttempts, attempts, 'Approval must reuse the original Source and execution attempts');
   const observeColdAttempts = (observedStarts?: number) => {
     const coldAttempts = observeProjectFileStoreAttempts(directory, ref);
@@ -613,11 +663,15 @@ export async function checkInstalledProjectFileStore(
     return;
   }
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
-  if (splitListing) assert.equal(terminal.control?.physical_stop, 'confirmed');
+  if (splitListing || recovery) assert.equal(terminal.control?.physical_stop, 'confirmed');
   const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
   assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
   assert.equal(ledger.memberPreviews, authored.expectedDefinitions);
   const applied = await Promise.all(expected.map(file => observeFile(destination, file.path)));
+  if (committedBeforeReopen) {
+    assert.deepEqual(ledger, committedBeforeReopen);
+    assert.deepEqual(applied, filesBeforeReopen);
+  }
   for (const [index, file] of expected.entries()) {
     if (conflict) {
       assert.deepEqual(applied[index], beforeConflict);
@@ -629,7 +683,17 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(applied[index].generation, receipt.acknowledgment.replacement_generation);
   }
   const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
-  assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
+  if (recovery) {
+    assert(interruptedPid);
+    assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
+    assert(savedRecoveryClaim);
+    assert(terminal.revision > savedRecoveryClaim.revision);
+    const completed = observeProjectFileStoreClaim(directory, ref);
+    assert.equal(completed.runId, savedRecoveryClaim.runId);
+    assert.equal(completed.resolution, savedRecoveryClaim.resolution);
+  } else {
+    assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
+  }
   let rows: StorePhase['rows'];
   let coldObservedStarts: number | undefined;
   if (entry === 'cli') {
@@ -668,7 +732,7 @@ export async function checkInstalledProjectFileStore(
     const saved: StorePhase = JSON.parse(cold.stdout);
     assert.deepEqual(saved.ref, ref);
     compareSavedStoreState(saved.state, terminal);
-    assert.deepEqual(saved.rows, approval.rows);
+    if (resumeEntry === 'sdk') assert.deepEqual(saved.rows, approval.rows);
     assert.equal(saved.starts, 0);
     coldObservedStarts = saved.starts;
     rows = saved.rows;
@@ -694,5 +758,8 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing ? {resultRows: rows?.length} : {}),
+    ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry,
+      cutPid: interruptedPid, reconcilePid: approved.pid, coldPid: cold.pid,
+      terminal, reconcileWrites: receiptCut ? 0 : ledger.successfulStores} : {}),
     successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
 }
