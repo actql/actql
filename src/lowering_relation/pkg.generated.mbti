@@ -678,6 +678,8 @@ pub fn kernel_lag_partition_at(PreparedKernel, Int32) -> @relation_schema.FieldN
 
 pub fn kernel_lag_partition_count(PreparedKernel) -> Int32
 
+pub fn kernel_non_expanding_input(PreparedKernel) -> @pipeline_typing.Target?
+
 pub fn kernel_output_schema(PreparedKernel) -> @relation_schema.Schema
 
 pub fn kernel_owner(PreparedKernel) -> BoundPrepared

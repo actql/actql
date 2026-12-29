@@ -195,6 +195,21 @@ pub fn node_borrows_rows_without_expansion(node : PreparedNode) -> Bool {
 }
 
 ///|
+/// Return the single input whose row count bounds this resolved kernel.
+/// Bindings can construct new cells, so this is not a cell borrowing proof.
+pub fn kernel_non_expanding_input(kernel : PreparedKernel) -> @pipeline.Target? {
+  guard node_at(kernel.owner.prepared, kernel.step_index) is Some(node) &&
+    node.input_targets.length() == 1 &&
+    (
+      node_borrows_rows_without_expansion(node) ||
+      kernel_bindings(kernel) is Some(_)
+    ) else {
+    return None
+  }
+  node_input_target(node, 0)
+}
+
+///|
 /// A successful-output bound already present on the same checked node, even
 /// when an upstream input's cardinality is unknown. This neither proves that
 /// input's demand nor turns a failed output guard into successful truncation.

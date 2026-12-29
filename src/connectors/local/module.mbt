@@ -599,7 +599,6 @@ fn local_bound_fragment_rows(
   input : @execution.ManagedInputBinding,
 ) -> Int32? {
   let owner = @execution.generated_sequence_owner(sequence)
-  let prepared = @lower.bound_preparation(owner)
   guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
     @execution.managed_input_binding_captured_rows(input, owner, first, 0)
     is Some(rows) &&
@@ -613,16 +612,8 @@ fn local_bound_fragment_rows(
       is Some(step) &&
       @execution.generated_sequence_step_at(sequence, index)
       is Some(@lower.RowStep(kernel)) &&
-      @lower.node_at(prepared, step) is Some(node) &&
-      (
-        index == 0 ||
-        @lower.node_input_target(node, 0) == Some(@pipeline.Step(previous))
-      ) &&
-      @lower.node_input_count(node) == 1 &&
-      (
-        @lower.node_borrows_rows_without_expansion(node) ||
-        @lower.payload(node) is @lower.Derive(_)
-      ) else {
+      @lower.kernel_non_expanding_input(kernel) is Some(target) &&
+      (index == 0 || target == @pipeline.Step(previous)) else {
       return None
     }
     match @lower.kernel_body(kernel) {
