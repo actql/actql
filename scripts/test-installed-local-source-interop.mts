@@ -4764,7 +4764,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
-const [project, phase, document, journal] = process.argv.slice(1);
+const [project, phase, document, journal, modelCount] = process.argv.slice(1);
 process.chdir(project);
 const sql = document.endsWith('.sql');
 const wire = await readFile(document, 'utf8');
@@ -4804,7 +4804,7 @@ async function runPhase() {
     const explained = await client.explain(original, sql ? {format: 'sql'} : undefined);
     assert.equal(explained.plan.provider_io, 0);
     assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
-      ['model-task:first.v1']);
+      Array(Number(modelCount)).fill('model-task:first.v1'));
     requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
     if (sql) await client.startSource(original, {format: 'sql', submissionRef});
@@ -4814,7 +4814,7 @@ async function runPhase() {
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(15000);
-  if (phase === 'submit' || phase === 'approve') {
+  if (phase === 'submit' || phase === 'approve' || phase === 'advance') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
@@ -4830,6 +4830,15 @@ async function runPhase() {
       });
       assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
     }
+  }
+  if (phase === 'advance') {
+    const next = await run.wait({signal: signal()});
+    assert.equal(next.status, 'waiting_checkpoint');
+    assert.equal(next.control?.physical_stop, 'confirmed');
+    assert.equal(next.result_available, false);
+    assert(next.checkpoint?.id);
+    console.log(JSON.stringify({runId: next.run_id, checkpoint: next.checkpoint.id, ref: run.ref}));
+    return;
   }
   if (phase !== 'submit') {
     const state = phase === 'cold' ? await run.status() : await run.wait({until: 'terminal', signal: signal()});
@@ -4879,12 +4888,15 @@ async function checkProjectModelApproval() {
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
-        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store'] as const) {
+        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
+        'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store'] as const) {
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
         const declared = variant.startsWith('declared');
         const csv = variant === 'csv' || variant === 'csv-file-store';
-        const sources = large ? lookup ? 'lookup-file-store' : 'file-store' : variant;
+        const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
+          variant === 'two-lookup-file-store';
+        const sources = lookup && !declared ? 'lookup-file-store' : large ? 'file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
         const project = join(root, name);
@@ -4918,12 +4930,23 @@ async function checkProjectModelApproval() {
           : csv ? 'SELECT name AS id, name AS text FROM local.events WHERE id = 1'
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
+        const infer = ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
+          ' |> SELECT assessment.outcome AS outcome';
+        const save = " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
+          ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)';
+        const branch = (source: string, content: boolean) =>
+          "SELECT " + (content ? 'c' : 'f') + ".path AS id, 'first' AS text FROM " + source + " AS f" +
+          (content ? ' JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version' : '') + infer;
+        const statement = pair
+          ? "WITH listed AS (SELECT path, resource, version FROM LIST_FILES(local)), " +
+            "left_file AS (SELECT path, resource, version FROM listed WHERE path = 'first'), " +
+            "right_file AS (SELECT path, resource, version FROM listed WHERE path = 'events.csv'), " +
+            "lhs AS (" + branch('left_file', variant !== 'later-lookup-file-store') + "), " +
+            "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
+            'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
+          : select + infer;
         await writeFile(program, format === 'sql'
-          ? select + ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
-            ' |> SELECT assessment.outcome AS outcome' + (store
-            ? " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
-              ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)'
-            : ' |> RESULT answer')
+          ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram));
         const lookupOriginals = () => {
           const db = new DatabaseSync(journal, {readOnly: true});
@@ -4931,8 +4954,11 @@ async function checkProjectModelApproval() {
             const rows = db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
               WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals')
               ORDER BY namespace, record_key`).all();
-            assert.deepEqual(rows.map(row => row.namespace), ['client_lookup_activation_originals', 'client_lookup_page_originals']);
-            assert.equal(rows[0].record_key, rows[1].record_key);
+            const count = variant === 'two-lookup-file-store' ? 2 : 1;
+            assert.deepEqual(rows.map(row => row.namespace), [
+              ...Array(count).fill('client_lookup_activation_originals'), ...Array(count).fill('client_lookup_page_originals')]);
+            assert.equal(new Set(rows.map(row => row.record_key)).size, count);
+            for (let i = 0; i < count; i++) assert.equal(rows[i].record_key, rows[i + count].record_key);
             return rows.map(row => [row.namespace, row.record_key, row.revision,
               createHash('sha256').update(row.body as Uint8Array).digest('hex')]);
           } finally {db.close();}
@@ -4944,6 +4970,7 @@ async function checkProjectModelApproval() {
           if (lookup || large || declared || csv) {
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
             await rename(join(project, input), join(project, 'held-first'));
+            if (pair) await rename(join(project, 'data/events.csv'), join(project, 'held-second'));
           }
         };
         const destination = join(project, 'destination');
@@ -4967,7 +4994,7 @@ async function checkProjectModelApproval() {
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document, journal], consumer, 30000);
+          projectModelApprovalClient, project, phase, document, journal, pair ? '2' : '1'], consumer, 30000);
         if (sources === 'file-rest') {
           // Select the retained Project through its SDK opening before either
           // CLI or SDK consumes the same adopted Source definitions.
@@ -4976,6 +5003,16 @@ async function checkProjectModelApproval() {
           assert.equal(restGets, 0);
         }
         let submitted, approved, runId;
+        let advancePid: number | undefined;
+        const checkNext = async (pid: number, original: string, next: string) => {
+          advancePid = pid;
+          assert(next);
+          assert.notEqual(next, original);
+          assert.equal(modelSends - before, 1);
+          assert.deepEqual(lookupOriginals(), originals);
+          assert.deepEqual(await readdir(destination), []);
+          assert.equal(restGets, 0);
+        };
         if (entry === 'cli') {
           const fileCheck = join(project, 'list-files.aql');
           await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
@@ -4997,7 +5034,7 @@ async function checkProjectModelApproval() {
           const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
           assert.equal(modelExplain.value.plan.provider_io, 0);
           assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
-            .map((item: {task_id: string}) => item.task_id), ['model-task:first.v1']);
+            .map((item: {task_id: string}) => item.task_id), Array(pair ? 2 : 1).fill('model-task:first.v1'));
           requireAdoptedModelCheck(modelCheck.value, journal);
           assert.equal(modelSends, before);
           assert.equal(restGets, 0);
@@ -5010,7 +5047,17 @@ async function checkProjectModelApproval() {
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
           await withdrawInput();
-          approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
+          let checkpoint = submitted.value.checkpoint.checkpoint_id;
+          if (pair) {
+            const advanced = await native('approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json');
+            assert.equal(advanced.value.status, 'waiting_checkpoint');
+            assert.equal(advanced.value.control?.physical_stop, 'confirmed');
+            assert.equal(advanced.value.result_available, false);
+            assert.equal(advanced.value.run_id, runId);
+            await checkNext(advanced.pid, checkpoint, advanced.value.checkpoint.checkpoint_id);
+            checkpoint = advanced.value.checkpoint.checkpoint_id;
+          }
+          approved = await native('approve', checkpoint,
             '--signer', 'direct-model-reviewer', '--wait', '--json');
           assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
           assert.equal(approved.value.control?.physical_stop, 'confirmed');
@@ -5022,13 +5069,19 @@ async function checkProjectModelApproval() {
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
           await withdrawInput();
+          if (pair) {
+            const advanced = await sdk('advance', reference);
+            assert.equal(advanced.value.runId, runId);
+            assert.deepEqual(advanced.value.ref, submitted.value.ref);
+            await checkNext(advanced.pid, submitted.value.checkpoint, advanced.value.checkpoint);
+          }
           approved = await sdk('approve', reference);
           assert.equal(approved.value.runId, runId);
           assert.deepEqual(approved.value.ref, submitted.value.ref);
         }
         if (failure) throw failure;
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
-        assert.equal(modelSends - before, 1);
+        assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
         const committed = store ? await stored() : undefined;
         const cold = await sdk('cold', reference);
@@ -5045,8 +5098,9 @@ async function checkProjectModelApproval() {
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+        if (pair) assert(advancePid && ![submitted.pid, approved.pid, cold.pid].includes(advancePid));
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
-        assert.equal(modelSends - before, 1);
+        assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
         report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
       }
