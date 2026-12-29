@@ -2532,3 +2532,58 @@ test "adoption Account construction fits the remaining bytes on its original Rea
 test "adoption Account construction one byte short preserves the first Account" {
   account_metadata_read_boundary(binding=true, one_short=true)
 }
+
+///|
+test "retained display frames share the original Read with the next delivery peak" {
+  for short in [0L, 1L] {
+    let limit = 4194304L
+    let fixture = journal_metadata_original_read_resources(limit)
+    defer close_journal_metadata_read_resources(fixture)
+    let original = fixture.original
+    let workspace = limit - 2L * 65536L - 96L + short
+    let peak = bytes => {
+      fixture.host
+      .prepare_domain_original_read_construction(
+        fixture.read,
+        bytes,
+        bytes,
+        32L,
+      )
+      .map_err(issue => OriginalResources(@arena.Read(issue)))
+    }
+    original
+    .stage(@arena.HostRead, () => {
+      peak(workspace - 32L).bind(_ => {
+        original
+        .retain_read_frame(32L)
+        .map_err(issue => OriginalResources(@arena.Read(issue)))
+      })
+    })
+    .unwrap()
+    assert_eq(original.metadata_retained(), 32L)
+    let second = original.stage(@arena.HostRead, () => {
+      peak(workspace + original.metadata_retained()).bind(_ => {
+        original
+        .retain_read_frame(64L)
+        .map_err(issue => OriginalResources(@arena.Read(issue)))
+      })
+    })
+    if short == 0L {
+      second.unwrap()
+      assert_eq(original.metadata_retained(), 96L)
+    } else {
+      assert_true(
+        second
+        is Err(
+          OriginalResources(
+            @arena.Read(
+              Domain(Accounting(Resource(RetentionLimit)))
+              | Read(Resource(RetentionLimit)),
+            ),
+          ),
+        ),
+      )
+      assert_eq(original.metadata_retained(), 32L)
+    }
+  }
+}

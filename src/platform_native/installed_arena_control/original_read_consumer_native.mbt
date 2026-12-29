@@ -348,6 +348,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_retained_construction(
   retained_bytes : Int64,
   execution_bytes : Int64,
   contiguous_bytes : Int64,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, InstalledArenaOriginalReadIssue] {
   guard physical_equal(read.domain.host, self) &&
     read.consumer is Some(view) &&
@@ -365,6 +366,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_retained_construction(
     view.retained_bytes + retained_bytes,
     view.execution_bytes + execution_bytes,
     contiguous_bytes,
+    optional_limit~,
   )
 }
 

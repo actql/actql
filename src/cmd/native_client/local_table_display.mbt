@@ -28,9 +28,22 @@ fn LocalTableDisplay::fund(
     self.failure = Some("LocalCommandPreparationLayoutUnavailable")
     return false
   }
+  let owner = self.owner
+  guard owner.journal_read_open &&
+    !owner.closing &&
+    !owner.closed &&
+    owner.primary is None &&
+    owner.read_failure is None &&
+    owner.journal is Some(journal) &&
+    owner.read is Some(read) else {
+    self.failure = Some("LocalReadOriginalCustodyUnavailable")
+    return false
+  }
   try {
     command_preparation_result(
-      self.owner.prepare_host_metadata(bytes, bytes),
+      journal
+      .retain_original_read_frame(read, bytes)
+      .map_err(issue => CommandRead(issue)),
       stage=Some("table display"),
     )
     true

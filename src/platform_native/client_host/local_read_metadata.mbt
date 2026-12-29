@@ -90,3 +90,45 @@ pub fn NativeLocalJournalCapture::return_original_read_metadata(
 ) -> Bool {
   self.original_resources is Some(original) && original.return_metadata(owner)
 }
+
+///|
+/// Grow beside the current working peak. Keep only the new frame in the
+/// original metadata prefix so later, larger Read peaks also include it.
+pub fn NativeLocalJournalCapture::retain_original_read_frame(
+  self : Self,
+  read : @arena.InstalledArenaOriginalRead,
+  bytes : Int64,
+) -> Result[Unit, @arena.InstalledArenaOriginalReadIssue] {
+  guard !self.closing &&
+    self.original_resources is Some(original) &&
+    physical_equal(original.read, read) else {
+    return Err(Read(@resources.ChangedOriginalState))
+  }
+  original.retain_read_frame(bytes)
+}
+
+///|
+fn NativeLocalJournalOriginalResources::retain_read_frame(
+  original : Self,
+  bytes : Int64,
+) -> Result[Unit, @arena.InstalledArenaOriginalReadIssue] {
+  guard !original.interrupted &&
+    original.active_phase is Some(@arena.HostRead) &&
+    @execution.checked_preparation_add_product(
+      original.metadata_retained(),
+      bytes,
+      1L,
+    )
+    is Some(total) else {
+    return Err(Read(@resources.ChangedOriginalState))
+  }
+  original.host
+  .prepare_domain_original_read_retained_construction(
+    original.read,
+    bytes,
+    bytes,
+    bytes,
+    optional_limit=true,
+  )
+  .map(_ => original.retain_metadata_total(total))
+}
