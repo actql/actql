@@ -169,8 +169,14 @@ test "one submitted Model Program selects the adopted route before dispatch and 
   let profile = @environment.install_model_mock_profile(
     @host.client_local_model_task_limits(),
   ).unwrap()
-  for kind in [@local.Pure, @local.Effect] {
-    let (environment, wire) = file_model_program(1, kind)
+  for
+    (kind, count) in [
+      (@local.Pure, 1),
+      (@local.Effect, 1),
+      (@local.Effect, 2),
+      (@local.Effect, 3),
+    ] {
+    let (environment, wire) = file_model_program(count, kind)
     let prepare = fn(wire : String) raise {
       let intent = @host.prepare_client_submitted_intent(wire, 65536, 65536, 64).unwrap()
       let prepared = prepare_native_client_submitted_program(
@@ -186,17 +192,33 @@ test "one submitted Model Program selects the adopted route before dispatch and 
             @host.prepared_client_composed_infer_count(program),
             Some(1),
           )
-          @local.Pure
+          (@local.Pure, [])
         }
         EffectComputation(program) => {
-          assert_eq(@host.prepared_client_effect_infer_count(program), Some(1))
-          @local.Effect
+          let occurrences = @host.prepared_client_effect_infer_occurrences(
+            program,
+          ).unwrap()
+          assert_eq(
+            @host.prepared_client_effect_infer_count(program),
+            Some(count),
+          )
+          assert_eq(occurrences.length(), count)
+          let positions = []
+          for occurrence in occurrences {
+            assert_true(
+              @host.client_infer_occurrence_matches_effect(occurrence, program),
+            )
+            let position = @host.client_infer_occurrence_coordinates(occurrence)
+            assert_false(positions.contains(position))
+            positions.push(position)
+          }
+          (@local.Effect, positions)
         }
       }
       (intent, actual)
     }
-    let (submitted, start) = prepare(wire)
-    let (cold, restored) = prepare(
+    let (submitted, (start, positions)) = prepare(wire)
+    let (cold, (restored, restored_positions)) = prepare(
       @host.client_submitted_intent_wire(submitted),
     )
     assert_eq(
@@ -205,6 +227,7 @@ test "one submitted Model Program selects the adopted route before dispatch and 
     )
     assert_eq(start, kind)
     assert_eq(restored, start)
+    assert_eq(restored_positions, positions)
     let mock = Some((Some(profile), ["model-task:risk-score.v1"]))
     let http = installed()
     let cold_http = installed()
@@ -226,7 +249,7 @@ test "one submitted Model Program selects the adopted route before dispatch and 
       let current = native_local_model_registrations(tasks, live[:])
       assert_eq(current.select(start), expected)
       if start == @local.Effect {
-        let selection = current.effect_route(Some(1))
+        let selection = current.effect_route(Some(positions.length()))
         if expected is ConflictingRegistrations {
           guard selection is Err(ModelRegistrationConflict as issue) else {
             fail("expected a registration conflict")
