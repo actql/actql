@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn asof_join_provider(@managed_record_storage.Limits, @execution_relation.ExecutionCapacity) -> @local.ManagedProvider
+pub fn asof_join_provider(@managed_record_storage.Limits, @execution_relation.ExecutionCapacity, bounded_constructor? : Bool) -> @local.ManagedProvider
 
 pub fn calendar_bucket_provider(@managed_record_storage.Limits, @execution_relation.ExecutionCapacity) -> @local.ManagedProvider
 

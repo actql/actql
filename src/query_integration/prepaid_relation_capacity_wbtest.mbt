@@ -64,6 +64,8 @@ test "prepaid Local Interval and Text SET use the original received Relation row
       @pipeline.Step(0),
     ).unwrap(),
   )
+  let asof =
+    #|[{"from":"l","asof_join":{"with":"r","kind":"left","by":[{"left":"start","right":"start"}],"left_id":"id","left_time":"at","right_time":"at","direction":"backward","tolerance":20,"right_tie_break":["end"],"select":{"id":"left.id","label":"right.label"}}}]
   let interval =
     #|[{"from":"l","interval_join":{"kind":"left","mode":"point_in_interval","on":[],"left":{"time":"at"},"right":{"start":"start","end":"end"},"select":{"id":"left.id","label":"right.label"},"with":"r"}}]
   let bounded_interval_chain =
@@ -75,6 +77,7 @@ test "prepaid Local Interval and Text SET use the original received Relation row
   let (execution, measurement) = prepaid_relation_limits()
   for
     (program, max_rows, fields, temporal) in [
+      (asof, 2, 2, true),
       (interval, 4, 2, true),
       (bounded_interval_chain, 4, 2, true),
       (set, 2, 5, false),
@@ -94,7 +97,15 @@ test "prepaid Local Interval and Text SET use the original received Relation row
       sequence, execution, measurement,
     ).unwrap()
     let storage = carrier_events_storage_limits()
-    let registrants = if temporal {
+    let registrants = if program == asof {
+      [
+        @local_tea_provider.asof_join_provider(
+          storage,
+          original,
+          bounded_constructor=true,
+        ),
+      ]
+    } else if temporal {
       [
         @local_tea_provider.interval_join_provider(
           storage,
@@ -164,7 +175,71 @@ test "prepaid Local Interval and Text SET use the original received Relation row
       )
       continue
     }
-    let priced = (if temporal {
+    let priced = (if program == asof {
+      // A larger acquisition envelope changes registration, not the same
+      // two received occurrences on the original ports.
+      let wider_values = {
+        ..execution.rows.output_values,
+        max_nodes: 83886080,
+      }
+      let wider = {
+        ..execution,
+        rows: {
+          ..execution.rows,
+          max_rows: 4194304,
+          input_values: wider_values,
+          output_values: wider_values,
+        },
+      }
+      let full = @execution.generated_sequence_capacity(
+        sequence, wider, measurement,
+      ).unwrap()
+      let changed = @local_connector.prepare_local_compute_module(
+        registry,
+        @connector.capability_registration_at(registry, 0).unwrap(),
+        [sequence],
+        wider,
+        measurement,
+        100000,
+        1,
+        managed_providers=[
+          @local_tea_provider.asof_join_provider(
+            storage,
+            full,
+            bounded_constructor=true,
+          ),
+        ],
+      ).unwrap()
+      let same = @local_connector.local_module_prepaid_capacity(
+        changed,
+        0,
+        sequence,
+        prepaid_capacity_request(
+          owner,
+          source,
+          [output, output],
+          @local_connector.local_module_managed_capacity(changed),
+        ),
+      ).unwrap()
+      assert_true(full.retained_bytes > standing.retained_bytes)
+      assert_eq(same.retained_bytes, capacity.retained_bytes)
+      assert_eq(same.execution_bytes, capacity.execution_bytes)
+
+      // Both ports borrow the two five-field rows. The left bounds output
+      // to two two-field rows, even when no right row matches.
+      let nodes = 2 * (1 + 2 * (5 + 1)) + (1 + 2 * (2 + 1))
+      @execution.generated_sequence_capacity(
+        sequence,
+        {
+          ..limits,
+          rows: {
+            ..limits.rows,
+            input_values: { ..limits.rows.input_values, max_nodes: nodes, },
+          },
+        },
+        { ..measurement, max_nodes: nodes, },
+      )
+    } else if temporal {
       @execution.generated_bounded_interval_capacity(
         sequence,
         limits,

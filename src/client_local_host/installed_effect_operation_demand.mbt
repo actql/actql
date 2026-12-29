@@ -868,12 +868,12 @@ fn prepare_installed_effect_managed_plan_owned(
       )
     }
   }
+  let whole_capacities = whole_sources.filter_map(value => {
+    value.map(pair => pair.1)
+  })
   let graph = match
     installed_source_inputs_graph(
-      graph,
-      direct_occurrences,
-      captures,
-      whole_sources.filter_map(value => value.map(pair => pair.1)),
+      graph, direct_occurrences, captures, whole_capacities,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -901,7 +901,7 @@ fn prepare_installed_effect_managed_plan_owned(
       runtime_admission~,
       physical_graph=Some(graph),
       direct=direct_occurrences,
-      whole_sources~,
+      whole_capacities~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

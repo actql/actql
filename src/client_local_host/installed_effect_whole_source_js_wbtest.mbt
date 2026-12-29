@@ -1748,3 +1748,22 @@ test "Effect keyed requirements use packed Query positions and never borrow a ne
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "Effect prices the Whole page but preserves the admitted transfer" {
+  let page = 3
+  let plan = effect_operation_source_plan_fixture(
+    whole_inputs=true,
+    whole_policy=Some(installed_row_input_policy(100001, 2048, 1000, 20, page)),
+    runtime_admission=true,
+  )
+  let initial = Int32::max(
+    client_local_owner_sequence_limits(Effect(plan.prepared)).max_rows,
+    page,
+  )
+  assert_true(initial < 100001)
+  assert_eq(plan.capacity_plan.admitted_rows, initial)
+  assert_eq(plan.capacity_plan.imports.max_rows, 100001)
+  assert_eq(plan.capacity_plan.exports.max_rows, 100001)
+}

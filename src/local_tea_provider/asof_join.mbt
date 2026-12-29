@@ -128,6 +128,7 @@ fn cleanup_asof_provider(
 pub fn asof_join_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
+  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   @local.managed_provider_with_inputs(
     asof_provider_accepts,
@@ -202,6 +203,13 @@ pub fn asof_join_provider(
           fn() { cleanup_asof_provider(state) },
         ),
       )
+    },
+    // The prepaid Relation path binds both original inputs before repricing.
+    // Keep the complete constructor inventory, including search workspace.
+    bounded_relation_capacity=if bounded_constructor {
+      Some(@execution.generated_sequence_capacity)
+    } else {
+      None
     },
   )
 }

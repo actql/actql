@@ -51,9 +51,6 @@ fn prepare_installed_compute_preparation(
   runtime_admission~ : Bool = false,
   direct~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   physical_graph~ : @strategy.CheckedDAG? = None,
-  whole_sources~ : Array[
-    (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
-  ] = [],
   whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
@@ -104,16 +101,6 @@ fn prepare_installed_compute_preparation(
           max_rows = Int32::max(max_rows, window)
         } else {
           max_rows = Int32::max(max_rows, limits.max_rows)
-        }
-      }
-      for source in whole_sources {
-        if source is Some((_, original)) {
-          max_rows = Int32::max(
-            max_rows,
-            @row_source_host.row_input_acquisition_max_rows(
-              original.acquisition,
-            ),
-          )
         }
       }
       let configuration = client_local_capacity_plan(
@@ -199,22 +186,14 @@ fn prepare_installed_compute_preparation(
       actual_local_capacity.limits
     }
     None => {
-      if !whole_sources.is_empty() && !whole_capacities.is_empty() {
-        return Err(ForeignOriginal)
-      }
-      let complete_inputs = if whole_sources.any(value => value is Some(_)) {
-        whole_sources.filter_map(value => value.map(pair => pair.1))
-      } else {
-        whole_capacities
-      }
       if @strategy.graph_captured_prefix(graph) == 0 &&
-        complete_inputs.is_empty() {
+        whole_capacities.is_empty() {
         return Err(Unsupported)
       }
       let capacities = []
       let mut query_index = 0
       for index in 0..<transport_bytes.length() {
-        let query = if complete_inputs.is_empty() {
+        let query = if whole_capacities.is_empty() {
           true
         } else if captures.is_empty() {
           false
@@ -235,7 +214,7 @@ fn prepare_installed_compute_preparation(
           capacities.push((value.retained_bytes, value.execution_bytes))
           query_index += 1
         } else {
-          guard complete_inputs.get(index - query_index) is Some(value) else {
+          guard whole_capacities.get(index - query_index) is Some(value) else {
             return Err(ForeignOriginal)
           }
           capacities.push(
@@ -247,7 +226,7 @@ fn prepare_installed_compute_preparation(
         }
       }
       if query_index != captures.length() ||
-        capacities.length() - query_index != complete_inputs.length() {
+        capacities.length() - query_index != whole_capacities.length() {
         return Err(ForeignOriginal)
       }
       guard multi_captured_capacity_limits_selected(
@@ -257,7 +236,7 @@ fn prepare_installed_compute_preparation(
           transport_execution_bytes,
           sequences,
           local_capacity=Some(actual_local_capacity),
-          source_inputs=!complete_inputs.is_empty(),
+          source_inputs=!whole_capacities.is_empty(),
         )
         is Some(limits) else {
         return Err(Unsupported)
