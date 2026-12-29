@@ -38,7 +38,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
   type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
-import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
 import {observePackedCliModelApproval, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
@@ -2857,18 +2857,22 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
-    async function adoptComposition(environment: ProfileEnvironment, filenames?: string,
-      configuredHttps?: boolean) {
+    const graphStoreObjects = graphRawCapacityOnly ? undefined : nativeSourceResultStore.maxObjects;
+    async function adoptComposition(environment: ProfileEnvironment, {filenames, configuredHttps, storeObjects}: {
+      filenames?: string; configuredHttps?: boolean; storeObjects?: number;
+    } = {}) {
       if (graphFamily) {
         const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
         return adoptPackedEffect(environment, coinstalledProfile, join(root, 'effect-publication.json'),
-          authorization.accountConfiguration);
+          authorization.accountConfiguration, storeObjects);
       }
       return adoptDuckDbComposition(environment, {
         model: inferEnabled, delegateSource: sourceReadApproval, filenames, configuredHttps,
       });
     }
-    if (composed && !immediateAfterApprovalOnly) rceEnvironment = await adoptComposition(rceEnvironment);
+    if (composed && !immediateAfterApprovalOnly) {
+      rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: graphStoreObjects});
+    }
     if (!composed) {
       const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
       const operatorHome = directory + '-operator';
@@ -3544,7 +3548,7 @@ try {
           ...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'assertion-' + variant + '-' + transport),
         };
-        const adopted = await adoptComposition(environment, 'composition-' + variant + '-databases.json');
+        const adopted = await adoptComposition(environment, {filenames: 'composition-' + variant + '-databases.json'});
         const refusal = JSON.parse((await runChild('effect-run.mjs', adopted,
           ['assertion-refusal', variant])).trim());
         assert.equal(refusal.state.status, 'failed');
@@ -3779,7 +3783,9 @@ try {
           PACKED_RECORD_EFFECT_DEADLINE: '1'};
         // Keep the original submit and signer. The adopted HTTPS profile
         // allows the later process to observe the operator's current Account.
-        const environment = await adoptComposition(scenario, undefined, currentAccountProbe ? true : undefined);
+        const environment = await adoptComposition(scenario, {
+          configuredHttps: currentAccountProbe ? true : undefined, storeObjects: graphStoreObjects,
+        });
         const writesBefore = patches().length;
         const modelsBefore = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
           .trim().split('\n').filter(Boolean).length;
