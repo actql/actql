@@ -405,6 +405,7 @@ fn original_bound_text_working_case(mode : Int32) -> Unit raise {
         ModelRead(_) => "ModelRead"
         ModelLayout(_) => "ModelLayout"
         SerializationPrefix(_) => "SerializationPrefix"
+        DependencyInventory(_) => "DependencyInventory"
       }
       fail("BoundTextModule.Installed:" + detail)
     }

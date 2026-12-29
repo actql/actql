@@ -2651,6 +2651,7 @@ pub(all) enum ClientInstalledManagedRunIssue {
   SerializationPrefix(ClientSerializationPrefixIssue)
   MetadataCapacityUnavailable
   RuntimeFragmentWorkLimit(Int32, Int32)
+  DependencyInventory(@run_publication.CapturedEffectDependencyIssue)
 }
 
 type ClientInstalledManagedSerializationPreparation

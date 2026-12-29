@@ -920,8 +920,8 @@ test "Effect preview distinguishes a final inventory report from the earlier gua
       "LocalOriginalEffectDependencyInventoryUnavailable",
     ),
     (
-      DependencyInventoryPreparation(Unsupported),
-      "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Unsupported)",
+      DependencyInventoryPreparation(DependencyInventory(UnusedDependency)),
+      "LocalOriginalEffectDependencyInventoryUnavailable:Managed(DependencyInventory(UnusedDependency))",
     ),
   ]
   for (issue, message) in cases {

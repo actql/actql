@@ -185,6 +185,7 @@ pub(all) enum ClientInstalledManagedRunIssue {
   MetadataCapacityUnavailable
   // Original step ordinal and selected work ceiling, not measured demand.
   RuntimeFragmentWorkLimit(Int32, Int32)
+  DependencyInventory(@publication.CapturedEffectDependencyIssue)
 }
 
 ///|
