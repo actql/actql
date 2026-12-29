@@ -25,6 +25,15 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
     packaged_evidence,
   ).unwrap()
   let other = @host.admit_local_relation_check_environment_from_wire(other_wire).unwrap()
+  let declaration = relation_snapshot_fixture_declaration()
+  let mapping = linked_effect_fixture_mapping(declaration)
+  let mutation = native_local_file_check_environment(environment, [], None, linked=[
+    (declaration, [mapping.body]),
+  ]).unwrap()
+  assert_not_eq(
+    @environment.cid(@checked.checking_environment_wire(mutation)),
+    evidence,
+  )
   let name = "environment.json"
   let body = @utf8.encode(authored)
   let (path, sources, generation) = site_runtime_operator_fixture(
@@ -59,14 +68,20 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
             connection,
             scope,
           }
-          let check = empty_registered_effect_check(environment, other, None)
+          let check = empty_registered_effect_check(
+            environment,
+            mutation,
+            journal
+            .effect_site_read_owner()
+            .map(owner => (owner, NoPublishedSites)),
+          )
           let source : NativeLocalAdoptedRequestEnvironment = {
             source: Some(sources),
             environment,
             https_sites: None,
             registered_effect: None,
           }
-          let projected = { ..source, environment: other, }
+          let projected = { ..source, environment: mutation, }
           let request = { ..projected, registered_effect: Some(check), }
           let same = [source, projected, request].all(context => {
             check.source_for_catalog(context) is Ok(bound) &&
@@ -80,11 +95,25 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
             )
             is Err(Journal(AuthorizationDenied))
           host.packaged_runtime = Some(current)
-          let original = same &&
+          let recovery = journal.recovered_model_site_descriptions(request)
+          let altered = journal.recovered_model_site_descriptions({
+            ..request,
+            environment: other,
+          })
+          let bound = check.source_for_catalog(request).unwrap()
+          let original = recovery is Ok(None) &&
+            journal.selected_catalog_runtime(mutation, Checked(check)) is None &&
+            journal.adopted_relation_catalog_in_original_read(
+              mutation,
+              Some(current),
+            )
+            is Err(Journal(RuntimeBinding(EnvironmentMismatch))) &&
+            altered is Err(CustodyLost) &&
+            same &&
             different &&
             journal.adopted_relation_catalog_in_original_read(
-              check.source_for_catalog(request).unwrap(),
-              journal.selected_catalog_runtime(environment, Checked(check)),
+              bound,
+              journal.selected_catalog_runtime(bound, Checked(check)),
             )
             is Ok(Some(_))
           let mismatched = journal.adopted_relation_catalog_in_original_read(

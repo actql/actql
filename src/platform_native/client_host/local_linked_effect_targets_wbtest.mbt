@@ -1,7 +1,8 @@
 ///|
-test "only a visible Mapping from the same Site and exact row view supplies a SQL write alias" {
-  let declaration = relation_snapshot_fixture_declaration()
-  let mapping = @rows.prepare_row_delete_mapping(
+fn linked_effect_fixture_mapping(
+  declaration : @rows.RowDeclaration,
+) -> @rows.RowMapping {
+  @rows.prepare_row_delete_mapping(
     declaration,
     "records",
     "id",
@@ -14,6 +15,12 @@ test "only a visible Mapping from the same Site and exact row view supplies a SQ
       max_fields: 2,
     },
   ).unwrap()
+}
+
+///|
+test "only a visible Mapping from the same Site and exact row view supplies a SQL write alias" {
+  let declaration = relation_snapshot_fixture_declaration()
+  let mapping = linked_effect_fixture_mapping(declaration)
   let wire = @host.client_local_product_assets().environment
   guard @json.parse(wire) is Object(fields) &&
     fields.get("evidence_bundle_cid") is Some(String(evidence)) else {

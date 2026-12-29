@@ -792,8 +792,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           context,
           policy.effect_preparation_visibility(self),
         ) {
-        Ok({ registered_effect: Some(effects), .. } as checked) =>
-          (checked, effects)
+        Ok({ registered_effect: Some(_), .. } as checked) => checked
         Ok(_) => return Err(ResumeEffectConfiguration)
         Err(issue) => return Err(ResumeEffectJournal(issue))
       }
@@ -807,7 +806,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           policy.scope,
           project_files,
           project_workspace,
-          () => Ok(checked.0.environment),
+          () => Ok(checked.environment),
         ) {
         Ok(_) => ()
         Err(
@@ -818,11 +817,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           return Err(ResumeEffectFile(issue))
         Err(_) => return Err(ResumeEffectConfiguration)
       }
-      let http = match
-        self.prepare_shared_http_sources_in_original_read(
-          checked.0,
-          Checked(checked.1),
-        ) {
+      let sites = match self.recovered_model_site_descriptions(checked) {
         Ok(value) => value
         Err(issue) => return Err(ResumeEffectJournal(issue))
       }
@@ -831,7 +826,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       let readers = file.request_source_readers(
         context.source,
         self,
-        file.recovered_request_sites(Some(described_sites(http))),
+        file.recovered_request_sites(sites),
         declarations=files,
         cooperative~,
       )

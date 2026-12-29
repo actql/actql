@@ -1401,6 +1401,30 @@ pub fn NativeLocalJournalCapture::recovery_site_originals_in_original_read(
 }
 
 ///|
+/// Approval and restored Effect inputs borrow the same checked Site selection.
+/// Only the catalog uses the pre-projection Environment. The approval and
+/// prepared Program continue to use the visible Effect declarations.
+fn NativeLocalJournalCapture::recovered_model_site_descriptions(
+  self : Self,
+  context : NativeLocalAdoptedRequestEnvironment,
+) -> Result[NativeLocalSiteInventory?, NativeLocalAdoptionIssue] {
+  guard context.registered_effect is Some(check) else {
+    return Err(CustodyLost)
+  }
+  // A Project-only selection supplies its own descriptions on restoration.
+  if context.source is None {
+    guard context.https_sites is None &&
+      check.source_for_catalog(context) is Ok(_) else {
+      return Err(CustodyLost)
+    }
+    return Ok(None)
+  }
+  self
+  .recovery_site_originals_in_original_read(Some(context), check)
+  .map(http => if http.is_empty() { None } else { Some(described_sites(http)) })
+}
+
+///|
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
@@ -1521,14 +1545,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       let bind = (environment, files) => {
-        // Claim validation needs the current descriptions, never a physical port.
-        guard context.registered_effect is Some(effects) else {
-          return Err(ModelAuthorizationSourceBindingRequired)
-        }
-        let sites = match
-          self.recovery_site_originals_in_original_read(Some(context), effects) {
-          Ok([]) => None
-          Ok(http) => Some(described_sites(http))
+        let sites = match self.recovered_model_site_descriptions(context) {
+          Ok(value) => value
           Err(issue) => return Err(ModelAuthorizationAdoption(issue))
         }
         let catalog = file.input_catalog(files, sites, Some(sources))

@@ -223,7 +223,12 @@ test "registered Effect checks and recovery lend Site originals on the same Read
               .unwrap()
             let checked = request.registered_effect.unwrap()
             let copy = { ..installed, originals: installed.originals.copy(), }
-            let foreign = journal.recovery_site_originals_in_original_read(
+            let foreign = journal.recovered_model_site_descriptions({
+                ..request,
+                source: Some(copy),
+              })
+              is Err(CustodyLost) &&
+              journal.recovery_site_originals_in_original_read(
                 Some({ ..request, source: Some(copy), }),
                 checked,
               )
