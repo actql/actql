@@ -50,7 +50,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   )
   let classified_listing = admit_client_project_connections(classified_wire)
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
     .prepare_catalog_specification(resolved_root, catalog_limits)
     .unwrap()
@@ -75,7 +75,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   )
   let classified = admit_client_project_connections(classified_wire)
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
     .prepare_catalog_specification(resolved_root, catalog_limits)
     .unwrap()
@@ -795,7 +795,6 @@ test "funded Local Project selection retains every supported table" {
     )
     is Err("LocalIcebergUnsupported"),
   )
-  assert_true(original.local_files(0, 100, 2) is Err(LocalIcebergUnsupported))
 }
 
 ///|

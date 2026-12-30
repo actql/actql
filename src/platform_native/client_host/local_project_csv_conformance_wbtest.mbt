@@ -351,7 +351,13 @@ async fn check_project_csv_acquisition(
   let admitted = @host.admit_client_project_connections(connections).unwrap()
   assert_true(native_project_needs_directory(Some(admitted)))
   let catalog = admitted
-    .local_files(0, project_file_listing_limits.max_path_bytes, 32)
+    .funded_local_files(
+      0,
+      project_file_listing_limits.max_path_bytes,
+      32,
+      _ => Ok(()),
+      issue => issue,
+    )
     .unwrap()
     .prepare_catalog_specification(path + "/data", project_file_listing_limits)
     .unwrap()

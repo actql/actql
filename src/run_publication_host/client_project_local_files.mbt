@@ -31,30 +31,6 @@ pub fn client_project_local_files_issue_code(
 }
 
 ///|
-/// Use the exact original span retained in the Project connection index.
-/// Validate all selected table declarations before returning any member.
-pub fn ClientProjectConnections::local_files(
-  self : Self,
-  index : Int32,
-  max_path_bytes : Int32,
-  max_depth : Int32,
-) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue] {
-  guard self.at(index) is Some((connection, "local", wire)) else {
-    return Err(InvalidLocalFilesConnection)
-  }
-  project_local_files_from_entry(
-    connection,
-    wire,
-    max_path_bytes,
-    max_depth,
-    csv_only=false,
-    entry_funding=_ => Ok(()),
-    retain_classifications=_ => Ok(()),
-    issue=issue => issue,
-  )
-}
-
-///|
 /// Construct the selected Local member under its original Project allowance.
 /// The parse and each exact table projection reserve before construction.
 /// This route accepts file views and CSV tables; each table must be supported.
@@ -78,7 +54,6 @@ pub fn[E] ClientProjectConnections::funded_local_files(
       wire,
       max_path_bytes,
       max_depth,
-      csv_only=true,
       entry_funding=entry_inventory => {
         match working {
           None => grow(entry_inventory)
@@ -142,12 +117,11 @@ fn[E] project_local_files_from_entry(
   wire : String,
   max_path_bytes : Int32,
   max_depth : Int32,
-  csv_only~ : Bool,
   entry_funding~ : (@execution.PreparationRepresentationUnits) -> Result[
     Unit,
     E,
   ],
-  retain_table~ : (@row_host.LocalCsvTable) -> Result[Unit, E] = _ => Ok(()),
+  retain_table~ : (@row_host.LocalCsvTable) -> Result[Unit, E],
   retain_classifications~ : (Map[String, @environment.DataClassification]) -> Result[
     Unit,
     E,
@@ -214,7 +188,7 @@ fn[E] project_local_files_from_entry(
         }
       } else if local_project_uses_iceberg(table, "format") {
         return Err(issue(LocalIcebergUnsupported))
-      } else if csv_only {
+      } else {
         return Err(issue(InvalidLocalFilesConnection))
       }
     }
@@ -245,8 +219,7 @@ fn[E] project_local_files_from_entry(
         }
       }
     }
-  } else if csv_only &&
-    @decode.lookup_original_field(original, "tables") is Some(_) {
+  } else if @decode.lookup_original_field(original, "tables") is Some(_) {
     return Err(issue(InvalidLocalFilesConnection))
   }
   Ok({

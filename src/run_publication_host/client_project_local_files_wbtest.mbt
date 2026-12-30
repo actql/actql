@@ -2,7 +2,9 @@
 test "Local Project selects the original CSV single and multiple table declarations" {
   let one = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"local\":{\"connector\":\"local\",\"root\":\"./data\",\"tables\":{\"small\":{\"path\":\"small.csv\",\"key\":[\"id\"],\"columns\":{\"id\":\"int64\",\"name\":\"string\"}}}}}}"
   let original = admit_client_project_connections(one).unwrap()
-  let selection = original.local_files(0, 100, 2).unwrap()
+  let selection = original
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
+    .unwrap()
   assert_eq(original.original_wire(), one)
   assert_eq(selection.root, "./data")
   assert_false(selection.content_version)
@@ -21,13 +23,14 @@ test "Local Project selects the original CSV single and multiple table declarati
     Some("{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"),
   )
   assert_true(
-    original.local_files(1, 100, 2) is Err(InvalidLocalFilesConnection),
+    original.funded_local_files(1, 100, 2, _ => Ok(()), issue => issue)
+    is Err(InvalidLocalFilesConnection),
   )
 
   let two = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"local\":{\"connector\":\"local\",\"root\":\"./data\",\"tables\":{\"small\":{\"path\":\"small.csv\",\"key\":[\"id\"],\"columns\":{\"id\":\"int64\",\"name\":\"string\"}},\"other\":{\"path\":\"other.csv\",\"key\":[\"id\"],\"columns\":{\"id\":\"int64\",\"name\":\"string\"}}}}}}"
   let selection = admit_client_project_connections(two)
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
   assert_eq(selection.csv_tables.map(table => table.view.resource), [
     "small", "other",
@@ -39,7 +42,8 @@ test "Local Project refuses a selected invalid second CSV declaration" {
   let wire = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"local\":{\"connector\":\"local\",\"root\":\"./data\",\"tables\":{\"small\":{\"path\":\"small.csv\",\"key\":[\"id\"],\"columns\":{\"id\":\"int64\",\"name\":\"string\"}},\"other\":{\"path\":\"other.csv\",\"key\":[\"id\"],\"columns\":{\"id\":\"int64\",\"name\":\"invalid\"}}}}}}"
   let original = admit_client_project_connections(wire).unwrap()
   assert_true(
-    original.local_files(0, 100, 2) is Err(CsvTable(InvalidLocalCsvColumns)),
+    original.funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
+    is Err(CsvTable(InvalidLocalCsvColumns)),
   )
 }
 
@@ -48,7 +52,9 @@ test "Local Project refuses CSV paths outside the original root and invalid keys
   let selected = (path, key) => {
     let wire =
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"small":{"path":"\{path}","key":\{key},"columns":{"id":"int64","name":"string"}}}}}}
-    admit_client_project_connections(wire).unwrap().local_files(0, 100, 2)
+    admit_client_project_connections(wire)
+    .unwrap()
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
   }
   for
     path in [
@@ -68,7 +74,9 @@ test "Local Project uses the shared per-resource classification declaration" {
   let selected = classification => {
     let wire =
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","resourceClassifications":\{classification}}}}
-    admit_client_project_connections(wire).unwrap().local_files(0, 100, 2)
+    admit_client_project_connections(wire)
+    .unwrap()
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
   }
   let selection = selected(
     (

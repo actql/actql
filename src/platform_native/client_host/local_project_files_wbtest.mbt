@@ -29,7 +29,13 @@ test "a source-free Model claim retains the Project File declaration in its envi
     #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"../data","tables":{"events":{"format":"csv","path":"events.csv","key":["id"],"columns":{"id":"int64","name":"string"}}}}}}
   let catalog = @host.admit_client_project_connections(authored)
     .unwrap()
-    .local_files(0, project_file_listing_limits.max_path_bytes, 32)
+    .funded_local_files(
+      0,
+      project_file_listing_limits.max_path_bytes,
+      32,
+      _ => Ok(()),
+      issue => issue,
+    )
     .unwrap()
     .prepare_catalog_specification("/project/data", project_file_listing_limits)
     .unwrap()

@@ -300,7 +300,7 @@ test "saved Model listing lends only its original Project View reference scope" 
       ),
     )
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
   let issue = root => {
     original
@@ -377,7 +377,7 @@ test "Project contents lends the admitted listing and response profile only to i
       ),
     )
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
   let issue = () => {
     connection
@@ -438,7 +438,7 @@ test "Project contents lends the admitted listing and response profile only to i
       ),
     )
     .unwrap()
-    .local_files(0, 100, 2)
+    .funded_local_files(0, 100, 2, _ => Ok(()), issue => issue)
     .unwrap()
     .prepare_catalog_specification("/project/data", project_file_listing_limits)
     .unwrap()
