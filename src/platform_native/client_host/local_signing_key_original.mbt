@@ -150,6 +150,15 @@ fn read_local_signing_installation_record(
 }
 
 ///|
+// Reopening the installation inventory does not lend a signer or a sender.
+// Only the initial installer may capture a generation.
+priv enum SigningOriginalPurpose {
+  InstallOriginal
+  ReopenInventory
+  UseOriginal
+}
+
+///|
 // A selected original key cannot serve both signing purposes, or be borrowed
 // from a preparation credential installation. This checks authenticated rows;
 // filenames/CIDs by themselves do not supply permission or key custody.
@@ -157,6 +166,7 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
   self : NativeLocalHostConnection,
   own_file : NativeLocalSelectedFile,
   original : Bytes,
+  purpose : SigningOriginalPurpose,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
   scope_in_read~ : ((String, String) -> Result[String, NativeLocalAdoptionIssue])? = None,
@@ -246,16 +256,30 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
-    // An authenticated row is not proof that its original physical generation
-    // still exists. Missing or replaced peer custody cannot prove key separation.
+    // An absent preparation file cannot lend a send. The authenticated
+    // installation still proves its original identity for inventory only.
+    // A present replacement, failed inspection, or missing signing peer must
+    // fail closed. Every use rechecks physical custody independently.
     if !self.signing_peer_projection_current(file.name, other) {
+      guard purpose is ReopenInventory &&
+        local_preparation_installation_selection(file.body) is Ok(selection) &&
+        self.session.source_root.private_file_projection_is_absent(
+          other,
+          selection.credential_file,
+          self.session.root_primitives.map(primitives => {
+            primitives.private_file_platform
+          }),
+        )
+        is Ok(true) else {
+        return Err(CustodyLost)
+      }
+    }
+    guard @filesystem.private_file_projection_same_root_and_file(
+        other, original,
+      )
+      is Some(same_file) else {
       return Err(CustodyLost)
     }
-    // Offsets refer to the closed AQLPFP01 private export protocol, not a
-    // native C struct. The existing FileProjection Owner defines these four
-    // original root/file dev/inode fields; HMAC authenticates their custody.
-    let same_file = other.length() > 106 &&
-      other[10:42].to_owned() == original[10:42].to_owned()
     let wire = @utf8.decode(file.body) catch { _ => return Err(CustodyLost) }
     let other_signing = @credential_resource.admit_native_local_signing_key_selection(
       wire,
@@ -318,7 +342,7 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
 fn NativeLocalSigningAccountBinding::capture_signing_key_original(
   self : NativeLocalSigningAccountBinding,
 ) -> Result[NativeLocalSigningKeyOriginal, NativeLocalSigningOriginalIssue] {
-  self.signing_key_original(true)
+  self.signing_key_original(InstallOriginal)
 }
 
 ///|
@@ -327,13 +351,13 @@ fn NativeLocalSigningAccountBinding::capture_signing_key_original(
 pub fn NativeLocalSigningAccountBinding::restore_signing_key_original(
   self : NativeLocalSigningAccountBinding,
 ) -> Result[NativeLocalSigningKeyOriginal, NativeLocalSigningOriginalIssue] {
-  self.signing_key_original(false)
+  self.signing_key_original(UseOriginal)
 }
 
 ///|
 fn NativeLocalSigningAccountBinding::signing_key_original(
   self : NativeLocalSigningAccountBinding,
-  capture : Bool,
+  purpose : SigningOriginalPurpose,
   in_original_open~ : NativeLocalJournalReadQueries? = None,
 ) -> Result[NativeLocalSigningKeyOriginal, NativeLocalSigningOriginalIssue] {
   let database = self.host.database
@@ -420,7 +444,7 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
                 )
               }
               Err(@sqlite.NotFound) => {
-                if !capture || count >= 8 {
+                guard purpose is InstallOriginal && count < 8 else {
                   return Err(CustodyLost)
                 }
                 if operations.construction is OriginalConstruction(prepare) &&
@@ -455,6 +479,7 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
                   self.host.require_distinct_signing_key_locked(
                     self.file,
                     original,
+                    InstallOriginal,
                     reads~,
                     scope_in_read~,
                   ),
@@ -507,6 +532,7 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
               self.host.require_distinct_signing_key_locked(
                 self.file,
                 projection,
+                purpose,
                 reads~,
                 scope_in_read~,
               ),

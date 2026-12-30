@@ -565,7 +565,13 @@ fn NativeLocalHostConnection::installation_original_locked(
           .map_err(issue => LocalInstallationJournalStop(issue))
           .unwrap_or_error()
         self
-        .require_distinct_signing_key_locked(file, bytes, capture~, reads~)
+        .require_distinct_signing_key_locked(
+          file,
+          bytes,
+          UseOriginal,
+          capture~,
+          reads~,
+        )
         .map_err(issue => LocalInstallationJournalStop(issue))
         .unwrap_or_error()
         self.session.source_root
@@ -614,7 +620,13 @@ fn NativeLocalHostConnection::installation_original_locked(
           .map_err(issue => LocalInstallationJournalStop(issue))
           .unwrap_or_error()
         self
-        .require_distinct_signing_key_locked(file, exported, capture~, reads~)
+        .require_distinct_signing_key_locked(
+          file,
+          exported,
+          InstallOriginal,
+          capture~,
+          reads~,
+        )
         .map_err(issue => LocalInstallationJournalStop(issue))
         .unwrap_or_error()
         let payload = local_installation_payload(self, file, provider, exported)

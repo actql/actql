@@ -196,6 +196,7 @@ pub fn Root::open_file_name_cursor(Self) -> Result[NativeFileNameCursor, NativeF
 pub fn Root::open_file_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]
 pub fn Root::open_reader(Self, String, NativeFileGeneration) -> Result[Reader, NativeFilesystemIssue]
 pub fn Root::open_reader_with_custody(Self, String, NativeFileGeneration) -> Result[Reader, NativeReaderOpenFailure]
+pub fn Root::private_file_projection_is_absent(Self, Bytes, String, Byte?) -> Result[Bool, NativeFilesystemIssue]
 pub fn Root::private_ownership(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::reclaim_file_generation(Self, String, NativeFileGeneration) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::reclaim_generation(Self, String, NativeFileGeneration) -> Result[Unit, NativeFilesystemIssue]

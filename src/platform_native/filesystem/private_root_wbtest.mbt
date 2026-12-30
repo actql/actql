@@ -83,6 +83,61 @@ test "Native private Host root loses custody when the pinned directory is remove
 }
 
 ///|
+test "Native private file inventory accepts absence only at the original root and name" {
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_PRIVATE_ROOT").unwrap()
+  let root = open_private_root(path).unwrap()
+  let other = root.create_directory("foreign-inventory-root").unwrap()
+  let foreign = root.open_child("foreign-inventory-root").unwrap()
+  let name = "inventory-original"
+  let writer = root.create_writer("inventory-original.stage", 8192L).unwrap()
+  writer.append(b"original fixture").unwrap()
+  let generation = writer.seal(name).unwrap()
+  let original = root
+    .adopt_private_file_projection(name)
+    .unwrap()
+    .export_original()
+    .unwrap()
+  assert_true(
+    root.private_file_projection_is_absent(original, name, None) is Ok(false),
+  )
+  root.reclaim_generation(name, generation).unwrap()
+  assert_true(
+    root.private_file_projection_is_absent(original, name, None) is Ok(true),
+  )
+  assert_true(
+    root.private_file_projection_is_absent(original, "another-name", None)
+    is Err(GenerationMismatch),
+  )
+  assert_true(
+    foreign.private_file_projection_is_absent(original, name, None)
+    is Err(GenerationMismatch),
+  )
+  assert_true(
+    root.private_file_projection_is_absent(
+      original,
+      name,
+      Some(local_memory_private_file_platform),
+    )
+    is Err(GenerationMismatch),
+  )
+  let replacement = root
+    .create_writer("inventory-replacement.stage", 8192L)
+    .unwrap()
+  replacement.append(b"replacement fixture").unwrap()
+  let generation = replacement.seal(name).unwrap()
+  assert_true(
+    root.private_file_projection_is_absent(original, name, None) is Ok(false),
+  )
+  assert_true(
+    root.restore_private_file_projection(original) is Err(GenerationMismatch),
+  )
+  root.reclaim_generation(name, generation).unwrap()
+  foreign.close().unwrap()
+  assert_true(root.remove_directory("foreign-inventory-root", other).unwrap())
+  root.close().unwrap()
+}
+
+///|
 test "Native bootstrap parent permits broad read bits without weakening private ownership" {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_BROAD_ROOT").unwrap()
   let root = open_root(path).unwrap()

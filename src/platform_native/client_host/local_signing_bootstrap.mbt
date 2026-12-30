@@ -146,7 +146,14 @@ fn NativeLocalHostConnection::bootstrap_signing_originals(
       Ok(value) => value
       Err(_) => return Err(CustodyLost)
     }
-    let original = account.signing_key_original(first, in_original_open~)
+    let original = account.signing_key_original(
+      if first {
+        InstallOriginal
+      } else {
+        ReopenInventory
+      },
+      in_original_open~,
+    )
     match original {
       Ok(_) => ()
       Err(issue) => return Err(signing_bootstrap_issue(issue))

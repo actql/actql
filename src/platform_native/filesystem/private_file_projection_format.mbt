@@ -115,6 +115,35 @@ pub fn private_file_projection_name_matches(
 }
 
 ///|
+/// Inspect an already authenticated inventory entry without lending a file.
+/// A different root, backend, name or inspection failure cannot prove absence.
+pub fn Root::private_file_projection_is_absent(
+  self : Root,
+  original : Bytes,
+  name : String,
+  platform : Byte?,
+) -> Result[Bool, NativeFilesystemIssue] {
+  let decoded = if platform == Some(local_memory_private_file_platform) {
+    decode_memory_private_file_projection_original(original)
+  } else {
+    decode_private_file_projection_original(original)
+  }
+  guard decoded is Some(facts) &&
+    (platform is None || platform == Some(facts.platform)) &&
+    facts.name == @utf8.encode(name) else {
+    return Err(GenerationMismatch)
+  }
+  self
+  .private_ownership()
+  .bind(root => {
+    guard root.device == facts.fields[0] && root.inode == facts.fields[1] else {
+      return Err(GenerationMismatch)
+    }
+    self.inspect_generation(name).map(generation => generation is None)
+  })
+}
+
+///|
 fn comparable_private_file_projections(
   left : Bytes,
   right : Bytes,
