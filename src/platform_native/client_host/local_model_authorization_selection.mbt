@@ -383,30 +383,15 @@ fn NativeLocalJournalCapture::project_file_model_approval_in_original_read(
   expected : String,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
-  .current_model_project_selection(expected)
-  .bind(selection => {
+  .project_source_selection_for_origin_in_original_read(Some(expected))
+  .map_err(issue => ModelAuthorizationAdoption(issue))
+  .bind(_ => {
     self.model_approval_on_selected_configuration(
       settings,
       original,
       environment,
-      ProjectDocument(selection),
+      ProjectDocument(expected),
     )
-  })
-}
-
-///|
-fn NativeLocalJournalCapture::current_model_project_selection(
-  self : Self,
-  expected : String,
-) -> Result[NativeLocalProjectSourceSelection, NativeLocalModelApprovalIssue] {
-  self
-  .project_source_selection_in_original_read()
-  .map_err(issue => ModelAuthorizationAdoption(issue))
-  .bind(value => {
-    guard value is Some(selection) && selection.selection_cid == expected else {
-      return Err(ModelAuthorizationAdoption(CustodyLost))
-    }
-    Ok(selection)
   })
 }
 
@@ -428,7 +413,8 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
   ) -> Result[@checked.CheckEnvironment?, NativeLocalModelApprovalIssue],
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
-  .current_model_project_selection(expected)
+  .project_source_selection_for_origin_in_original_read(Some(expected))
+  .map_err(issue => ModelAuthorizationAdoption(issue))
   .bind(selection => checker().map(check => (selection, check)))
   .bind(original_check => {
     let (selection, (base, declared)) = original_check
@@ -448,15 +434,14 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
     // The adopted SDK checker already supplies the registered original.
     environment.bind(environment => {
       self
-      .prepare_selected_project_file_check(
-        selection,
-        environment,
-        settings.principal,
-      )
+      .prepare_project_files(selection, environment, settings.principal, None)
       .map_err(_ => ModelAuthorizationBindingUnavailable)
       .bind(project => {
-        let file = project.map(value => value.0)
-        prepare_environment(Some(selection), file.unwrap_or(environment)).bind(http => {
+        if project is Some(value) && value.origin.cid() != expected {
+          return Err(ModelAuthorizationAdoption(CustodyLost))
+        }
+        let file = project.map(value => value.check.environment)
+        prepare_environment(selection, file.unwrap_or(environment)).bind(http => {
           let checked = match (http, file) {
             (Some(checked), _) | (None, Some(checked)) => checked
             (None, None) => return Err(ModelAuthorizationSourceBindingRequired)
@@ -465,7 +450,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
             settings,
             original,
             checked,
-            ProjectDocument(selection),
+            ProjectDocument(expected),
           )
         })
       })
@@ -724,7 +709,7 @@ fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
 ///|
 priv enum ModelApprovalDocument {
   NoDocument
-  ProjectDocument(NativeLocalProjectSourceSelection)
+  ProjectDocument(String)
   InstalledDocument(Bytes)
 }
 
@@ -757,8 +742,7 @@ fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
   }
   let (source_configuration_cid, realization_key) = match document {
-    ProjectDocument(selection) =>
-      (Some(selection.selection_cid), "project-file-values")
+    ProjectDocument(cid) => (Some(cid), "project-file-values")
     InstalledDocument(body) =>
       (Some("sha256:" + @sha.hex(body)), "declared-file-values")
     NoDocument => (None, "source-free-values")

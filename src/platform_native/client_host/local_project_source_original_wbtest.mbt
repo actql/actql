@@ -102,7 +102,7 @@ test "explicit project source adoption selects new bytes in the same Store" {
     local_run_policy_original=Some(policy),
     current_fence=Some(() => true),
     project_source_current=Some(cid => {
-      host.project_source_selection_is_current(cid, operations.reads)
+      host.project_origin_is_current(cid, operations.reads)
     }),
     operations~,
   )

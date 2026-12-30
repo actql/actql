@@ -353,7 +353,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       .map(prepared => {
         prepared.map(project => {
           self.recovered_project_listings = Some({
-            selection: selection.selection_cid,
+            selection: project.origin.cid(),
             catalogs: project.catalogs,
           })
           let check = project.check

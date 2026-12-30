@@ -520,10 +520,7 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   self.in_original_read(
     (operations, current) => {
       if project_selection is Some(selected) &&
-        !self.host.project_source_selection_is_current(
-          selected,
-          operations.reads,
-        ) {
+        !self.host.project_origin_is_current(selected, operations.reads) {
         return Err(AuthorizationDenied)
       }
       let at = clock()

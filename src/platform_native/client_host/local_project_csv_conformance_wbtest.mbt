@@ -408,7 +408,7 @@ async fn check_project_csv_acquisition(
           catalogs: [{ catalog, content_version: false, }],
           account,
           standard_account: None,
-          selection_cid: None,
+          origin: ProjectSelection("test-project"),
           current: () => true,
         }
       }
@@ -573,7 +573,10 @@ async fn check_project_csv_acquisition(
           abort("changed Project selected on recovery")
         }
         recover(restored, cid).unwrap()
-        let original = journal.current_model_project_selection(cid).unwrap()
+        let original = journal
+          .project_source_selection_for_origin_in_original_read(Some(cid))
+          .unwrap()
+          .unwrap()
         journal
         .prepare_selected_project_file_check(original, base, "operator")
         .unwrap()

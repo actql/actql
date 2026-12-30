@@ -99,22 +99,52 @@ fn local_project_source_original_data(
 }
 
 ///|
-// The acceptance Write uses the same settings row as explicit adoption.
-// A connection that retained an earlier Check must reopen before admission.
-fn NativeLocalHostConnection::project_source_selection_is_current(
+fn NativeLocalHostConnection::project_source_original(
   self : Self,
-  selected : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeLocalProjectSourceOriginal?, NativeLocalAdoptionIssue] {
+  match
+    read_client_journal_value(
+      self.database,
+      "client_local_settings",
+      local_project_source_selection_key,
+      Some(reads),
+    ) {
+    Ok(row) =>
+      local_project_source_original_data(self, row, Some(reads)).map(original => {
+        Some(original)
+      })
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
+/// The original adoption Read already binds the selected installation files.
+/// A journal selection supersedes those files even when its record is invalid.
+fn NativeLocalHostConnection::project_origin_matches(
+  self : Self,
+  cid : String,
+  selected : NativeLocalProjectSourceOriginal?,
+) -> Bool {
+  match selected {
+    Some(original) => original.document.cid == cid
+    None =>
+      self.adoption_cid == cid &&
+      self.session.settings.files.any(file => {
+        file.name == NATIVE_REGISTERED_MODEL_PROJECT_FILE
+      })
+  }
+}
+
+///|
+fn NativeLocalHostConnection::project_origin_is_current(
+  self : Self,
+  cid : String,
   reads : NativeClientJournalReadAccess,
 ) -> Bool {
-  read_client_journal_value(
-    self.database,
-    "client_local_settings",
-    local_project_source_selection_key,
-    Some(reads),
-  )
-  is Ok(row) &&
-  local_project_source_original_data(self, row, Some(reads)) is Ok(original) &&
-  original.document.cid == selected
+  self.project_source_original(reads) is Ok(selected) &&
+  self.project_origin_matches(cid, selected)
 }
 
 ///|
@@ -576,31 +606,33 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
 pub fn NativeLocalJournalCapture::project_source_selection_in_original_read(
   self : Self,
 ) -> Result[NativeLocalProjectSourceSelection?, NativeLocalAdoptionIssue] {
+  self.project_source_selection_for_origin_in_original_read(None)
+}
+
+///|
+fn NativeLocalJournalCapture::project_source_selection_for_origin_in_original_read(
+  self : Self,
+  expected : String?,
+) -> Result[NativeLocalProjectSourceSelection?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
-    let reads = Some(operations.reads)
-    match
-      read_client_journal_value(
-        host.database,
-        "client_local_settings",
-        local_project_source_selection_key,
-        reads,
-      ) {
-      Ok(row) =>
-        local_project_source_original_data(host, row, reads).bind(original => {
-          let fund = (retained, execution) => {
-            self.fund_saved_result_read_metadata(retained, execution)
-          }
-          local_project_source_original_wire(host, original.document, bytes => {
-            fund(2L * bytes, 3L * bytes)
-          }).bind(wire => {
-            local_project_source_selection(wire, original, fund).map(selection => {
-              Some(selection)
-            })
-          })
+    host
+    .project_source_original(operations.reads)
+    .bind(selected => {
+      if expected is Some(cid) && !host.project_origin_matches(cid, selected) {
+        return Err(CustodyLost)
+      }
+      guard selected is Some(original) else { return Ok(None) }
+      let fund = (retained, execution) => {
+        self.fund_saved_result_read_metadata(retained, execution)
+      }
+      local_project_source_original_wire(host, original.document, bytes => {
+        fund(2L * bytes, 3L * bytes)
+      }).bind(wire => {
+        local_project_source_selection(wire, original, fund).map(selection => {
+          Some(selection)
         })
-      Err(@sqlite.NotFound) => Ok(None)
-      Err(issue) => Err(Physical(issue))
-    }
+      })
+    })
   })
 }
 

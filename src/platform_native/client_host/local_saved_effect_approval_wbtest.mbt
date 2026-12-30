@@ -408,9 +408,7 @@ test "restoring STORE input cannot lend a replaced Project to a new dispatch" {
       .unwrap()
     })
     .unwrap()
-    NativeLocalFileStoreProjectOriginal::ProjectSelection(
-      "sha256:" + @sha.hex(body),
-    )
+    NativeLocalProjectFileOrigin::ProjectSelection("sha256:" + @sha.hex(body))
   }
   let original = install("/original")
   assert_true(

@@ -4951,6 +4951,11 @@ const client = await connect({mode: 'local', owner: 'local', durability: 'durabl
   }},
 }});
 async function runPhase() {
+  if (phase === 'open') {
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({physicalStarts}));
+    return;
+  }
   if (phase === 'check-unselected-execution') {
     const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
     requireAdoptedModelCheck(checked, journal, false);
@@ -5206,19 +5211,21 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
       for (const variant of ['none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
-        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
+        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
         'resident-first-lookup-file-store', 'resident-last-lookup-file-store'] as const) {
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
         const resident = variant.startsWith('resident-');
         const declared = variant.startsWith('declared');
-        const csv = variant === 'csv' || variant === 'csv-file-store';
+        const sdkOpen = variant === 'sdk-open-csv-file-store';
+        if (sdkOpen && entry !== 'cli') continue;
+        const csv = variant === 'csv' || variant === 'csv-file-store' || sdkOpen;
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
         const sources = resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
-          : variant === 'unused-declared' ? 'declared' : variant;
+          : variant === 'unused-declared' ? 'declared' : sdkOpen ? 'csv-file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
         const project = join(root, name);
@@ -5352,6 +5359,20 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
           projectModelApprovalClient, project, phase, document, journal, pair ? '2' : '1', sources], consumer, 30000);
+        const projectSelection = () => {
+          const database = new DatabaseSync(journal, {readOnly: true});
+          try {
+            return database.prepare("SELECT body FROM actql_records WHERE namespace=? AND record_key=?")
+              .get('client_local_settings', 'project-source-selection')?.body;
+          } finally {database.close();}
+        };
+        if (csv) assert.equal(projectSelection(), undefined);
+        if (sdkOpen) {
+          // Open the same installed Project in a separate process before the CLI Check.
+          const opened = await sdk('open', basename(program));
+          assert.equal(opened.value.physicalStarts, 0);
+          assert.equal(modelSends, before);
+        }
         if (sources === 'file-rest') {
           // Select the retained Project through its SDK opening before either
           // CLI or SDK consumes the same adopted Source definitions.
@@ -5359,6 +5380,7 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
             consumer, 30000);
           assert.equal(restGets, 0);
         }
+        const selectionAfterOpen = csv ? projectSelection() : undefined;
         let submitted, approved, runId;
         let advancePid: number | undefined;
         const checkNext = async (pid: number, original: string, next: string) => {
@@ -5443,16 +5465,30 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
         assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
         const committed = store ? await stored() : undefined;
-        const cold = await sdk('cold', reference);
-        assert.equal(cold.value.runId, runId);
-        assert.deepEqual(cold.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
+        const cold = await (async () => {
+          if (store && csv && entry === 'cli') {
+            const status = await native('status', runId, '--json');
+            assert.equal(status.value.run_id, runId);
+            assert.equal(status.value.status, 'succeeded');
+            assert.equal(status.value.control?.physical_stop, 'confirmed');
+            const result = await native('result', runId, '--result', 'answer', '--format', 'jsonl');
+            const row = result.value;
+            assert.deepEqual(projectSelection(), selectionAfterOpen);
+            return {pid: result.pid, value: {rows: [{name: row.name, row_count: Number(row.row_count),
+              size_bytes: Number(row.size_bytes), contentCid: row.content.metadata.content_cid}]}};
+          }
+          const saved = await sdk('cold', reference);
+          assert.equal(saved.value.runId, runId);
+          assert.deepEqual(saved.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
+          return saved;
+        })();
         if (store) {
           assert.deepEqual(await stored(), committed);
           assert.equal(cold.value.rows.length, 1);
           assert.equal(cold.value.rows[0].name, 'one.jsonl');
           assert.equal(cold.value.rows[0].row_count, 1);
           assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength('{"outcome":"ok"}\n'));
-          assert.match(cold.value.rows[0].contentCid, /^sha256:[a-f0-9]{64}$/u);
+          assert.equal(cold.value.rows[0].contentCid, 'sha256:' + createHash('sha256').update('{"outcome":"ok"}\n').digest('hex'));
         } else if (format === 'sql') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);

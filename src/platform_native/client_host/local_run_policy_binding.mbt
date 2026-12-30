@@ -1131,7 +1131,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     run_plan_original=plan,
     current_fence=Some(current_authority),
     project_source_current=Some(cid => {
-      self.host.project_source_selection_is_current(cid, operations.reads)
+      self.host.project_origin_is_current(cid, operations.reads)
     }),
     source_delegation~,
     operations~,

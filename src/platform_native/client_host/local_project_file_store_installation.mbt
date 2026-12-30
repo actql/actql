@@ -9,62 +9,13 @@ priv struct NativeLocalProjectFileStoreInstallation {
   root_identity : @filesystem.NativeFileOwnership
   root_cid : String
   account_configuration_cid : String
-  project : NativeLocalFileStoreProjectOriginal
+  project : NativeLocalProjectFileOrigin
   authority : @authorization.AccessTuple
   authority_scope : String
 }
 
 ///|
-/// Use whichever Project original already supplied this installation's files.
-/// The retained-file form stays tied to the adopted source directory and
-/// exact generations rather than electing a second Project.
-priv enum NativeLocalFileStoreProjectOriginal {
-  ProjectSelection(String)
-  AdoptedProjectFiles(String, NativeLocalAdoptedProjectFiles)
-}
-
-///|
-fn NativeLocalFileStoreProjectOriginal::cid(self : Self) -> String {
-  match self {
-    ProjectSelection(cid) | AdoptedProjectFiles(cid, _) => cid
-  }
-}
-
-///|
-fn NativeLocalFileStoreProjectOriginal::current(
-  self : Self,
-  capture : NativeLocalJournalCapture,
-  host : NativeLocalHostConnection,
-  reads : NativeClientJournalReadAccess,
-) -> Bool {
-  match self {
-    ProjectSelection(cid) =>
-      host.project_source_selection_is_current(cid, reads)
-    AdoptedProjectFiles(cid, files) =>
-      host.adoption_cid == cid &&
-      read_client_journal_value(
-        host.database,
-        "client_local_settings",
-        local_project_source_selection_key,
-        Some(reads),
-      )
-      is Err(@sqlite.NotFound) &&
-      capture.owner_project_current(files)
-  }
-}
-
-///|
-fn NativeLocalFileStoreProjectOriginal::current_in_original_read(
-  self : Self,
-  capture : NativeLocalJournalCapture,
-) -> Result[Bool, NativeLocalAdoptionIssue] {
-  capture.with_current_adoption_material_in_original_read((host, _, operations) => {
-    Ok(self.current(capture, host, operations.reads))
-  })
-}
-
-///|
-fn NativeLocalFileStoreProjectOriginal::dispatch_in_original_read(
+fn NativeLocalProjectFileOrigin::dispatch_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
   dispatch : () -> Result[
@@ -202,7 +153,7 @@ fn NativeLocalJournalCapture::project_file_store_check_targets(
 fn native_project_file_store_installation(
   catalog : @host.ClientProjectLocalFileCatalog,
   selected_root : @filesystem.NativeFileOwnership,
-  project : NativeLocalFileStoreProjectOriginal,
+  project : NativeLocalProjectFileOrigin,
   runtime_cid : String,
   authority_scope : String,
   principal : String,
@@ -277,7 +228,7 @@ fn NativeLocalProjectFileStoreInstallation::current_in_original_read(
     operations,
   ) => {
     Ok(
-      self.project.current(journal, host, operations.reads) &&
+      self.project.current(host, operations.reads) &&
       self.account_allows_write(journal, host, material) &&
       journal.operation_scope(
         host,
@@ -906,7 +857,7 @@ fn NativeLocalProjectFileStoreInstallation::open_native_writer(
 fn NativeLocalJournalCapture::select_project_file_store_target_in_original_read(
   self : Self,
   catalog : @host.ClientProjectLocalFileCatalog,
-  project : NativeLocalFileStoreProjectOriginal,
+  project : NativeLocalProjectFileOrigin,
   project_current : () -> Bool,
   principal : String,
   cleanup : NativeLocalHttpSourceCleanup,
@@ -1261,7 +1212,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
 /// descriptor-based capacity recipe. No destination is open during planning.
 priv struct NativeLocalProjectFileStorePlan {
   catalog : @host.ClientProjectLocalFileCatalog
-  project : NativeLocalFileStoreProjectOriginal
+  project : NativeLocalProjectFileOrigin
   runtime_cid : String
   binding : String
   principal : String
@@ -1325,7 +1276,7 @@ fn select_registered_store_operation(
 
 ///|
 priv struct NativeLocalProjectFileStoreCatalogs {
-  project : NativeLocalFileStoreProjectOriginal
+  project : NativeLocalProjectFileOrigin
   catalogs : Array[NativeLocalProjectListingCatalog]
   runtime_cid : String
   physical_bytes : Int64
@@ -1359,24 +1310,11 @@ fn NativeLocalJournalCapture::prepare_project_file_store_catalogs(
   }
   guard layout is Some((physical_bytes, depth)) else { return Ok(None) }
   let (connections, directory, project) = match
-    self.project_source_selection_in_original_read() {
-    Ok(Some(selection)) =>
-      (
-        selection.connections,
-        selection.directory,
-        ProjectSelection(selection.selection_cid),
-      )
-    Ok(None) =>
-      match self.read_project_connections_in_original_read() {
-        Ok(Some((connections, files))) =>
-          (
-            connections,
-            files.directory,
-            AdoptedProjectFiles(host.adoption_cid, files),
-          )
-        Ok(None) => return Ok(None)
-        Err(issue) => return Err(issue)
-      }
+    self
+    .project_source_selection_in_original_read()
+    .bind(selection => self.project_file_original(selection)) {
+    Ok(Some(original)) => original
+    Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
   let catalogs = match

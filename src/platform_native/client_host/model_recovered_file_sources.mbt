@@ -272,13 +272,13 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
 ) -> Result[Unit, NativeInstalledWholeModelResumeIssue] {
   // A saved Project extends the same declared Environment as submission.
   if expected is Some(cid) {
-    let selected = match journal.project_source_selection_in_original_read() {
-      Ok(Some(selected)) if selected.selection_cid == cid => selected
-      Ok(_) => return Err(WholeModelAdoption(CustodyLost))
+    let selected = match
+      journal.project_source_selection_for_origin_in_original_read(Some(cid)) {
+      Ok(value) => value
       Err(issue) => return Err(WholeModelAdoption(issue))
     }
     let http = match
-      journal.project_http_originals_in_original_read(Some(selected), principal) {
+      journal.project_http_originals_in_original_read(selected, principal) {
       Ok(http) => http
       Err(issue) => return Err(WholeModelAdoption(issue))
     }
@@ -296,10 +296,11 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     match
       prepared.bind(environment => {
         journal
-        .prepare_project_files(Some(selected), environment, principal, None)
+        .prepare_project_files(selected, environment, principal, None)
         .bind(project => {
           guard project is Some(original) else { return Ok(None) }
-          guard project_files is Some(open_directory) else {
+          guard original.origin.cid() == cid &&
+            project_files is Some(open_directory) else {
             return Err(Selection)
           }
           self

@@ -156,12 +156,10 @@ test "source-free resume prepares the adopted Project File before any saved sele
   }
   let refused = capture
     .with_original_read(_ => {
-      let expected = capture.current_model_project_selection(
-        stale.selection_cid,
+      let expected = capture.project_source_selection_for_origin_in_original_read(
+        Some(stale.selection_cid),
       )
-      guard expected is Err(ModelAuthorizationAdoption(CustodyLost)) else {
-        return false
-      }
+      guard expected is Err(CustodyLost) else { return false }
       let selected = capture
         .project_source_selection_in_original_read()
         .unwrap()
@@ -240,10 +238,43 @@ test "source-free resume prepares the adopted Project File before any saved sele
         )
         .unwrap()
         .unwrap().0
-      let resumed = capture
+      let original = capture
         .prepare_project_files(before, base, "operator", None)
         .unwrap()
-        .unwrap().check.environment
+        .unwrap()
+      let resumed = original.check.environment
+      let cid = original.origin.cid()
+      guard capture.project_source_selection_for_origin_in_original_read(
+          Some(cid),
+        )
+        is Ok(None) &&
+        original.origin.current_in_original_read(capture) is Ok(true) else {
+        abort(
+          "the adopted Project must reproduce its original CID without a selection row",
+        )
+      }
+      let reopened = NativeLocalFileRun::new()
+      defer reopened.retire_declarations()
+      let restore = expected => {
+        reopened.restore_model_project_in_original_read(
+          capture,
+          Some(expected),
+          None,
+          "operator",
+          "sha256:" + "a".repeat(64),
+          Some((_, _, _, _) => {
+            abort("recovery preparation must not open the directory")
+          }),
+          0L,
+          () => Ok(base),
+        )
+      }
+      guard restore("sha256:" + "1".repeat(64))
+        is Err(WholeModelAdoption(CustodyLost)) &&
+        restore(cid) is Ok(_) &&
+        reopened.selected_project_cid() == Some(cid) else {
+        abort("recovery must bind only the saved adopted Project CID")
+      }
       for checking in [true, false] {
         for principal in ["operator", "unlisted"] {
           let request = NativeLocalFileRun::new()
@@ -276,8 +307,8 @@ test "source-free resume prepares the adopted Project File before any saved sele
             @frontend.Text,
             None,
           )
-          guard included && request.selected_project_cid() is None else {
-            abort("the listing must not establish a Source selection")
+          guard included && request.selected_project_cid() == Some(cid) else {
+            abort("the listing must use its adopted Project original")
           }
           guard (lowered is Ok(_)) == visible else {
             abort("LIST_FILES must resolve only for the authorized reader")
