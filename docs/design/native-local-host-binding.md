@@ -1474,8 +1474,15 @@ record or internal fixture is not public execution evidence.
 | Local/Remote substitution, wrong Run/unit/attempt/Provider | Refuse before credential send. |
 | Expired grant or stale/currently denied authority | Refuse before send; approval cannot override it. |
 | Required Effect approval | Zero writes before approval; intended count after approval under the same Run. |
-| Saved response or unknown Provider result after restart | Reuse confirmed originals; do not resend unknown work or report it as success. |
+| Saved response with a supported continuation after restart | Reuse the confirmed original under current authority. |
+| Effect response saved before restart, with no Checkpoint or committed outcome | Preserve the response in the original Journal. An authorized `reconcile` observes `needs_reconciliation`, with zero additional dispatches and no Result publication from the response alone. |
+| Unknown Provider result after restart | Preserve the original attempt and its unknown outcome, with zero additional sends and no success reported. |
 | Temporary cleanup failure | Same Owner/handle retained; retry, with no early capacity return or double release. |
+
+In v0.0.3, ordinary status can still show `running` for an unpublished
+Effect with no Checkpoint. Explicit reconciliation observes the existing
+physical claim with an unknown stop. Completing that Effect from its saved
+response after restart is deferred to v0.0.4.
 
 Publish each implemented slice with fixed source SHA, actual artifact/digest,
 commands and explicit executed/unverified coverage. Public npm publication,
