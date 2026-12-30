@@ -119,6 +119,38 @@ fn registered_acquisition_refusal(
 }
 
 ///|
+/// Whole and Query apply the same diagnostic to the original reservation.
+/// A failed decoder, binding, or current check proves no capacity refusal.
+fn restored_capture_refusal(
+  issue : @local.ClientSourceCaptureIssue,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    Physical(limit)
+    | RecoveryRequestFunding(
+      Capacity(Resource(limit))
+      | SnapshotCapacityExceeded(Resource(limit), _),
+    )
+    | RecoveryWorkFunding(Preparation(Resource(limit)) | Ledger(limit)) if native_local_ledger_byte_limit(
+        limit,
+      ) ||
+      limit is TransferLimit => Some(FileReadLimit(limit))
+    _ => None
+  }
+}
+
+///|
+pub fn NativeClientSourceWorkIssue::is_restored_execution_capacity_refusal(
+  self : Self,
+) -> Bool {
+  match self {
+    RestoredSourceCapture(issue) => restored_capture_refusal(issue) is Some(_)
+    LocalExecution(_) =>
+      original_source_compute_refusal(self) is Some(ComputeCapacity(_))
+    _ => false
+  }
+}
+
+///|
 /// Borrow the same bounded provider refusal used to save and read the Run.
 /// Transport uncertainty and unrelated preparation failures stay with their
 /// existing owners.
@@ -127,6 +159,10 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
 ) -> (String, String)? {
   match self {
     SiteReadFailure(issue) => Some(issue.diagnostic())
+    RestoredSourceCapture(issue) =>
+      restored_capture_refusal(issue).map(value => value.diagnostic())
+    LocalExecution(_) if original_source_compute_refusal(self)
+      is Some(ComputeCapacity(_) as capacity) => Some(capacity.diagnostic())
     Work(cause) =>
       registered_acquisition_refusal(cause).map(issue => issue.diagnostic())
     _ => self.file_read_failure().map(issue => issue.diagnostic())
@@ -428,32 +464,47 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
+  let mut transaction_unconfirmed = false
   let finish = returned => {
-    self.with_original_read(_ => {
-      guard finish_stopped_source_execution(operation, source.managed, returned) else {
-        return false
-      }
-      if source.cancel_only {
-        self.finish_returned_source_cancellation(
-          source, publisher, reference, compiled,
-        )
-        is Ok(_)
-      } else {
-        self.finish_returned_run_in_original_read(
-          source.start,
-          publisher,
-          reference,
-          compiled,
-          now(),
-          source_failure=source.failure,
-          values_failure~,
-          observe_capacity_failure~,
-          returned_source_credentials=source.returned_source_credentials,
-        )
-        is Ok(_)
-      }
+    if transaction_unconfirmed {
+      return false
+    }
+    let recorded = operation.with_returned_business_stop_read(() => {
+      self
+      .with_original_read(_ => {
+        guard finish_stopped_source_execution(
+          operation,
+          source.managed,
+          returned,
+        ) else {
+          return Err(OriginalResourceScopePending)
+        }
+        if source.cancel_only {
+          self
+          .finish_returned_source_cancellation(
+            source, publisher, reference, compiled,
+          )
+          .map(_ => ())
+        } else {
+          self.finish_returned_run_in_original_read(
+            source.start,
+            publisher,
+            reference,
+            compiled,
+            now(),
+            source_failure=source.failure,
+            values_failure~,
+            observe_capacity_failure~,
+            returned_source_credentials=source.returned_source_credentials,
+          )
+        }
+      })
+      .bind(result => result)
     })
-    is Ok(true)
+    if recorded is Err(issue) && issue.requires_transaction_reconciliation() {
+      transaction_unconfirmed = true
+    }
+    recorded is Ok(_)
   }
   { managed: source.managed, managed_return: None, finish, }
 }
@@ -764,6 +815,15 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   let max_wire = 65536
   let max_nodes = 8192
   let max_depth = 64
+  let require_unsent_model_scope = start is ResumedModelValuesStart(_) &&
+    (
+      source_failure
+      is Some(FileReadLimit(_) | ComputeRowLimit | ComputeCapacity(_)) ||
+      effect_failure
+      is Some(
+        SourceRefused(FileReadLimit(_) | ComputeRowLimit | ComputeCapacity(_)),
+      )
+    )
   self
   .prepare_unpublished_terminal_state_construction(
     max_wire, max_nodes, max_depth,
@@ -1088,6 +1148,26 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   Err(issue) => return Err(issue)
                   Ok(_) => ()
                 }
+                if require_unsent_model_scope {
+                  guard start.owner is CheckpointOwner(claim) &&
+                    write is Some(write) else {
+                    return Err(CustodyLost)
+                  }
+                  let (_, fund) = self.model_review_funding()
+                  match
+                    model_scope_has_no_saved_entry(
+                      claim.original.input.receipt.run_definition_cid,
+                      @publication.model_invocation_scope_cid(
+                        claim.original.input.scope,
+                      ),
+                      write.rows.read_access(),
+                      bytes => fund(bytes) is Ok(_),
+                    ) {
+                    Ok(true) => ()
+                    Ok(false) => return Err(CustodyLost)
+                    Err(issue) => return Err(issue)
+                  }
+                }
                 match
                   (original.run_state_original, original.run_state_observation) {
                   (None, Some((0L, None))) => ()
@@ -1214,7 +1294,10 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
         reads~,
       )
       .bind(saved => {
-        guard write is Some(write) else { return Ok(saved) }
+        guard stopped_http_entry is Some({ receipt: Some(_), .. }) &&
+          write is Some(write) else {
+          return Ok(saved)
+        }
         // The Run and the private receipt commit together. Only their
         // confirmed transaction can retire the pending evidence names.
         publisher.store
@@ -1226,7 +1309,8 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       })
       .map_err(issue => Journal(issue))
     }
-    if stopped_http_entry is Some({ receipt: Some(_), .. }) {
+    if require_unsent_model_scope ||
+      stopped_http_entry is Some({ receipt: Some(_), .. }) {
       self.with_borrowed_journal_in_original_read(
         () => Err(Journal(CustodyLost)),
         (host, material, operations, write) => {
@@ -1317,6 +1401,9 @@ fn file_effect_terminal_failure(
   resumed~ : Bool = false,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
+    NativeLocalDirectFileEffectIssue::SourceCapture(issue)
+    | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
+      restored_capture_refusal(issue).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
       original_source_compute_refusal(LocalExecution(issue)).map(value => {
         SourceRefused(value)
@@ -1701,7 +1788,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   let source_compute_unproved = effect_failure
     is Some(
       SourceRefused(
-        ComputeRowLimit
+        FileReadLimit(_)
+        | ComputeRowLimit
         | ComputeCapacity(_)
         | ComputeSigned64SumOutOfRange
         | ComputeSearchLimit(_)

@@ -378,6 +378,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               submission.whole_model_admission(
                 journal,
                 runtime,
+                original.policy,
                 self.original.site_source_ports(),
                 self.original.project_files,
               ),
@@ -762,6 +763,7 @@ fn InstalledLocalSubmission::whole_model_admission(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
   site : @installed_host.NativeLocalSiteInventory?,
   project_files : @installed_host.NativeLocalProjectFiles?,
 ) -> (
@@ -772,11 +774,11 @@ fn InstalledLocalSubmission::whole_model_admission(
   (@installed_host.NativeLocalModelReadOwnership) -> Unit,
   (@client.ClientInstalledManagedRun) -> Unit,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
-  let query_contracts = runtime
-    .query_contract_assets()
-    .to_option()
-    .bind(value => value)
   (request, recovery, retain_reads, retain_managed) => {
+    let query_contracts = match runtime.query_contract_assets() {
+      Ok(value) => value
+      Err(issue) => return Err(OriginalRuntime(issue))
+    }
     self.file
     .admit_installed_whole_model_resume(
       journal,
@@ -793,6 +795,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       },
       retain_reads,
       retain_managed,
+      publication_original=(policy.run_installation_name(), Some(policy)),
       site~,
       project_files~,
       query_contracts~,
@@ -812,7 +815,8 @@ fn installed_whole_model_resume_issue(
       StoreOperation(cause)
     WholeModelFile(RecoveredFileSelection) => UnsupportedProfile
     WholeModelFile(RecoveredFilePreparation(cause)) => FilePreparation(cause)
-    WholeModelFile(RecoveredFileCapture(_)) => SourceWork(FileWorkSourceBinding)
+    WholeModelFile(RecoveredFileCapture(cause)) =>
+      SourceWork(RestoredSourceCapture(cause))
     WholeModelFile(RecoveredFileModel(RecoveredModelQuantities)) =>
       PublicationUnavailable
     WholeModelFile(RecoveredFileModel(RecoveredModelScopes(cause))) =>
@@ -1012,6 +1016,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
       submission.whole_model_admission(
         journal,
         runtime,
+        original.policy,
         owner.site_source_ports(),
         owner.project_files,
       ),

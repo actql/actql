@@ -30,6 +30,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   InstalledRun(@local.ClientInstalledManagedRunIssue)
   InstalledRead(@local.ClientInstalledSourceReadIssue)
   InstalledCapture(@local.ClientInstalledCaptureHostIssue)
+  RestoredSourceCapture(@local.ClientSourceCaptureIssue)
   SourceEvidence(@rows.RowHostIssue)
   KeyedSource(@host.ClientKeyedRequestIssue)
   SiteReadFailure(NativeLocalSourceReadFailure)

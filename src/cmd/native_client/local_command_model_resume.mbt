@@ -386,6 +386,10 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     } else {
       None
     }
+    let query_contracts = match runtime.query_contract_assets() {
+      Ok(value) => value
+      Err(issue) => return Err(CommandRuntime(issue))
+    }
     business.file
     .admit_installed_whole_model_resume(
       capture,
@@ -403,11 +407,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       },
       retain_reads,
       retain_managed,
+      publication_original=(
+        run_file,
+        configuration.adopted_sdk().map(adopted => adopted.policy),
+      ),
       site~,
-      query_contracts=runtime
-        .query_contract_assets()
-        .to_option()
-        .bind(value => value),
+      query_contracts~,
       project_files=Some(open_native_project_directory),
       project_workspace=native_project_directory_workspace(),
     )
@@ -754,6 +759,12 @@ fn local_whole_model_resume_issue(
       CommandBusinessModelGraph(cause)
     WholeModelFile(RecoveredFilePreparation(cause)) =>
       local_recovered_file_issue(cause)
+    WholeModelFile(RecoveredFileCapture(cause)) if @local_host.RestoredSourceCapture(
+        cause,
+      ).is_restored_execution_capacity_refusal() =>
+      CommandApplication(
+        local_file_open_failure_message(RestoredSourceCapture(cause)),
+      )
     WholeModelFile(_) =>
       CommandApplication("LocalOriginalModelFilePreparationUnavailable")
   }
@@ -853,6 +864,8 @@ fn local_original_model_publication_refusal(
       business.publication_failure = Some(cause)
       local_values_publication_failure_message(cause)
     }
+    SourceWork(cause) if cause.is_restored_execution_capacity_refusal() =>
+      local_file_open_failure_message(cause)
     _ => "LocalResultPublicationNotReady"
   }
 }

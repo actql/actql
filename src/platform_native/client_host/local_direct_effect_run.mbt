@@ -100,6 +100,13 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalOriginalEffectStartUnavailable", model(issue)))
     NativeLocalFileEffectModelIssue::Authority(issue) =>
       Some(("LocalSourceAuthorizationUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) if restored_capture_refusal(
+        issue,
+      )
+      is Some(refusal) => {
+      let (code, _) = refusal.diagnostic()
+      Some((code, source(RestoredSourceCapture(issue))))
+    }
     NativeLocalFileEffectModelIssue::Step(code, issue) =>
       Some((code, model(issue)))
     _ => None
@@ -1217,12 +1224,46 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   require_model_effect_step(work.observe_step_in_original_read())
+  let finish_failed = async fn(
+    failure : Error,
+  ) -> NativeModelResumeReply? raise Error {
+    guard journal.opening is JournalAcquired(host) &&
+      operation.receiver.run_stop_after_return is None &&
+      run_observation_store_binding(store, installation.namespace_id)
+      is Ok(binding) else {
+      raise failure
+    }
+    let start = ResumedModelValuesStart({
+      journal: host.journal,
+      request: self.first.request,
+      owner: CheckpointOwner(claim),
+      binding,
+      clock: ports.clock,
+    })
+    self
+    .finish_failed_file_effect_in_original_read(
+      journal,
+      policy,
+      reference,
+      operation,
+      store,
+      start,
+      run,
+      models,
+      ports,
+      Some(registered),
+      failure,
+    )
+    .map(state => ResumeState(state.wire()))
+  }
   ports.with_request(journal, () => {
     self
     .restore_model_query_inputs(run, saved, work, ports.execution_current)
     .map_err(issue => NativeClientMockModelIssue::SourceCapture(issue))
     |> require_model_effect_step
-  })
+  }) catch {
+    failure => return finish_failed(failure)
+  }
   let (started, completed) = match self.acquisition.restored_queries.get(0) {
     Some(original) => (original.started, original.completed)
     None => {
@@ -1304,35 +1345,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       is Some(_) &&
       operation.receiver.run_stop_after_return is Some(_) =>
       return Some(ResumeWaiting(wire))
-    failure => {
-      guard journal.opening is JournalAcquired(host) &&
-        operation.receiver.run_stop_after_return is None &&
-        run_observation_store_binding(store, installation.namespace_id)
-        is Ok(binding) else {
-        raise failure
-      }
-      let start = ResumedModelValuesStart({
-        journal: host.journal,
-        request: self.first.request,
-        owner: CheckpointOwner(claim),
-        binding,
-        clock: ports.clock,
-      })
-      let terminal = self.finish_failed_file_effect_in_original_read(
-        journal,
-        policy,
-        reference,
-        operation,
-        store,
-        start,
-        run,
-        models,
-        ports,
-        Some(registered),
-        failure,
-      )
-      return terminal.map(state => ResumeState(state.wire()))
-    }
+    failure => return finish_failed(failure)
   }
   if published is Some(state) {
     return Some(ResumeState(state.wire()))

@@ -1475,6 +1475,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   InstalledRun(@client_local_host.ClientInstalledManagedRunIssue)
   InstalledRead(@client_local_host.ClientInstalledSourceReadIssue)
   InstalledCapture(@client_local_host.ClientInstalledCaptureHostIssue)
+  RestoredSourceCapture(@client_local_host.ClientSourceCaptureIssue)
   SourceEvidence(@client_row_source_host.RowHostIssue)
   KeyedSource(@run_publication_host.ClientKeyedRequestIssue)
   SiteReadFailure(NativeLocalSourceReadFailure)
@@ -1496,6 +1497,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   Invocation(@actql/actql/run_publication.RunEvidenceValueIssue)
   Open(@remote_resident_host.ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)
 }
+pub fn NativeClientSourceWorkIssue::is_restored_execution_capacity_refusal(Self) -> Bool
 pub fn NativeClientSourceWorkIssue::resident_failure_suffix(Self) -> String?
 pub fn NativeClientSourceWorkIssue::response_diagnostic(Self) -> (String, String)?
 
@@ -2863,7 +2865,7 @@ pub struct NativeLocalFileRun {
   mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   // private fields
 }
-pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, site? : NativeLocalSiteInventory?, project_files? : ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, project_workspace? : Int64, query_contracts~ : (String, String)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
+pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, publication_original~ : (String, NativeLocalRunPolicyBinding?), site? : NativeLocalSiteInventory?, project_files? : ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, project_workspace? : Int64, query_contracts~ : (String, String)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
 pub fn NativeLocalFileRun::check_namespace_evidence_in_original_read(Self, NativeLocalJournalCapture, NativeLocalAdoptedRequestEnvironment, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, String, @source_frontend.Format, https_subject? : NativeLocalConfiguredHttpsCheckSubject?, describe_site? : NativeLocalSiteInventory?) -> NativeLocalCheckNamespaceEvidence?
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool

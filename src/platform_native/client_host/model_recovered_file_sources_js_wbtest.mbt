@@ -35,7 +35,17 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
       #|["second"]
     ),
   )
-  let fund = (bytes, nodes, depth) => bytes > 0 && nodes > 0 && depth == 2
+  let fund = fn(
+    bytes,
+    nodes,
+    depth,
+  ) -> Result[Unit, @local.ClientSourceCaptureIssue] {
+    if bytes > 0 && nodes > 0 && depth == 2 {
+      Ok(())
+    } else {
+      Err(BindingMismatch)
+    }
+  }
   let left = read_waiting_model_query_source(first, definition + "/0", 1, fund).unwrap()
   let right = read_waiting_model_query_source(
     second,
@@ -77,7 +87,7 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
   }
   assert_true(
     read_waiting_model_query_source(second, definition + "/0", 1, fund)
-    is Err(CustodyLost),
+    is Err(BindingMismatch),
   )
   assert_true(
     read_waiting_model_query_source(
@@ -86,17 +96,17 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
       1,
       fund,
     )
-    is Err(CustodyLost),
+    is Err(BindingMismatch),
   )
   assert_true(
     read_waiting_model_query_source(first, definition + "/0", 1, (_, _, _) => {
-      false
+      Err(RecoveryWorkFunding(Preparation(Resource(ExecutionLimit))))
     })
-    is Err(CapacityExceeded),
+    is Err(RecoveryWorkFunding(Preparation(Resource(ExecutionLimit)))),
   )
   assert_true(
     read_waiting_model_query_source(body(0, "[42]"), definition + "/0", 1, fund)
-    is Err(CustodyLost),
+    is Err(BindingMismatch),
   )
 }
 

@@ -173,9 +173,18 @@ fn restore_effect_source_capture(
   listings : NativeLocalListingOrigins,
 ) -> Result[NativeRecoveredEffectQuery, @local.ClientSourceCaptureIssue] {
   let fund = (bytes, nodes, depth) => {
-    @local.model_recovery_snapshot_capacity(bytes, nodes, depth) is Some(extent) &&
-    @local.reserve_effect_unit_publication_capacity(run, plan, request, extent)
-    is Ok(_)
+    guard @local.model_recovery_snapshot_capacity(bytes, nodes, depth)
+      is Some(extent) else {
+      return Err(
+        @local.ClientSourceCaptureIssue::RecoveryWorkFunding(
+          Preparation(InvalidExtent),
+        ),
+      )
+    }
+    @local.reserve_effect_unit_publication_capacity(run, plan, request, extent).map_err(issue => {
+        @local.ClientSourceCaptureIssue::RecoveryWorkFunding(issue)
+      },
+    )
   }
   let (saved_source, original) = if @local.prepared_installed_effect_managed_whole_source(
       plan, index,
@@ -216,8 +225,7 @@ fn restore_effect_source_capture(
         fund,
       ) {
       Ok(query) => query
-      Err(CapacityExceeded) => return Err(CustodyUnavailable)
-      Err(_) => return Err(BindingMismatch)
+      Err(issue) => return Err(issue)
     }
     guard @planning.query_requirement_cid(requirement) == query.requirement_cid &&
       current() else {

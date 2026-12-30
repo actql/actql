@@ -608,6 +608,8 @@ fn installed_run_read_public_issue(
 ) -> (String, InstalledLocalRuntimeIssue) {
   let code = match issue.primary_operation_issue() {
     Adoption(Journal(AuthorizationDenied)) => "ClientConnectionDenied"
+    Submission(SourceWork(original)) if original.is_restored_execution_capacity_refusal() =>
+      "ACTQL_E_EXECUTION_LIMIT"
     _ => fallback
   }
   (code, issue)

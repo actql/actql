@@ -1089,7 +1089,7 @@ fn original_composed_keyed_consumer(
           wire,
           capacity,
           binding,
-          (_, _, _) => true,
+          (_, _, _) => Ok(()),
         ).unwrap()
         assert_eq(
           snapshot.source_evidence,

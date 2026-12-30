@@ -334,6 +334,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
+  publication_original~ : (String, NativeLocalRunPolicyBinding?),
   site~ : NativeLocalSiteInventory? = None,
   project_files~ : NativeLocalProjectFiles? = None,
   project_workspace~ : Int64 = 0L,
@@ -410,10 +411,82 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           retain_managed(managed)
           managed
         })
-      operation.finish_original_business(admitted, issue => {
-        WholeModelStore(issue)
-      })
+      operation.finish_original_business(
+        admitted,
+        issue => WholeModelStore(issue),
+        on_return=() => {
+          if admitted is Err(WholeModelFile(RecoveredFileCapture(issue))) &&
+            restored_capture_refusal(issue) is Some(refusal) {
+            defer_recovered_source_reservation_refusal(
+              request, recovery, publication_original, refusal,
+            )
+          }
+        },
+      )
     })
+  })
+}
+
+///|
+// The signed claim and publisher still own the same returned Read. A failed
+// snapshot reservation has no Work of its own. The terminal writer waits
+// for Request return, then rechecks the live claim and absence of Entry.
+fn[Input] defer_recovered_source_reservation_refusal(
+  request : NativeOriginalModelResumeRequest[Input],
+  recovery : NativeWholeModelRecovery,
+  publication_original : (String, NativeLocalRunPolicyBinding?),
+  refusal : NativeLocalSourceReadFailure,
+) -> Unit {
+  let operation = request.operation
+  let receiver = operation.receiver
+  let journal = receiver.capture
+  let (installation, sdk_policy) = publication_original
+  let (principal, connection) = request.subjects
+  guard receiver.run_stop_after_return is None &&
+    recovery.owner is CheckpointOwner(claim) &&
+    journal.opening is JournalAcquired(host) &&
+    host.bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      recovery.request,
+      recovery.definition,
+      installation,
+      request.store,
+      sdk_policy~,
+    )
+    is Ok(publisher) else {
+    return
+  }
+  let start = ResumedModelValuesStart({
+    journal: host.journal,
+    request: recovery.request,
+    owner: recovery.owner,
+    binding: publisher.store_binding,
+    clock: request.clock,
+  })
+  let mut unconfirmed = None
+  receiver.run_stop_after_return = Some(() => {
+    if unconfirmed is Some(issue) {
+      return Err(issue)
+    }
+    let saved = journal
+      .with_original_read(_ => {
+        journal.finish_returned_run_in_original_read(
+          start,
+          publisher,
+          claim.selected.reference(),
+          recovery.plan.compiled,
+          (request.clock)(),
+          source_failure=Some(refusal),
+          returned_source_credentials=[],
+        )
+      })
+      .bind(result => result)
+    if saved is Err(issue) && issue.requires_transaction_reconciliation() {
+      unconfirmed = Some(issue)
+    }
+    saved.map(_ => None)
   })
 }
 
@@ -568,8 +641,9 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     let fund = (bytes, nodes, depth) => {
       @local.reserve_request_model_recovery_snapshot(
         parent, input, request, definition, bytes, nodes, depth,
-      )
-      is Ok(_)
+      ).map_err(issue => {
+        @local.ClientSourceCaptureIssue::RecoveryRequestFunding(issue)
+      })
     }
     match originals[index] {
       @sourceviews.WholeInputRoute(_) => {
@@ -625,9 +699,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
             @planning.query_requirement_guards(requirement).max_rows,
             fund,
           ) {
-          Err(CapacityExceeded) =>
-            return Err(RecoveredFileCapture(CustodyUnavailable))
-          Err(_) => return Err(RecoveredFileCapture(BindingMismatch))
+          Err(issue) => return Err(RecoveredFileCapture(issue))
           Ok(value) => value
         }
         guard snapshot.requirement_cid ==

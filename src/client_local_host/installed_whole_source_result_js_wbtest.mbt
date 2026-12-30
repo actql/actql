@@ -655,16 +655,22 @@ fn whole_source_result_publication_fixture(
       saved_source,
       source,
       binding,
-      (_, _, _) => true,
+      (_, _, _) => Ok(()),
     ).unwrap()
     assert_true(
       read_client_whole_source_snapshot(
         saved_source,
         source,
         "same-Run/file-input/1",
-        (_, _, _) => true,
+        (_, _, _) => Ok(()),
       )
       is Err(BindingMismatch),
+    )
+    assert_true(
+      read_client_whole_source_snapshot(saved_source, source, binding, (_, _, _) => {
+        Err(RecoveryRequestFunding(Capacity(Resource(ExecutionLimit))))
+      })
+      is Err(RecoveryRequestFunding(Capacity(Resource(ExecutionLimit)))),
     )
     let (source_identity, schema_cid, rows_cid, rows) = export_client_whole_source_capture(
       captured, source, binding,

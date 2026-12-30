@@ -297,14 +297,16 @@ fn read_waiting_model_query_source(
   body : Bytes,
   binding : String,
   max_rows : Int32,
-  fund : (Int32, Int32, Int32) -> Bool,
-) -> Result[NativeWaitingModelQuerySource, NativeClientRunJournalIssue] {
+  fund : (Int32, Int32, Int32) -> Result[Unit, @local.ClientSourceCaptureIssue],
+) -> Result[NativeWaitingModelQuerySource, @local.ClientSourceCaptureIssue] {
   let maximum = @publication.SourceCapture.limit()
   guard max_rows >= 0 && body.length() > 0 && body.length() <= maximum else {
-    return Err(CustodyLost)
+    return Err(BindingMismatch)
   }
   let nodes = Int64::min(max_rows.to_int64() + 20L, body.length().to_int64()).to_int()
-  guard fund(body.length(), nodes, 2) else { return Err(CapacityExceeded) }
+  if fund(body.length(), nodes, 2) is Err(issue) {
+    return Err(issue)
+  }
   guard @source.parse_json_bytes_preserving(body, {
       max_input_bytes: maximum,
       max_nodes: nodes,
@@ -337,11 +339,11 @@ fn read_waiting_model_query_source(
     @decode.lookup(fields, "rows") is Some(items) &&
     @decode.elements(items) is Ok(items) &&
     items.length() <= max_rows else {
-    return Err(CustodyLost)
+    return Err(BindingMismatch)
   }
   let rows = Array(capacity=items.length())
   for item in items {
-    guard @decode.text(item) is Ok(row) else { return Err(CustodyLost) }
+    guard @decode.text(item) is Ok(row) else { return Err(BindingMismatch) }
     rows.push(row)
   }
   Ok({

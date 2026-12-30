@@ -135,7 +135,7 @@ pub fn read_client_whole_source_snapshot(
   body : Bytes,
   capacity : ClientInstalledWholeSourceCapacity,
   binding : String,
-  fund : (Int32, Int32, Int32) -> Bool,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientSourceCaptureIssue],
 ) -> Result[ClientWholeSourceSnapshot, ClientSourceCaptureIssue] {
   let maximum = @publication.SourceCapture.limit()
   let limits = @row_source_host.row_input_acquisition_limits(
@@ -144,10 +144,13 @@ pub fn read_client_whole_source_snapshot(
   let nodes = (limits.max_rows.to_int64() + 64L)
     .min(body.length().to_int64())
     .to_int()
-  guard body.length() > 0 &&
-    body.length() <= maximum &&
-    fund(body.length(), nodes, 2) &&
-    @source.parse_json_bytes_preserving(body, {
+  guard body.length() > 0 && body.length() <= maximum else {
+    return Err(BindingMismatch)
+  }
+  if fund(body.length(), nodes, 2) is Err(issue) {
+    return Err(issue)
+  }
+  guard @source.parse_json_bytes_preserving(body, {
       max_input_bytes: maximum,
       max_nodes: nodes,
       max_depth: 2,

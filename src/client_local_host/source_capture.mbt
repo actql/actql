@@ -27,6 +27,8 @@ pub(all) enum ClientSourceCaptureIssue {
   Content(@execution.RetainedContentReadIssue)
   Readmission(@execution.TrustedOutputIssue)
   Import(@execution.CompletedImportIssue)
+  RecoveryRequestFunding(ClientRequestPreparationIssue)
+  RecoveryWorkFunding(ClientInstalledManagedRunIssue)
   Physical(@resources.LedgerIssue)
   Original(@row_source_host.RowOriginalCaptureIssue)
 }

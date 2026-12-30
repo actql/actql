@@ -134,6 +134,7 @@ fn installed_approval_capacity_issue(
   issue : InstalledLocalSubmissionIssue,
 ) -> Bool {
   match issue {
+    SourceWork(original) => original.is_restored_execution_capacity_refusal()
     Capacity(cause) => cause.initial_input_refusal() is Some(_)
     Journal(original) | ModelWork(Original(original)) =>
       original.is_approval_capacity_refusal()

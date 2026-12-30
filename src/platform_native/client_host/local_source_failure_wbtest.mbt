@@ -1,4 +1,35 @@
 ///|
+test "restored Source returns the reservation cause across admission and Work" {
+  let limits : Array[@local.ClientSourceCaptureIssue] = [
+    Physical(ExecutionLimit),
+    RecoveryRequestFunding(Capacity(Resource(ExecutionLimit))),
+    RecoveryWorkFunding(Preparation(Resource(ExecutionLimit))),
+  ]
+  let refused = Some(
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "Declared File read exceeded its execution_bytes limit",
+    ),
+  )
+  for limit in limits {
+    let issue : NativeClientSourceWorkIssue = RestoredSourceCapture(limit)
+    assert_true(issue.is_restored_execution_capacity_refusal())
+    assert_eq(issue.response_diagnostic(), refused)
+  }
+  let other : Array[@local.ClientSourceCaptureIssue] = [
+    BindingMismatch,
+    CustodyUnavailable,
+    RecoveryRequestFunding(Policy),
+    RecoveryWorkFunding(ForeignOriginal),
+    Physical(ClosedReservation),
+  ]
+  for cause in other {
+    let issue : NativeClientSourceWorkIssue = RestoredSourceCapture(cause)
+    assert_false(issue.is_restored_execution_capacity_refusal())
+    assert_eq(issue.response_diagnostic(), None)
+  }
+}
+
+///|
 test "Source terminal retention requires the running task's Compute failure" {
   let compute : @connector.FixedComputeIssue = Execution(InputSet)
   let issue : NativeClientSourceWorkIssue = LocalExecution(

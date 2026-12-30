@@ -480,7 +480,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           request,
           recovery.listings,
         ) {
-        Err(_) => return refuse(FileWorkSourceBinding)
+        Err(issue) => {
+          let cause = RestoredSourceCapture(issue)
+          match restored_capture_refusal(issue) {
+            Some(refusal) =>
+              return refuse_after_start(cause, Some(refusal), true)
+            None => return refuse(cause)
+          }
+        }
         Ok(capture) => {
           restored.push(capture)
           guard @local.accounted_client_source_capture_source(capture)

@@ -1580,7 +1580,7 @@ pub fn read_client_infer_retained_input_descriptor(String) -> Result[@execution_
 
 pub fn read_client_source_capture_descriptor(String) -> Result[@execution_relation.RetainedCompletionDescriptor, ClientSourceCaptureIssue]
 
-pub fn read_client_whole_source_snapshot(Bytes, ClientInstalledWholeSourceCapacity, String, (Int32, Int32, Int32) -> Bool) -> Result[ClientWholeSourceSnapshot, ClientSourceCaptureIssue]
+pub fn read_client_whole_source_snapshot(Bytes, ClientInstalledWholeSourceCapacity, String, (Int32, Int32, Int32) -> Result[Unit, ClientSourceCaptureIssue]) -> Result[ClientWholeSourceSnapshot, ClientSourceCaptureIssue]
 
 pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedTaskBoundaryPhase) -> Result[ClientLogicalObservationRecord, ClientLogicalObservationIssue]
 
@@ -2864,6 +2864,8 @@ pub(all) enum ClientSourceCaptureIssue {
   Content(@execution_relation.RetainedContentReadIssue)
   Readmission(@execution_relation.TrustedOutputIssue)
   Import(@execution_relation.CompletedImportIssue)
+  RecoveryRequestFunding(ClientRequestPreparationIssue)
+  RecoveryWorkFunding(ClientInstalledManagedRunIssue)
   Physical(@physical_resources.LedgerIssue)
   Original(@client_row_source_host.RowOriginalCaptureIssue)
 }

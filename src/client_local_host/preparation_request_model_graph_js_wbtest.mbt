@@ -4424,7 +4424,7 @@ fn request_captured_models_original_case(
         ).unwrap()
         snapshots.push(
           read_client_whole_source_snapshot(bytes, selected, binding, (_, _, _) => {
-            true
+            Ok(())
           }).unwrap(),
         )
       }

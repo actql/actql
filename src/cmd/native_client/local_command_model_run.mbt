@@ -118,9 +118,12 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
     ),
   )
   let query_contracts = if readers is Some(_) {
-    self.original.runtime.bind(runtime => {
-      runtime.query_contract_assets().to_option().bind(value => value)
-    })
+    guard self.original.runtime is Some(runtime) else {
+      stop("PackagedLocalRuntimeChanged")
+    }
+    command_preparation_result(
+      runtime.query_contract_assets().map_err(issue => CommandRuntime(issue)),
+    )
   } else {
     None
   }
