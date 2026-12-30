@@ -8,7 +8,7 @@ let effect_capture_parts_reference_bytes : Int32 = @run_host.CLIENT_MODEL_EVIDEN
 ///|
 /// Physical extent of the existing ciphertext. The root row keeps the same
 /// holding key, with the exact extent, digest and part width selected at save.
-priv struct EffectCaptureRecordParts {
+priv struct PrivateEvidenceRecordParts {
   reference : @run_host.ClientModelEvidenceFileReference
   part_bytes : Int32
 }
@@ -19,13 +19,34 @@ fn effect_capture_part_count(bytes : Int32, part_bytes : Int32) -> Int32 {
 }
 
 ///|
-fn EffectCaptureRecordParts::reservation(self : Self) -> (Int64, Int64) {
+fn PrivateEvidenceRecordParts::reservation(self : Self) -> (Int64, Int64) {
+  private_evidence_parts_reservation(self.reference.bytes, self.part_bytes)
+}
+
+///|
+fn private_evidence_parts_reservation(
+  bytes : Int32,
+  part_bytes : Int32,
+) -> (Int64, Int64) {
   (
-    self.reference.bytes.to_int64() +
-    effect_capture_parts_reference_bytes.to_int64(),
-    1L +
-    effect_capture_part_count(self.reference.bytes, self.part_bytes).to_int64(),
+    bytes.to_int64() + effect_capture_parts_reference_bytes.to_int64(),
+    1L + effect_capture_part_count(bytes, part_bytes).to_int64(),
   )
+}
+
+///|
+fn Store::private_evidence_part_reservation(
+  self : Store,
+  bytes : Int32,
+) -> (Int64, Int64) {
+  private_evidence_parts_reservation(bytes, self.max_record_bytes)
+}
+
+///|
+fn private_evidence_parts_workspace(envelope_bytes : Int32) -> Int64 {
+  // One bounded part and the ordered readback buffer/returned Bytes.
+  3L * envelope_bytes.to_int64() +
+  effect_capture_parts_reference_bytes.to_int64()
 }
 
 ///|
@@ -37,16 +58,14 @@ fn effect_capture_parts_construction(
     ..layout,
     workspace: {
       ..layout.workspace,
-      // One bounded part and the ordered readback buffer/returned Bytes.
       owned_wire_bytes: layout.workspace.owned_wire_bytes +
-      3L * envelope_bytes.to_int64() +
-      effect_capture_parts_reference_bytes.to_int64(),
+      private_evidence_parts_workspace(envelope_bytes),
     },
   }
 }
 
 ///|
-fn EffectCaptureRecordParts::encode(self : Self) -> Bytes {
+fn PrivateEvidenceRecordParts::encode(self : Self) -> Bytes {
   let width = self.part_bytes
   self.reference.encode() +
   Bytes::from_array([
@@ -58,10 +77,11 @@ fn EffectCaptureRecordParts::encode(self : Self) -> Bytes {
 }
 
 ///|
-fn Store::decode_effect_capture_parts(
+fn Store::decode_private_evidence_parts(
   self : Store,
   body : Bytes,
-) -> Result[EffectCaptureRecordParts?, NativePublicationStoreIssue] {
+  extent : @publication.PrivateEvidenceExtent,
+) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
   if body.length() != effect_capture_parts_reference_bytes {
     return Ok(None)
   }
@@ -70,7 +90,6 @@ fn Store::decode_effect_capture_parts(
     (body[width_offset + 1].to_int() << 8) |
     (body[width_offset + 2].to_int() << 16) |
     (body[width_offset + 3].to_int() << 24)
-  let extent = self.private_record_evidence_extent()
   guard @publication.private_evidence_record_bytes(extent.limit(), extent~)
     is Some(maximum) &&
     @run_host.ClientModelEvidenceFileReference::decode(
@@ -87,7 +106,52 @@ fn Store::decode_effect_capture_parts(
 }
 
 ///|
-fn EffectCaptureRecordParts::insert(
+fn Store::decode_effect_capture_parts(
+  self : Store,
+  body : Bytes,
+) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
+  self.decode_private_evidence_parts(
+    body,
+    self.private_record_evidence_extent(),
+  )
+}
+
+///|
+fn Store::private_evidence_parts(
+  self : Store,
+  reference : @run_host.ClientModelEvidenceFileReference,
+) -> PrivateEvidenceRecordParts {
+  { reference, part_bytes: self.max_record_bytes, }
+}
+
+///|
+fn PrivateEvidenceRecordParts::insert_with_locator(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  namespace_name : String,
+  holding : String,
+  envelope : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  self
+  .insert(write, holding, envelope)
+  .bind(_ => {
+    let locator = self.encode()
+    match
+      write.insert_with_body_extent(
+        namespace_name,
+        holding,
+        locator,
+        locator.length().to_int64(),
+      ) {
+      Ok(0L) => Ok(locator)
+      Ok(_) => Err(StateCollision)
+      Err(issue) => Err(Database(issue))
+    }
+  })
+}
+
+///|
+fn PrivateEvidenceRecordParts::insert(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   holding : String,
@@ -117,48 +181,76 @@ fn EffectCaptureRecordParts::insert(
 }
 
 ///|
-fn EffectCaptureRecordParts::read(
+fn PrivateEvidenceRecordParts::read(
   self : Self,
   read : @sqlite.NativeStoreRead,
   holding : String,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let buffer = Buffer(capacity=self.reference.bytes)
+  self
+  .visit(
+    holding,
+    (key, length) => {
+      read_publication_bounded_row(
+        read, effect_capture_parts_namespace, key, length,
+      )
+    },
+    key => read.observe_body_extent(effect_capture_parts_namespace, key),
+    body => buffer.write_bytesview(body[:]),
+  )
+  .map(_ => buffer.to_bytes())
+}
+
+///|
+/// Read the same ordered, exact parts for payload delivery and uncertainty
+/// observation. The latter consumes the digest without rebuilding a payload.
+fn PrivateEvidenceRecordParts::visit(
+  self : Self,
+  holding : String,
+  read : (String, Int64) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ],
+  observe : (String) -> Result[
+    @sqlite.NativeJournalHeader,
+    @sqlite.NativeSqliteIssue,
+  ],
+  consume : (Bytes) -> Unit,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let hash = @sha.hasher()
   let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
   for index in 0..<count {
-    let length = self.part_bytes.min(self.reference.bytes - buffer.length())
+    let length = self.part_bytes.min(
+      self.reference.bytes - index * self.part_bytes,
+    )
     let key = holding + ":" + index.to_string()
-    // The Store's part width may exceed the Journal's default body bound.
-    match
-      read_publication_bounded_row(
-        read,
-        effect_capture_parts_namespace,
-        key,
-        length.to_int64(),
-      ) {
-      Ok(row) if row.revision == 0L && row.body.length() == length =>
-        buffer.write_bytesview(row.body[:])
-      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
+    match read(key, length.to_int64()) {
+      Ok(row) if row.revision == 0L && row.body.length() == length => {
+        @sha.update(hash, row.body) catch {
+          _ => return Err(DigestMismatch)
+        }
+        consume(row.body)
+      }
+      Ok(_)
+      | Err(@sqlite.NotFound | @sqlite.BodyTooLarge | @sqlite.Collision) =>
+        return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
   }
-  match
-    read.observe_body_extent(
-      effect_capture_parts_namespace,
-      holding + ":" + count.to_string(),
-    ) {
+  match observe(holding + ":" + count.to_string()) {
     Err(@sqlite.NotFound) => ()
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  let envelope = buffer.to_bytes()
-  if @sha.hex(envelope) != self.reference.digest {
+  let digest = @sha.finish_hex(hash) catch { _ => return Err(DigestMismatch) }
+  if digest != self.reference.digest {
     return Err(DigestMismatch)
   }
-  Ok(envelope)
+  Ok(())
 }
 
 ///|
-fn EffectCaptureRecordParts::remove(
+fn PrivateEvidenceRecordParts::remove(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   holding : String,
@@ -191,7 +283,7 @@ fn EffectCaptureRecordParts::remove(
 /// The caller authenticated the exact sealed parts in the same Write. Retire
 /// their locator and reservation together, keeping the existing tombstone
 /// for a live owner's cleanup and absence for normal terminal retirement.
-fn EffectCaptureRecordParts::retire_in_transaction(
+fn PrivateEvidenceRecordParts::retire_in_transaction(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   holding : String,

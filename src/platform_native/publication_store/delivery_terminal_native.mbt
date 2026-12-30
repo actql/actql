@@ -76,7 +76,9 @@ pub fn Store::observe_journal_plan_commit(
     let mut failure = None
     let confirmed = plan.matches_successor((namespace_name, key, revision, body) => {
       match
-        match_fenced_store_row(lookup, namespace_name, key, revision, body) {
+        self.match_fenced_journal_successor(
+          database, lookup, namespace_name, key, revision, body,
+        ) {
         Ok(matches) => matches
         Err(issue) => {
           failure = Some(issue)
@@ -88,6 +90,52 @@ pub fn Store::observe_journal_plan_commit(
       Some(issue) => Err(issue)
       None => Ok(confirmed)
     }
+  })
+}
+
+///|
+fn Store::match_fenced_journal_successor(
+  self : Store,
+  database : @sqlite.Database,
+  lookup : @sqlite.NativeLookupRead,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  match_fenced_store_row(lookup, namespace_name, key, revision, body).bind(matches => {
+    guard matches &&
+      namespace_name == MODEL_EVIDENCE_CUSTODY &&
+      key.has_prefix("captured-input:") else {
+      return Ok(matches)
+    }
+    self
+    .decode_private_evidence_parts(body, @publication.ModelInput)
+    .bind(parts => {
+      guard parts is Some(parts) else { return Ok(true) }
+      parts
+      .visit(
+        key,
+        (part_key, length) => {
+          let table = effect_capture_parts_namespace
+          lookup
+          .read_header(table, part_key)
+          .bind(header => {
+            guard header.revision == 0L && header.body_bytes == length else {
+              return Err(@sqlite.Collision)
+            }
+            // This fenced lookup stays on the same original database. The
+            // portion was already funded by the staged Write's part geometry.
+            database
+            .read_exact_body_extent(table, part_key, header)
+            .bind(row => lookup.require_current().map(_ => row))
+          })
+        },
+        part_key => lookup.read_header(effect_capture_parts_namespace, part_key),
+        _ => (),
+      )
+      .map(_ => true)
+    })
   })
 }
 

@@ -12,6 +12,7 @@ fn captured_recovery_store(
   max_objects~ : Int64 = 4L,
   record_bytes~ : Int64 = 65536L,
   journal_bytes~ : Int64? = None,
+  lose_commit_reply~ : Ref[Bool]? = None,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
   let filesystem = @node_filesystem.node_local_filesystem()
@@ -47,16 +48,57 @@ fn captured_recovery_store(
   }
   let results = parent.inspect_directory("results").unwrap().unwrap()
   let journal = parent.inspect_generation(filename).unwrap().unwrap()
-  let database = match
-    @local_journal.open_host_journal(
-      path + "/" + filename,
-      initialize,
-      journal_bytes.unwrap_or(record_bytes),
-    ) {
-    Ok(database) => database
-    Err(@sqlite.Physical(message)) => fail(message)
-    Err(@sqlite.DatabaseClosed) => fail("The selected Journal could not open")
-    Err(_) => fail("Unexpected Journal open refusal")
+  let journal_path = path + "/" + filename
+  let journal_limit = journal_bytes.unwrap_or(record_bytes)
+  let database = match lose_commit_reply {
+    Some(reply) => {
+      let registration = @local_journal.registration()
+      let (connection, fresh) = (registration.connect)(
+        journal_path,
+        if initialize {
+          Fresh
+        } else {
+          Existing
+        },
+        None,
+      ).unwrap()
+      assert_eq(fresh, initialize)
+      @sqlite.use_pinned_local_journal(
+        {
+          ..connection,
+          transaction_step: step => {
+            let observed = (connection.transaction_step)(step)
+            if reply.val &&
+              step is @run_host.Commit &&
+              observed.result is Ok(_) &&
+              observed.state is Some(Ok(@run_host.NoActiveTransaction)) {
+              reply.val = false
+              {
+                ..observed,
+                result: Err({
+                  reply: @run_host.StepReplyLost,
+                  cause: @sqlite.Physical("test lost the original COMMIT reply"),
+                }),
+              }
+            } else {
+              observed
+            }
+          },
+        },
+        journal_limit,
+      )
+    }
+    None =>
+      match
+        @local_journal.open_host_journal(
+          journal_path, initialize, journal_limit,
+        ) {
+        Ok(database) => database
+        Err(@sqlite.Physical(message)) => fail(message)
+        Err(@sqlite.DatabaseClosed) =>
+          fail("The selected Journal could not open")
+        Err(_) => fail("Unexpected Journal open refusal")
+      }
   }
   defer database.close_checked().unwrap()
   if initialize {
@@ -2495,4 +2537,227 @@ fn check_configured_private_capture_extent(
       assert_true(store.close().unwrap())
     },
   )
+}
+
+///|
+#cfg(target="js")
+test "original Model input shares bounded parts, exact recovery and readback" {
+  let record = 1048576
+  let body = Bytes::makei(
+    @publication.private_evidence_plaintext_limit(record),
+    index => (index % 239).to_byte(),
+  )
+  let extent = @publication.private_evidence_record_bytes(
+    body.length(),
+    extent=@publication.ModelInput,
+  ).unwrap()
+  assert_eq(extent, record)
+  let authority = captured_recovery_cid("Model input parts Store")
+  let definition = captured_recovery_cid("Model input parts definition")
+  let receipt = @run_host.client_model_captured_input_receipt(
+    "original-run", definition, body,
+  )
+  let address = @run_host.client_model_captured_input_key(
+    definition,
+    receipt.cid,
+  )
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  for
+    (record_limit, part_count) in [
+      (record, 0),
+      (record - 1, 2),
+      (record / 2, 2),
+      (record / 2 - 1, 3),
+    ] {
+    let path = writer_loan_test_directory()
+    let pending = Ref(false)
+    let lose_reply = Ref(false)
+    let exact_bytes = extent.to_int64() +
+      (if part_count == 0 { 0L } else { 72L })
+    let exact_objects = 1L + part_count.to_int64()
+    let journal_limit = @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=true,
+      pending=() => pending.val,
+      payload_bytes=exact_bytes - 1L,
+      max_objects=exact_objects,
+      record_bytes=record_limit.to_int64(),
+      journal_bytes=Some(journal_limit),
+      store => {
+        let write = store.database
+          .enter_store_operation(store.operation_original)
+          .unwrap()
+        pending.val = true
+        store.database.begin_immediate().unwrap()
+        assert_true(
+          store.stage_model_captured_input_in_journal_write(
+            write,
+            receipt,
+            body,
+            crypto,
+            key,
+            _ => true,
+          )
+          is Err(Database(@sqlite.CapacityExceeded)),
+        )
+        store.database.rollback().unwrap()
+        pending.val = false
+        let usage = store.capacity_usage().unwrap()
+        assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+        assert_true(
+          store.database.read_with_body_limit(
+            MODEL_EVIDENCE_CUSTODY,
+            address,
+            72L,
+          )
+          is Err(@sqlite.NotFound),
+        )
+        assert_true(store.close().unwrap())
+      },
+    )
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=false,
+      pending=() => pending.val,
+      payload_bytes=exact_bytes,
+      max_objects=exact_objects,
+      record_bytes=record_limit.to_int64(),
+      journal_bytes=Some(journal_limit),
+      lose_commit_reply=Some(lose_reply),
+      store => {
+        let write = store.database
+          .enter_store_operation(store.operation_original)
+          .unwrap()
+        pending.val = true
+        store.database.begin_immediate().unwrap()
+        let mutation = store
+          .stage_model_captured_input_in_journal_write(
+            write,
+            receipt,
+            body,
+            crypto,
+            key,
+            _ => true,
+          )
+          .unwrap()
+        let successors : @run_host.ClientJournalPhysicalWritePlan = {
+          guards: [],
+          mutations: [mutation],
+          exact_replacement: None,
+        }
+        lose_reply.val = true
+        assert_true(
+          store.database.commit_journal_write()
+          is Err(
+            {
+              outcome: @sqlite.CommitUnknown,
+              primary: { reply: @sqlite.SqlReplyLost, .. },
+              ..
+            },
+          ),
+        )
+        pending.val = false
+        assert_false(lose_reply.val)
+        assert_true(
+          store.observe_journal_plan_commit(store.database, successors).unwrap(),
+        )
+        assert_true(store.close(recover_private_results=false).unwrap())
+      },
+    )
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=false,
+      pending=() => pending.val,
+      payload_bytes=exact_bytes,
+      max_objects=exact_objects,
+      record_bytes=record_limit.to_int64(),
+      journal_bytes=Some(journal_limit),
+      store => {
+        let write = store.database
+          .enter_store_operation(store.operation_original)
+          .unwrap()
+        pending.val = true
+        store
+        .recover_model_evidence_before_journal_write(write, _ => true)
+        .unwrap()
+        pending.val = false
+        let read = fund => {
+          store.with_publication_read(original => {
+            original.read_model_captured_input(receipt, crypto, key, fund)
+          })
+        }
+        let read_work = Ref(0L)
+        assert_true(
+          read(bytes => {
+            read_work.val = bytes
+            false
+          })
+          is Err(Database(@sqlite.CapacityExceeded)),
+        )
+        assert_eq(read(bytes => bytes == read_work.val).unwrap(), body)
+        let usage = store.capacity_usage().unwrap()
+        assert_eq(
+          (usage.reserved_bytes, usage.reserved_objects),
+          (exact_bytes, exact_objects),
+        )
+        if part_count > 0 {
+          let locator = store.database
+            .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, address, 72L)
+            .unwrap()
+          let parts = store
+            .decode_private_evidence_parts(
+              locator.body,
+              @publication.ModelInput,
+            )
+            .unwrap()
+            .unwrap()
+          assert_eq(parts.part_bytes, record_limit)
+          assert_eq(parts.reservation(), (exact_bytes, exact_objects))
+          let part_key = address + ":0"
+          let before = store.database
+            .observe_body_extent(effect_capture_parts_namespace, part_key)
+            .unwrap()
+          assert_eq(before.body_bytes, record_limit.to_int64())
+          pending.val = true
+          store.database.begin_immediate().unwrap()
+          write
+          .remove_exact_with_body_extent(
+            effect_capture_parts_namespace,
+            part_key,
+            0L,
+            store.database
+            .read_exact_body_extent(
+              effect_capture_parts_namespace, part_key, before,
+            )
+            .unwrap().body,
+            before.body_bytes,
+          )
+          .unwrap()
+          assert_eq(
+            store.database
+            .insert_with_body_extent(
+              effect_capture_parts_namespace,
+              part_key,
+              Bytes::make(record_limit, b'X'),
+              before.body_bytes,
+            )
+            .unwrap(),
+            0L,
+          )
+          store.database.commit_journal_write().unwrap()
+          pending.val = false
+          assert_true(read(_ => true) is Err(DigestMismatch))
+        }
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
 }

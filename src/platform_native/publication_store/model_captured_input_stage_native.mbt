@@ -1,4 +1,7 @@
 ///|
+const MODEL_EVIDENCE_CUSTODY : String = "model_evidence_custody"
+
+///|
 /// Stages the fixed input in the original Write and returns the exact successor
 /// for COMMIT observation. Its pending name survives until a later observation.
 /// The caller supplies the original Run guard and owns COMMIT or rollback.
@@ -95,11 +98,23 @@ fn Store::stage_model_file_in_journal_write(
     return Err(CleanupPending)
   }
   guard @publication.private_evidence_record_bytes(body.length(), extent=kind)
-    is Some(extent) &&
-    extent <= self.max_record_bytes else {
+    is Some(extent) else {
     return Err(InvalidConfiguration)
   }
-  if !fund(4L * body.length().to_int64() + 3L * extent.to_int64() + 512L) {
+  let split = extent > self.max_record_bytes
+  if split && !(kind is @publication.ModelInput) {
+    return Err(InvalidConfiguration)
+  }
+  if split && self.max_record_bytes < effect_capture_parts_reference_bytes {
+    return Err(Database(@sqlite.CapacityExceeded))
+  }
+  let workspace = 4L * body.length().to_int64() + 3L * extent.to_int64() + 512L
+  let part_workspace = if split {
+    private_evidence_parts_workspace(extent)
+  } else {
+    0L
+  }
+  if !fund(workspace + part_workspace) {
     return Err(Database(@sqlite.CapacityExceeded))
   }
   // Input receipts hash the bytes. A sealed leaf embeds its own identity,
@@ -107,8 +122,50 @@ fn Store::stage_model_file_in_journal_write(
   if kind is @publication.ModelInput && "sha256:" + @sha.hex(body) != cid {
     return Err(DigestMismatch)
   }
-  self.stage_model_evidence_envelope_in_scope(write, address, extent, () => {
-    seal_original_private_evidence(crypto, key, aad, body, kind)
+  let seal = () => seal_original_private_evidence(crypto, key, aad, body, kind)
+  if split {
+    self.stage_model_evidence_parts(write, address, extent, seal)
+  } else {
+    self.stage_model_evidence_envelope_in_scope(write, address, extent, seal)
+  }
+}
+
+///|
+/// Parts and their locator share the original SQLite Write. A rolled-back
+/// Write leaves neither parts nor a pending filesystem name to recover.
+fn Store::stage_model_evidence_parts(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  address : String,
+  extent : Int32,
+  seal : () -> Result[Bytes, NativePublicationStoreIssue],
+) -> Result[
+  @run_host.ClientJournalPhysicalMutation,
+  NativePublicationStoreIssue,
+] {
+  let rows = write.read_access()
+  self
+  .require_new_model_evidence(rows, address)
+  .bind(_ => {
+    let (bytes, objects) = self.private_evidence_part_reservation(extent)
+    self
+    .reserve_model_evidence(rows, MODEL_EVIDENCE_CUSTODY, bytes, objects)
+    .bind(_ => {
+      seal().bind(envelope => {
+        guard envelope.length() == extent else { return Err(StateCollision) }
+        let parts = self.private_evidence_parts({
+          bytes: extent,
+          digest: @sha.hex(envelope),
+        })
+        parts
+        .insert_with_locator(write, MODEL_EVIDENCE_CUSTODY, address, envelope)
+        .map(body => {
+          target: { namespace_name: MODEL_EVIDENCE_CUSTODY, key: address, },
+          expected_revision: None,
+          body,
+        })
+      })
+    })
   })
 }
 
@@ -125,24 +182,19 @@ fn Store::stage_model_evidence_envelope_in_scope(
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
-  let namespace_name = "model_evidence_custody"
+  let namespace_name = MODEL_EVIDENCE_CUSTODY
   guard @run_host.client_model_evidence_file_name(address) is Some(name) &&
     extent > 0 &&
     extent <= self.max_record_bytes else {
     return Err(InvalidConfiguration)
   }
   let rows = write.read_access()
-  match require_model_evidence_not_retiring(rows, address) {
+  match self.require_new_model_evidence(rows, address) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match rows.observe_body_extent(namespace_name, address) {
-    Err(@sqlite.NotFound) => ()
-    Ok(_) => return Err(StateCollision)
-    Err(issue) => return Err(Database(issue))
-  }
   match
-    self.reserve_model_evidence_file(rows, namespace_name, extent.to_int64()) {
+    self.reserve_model_evidence(rows, namespace_name, extent.to_int64(), 1L) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -203,11 +255,28 @@ fn Store::stage_model_evidence_envelope_in_scope(
 }
 
 ///|
-fn Store::reserve_model_evidence_file(
+fn Store::require_new_model_evidence(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  address : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard rows.belongs_to(self.database) else { return Err(StateCollision) }
+  require_model_evidence_not_retiring(rows, address).bind(_ => {
+    match rows.observe_body_extent(MODEL_EVIDENCE_CUSTODY, address) {
+      Err(@sqlite.NotFound) => Ok(())
+      Ok(_) => Err(StateCollision)
+      Err(issue) => Err(Database(issue))
+    }
+  })
+}
+
+///|
+fn Store::reserve_model_evidence(
   self : Store,
   rows : @sqlite.NativeStoreRead,
   namespace_name : String,
-  extent : Int64,
+  bytes : Int64,
+  objects : Int64,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let key = "store"
   let usage = rows
@@ -230,7 +299,7 @@ fn Store::reserve_model_evidence_file(
           reserved_bytes: usage.reserved_bytes,
           reserved_objects: usage.reserved_objects,
         },
-        { reserved_bytes: extent, reserved_objects: 1L, },
+        { reserved_bytes: bytes, reserved_objects: objects, },
         {
           reserved_bytes: self.capacity_bytes,
           reserved_objects: self.max_objects,
@@ -364,7 +433,7 @@ fn Store::recover_model_evidence_file(
     Err(issue) => return Err(Filesystem(issue))
   }
   let maximum = @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64()
-  match rows.read_with_body_limit("model_evidence_custody", address, maximum) {
+  match rows.read_with_body_limit(MODEL_EVIDENCE_CUSTODY, address, maximum) {
     Err(@sqlite.NotFound) =>
       // An absent name may be an earlier unlink whose fsync did not finish.
       // Make either observation durable before dropping the staging witness.
@@ -379,14 +448,8 @@ fn Store::recover_model_evidence_file(
       } else {
         @publication.EvidenceLeaf
       }
-      let maximum = @publication.private_evidence_record_bytes(
-          extent.limit(),
-          extent~,
-        )
-        .unwrap()
-        .min(self.max_record_bytes)
       guard row.revision == 0L &&
-        @run_host.ClientModelEvidenceFileReference::decode(row.body, maximum)
+        self.decode_single_model_evidence_reference(row.body, extent)
         is Some(reference) &&
         generation.size == reference.bytes.to_int64() else {
         return Err(StateCollision)

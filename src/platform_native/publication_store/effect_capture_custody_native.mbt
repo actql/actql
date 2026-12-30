@@ -1221,13 +1221,12 @@ fn PrivateEffectEvidenceCustody::persist(
   }
   let parts = if self.table == "effect_capture_custody" &&
     self.envelope.length() > self.store.max_record_bytes {
-    Some(EffectCaptureRecordParts::{
-      reference: {
+    Some(
+      self.store.private_evidence_parts({
         bytes: self.envelope.length(),
         digest: @sha.hex(self.envelope),
-      },
-      part_bytes: self.store.max_record_bytes,
-    })
+      }),
+    )
   } else {
     None
   }
@@ -1272,21 +1271,13 @@ fn PrivateEffectEvidenceCustody::persist(
             return Ok(())
           }
           return parts
-            .insert(store_write, self.holding, self.envelope)
-            .bind(_ => {
-              let locator = parts.encode()
-              match
-                store_write.insert_with_body_extent(
-                  self.table,
-                  self.holding,
-                  locator,
-                  locator.length().to_int64(),
-                ) {
-                Ok(0L) => Ok(())
-                Ok(_) => Err(StateCollision)
-                Err(issue) => Err(Database(issue))
-              }
-            })
+            .insert_with_locator(
+              store_write,
+              self.table,
+              self.holding,
+              self.envelope,
+            )
+            .map(_ => ())
         }
         // A prepared raw observation reserves both the descriptor and response.
         let inserted = if self.preparation is Some(_) {

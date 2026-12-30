@@ -20,42 +20,80 @@ pub fn NativePublicationRead::read_model_captured_input(
     receipt.run_definition_cid,
     receipt.cid,
   )
-  let row = match
-    self.rows.read_with_body_limit(
-      "model_evidence_custody",
-      address,
-      @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
   let extent = @publication.ModelInput
-  let maximum = @publication.private_evidence_record_bytes(
-      extent.limit(),
-      extent~,
-    )
-    .unwrap()
-    .min(store.max_record_bytes)
-  guard row.revision == 0L &&
-    @run_host.ClientModelEvidenceFileReference::decode(row.body, maximum)
-    is Some(reference) &&
-    @run_host.client_model_evidence_file_name(address) is Some(name) else {
-    return Err(StateCollision)
-  }
-  if !fund(7L * reference.bytes.to_int64() + 512L) {
-    return Err(Database(@sqlite.CapacityExceeded))
-  }
-  store
-  .read_model_evidence_file(name, reference)
-  .bind(envelope => {
-    open_original_private_evidence(crypto, key, aad, envelope, extent).bind(plaintext => {
-      if "sha256:" + @sha.hex(plaintext) == receipt.cid {
-        Ok(plaintext)
-      } else {
-        Err(DigestMismatch)
-      }
+  self.rows
+  .read_with_body_limit(
+    MODEL_EVIDENCE_CUSTODY,
+    address,
+    effect_capture_parts_reference_bytes.to_int64(),
+  )
+  .map_err(issue => Database(issue))
+  .bind(row => {
+    guard row.revision == 0L else { return Err(StateCollision) }
+    store
+    .read_model_evidence_envelope(self.rows, address, row.body, extent, fund)
+    .bind(envelope => {
+      open_original_private_evidence(crypto, key, aad, envelope, extent).bind(plaintext => {
+        if "sha256:" + @sha.hex(plaintext) == receipt.cid {
+          Ok(plaintext)
+        } else {
+          Err(DigestMismatch)
+        }
+      })
     })
   })
+}
+
+///|
+fn Store::read_model_evidence_envelope(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  address : String,
+  body : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  match self.decode_private_evidence_parts(body, extent) {
+    Err(issue) => Err(issue)
+    Ok(Some(parts)) => {
+      let bytes = parts.reference.bytes
+      if !fund(
+          7L * bytes.to_int64() + 512L + private_evidence_parts_workspace(bytes),
+        ) {
+        return Err(Database(@sqlite.CapacityExceeded))
+      }
+      parts.read(rows, address)
+    }
+    Ok(None) => {
+      guard self.decode_single_model_evidence_reference(body, extent)
+        is Some(reference) else {
+        return Err(StateCollision)
+      }
+      if !fund(7L * reference.bytes.to_int64() + 512L) {
+        return Err(Database(@sqlite.CapacityExceeded))
+      }
+      self.open_private_model_file(address, reference)
+    }
+  }
+}
+
+///|
+/// Legacy rooted files were each subject to the original record ceiling.
+/// Split locators use the role ceiling for their total and that same record
+/// ceiling for each part.
+fn Store::decode_single_model_evidence_reference(
+  self : Store,
+  body : Bytes,
+  extent : @publication.PrivateEvidenceExtent,
+) -> @run_host.ClientModelEvidenceFileReference? {
+  guard @publication.private_evidence_record_bytes(extent.limit(), extent~)
+    is Some(maximum) &&
+    @run_host.ClientModelEvidenceFileReference::decode(body, maximum)
+    is Some(reference) &&
+    reference.bytes <= self.max_record_bytes else {
+    return None
+  }
+  Some(reference)
 }
 
 ///|
