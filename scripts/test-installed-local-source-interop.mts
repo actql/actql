@@ -294,7 +294,7 @@ try {
       requireProtectedSource(absent);
       assert(!JSON.stringify(absent.report).includes('fixture.absent'));
     }
-  } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
+  } else if (action === 'submit' || action === 'refuse' || action === 'withhold-refusal' || action === 'fail-acquisition') {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
@@ -304,6 +304,13 @@ try {
         assert.equal(error.outcome.kind, 'preparation_failed');
         assert.deepEqual(error.outcome.submissionRef, submissionRef);
         assert.deepEqual(error.outcome.problem, expectedRefusal);
+        return true;
+      });
+    } else if (action === 'withhold-refusal') {
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+        assert.equal(error.code, 'SubmissionUnknown');
+        assert.equal(error.outcome, undefined);
+        assert(!String(error.cause).includes(expectedRefusal.code));
         return true;
       });
     } else if (action === 'fail-acquisition') {
@@ -849,23 +856,27 @@ async function checkSourceAcquisitionRefusals() {
   const cases = [
     ['denied', 'ACTQL_E_ACCOUNT_DENIED', 'operation_failed'],
     ['deferred', 'ClientProgramRejected', 'operation_failed'],
+    ['deferred-without-run-read', 'ClientProgramRejected', 'operation_failed'],
     ['unsupported', 'ClientProgramUnsupported', 'implementation_limit'],
   ] as const;
   for (const [fault, code, classification] of cases) {
     const installed = await fixture(`source-acquisition-${fault}`, {https: fault === 'unsupported'});
     const {root, sourceDirectory, names, program, runtime} = installed;
-    if (fault === 'denied') {
+    const withhold = fault === 'deferred-without-run-read';
+    if (fault === 'denied' || withhold) {
       const accountPath = join(sourceDirectory, 'account.json');
       const account = JSON.parse(await readFile(accountPath, 'utf8'));
-      const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-source-0');
+      const withdrawn = withhold ? 'run-read' : 'read-source-0';
+      const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== withdrawn);
       assert.equal(entries.length, account.entries.length - 1);
       await writeFile(accountPath, canonicalText({...account, entries}));
-    } else if (fault === 'deferred') {
+    }
+    if (fault === 'deferred' || withhold) {
       const sourcePath = join(sourceDirectory, 'source-installation.json');
       const source = JSON.parse(await readFile(sourcePath, 'utf8'));
       source.native.source.acquisition_planning = {policy: 'estimatedLatency', candidates: {}};
       await writeFile(sourcePath, canonicalText(source));
-    } else {
+    } else if (fault === 'unsupported') {
       const environmentPath = join(sourceDirectory, 'environment.json');
       const {evidence_bundle_cid: _, ...environment} = JSON.parse(await readFile(environmentPath, 'utf8'));
       const source = JSON.parse(await readFile(join(sourceDirectory, 'source-installation.json'), 'utf8'));
@@ -887,10 +898,46 @@ async function checkSourceAcquisitionRefusals() {
     const reference = join(sourceDirectory, 'run.json');
     const submission = join(sourceDirectory, 'submission.json');
     const expected = JSON.stringify({code, classification});
-    const call = (action: 'refuse' | 'lookup-failed') => child(['--input-type=module', '-e', sdkOperation,
+    const call = (action: 'refuse' | 'lookup-failed' | 'withhold-refusal') => child(['--input-type=module', '-e', sdkOperation,
       root, action, program, reference, submission, JSON.stringify(names),
     JSON.stringify({files: installed.sourceFiles}), expected], consumer, env,
     `source-acquisition-${fault}-${action}`);
+    if (withhold) {
+      const local = (label: string, args: string[], status = 0) => child([cli, '--mode', 'local',
+        '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, status);
+      const issued = local('withheld-cli-issue', ['new-submission', '--request-id', 'withheld-cli']);
+      const cliRef = join(sourceDirectory, 'withheld-cli.json');
+      await writeFile(cliRef, issued.stdout, {flag: 'wx'});
+      const first = local('withheld-cli-submit', ['run', '--format', 'aql-json', '--json',
+        '--program-file', basename(program), '--submission-ref-file', basename(cliRef),
+        '--operation-attempt-id', 'withheld-cli'], 1);
+      assert.equal(first.stdout, '');
+      assert.match(first.stderr, /LocalSubmissionAuthorizationDenied/u);
+      assert(!first.stderr.includes(code));
+      const sdk = call('withhold-refusal');
+      const submitted = [JSON.parse(issued.stdout), JSON.parse(await readFile(submission, 'utf8'))];
+      const database = new DatabaseSync(installed.journal, {readOnly: true});
+      try {
+        const rows = database.prepare('SELECT revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
+        const saved = rows.all('client_submitted_intents');
+        assert.equal(saved.length, submitted.length);
+        for (const ref of submitted) {
+          const row = saved.find(original => JSON.parse(JSON.parse(String(original.wire)).reference).nonce === ref.nonce);
+          assert(row);
+          assert.equal(row.revision, 1);
+          const record = JSON.parse(String(row.wire));
+          assert.deepEqual(JSON.parse(record.reference), ref);
+          assert.equal(record.phase, 'preparation_failed');
+          assert.equal(record.preparation_problem_code, code);
+          assert.equal(record.preparation_problem_classification, classification);
+          assert.equal(record.run_state_original, undefined);
+        }
+        for (const name of ['client_runs', 'public_index', 'committed_result', 'client_model_call_originals',
+          'client_effect_row_receipt']) assert.equal(rows.all(name).length, 0, name);
+      } finally { database.close(); }
+      report.push({case: fault, cliPid: first.pid, sdkPid: sdk.pid, saved: submitted.length, runs: 0});
+      continue;
+    }
     const first = call('refuse');
     const cold = call('lookup-failed');
     assert.notEqual(cold.pid, first.pid);
