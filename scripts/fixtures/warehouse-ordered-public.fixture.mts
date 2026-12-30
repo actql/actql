@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {copyFile, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
 import {metadataBody as bigQueryMetadata, jobBody} from '../../adapters/connectors/bigquery/test/bigquery-provider-data.fixture.mjs';
 import {metadataBody as snowflakeMetadata, pending} from '../../adapters/connectors/snowflake/test/snowflake-response.fixture.mjs';
@@ -13,7 +14,8 @@ import snowflakeDeclarations from '../../adapters/connectors/snowflake/test/ware
 import {createOwnedScratch} from '../owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../test-native-local-source-result.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
-import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
+import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
+import {writeNativeDuckDbSources} from './native-duckdb-query-adoption.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
 const providerName = process.env.ACTQL_TEST_ORDERED_WAREHOUSE;
@@ -108,7 +110,44 @@ function cellWire(value: unknown): string | null {
   return value === null ? null : String(value);
 }
 
-async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nullRequiredColumn = false) {
+async function unusedDuckDbFixture(directory: string) {
+  const database = join(directory, 'unrelated.duckdb');
+  const db = await DuckDBInstance.create(database);
+  const connection = await db.connect();
+  try {
+    await connection.run('CREATE TABLE records(id INTEGER, amount INTEGER)');
+    await connection.run('INSERT INTO records VALUES (900, 90)');
+  } finally {
+    connection.closeSync();
+    db.closeSync();
+  }
+  const {configurationDirectory} = await writeNativeDuckDbSources({
+    directory: join(directory, 'unrelated-registration'),
+    sources: [{database, schema: 'main', table: 'records', alias: 'unrelated.records'}],
+  }, fileURLToPath(local), join(consumer!, 'package.json'), runtime);
+  const environment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
+  return {
+    environment,
+    async prepareOperator(configuration: string) {
+      const file = 'source-installation.json';
+      const path = join(configuration, 'config.json');
+      const config = JSON.parse(await readFile(path, 'utf8'));
+      assert.equal(config.native.local.source_file, 'config.json');
+      assert.equal(config.native.source.kind, 'https_site');
+      config.native.local.source_file = file;
+      config.native.local.installation_files.push(file);
+      config.native.local.installation_files.sort();
+      await Promise.all([
+        writeFile(path, canonicalJson(config)),
+        copyFile(join(configurationDirectory, file), join(configuration, file)),
+        copyFile(database, join(dirname(configuration), 'unrelated.duckdb')),
+      ]);
+    },
+  };
+}
+
+async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nullRequiredColumn = false,
+  observe?: {unrelatedDuckDb: boolean; connection: ReturnType<typeof workflowWorkObservation>['connection']}) {
   const data = await warehouse(t, rows);
   const execute = async (statement: string) => {
     const returned = await data.execute(statement);
@@ -206,6 +245,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     (bigQuery ? bigQueryDeclarations : snowflakeDeclarations)[keyed ? 'keyed' : 'keyless'],
   ).wire;
   const [view] = JSON.parse(environment).schema_snapshots;
+  const unrelated = observe?.unrelatedDuckDb ? await unusedDuckDbFixture(scratch.path) : undefined;
   const authority = join(scratch.path, 'authority.key'), secret = join(scratch.path, 'provider-token');
   await writeFile(authority, generateKeyPairSync('ed25519').privateKey.export({format: 'pem', type: 'pkcs8'}),
     {mode: 0o600, flag: 'wx'});
@@ -235,7 +275,9 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     queryAliases: [{name: queryTable, sourceRef: view.source_ref,
       sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}]};
   const body = metadata().toString('base64');
-  await adoptHttpsSiteForTest({directory, artifactDirectory: runtime, environment, profile, siteFile, site,
+  await adoptHttpsSiteForTest({directory, artifactDirectory: runtime,
+    environment: unrelated ? combineSourceFixtureEnvironments(environment, environment, unrelated.environment) : environment,
+    ...(unrelated ? {prepareOperator: unrelated.prepareOperator} : {}), profile, siteFile, site,
     realization: 'row-source-acquired', sourceConnection, resources: [resource], results: [results],
     selectedConfiguration: {[metadataFile]: JSON.stringify({
       version: 'actql-' + providerName + '-read-metadata/0.1', ...target, apiOrigin: provider.origin,
@@ -250,7 +292,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nu
     });
   }
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory}});
+    installation: {directory, ...(observe ? {observation: observe.connection} : {})}});
   assert.deepEqual(provider.seen(), []);
   function nextStatement() {
     assert(identity && statement && physicalRows);
@@ -332,6 +374,52 @@ async function checkOmittedRequiredNull(t: TestContext, statement: string, docum
   } finally {
     await client.close();
   }
+}
+
+if (process.env.ACTQL_TEST_WAREHOUSE_UNUSED_DUCKDB === '1') {
+  test('the same warehouse query acquires only its selected HTTP source', async t => {
+    const {createHostObservationConnection}: typeof import('@actql/local-node/observation') =
+      await import(pathToFileURL(resolve('@actql/local-node/observation')).href);
+    const query = 'SELECT ID, SCORE FROM ' + queryTable + ' ' + order + ' LIMIT 3 |> RESULT ' + results;
+    const expected = [{ID: '1', SCORE: '4'}, {ID: '2', SCORE: '4'}, {ID: '3', SCORE: null}];
+    type Observation = {rows: unknown; requests: (string | undefined)[]; statement: string};
+    const observations: Observation[] = [];
+    for (const unrelatedDuckDb of [false, true]) {
+      await t.test(unrelatedDuckDb ? 'unrelated DuckDB registered' : 'HTTP source only', async t => {
+        const work = workflowWorkObservation({createObservation: createHostObservationConnection});
+        const value = await fixture(t, true, baseRows, false, {unrelatedDuckDb, connection: work.connection});
+        const {client, provider} = value;
+        let proof: Observation;
+        try {
+          const signal = AbortSignal.timeout(30_000);
+          const checked = await client.check(query, {kind: 'text', format: 'sql', scope: 'bound_input', signal});
+          assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+          assert.deepEqual(provider.seen(), []);
+          const run = await client.run(query, {format: 'sql', signal});
+          const state = await run.wait({until: 'terminal', signal});
+          assert.equal(state.status, 'succeeded', JSON.stringify(state));
+          assert.equal(state.control?.physical_stop, 'confirmed');
+          const rows = canonicalRows(await run.result(results).all({signal}));
+          assert.deepEqual(rows, expected);
+          const requests = provider.seen().map(request => request.method);
+          assert.deepEqual(requests, bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
+          assert(value.statement);
+          proof = {rows, requests, statement: value.statement};
+        } finally {
+          await client.close();
+        }
+        const counts = work.snapshot();
+        assert(counts.complete, JSON.stringify(counts));
+        assert.equal(counts.sourceAcquisitionStarts, 1);
+        assert.equal(counts.modelCallStarts, 0);
+        assert.equal(counts.effectReplacementReturns, 0);
+        observations.push(proof);
+        value.scratch.passed();
+      });
+    }
+    assert.equal(observations.length, 2);
+    assert.deepEqual(observations[1], observations[0]);
+  });
 }
 
 const scenarios = [
