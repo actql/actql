@@ -167,11 +167,13 @@ pub fn advance_completed_serialization_measure(
         usage.text_bytes > budget.limits.max_text_bytes {
         Err(CaptureLimit)
       } else {
-        Ok(Some({
-          source,
-          usage: { ..usage, work: 0, },
-          wire_nodes: original.receipt.nodes.to_int64(),
-        }))
+        Ok(
+          Some({
+            source,
+            usage: { ..usage, work: 0, },
+            wire_nodes: original.receipt.nodes.to_int64(),
+          }),
+        )
       },
       0,
     )

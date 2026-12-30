@@ -636,7 +636,10 @@ fn measure_client_serialization_workspace(
   let bytes = usage.text_bytes.to_int64() * 6L + nodes * 32L
   let payload = export_limits.payload_wire
   let logical = export_limits.logical_wire
-  let extra_wire_nodes = Int64::max(0L, measured_wire_nodes - usage.nodes.to_int64())
+  let extra_wire_nodes = Int64::max(
+    0L,
+    measured_wire_nodes - usage.nodes.to_int64(),
+  )
   let wire_nodes = nodes + extra_wire_nodes
   let payload_nodes = Int64::min(payload.max_nodes.to_int64(), wire_nodes).to_int()
   let logical_nodes = Int64::min(logical.max_nodes.to_int64(), wire_nodes + 3L).to_int()

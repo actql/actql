@@ -609,7 +609,8 @@ fn charge_stepped_admitted_value(
       if @admitted.reference_available(reference) {
         // Each reference costs one semantic value. Its retained wire can
         // expand into several encoder nodes during the same bounded traversal.
-        budget.reference_wire_nodes += @admitted.reference_wire_nodes(reference).to_int64() - 1L
+        budget.reference_wire_nodes += @admitted.reference_wire_nodes(reference).to_int64() -
+          1L
         charge_stepped_admitted_text(
           budget,
           @admitted.reference_wire(reference),

@@ -293,7 +293,9 @@ fn admit_reference_envelope(
         Resource(_) => resource
         Content(_) => content
       }
-      return admit_reference_envelope(selected, contract, envelope, canonical, nodes)
+      return admit_reference_envelope(
+        selected, contract, envelope, canonical, nodes,
+      )
     }
     Reissue(resolve) => {
       guard resolve(contract, canonical) is Some(source) &&
