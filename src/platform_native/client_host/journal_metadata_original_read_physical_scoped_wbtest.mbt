@@ -32,6 +32,7 @@ impl Show for JournalMetadataFixtureDomainFailure with fn output(self, logger) {
 ///|
 fn journal_metadata_original_read_fixture(
   retained_limit~ : Int64 = 4194304L,
+  journal_name~ : String = "journal-metadata-original-read",
 ) -> JournalMetadataOriginalReadFixture raise {
   let fixture = journal_metadata_original_read_resources(retained_limit)
   fixture.original
@@ -40,9 +41,12 @@ fn journal_metadata_original_read_fixture(
       .borrow_local_host_sqlite(fixture.pair)
       .map_err(issue => OriginalResources(issue))
       .unwrap()
-    // The scoped runner provides an independent physical namespace per case.
+    // Cases that construct more than one owner share the process root but
+    // initialize the Journal's genesis separately for each original.
     let path = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
-      "/journal-metadata-original-read.sqlite3"
+      "/" +
+      journal_name +
+      ".sqlite3"
     match library.open_database_with_custody(path, 2097152L) {
       Ok(value) => fixture.database.val = Some(value)
       Err(failure) => {
@@ -2198,7 +2202,9 @@ async fn run_saved_result_chunk_case(
   name : String,
   run : async (SavedResultChunkFixture) -> Unit,
 ) -> Unit {
-  let physical = journal_metadata_original_read_fixture()
+  let physical = journal_metadata_original_read_fixture(
+    journal_name="journal-metadata-original-read-" + name,
+  )
   // Optimized async continuations can retain the fixture until the task
   // returns. Join that task before acknowledging the parent Library and Read.
   @async.with_task_group(async fn(_) {
@@ -2674,7 +2680,7 @@ async test "Native publication construction keeps the exact retained prefix thro
           (remaining + short, remaining + short, false)
         })
         if short == 0L {
-          capacity_result.unwrap()
+          assert_true(capacity_result is Ok(_))
           assert_true(operation.receiver.return_acknowledged)
           assert_false(operation.pending_scope().unwrap())
         } else {
