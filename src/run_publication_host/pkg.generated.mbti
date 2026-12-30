@@ -1384,6 +1384,8 @@ pub fn client_infer_plan_program_cid(ClientInferPlanGraph) -> String
 
 pub fn client_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -> @lowering_relation.BoundPrepared?
 
+pub fn client_infer_relation_producer(ClientInferOccurrence) -> Int32?
+
 pub fn client_infer_result_artifact_input_binding(ClientInferResultArtifactInput, ClientInferOccurrence, @execution_relation.CompletedOutput) -> Result[(String, String), ClientInferCallScopeIssue]
 
 pub fn client_infer_result_input_inventory_current(ClientInferCallScope) -> Bool

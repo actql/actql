@@ -413,41 +413,6 @@ fn client_content_completion_binding(
 }
 
 ///|
-/// Readmission consumes exact stored bytes under a Host-authenticated original
-/// Run/scope/input binding. The trusted callback must keep that Store custody
-/// available; it is not supplied by a Program or by a provider response.
-fn[R : ClientInferRetainedRows] restore_client_infer_retained_input(
-  sequence : @execution.GeneratedSequence,
-  infer_step : Int32,
-  expected_binding : String,
-  saved_binding : String,
-  descriptor_wire : String,
-  supplied_rows : R,
-  custody_available : () -> Bool,
-  reference_issuer? : @admitted.ReferenceIssuer,
-  original_read~ : ClientInferOriginalInputRead? = None,
-) -> Result[ClientInferRetainedInput, ClientInferRetainedInputIssue] {
-  let owner = @execution.generated_sequence_owner(sequence)
-  guard @lower.node_at(@lower.bound_preparation(owner), infer_step)
-    is Some(node) &&
-    @lower.payload(node) is @lower.Infer(_) &&
-    @lower.node_input_target(node, 0) == Some(@pipeline.Step(infer_step - 1)) else {
-    return Err(BindingMismatch)
-  }
-  restore_client_retained_completion(
-    @execution.generated_completion_preparation(sequence),
-    infer_step - 1,
-    expected_binding,
-    saved_binding,
-    descriptor_wire,
-    supplied_rows,
-    custody_available,
-    reference_issuer?,
-    original_read~,
-  )
-}
-
-///|
 /// One receiving retention owner for both Model input and its Content producer.
 /// The caller selects metadata only; original completion and byte custody must
 /// still be authenticated before the exact stored rows are readmitted.
@@ -738,10 +703,17 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
     ) {
     return Err(UnsupportedProgram)
   }
-  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
-    if !client_selected_model_sequence_matches(occurrence, sequence) {
+  let input_sequence = if @publication_host.client_infer_occurrence_is_selected(
+      occurrence,
+    ) {
+    guard client_selected_model_sequence_matches(occurrence, sequence) &&
+      @publication_host.client_infer_relation_producer(occurrence)
+      is Some(producer) &&
+      @execution.select_generated_sequence_step(sequence, producer)
+      is Some(input_sequence) else {
       return Err(UnsupportedProgram)
     }
+    input_sequence
   } else {
     if @execution.generated_sequence_step_count(sequence) != step {
       return Err(UnsupportedProgram)
@@ -752,9 +724,10 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
         return Err(UnsupportedProgram)
       }
     }
+    sequence
   }
   start_client_restored_infer_input_sequence(
-    sequence,
+    input_sequence,
     step,
     expected_binding,
     saved_binding,
@@ -795,10 +768,13 @@ fn[R : ClientInferRetainedRows] start_client_restored_infer_input_sequence(
     Ok(value) => value
     Err(issue) => return Err(Preparation(issue))
   }
+  guard target is @pipeline.Step(input_step) else {
+    return Err(RetainedInput(BindingMismatch))
+  }
   let retained = match
-    restore_client_infer_retained_input(
-      sequence,
-      step,
+    restore_client_retained_completion(
+      @execution.generated_completion_preparation(sequence),
+      input_step,
       expected_binding,
       saved_binding,
       descriptor_wire,

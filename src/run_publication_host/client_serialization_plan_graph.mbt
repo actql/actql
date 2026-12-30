@@ -690,28 +690,64 @@ fn client_serialization_model_output_direct(
 }
 
 ///|
-/// A selected Content operation can borrow only its exact original Relation
-/// port. Earlier work remains owned by its task and is never lowered again.
+/// A selected Content operation borrows the checked input of its order plan.
 pub fn client_serialization_relation_producer(
   graph : @strategy.CheckedDAG,
   task : Int32,
   barrier : @lower.PreparedSerialization,
 ) -> Int32? {
-  let step = @lower.serialization_step(barrier)
-  let owner = @lower.serialization_owner(barrier)
-  guard @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+  client_selected_relation_producer(
+    graph,
+    task,
+    @lower.serialization_owner(barrier),
+    @lower.serialization_step(barrier),
+    @pipeline.serialization_order_input(@lower.serialization_order(barrier)),
+  )
+}
+
+///|
+/// A selected Model readmits the completion of its original Relation input.
+pub fn client_infer_relation_producer(
+  occurrence : ClientInferOccurrence,
+) -> Int32? {
+  guard @lower.node_at(
+      @lower.bound_preparation(occurrence.preparation),
+      occurrence.step,
+    )
+    is Some(node) &&
+    @lower.node_input_target(node, 0) is Some(target) else {
+    return None
+  }
+  client_selected_relation_producer(
+    occurrence.owner.graph,
+    occurrence.task,
+    occurrence.preparation,
+    occurrence.step,
+    target,
+  )
+}
+
+///|
+/// Only a single exact DAG edge can lend its original Relation port.
+fn client_selected_relation_producer(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  owner : @lower.BoundPrepared,
+  step : Int32,
+  target : @pipeline.Target,
+) -> Int32? {
+  guard target is @pipeline.Step(terminal) &&
+    @strategy.graph_task_selected_step(graph, task) == Some(step) &&
     @strategy.graph_task_owner(graph, task) is Some(receiver) &&
-    physical_equal(receiver, owner) &&
-    @pipeline.serialization_order_input(@lower.serialization_order(barrier))
-    is @pipeline.Step(terminal) else {
+    physical_equal(receiver, owner) else {
     return None
   }
   let mut original = None
   for edge in graph.data_iter() {
     if edge.consumer == task && edge.operation_input == Some((step, 0)) {
       guard original is None &&
-        edge.target == @pipeline.Step(terminal) &&
-        @strategy.graph_task_target(graph, edge.producer) == Some(edge.target) &&
+        edge.target == target &&
+        @strategy.graph_task_target(graph, edge.producer) == Some(target) &&
         @strategy.graph_task_owner(graph, edge.producer) is Some(producer) &&
         physical_equal(producer, owner) else {
         return None

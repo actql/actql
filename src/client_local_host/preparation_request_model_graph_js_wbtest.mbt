@@ -988,6 +988,121 @@ test "a later Join retains its original Values and selected Model through Reques
     terminal_content=None,
   )
   assert_true(selected.model_local_requirements(f.prepared) is Some(_))
+  let (sequence, _) = lower_request_model_component(
+    f.prepared,
+    f.request,
+    f.graph,
+    f.contracts,
+    None,
+    [],
+    whole_sources=[],
+  )
+  let model_owner = @execution.generated_sequence_owner(sequence)
+  // Export the real completed Assert, under the same owner and step that
+  // backed the Model checkpoint. The selected Model may not rerun this prefix.
+  let producer = @publication_host.client_infer_relation_producer(f.occurrence).unwrap()
+  assert_eq(producer, 2)
+  let (execution, measurement, mapping) = original_composed_keyed_test_limits()
+  let run_producer = (task, inputs) => {
+    let sequences = prepare_client_local_sequences_owned(
+      Pure(f.prepared),
+      f.contracts,
+      f.contracts.original.values_body,
+      f.contracts.original.fragment_body,
+      f.contracts.original.ordered_body,
+      selected_task=Some(task),
+      complete_input_rows=None,
+    ).unwrap()
+    let sequence = sequences[0]
+    let provider = @local.local_bounded_relation_provider(
+      execution, measurement, sequence,
+    ).unwrap()
+    let child = @local.start_managed_provider_with_inputs_and_execution(
+      provider,
+      sequence,
+      inputs,
+      execution.rows.max_rows,
+      measurement.max_bytes,
+      execution,
+    ).unwrap()
+    let mut completed = None
+    for _ in 0..<100 {
+      match @local.advance_managed_provider(child, 100).unwrap() {
+        @local.Complete(output, ..) => {
+          completed = Some(output)
+          break
+        }
+        @local.Continue(..) | @local.Settling(_, ..) => ()
+        _ => fail("the original producer did not settle")
+      }
+    }
+    (child, completed.unwrap())
+  }
+  let (seed, seed_output) = run_producer(0, [])
+  let input = @execution.bind_completed_operation_input(
+    model_owner, producer, 0, model_owner, seed_output,
+  ).unwrap()
+  let read = @execution.prepare_producer_read(
+    model_owner,
+    input,
+    execution.rows.operation_entries,
+    measurement.max_bytes,
+  ).unwrap()
+  let (assertion, completed) = run_producer(producer, [
+    @local.managed_provider_relation_input(read),
+  ])
+  let retained = export_client_infer_retained_input(completed, "original-input").unwrap()
+  let restore = (candidate, saved_binding, available) => {
+    start_client_restored_composed_infer_input(
+      f.occurrence,
+      candidate,
+      retained.binding,
+      saved_binding,
+      retained.descriptor_wire,
+      retained.rows,
+      available,
+      execution,
+      mapping,
+    )
+  }
+  assert_true(
+    restore(sequence, "other-input", () => true)
+    is Err(RetainedInput(BindingMismatch)),
+  )
+  assert_true(
+    restore(sequence, retained.binding, () => false)
+    is Err(RetainedInput(CustodyUnavailable)),
+  )
+  assert_true(
+    restore(
+      @execution.select_generated_sequence_step(sequence, 1).unwrap(),
+      retained.binding,
+      () => true,
+    )
+    is Err(UnsupportedProgram),
+  )
+  let restored = restore(sequence, retained.binding, () => true).unwrap()
+  let mut mapped = None
+  for _ in 0..<100 {
+    match advance_client_infer_input(restored, 100).unwrap() {
+      Complete(rows, ..) => {
+        mapped = Some(rows)
+        break
+      }
+      Continue(..) => ()
+      _ => fail("the original Model input did not reach mapping")
+    }
+  }
+  let rows = mapped.unwrap()
+  assert_eq(@execution.prepared_infer_rows_count(rows), 1)
+  assert_true(
+    @execution.prepared_infer_rows_value(rows, 0, 0).unwrap().value
+    is @admitted.Text("first"),
+  )
+  assert_true(client_infer_completion_preparation(restored, rows) is Some(_))
+  assert_true(cleanup_client_infer_input(restored).unwrap())
+  assert_true(@local.cleanup_managed_provider(assertion).unwrap())
+  assert_true(@local.cleanup_managed_provider(seed).unwrap())
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
