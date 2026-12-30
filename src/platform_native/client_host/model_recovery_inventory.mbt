@@ -330,6 +330,11 @@ fn capture_returned_work_model_scopes(
     // The terminal Write must check that Entry and its settlement again.
     let entry_acknowledged = work.entry_recorded &&
       work.entry_attempt is Some(_)
+    // The stopped dispatch proof already excludes every unknown outcome
+    // except the missing outcome of its own proven unsent Entry.
+    let unresolved = refused is None &&
+      work.active is Some(active) &&
+      @infer.unknown_calls(active)
     guard publisher.authority.capture is Some(capture) &&
       physical_equal(work.capture, capture) &&
       physical_equal(work.definition, publisher.definition) &&
@@ -337,7 +342,7 @@ fn capture_returned_work_model_scopes(
       is @host.SameRequest &&
       (!work.entry_recording || entry_acknowledged || refused is Some(_)) &&
       work.entry_issue is None &&
-      !(work.active is Some(active) && @infer.unknown_calls(active)) else {
+      !unresolved else {
       return None
     }
     match work.scope {
