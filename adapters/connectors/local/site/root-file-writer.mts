@@ -48,7 +48,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
       !Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 2147483647 ||
       typeof assertCurrent !== 'function' || rootMatches !== undefined && typeof rootMatches !== 'function' ||
       !Number.isSafeInteger(writeQuantumBytes) ||
-      writeQuantumBytes < 1 || writeQuantumBytes > 65536 ||
+      !moon.clientNodeRootFileWindow(writeQuantumBytes) ||
       observeWriteBytes !== undefined && typeof observeWriteBytes !== 'function') fail('InvalidLocalFileWrite');
   const components = moon.clientProjectFileWritePathComponents(path, temporaryName);
   if (components.length === 0) fail('InvalidLocalFileWrite');
@@ -149,7 +149,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
         // same original Store callback. No conversion or lossy text path.
         try {ordinaryBacking.call(bufferBacking.call(bytes));}
         catch {fail('InvalidLocalFileWriteBytes');}
-        if (bytes.length > maxBytes-written) fail('LocalFileBytesLimit');
+        if (!moon.clientNodeRootTransferFits(written, bytes.length, maxBytes, maxBytes, false)) fail('LocalFileBytesLimit');
         writeRootFileBytes(moon, bytes, writeQuantumBytes, length => {
           current();
           const observed = observeWriteBytes?.(BigInt(length));

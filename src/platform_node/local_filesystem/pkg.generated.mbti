@@ -14,11 +14,17 @@ import {
 // Values
 pub fn client_close_node_root_file(((NodeRootCleanupLoan) -> Int32) -> Int32, () -> NodeRootCloseOutcome) -> NodeRootCloseOutcome
 
-pub fn client_is_node_store_owner_artifact(String) -> Bool
-
 pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
 
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
+
+pub fn client_node_root_file_window(Double) -> Bool
+
+pub fn client_node_root_read_limits(Double, Double, Double, Double, Double, Double) -> Bool
+
+pub fn client_node_root_transfer_fits(Double, Double, Double, Double, Bool) -> Bool
+
+pub fn client_project_file_read_path_components(String, Int32, Int32) -> FixedArray[String]
 
 pub fn client_project_file_write_path_components(String, String) -> FixedArray[String]
 

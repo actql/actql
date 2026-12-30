@@ -128,7 +128,12 @@ declare module '*_build/js/release/build/connectors/duckdb/conformance/conforman
 
 declare module '*_build/js/release/build/platform_node/local_filesystem/local_filesystem.js' {
   export function clientProjectFileWritePathComponents(path: string, temporaryName: string): readonly string[];
-  export function clientIsNodeStoreOwnerArtifact(name: string): boolean;
+  export function clientProjectFileReadPathComponents(path: string, bytes: number, depth: number): readonly string[];
+  export function clientNodeRootFileWindow(size: number): boolean;
+  export function clientNodeRootReadLimits(entries: number, depth: number, path: number, files: number,
+    fileBytes: number, readBytes: number): boolean;
+  export function clientNodeRootTransferFits(used: number, bytes: number, perFile: number,
+    total: number, twoPasses: boolean): boolean;
   export function clientWriteNodeRootFile(
     bytes: Uint8Array,
     quantum: number,

@@ -1,10 +1,4 @@
 ///|
-#export_name("clientIsNodeStoreOwnerArtifact")
-pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
-  @physical.is_publication_store_owner_artifact(name)
-}
-
-///|
 /// A refused path has no components. Accepted paths are always nonempty.
 #export_name("clientProjectFileWritePathComponents")
 pub fn client_project_file_write_path_components(
@@ -46,7 +40,7 @@ pub fn client_write_node_root_file(
   before_write : (Int32) -> Unit,
   borrow : (Int32, Int32, (NodeRootWriterLoan) -> Unit) -> Unit,
 ) -> Unit {
-  guard quantum > 0 && quantum <= 65536 else {
+  guard client_node_root_file_window(quantum.to_double()) else {
     node_file_operation_failure("LocalFileWriteFailed")
     return
   }

@@ -1,11 +1,14 @@
-import type {clientIsNodeStoreOwnerArtifact, clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
+import type {clientProjectFileReadPathComponents, clientNodeRootReadLimits, clientNodeRootTransferFits, clientNodeRootFileWindow, clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
   clientReopenNodeRootFile, clientWalkNodeProjectDirectory}
   from '../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 
 export type RootFileReaderRuntime = Readonly<{
-  clientIsNodeStoreOwnerArtifact: typeof clientIsNodeStoreOwnerArtifact;
+  clientProjectFileReadPathComponents: typeof clientProjectFileReadPathComponents;
+  clientNodeRootReadLimits: typeof clientNodeRootReadLimits;
+  clientNodeRootTransferFits: typeof clientNodeRootTransferFits;
+  clientNodeRootFileWindow: typeof clientNodeRootFileWindow;
   clientMeasureNodeRootFile: typeof clientMeasureNodeRootFile;
   clientNodeRootFileMetadataVersion: typeof clientNodeRootFileMetadataVersion;
   clientReadNodeResultPayload: typeof clientReadNodeResultPayload;
@@ -134,12 +137,9 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
           names.some(name => !Object.hasOwn(fields[name] ?? {}, 'value'))) fail('InvalidLocalFileReadLimits');
       const bounds = Object.freeze(Object.fromEntries(names.map(name => [name, fields[name].value]))) as
         Readonly<Record<typeof names[number], number>>;
-      if (!positive(bounds.maxEntries) ||
-          !positive(bounds.maxDepth) || bounds.maxDepth > 128 ||
-          !positive(bounds.maxPathBytes) || bounds.maxPathBytes > 4096 ||
-          !positive(bounds.maxFiles) || bounds.maxFiles > bounds.maxEntries ||
-          !Number.isSafeInteger(bounds.maxFileBytes) || bounds.maxFileBytes < 0 ||
-          !Number.isSafeInteger(bounds.maxReadBytes) || bounds.maxReadBytes < bounds.maxFileBytes) {
+      if (!names.every(name => Number.isSafeInteger(bounds[name])) ||
+          !moon.clientNodeRootReadLimits(bounds.maxEntries, bounds.maxDepth, bounds.maxPathBytes,
+            bounds.maxFiles, bounds.maxFileBytes, bounds.maxReadBytes)) {
         fail('InvalidLocalFileReadLimits');
       }
       const slots: Slot[] = [];
@@ -178,7 +178,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
         slots.splice(slots.indexOf(slot), 1);
       }
       function reserveRead(size: bigint) {
-        if (size > BigInt(bounds.maxFileBytes) || size > BigInt(bounds.maxReadBytes - readBytes))
+        if (!moon.clientNodeRootTransferFits(readBytes, Number(size), bounds.maxFileBytes, bounds.maxReadBytes, false))
           fail('LocalFileBytesLimit');
         readBytes += Number(size);
       }
@@ -215,11 +215,9 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
         return work.catch(cause => {failure = cause;throw cause;}).finally(() => {flight = undefined;});
       }
       function pathComponents(path: string) {
-        if (typeof path !== 'string' || !path.isWellFormed() || !path ||
-            Buffer.byteLength(path) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
-        const components = path.split('/');
-        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0') || moon.clientIsNodeStoreOwnerArtifact(name)) ||
-            components.length - 1 > bounds.maxDepth) fail('InvalidLocalFilePath');
+        if (typeof path !== 'string' || !path.isWellFormed()) fail('InvalidLocalFilePath');
+        const components = moon.clientProjectFileReadPathComponents(path, bounds.maxPathBytes, bounds.maxDepth);
+        if (!components.length) fail('InvalidLocalFilePath');
         return components;
       }
       function openPath(components: readonly string[]) {
@@ -314,7 +312,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
           check();
           if (slots.length !== 0 || flight !== undefined || failure !== undefined ||
               pathComponents(directory.name).length !== 1 || pathComponents(file.name).length !== 1 ||
-              file.bytes < 0n || file.bytes > BigInt(bounds.maxFileBytes)) fail('InvalidLocalFileReadLimits');
+              !moon.clientNodeRootTransferFits(0, Number(file.bytes), bounds.maxFileBytes, bounds.maxReadBytes, false)) fail('InvalidLocalFileReadLimits');
           const allocation = acquire('openFileDirectory', root, directory.name, 1);
           const {opened, area, metadata: generation} = moon.clientReopenNodeRootFile(
             {device: file.device, inode: file.inode, size: file.bytes},
@@ -348,10 +346,10 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
           }
           const windowBytes = consumer?.windowBytes ?? 0;
           const accept = consumer?.accept, currentWindow = consumer?.currentWindow;
-          if (consumer !== undefined && (!positive(windowBytes) || windowBytes > 65536 ||
+          if (consumer !== undefined && (!Number.isSafeInteger(windowBytes) || !moon.clientNodeRootFileWindow(windowBytes) ||
               typeof accept !== 'function' || currentWindow !== undefined && typeof currentWindow !== 'function'))
             fail('InvalidLocalFileReadLimits');
-          if (consumer !== undefined && size * 2n > BigInt(bounds.maxReadBytes - readBytes)) {
+          if (consumer !== undefined && !moon.clientNodeRootTransferFits(readBytes, Number(size), bounds.maxReadBytes, bounds.maxReadBytes, true)) {
             fail('LocalFileBytesLimit');
           }
           return execute(async () => {
