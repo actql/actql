@@ -45,6 +45,7 @@ import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectO
 import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
+import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
 import {captureNativeMockCommand, nativeLauncherEnvelope,
@@ -5279,12 +5280,13 @@ const projectModelApprovalClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
-const [project, phase, document, journal, modelCount, sources] = process.argv.slice(1);
+const [project, phase, document, journal, modelCount, sources, expectedRefusal, expectedCheckpoint] = process.argv.slice(1);
 process.chdir(project);
 const format = document.endsWith('.sql') ? 'sql' : document.endsWith('.aql') ? 'aql' : undefined;
 const wire = await readFile(document, 'utf8');
@@ -5352,19 +5354,28 @@ async function runPhase() {
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(15000);
-  if (phase === 'submit' || phase === 'approve' || phase === 'advance') {
+  if (phase === 'submit' || phase === 'approve' || phase === 'advance' || phase === 'approve-effect') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
     assert(checkpoint);
     const {items} = await client.checkpoints({checkpointId: checkpoint});
-    assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [['model_invocation', checkpoint]]);
+    const effect = phase === 'approve-effect';
+    const kind = effect ? 'effect_set' : 'model_invocation';
+    if (effect) assert.equal(checkpoint, expectedCheckpoint);
+    assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [[kind, checkpoint]]);
     if (phase === 'submit') {
       console.log(JSON.stringify({submissionRef, ref: run.ref, runId: waiting.run_id, checkpoint}));
     } else {
-      const key = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
+      const reviewer = ${JSON.stringify(projectFileStoreReviewer)};
+      const keyFile = effect ? join(homedir(), '.config', 'actql', reviewer.privateKeyFile)
+        : join(project, 'source/direct-model-reviewer-key.pem');
+      const key = createPrivateKey(await readFile(keyFile));
       const answer = await signCheckpointAnswer(items[0], 'approved', {
-        keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, key),
+        keyId: effect ? reviewer.keyId : 'direct-model-reviewer-key',
+        reviewerId: effect ? reviewer.id : 'direct-model-reviewer',
+        ...(effect ? {authorityScopeCid: run.ref.authorityScopeCid} : {}),
+        sign: bytes => sign(null, bytes, key),
       });
       assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
     }
@@ -5375,11 +5386,20 @@ async function runPhase() {
     assert.equal(next.control?.physical_stop, 'confirmed');
     assert.equal(next.result_available, false);
     assert(next.checkpoint?.id);
-    console.log(JSON.stringify({runId: next.run_id, checkpoint: next.checkpoint.id, ref: run.ref}));
+    console.log(JSON.stringify({runId: next.run_id, checkpoint: next.checkpoint.id,
+      checkpointKind: next.checkpoint.kind, ref: run.ref}));
     return;
   }
   if (phase !== 'submit') {
     const state = phase === 'cold' ? await run.status() : await run.wait({until: 'terminal', signal: signal()});
+    if (expectedRefusal) {
+      assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
+        ['failed', 'confirmed', false, expectedRefusal]);
+      await assert.rejects(run.result('answer').all());
+      if (phase === 'cold') assert.equal(physicalStarts, 0);
+      console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, state}));
+      return;
+    }
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
@@ -5761,10 +5781,12 @@ const csvApprovalSelections = ['csv-cli', 'csv-sdk'] as const;
 const valuesResultSelections = ['values-result-cli', 'values-result-sdk',
   'values-result-two-stage-cli', 'values-result-two-stage-sdk'] as const;
 const filteredCsvApprovals = [
-  {selection: 'csv-model-filtered-cli', entry: 'cli', variant: 'csv'},
-  {selection: 'csv-model-filtered-sdk', entry: 'sdk', variant: 'csv'},
-  {selection: 'csv-store-model-filtered-cli', entry: 'cli', variant: 'csv-file-store'},
-  {selection: 'csv-store-model-filtered-sdk', entry: 'sdk', variant: 'csv-file-store'},
+  {selection: 'csv-model-filtered-cli', entry: 'cli', variant: 'csv', review: 'none'},
+  {selection: 'csv-model-filtered-sdk', entry: 'sdk', variant: 'csv', review: 'none'},
+  {selection: 'csv-store-model-filtered-cli', entry: 'cli', variant: 'csv-file-store', review: 'signed'},
+  {selection: 'csv-store-model-filtered-sdk', entry: 'sdk', variant: 'csv-file-store', review: 'signed'},
+  {selection: 'csv-store-model-filtered-allow-cli', entry: 'cli', variant: 'csv-file-store', review: 'allow-only'},
+  {selection: 'csv-store-model-filtered-allow-sdk', entry: 'sdk', variant: 'csv-file-store', review: 'allow-only'},
 ] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
@@ -5895,12 +5917,16 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           } finally { db.closeSync(); }
           await writeFile(project + '.resident.json', canonicalText({database, environment, source}), {flag: 'wx'});
         }
+        const signedStore = filteredCsv?.review === 'signed';
+        const storeRefusal = filteredCsv?.review === 'allow-only' ? 'ACTQL_E_ACCOUNT_DENIED' : '';
         if (sources.endsWith('file-store')) {
-          // Initial signing opens the operator Host before Project adoption.
           const operator = join(home, '.config', 'actql');
           await mkdir(operator, {recursive: true, mode: 0o700});
-          await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}),
-            {mode: 0o600, flag: 'wx'});
+          // The adopted external reviewer supplies its own Host document.
+          if (!signedStore || entry === 'cli') {
+            await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}),
+              {mode: 0o600, flag: 'wx'});
+          }
         }
         const store = variant.endsWith('file-store');
         const format = jsonValuesStore || valuesResult ? 'json' : valuesStore || csv ? 'aql'
@@ -5964,7 +5990,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram);
         const policyInput = project + '.policy-program.json';
-        await writeFile(policyInput, canonicalText({file: basename(program), format, source}), {flag: 'wx'});
+        const storeReview = entry === 'cli' ? 'initial-local' : 'external-signature';
+        await writeFile(policyInput, canonicalText({file: basename(program), format, source,
+          ...(signedStore ? {fixture: {modelItems: 1, storeReview}} : {})}), {flag: 'wx'});
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, runtime, csv && !filteredCsv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
@@ -6031,14 +6059,31 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
         };
         const destination = join(project, 'destination');
+        const effectReceiptCount = () => {
+          const db = new DatabaseSync(journal, {readOnly: true});
+          try {
+            return db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace='client_effect_row_receipt'").get()?.n;
+          } finally {db.close();}
+        };
+        const checkUnwritten = async () => {
+          assert.deepEqual(await readdir(destination), []);
+          assert.equal(effectReceiptCount(), 0);
+        };
+        const storeEvidence = () => {
+          const db = new DatabaseSync(journal, {readOnly: true});
+          try {
+            return db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN
+              ('client_run_execution_decisions', 'client_model_call_originals', 'client_model_call_settlements',
+               'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index', 'committed_result')
+              ORDER BY namespace, record_key`).all().map(({namespace, record_key, revision, body}) =>
+              [namespace, record_key, revision, createHash('sha256').update(body as Uint8Array).digest('hex')]);
+          } finally {db.close();}
+        };
         const stored = async () => {
           assert.deepEqual(await readdir(destination), ['one.jsonl']);
           const output = join(destination, 'one.jsonl');
           assert.equal(await readFile(output, 'utf8'), '{"outcome":"ok"}\n');
-          const db = new DatabaseSync(journal, {readOnly: true});
-          try {
-            assert.equal(db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace='client_effect_row_receipt'").get()?.n, 1);
-          } finally {db.close();}
+          assert.equal(effectReceiptCount(), 1);
           const {ino, mtimeNs} = await stat(output, {bigint: true});
           return {ino, mtimeNs};
         };
@@ -6050,8 +6095,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         };
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
-        const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document, journal, pair || units?.checkOnly === 'two-models' ? '2' : '1', sources], consumer, 30000);
+        const sdk = (phase: string, document: string, checkpoint = '') => invoke(['--input-type=module', '-e',
+          projectModelApprovalClient, project, phase, document, journal, pair || units?.checkOnly === 'two-models' ? '2' : '1',
+          sources, storeRefusal, checkpoint], consumer, 30000);
         const projectSelection = () => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
@@ -6077,6 +6123,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let submitted, approved, runId;
         let initialPlan;
         let advancePid: number | undefined;
+        let modelApprovalPid: number | undefined;
         const checkNext = async (pid: number, original: string, next: string) => {
           advancePid = pid;
           assert(next);
@@ -6142,7 +6189,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(submitted.value.status, 'waiting_checkpoint');
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
-          if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
+          if (signedStore || storeRefusal) await checkUnwritten();
+          else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           if (valuesStore) {
             initialPlan = await native('explain', '--run', runId, '--json');
             assert.equal(modelSends, before);
@@ -6159,11 +6207,28 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             await checkNext(advanced.pid, checkpoint, advanced.value.checkpoint.checkpoint_id);
             checkpoint = advanced.value.checkpoint.checkpoint_id;
           }
-          approved = await native('approve', checkpoint,
+          const resolved = await native('approve', checkpoint,
             '--signer', 'direct-model-reviewer', '--wait', '--json');
-          assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
-          assert.equal(approved.value.control?.physical_stop, 'confirmed');
-          assert.equal(approved.value.run_id, runId);
+          assert.equal(resolved.value.control?.physical_stop, 'confirmed');
+          assert.equal(resolved.value.run_id, runId);
+          if (signedStore) {
+            assert.equal(resolved.value.status, 'waiting_checkpoint');
+            assert.equal(resolved.value.checkpoint?.kind, 'effect_set');
+            assert.equal(resolved.value.result_available, false);
+            const effect = resolved.value.checkpoint.checkpoint_id;
+            assert(effect && effect !== checkpoint);
+            assert.equal(modelSends - before, 1);
+            await checkUnwritten();
+            modelApprovalPid = resolved.pid;
+            approved = await native('approve', effect, '--wait', '--json');
+          } else {
+            approved = resolved;
+          }
+          if (!storeRefusal) {
+            assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
+            assert.equal(approved.value.control?.physical_stop, 'confirmed');
+            assert.equal(approved.value.run_id, runId);
+          }
         } else {
           if (units?.checkOnly) {
             assert.equal((await sdk('check-units', program)).value.physicalStarts, 0);
@@ -6176,7 +6241,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           runId = submitted.value.runId;
           await writeFile(reference, canonicalText(submitted.value.submissionRef));
           assert.equal(modelSends, before);
-          if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
+          if (signedStore || storeRefusal) await checkUnwritten();
+          else if (store || valuesResult) assert.deepEqual(await readdir(destination), []);
           await withdrawInput();
           if (pair) {
             const advanced = await sdk('advance', reference);
@@ -6184,7 +6250,20 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(advanced.value.ref, submitted.value.ref);
             await checkNext(advanced.pid, submitted.value.checkpoint, advanced.value.checkpoint);
           }
-          approved = await sdk('approve', reference);
+          if (signedStore) {
+            const waiting = await sdk('advance', reference);
+            assert.equal(waiting.value.runId, runId);
+            assert.deepEqual(waiting.value.ref, submitted.value.ref);
+            assert.equal(waiting.value.checkpointKind, 'effect_set');
+            assert.notEqual(waiting.value.checkpoint, submitted.value.checkpoint);
+            assert(waiting.value.checkpoint);
+            assert.equal(modelSends - before, 1);
+            await checkUnwritten();
+            modelApprovalPid = waiting.pid;
+            approved = await sdk('approve-effect', reference, waiting.value.checkpoint);
+          } else {
+            approved = await sdk('approve', reference);
+          }
           assert.equal(approved.value.runId, runId);
           assert.deepEqual(approved.value.ref, submitted.value.ref);
         }
@@ -6192,7 +6271,30 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
+        if (storeRefusal) {
+          const stopped = entry === 'cli' ? approved.value : approved.value.state;
+          const beforeCold = storeEvidence();
+          assert(!beforeCold.some(([namespace]) => namespace === 'public_index' || namespace === 'committed_result'));
+          const cold = entry === 'cli' ? await native('status', runId, '--json') : await sdk('cold', reference);
+          const observed = entry === 'cli' ? cold.value : cold.value.state;
+          for (const state of [stopped, observed]) {
+            assert.equal(state.run_id, runId);
+            assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
+              ['failed', 'confirmed', false, storeRefusal]);
+          }
+          assert.equal(observed.revision, stopped.revision);
+          if (entry === 'sdk') assert.deepEqual(cold.value.ref, submitted.value.ref);
+          assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+          await checkUnwritten();
+          assert.deepEqual(storeEvidence(), beforeCold);
+          assert.equal(modelSends - before, 1);
+          assert.equal(restGets, 0);
+          report.push({projectModelApproval: cases, runId, refusal: storeRefusal,
+            submitPid: submitted.pid, approvalPid: approved.pid, coldPid: cold.pid, modelSends: 1, writes: 0});
+          continue;
+        }
         const committed = store ? await stored() : undefined;
+        const beforeColdStore = signedStore ? storeEvidence() : undefined;
         const sendsBeforeColdRead = modelSends;
         const getsBeforeColdRead = restGets;
         const cold = await (async () => {
@@ -6217,6 +6319,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         })();
         if (store) {
           assert.deepEqual(await stored(), committed);
+          if (signedStore) assert.deepEqual(storeEvidence(), beforeColdStore);
           assert.equal(cold.value.rows.length, 1);
           assert.equal(cold.value.rows[0].name, 'one.jsonl');
           assert.equal(cold.value.rows[0].row_count, 1);
@@ -6260,6 +6363,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         }
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
         if (pair) assert(advancePid && ![submitted.pid, approved.pid, cold.pid].includes(advancePid));
+        if (signedStore) assert(modelApprovalPid && ![submitted.pid, approved.pid, cold.pid].includes(modelApprovalPid));
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
@@ -6267,6 +6371,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const verified = {
           projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
+          ...(signedStore ? {modelApprovalPid, effectApprovalPid: approved.pid} : {}),
           ...(filteredCsv || units || twoStageValuesResult ? {
             submitPid: submitted.pid, approvalPid: approved.pid, additionalModelSends: modelSends - sendsBeforeColdRead,
             additionalSourceGets: restGets - getsBeforeColdRead,
