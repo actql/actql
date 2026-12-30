@@ -30,13 +30,24 @@ test "completed evidence retains exact occurrence but no permission after physic
   assert_eq(descriptor.values, { nodes: 6, text_bytes: 10, work: 16, })
   assert_true(retained_completion_can_handoff(evidence, output))
   assert_true(retained_completion_material(evidence, output) is Some(_))
+  let receiver = typed_receiver(owner, "[{\"select\":[\"n\"]}]")
+  let read = prepare_producer_read(
+    receiver,
+    bind_completed_input(receiver, 0, owner, output).unwrap(),
+    10,
+    10,
+  ).unwrap()
+  let input = fixed_completed_relation_read(read)
+  assert_eq(fixed_relation_read_value_usage(input), Some(descriptor.values))
+  let foreign = typed_receiver(owner, "[{\"select\":[\"n\"]}]")
+  assert_false(fixed_relation_read_matches_input(input, foreign, 0))
   live.val = false
+  assert_true(fixed_relation_read_value_usage(input) is None)
   assert_true(retained_completion_matches_output(evidence, output))
   assert_eq(retained_completion_descriptor(evidence), descriptor)
   assert_false(retained_completion_can_handoff(evidence, output))
   assert_true(retained_completion_material(evidence, output) is None)
   assert_true(retain_completion_evidence(output, 10, 10) is Err(Unavailable))
-  let receiver = typed_receiver(owner, "[{\"select\":[\"n\"]}]")
   assert_true(
     bind_completed_input(receiver, 0, owner, output) is Err(ProducerUnavailable),
   )

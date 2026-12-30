@@ -126,6 +126,20 @@ pub fn fixed_relation_read_has_cell_access(read : FixedRelationRead) -> Bool {
 }
 
 ///|
+/// Use the existing admitted geometry at this live receiving port. A
+/// retained completion's receipt bounds its complete value forest, so it
+/// also bounds a projection of that same forest.
+pub fn fixed_relation_read_value_usage(read : FixedRelationRead) -> ValueUsage? {
+  match read {
+    CompletedRelation(value) =>
+      producer_read_retained_material(value).map(material => {
+        material.receipt.usage
+      })
+    SuppliedRelation(value) => supplied_relation_read_value_usage(value)
+  }
+}
+
+///|
 pub fn fixed_relation_read_cell(
   read : FixedRelationRead,
   row : Int32,

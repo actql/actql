@@ -927,6 +927,8 @@ pub fn fixed_relation_read_schema(FixedRelationRead) -> @relation_schema.Schema
 
 pub fn fixed_relation_read_supplied(FixedRelationRead) -> SuppliedRelationRead?
 
+pub fn fixed_relation_read_value_usage(FixedRelationRead) -> ValueUsage?
+
 pub fn fixed_relation_stream_measurement_matches(FixedProducerStreamMeasuredOutput, Array[FixedRelationRead], AdmittedOutputStreamReceipt, Int32, Int32) -> Bool
 
 pub fn fixed_supplied_relation_read(SuppliedRelationRead) -> FixedRelationRead

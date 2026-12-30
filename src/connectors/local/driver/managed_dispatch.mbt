@@ -980,8 +980,11 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     sequence, relation_inputs,
   )
   let slot = local_task_slot(installed, task)
-  let supplied = match relation_inputs {
-    [SuppliedRelationInput(read)] => Some(read)
+  let original_input = match relation_inputs {
+    [OrdinaryRelationInput(read)] =>
+      Some(@execution.fixed_completed_relation_read(read))
+    [SuppliedRelationInput(read)] =>
+      Some(@execution.fixed_supplied_relation_read(read))
     _ => None
   }
   let (metered_start, original_funding) = match
@@ -989,7 +992,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       installed.implementation,
       slot,
       sequence,
-      supplied~,
+      original_input,
     ) {
     Some(capacity) => (Some(capacity), MeteredModel)
     None =>

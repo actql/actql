@@ -161,7 +161,7 @@ pub fn local_module_max_work(LocalComputeModule) -> Int32
 
 pub fn local_module_measurement_limits(LocalComputeModule) -> @execution_relation.FixedInputGuardMeasureLimits
 
-pub fn local_module_metered_model_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, supplied? : @execution_relation.SuppliedRelationRead?) -> @execution_relation.ExecutionCapacity?
+pub fn local_module_metered_model_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, @execution_relation.FixedRelationRead?) -> @execution_relation.ExecutionCapacity?
 
 pub fn local_module_metered_output_start_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?
 

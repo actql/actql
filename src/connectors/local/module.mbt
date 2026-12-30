@@ -417,7 +417,7 @@ pub fn local_module_metered_model_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
-  supplied~ : @execution.SuppliedRelationRead? = None,
+  input : @execution.FixedRelationRead?,
 ) -> @execution.ExecutionCapacity? {
   guard local_module_managed_provider(installed, slot, sequence)
     is Some(provider) &&
@@ -447,10 +447,8 @@ pub fn local_module_metered_model_start_capacity(
       return None
     }
   }
-  let selected = if supplied is Some(read) &&
-    local_metered_model_supplied_unique_capacity(
-      prefix, read, input_limits, measurement,
-    )
+  let selected = if input is Some(read) &&
+    local_metered_model_unique_capacity(prefix, read, input_limits, measurement)
     is Some(measured) &&
     measured.retained_bytes <= start.retained_bytes &&
     measured.execution_bytes <= start.execution_bytes {
@@ -479,12 +477,12 @@ let metered_model_output_workspace_bytes : Int64 = @execution.preparation_repres
 ).unwrap()
 
 ///|
-// UNIQUE forwards every checked value in its only supplied input. The row
-// builder already measured the same immutable values, including text and
-// row containers. Keep the key/index, recheck and frame allowances intact.
-fn local_metered_model_supplied_unique_capacity(
+// UNIQUE forwards every checked value in its only received input. The
+// admitted capture or completion receipt already measures that value
+// forest. Keep the key/index, recheck and frame allowances intact.
+fn local_metered_model_unique_capacity(
   prefix : @execution.GeneratedSequence,
-  read : @execution.SuppliedRelationRead,
+  read : @execution.FixedRelationRead,
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -497,8 +495,8 @@ fn local_metered_model_supplied_unique_capacity(
     @schema.all_fields_required(@lower.kernel_input_schema(kernel)) &&
     @lower.node_at(@lower.bound_preparation(owner), 0) is Some(node) &&
     @schema.all_fields_required(@lower.node_output_schema(node)) &&
-    @execution.supplied_relation_read_matches_operation_input(read, owner, 0, 0) &&
-    @execution.supplied_relation_read_value_usage(read) is Some(actual) &&
+    @execution.fixed_relation_read_matches_operation_input(read, owner, 0, 0) &&
+    @execution.fixed_relation_read_value_usage(read) is Some(actual) &&
     @execution.select_generated_sequence_step(prefix, 0) is Some(selected) else {
     return None
   }
