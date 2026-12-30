@@ -360,7 +360,7 @@ test "a shared predecessor lasts through both branches and both named Results st
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let original = prepare_source_free_runtime_requirements(
+  let original = prepare_source_free_runtime_requirements_result(
     prepared,
     contracts,
     assets.values,

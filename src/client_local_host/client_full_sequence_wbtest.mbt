@@ -144,7 +144,7 @@ test "split Local tasks prepare each original Fragment once and retain just the 
     ).unwrap()
     assert_eq(sequences.length(), @strategy.graph_task_count(graph))
     assert_eq(created, count)
-    let requirements = prepare_source_free_runtime_requirements(
+    let requirements = prepare_source_free_runtime_requirements_result(
       prepared,
       installed,
       assets.values,

@@ -10,7 +10,7 @@ fn runtime_result_contracts() -> ClientInstalledSequenceContracts {
 }
 
 ///|
-test "runtime requirements Result retains checked originals and Option compatibility" {
+test "runtime requirements Result retains the checked originals" {
   let assets = @publication_host.client_local_product_assets()
   let prepared = source_free_requirements_prepared()
   let contracts = runtime_result_contracts()
@@ -34,23 +34,6 @@ test "runtime requirements Result retains checked originals and Option compatibi
   )
   assert_eq(result.maximum_limits().attempts, 1)
   assert_true(result.simultaneous_limits() is None)
-  let legacy = prepare_source_free_runtime_requirements(
-    prepared,
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
-  assert_true(
-    legacy.matches(
-      prepared,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-    ),
-  )
-  assert_eq(legacy.maximum_limits(), result.maximum_limits())
 }
 
 ///|
@@ -69,16 +52,6 @@ test "runtime requirements Result preserves the original sequence selection refu
       assets.ordered,
     )
     is Err(SequencePreparation(Unsupported)),
-  )
-  assert_true(
-    prepare_source_free_runtime_requirements(
-      prepared,
-      contracts,
-      changed_values,
-      Some(assets.fragment),
-      assets.ordered,
-    )
-    is None,
   )
 }
 

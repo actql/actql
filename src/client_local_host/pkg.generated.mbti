@@ -1516,8 +1516,6 @@ pub fn prepare_single_captured_local_installed_ledger(@run_publication_host.Prep
 
 pub fn prepare_source_free_local_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
 
-pub fn prepare_source_free_runtime_requirements(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> ClientLocalRequirements?
-
 pub fn prepare_source_free_runtime_requirements_result(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, runtime_budget? : (Int64, Int64)?, source_free_max_work? : Int32?, graph_storage? : Bool) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue]
 
 pub fn prepared_installed_capture_query_requirements(ClientInstalledManagedCapturePlan) -> Array[@query_planning.QueryRequirement]

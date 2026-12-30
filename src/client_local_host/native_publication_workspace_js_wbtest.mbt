@@ -171,7 +171,7 @@ fn native_publication_workspace_component(
   }
   let contracts = original.installed_contracts
   let requirements = if program is Some(_) {
-    prepare_source_free_runtime_requirements(
+    prepare_source_free_runtime_requirements_result(
       prepared,
       contracts,
       assets.values,

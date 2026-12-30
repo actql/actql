@@ -199,7 +199,7 @@ test "Local Values publishes 1001 rows when the Host omits the Named Result row 
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let requirements = @client_local_host.prepare_source_free_runtime_requirements(
+  let requirements = @client_local_host.prepare_source_free_runtime_requirements_result(
     prepared,
     registry,
     assets.values,

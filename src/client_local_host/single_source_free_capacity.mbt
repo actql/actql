@@ -76,22 +76,6 @@ pub fn prepare_source_free_local_requirements(
 }
 
 ///|
-/// Select demand for the managed Local runtime. Each actual provider, import
-/// and output must still be admitted on the same finite original Ledger before
-/// construction. A legacy whole-graph simultaneous quote is not a prerequisite.
-pub fn prepare_source_free_runtime_requirements(
-  prepared : @publication_host.PreparedClientProgram,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> ClientLocalRequirements? {
-  prepare_source_free_runtime_requirements_result(
-    prepared, installed_contracts, values_body, fragment_body, ordered_body,
-  ).to_option()
-}
-
-///|
 /// Same original checked graph/installed contracts and finite runtime demand.
 /// This result retains why selection failed; it does not retry preparation,
 /// enlarge a policy, infer a budget dimension, or issue execution authority.

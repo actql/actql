@@ -14,14 +14,14 @@ pub fn configure_source_free_local_compute_on_ledger(
   }
   // The installed root already bounds actual provider, import and output
   // admission. A simultaneous whole-graph estimate is not a start condition.
-  guard @local.prepare_source_free_runtime_requirements(
+  guard @local.prepare_source_free_runtime_requirements_result(
       plan.prepared,
       installed_contracts,
       values_body,
       fragment_body,
       ordered_body,
     )
-    is Some(original) else {
+    is Ok(original) else {
     return Err(Configuration)
   }
   guard @local.open_source_free_local_retained_host_on_ledger(

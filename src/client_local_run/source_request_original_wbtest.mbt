@@ -74,7 +74,7 @@ test "published Source Run keeps original input intent instead of legacy source-
   @host.validate_client_run_binding(
     expected,
     local_run_prepared(original),
-    local_run_compiled(original),
+    original.compiled,
     local_run_definition(original),
   ).unwrap()
   let input = @input.local_submitted_preparation_input(submitted)

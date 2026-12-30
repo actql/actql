@@ -61,7 +61,7 @@ test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
       4 * branches + 1,
     )
     assert_true(native_client_local_values_profile_supported(prepared))
-    let requirements = @local.prepare_source_free_runtime_requirements(
+    let requirements = @local.prepare_source_free_runtime_requirements_result(
       prepared,
       contracts,
       assets.values,

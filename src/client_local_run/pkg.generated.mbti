@@ -69,8 +69,6 @@ pub fn[E] issue_local_sdk_read_grant_from_store(LocalPublicationPreflight, @exec
 
 pub fn issue_local_source_free_invocation(LocalComputeHost, LocalComputeStart, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
-pub fn issue_source_free_local_run_invocation(LocalRunPlan) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
 pub fn local_compute_producers(LocalComputeHost) -> Array[Int32]
 
 pub fn local_compute_run(LocalComputeHost) -> @physical_strategy_host.CapturedDAG
@@ -90,8 +88,6 @@ pub fn local_result_publication_contracts(LocalResultPublication) -> Array[@run_
 pub fn local_run_admission(LocalRunPlan) -> @run_publication.RunPublicationAdmission
 
 pub fn local_run_compilation(LocalRunPlan) -> @run_publication_host.ClientTaskCompilation
-
-pub fn local_run_compiled(LocalRunPlan) -> @run_publication_host.ClientCompiledRun
 
 pub fn local_run_definition(LocalRunPlan) -> @run_publication.PublicationContract
 

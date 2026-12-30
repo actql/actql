@@ -12,8 +12,15 @@ pub fn issue_local_source_free_invocation(
   if !local_publication_current(host, account) {
     return Err(AuthorizationMismatch)
   }
+  let limits = local_run_material_limits()
   let (observation, invocation) = match
-    issue_source_free_local_run_invocation(host.plan) {
+    @host.issue_client_compiled_local_values_invocation(
+      host.plan.compiled,
+      host.plan.definition,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
   }

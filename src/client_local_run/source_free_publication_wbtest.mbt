@@ -226,7 +226,7 @@ fn exercise_source_free_named_publication(
     assets.ordered,
   ).unwrap()
   let prepared = local_run_prepared(plan)
-  let requirements = @local.prepare_source_free_runtime_requirements(
+  let requirements = @local.prepare_source_free_runtime_requirements_result(
     prepared,
     installed,
     assets.values,

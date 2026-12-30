@@ -55,7 +55,7 @@ test "source-free plan retains original compiled policy before invocation" {
       prepared(@input.Program(program)),
     ] {
     let plan = source_free_policy_plan(input).unwrap()
-    let compiled = local_run_compiled(plan)
+    let compiled = plan.compiled
     assert_true(@host.client_compiled_run_matches(compiled, plan.prepared))
     assert_true(
       physical_equal(
@@ -73,7 +73,14 @@ test "source-free plan retains original compiled policy before invocation" {
         ),
       ],
     )
-    let (observation, invocation) = issue_source_free_local_run_invocation(plan).unwrap()
+    let limits = local_run_material_limits()
+    let (observation, invocation) = @host.issue_client_compiled_local_values_invocation(
+      compiled,
+      plan.definition,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+    ).unwrap()
     let body = @json.parse(@publication.run_evidence_value_json(observation))
     let fields = match body {
       Object(fields) => fields
@@ -108,12 +115,20 @@ test "source-free plan retains original compiled policy before invocation" {
 test "missing source-free policy does not synthesize Source or Model policy" {
   let original = plan(prepared(@input.Aql("SELECT 1 AS n")), "missing-policy")
   assert_true(
-    @host.client_compiled_run_source_free_result_policy_body(
-      local_run_compiled(original),
-    )
+    @host.client_compiled_run_source_free_result_policy_body(original.compiled)
     is None,
   )
-  assert_true(issue_source_free_local_run_invocation(original) is Err(_))
+  let limits = local_run_material_limits()
+  assert_true(
+    @host.issue_client_compiled_local_values_invocation(
+      original.compiled,
+      original.definition,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+    )
+    is Err(_),
+  )
   assert_eq(@host.prepared_client_acquisition_count(original.prepared), 0)
 }
 

@@ -987,7 +987,7 @@ fn original_graph_parallel_requirements(
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  prepare_source_free_runtime_requirements(
+  prepare_source_free_runtime_requirements_result(
     prepared,
     installed,
     assets.values,

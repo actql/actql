@@ -13,7 +13,7 @@ test "original policy packet has exact bounded Native custody bytes" {
     let plan = source_free_policy_plan(input).unwrap()
     let wire = @host.issue_client_run_policy_originals(
       plan.prepared,
-      compiled=local_run_compiled(plan),
+      compiled=plan.compiled,
     ).unwrap()
     assert_eq(wire, policy_original_packet)
     let bodies = @host.read_client_run_policy_originals(wire).unwrap()
@@ -32,7 +32,7 @@ test "original policy packet has exact bounded Native custody bytes" {
     )
     assert_true(
       physical_equal(
-        @host.client_compiled_run_admission(local_run_compiled(plan)),
+        @host.client_compiled_run_admission(plan.compiled),
         plan.admission,
       ),
     )
@@ -51,7 +51,7 @@ test "policy packet cannot manufacture missing or foreign compiled originals" {
   assert_true(
     @host.issue_client_run_policy_originals(
       original.prepared,
-      compiled=local_run_compiled(foreign),
+      compiled=foreign.compiled,
     )
     is Err(ForeignRun),
   )
@@ -59,7 +59,7 @@ test "policy packet cannot manufacture missing or foreign compiled originals" {
   assert_true(
     @host.issue_client_run_policy_originals(
       missing.prepared,
-      compiled=local_run_compiled(missing),
+      compiled=missing.compiled,
     )
     is Err(PublicationPolicy(_)),
   )

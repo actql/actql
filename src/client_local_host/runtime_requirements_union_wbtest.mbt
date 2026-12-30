@@ -69,7 +69,7 @@ test "managed runtime UNION requirements follow checked demand beyond fixed slot
         ") SELECT SUM(v) AS n FROM t",
       ),
     )
-    let original = prepare_source_free_runtime_requirements(
+    let original = prepare_source_free_runtime_requirements_result(
       prepared,
       contracts,
       assets.values,
