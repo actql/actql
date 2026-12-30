@@ -53,11 +53,11 @@ fn explanation_step_key_matches(original : WireValue, fact : WireValue) -> Bool 
   response_same(key, facts_key, "compiled_plan_cid") &&
   response_same(key, facts_key, "stage_ordinal") &&
   response_same(occurrence, facts_occurrence, "kind") &&
-  if wire_string(wire_field(occurrence, "kind")) == "operation" {
+  (if wire_string(wire_field(occurrence, "kind")) == "operation" {
     response_same(occurrence, facts_occurrence, "operation_ordinal")
   } else {
     response_same(occurrence, facts_occurrence, "input_port_ordinal")
-  }
+  })
 }
 
 ///|

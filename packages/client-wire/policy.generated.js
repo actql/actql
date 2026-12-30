@@ -637,8 +637,8 @@ var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS1
 var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS1504 = "InvalidHostObservationSelection";
 var _M0MPB4Iter4dropN6constrS912GcE = 0;
 var _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS1607 = { _0: 500, _1: "ClientHostFailure" };
-var _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS2505 = "InvalidClientRequest";
-var _M0FP45actql5actql20client__wire__policy6export26effect__http__read__limitsN6recordS2537 = new _M0TP45actql5actql20client__wire__policy6export20EffectHttpReadLimits(16384, 256);
+var _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS2532 = "InvalidClientRequest";
+var _M0FP45actql5actql20client__wire__policy6export26effect__http__read__limitsN6recordS2564 = new _M0TP45actql5actql20client__wire__policy6export20EffectHttpReadLimits(16384, 256);
 var _M0FP35actql5actql13connector__io50registered__sdk__credential__wire__position__validN6recordS1768 = new _M0TPC16string10StringView(" ", 0, 1);
 var _M0FP35actql5actql13connector__io29credential__exchange__headersN5tupleS1807 = { _0: "accept", _1: "application/json" };
 var _M0FP35actql5actql13connector__io29credential__exchange__headersN5tupleS1808 = { _0: "content-type", _1: "application/json" };
@@ -6610,11 +6610,88 @@ function _M0FP45actql5actql20client__wire__policy6export25wire__result__descript
     return false;
   }
 }
+function _M0FP45actql5actql20client__wire__policy6export31explanation__step__key__matches(original, fact) {
+  const key = _M0FP45actql5actql20client__wire__policy6export11wire__field(original, "key");
+  const facts_key = _M0FP45actql5actql20client__wire__policy6export11wire__field(fact, "key");
+  const occurrence = _M0FP45actql5actql20client__wire__policy6export11wire__field(key, "occurrence");
+  const facts_occurrence = _M0FP45actql5actql20client__wire__policy6export11wire__field(facts_key, "occurrence");
+  return _M0FP45actql5actql20client__wire__policy6export14response__same(key, facts_key, "self_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(key, facts_key, "compiled_plan_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(key, facts_key, "stage_ordinal") && (_M0FP45actql5actql20client__wire__policy6export14response__same(occurrence, facts_occurrence, "kind") && (_M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(occurrence, "kind")) === "operation" ? _M0FP45actql5actql20client__wire__policy6export14response__same(occurrence, facts_occurrence, "operation_ordinal") : _M0FP45actql5actql20client__wire__policy6export14response__same(occurrence, facts_occurrence, "input_port_ordinal")))));
+}
+function _M0FP45actql5actql20client__wire__policy6export31explanation__step__ports__match(original, fact) {
+  const input_ids = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(fact, "input_ports"));
+  const output_ids = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(fact, "output_ports"));
+  let input = 0;
+  let output = 0;
+  const _bind = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(original, "ports"));
+  const _bind$2 = _bind.length;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind$2) {
+      const port = _bind[_];
+      const id = _M0FP45actql5actql20client__wire__policy6export11wire__field(port, "port_id");
+      if (_M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(port, "role")) === "input") {
+        let _tmp$2;
+        if (input >= input_ids.length) {
+          _tmp$2 = true;
+        } else {
+          const _tmp$3 = input;
+          _tmp$2 = !_M0FP45actql5actql20client__wire__policy6export11wire__equal(id, _tmp$3 >>> 0 < input_ids.length ? input_ids[_tmp$3] : $oob());
+        }
+        if (_tmp$2) {
+          return false;
+        }
+        input = input + 1 | 0;
+      } else {
+        let _tmp$2;
+        if (output >= output_ids.length) {
+          _tmp$2 = true;
+        } else {
+          const _tmp$3 = output;
+          _tmp$2 = !_M0FP45actql5actql20client__wire__policy6export11wire__equal(id, _tmp$3 >>> 0 < output_ids.length ? output_ids[_tmp$3] : $oob());
+        }
+        if (_tmp$2) {
+          return false;
+        }
+        output = output + 1 | 0;
+      }
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return input === input_ids.length && output === output_ids.length;
+}
+function _M0FP45actql5actql20client__wire__policy6export25explanation__steps__match(logical, facts) {
+  const original = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(logical, "steps"));
+  const explained = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(facts, "steps"));
+  if (original.length !== explained.length) {
+    return false;
+  }
+  const _bind = original.length;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < _bind) {
+      const step = i >>> 0 < original.length ? original[i] : $oob();
+      const fact = i >>> 0 < explained.length ? explained[i] : $oob();
+      if (!_M0FP45actql5actql20client__wire__policy6export14response__same(step, fact, "step_id") || (!_M0FP45actql5actql20client__wire__policy6export14response__same(step, fact, "operator") || (!_M0FP45actql5actql20client__wire__policy6export31explanation__step__key__matches(step, fact) || !_M0FP45actql5actql20client__wire__policy6export31explanation__step__ports__match(step, fact)))) {
+        return false;
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return true;
+}
 function _M0FP45actql5actql20client__wire__policy6export32wire__explanation__plan__binding(plan, facts) {
   const effectful = _M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(plan, "version")) === "actql-effectful-static-plan-view/0.1";
   const component = effectful ? _M0FP45actql5actql20client__wire__policy6export11wire__field(_M0FP45actql5actql20client__wire__policy6export11wire__field(plan, "computation"), "plan_view") : plan;
   const logical = _M0FP45actql5actql20client__wire__policy6export11wire__field(component, "logical_map");
-  return _M0FP45actql5actql20client__wire__policy6export14response__same(logical, component, "compiled_plan_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(facts, logical, "program_definition_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(facts, component, "compiled_plan_cid") && (_M0FP45actql5actql20client__wire__policy6export17response__matches(facts, "logical_map_cid", logical, "self_cid") && (!effectful || _M0FP45actql5actql20client__wire__policy6export14response__same(logical, plan, "program_definition_cid") && _M0FP45actql5actql20client__wire__policy6export14response__same(facts, plan, "parameter_values_cid")))));
+  return _M0FP45actql5actql20client__wire__policy6export14response__same(logical, component, "compiled_plan_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(facts, logical, "program_definition_cid") && (_M0FP45actql5actql20client__wire__policy6export14response__same(facts, component, "compiled_plan_cid") && (_M0FP45actql5actql20client__wire__policy6export17response__matches(facts, "logical_map_cid", logical, "self_cid") && (_M0FP45actql5actql20client__wire__policy6export25explanation__steps__match(logical, facts) && (!effectful || _M0FP45actql5actql20client__wire__policy6export14response__same(logical, plan, "program_definition_cid") && _M0FP45actql5actql20client__wire__policy6export14response__same(facts, plan, "parameter_values_cid"))))));
 }
 function _M0FP45actql5actql20client__wire__policy6export26wire__explanation__binding(view) {
   const facts = _M0FP45actql5actql20client__wire__policy6export11wire__field(view, "facts");
@@ -7609,7 +7686,7 @@ function _M0FP45actql5actql20client__wire__policy6export25client__http__view__is
           break _L$2;
         }
         default: {
-          return _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS2505;
+          return _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS2532;
         }
       }
     }
@@ -7692,7 +7769,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__requ
   return 16;
 }
 function _M0FP45actql5actql20client__wire__policy6export26effect__http__read__limits() {
-  return _M0FP45actql5actql20client__wire__policy6export34freeze__effect__http__read__limits(_M0FP45actql5actql20client__wire__policy6export26effect__http__read__limitsN6recordS2537);
+  return _M0FP45actql5actql20client__wire__policy6export34freeze__effect__http__read__limits(_M0FP45actql5actql20client__wire__policy6export26effect__http__read__limitsN6recordS2564);
 }
 function _M0FP45actql5actql20client__wire__policy6export40credential__http__authorization__headers(presentation, secret) {
   let selection;
@@ -7760,7 +7837,7 @@ function _M0FP45actql5actql20client__wire__policy6export20refuse__effect__httpGd
   refuse(code);
   return $panic("Effect HTTP refusal callback returned");
 }
-function _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2574(_env) {
+function _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2601(_env) {
   const now = _env._2;
   const refuse = _env._1;
   const expires_at = _env._0;
@@ -7829,10 +7906,10 @@ function _M0FP45actql5actql20client__wire__policy6export22effect__http__original
             if (_M0MP35actql5actql13connector__io18EffectHttpOriginal7matches(_original, url, secret, verb, names, values, wire)) {
               const physical = prepare_physical();
               const _env = { _0: expires_at, _1: refuse, _2: now };
-              const remaining = _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2574(_env);
+              const remaining = _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2601(_env);
               const assert_current = (before_clock) => {
                 before_clock();
-                _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2574(_env);
+                _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2601(_env);
               };
               const _bind$4 = (maximum, borrow_secret, before_clock) => {
                 const secret$2 = borrow_secret(credentialReference, expires_at);
