@@ -22,11 +22,13 @@ extern "js" fn read_policy(
   rows : (Double, Double) -> String,
   containers : (Double, Double, Double, Double) -> String,
   charge : (Double, (Double) -> Unit) -> String,
+  command : (Double, Double) -> String,
+  frame : (Double, Double) -> String,
   remaining : () -> Double,
   usage : () -> DuckDBOperationPolicy,
 ) -> DuckDBOperationPolicy =
-  #|(columns, rows, containers, charge, remaining, usage) =>
-  #|  Object.freeze({columns, rows, containers, charge, remaining, usage})
+  #|(columns, rows, containers, charge, command, frame, remaining, usage) =>
+  #|  Object.freeze({columns, rows, containers, charge, command, frame, remaining, usage})
 
 ///|
 extern "js" fn read_usage(
@@ -45,6 +47,9 @@ pub fn duckdb_operation_read_policy(
   max_transport_bytes : Double,
   max_container_bytes : Double,
   max_native_vector_rows : Double,
+  max_sql : Double,
+  max_parameters : Double,
+  frame_bytes : Double,
 ) -> DuckDBOperationPolicy {
   let budget = @operation.ReadBudget::new({
     max_columns: max_columns.to_int64(),
@@ -70,6 +75,16 @@ pub fn duckdb_operation_read_policy(
       )
     },
     (bytes, put) => read_issue(budget.charge(bytes.to_int64(), _ => put(bytes))),
+    (sql, parameters) => {
+      if sql < 0.0 || sql > max_sql {
+        "SqlBytes"
+      } else if parameters < 0.0 || parameters > max_parameters {
+        "Parameters"
+      } else {
+        read_issue(budget.check_containers(0L, parameters.to_int64(), 0L, 0L))
+      }
+    },
+    (used, bytes) => if bytes > frame_bytes - used { "ChunkBytes" } else { "" },
     () => budget.transport_remaining().to_double(),
     () => {
       let (rows, cells, bytes) = budget.usage()
@@ -242,4 +257,53 @@ pub fn duckdb_operation_frame_refusal(
       ),
     ),
   )
+}
+
+///|
+#export_name("duckdbOperationValidFrameLimits")
+pub fn duckdb_operation_valid_frame_limits(
+  total : Double,
+  rows : Double,
+  bytes : Double,
+  container : Double,
+  single : Double,
+) -> Bool {
+  @operation.valid_frame_limits(
+    total.to_int64(),
+    optional_bound(rows),
+    optional_bound(bytes),
+    optional_bound(container),
+    optional_bound(single),
+  )
+}
+
+///|
+#export_name("duckdbOperationTransportWindow")
+pub fn duckdb_operation_transport_window(
+  rows : Double,
+  bytes : Double,
+  chunk_rows : Double,
+  chunk_bytes : Double,
+  single : Double,
+  receiver_rows : Double,
+  receiver_bytes : Double,
+  selected : (Double, Double, Double) -> Unit,
+) -> Bool {
+  match
+    @operation.transport_window(
+      rows.to_int64(),
+      bytes.to_int64(),
+      optional_bound(chunk_rows),
+      optional_bound(chunk_bytes),
+      optional_bound(single),
+      receiver_rows.to_int64(),
+      receiver_bytes.to_int64(),
+    ) {
+    Err(_) => false
+    Ok(None) => true
+    Ok(Some((r, b, s))) => {
+      selected(r.to_double(), b.to_double(), s.unwrap_or(-1L).to_double())
+      true
+    }
+  }
 }

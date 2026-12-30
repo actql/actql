@@ -12,6 +12,10 @@ pub fn frame_row_byte_limit(Int64, Int64?, Int64, Int64) -> Int64
 
 pub fn frame_rows(Int64, Int64) -> Int64
 
+pub fn transport_window(Int64, Int64, Int64?, Int64?, Int64?, Int64, Int64) -> Result[(Int64, Int64, Int64?)?, Unit]
+
+pub fn valid_frame_limits(Int64, Int64?, Int64?, Int64?, Int64?) -> Bool
+
 // Errors
 
 // Types and methods

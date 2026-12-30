@@ -185,3 +185,53 @@ pub fn frame_refusal(
     ChunkBytes
   }
 }
+
+///|
+/// The physical receiver and the configured batch both constrain each
+/// frame. A zero cumulative allowance has no positive window to select.
+pub fn transport_window(
+  rows : Int64,
+  bytes : Int64,
+  chunk_rows : Int64?,
+  chunk_bytes : Int64?,
+  single_row : Int64?,
+  receiver_rows : Int64,
+  receiver_bytes : Int64,
+) -> Result[(Int64, Int64, Int64?)?, Unit] {
+  if rows == 0L || bytes == 0L {
+    return Ok(None)
+  }
+  guard receiver_rows > 0L && receiver_bytes > 0L else { return Err(()) }
+  let row_limit = frame_rows(receiver_rows, chunk_rows.unwrap_or(receiver_rows))
+  let byte_limit = Int64::min(
+    receiver_bytes,
+    chunk_bytes.unwrap_or(receiver_bytes),
+  )
+  Ok(
+    Some(
+      (
+        frame_rows(rows, row_limit),
+        Int64::min(bytes, byte_limit),
+        single_row.map(n => Int64::min(n, receiver_bytes)),
+      ),
+    ),
+  )
+}
+
+///|
+pub fn valid_frame_limits(
+  total : Int64,
+  rows : Int64?,
+  bytes : Int64?,
+  container : Int64?,
+  single : Int64?,
+) -> Bool {
+  match (container, single) {
+    (None, None) => true
+    (Some(_), _) =>
+      rows is Some(_) &&
+      bytes is Some(width) &&
+      (single is None || (single is Some(n) && n >= width && n <= total))
+    _ => false
+  }
+}

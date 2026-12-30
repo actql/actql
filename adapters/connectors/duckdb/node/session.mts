@@ -79,9 +79,9 @@ export async function resolveLocalSourceFile(path: string) {
 
 // A caller's cancellation deadline is not native settlement. Keep observing the
 // original operation and retain its cleanup responsibility after returning early.
-export async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Value>, limits: Limits,
+export async function cancellationBoundary<Value>(start: (limits: ValidatedLimits) => Promise<Value>, supplied: Limits,
   signal?: AbortSignal, accounting?: Settlement) {
-  limits = validateLimits(limits);
+  const limits = validateLimits(supplied) as ValidatedLimits;
   if (limits.cancelWaitMs === undefined || !signal) return start(limits);
   const wait = duckdbOperationCancellationWait();
   let terminalError: CleanupFailure | null | undefined;
@@ -126,10 +126,9 @@ export async function cancellationBoundary<Value>(start: (limits: Limits) => Pro
   throw failure;
 }
 
-export async function usingSession<Value>(path: string, readonly: boolean, suppliedLimits: Limits,
+export async function usingSession<Value>(path: string, readonly: boolean, limits: ValidatedLimits,
   body: SessionBody<Value> | {run: CooperativeSessionBody}, signal?: AbortSignal,
   accounting?: Accounting, shared?: SharedDatabase, inputFiles: readonly string[] = []) {
-  const limits = validateLimits(suppliedLimits) as ValidatedLimits;
   // The byte-priced containers here are scoped to SELECT / source receiving.
   if (!readonly && limits.maxContainerBytes !== undefined) {
     throw new DuckDBTransportError('InvalidLimits');
@@ -138,8 +137,10 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
   if (bounded) assertBoundedVectorRuntime();
   accounting?.started();
   const lifecycle = duckdbOperationSessionPolicy(signal?.aborted ?? false);
+  const frameLimit = limits.maxChunkBytes ?? limits.maxTransportBytes;
   const budget = duckdbOperationReadPolicy(limits.maxColumns, limits.maxRows, limits.maxCells,
-    limits.maxTransportBytes, limits.maxContainerBytes ?? -1, bounded ? maxNativeVectorRows : -1);
+    limits.maxTransportBytes, limits.maxContainerBytes ?? -1, bounded ? maxNativeVectorRows : -1,
+    limits.maxSqlBytes, limits.maxParameters, frameLimit);
   const requireOperation = (issue: string) => {
     if (issue) throw new DuckDBTransportError(issue);
   };
@@ -185,20 +186,13 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
     assertLive();
     if (lifecycle.commandPending()) throw new DuckDBTransportError('ConcurrentCommand');
     if (receiveMetadata !== undefined && typeof receiveMetadata !== 'function') throw new DuckDBTransportError('InvalidMetadataReceiver');
-    if (typeof sql !== 'string' || Buffer.byteLength(sql, 'utf8') > limits.maxSqlBytes) {
-      throw new DuckDBTransportError('SqlBytes');
-    }
-    if (!Array.isArray(parameters) || parameters.length > limits.maxParameters) {
-      throw new DuckDBTransportError('Parameters');
-    }
-    requireOperation(budget.containers(0, parameters.length, 0, 0));
+    requireOperation(budget.command(typeof sql === 'string' ? Buffer.byteLength(sql, 'utf8') : -1,
+      Array.isArray(parameters) ? parameters.length : -1));
     // Snapshot plain transport parameters before the first await. No Neo object
     // or caller-owned mutable array may change a bound command during execution.
     const bound = parameters.map(({ type, value }) => {
       if (bounded) {
-        if (typeof value === 'string' && Buffer.byteLength(value, 'utf8') > limits.maxChunkBytes) {
-          throw new DuckDBTransportError('ChunkBytes');
-        }
+        if (typeof value === 'string') requireOperation(budget.frame(0, Buffer.byteLength(value, 'utf8')));
         if ((value !== null && typeof value !== 'string' && typeof value !== 'boolean') ||
             !type || typeof type.id !== 'string' || type.id.length > 32 ||
             Object.keys(type).some(key => !['id', 'precision', 'scale'].includes(key)) ||
@@ -209,11 +203,11 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
       return {type: {...type}, value};
     });
     let parameterBytes = Buffer.byteLength('{"parameters":[]}\n', 'utf8');
-    if (bounded && parameterBytes > limits.maxChunkBytes) throw new DuckDBTransportError('ChunkBytes');
+    if (bounded) requireOperation(budget.frame(0, parameterBytes));
     chargeBytes(parameterBytes);
     for (let i = 0; i < bound.length; i++) {
       const bytes = Buffer.byteLength(JSON.stringify(bound[i]), 'utf8') + (i === 0 ? 0 : 1);
-      if (bounded && bytes > limits.maxChunkBytes - parameterBytes) throw new DuckDBTransportError('ChunkBytes');
+      if (bounded) requireOperation(budget.frame(parameterBytes, bytes));
       chargeBytes(bytes);
       parameterBytes += bytes;
     }
@@ -261,17 +255,17 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
       let fieldBytes = Buffer.byteLength('{"fields":[]}\n', 'utf8');
       for (let i = 0; i < result.columnCount; i++) {
         const name = result.columnName(i);
-        if (bounded && Buffer.byteLength(name, 'utf8') > limits.maxChunkBytes) throw new DuckDBTransportError('ChunkBytes');
+        if (bounded) requireOperation(budget.frame(0, Buffer.byteLength(name, 'utf8')));
         const field = Object.freeze({name, type: physicalType(result.columnType(i))});
         const bytes = Buffer.byteLength(JSON.stringify(field), 'utf8') + (i === 0 ? 0 : 1);
-        if (bounded && bytes > limits.maxChunkBytes - fieldBytes) throw new DuckDBTransportError('ChunkBytes');
+        if (bounded) requireOperation(budget.frame(fieldBytes, bytes));
         fieldBytes += bytes;
         fieldItems.push(field);
       }
       const fields = Object.freeze(fieldItems);
       // Charge even an empty result's metadata; rows alone do not bound schema.
       const metadataBytes = Buffer.byteLength(JSON.stringify({ fields }) + '\n', 'utf8');
-      if (bounded && metadataBytes > limits.maxChunkBytes) throw new DuckDBTransportError('ChunkBytes');
+      if (bounded) requireOperation(budget.frame(0, metadataBytes));
       chargeBytes(metadataBytes);
       // The same cursor's typed metadata also exists for an empty result.
       if (receiveMetadata !== undefined) {await receiveMetadata(fields);assertLive();}
@@ -285,14 +279,13 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
         const rowsPerBatch = limits.maxChunkRows ?? chunk.rowCount;
         requireOperation(budget.containers(fields.length, bound.length, chunk.rowCount,
           duckdbOperationFrameRows(chunk.rowCount, rowsPerBatch)));
-        const frameLimit = limits.maxChunkBytes ?? limits.maxTransportBytes;
         for (let start = 0; start < chunk.rowCount;) {
           const maximumRows = duckdbOperationFrameRows(chunk.rowCount - start, rowsPerBatch);
           const columns = fields.map((): PhysicalScalar[] => []);
           const emptyFrameBytes = Buffer.byteLength(JSON.stringify({
             rowCount: 0, columns,
           }) + '\n', 'utf8');
-          if (emptyFrameBytes > frameLimit) throw new DuckDBTransportError('ChunkBytes');
+          requireOperation(budget.frame(0, emptyFrameBytes));
           // Variable-width SDK vectors cache decoded values. Use a fresh view
           // for each delivered batch, including a batch split by byte size.
           const vectors = fields.map((_, i) => chunk.getColumnVector(i).slice(start, maximumRows));

@@ -1,6 +1,6 @@
 // Pure, lightweight Connector configuration. Importing this module never loads
 // the SDK, reads a database, or grants access to a source or runtime verifier.
-import {boundedTransport} from './transport-bounds.mjs';
+import {duckdbOperationValidFrameLimits} from './operation-runtime.mjs';
 
 type LimitInput = Readonly<Record<string, number | undefined>>;
 export class DuckDBTransportError extends Error {
@@ -19,21 +19,13 @@ export function validateLimits(limits: LimitInput) {
       throw new DuckDBTransportError('InvalidLimits');
     }
   }
-  for (const name of ['maxChunkRows', 'maxChunkBytes']) {
+  for (const name of ['maxChunkRows', 'maxChunkBytes', 'maxContainerBytes', 'maxSingleRowBytes']) {
     if (limits[name] !== undefined && (!Number.isSafeInteger(limits[name]) || limits[name]! < 1)) {
       throw new DuckDBTransportError('InvalidLimits');
     }
   }
-  if (limits.maxContainerBytes !== undefined &&
-      (!Number.isSafeInteger(limits.maxContainerBytes) || limits.maxContainerBytes < 1 ||
-        !boundedTransport(limits))) {
-    throw new DuckDBTransportError('InvalidLimits');
-  }
-  const {maxSingleRowBytes} = limits;
-  if (maxSingleRowBytes !== undefined &&
-      (!Number.isSafeInteger(maxSingleRowBytes) || limits.maxContainerBytes === undefined ||
-        !boundedTransport(limits) || maxSingleRowBytes < limits.maxChunkBytes ||
-        maxSingleRowBytes > limits.maxTransportBytes!)) {
+  if (!duckdbOperationValidFrameLimits(limits.maxTransportBytes!, limits.maxChunkRows ?? -1,
+    limits.maxChunkBytes ?? -1, limits.maxContainerBytes ?? -1, limits.maxSingleRowBytes ?? -1)) {
     throw new DuckDBTransportError('InvalidLimits');
   }
   if (limits.maxSourceRows !== undefined &&

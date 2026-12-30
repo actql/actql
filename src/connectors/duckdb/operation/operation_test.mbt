@@ -125,3 +125,36 @@ test "a fetch error cannot be admitted as an empty result" {
     @operation.classify_fetch(true, 1L, false, false, true) is ReadCapacity,
   )
 }
+
+///|
+test "receiver and configured frame bounds intersect without changing cumulative limits" {
+  assert_eq(
+    @operation.transport_window(
+      20L,
+      40L,
+      Some(2L),
+      Some(8L),
+      Some(22L),
+      4L,
+      16L,
+    ),
+    Ok(Some((2L, 8L, Some(16L)))),
+  )
+  assert_eq(
+    @operation.transport_window(0L, 40L, None, None, None, 0L, 0L),
+    Ok(None),
+  )
+  assert_eq(
+    @operation.transport_window(1L, 40L, None, None, None, 1L, 0L),
+    Err(()),
+  )
+  assert_true(
+    @operation.valid_frame_limits(20L, Some(1L), Some(8L), Some(1L), Some(20L)),
+  )
+  assert_false(
+    @operation.valid_frame_limits(20L, Some(1L), Some(8L), Some(1L), Some(21L)),
+  )
+  assert_false(
+    @operation.valid_frame_limits(20L, Some(1L), Some(8L), None, Some(8L)),
+  )
+}

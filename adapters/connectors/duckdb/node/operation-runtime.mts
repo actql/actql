@@ -5,6 +5,8 @@ type ReadPolicy = Readonly<{
   rows(rows: number, columns: number): string;
   containers(columns: number, parameters: number, pinnedRows: number, frameRows: number): string;
   charge(bytes: number, apply: (bytes: number) => void): string;
+  command(sql: number, parameters: number): string;
+  frame(used: number, bytes: number): string;
   remaining(): number;
   usage(): {rows: number; cells: number; transportBytes: number};
 }>;
@@ -29,7 +31,12 @@ type SessionPolicy = Readonly<{
 }>;
 type Runtime = Readonly<{
   duckdbOperationReadPolicy(maxColumns: number, maxRows: number, maxCells: number,
-    maxTransportBytes: number, maxContainerBytes: number, maxNativeVectorRows: number): ReadPolicy;
+    maxTransportBytes: number, maxContainerBytes: number, maxNativeVectorRows: number,
+    sql: number, parameters: number, frame: number): ReadPolicy;
+  duckdbOperationValidFrameLimits(total: number, rows: number, bytes: number, container: number, single: number): boolean;
+  duckdbOperationTransportWindow(rows: number, bytes: number, chunkRows: number, chunkBytes: number,
+    single: number, receiverRows: number, receiverBytes: number,
+    selected: (rows: number, bytes: number, single: number) => void): boolean;
   duckdbOperationFrameRows(available: number, limit: number): number;
   duckdbOperationFrameRowLimit(maximum: number, singleRow: number, remaining: number, ordinal: number): number;
   duckdbOperationFrameRefusal(rowLimit: number, singleRow: number, remaining: number): string;
@@ -47,6 +54,7 @@ const operationRuntime: Runtime = await import(runtimeUrl.href);
 export const {
   duckdbOperationReadPolicy,
   duckdbOperationFetch,
+  duckdbOperationValidFrameLimits, duckdbOperationTransportWindow,
   duckdbOperationFrameRows,
   duckdbOperationFrameRowLimit,
   duckdbOperationFrameRefusal,

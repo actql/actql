@@ -216,9 +216,13 @@ pub fn duckdb_operation_frame_row_limit(Double, Double, Double, Double) -> Doubl
 
 pub fn duckdb_operation_frame_rows(Double, Double) -> Double
 
-pub fn duckdb_operation_read_policy(Double, Double, Double, Double, Double, Double) -> DuckDBOperationPolicy
+pub fn duckdb_operation_read_policy(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> DuckDBOperationPolicy
 
 pub fn duckdb_operation_session_policy(Bool) -> DuckDBOperationPolicy
+
+pub fn duckdb_operation_transport_window(Double, Double, Double, Double, Double, Double, Double, (Double, Double, Double) -> Unit) -> Bool
+
+pub fn duckdb_operation_valid_frame_limits(Double, Double, Double, Double, Double) -> Bool
 
 pub fn managed_completed_available(@execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
