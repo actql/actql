@@ -160,7 +160,7 @@ pub fn prepare_client_whole_local_unit_invocation(
   max_depth : Int32,
   fund_original : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
-  imports~ : Array[ClientWholeUnitResultInput] = [],
+  imports~ : Array[ClientWholeUnitResultInput],
 ) -> Result[ClientWholeLocalUnitInvocation, ClientEffectLocalInvocationIssue] {
   let compiled = scope.origin.compiled
   let graph = compiled.owner.graph

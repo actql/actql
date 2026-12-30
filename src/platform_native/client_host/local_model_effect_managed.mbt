@@ -273,38 +273,50 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       try {
         if predecessors.count > 0L &&
           @strategy.graph_task_unit_index(captured_graph, next) is Some(stage) &&
-          predecessors.receivers[stage] is Some(receiver) &&
-          receiver == 0 {
+          predecessors.receivers[stage] is Some(receiver) {
           let model_task = @host.client_infer_occurrence_coordinates(
-              first.graph.occurrence,
+              models[receiver].graph.occurrence,
             ).0
           let count = @checked.unit_result_import_count(program, stage).unwrap_or(
             0,
           )
-          ports.with_request(journal, () => {
-            for index in 0..<count {
-              if next != model_task &&
-                @host.client_whole_unit_result_import_edge(
-                  @strategy.captured_effect_run_dag(captured),
-                  next,
-                  index,
-                )
-                is None {
-                continue
-              }
-              let (unit, _) = @host.client_unit_result_import_at(
-                program, stage, index,
-              ).require_original_effect_model_source_input()
-              self.retain_effect_model_unit_exports(
-                run,
-                captured,
-                unit,
-                ports.report_proposal,
-                managed_tasks=Some(tasks),
+          for index in 0..<count {
+            if next != model_task &&
+              @host.client_whole_unit_result_import_edge(
+                @strategy.captured_effect_run_dag(captured),
+                next,
+                index,
               )
-              |> ignore
+              is None {
+              continue
             }
-          })
+            let (unit, _) = @host.client_unit_result_import_at(
+              program, stage, index,
+            ).require_original_effect_model_source_input()
+            match
+              models
+              .iter()
+              .find_first(work => {
+                @host.client_infer_occurrence_coordinates(work.graph.occurrence).1 ==
+                unit
+              }) {
+              Some(original) =>
+                self.retain_completed_effect_model_unit(
+                  journal, run, original, tasks, retention, ports,
+                )
+              None =>
+                ports.with_request(journal, () => {
+                  self.retain_effect_model_unit_exports(
+                    run,
+                    captured,
+                    unit,
+                    ports.report_proposal,
+                    managed_tasks=Some(tasks),
+                  )
+                  |> ignore
+                })
+            }
+          }
         }
         for index, work in models {
           let (task, _, _) = @host.client_infer_occurrence_coordinates(
@@ -343,14 +355,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           }
           if index != 0 {
             let input = first_input.require_original_effect_model_source_input()
-            self.retain_completed_effect_model_unit(
-              journal,
-              run,
-              models[index - 1],
-              tasks,
-              retention,
-              ports,
-            )
             if work.requires_model_output_dependencies() {
               self.prepare_effect_model_dependencies(
                 journal, run, operation, store, captured, models, work, ports,

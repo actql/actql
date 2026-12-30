@@ -678,7 +678,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
   max_bytes : Int32,
   open_store : () -> (NativeLocalStoreOperation, @publication_store.Store) raise Error,
   project_source_selection~ : String?,
-  registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
+  plan~ : @local.ClientInstalledEffectManagedPlan,
 ) -> (
   NativeClientSubmittedIntentRecord,
   NativeLocalStoreOperation,
@@ -694,7 +694,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
       submission.issued_at,
       submission.now,
       project_source_selection~,
-      registered_plan~,
+      plan~,
     ) {
     Ok(Ok(value)) => value
     Ok(Err(issue)) =>
@@ -960,7 +960,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     record_bytes,
     ports.open_store,
     project_source_selection=self.acquisition.project_selection,
-    registered_plan=registered.map(_ => self._retained_plan),
+    plan=self._retained_plan,
   )
   let https_write = policy.configured_https_write().map(pair => pair.1)
   if models.is_empty() {
@@ -1525,7 +1525,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     max_bytes,
     ports.open_store,
     project_source_selection=self.acquisition.project_selection,
-    registered_plan=registered.map(_ => self._retained_plan),
+    plan=self._retained_plan,
   )
   let current = () => self.initial_effect_current(ports)
   let (start, target_plan) = self.claim_file_effect_start(

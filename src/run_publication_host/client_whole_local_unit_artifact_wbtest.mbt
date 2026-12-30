@@ -221,6 +221,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       64,
       count => count == 2,
       (label, geometry) => label == "local_computation" && geometry.bytes > 0,
+      imports=[],
     ) {
     Ok(value) => value
     Err(issue) => fail("Whole producer Invocation: " + @debug.to_string(issue))

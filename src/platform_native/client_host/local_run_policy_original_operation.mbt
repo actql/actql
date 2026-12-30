@@ -759,7 +759,7 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
 /// Model's selected sequence before lending the Host result policy.
 fn NativeLocalEffectCompilation::registered_model_result_policy(
   self : Self,
-  plan : @local.ClientInstalledEffectManagedPlan?,
+  plan : @local.ClientInstalledEffectManagedPlan,
 ) -> Result[
   @publication.CapturedEffectDependencyBody?,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -774,21 +774,17 @@ fn NativeLocalEffectCompilation::registered_model_result_policy(
     physical_equal(self.materials.compilation, compilation) else {
     return Err(ForeignPreparation)
   }
-  if plan is Some(plan) {
-    match
-      @local.prepared_installed_effect_source_occurrences(
-        plan,
-        prepared,
-        self.request,
-      ) {
-      Ok(None) if source_free && self._retained_sources.is_empty() => ()
-      Ok(Some(_)) if !source_free => ()
-      // The checked keyed component can own the external Source itself. Its
-      // original Plan retains the occurrence through the selected Model.
-      Ok(None) if !source_free &&
-        @strategy_view.graph_keyed_source_plan_input(graph) is Some(_) => ()
-      _ => return Err(ForeignPreparation)
-    }
+  match
+    @local.prepared_installed_effect_source_occurrences(
+      plan,
+      prepared,
+      self.request,
+    ) {
+    Ok(None) if source_free && self._retained_sources.is_empty() => ()
+    Ok(Some(_)) if !source_free => ()
+    Ok(None) if !source_free &&
+      @strategy_view.graph_keyed_source_plan_input(graph) is Some(_) => ()
+    _ => return Err(ForeignPreparation)
   }
   guard @host.prepared_client_effect_infer_count(prepared) ==
     Some(self._retained_models.length()) else {
@@ -797,8 +793,7 @@ fn NativeLocalEffectCompilation::registered_model_result_policy(
   if self._retained_models.is_empty() {
     return Ok(None)
   }
-  guard plan is Some(plan) &&
-    self.model_compiled is Some(compiled) &&
+  guard self.model_compiled is Some(compiled) &&
     @host.client_compiled_run_matches_effect(compiled, prepared, compilation) &&
     @host.client_effect_compilation_infer_originals(compilation)
     is Some(originals) &&
@@ -834,7 +829,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
   issued_at : String,
   now : Double,
   project_source_selection~ : String?,
-  registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
+  plan~ : @local.ClientInstalledEffectManagedPlan,
 ) -> Result[
   Result[
     NativeClientSubmittedIntentRecord,
@@ -843,8 +838,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
   NativeLocalAdoptionIssue,
 ] {
   guard self.issued is Some(issued) else { return Err(Journal(CustodyLost)) }
-  let model_result_policy = match
-    self.registered_model_result_policy(registered_plan) {
+  let model_result_policy = match self.registered_model_result_policy(plan) {
     Ok(value) => value
     Err(issue) => return Ok(Err(issue))
   }
