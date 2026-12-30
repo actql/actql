@@ -645,14 +645,16 @@ test "analytic count indices preserve partitions and clipped frames" {
 
 ///|
 test "analytic authored collection ceilings fail atomically" {
-  let owner = analytic_execution_owner(
-    "\"analytic\":{\"partition_by\":[\"group\"]," +
-    "\"order_by\":[{\"id\":\"asc\"}],\"frame\":{\"start\":" +
-    "\"unbounded_preceding\",\"end\":\"current_row\"}," +
-    "\"functions\":{\"items\":{\"fn\":\"array_agg\"," +
-    "\"field\":\"amount\",\"max_items\":2}}}",
-  )
-  assert_true(
+  let run = (max_items : Int32) => {
+    let owner = analytic_execution_owner(
+      "\"analytic\":{\"partition_by\":[\"group\"]," +
+      "\"order_by\":[{\"id\":\"asc\"}],\"frame\":{\"start\":" +
+      "\"unbounded_preceding\",\"end\":\"current_row\"}," +
+      "\"functions\":{\"items\":{\"fn\":\"array_agg\"," +
+      "\"field\":\"amount\",\"max_items\":" +
+      max_items.to_string() +
+      "}}}",
+    )
     evaluate_rows(
       row_kernel(owner, 0),
       analytic_execution_input(owner),
@@ -660,7 +662,19 @@ test "analytic authored collection ceilings fail atomically" {
       { remaining: 100000, max_frames: 100, },
       row_output(),
     )
-    is Err(RowLimit),
+  }
+  assert_true(run(2) is Err(AggregateArrayItemsLimit(actual=3L, limit=2L)))
+  let table = run(3).unwrap()
+  assert_eq(table.names, ["amount", "group", "id", "items"])
+  assert_eq(table.rows.length(), 5)
+  assert_true(
+    table.rows
+    .iter()
+    .any(row => {
+      row[2] is Number(5.0) &&
+      row[3] is Captured(@admitted.Array(items)) &&
+      @admitted.element_count(items) == 3
+    }),
   )
 }
 

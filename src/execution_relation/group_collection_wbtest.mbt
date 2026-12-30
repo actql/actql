@@ -155,16 +155,24 @@ test "selected collection limits fail atomically at one short" {
   let limits = { rows: run_limits(), max_work: 100000, max_frames: 100, }
   assert_true(
     execute_generated_sequence(collection_limits(source, 1L, 3L), [], limits)
-    is Err(Rows(1, RowLimit)),
+    is Err(Rows(1, AggregateArrayItemsLimit(actual=2L, limit=1L))),
   )
   assert_true(
     execute_generated_sequence(collection_limits(source, 2L, 2L), [], limits)
     is Err(Rows(1, RowLimit)),
   )
-  assert_true(
-    execute_generated_sequence(collection_limits(source, 2L, 3L), [], limits)
-    is Ok(_),
-  )
+  let completed = execute_generated_sequence(
+    collection_limits(source, 2L, 3L),
+    [],
+    limits,
+  ).unwrap()
+  let table = test_row_output(completed_output(completed, Step(1)).unwrap())
+  assert_eq(table.rows.length(), 1)
+  guard table.rows[0][0] is Captured(@admitted.Array(items)) else {
+    fail("array aggregate expected at the selected ceiling")
+  }
+  assert_eq(@admitted.element_count(items), 2)
+  assert_true(table.rows[0][2] is Text("b|a"))
 }
 
 ///|

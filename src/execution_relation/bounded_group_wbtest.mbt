@@ -609,9 +609,14 @@ test "bounded group enforces the selected array item ceiling" {
     constrain=limited(2L),
   )
   let fits = fits.unwrap()
-  assert_true(drive_bounded_group(fits) is BoundedGroupComplete(_, ..))
+  guard drive_bounded_group(fits) is BoundedGroupComplete(output, ..) &&
+    completed_cell(output, 0, 0) is Some(Captured(@admitted.Array(items))) else {
+    fail("array aggregate expected at the selected ceiling")
+  }
+  assert_eq(completed_row_count(output), 1)
+  assert_eq(@admitted.element_count(items), 2)
   assert_true(cleanup_bounded_group_execution(fits).unwrap())
-  let (_, exceeds, _) = bounded_relation_start(
+  let (_, exceeds, source) = bounded_relation_start(
     "{\"k\":{\"type\":\"number\",\"nullable\":false}}",
     rows,
     "\"group\":{\"by\":[\"k\"],\"aggregates\":" + aggregate + "}",
@@ -621,9 +626,14 @@ test "bounded group enforces the selected array item ceiling" {
   )
   let exceeds = exceeds.unwrap()
   assert_true(
-    drive_bounded_group(exceeds) is BoundedGroupFailed(Rows(RowLimit), ..),
+    drive_bounded_group(exceeds)
+    is BoundedGroupFailed(
+      Rows(AggregateArrayItemsLimit(actual=2L, limit=1L)),
+      ..
+    ),
   )
   assert_true(cleanup_bounded_group_execution(exceeds).unwrap())
+  assert_true(completed_output_available(source))
 }
 
 ///|
