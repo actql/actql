@@ -619,8 +619,14 @@ async fn local_publish_original_model_execution(
             ),
           ),
         ) {
-        Ok(DeferredOriginalFileSourceRefusal(issue)) =>
+        Ok(DeferredOriginalFileSourceRefusal(issue)) => {
+          // Return the original Read before command unwind. Work cleanup
+          // still owns the Source and must confirm its stop before saving.
+          if operation.return_business_to_original_read() is Ok(_) {
+            business.active = false
+          }
           stop(local_file_open_failure_message(issue))
+        }
         Ok(work) => work
         Err(issue) => stop(local_file_open_failure_message(issue))
       }
