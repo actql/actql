@@ -9,7 +9,7 @@ import {dirname, join} from 'node:path';
 import {types} from 'node:util';
 import {fixedInferResponseLimits} from '../host-common/model-response-reader.mjs';
 
-type CredentialWire = typeof import('../../packages/client-wire/client-host.generated.js');
+type CredentialWire = typeof import('../../packages/client-wire/policy.generated.js');
 const requireInstalledWire = createRequire(import.meta.url);
 const {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement} = requireInstalledWire(
   join(dirname(requireInstalledWire.resolve('@actql/client-wire')), 'client-host.generated.js'),
