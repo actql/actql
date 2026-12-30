@@ -202,6 +202,22 @@ pub fn client_effect_imported_scope_json(
 }
 
 ///|
+/// Retain the exact imported producer already borrowed by the invocation.
+pub fn client_effect_imported_contains_original_artifact(
+  value : ClientEffectImportedEvidence,
+  artifact : ClientEffectLocalResultArtifact,
+) -> Bool {
+  value.observations.any(observed => physical_equal(observed.artifact, artifact))
+}
+
+///|
+pub fn client_effect_imported_observation_count(
+  value : ClientEffectImportedEvidence,
+) -> Int32 {
+  value.observations.length()
+}
+
+///|
 pub fn client_effect_imported_relation_bodies(
   value : ClientEffectImportedEvidence,
 ) -> Array[String] {

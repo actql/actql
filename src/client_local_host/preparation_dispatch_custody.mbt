@@ -764,22 +764,30 @@ pub fn prepare_installed_effect_combined_source_unit(
 
 ///|
 pub(all) enum ClientEffectResultProvenance {
-  DirectSource(@publication_host.ClientEffectCombinedSourceUnit)
+  DirectSource(
+    @publication_host.ClientEffectDirectSourcesPublication,
+    @publication_host.ClientEffectCombinedSourceUnit,
+  )
   ImportedSources(
+    @publication_host.ClientEffectDirectSourcesPublication,
     Array[@publication_host.ClientEffectCombinedSourceUnit],
+    @publication_host.ClientEffectImportedEvidence,
+    @publication.PublicationContract,
+  )
+  ImportedResults(
+    @publication_host.ClientEffectInvocationOriginal,
     @publication_host.ClientEffectImportedEvidence,
     @publication.PublicationContract,
   )
 }
 
 ///|
-/// Bind the actual completed producer to the original combined Source Unit.
-/// The same Plan funds the Definition and three artifact bodies before issue.
-pub fn prepare_installed_effect_combined_source_result_artifact(
+/// Bind the actual completed producer to its original inputs. The same Plan
+/// funds the Definition and artifact bodies before either issuer runs.
+pub fn prepare_installed_effect_original_result_artifact(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
-  publication : @publication_host.ClientEffectDirectSourcesPublication,
   inputs : @strategy.CapturedEffectInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
   provenance : ClientEffectResultProvenance,
@@ -793,27 +801,65 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
   ClientEffectUnitPreparationIssue,
 ] {
   guard !owner.effect_operation_opening &&
-    plan.direct_occurrences is Some(occurrences) &&
     owner.publication_definition is Some(definition) &&
     owner.publication_invocation is Some(invocation) &&
     owner.source_free_captured is Some(captured) &&
     @strategy.captured_effect_inputs_match_captured_run(inputs, captured) &&
-    physical_equal(
-      invocation,
-      @publication_host.client_effect_direct_sources_publication_invocation(
-        publication,
-      ),
-    ) &&
     effect_unit_publication_body(owner, plan, request) is Ok(_) else {
     return Err(Run(ForeignOriginal))
   }
-  let observation = @publication_host.client_effect_direct_sources_publication_observation(
-    publication,
-  )
-  if provenance is ImportedSources(sources, evidence, retention) &&
-    !@publication_host.client_effect_imported_matches_direct_source_units(
-      evidence, sources, retention, invocation, observation,
-    ) {
+  let (original, observation, parts) = match provenance {
+    DirectSource(publication, combined) =>
+      (
+        @publication_host.client_effect_direct_sources_publication_invocation(
+          publication,
+        ),
+        @publication_host.client_effect_direct_sources_publication_observation(
+          publication,
+        ),
+        @publication_host.client_effect_combined_source_unit_catalog_subject(
+          combined,
+        ).2,
+      )
+    ImportedSources(publication, sources, evidence, retention) => {
+      let observation = @publication_host.client_effect_direct_sources_publication_observation(
+        publication,
+      )
+      guard @publication_host.client_effect_imported_matches_direct_source_units(
+        evidence, sources, retention, invocation, observation,
+      ) else {
+        return Err(Run(ForeignOriginal))
+      }
+      (
+        @publication_host.client_effect_direct_sources_publication_invocation(
+          publication,
+        ),
+        observation,
+        sources.length(),
+      )
+    }
+    ImportedResults(publication, evidence, _) =>
+      (
+        @publication_host.client_effect_invocation_original_invocation(
+          publication,
+        ),
+        @publication_host.client_effect_invocation_original_observation(
+          publication,
+        ),
+        @publication_host.client_effect_imported_observation_count(evidence),
+      )
+  }
+  guard physical_equal(original, invocation) &&
+    parts >= 1 &&
+    (match provenance {
+      ImportedResults(_, _, _) => plan.direct_occurrences is None
+      _ =>
+        plan.direct_occurrences is Some(occurrences) &&
+        parts <=
+        @publication_host.client_direct_acquisition_occurrence_count(
+          occurrences,
+        )
+    }) else {
     return Err(Run(ForeignOriginal))
   }
   if !@strategy.captured_effect_local_result_export_matches_receipt(
@@ -826,18 +872,6 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
     owner.effect_operation_opening = false
   }
   // Four geometry bodies plus the actual Unit's borrowed relation CID vector.
-  let parts = match provenance {
-    DirectSource(combined) =>
-      @publication_host.client_effect_combined_source_unit_catalog_subject(
-        combined,
-      ).2
-    ImportedSources(sources, _, _) => sources.length()
-  }
-  guard parts >= 1 &&
-    parts <=
-    @publication_host.client_direct_acquisition_occurrence_count(occurrences) else {
-    return Err(Run(ForeignOriginal))
-  }
   guard parts <= 2147483643 &&
     installed_effect_direct_publication_control(parts + 4, max_nodes, max_depth)
     is Some(control) else {
@@ -853,11 +887,12 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
     measure_installed_effect_direct_publication(owner, plan, request, control, () => {
       let shapes = match
         (match provenance {
-          DirectSource(combined) =>
+          DirectSource(_, combined) =>
             @publication_host.client_effect_source_unit_artifact_construction_geometry(
               combined, name, receipt, admission, max_bytes, max_nodes, max_depth,
             )
-          ImportedSources(_, evidence, retention) =>
+          ImportedSources(_, _, evidence, retention)
+          | ImportedResults(_, evidence, retention) =>
             @publication_host.client_effect_imported_result_artifact_construction_geometry(
               plan.prepared,
               inputs,
@@ -907,7 +942,7 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
     Ok(value) => value
   }
   let artifact = match provenance {
-    DirectSource(combined) =>
+    DirectSource(_, combined) =>
       @publication_host.issue_combined_source_client_effect_local_result_artifact(
         plan.prepared,
         inputs,
@@ -923,7 +958,8 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
         max_nodes,
         max_depth,
       )
-    ImportedSources(_, evidence, retention) =>
+    ImportedSources(_, _, evidence, retention)
+    | ImportedResults(_, evidence, retention) =>
       @publication_host.issue_imported_client_effect_local_result_artifact(
         plan.prepared,
         inputs,

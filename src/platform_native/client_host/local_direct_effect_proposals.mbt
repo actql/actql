@@ -594,7 +594,7 @@ pub fn prepare_native_local_direct_effect_proposals(
   }
   held.origin = Some(origin)
   let producers : Array[Int32] = []
-  if count > 0 {
+  if count > 0 && !(origin is SourceFree(_)) {
     guard @local.prepared_installed_effect_source_occurrences(
         plan, prepared, request,
       )
@@ -665,10 +665,34 @@ pub fn prepare_native_local_direct_effect_proposals(
           imported,
         )
         let stage = @strategy.captured_effect_local_result_stage(producer)
-        guard producers.search(stage) is Some(index) else {
-          raise NativeLocalEffectProposalStop::ImportsUnavailable
+        if origin is SourceFree(_) &&
+          held.retained_import_artifact(imported, unit, effect_limits.max_work)
+          is Some(artifact) &&
+          held._retained_direct_source_manifests
+          .iter()
+          .find_first(manifest => {
+            @host.client_effect_local_manifest_contains_original(
+              manifest, artifact,
+            )
+          })
+          is Some(manifest) {
+          observe_native_local_effect_result_import(
+            held,
+            held.import_observations,
+            prepared,
+            imported,
+            manifest,
+            artifact,
+            report,
+          )
+          continue
         }
-        producers.remove(index) |> ignore
+        if !(origin is SourceFree(_)) {
+          guard producers.search(stage) is Some(index) else {
+            raise NativeLocalEffectProposalStop::ImportsUnavailable
+          }
+          producers.remove(index) |> ignore
+        }
         stage
       }
     }
@@ -699,17 +723,21 @@ pub fn prepare_native_local_direct_effect_proposals(
           @host.client_effect_combined_source_unit_invocation(combined)
         }
         SourceFree(_) => {
-          guard count == 0 else {
-            raise NativeLocalEffectProposalStop::InvocationUnavailable
-          }
           construction
           .prepare_body_result(
             native_local_effect_invocation_metadata_capacity(),
           )
           .require_native_local_effect_proposal(report)
-          @host.issue_source_free_captured_client_effect_local_invocation(
-            prepared, inputs, 0, 16384, 1024, 20,
-          )
+          let original = if edge is Some(imported) {
+            @host.issue_source_free_effect_dependency_invocation(
+              prepared, inputs, imported, 16384, 1024, 20,
+            )
+          } else {
+            @host.issue_source_free_captured_client_effect_local_invocation(
+              prepared, inputs, 0, 16384, 1024, 20,
+            )
+          }
+          original
           .map_err(issue => {
             NativeLocalEffectProposalIssue::Source(Invocation(issue))
           })
@@ -922,12 +950,30 @@ pub fn prepare_native_local_direct_effect_proposals(
       } else if origin is CombinedSources(publication, combined) {
         let provenance : @local.ClientEffectResultProvenance = match
           held.imports {
-          None => DirectSource(combined[ordinal])
-          Some(evidence) => ImportedSources(combined, evidence, retention)
+          None => DirectSource(publication, combined[ordinal])
+          Some(evidence) =>
+            ImportedSources(publication, combined, evidence, retention)
         }
-        @local.prepare_installed_effect_combined_source_result_artifact(
-          run, plan, request, publication, inputs, exported, provenance, receipt,
-          admission, 16384, 1024, 20,
+        @local.prepare_installed_effect_original_result_artifact(
+          run, plan, request, inputs, exported, provenance, receipt, admission, 16384,
+          1024, 20,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+        .require_native_local_effect_proposal(report)
+      } else if origin is SourceFree(publication) &&
+        held.imports is Some(evidence) {
+        @local.prepare_installed_effect_original_result_artifact(
+          run,
+          plan,
+          request,
+          inputs,
+          exported,
+          ImportedResults(publication, evidence, retention),
+          receipt,
+          admission,
+          16384,
+          1024,
+          20,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
         .require_native_local_effect_proposal(report)
@@ -1082,7 +1128,9 @@ pub fn prepare_native_local_direct_effect_proposals(
       held._retained_local_manifest = Some(manifest)
       held.invocation = Some(local_invocation)
     } else {
-      guard edge is Some(imported) else {
+      guard edge is Some(imported) &&
+        held.retained_import_artifact(imported, unit, effect_limits.max_work)
+        is Some(artifact) else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       held._retained_direct_source_manifests.push(manifest)
@@ -1092,7 +1140,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         prepared,
         imported,
         manifest,
-        held.import_artifact(imported, unit, effect_limits.max_work),
+        artifact,
         report,
       )
     }
@@ -1226,34 +1274,44 @@ fn installed_command_projection_workspace(
 }
 
 ///|
-// Use the actual producer already exported from this capture. It is not an
-// Effect member. Its complete Manifest supplies the retained import edge.
 fn NativeLocalEffectProposals::import_artifact(
   held : Self,
   imported : @strategy.CapturedEffectResultImport,
   unit : Int32,
   max_work : Int32,
 ) -> @host.ClientEffectLocalResultArtifact raise NativeLocalEffectProposalStop {
-  guard held.unit_results.length() <= max_work &&
-    held.unit_results
-    .iter()
-    .find_first(entry => {
-      @strategy.captured_effect_local_result_at(held.inputs, entry.index)
-      .map(producer => {
-        @strategy.captured_effect_result_import_matches(
-          imported,
-          held.inputs,
-          unit,
-          producer,
-        )
-      })
-      .unwrap_or(false)
-    })
-    is Some(entry) &&
-    entry.artifact is Some(artifact) else {
-    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  held
+  .retained_import_artifact(imported, unit, max_work)
+  .unwrap_or_else(() => raise NativeLocalEffectProposalStop::ImportsUnavailable)
+}
+
+///|
+// Use the actual producer already exported from this capture. It is not an
+// Effect member. Its complete Manifest supplies the retained import edge.
+fn NativeLocalEffectProposals::retained_import_artifact(
+  held : Self,
+  imported : @strategy.CapturedEffectResultImport,
+  unit : Int32,
+  max_work : Int32,
+) -> @host.ClientEffectLocalResultArtifact? {
+  if held.unit_results.length() > max_work {
+    return None
   }
-  artifact
+  held.unit_results
+  .iter()
+  .find_first(entry => {
+    @strategy.captured_effect_local_result_at(held.inputs, entry.index)
+    .map(producer => {
+      @strategy.captured_effect_result_import_matches(
+        imported,
+        held.inputs,
+        unit,
+        producer,
+      )
+    })
+    .unwrap_or(false)
+  })
+  .bind(entry => entry.artifact)
 }
 
 ///|

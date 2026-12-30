@@ -1224,8 +1224,6 @@ pub fn prepare_installed_effect_capture_extent(String, @execution_relation.Execu
 
 pub fn prepare_installed_effect_capture_recipe_extent(String, Array[@execution_relation.ExecutionCapacity]) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_effect_combined_source_result_artifact(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectDirectSourcesPublication, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectResultProvenance, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], ClientEffectUnitPreparationIssue]
-
 pub fn prepare_installed_effect_combined_source_unit(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectDirectSourcesPublication, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectCombinedSourceUnit, ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, buffer_output? : Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
@@ -1275,6 +1273,8 @@ pub fn prepare_installed_effect_operation_demand(@run_publication_host.PreparedC
 pub fn prepare_installed_effect_operation_demand_with_controls(@run_publication_host.PreparedClientEffectComputation, Int32, String, Array[ClientInstalledEffectOperationExtent], Array[ClientInstalledEffectOperationExtent], @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationDemand, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_operation_extent(String, @execution_relation.ExecutionCapacity, Int64, Bool) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
+
+pub fn prepare_installed_effect_original_result_artifact(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectResultProvenance, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_preview_dispatch_completion(@run_publication.AuthoredEffectPreview, InstalledEffectPreviewDispatchKeys) -> Result[@run_publication.PreparedEffectPreviewDispatch, @run_publication.EffectPreviewIdentityIssue]
 
@@ -2186,8 +2186,9 @@ pub(all) enum ClientEffectRequestAdoptionIssue {
 }
 
 pub(all) enum ClientEffectResultProvenance {
-  DirectSource(@run_publication_host.ClientEffectCombinedSourceUnit)
-  ImportedSources(Array[@run_publication_host.ClientEffectCombinedSourceUnit], @run_publication_host.ClientEffectImportedEvidence, @run_publication.PublicationContract)
+  DirectSource(@run_publication_host.ClientEffectDirectSourcesPublication, @run_publication_host.ClientEffectCombinedSourceUnit)
+  ImportedSources(@run_publication_host.ClientEffectDirectSourcesPublication, Array[@run_publication_host.ClientEffectCombinedSourceUnit], @run_publication_host.ClientEffectImportedEvidence, @run_publication.PublicationContract)
+  ImportedResults(@run_publication_host.ClientEffectInvocationOriginal, @run_publication_host.ClientEffectImportedEvidence, @run_publication.PublicationContract)
 }
 
 pub(all) enum ClientEffectUnitPreparationIssue {

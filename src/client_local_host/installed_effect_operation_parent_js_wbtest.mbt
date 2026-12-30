@@ -585,8 +585,29 @@ test "planned Effect Compute executes retained sequence on the original managed 
 
 ///|
 test "mapped CREATE pins the selected Values Unit across a distinct earlier Result with the same name" {
+  assert_mapped_create_values_unit_with_earlier_result(imported=false)
+}
+
+///|
+test "mapped CREATE borrows the original Values Result at its checked receiving port" {
+  assert_mapped_create_values_unit_with_earlier_result(imported=true)
+}
+
+///|
+fn assert_mapped_create_values_unit_with_earlier_result(
+  imported~ : Bool,
+) -> Unit raise {
   let document =
     #|{"version":"actql/0.1","id":"mapped-values-units","stages":[{"id":"prelude","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":9}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}},"effects":{"first":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}},"second":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  let document = if imported {
+    let independent =
+      #|"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"}]
+    let dependent =
+      #|"id":"main","inputs":{"prior":{"result":{"stage":"prelude","result":"rows"}}},"from":"prior","steps":[{"select":["id"],"as":"seed"}]
+    document.replace(old=independent, new=dependent)
+  } else {
+    document
+  }
   // The existing CRM test mapping is UPDATE-only. Pin an independent
   // CREATE permission rule and its original mapping and environment CIDs.
   let bundle_cid = "sha256:3c291e337104d6a4a8be962da2b424e67f8aa666253f441ab11f13b248c89aca"
@@ -692,7 +713,8 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
     10000,
     () => true,
   ).unwrap()
-  assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
+  let row = if imported { "{\"id\":9}" } else { "{\"id\":1}" }
+  assert_eq(execution.rows().unwrap(), [row])
   let pins = pin_installed_effect_sources(
     parent, owner, request, plan, captured, 2,
   ).unwrap()
@@ -705,6 +727,10 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
   for index in 0..<2 {
     let input = @strategy.captured_effect_input_at(pins, index).unwrap()
     assert_eq(@strategy.captured_effect_input_stage(input), 1)
+    if imported {
+      assert_true(issue(index) is Err(NotSourceFree))
+      continue
+    }
     let invocation = match issue(index) {
       Ok(value) => value
       Err(reason) => fail(@debug.to_string(reason))
@@ -728,6 +754,28 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
     )
     is Err(ForeignCapturedInput),
   )
+  if imported {
+    let edge = @strategy.capture_effect_result_import(pins, 1, 0, 10000).unwrap()
+    let original = @publication_host.issue_source_free_effect_dependency_invocation(
+      owner, pins, edge, 16384, 1024, 20,
+    ).unwrap()
+    assert_true(
+      @publication_host.client_effect_local_invocation_matches(
+        original, owner, 0,
+      ),
+    )
+    assert_false(
+      @publication_host.client_effect_local_invocation_matches(
+        original, owner, 1,
+      ),
+    )
+    assert_true(
+      @publication_host.issue_source_free_effect_dependency_invocation(
+        foreign, pins, edge, 16384, 1024, 20,
+      )
+      is Err(ForeignCapturedInput),
+    )
+  }
   assert_true(@strategy.release_captured_effect_inputs(pins))
   assert_true(issue(0) is Err(ForeignCapturedInput))
   assert_true(execution.close())

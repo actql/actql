@@ -323,6 +323,16 @@ pub fn client_effect_local_manifest_cid(
 }
 
 ///|
+/// Reuse a committed Unit manifest for another import of its exact Artifact.
+pub fn client_effect_local_manifest_contains_original(
+  manifest : ClientEffectLocalManifest,
+  artifact : ClientEffectLocalResultArtifact,
+) -> Bool {
+  physical_equal(manifest.invocation, artifact.invocation) &&
+  manifest.artifacts.any(original => physical_equal(original, artifact))
+}
+
+///|
 pub fn client_effect_local_manifest_json(
   value : ClientEffectLocalManifest,
 ) -> String {

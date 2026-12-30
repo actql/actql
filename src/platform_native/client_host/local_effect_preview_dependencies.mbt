@@ -66,15 +66,31 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     let mut selected = None
-    for entry in proposals.members {
-      guard entry._retained_artifact is Some(artifact) &&
-        @host.client_effect_source_free_result_original_scope(
+    let originals = match proposals.imports {
+      Some(imported) =>
+        proposals.unit_results
+        .iter()
+        .filter_map(entry => {
+          entry.artifact.filter(artifact => {
+            @host.client_effect_imported_contains_original_artifact(
+              imported, artifact,
+            )
+          })
+        })
+      None =>
+        proposals.members.iter().filter_map(entry => entry._retained_artifact)
+    }
+    for artifact in originals {
+      guard @host.client_effect_source_free_result_original_scope(
           artifact, publication,
         )
         is Some(scope) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
       selected = Some(scope)
+    }
+    guard selected is Some(_) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     selected
   } else {
@@ -138,33 +154,32 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       source,
     )
   }
-  let is_producer = result => {
-    let stage = @strategy.captured_effect_local_result_stage(result)
-    units.any(source => {
-      @host.client_effect_combined_source_unit_catalog_subject(source).1 ==
-      stage
-    })
-  }
-  if proposals.imports is Some(_) {
-    guard !units.is_empty() &&
-      proposals._retained_direct_source_manifests.length() == units.length() &&
-      proposals.import_observations.length() == units.length() else {
+  if proposals.imports is Some(imported) {
+    let count = @host.client_effect_imported_observation_count(imported)
+    guard !proposals._retained_direct_source_manifests.is_empty() &&
+      proposals.import_observations.length() == count else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     // One combined scope plus a Manifest, observation and at most one
     // derived Relation per checked producer.
     entries += 1L +
-      3L * units.length().to_int64() +
+      proposals._retained_direct_source_manifests.length().to_int64() +
+      2L * count.to_int64() +
       (if direct.keyed_publication is Some(_) { 1L } else { 0L })
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
           entry.index,
         )
-        is Some(result) else {
+        is Some(_) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
-      if is_producer(result) {
+      if entry.artifact is Some(artifact) &&
+        proposals._retained_direct_source_manifests.any(manifest => {
+          @host.client_effect_local_manifest_contains_original(
+            manifest, artifact,
+          )
+        }) {
         guard entry._retained_dependency is Some(capture) else {
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
         }
@@ -329,12 +344,16 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
           proposals.inputs,
           entry.index,
         )
-        is Some(result) else {
+        is Some(_) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
-      if is_producer(result) {
-        guard entry.artifact is Some(artifact) &&
-          entry._retained_dependency is Some(capture) else {
+      if entry.artifact is Some(artifact) &&
+        proposals._retained_direct_source_manifests.any(manifest => {
+          @host.client_effect_local_manifest_contains_original(
+            manifest, artifact,
+          )
+        }) {
+        guard entry._retained_dependency is Some(capture) else {
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
         }
         originals.push(artifact)

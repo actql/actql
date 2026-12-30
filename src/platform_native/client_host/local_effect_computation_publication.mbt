@@ -197,6 +197,17 @@ pub fn build_native_local_effect_computation(
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_computation(report)
     }
+    let imported_refs = imported => {
+      @host.client_effect_imported_result_evidence_refs(
+        materials,
+        proposals.inputs,
+        imported,
+        preview._retained_invocation,
+        preview._retained_observation,
+        @host.client_effect_local_result_retention(original),
+        result=Some((original, index)),
+      )
+    }
     let (computation, relations, scope, data_policy, authority) = (match
         origin {
         ModelAcquired(_) if selected.producer is Some(AcquiredSource(combined)) =>
@@ -224,16 +235,7 @@ pub fn build_native_local_effect_computation(
           physical_equal(
             @host.client_effect_local_artifact_invocation(original),
             @host.client_effect_imported_invocation(imported),
-          ) =>
-          @host.client_effect_imported_result_evidence_refs(
-            materials,
-            proposals.inputs,
-            imported,
-            preview._retained_invocation,
-            preview._retained_observation,
-            @host.client_effect_local_result_retention(original),
-            result=Some((original, index)),
-          )
+          ) => imported_refs(imported)
         ModelAcquired(acquired) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
@@ -253,15 +255,7 @@ pub fn build_native_local_effect_computation(
               preview._retained_invocation,
               preview._retained_observation,
             ) {
-            @host.client_effect_imported_result_evidence_refs(
-              materials,
-              proposals.inputs,
-              imported,
-              preview._retained_invocation,
-              preview._retained_observation,
-              retention,
-              result=Some((original, index)),
-            )
+            imported_refs(imported)
           } else {
             Err(ForeignOwner)
           }
@@ -286,6 +280,11 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
+        SourceFree(_) if proposals.imports is Some(imported) &&
+          physical_equal(
+            @host.client_effect_local_artifact_invocation(original),
+            @host.client_effect_imported_invocation(imported),
+          ) => imported_refs(imported)
         SourceFree(publication) =>
           native_local_values_effect_result_evidence(
             materials, original, publication, preview,
