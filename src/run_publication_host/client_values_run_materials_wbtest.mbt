@@ -258,8 +258,8 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
     admit(replace("valid_until", Some("2098-01-01T00:00:00.000Z")), issued_cid)
     is Err(RunMismatch),
   )
-  // Each inner body is bounded by its own owner's limit; a body past it is
-  // refused before anything is rebuilt.
+  // The received parameter value must match the original checked Program,
+  // and the Program parser keeps its own declared source limit.
   assert_true(
     admit(
       replace("parameters", Some("\"" + "p".repeat(65536) + "\"")),
@@ -321,5 +321,47 @@ test "run materials family selection rejects malformed input" {
       client_standard_program_preparation_limits(),
     )
     is Err(MaterialsMalformed),
+  )
+}
+
+///|
+test "material parameter admission shares measured bounds before and after saving" {
+  let text = "\"" + "p".repeat(65537) + "\""
+  let readings : Array[(String, Int32, Int32, Int32)] = []
+  let retained = decode_client_run_materials_parameters(
+      Some(text),
+      before_body=Some((name, bytes, nodes, depth) => {
+        readings.push((name, bytes, nodes, depth))
+        true
+      }),
+    )
+    .unwrap()
+    .unwrap()
+  let direct = decode_client_run_materials_parameters(Some(text))
+    .unwrap()
+    .unwrap()
+  assert_eq(@decode.text(retained).unwrap(), @decode.text(direct).unwrap())
+  assert_eq(readings, [("parameters_read", 65539, 65539, 64)])
+  assert_true(
+    decode_client_run_materials_parameters(
+      Some(text),
+      before_body=Some((_, bytes, _, _) => bytes <= 65538),
+    )
+    is Err(MaterialsConstructionRefused("parameters_read")),
+  )
+  let limit = @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
+  let exact = "\"" + "p".repeat(limit - 2) + "\""
+  assert_true(
+    decode_client_run_materials_parameters(Some(exact)) is Ok(Some(_)),
+  )
+  assert_true(
+    decode_client_run_materials_parameters(Some(exact + " "))
+    is Err(MaterialsParameters),
+  )
+  assert_true(
+    decode_client_run_materials_parameters(
+      Some("[".repeat(65) + "null" + "]".repeat(65)),
+    )
+    is Err(MaterialsParameters),
   )
 }

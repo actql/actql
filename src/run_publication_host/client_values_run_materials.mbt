@@ -88,38 +88,21 @@ let client_run_materials_fields : Array[String] = [
 fn decode_client_run_materials_parameters(
   parameters_wire : String?,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
-  effect_material~ : Bool = false,
 ) -> Result[@decode.Cursor?, ClientValuesRunMaterialsIssue] {
   match parameters_wire {
     None => Ok(None)
     Some(body) => {
-      let (parameter_bytes, parameter_nodes) = match before_body {
-        None =>
-          if effect_material {
-            match
-              @scalar.admit_utf8_length(
-                body,
-                @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
-              ) {
-              Err(_) => return Err(MaterialsParameters)
-              Ok(bytes) => (bytes, Int32::max(1, bytes))
-            }
-          } else {
-            (65536, 8192)
-          }
-        Some(fund) => {
-          let bytes = match @scalar.admit_utf8_length(body, 2147483646) {
-            Ok(value) => value
-            Err(_) => return Err(MaterialsParameters)
-          }
-          // A JSON value needs at least one input byte. The same Local
-          // holding pays for this duplicate tree BEFORE UTF8/parser admission.
-          let nodes = Int32::max(1, bytes)
-          if !fund("parameters_read", bytes, nodes, 64) {
-            return Err(MaterialsConstructionRefused("parameters_read"))
-          }
-          (bytes, nodes)
-        }
+      let parameter_bytes = match
+        @scalar.admit_utf8_length(body, @remote.REMOTE_RUN_MATERIALS_MAX_BYTES) {
+        Ok(bytes) => bytes
+        Err(_) => return Err(MaterialsParameters)
+      }
+      // All material readers use the admitted UTF-8 extent. Every node
+      // consumes at least one input byte, and the original depth still applies.
+      let parameter_nodes = Int32::max(1, parameter_bytes)
+      if before_body is Some(fund) &&
+        !fund("parameters_read", parameter_bytes, parameter_nodes, 64) {
+        return Err(MaterialsConstructionRefused("parameters_read"))
       }
       let node = match
         @source.parse_json_bytes(
@@ -149,6 +132,18 @@ fn decode_client_run_materials_parameters(
 }
 
 ///|
+// Both direct issuers authenticate the wire under the existing material
+// envelope ceiling and use the same Check Environment decoder as restoration.
+fn client_run_materials_environment_wire_matches(
+  wire : String,
+  cid : String,
+) -> Bool {
+  @scalar.admit_utf8_length(wire, @remote.REMOTE_RUN_MATERIALS_MAX_BYTES)
+  is Ok(_) &&
+  admit_client_check_environment_wire(wire, cid) is Some(_)
+}
+
+///|
 // Both compilation owners project the same bounded original Run body.
 fn issue_client_run_materials_input(
   prepared : PreparedClientProgram,
@@ -164,13 +159,9 @@ fn issue_client_run_materials_input(
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid == prepared_client_check_environment_cid(prepared) &&
-    @environment.read(@utf8.encode(environment_wire), environment_cid, {
-      max_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 64,
-      max_members: 256,
-    })
-    is Ok(_) else {
+    client_run_materials_environment_wire_matches(
+      environment_wire, environment_cid,
+    ) else {
     return Err(MaterialsEnvironment)
   }
   let parameters = match
@@ -609,7 +600,6 @@ fn read_client_run_materials_body(
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
   before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
-  effect_material~ : Bool = false,
 ) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
   let {
     object,
@@ -628,11 +618,7 @@ fn read_client_run_materials_body(
     Err(issue) => return Err(issue)
   }
   let parameters = match
-    decode_client_run_materials_parameters(
-      parameters_wire,
-      before_body~,
-      effect_material~,
-    ) {
+    decode_client_run_materials_parameters(parameters_wire, before_body~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

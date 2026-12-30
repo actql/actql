@@ -82,13 +82,9 @@ pub fn issue_client_effect_run_materials(
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid ==
     prepared_client_effect_computation_environment_cid(prepared) &&
-    @scalar.admit_utf8_length(
-      environment_wire,
-      @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
-    )
-    is Ok(_) &&
-    admit_client_check_environment_wire(environment_wire, environment_cid)
-    is Some(_) else {
+    client_run_materials_environment_wire_matches(
+      environment_wire, environment_cid,
+    ) else {
     return Err(Input(MaterialsEnvironment))
   }
   if prepared.source_intent is Some(_) {
@@ -165,10 +161,7 @@ pub fn issue_client_effect_run_materials(
     Err(issue) => return Err(Input(issue))
   }
   let parameters = match
-    decode_client_run_materials_parameters(
-      parameters_wire,
-      effect_material=true,
-    ) {
+    decode_client_run_materials_parameters(parameters_wire) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
   }
@@ -279,7 +272,6 @@ pub fn admit_client_effect_run_materials(
       before_typed_environment~,
       before_body~,
       original_environment~,
-      effect_material=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
