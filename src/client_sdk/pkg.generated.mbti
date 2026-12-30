@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn check_observation_inputs_match(String, String, Int32, () -> Int32, (Int32) -> (String, String, Double), (String) -> (String, Double)?) -> Bool
+
 pub fn classify_host_http_failure(String, Int32, String?) -> HostHttpFailure
 
 pub fn client_cancellation_revision(Double) -> Int32?

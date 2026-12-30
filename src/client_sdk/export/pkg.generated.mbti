@@ -14,6 +14,8 @@ pub fn canonical_content_cid(JsonData, Bool) -> String
 
 pub fn canonical_json_text(JsonData, Bool) -> String
 
+pub fn check_observation_inputs_match(String, JsonData, () -> Int32, (String) -> JsonData) -> Bool
+
 pub fn classify_host_http_failure(String, Int32, JsonData) -> HostHttpFailureReply
 
 pub fn control_response_wire_limit() -> Int32

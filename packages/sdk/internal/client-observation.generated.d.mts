@@ -30,6 +30,8 @@ export function createRunObservation(ref: RunReference, transport: RunObservatio
   projection: Projection): RunObservation;
 
 export function selectSourceQueryResult(state: RunState, selected: string | undefined): {name: string} | {code: string};
+export function checkObservationInputsMatch(expectedScope: string, report: unknown, prepareSubmitted: () => number,
+  submitted: (name: string) => {kind: string; bytes: number} | undefined): boolean;
 
 
 export function controlResponseWireLimit(): number;

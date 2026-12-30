@@ -3,6 +3,7 @@
 import {presentCheckFailure, renderCheckOutcome} from '../check-presentation.mjs';
 import {captureResponse, freezeInput, structuralKey, utf8} from './data.mjs';
 import {ClientError, fail} from './errors.mjs';
+import {checkObservationInputsMatch} from './client-observation.generated.mjs';
 import {checkOutcomeProtocol, snapshotClientRequest, validCheckOutcome, validClientBody} from '@actql/client-wire';
 import type {WireClientBodyByOperation, WireConnection, WireCheckLocation} from '@actql/client-wire';
 import type {Client, CheckOutcome, CheckInput, CheckFix, CheckFailureInput,
@@ -44,21 +45,27 @@ export function bindCheckObservation(outcome: AdmittedCheckView, body: CheckRequ
   try {
     const report = outcome.report ?? outcome.partial_report;
     if (report) {
-      if (report.scope.kind !== (body.scope ?? 'bound_input')) throw new TypeError('InvalidCheckScopeBinding');
-      const received = body.kind === 'program'
-        ? new Map<string, InputPayload>([['program', {kind: 'structured', value: body.input}]])
-        : new Map<string, InputPayload>([['source', {kind: 'text', text: body.input.text}]]);
-      if (body.kind !== 'program' && body.input.parameterDeclarations !== undefined) received.set('parameter_declarations',
-        {kind: 'structured', value: body.input.parameterDeclarations});
-      if (body.parameters !== undefined && body.parameters !== null) received.set('parameters', {kind: 'structured', value: body.parameters});
-      if (report.inputs.length !== received.size) throw new TypeError('InvalidCheckInputBinding');
+      const received = new Map<string, InputPayload>();
+      const admitted = checkObservationInputsMatch(body.scope ?? 'bound_input', report, () => {
+        if (body.kind === 'program') received.set('program', {kind: 'structured', value: body.input});
+        else {
+          received.set('source', {kind: 'text', text: body.input.text});
+          if (body.input.parameterDeclarations !== undefined) received.set('parameter_declarations',
+            {kind: 'structured', value: body.input.parameterDeclarations});
+        }
+        if (body.parameters !== undefined && body.parameters !== null) received.set('parameters',
+          {kind: 'structured', value: body.parameters});
+        return received.size;
+      }, name => {
+        const original = received.get(name);
+        if (original === undefined) return undefined;
+        const wire = original.kind === 'text' ? original.text : JSON.stringify((original as StructuredInput).value);
+        return {kind: original.kind, bytes: utf8.encode(wire).length};
+      });
+      if (!admitted) throw new TypeError('InvalidCheckInputBinding');
       const snapshots = new Map<string, CheckInput>();
       for (const document of report.inputs) {
-        const original = received.get(document.document_id);
-        if (!original || document.kind !== original.kind || document.byte_length !==
-            utf8.encode(original.kind === 'text' ? original.text : JSON.stringify((original as StructuredInput).value)).length) {
-          throw new TypeError('InvalidCheckInputBinding');
-        }
+        const original = received.get(document.document_id)!;
         snapshots.set(document.document_id, Object.freeze({...original,
           documentId: document.document_id, revision: document.revision}));
       }
