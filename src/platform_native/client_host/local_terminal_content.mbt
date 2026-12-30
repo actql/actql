@@ -34,6 +34,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentCurrent
   TerminalContentOriginal
   TerminalContentWorkLimit
+  TerminalContentCapacity
   TerminalContentPlan(@local.ClientInstalledManagedRunIssue)
   TerminalContentCompute(@connector.FixedComputeIssue)
   TerminalContentInput(@host.ClientSerializationInputIssue)
@@ -381,6 +382,97 @@ fn NativeLocalPublisherBinding::generated_content_reference_selection(
     return Err(TerminalContentOriginal)
   }
   Ok((candidate, holding, inventory))
+}
+
+///|
+/// Quote the original backing and the completion kept alongside its Store
+/// custody. The caller retains the reservation on its existing Work.
+fn NativeLocalPublisherBinding::quote_generated_content_backing(
+  publisher : Self,
+  compiled : @host.ClientCompiledRun,
+  encoder : @publication.ContentByteEncoder,
+  limits : @values.ReferenceLimits,
+) -> Result[
+  (@publication.GeneratedContentReference, String, @execution.ExecutionCapacity),
+  NativeTerminalContentIssue,
+] {
+  let (candidate, holding, inventory) = match
+    publisher.generated_content_reference_selection(compiled, encoder, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let completion : @execution.PreparationRepresentationUnits = {
+    record_headers: 2L,
+    reference_slots: 3L,
+    scalar_words: 1L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  guard @execution.compose_preparation_representation([inventory, completion])
+    is Some(total) &&
+    @execution.preparation_representation_cost(total) is Some(bytes) &&
+    @execution.execution_capacity(bytes, bytes) is Some(capacity) else {
+    return Err(TerminalContentCapacity)
+  }
+  Ok((candidate, holding, capacity))
+}
+
+///|
+/// The funded caller owns the opened Store child even if the write or
+/// confirmation fails. It decides when that child's physical return is due.
+fn persist_native_generated_content_backing_in_read(
+  store : @publication_store.Store,
+  candidate : @publication.GeneratedContentReference,
+  holding : String,
+  backing : @publication.GeneratedContentBacking,
+  limits : @values.ReferenceLimits,
+  read_current~ : () -> Bool,
+  reference_current~ : () -> Bool,
+  retain~ : (@publication_store.CapturedContentCustody) -> Unit,
+) -> Result[
+  (@publication_store.CapturedContentCustody, @values.CheckedValue, () -> Bool),
+  NativeTerminalContentIssue,
+] {
+  if !read_current() {
+    return Err(TerminalContentCurrent)
+  }
+  let custody = match
+    store.prepare_generated_content_custody(candidate, holding) {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalContentStore(issue))
+  }
+  retain(custody)
+  if !read_current() {
+    return Err(TerminalContentCurrent)
+  }
+  match custody.persist_generated_backing(backing) {
+    Ok(_) => ()
+    Err(issue) => return Err(TerminalContentStore(issue))
+  }
+  if !read_current() {
+    return Err(TerminalContentCurrent)
+  }
+  confirm_native_generated_content_reference(
+    candidate, custody, limits, reference_current,
+  ).map(pair => (custody, pair.0, pair.1))
+}
+
+///|
+/// Seal the generated value under the same completed Content step.
+fn finish_native_generated_content_step(
+  step : @local.ClientLocalContentStep,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  evidence : @host.ClientSerializationInputEvidence,
+  candidate : @publication.GeneratedContentReference,
+  reference : @values.CheckedValue,
+  current : () -> Bool,
+  limits : @execution.ValueLimits,
+) -> Result[@host.ClientSerializationGeneration, NativeTerminalContentIssue] {
+  @local.complete_client_local_content_step(
+    step, compiled, definition, evidence, candidate, reference, current, limits,
+    256,
+  ).map_err(issue => TerminalContentGeneration(issue))
 }
 
 ///|

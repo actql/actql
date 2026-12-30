@@ -8,6 +8,7 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Installed(@local.ClientInstalledManagedRunIssue)
   Ledger(@resources.LedgerIssue)
   Invocation(@local.ClientClosedValuesPreparationIssue)
+  Content(NativeTerminalContentIssue)
   Coverage
 }
 

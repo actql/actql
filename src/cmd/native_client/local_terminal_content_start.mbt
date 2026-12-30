@@ -26,7 +26,8 @@ fn[T] local_terminal_content_stop(
     TerminalContentEncoding(_) => stop("LocalContentEncodingFailed")
     TerminalContentIdentity(_) | TerminalContentEvidence(_) =>
       stop("LocalContentInputEvidenceUnavailable")
-    TerminalContentStore(_) => stop("LocalContentStoreUnavailable")
+    TerminalContentStore(_) | TerminalContentCapacity =>
+      stop("LocalContentStoreUnavailable")
     TerminalContentReference(_) | TerminalContentGeneration(_) =>
       stop("LocalContentReferenceUnavailable")
     TerminalContentPublication(original) => {

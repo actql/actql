@@ -394,6 +394,18 @@ fn command_preparation_cleanup_cause(
         Invocation(PublicationInvocation(_)) =>
           "SourceIdentityInvocationEvidence"
         Invocation(_) => "SourceIdentityInvocation"
+        Content(issue) =>
+          match issue {
+            TerminalContentCurrent => "SourceIdentityContentCurrent"
+            TerminalContentCapacity => "SourceIdentityContentCapacity"
+            TerminalContentEvidence(_) => "SourceIdentityContentEvidence"
+            TerminalContentStore(CleanupPending) =>
+              "SourceIdentityContentReturn"
+            TerminalContentStore(_) => "SourceIdentityContentStore"
+            TerminalContentReference(_) => "SourceIdentityContentReference"
+            TerminalContentGeneration(_) => "SourceIdentityContentGeneration"
+            _ => "SourceIdentityContentOriginal"
+          }
         Capture(issue) =>
           match issue {
             Unavailable => "SourceIdentityUnavailable"

@@ -2582,6 +2582,7 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Installed(@client_local_host.ClientInstalledManagedRunIssue)
   Ledger(@physical_resources.LedgerIssue)
   Invocation(@client_local_host.ClientClosedValuesPreparationIssue)
+  Content(NativeTerminalContentIssue)
   Coverage
 }
 
@@ -5716,6 +5717,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentCurrent
   TerminalContentOriginal
   TerminalContentWorkLimit
+  TerminalContentCapacity
   TerminalContentPlan(@client_local_host.ClientInstalledManagedRunIssue)
   TerminalContentCompute(@connector_sdk.FixedComputeIssue)
   TerminalContentInput(@run_publication_host.ClientSerializationInputIssue)

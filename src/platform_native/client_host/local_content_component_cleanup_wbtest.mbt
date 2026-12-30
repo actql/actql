@@ -1,11 +1,13 @@
 ///|
 #cfg(target="js")
-fn content_component_test_output(
+fn[Output] content_component_test_bytes(
   authority : String,
-) -> (
-  @publication.GeneratedContentReference,
-  @publication_store.NativeGeneratedContentOutput,
-) raise {
+  start : (@publication.ContentByteEncoder) -> Output,
+  advance : (Output, Int32) -> (
+    Result[Bool, @publication.ContentSerializationIssue],
+    Int32,
+  ),
+) -> (@publication.GeneratedContentReference, Output) raise {
   let number = @value_contract.primitive(NumberType, nullable=false)
   let schema = @schema.from_presence_fields(
     [(@schema.Unqualified("id"), number, @schema.Required)],
@@ -35,12 +37,12 @@ fn content_component_test_output(
     max_frames=16,
   ).unwrap()
   @publication.bind_content_byte_input(encoder, 2, () => true).unwrap()
-  let output = @publication_store.start_native_generated_content_output(encoder).unwrap()
-  assert_true(output.advance(64).0 is Ok(true))
+  let output = start(encoder)
+  assert_true(advance(output, 64).0 is Ok(true))
   for id in [1.0, 2.0] {
     let value = @values.checked_number_value(id, number).unwrap()
     @publication.start_content_byte_row(encoder, _ => Some(value)).unwrap()
-    assert_true(output.advance(64).0 is Ok(true))
+    assert_true(advance(output, 64).0 is Ok(true))
   }
   let completed = @publication.finish_content_bytes(encoder).unwrap()
   assert_eq((completed.row_count, completed.size_bytes), (2, 18))
@@ -67,6 +69,100 @@ fn content_component_test_output(
     "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
   )
   (reference, output)
+}
+
+///|
+#cfg(target="js")
+fn content_component_test_output(
+  authority : String,
+) -> (
+  @publication.GeneratedContentReference,
+  @publication_store.NativeGeneratedContentOutput,
+) raise {
+  content_component_test_bytes(
+    authority,
+    encoder => {
+      @publication_store.start_native_generated_content_output(encoder).unwrap()
+    },
+    @publication_store.NativeGeneratedContentOutput::advance,
+  )
+}
+
+///|
+#cfg(target="js")
+test "shared backing confirms only the exact encoder and returns the original child on refusal" {
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/sdk-installation"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let authority = "sha256:" + "1".repeat(64)
+  let (candidate, backing) = content_component_test_bytes(
+    authority,
+    @publication.start_generated_content_backing,
+    @publication.GeneratedContentBacking::advance,
+  )
+  let (_, foreign) = content_component_test_bytes(
+    authority,
+    @publication.start_generated_content_backing,
+    @publication.GeneratedContentBacking::advance,
+  )
+  let limits : @values.ReferenceLimits = {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  }
+  exercise_initial_recovery_open(
+    path,
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, journal, _, _) => {
+      assert_true(opened is Ok(None))
+      let host = journal.unwrap().original_host().unwrap()
+      let store = open_node_publisher_test_store(host, authority)
+      let retained = Ref(None)
+      let refused = persist_native_generated_content_backing_in_read(
+        store,
+        candidate,
+        "sha256:" + "a".repeat(64),
+        foreign,
+        limits,
+        read_current=() => true,
+        reference_current=() => true,
+        retain=value => retained.val = Some(value),
+      )
+      assert_true(refused is Err(TerminalContentStore(StateCollision)))
+      let failed = retained.val.unwrap()
+      assert_true(
+        failed.matches_generated_selection(
+          store,
+          candidate,
+          "sha256:" + "a".repeat(64),
+        ),
+      )
+      assert_true(failed.abandon_unpublished_generated().unwrap())
+      let current = Ref(true)
+      let (confirmed, _, available) = persist_native_generated_content_backing_in_read(
+        store,
+        candidate,
+        "sha256:" + "b".repeat(64),
+        backing,
+        limits,
+        read_current=() => current.val,
+        reference_current=() => current.val,
+        retain=value => retained.val = Some(value),
+      ).unwrap()
+      assert_true(physical_equal(retained.val.unwrap(), confirmed))
+      assert_true(
+        confirmed.matches_generated_confirmed(candidate) && available(),
+      )
+      assert_true(confirmed.retry_cleanup().unwrap())
+      assert_true(available())
+      current.val = false
+      assert_false(available())
+      assert_true(store.close().unwrap())
+    },
+  )
 }
 
 ///|

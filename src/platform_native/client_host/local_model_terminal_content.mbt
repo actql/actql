@@ -145,29 +145,11 @@ fn NativeFileModelContentRun::finish_original_generation(
     Err(issue) => return Err(ModelContent(TerminalContentEvidence(issue)))
   }
   let limits = native_generated_content_reference_limits(demand)
-  let (candidate, holding, inventory) = match
-    publisher.generated_content_reference_selection(
-      work.compiled,
-      encoder,
-      limits,
-    ) {
+  let (candidate, holding, capacity) = match
+    publisher.quote_generated_content_backing(work.compiled, encoder, limits) {
     Ok(value) => value
+    Err(TerminalContentCapacity) => return Err(FileWorkControlQuote)
     Err(issue) => return Err(ModelContent(issue))
-  }
-  // The retained generation/custody pair and its Some stay on the Work
-  // through publication. The Store inventory owns the issuing temporaries.
-  let completion : @execution.PreparationRepresentationUnits = {
-    record_headers: 2L,
-    reference_slots: 3L,
-    scalar_words: 1L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  guard @execution.compose_preparation_representation([inventory, completion])
-    is Some(total) &&
-    @execution.preparation_representation_cost(total) is Some(bytes) &&
-    @execution.execution_capacity(bytes, bytes) is Some(capacity) else {
-    return Err(FileWorkControlQuote)
   }
   // The holding stays live while the Result writer runs. Reserve its actual
   // Store construction alongside all currently live Model and Source data.
@@ -175,29 +157,21 @@ fn NativeFileModelContentRun::finish_original_generation(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let custody = match
-    publisher.store.prepare_generated_content_custody(candidate, holding) {
-    Ok(value) => value
-    Err(issue) => return Err(ModelContent(TerminalContentStore(issue)))
-  }
-  retain(GeneratedTerminalContent(custody))
-  // The callback has taken ownership before I/O; ensure the Work is still
-  // current after the handoff before borrowing the encoder's original bytes.
-  if !current() {
-    return Err(ModelContent(TerminalContentCurrent))
-  }
-  match custody.persist_generated_backing(backing) {
-    Ok(_) => ()
-    Err(issue) => return Err(ModelContent(TerminalContentStore(issue)))
-  }
-  let (reference, available) = match
-    confirm_native_generated_content_reference(
-      candidate, custody, limits, current,
+  let (custody, reference, available) = match
+    persist_native_generated_content_backing_in_read(
+      publisher.store,
+      candidate,
+      holding,
+      backing,
+      limits,
+      read_current=current,
+      reference_current=current,
+      retain=custody => retain(GeneratedTerminalContent(custody)),
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelContent(issue))
   }
-  @local.complete_client_local_content_step(
+  finish_native_generated_content_step(
     step,
     work.compiled,
     work.definition,
@@ -206,13 +180,12 @@ fn NativeFileModelContentRun::finish_original_generation(
     reference,
     available,
     body.values,
-    256,
   )
   .map(generation => {
     work.model_content = Some({ generation, custody, })
     self.active = None
   })
-  .map_err(issue => ModelContent(TerminalContentGeneration(issue)))
+  .map_err(issue => ModelContent(issue))
 }
 
 ///|

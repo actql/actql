@@ -2587,6 +2587,8 @@ fn native_shared_file_effect_observes_and_previews(
     ) {
     Ok(_) => ()
     Err(Coverage) => fail("incomplete original Source coverage or extent")
+    Err(Content(_)) =>
+      fail("unexpected Content generation in direct Source evidence")
     Err(Ledger(_)) => fail("original Source evidence reservation refused")
     Err(Installed(_)) => fail("original Source evidence Plan unavailable")
     Err(Capture(_)) => fail("original Source identity scan refused")

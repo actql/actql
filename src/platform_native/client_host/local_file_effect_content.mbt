@@ -42,6 +42,17 @@ priv enum NativeFileEffectContentInput {
 }
 
 ///|
+fn[T] Result::require_file_effect_content(
+  self : Result[T, NativeTerminalContentIssue],
+) -> T raise NativeLocalDirectFileEffectIssue {
+  match self {
+    Ok(value) => value
+    Err(issue) =>
+      raise NativeLocalDirectFileEffectIssue::Evidence(Content(issue))
+  }
+}
+
+///|
 fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -50,12 +61,18 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   original : NativeFileEffectContentInput,
   current : () -> Bool,
 ) -> Unit raise Error {
-  let unavailable = NativeLocalDirectFileEffectIssue::Evidence(Coverage)
+  let unavailable = NativeLocalDirectFileEffectIssue::Evidence(
+    Content(TerminalContentOriginal),
+  )
+  let retired = NativeLocalDirectFileEffectIssue::Evidence(
+    Content(TerminalContentCurrent),
+  )
+  if !current() || !publisher.current() {
+    raise retired
+  }
   guard self.active is Some((step, limits)) &&
     self.custody is None &&
     self.generation is None &&
-    current() &&
-    publisher.current() &&
     @local.client_local_content_generation_input(step)
     is Some((input, receipt, encoder)) &&
     @local.client_local_content_generated_backing(step) is Some(backing) else {
@@ -94,28 +111,12 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
         )
       }
     }
-    guard bound is Ok(generation_input) &&
-      publisher.generated_content_reference_selection(
-        self.compiled,
-        encoder,
-        ref_limits,
-      )
-      is Ok((candidate, holding, inventory)) else {
-      raise unavailable
-    }
-    let completion : @execution.PreparationRepresentationUnits = {
-      record_headers: 2L,
-      reference_slots: 3L,
-      scalar_words: 1L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }
-    guard @execution.compose_preparation_representation([inventory, completion])
-      is Some(total) &&
-      @execution.preparation_representation_cost(total) is Some(bytes) &&
-      @execution.execution_capacity(bytes, bytes) is Some(capacity) else {
-      raise unavailable
-    }
+    let generation_input = bound
+      .map_err(issue => TerminalContentEvidence(issue))
+      .require_file_effect_content()
+    let (candidate, holding, capacity) = publisher
+      .quote_generated_content_backing(self.compiled, encoder, ref_limits)
+      .require_file_effect_content()
     match original {
       Acquired(evidence) => evidence.grow(capacity)
       Model(work, run, plan) =>
@@ -133,51 +134,43 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
     }
     (generation_input, candidate, holding)
   })
-  guard current() &&
-    publisher.current() &&
-    publisher.store.prepare_generated_content_custody(candidate, holding)
-    is Ok(custody) else {
-    raise unavailable
+  let (custody, reference, reference_current) = persist_native_generated_content_backing_in_read(
+    publisher.store,
+    candidate,
+    holding,
+    backing,
+    ref_limits,
+    read_current=() => current() && publisher.current(),
+    reference_current=current,
+    retain=custody => self.custody = Some(custody),
+  ).require_file_effect_content()
+  // Return the physical Store before re-entering the original Request,
+  // but keep the verified reference tied to that same holding.
+  let returned = match custody.retry_cleanup() {
+    Ok(true) => Ok(())
+    Ok(false) => Err(TerminalContentStore(CleanupPending))
+    Err(issue) => Err(TerminalContentStore(issue))
   }
-  self.custody = Some(custody)
-  // This availability callback also guards the checked Result inside the
-  // Request, when its parent Read is suspended. Check the publisher on the
-  // actual Read before issuing the reference and again after returning.
-  guard current() &&
-    publisher.current() &&
-    custody.persist_generated_backing(backing) is Ok(_) &&
-    publisher.current() &&
-    confirm_native_generated_content_reference(
-      candidate, custody, ref_limits, current,
-    )
-    is Ok((reference, reference_current)) &&
-    custody.retry_cleanup() is Ok(true) &&
-    publisher.current() &&
-    reference_current() else {
-    raise unavailable
+  returned.require_file_effect_content()
+  if !publisher.current() || !reference_current() {
+    raise retired
   }
-  // The verified holding can still supply its reference after its physical
-  // child returns. Keep that proof without lending a live Store child to the
-  // subsequent Request.
   self.custody = None
   let generation = ports.with_request(journal, () => {
-    guard @local.complete_client_local_content_step(
-        step,
-        self.compiled,
-        publisher.definition,
-        generation_input,
-        candidate,
-        reference,
-        reference_current,
-        limits.export_limits.values,
-        256,
-      )
-      is Ok(generation) else {
-      raise unavailable
-    }
-    generation
+    finish_native_generated_content_step(
+      step,
+      self.compiled,
+      publisher.definition,
+      generation_input,
+      candidate,
+      reference,
+      reference_current,
+      limits.export_limits.values,
+    ).require_file_effect_content()
   })
-  guard reference_current() && publisher.current() else { raise unavailable }
+  if !reference_current() || !publisher.current() {
+    raise retired
+  }
   self.generation = Some(generation)
   self.active = None
 }
