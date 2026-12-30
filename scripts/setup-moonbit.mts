@@ -36,7 +36,7 @@ function run(command: string, args: readonly string[], options: {env?: NodeJS.Pr
 }
 
 function download(entry: ArchivePin, path: string) {
-  run('curl', ['--fail', '--location', '--silent', '--show-error', '--retry', '3', entry.url, '--output', path]);
+  run('curl', ['--fail', '--location', '--silent', '--show-error', '--retry', '3', '--retry-all-errors', entry.url, '--output', path]);
   const actual = createHash('sha256').update(readFileSync(path)).digest('hex');
   if (actual !== entry.sha256) throw new Error(`SHA-256 mismatch: ${entry.url}`);
 }
