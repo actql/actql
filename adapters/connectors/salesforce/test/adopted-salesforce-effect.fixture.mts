@@ -3987,7 +3987,10 @@ export function registerSalesforceProviderTests() {
       await waiting.close();
       assert.equal(org.seen.length, trafficAfterCut);
 
-      t.mock.timers.enable({apis: ['Date'], now: Number(await readFile(mark, 'utf8')) + 1});
+      const expiry = Number(await readFile(mark, 'utf8'));
+      assert.ok(Number.isSafeInteger(expiry));
+      const resumedAt = expiry + 1;
+      t.mock.timers.enable({apis: ['Date'], now: resumedAt});
       const reopened = await open(reopenedBy);
       const recovered = await reopened.client.attach(run.ref);
       assert.deepEqual(recovered.ref, run.ref);
@@ -4007,8 +4010,9 @@ export function registerSalesforceProviderTests() {
       await reopened.close();
 
       const settledTraffic = org.seen.length;
-      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
-        transport: interruptedBy, status: 'succeeded', rows: values, result: 'answer', executionAttempts});
+      const coldPid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: interruptedBy, status: 'succeeded', rows: values, result: 'answer', executionAttempts, resumedAt});
+      assert.notEqual(coldPid, process.pid);
       assert.equal(org.seen.length, settledTraffic);
     });
   }
