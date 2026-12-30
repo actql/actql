@@ -109,8 +109,6 @@ pub fn prepare_local_submitted_input(String, @program_check.CheckEnvironment, Lo
 
 pub fn project_local_submitted_preparation(@run_publication_host.ClientSubmittedIntent, @run_publication_host.PreparedClientProgram, String) -> Result[LocalSubmittedPreparation, LocalPreparationIssue]
 
-pub fn restore_local_submitted_input(@run_publication_host.ClientSavedTaskMaterials) -> Result[LocalSubmittedPreparation, LocalPreparationIssue]
-
 // Errors
 
 // Types and methods

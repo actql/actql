@@ -140,31 +140,6 @@ pub fn[E] confirm_client_saved_submission_cancellation(
 }
 
 ///|
-/// Confirm the immutable reference locator for the Run that was admitted in
-/// this same snapshot. The locator is subordinate to the checked Run.
-pub fn[E] confirm_client_saved_submission_locator(
-  value : ClientSavedSubmissionSnapshot,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-) -> Result[Unit, E] {
-  guard value.inspection is Some(original) &&
-    client_saved_run_reference_locator(
-      value.record.reference,
-      original.request,
-      original.definition,
-    )
-    is Ok((key, body)) else {
-    return Err(custody_lost)
-  }
-  match read("client_run_reference_index", key) {
-    Ok(Some(row)) if row.key == key && row.revision == 0L && row.body == body =>
-      Ok(())
-    Err(issue) => Err(issue)
-    _ => Err(custody_lost)
-  }
-}
-
-///|
 /// Reobserve only this original snapshot's immutable admitted DATA. This does
 /// not run a different validator or claim its success. The caller must retain
 /// the same completed issuer/purpose and independently check current scope,

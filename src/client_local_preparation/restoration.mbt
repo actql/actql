@@ -1,20 +1,4 @@
 ///|
-/// Reuse only the original intent and the exact codec-retained prepared input
-/// joined by the existing saved Submission/Run Owner. Decoding the envelope
-/// projects authored provenance; no query lowering or Program checking runs.
-pub fn restore_local_submitted_input(
-  original : @host.ClientSavedTaskMaterials,
-) -> Result[LocalSubmittedPreparation, LocalPreparationIssue] {
-  let intent = @host.client_saved_task_materials_intent(original)
-  let retained = @host.client_saved_task_materials_input(original)
-  project_local_submitted_preparation(
-    intent,
-    @host.client_task_run_materials_retained_program(retained),
-    @host.client_task_run_materials_retained_document(retained),
-  )
-}
-
-///|
 /// Project authored input for the checked original supplied by the calling
 /// Request or saved-input owner. This view does not check or compile it.
 pub fn project_local_submitted_preparation(

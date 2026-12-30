@@ -254,40 +254,6 @@ pub fn provider_count() -> Int32 {
 }
 
 ///|
-pub fn graph_providers(
-  generated : Array[@execution.GeneratedSequence],
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-) -> Array[@local.ManagedProvider]? {
-  let mut retained_bytes = 0L
-  let mut execution_bytes = 0L
-  for sequence in generated {
-    guard @execution.generated_sequence_capacity(
-        sequence, execution, measurement,
-      )
-      is Some(sequence_capacity) else {
-      return None
-    }
-    let retained = @execution.execution_capacity_retained_bytes(
-      sequence_capacity,
-    )
-    let executing = @execution.execution_capacity_execution_bytes(
-      sequence_capacity,
-    )
-    if retained > retained_bytes {
-      retained_bytes = retained
-    }
-    if executing > execution_bytes {
-      execution_bytes = executing
-    }
-  }
-  match @execution.execution_capacity(retained_bytes, execution_bytes) {
-    Some(sequence_capacity) => Some([construct_graph_family(sequence_capacity)])
-    None => None
-  }
-}
-
-///|
 /// Exact mean uses a finite list and coefficient envelope on the existing
 /// provider. Scratch is separate from the unchanged output/value quotas.
 fn selected_graph_mean_policy() -> @local_sga_provider.MeanPolicy {

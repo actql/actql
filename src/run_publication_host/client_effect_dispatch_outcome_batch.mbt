@@ -43,45 +43,6 @@ fn client_effect_dispatch_heads(
 }
 
 ///|
-fn[E] has_unsettled_effect_http_response(
-  run : ClientRunJournalEncoding,
-  entries : Array[@effect.EffectLedgerEntry],
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  include_settled~ : Bool = false,
-) -> Result[Bool, ClientEffectDispatchWriteIssue[E]] {
-  let (heads, dispatches) = client_effect_dispatch_heads(entries)
-  let scope = client_request_scope_cid(run.request)
-  let read_original = (table, key, bound) => {
-    read(table, key, bound).map_err(cause => DispatchRead(cause))
-  }
-  for locator, head in heads {
-    let unsettled = head.state is (@effect.Dispatching | @effect.Unknown)
-    guard unsettled || include_settled else { continue }
-    guard dispatches.get(locator) is Some(dispatch) else {
-      if unsettled {
-        return Err(DispatchOriginalChanged)
-      }
-      continue
-    }
-    let original = read_client_effect_response_original(
-      scope,
-      dispatch.cid,
-      CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
-      client_effect_receipt_wire_limits(),
-      read_original,
-      DispatchOriginalChanged,
-    )
-    match original {
-      Ok(Some({ selection: EffectHttpResponseBody(_, _), .. })) =>
-        return Ok(true)
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(false)
-}
-
-///|
 fn[E] unsettled_effect_dispatch_targets(
   run : ClientRunJournalEncoding,
   entries : Array[@effect.EffectLedgerEntry],

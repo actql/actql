@@ -420,8 +420,6 @@ pub fn bind_client_run_observation_plan(ClientRunObservationOriginals, ClientRun
 
 pub fn bind_client_saved_effect_target_authorization(@execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, @checkpoint_runtime.ResumedApproval, String, Array[@checkpoint_runtime.CheckpointRequirement]) -> Result[@execution_authorization.DispatchAuthorization, @execution_authorization.DispatchBindingIssue]
 
-pub fn bind_client_saved_submission_task_materials(ClientSavedSubmissionSnapshot, ClientTaskRunMaterials) -> Result[ClientSavedTaskMaterials, ClientSavedTaskMaterialsIssue]
-
 pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder, producer? : @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, ClientSerializationInputIssue]
 
 pub fn bind_client_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
@@ -2234,10 +2232,6 @@ pub fn client_saved_submission_run_row(ClientSavedSubmissionSnapshot) -> ClientJ
 
 pub fn client_saved_submission_task_materials_original(ClientSavedSubmissionSnapshot) -> String?
 
-pub fn client_saved_task_materials_input(ClientSavedTaskMaterials) -> ClientTaskRunMaterialsRetainedInput
-
-pub fn client_saved_task_materials_intent(ClientSavedTaskMaterials) -> ClientSubmittedIntent
-
 pub fn client_seal_model_journal_entry_identity(@run_publication.BoundModelInvocationScope, @run_publication.ModelJournalEntryIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]
 
 pub fn client_seal_model_journal_settlement_identity(@run_publication.ModelJournalSettlementIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]
@@ -2553,8 +2547,6 @@ pub fn[E] confirm_client_saved_initial_problem_attempt(ClientSavedSubmissionSnap
 pub fn confirm_client_saved_run_state_update(ClientSavedRunStateUpdate, ClientSavedSubmissionSnapshot) -> Result[String, ClientSavedRunStateUpdateIssue]
 
 pub fn[E] confirm_client_saved_submission_cancellation(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
-
-pub fn[E] confirm_client_saved_submission_locator(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
 pub fn[E] confirm_client_unanswered_review_cancellation(ClientRunJournalEncoding, Int64, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Bool
 
@@ -4885,7 +4877,6 @@ pub async fn[Issue, Cause] ClientDirectEffectLedgerPlan::drive_http_row(Self, Cl
 pub fn ClientDirectEffectLedgerPlan::matches_continuation(Self, String) -> Bool
 pub fn ClientDirectEffectLedgerPlan::matches_first_start(Self, ClientRequestIdentity, String, Int64) -> Bool
 pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(Self, String) -> Bool
-pub fn[E] ClientDirectEffectLedgerPlan::prepare_cancelled_record_retry(Self, Self, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientJournalPhysicalWritePlan, E]
 pub fn ClientDirectEffectLedgerPlan::prepare_dispatch(Self, FixedArray[ClientEffectDispatchClaim], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchBatch[Self], ClientEffectRowDispatchIssue]
 pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(Self, @run_publication.EffectPreviewIdentity, Int32, Int32, ClientEffectDispatchClaim, @effect_application.EffectLedgerEntry, @run_publication.EffectFileOperationReceipt, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self, ClientEffectRowDispatchIssue]
 pub fn ClientDirectEffectLedgerPlan::prepare_original_start(ClientRequestIdentity, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.EffectPreviewIdentity, String, FixedArray[ClientEffectDispatchClaim], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self, ClientEffectRowDispatchIssue]
@@ -7200,7 +7191,6 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : B
 pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(Self) -> @checkpoint_runtime.SealedCheckpoint?
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(Self, source_capture? : Bool) -> ClientOriginalModelRetirementPreimage?
-pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(Self, @run_publication.EffectPreviewIdentity, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientRecordedDirectEffect?, ClientEffectDispatchWriteIssue[E]]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn[E] ClientLocalSavedRunOriginal::restore_state(Self, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
@@ -8271,19 +8261,6 @@ pub(all) enum ClientQueryTimeIssue {
 
 type ClientQueryTimePreparation
 
-pub struct ClientRecordedDirectEffect {
-  preview_cid : String
-  entries : FixedArray[@effect_application.EffectLedgerEntry]
-  // private fields
-}
-pub fn ClientRecordedDirectEffect::guards(Self) -> FixedArray[ClientJournalPhysicalExactRow]
-pub fn ClientRecordedDirectEffect::prepare_unpublished_run(Self, ClientDirectEffectReceipts, Int64, (Int64, Int64) -> Bool) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue]
-pub fn[E] ClientRecordedDirectEffect::read_receipts(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]]
-pub fn[E] ClientRecordedDirectEffect::read_resume_submission(Self, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, (Int64) -> Result[Unit, E]) -> Result[ClientEffectResumeSubmission, E]
-pub fn[E] ClientRecordedDirectEffect::read_unsettled_dispatches(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], authorized~ : FixedArray[ClientEffectSavedResponseRead]) -> Result[FixedArray[ClientEffectUnsettledDispatch], ClientEffectDispatchWriteIssue[E]]
-pub fn[E] ClientRecordedDirectEffect::select_saved_response_reads(Self, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E]) -> Result[FixedArray[ClientEffectSavedResponseRead], ClientEffectDispatchWriteIssue[E]]
-pub fn ClientRecordedDirectEffect::witness_guard(Self) -> ClientJournalPhysicalExactRow
-
 pub struct ClientRecordedSourceCleanup {
   prepared : PreparedClientProgram
   run_definition_cid : String
@@ -9186,18 +9163,6 @@ pub(all) enum ClientSavedSubmissionViewIssue {
   CustodyLost
   UnrepresentableRevision
   Encoding
-}
-
-pub struct ClientSavedTaskMaterials {
-  snapshot : ClientSavedSubmissionSnapshot
-  input : ClientTaskRunMaterialsRetainedInput
-}
-
-pub(all) enum ClientSavedTaskMaterialsIssue {
-  MissingOriginal
-  CustodyLost
-  Compilation(ClientCompiledRunIssue)
-  Binding(ClientRunBindingIssue)
 }
 
 pub struct ClientSerializationCapturedInput {
