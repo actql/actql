@@ -80,33 +80,6 @@ fn advance_row_input_companion_cleanup(run : RowRun) -> Bool {
 }
 
 ///|
-/// Drain the two buffers of the same completed read in the normal cleanup
-/// quantum. The transport and every consumer must have actually stopped.
-pub fn advance_completed_row_input_cleanup(
-  companion : RowInputCompanion,
-) -> Result[Bool, RowHostIssue] {
-  let run = companion.run
-  guard run.physical is Some(physical) else { return Err(InvalidState) }
-  if run.closed && physical.retained_companion is None {
-    return Ok(true)
-  }
-  guard physical.retained_companion is Some(current) &&
-    physical_equal(current, companion) else {
-    return Err(InvalidState)
-  }
-  if !companion.retiring {
-    guard physical.cleanup_confirmed is Some(confirm) && confirm() else {
-      return Err(Evidence(UnverifiedTransport))
-    }
-    if !begin_row_input_companion_cleanup(companion) {
-      return Err(InvalidState)
-    }
-    close_row_run(run)
-  }
-  advance_row_capture_cleanup(run, 64)
-}
-
-///|
 pub fn row_input_companion_current(companion : RowInputCompanion) -> Bool {
   row_run_normal_available(companion.run) &&
   companion.run.physical is Some(physical) &&

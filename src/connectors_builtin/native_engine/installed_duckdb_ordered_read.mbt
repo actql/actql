@@ -364,27 +364,6 @@ pub fn finish_installed_duckdb_ordered_read(
 }
 
 ///|
-/// Wait for the existing companion cleanup to release its original input.
-pub async fn drain_installed_duckdb_ordered_read(
-  read : ClientDuckDBOrderedRead,
-  yield_turn : async () -> Bool noraise,
-) -> Result[Unit, @row_source_host.RowHostIssue] noraise {
-  guard read.finished else { return Err(@row_source_host.InvalidState) }
-  while true {
-    match @row_source_host.advance_completed_row_input_cleanup(read.companion) {
-      Ok(true) => return Ok(())
-      Ok(false) =>
-        if !yield_turn() {
-          return Err(@row_source_host.InvalidState)
-        }
-      Err(issue) => return Err(issue)
-    }
-  } nobreak {
-    Err(@row_source_host.InvalidState)
-  }
-}
-
-///|
 /// Admit one charged column frame against the exact bound whole-source Read.
 pub fn accept_installed_duckdb_whole_source_page(
   run : @row_source_host.RowRun,

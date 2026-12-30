@@ -61,8 +61,6 @@ pub fn admit_row_acquisition_contracts(String, String) -> Result[@query_planning
 
 pub fn adopted_relation_catalog_read(@check_environment.WireEnvironment, Bytes, (Int64, Int64, Bool) -> Bool) -> AdoptedRelationCatalogRead
 
-pub fn advance_completed_row_input_cleanup(RowInputCompanion) -> Result[Bool, RowHostIssue]
-
 pub fn advance_keyed_row_page(RowSourceRead, Int32) -> Result[RowKeyedPagePoll, RowSourceIssue]
 
 pub fn advance_row_capture(RowRun, Int32) -> Result[(Bool, Int64), RowHostIssue]
