@@ -160,8 +160,8 @@ test "Local captured Run keeps its original pre-Source start and checked produce
       authorized(),
     )
   }
-  assert_true(start(other, true) is Err(_))
-  assert_true(start(definition, false) is Err(_))
+  assert_true(start(other, true) is Err(@publication_host.ForeignRunDefinition))
+  assert_true(start(definition, false) is Ok(false))
   assert_true(start(definition, true).unwrap())
   let registry = @identity.stringify_value(
     registered_body(),
