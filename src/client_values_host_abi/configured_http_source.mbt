@@ -60,8 +60,7 @@ fn js_installed_source_key_pair(
               unsigned => Some(sign(unsigned)),
               deadline=Some(deadline.to_int64()),
             ) {
-            Ok((token, expiry)) =>
-              js_key_pair_issued(token, expiry.to_double())
+            Ok((token, expiry)) => js_key_pair_issued(token, expiry.to_double())
             Err(KeyPairUnavailable) => js_key_pair_unavailable()
             Err(KeyPairDeadline) => js_key_pair_expired()
           }
