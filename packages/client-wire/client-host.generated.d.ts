@@ -2415,6 +2415,10 @@ export declare function modelHttpChatAcceptsCompletion(installation: unknown): b
 export declare function registeredSdkRequestHeaderCountValid(count: number): boolean;
 export declare function registeredSdkCredentialWirePositionValid(header: string, prefix: string,
   placeholder: string, maximum: number): boolean;
+export declare function registeredSdkCredentialHeaderPosition(selected: number, position: number, header: string,
+  marker: string, name: string, value: string): number;
+export declare function registeredSdkCredentialReplacement(token: string, tokenMaximum: number, marker: string,
+  prefix: string, headerBytes: number, headerMaximum: number): string | undefined;
 export declare function validCredentialGrantCid(cid: string): boolean;
 export declare function effectHttpReadLimits(): Readonly<{
   response_read_quantum: number; max_reads: number;
@@ -2558,3 +2562,54 @@ export declare function clientRequestLimits(): RequestLimits;
 export declare function clientWorkspaceAssertion(asserted: unknown, installed: unknown): boolean;
 export declare function validClientSubmissionLabel(text: string, bytes: number): boolean;
 export declare function admitClientRequest(limits: RequestLimits, shapes: RequestShapes, operation: string, body: unknown): boolean;
+
+export declare function wireCancellationOutcome(value: unknown, expected: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;
+
+export declare function wireCancellationLookup(value: unknown, expected: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;
+
+export declare function wireCancellationAttempt(value: unknown, expected: unknown, attempt: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;
+
+export declare function wireResultDescription(value: unknown, expected: unknown): boolean;
+
+export declare function wireControlLookup(value: unknown, expected: unknown): boolean;
+
+export declare function wireRequestCancellation(value: unknown, expected: unknown): boolean;
+
+export declare function wireExplanationBinding(view: unknown): boolean;
+
+export declare function wireCheckpointPage(value: unknown, limit: number, id: unknown, summary: (item: unknown) => boolean): boolean;
+
+export declare function wireResolveResults(value: unknown, items: unknown, shape: (item: unknown) => boolean): boolean;
+
+export declare function wireDeliveryLookup(value: unknown, expected: unknown, attempt: (item: unknown) => boolean, record: (item: unknown) => boolean, receipt: (item: unknown) => boolean): boolean;
+
+export declare function wireResourceListing(value: unknown, expected: unknown): boolean;
+
+export declare function wireResourceInspection(value: unknown, expected: unknown, size: (text: string) => number, parse: (text: string) => unknown): boolean;
+
+export declare function wireResourcePeek(value: unknown, expected: unknown, size: (text: string) => number, parse: (text: string) => unknown): boolean;
+
+export declare function wireEpochOrder(value: unknown): boolean;
+
+export declare function wireSameSubmission(left: unknown, right: unknown): boolean;
+
+export declare function wireSubmissionRestart(original: unknown, fresh: unknown): boolean;
+
+type SubmissionShapes = Readonly<{
+  request: RequestShapes;
+  admission(value: unknown, selected: WireConnection): boolean;
+  held(value: unknown, id: string): boolean;
+  check: RequestShape;
+  outcome: RequestShape;
+  lookup: RequestShape;
+}>;
+
+export declare function wireSubmitReply(shapes: SubmissionShapes, value: unknown, selected: WireConnection, id: string): boolean;
+
+export declare function wireSubmissionOutcome(shapes: SubmissionShapes, value: unknown, selected: WireConnection, expected: unknown, intent: unknown, history: unknown, provided: boolean): boolean;
+
+export declare function wireSubmissionLookup(shapes: SubmissionShapes, value: unknown, selected: WireConnection, expected: unknown): boolean;
+
+export declare function wireSubmissionAttempt(shapes: SubmissionShapes, value: unknown, selected: WireConnection, expected: unknown, intent: unknown, attempt: unknown, history: unknown): boolean;
+
+export declare function wireNamedSubmissionAttempt(shapes: SubmissionShapes, value: unknown, selected: WireConnection, name: unknown, candidate: unknown, intent: unknown, attempt: unknown): boolean;
