@@ -545,6 +545,7 @@ async fn[E] NativePurePublication::stage_acquired(
             reference,
             run.compiled,
             now,
+            model_reads=None,
           )
           stopped
         }
@@ -639,6 +640,7 @@ async fn[E] NativePurePublication::stage_acquired(
                 selection.original.reference,
                 run.compiled,
                 now,
+                model_reads=None,
                 values_failure=capacity_failure,
                 observe_capacity_failure=capacity_failure.map(_ => {
                   state => retain(ObservedCapacityFailure(state))

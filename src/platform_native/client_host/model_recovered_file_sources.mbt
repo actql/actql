@@ -1145,10 +1145,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           reference,
           reads.compiled,
           clock,
-          model_reads=if stopped.start is FirstValuesStart(_) {
-            Some(reads)
-          } else {
-            None
+          model_reads=match stopped.start {
+            FirstValuesStart(_) => Some(reads)
+            // A resume retains its Model Read under the original checkpoint
+            // owner and handles that return in its own cleanup.
+            ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_) => None
           },
         )
         return if stopped.cancel_only {

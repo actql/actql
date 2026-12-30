@@ -530,7 +530,7 @@ fn NativeLocalFileRun::retain_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
-  model_reads~ : NativeLocalModelReadOwnership? = None,
+  model_reads~ : NativeLocalModelReadOwnership?,
 ) -> Unit {
   if failed.failed_acquisition is Some(source) {
     self.acquisition_failure = Some(
@@ -559,7 +559,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
-  model_reads~ : NativeLocalModelReadOwnership? = None,
+  model_reads~ : NativeLocalModelReadOwnership?,
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
