@@ -28,3 +28,25 @@ pub fn client_check_environment_wrapper_construction_extent(
     owned_wire_bytes: 0L,
   }
 }
+
+///|
+/// One typed checker after its original WireEnvironment has been admitted.
+/// The wire construction inventory already pays for the source and index.
+pub fn client_check_environment_typed_inventory(
+  wire : @environment.WireEnvironment,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @environment.model_tasks_admission_construction_extent(wire)
+    is Some(tasks) else {
+    return None
+  }
+  let wrapper = client_check_environment_wrapper_construction_extent(true)
+  @execution.compose_preparation_representation(
+    [tasks, wrapper].map(value => {
+      record_headers: value.record_headers,
+      reference_slots: value.reference_slots,
+      scalar_words: value.scalar_words,
+      owned_utf16_units: value.owned_utf16_units,
+      owned_wire_bytes: value.owned_wire_bytes,
+    }),
+  )
+}

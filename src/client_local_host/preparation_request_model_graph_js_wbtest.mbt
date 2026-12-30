@@ -3770,6 +3770,7 @@ fn request_captured_models_original_case(
       client_local_resource_policy(),
     ).unwrap()
     let _ = reserve_request_model_recovery_materials(
+      TaskMaterial,
       saved,
       saved_input,
       request,
@@ -4476,6 +4477,7 @@ fn request_captured_models_original_case(
       client_local_resource_policy(),
     ).unwrap()
     let _ = reserve_request_model_recovery_materials(
+      TaskMaterial,
       owner,
       input,
       request,

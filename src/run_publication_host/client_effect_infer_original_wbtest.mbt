@@ -558,8 +558,8 @@ test "serialized Model original reconstruction retains the Content component" {
   assert_true(
     client_effect_compilation_construction_matches(measured, restored.prepared),
   )
-  let capacity = @local_query_time.request_model_recovery_effect_compiler_capacity(
-    measured,
+  let capacity = @local_query_time.request_model_recovery_compiler_capacity(
+    client_effect_compilation_construction_geometry(measured),
   ).unwrap()
   assert_true(@execution.execution_capacity_retained_bytes(capacity) > 0L)
   assert_true(

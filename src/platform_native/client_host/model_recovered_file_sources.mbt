@@ -415,8 +415,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
         admitted,
         issue => WholeModelStore(issue),
         on_return=() => {
-          if admitted is Err(WholeModelFile(RecoveredFileCapture(issue))) &&
-            restored_capture_refusal(issue) is Some(refusal) {
+          if admitted is Err(WholeModelFile(issue)) &&
+            recovered_model_capacity_refusal(issue) is Some(refusal) {
             defer_recovered_source_reservation_refusal(
               request, recovery, publication_original, refusal,
             )
@@ -429,8 +429,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
 
 ///|
 // The signed claim and publisher still own the same returned Read. A failed
-// snapshot reservation has no Work of its own. The terminal writer waits
-// for Request return, then rechecks the live claim and absence of Entry.
+// preparation reservation has no Model Entry of its own. The terminal
+// writer waits for Request return and rechecks the live claim and no Entry.
 fn[Input] defer_recovered_source_reservation_refusal(
   request : NativeOriginalModelResumeRequest[Input],
   recovery : NativeWholeModelRecovery,
@@ -619,12 +619,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         @local.ClientInstalledCapturePlanSources::{ queries: [], whole, },
       )
     })
-    .map_err(issue => {
-      match issue {
-        ResidentInstallationCapacity(_) => RecoveredFileSelection
-        _ => RecoveredFilePreparation(issue)
-      }
-    })
+    .map_err(issue => RecoveredFilePreparation(issue))
   }
   let (sources, capacities) = match selected {
     Ok(value) => value

@@ -53,6 +53,21 @@ pub fn[I] reserve_request_model_recovery_construction(
     Ok(_) => ()
   }
   guard measure() is Some(extent) else { return Err(Policy) }
+  owner.phase = Selecting
+  defer {
+    owner.phase = ModelRecovery
+  }
+  grow_selected_model_recovery_construction(owner, input, extent)
+}
+
+///|
+// The enclosing material constructor already holds Selecting over the exact
+// Request/Definition. Its owned compiler and environment can grow here.
+fn[I] grow_selected_model_recovery_construction(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  extent : @execution.ExecutionCapacity,
+) -> Result[Unit, ClientRequestPreparationIssue] {
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
     Err(issue) => return Err(Capacity(issue))
@@ -71,10 +86,6 @@ pub fn[I] reserve_request_model_recovery_construction(
     )
     is Some(next_e) else {
     return Err(Policy)
-  }
-  owner.phase = Selecting
-  defer {
-    owner.phase = ModelRecovery
   }
   @resources.reserve_working_preparation_phase(
     owner.capacity,

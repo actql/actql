@@ -9,6 +9,7 @@ pub fn admit_client_check_environment(
   operations : @context.PureOperationProfiles,
   numeric_profile_cid~ : String? = None,
   graph~ : Bool = false,
+  before_typed~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
 ) -> @checked.CheckEnvironment? {
   let numeric = match numeric_profile_cid {
     None => None
@@ -23,6 +24,12 @@ pub fn admit_client_check_environment(
   guard admit_client_check_environment_wire(body, evidence_bundle_cid)
     is Some(wire) else {
     return None
+  }
+  if before_typed is Some(fund) {
+    guard client_check_environment_typed_inventory(wire) is Some(inventory) &&
+      fund(inventory) else {
+      return None
+    }
   }
   admit_client_check_environment_from_wire(
     wire,

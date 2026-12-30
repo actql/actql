@@ -74,9 +74,9 @@ fn saved_effect_compiler_native_raw(
 }
 
 ///|
-// The existing full recovery envelope already covers input+compiler. Only
-// temporary measurement metadata extends its phase peak; never add a second
-// compiler allowance to that whole-operation reservation.
+// The measured recovery envelope covers the saved input and its decoders.
+// The original compiler geometry supplies the artifact and scratch extents
+// that coexist on this same Native constructor with that restored input.
 fn prepare_saved_effect_compiler_placement(
   entry : @arena.InstalledArenaNonModelWorkEntry,
   original_capacity : @execution.ExecutionCapacity,
@@ -85,73 +85,65 @@ fn prepare_saved_effect_compiler_placement(
   limits : @host.ClientValuesRunMaterialsLimits,
   report : (NativeLocalSavedEffectPlacementIssue) -> Unit,
 ) -> Result[Unit, @host.ClientEffectRunMaterialsIssue] {
-  let selected : @host.ClientPureCompilationLimits = {
-    max_facts: limits.max_sequence_steps,
-    max_witnesses: limits.max_sequence_work,
-    max_wire_bytes: limits.max_evidence_bytes,
-    max_nodes: limits.max_evidence_nodes,
-    max_depth: limits.max_evidence_depth,
-  }
-  let storage = match
-    @host.prepared_client_effect_measurement_storage(input, selected) {
-    // Unmeasured families keep their existing complete conservative recipe;
-    // observation support must not become another semantic admission guard.
-    Err(_) => return Ok(())
+  let mut measurement_peak = @execution.execution_capacity_execution_bytes(
+    original_capacity,
+  )
+  let (geometry, compiler) = match
+    @local.measure_model_recovery_compiler(
+      EffectArtifact(input),
+      native_local_request_compilation_manifests(),
+      limits,
+      storage => {
+        let retained = @execution.execution_capacity_retained_bytes(
+          original_capacity,
+        )
+        guard @execution.preparation_representation_cost(storage)
+          is Some(metadata) &&
+          @execution.checked_preparation_add_product(retained, metadata, 1L)
+          is Some(peak) &&
+          @execution.execution_capacity(
+            retained,
+            Int64::max(measurement_peak, peak),
+          )
+          is Some(capacity) &&
+          native_saved_effect_constructor_placement(
+            Int64::max(storage.owned_utf16_units, storage.owned_wire_bytes),
+            16L + 4L * Int64::max(storage.reference_slots, storage.scalar_words),
+          )
+          is Some(raw) else {
+          return Err(PlacementCapacity)
+        }
+        measurement_peak = @execution.execution_capacity_execution_bytes(
+          capacity,
+        )
+        retain_capacity(capacity)
+        entry
+        .prepare_constructor_in_entered_scope(retained, measurement_peak, raw)
+        .map_err(issue => PlacementEntry(issue))
+      },
+      NativeLocalSavedEffectPlacementIssue::PlacementCapacity,
+    ) {
+    Err(issue) => {
+      report(issue)
+      return Err(Compilation(Encoding))
+    }
     Ok(value) => value
   }
-  guard @execution.preparation_representation_cost(storage) is Some(metadata) &&
-    @execution.checked_preparation_add_product(
-      @execution.execution_capacity_retained_bytes(original_capacity),
-      metadata,
-      1L,
-    )
-    is Some(peak) &&
+  guard @execution.add_execution_capacity(original_capacity, compiler)
+    is Some(overlap) &&
     @execution.execution_capacity(
-      @execution.execution_capacity_retained_bytes(original_capacity),
+      @execution.execution_capacity_retained_bytes(overlap),
       Int64::max(
-        @execution.execution_capacity_execution_bytes(original_capacity),
-        peak,
+        @execution.execution_capacity_execution_bytes(overlap),
+        measurement_peak,
       ),
     )
     is Some(capacity) &&
-    native_saved_effect_constructor_placement(
-      Int64::max(storage.owned_utf16_units, storage.owned_wire_bytes),
-      16L + 4L * Int64::max(storage.reference_slots, storage.scalar_words),
-    )
-    is Some(raw) else {
+    saved_effect_compiler_native_raw(geometry) is Some(raw) else {
     report(PlacementCapacity)
     return Err(Compilation(Encoding))
   }
   retain_capacity(capacity)
-  match
-    entry.prepare_constructor_in_entered_scope(
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-      raw,
-    ) {
-    Err(issue) => {
-      report(PlacementEntry(issue))
-      // Unwind only. The actual original Native cause remains primary above.
-      return Err(Compilation(Encoding))
-    }
-    Ok(_) => ()
-  }
-  let measured = match
-    @host.measure_prepared_client_effect_compilation_construction(
-      input,
-      native_local_request_compilation_manifests(),
-      selected,
-    ) {
-    Err(_) => return Ok(())
-    Ok(value) => value
-  }
-  guard saved_effect_compiler_native_raw(
-      @host.client_effect_compilation_construction_geometry(measured),
-    )
-    is Some(raw) else {
-    report(PlacementCapacity)
-    return Err(Compilation(Encoding))
-  }
   match
     entry.prepare_constructor_in_entered_scope(
       @execution.execution_capacity_retained_bytes(capacity),
@@ -167,10 +159,10 @@ fn prepare_saved_effect_compiler_placement(
 }
 
 ///|
-// Both initial Request and Saved restoration use the SAME subject recipe.
-// Retain these actual constructor extents on the original business entry;
+// Keep typed Environment and request-value policy constructors on the same
+// original business entry;
 // there is no spare-capacity guess, new Request, or second compiler envelope.
-fn reserve_saved_effect_policy_inventory(
+fn reserve_saved_effect_constructor_inventory(
   entry : @arena.InstalledArenaNonModelWorkEntry,
   original_capacity : @execution.ExecutionCapacity,
   retain_capacity : (@execution.ExecutionCapacity) -> Unit,

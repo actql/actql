@@ -850,22 +850,11 @@ fn NativeLocalJournalCapture::fund_adopted_checker_in_original_read(
   self : Self,
   wire : @environment.WireEnvironment,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
-      @execution.preparation_representation_cost(
-        native_model_http_metadata_units(extent),
-      )
-    })
-    is Some(task_bytes) &&
-    @execution.preparation_representation_cost(
-      native_model_http_metadata_units(
-        @host.client_check_environment_wrapper_construction_extent(true),
-      ),
+  guard @host.client_check_environment_typed_inventory(wire).bind(
+      @execution.preparation_representation_cost,
     )
-    is Some(wrapper_bytes) &&
-    self.fund_saved_result_read_metadata(
-      task_bytes + wrapper_bytes,
-      task_bytes + wrapper_bytes,
-    ) else {
+    is Some(bytes) &&
+    self.fund_saved_result_read_metadata(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
   Ok(())

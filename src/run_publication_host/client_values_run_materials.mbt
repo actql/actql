@@ -494,6 +494,38 @@ fn read_client_run_materials_envelope(
 }
 
 ///|
+let client_run_materials_json_children : Array[String] = [
+  "program", "check_environment", "parameters", "prepared_invocation", "run_authorization",
+  "client_request_identity", "normalization_journal_json", "effect_target_selections_json",
+  "infer_execution_contract_json", "infer_execution_contracts_json", "infer_native_read_profile_json",
+  "source_free_result_policy_json",
+]
+
+///|
+/// Lend only the original codec's decoded JSON-valued fields. The sizing
+/// caller funds and returns this outer envelope before actual restoration.
+/// A malformed envelope cannot reach an inner decoder and is still rejected
+/// by that same envelope reader on the normal admission path.
+pub fn[E] visit_client_run_materials_json_children(
+  wire : String,
+  visit : (String, String) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  guard read_client_run_materials_envelope(wire, None) is Ok(envelope) else {
+    return Ok(())
+  }
+  for field in client_run_materials_json_children {
+    if @decode.lookup(envelope.object, field) is Some(value) &&
+      @decode.text(value) is Ok(body) {
+      match visit(field, body) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 fn read_client_run_materials_infer_originals(
   object : @decode.ObjectView,
 ) -> Result[((String, String)?, String?), ClientValuesRunMaterialsIssue] {
@@ -522,6 +554,7 @@ fn read_client_run_materials_body(
   graph~ : Bool,
   numeric_profile_cid~ : String? = None,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
 ) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
   let {
@@ -623,19 +656,29 @@ fn read_client_run_materials_body(
           return Err(MaterialsConstructionRefused("environment_read"))
         }
       }
-      guard admit_client_check_environment(
+      let mut capacity_refused = false
+      let before_typed = before_typed_environment.map(fund => {
+        inventory => {
+          let accepted = fund(inventory)
+          capacity_refused = !accepted
+          accepted
+        }
+      })
+      match
+        admit_client_check_environment(
           environment_wire,
           environment_cid,
           expressions,
           operations,
           graph~,
           numeric_profile_cid~,
-        )
-        is Some(environment) else {
-        return Err(MaterialsEnvironment)
+          before_typed~,
+        ) {
+        Some(environment) => environment
+        None if capacity_refused =>
+          return Err(MaterialsConstructionRefused("typed_environment"))
+        None => return Err(MaterialsEnvironment)
       }
-
-      environment
     }
   }
   let request_wire = match @decode.lookup(object, "client_request_identity") {
@@ -738,6 +781,7 @@ fn read_client_run_materials_input(
   allow_infer~ : Bool = false,
   numeric_profile_cid~ : String? = None,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
   graph~ : Bool,
 ) -> Result[ClientRunMaterialsInput, ClientValuesRunMaterialsIssue] {
   let body = match
@@ -747,6 +791,7 @@ fn read_client_run_materials_input(
       operations,
       numeric_profile_cid~,
       graph~,
+      before_typed_environment~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

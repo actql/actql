@@ -727,18 +727,20 @@ fn[Input] prepare_native_saved_effect_model_request(
     max_evidence_depth: configuration.artifacts.depth,
   }
   let manifests = native_local_request_compilation_manifests()
-  let charge = extent => {
+  let charge = (extent : @execution.ExecutionCapacity?) => {
     @local.reserve_request_model_recovery_construction(
       owner,
       input,
       request,
       definition,
-      () => Some(extent),
-    )
-    is Ok(_)
+      () => extent,
+    ).map_err(issue => {
+      NativeSavedModelCompilerIssue::SavedEffectPreparation(issue)
+    })
   }
   let restored = match
     @local.restore_client_model_recovery_original_bodies(
+      EffectMaterial,
       owner,
       input,
       request,
@@ -746,7 +748,14 @@ fn[Input] prepare_native_saved_effect_model_request(
       saved.materials_wire,
       policy_wire,
       () => {
-        restore_original_effect_material_packet(
+        let construction_issue : Ref[NativeSavedModelCompilerIssue?] = Ref(None)
+        let record = result => {
+          if result is Err(issue) {
+            construction_issue.val = Some(issue)
+          }
+          result is Ok(_)
+        }
+        let restored = restore_original_effect_material_packet(
           {
             request,
             definition,
@@ -766,12 +775,42 @@ fn[Input] prepare_native_saved_effect_model_request(
           effects,
           graph=journal.graph_snapshot_store_selected(),
           retained_submission_input=saved.effect_retained_input,
-          before_compilation=Some(construction => {
-            fund_saved_effect_model_compiler(
-              construction, manifests, limits, charge,
+          before_typed_environment=Some(inventory => {
+            record(
+              charge(
+                @execution.preparation_representation_cost(inventory).bind(bytes => {
+                  @execution.execution_capacity(bytes, bytes)
+                }),
+              ),
             )
           }),
-        ).map_err(issue => SavedEffectMaterials(issue))
+          before_compilation=Some(construction => {
+            let funded = @local.measure_model_recovery_compiler(
+              EffectArtifact(construction),
+              manifests,
+              limits,
+              storage => {
+                charge(
+                  @execution.preparation_representation_cost(storage).bind(bytes => {
+                    @execution.execution_capacity(0L, bytes)
+                  }),
+                )
+              },
+              NativeSavedModelCompilerIssue::SavedEffectMaterials(
+                Compilation(Encoding),
+              ),
+            ).bind(result => charge(Some(result.1)))
+            if record(funded) {
+              Ok(())
+            } else {
+              Err(Compilation(Encoding))
+            }
+          }),
+        )
+        match construction_issue.val {
+          Some(issue) => Err(issue)
+          None => restored.map_err(issue => SavedEffectMaterials(issue))
+        }
       },
       value => {
         @host.clear_prepared_client_effect_custody_after_cleanup(value.prepared)
@@ -837,37 +876,6 @@ fn[Input] prepare_native_saved_effect_model_request(
   }
   handed_off.val = true
   (EffectMaterials(restored), authoring, compiled)
-}
-
-///|
-fn fund_saved_effect_model_compiler(
-  input : @host.ClientEffectCompilationConstructionInput,
-  manifests : @host.ClientCompilationManifests,
-  limits : @host.ClientValuesRunMaterialsLimits,
-  charge : (@execution.ExecutionCapacity) -> Bool,
-) -> Result[Unit, @host.ClientEffectRunMaterialsIssue] {
-  let bounds : @host.ClientPureCompilationLimits = {
-    max_facts: limits.max_sequence_steps,
-    max_witnesses: limits.max_sequence_work,
-    max_wire_bytes: limits.max_evidence_bytes,
-    max_nodes: limits.max_evidence_nodes,
-    max_depth: limits.max_evidence_depth,
-  }
-  guard @host.prepared_client_effect_measurement_storage(input, bounds)
-    is Ok(storage) &&
-    @execution.preparation_representation_cost(storage) is Some(bytes) &&
-    @execution.execution_capacity(0L, bytes) is Some(metadata) &&
-    charge(metadata) &&
-    @host.measure_prepared_client_effect_compilation_construction(
-      input, manifests, bounds,
-    )
-    is Ok(measured) &&
-    @local.request_model_recovery_effect_compiler_capacity(measured)
-    is Some(capacity) &&
-    charge(capacity) else {
-    return Err(Compilation(Encoding))
-  }
-  Ok(())
 }
 
 ///|

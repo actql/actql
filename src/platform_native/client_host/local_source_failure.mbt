@@ -139,6 +139,87 @@ fn restored_capture_refusal(
 }
 
 ///|
+fn model_recovery_row_limit(
+  issue : @rows.RowHostIssue,
+) -> @resources.LedgerIssue? {
+  match issue {
+    Physical(issue) | PhysicalCapacity({ dimension: issue, .. }) => Some(issue)
+    _ => None
+  }
+}
+
+///|
+fn model_recovery_managed_limit(
+  issue : @local.ClientInstalledManagedRunIssue,
+) -> @resources.LedgerIssue? {
+  match issue {
+    Ledger(limit) | Resource(Resource(limit)) | Preparation(Resource(limit)) =>
+      Some(limit)
+    _ => None
+  }
+}
+
+///|
+fn model_recovery_plan_limit(
+  issue : @local.ClientRequestProgramPlanIssue,
+) -> @resources.LedgerIssue? {
+  match issue {
+    Preparation(
+      Capacity(Resource(limit))
+      | Initial(Resource(limit))
+      | SnapshotCapacityExceeded(Resource(limit), _),
+    ) => Some(limit)
+    CapacityExceeded(measured) =>
+      if measured.required_retention > measured.available_retention {
+        Some(RetentionLimit)
+      } else if measured.required_execution > measured.available_execution {
+        Some(ExecutionLimit)
+      } else {
+        None
+      }
+    ModelSource(issue) | ContentSource(issue) => model_recovery_row_limit(issue)
+    Installed(issue) => model_recovery_managed_limit(issue)
+    _ => None
+  }
+}
+
+///|
+/// Route, Query-contract, Whole placement and captured evidence all preserve
+/// the refusing ledger. Selection, codec and pending return are not capacity.
+/// The caller still requires the existing returned claim with no Model Entry.
+fn recovered_model_capacity_refusal(
+  issue : NativeRecoveredWholeModelFileIssue,
+) -> NativeLocalSourceReadFailure? {
+  let limit = match issue {
+    RecoveredFileCapture(issue) => return restored_capture_refusal(issue)
+    RecoveredFileModel(RecoveredModelModule(issue)) =>
+      model_recovery_plan_limit(issue)
+    RecoveredFileModel(RecoveredModelScopes(issue)) =>
+      model_recovery_managed_limit(issue)
+    RecoveredFilePreparation(ResidentInstallationCapacity(limit)) => Some(limit)
+    RecoveredFilePreparation(
+      DeclarationRow(issue)
+      | SelectionRow(issue)
+      | AcquisitionRow(issue),
+    ) => model_recovery_row_limit(issue)
+    RecoveredFilePreparation(
+      FileInputs(
+        NativeFileSourceSelection(issue)
+        | NativeFileWholeConstruction(issue)
+        | NativeFileQueryContracts(issue),
+      )
+      | Capture(_, Limits(issue) | Module(issue)),
+    ) => model_recovery_plan_limit(issue)
+    RecoveredFilePreparation(WholeCapacity(issue) | Capture(_, Plan(issue))) =>
+      model_recovery_managed_limit(issue)
+    _ => None
+  }
+  limit
+  .filter(native_local_ledger_byte_limit)
+  .map(issue => FileReadLimit(issue))
+}
+
+///|
 pub fn NativeClientSourceWorkIssue::is_restored_execution_capacity_refusal(
   self : Self,
 ) -> Bool {

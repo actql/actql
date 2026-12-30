@@ -225,7 +225,16 @@ fn project_wire_admission_geometry(
     is Ok(JsonSourceReady(shape, ..)) else {
     return None
   }
-  Some({
+  Some(client_project_wire_source_geometry(shape))
+}
+
+///|
+/// The original Environment inventory also accepts an already measured
+/// wire, so recovery need not repeat its Source preflight.
+pub fn client_project_wire_source_geometry(
+  shape : @source.JsonSourceGeometry,
+) -> @environment.WireAdmissionConstructionGeometry {
+  {
     bytes: shape.input_bytes,
     nodes: shape.node_upper,
     depth: shape.depth_upper,
@@ -240,7 +249,7 @@ fn project_wire_admission_geometry(
     snapshots: shape.node_upper,
     catalogs: shape.node_upper,
     manifest_entries: shape.node_upper,
-  })
+  }
 }
 
 ///|

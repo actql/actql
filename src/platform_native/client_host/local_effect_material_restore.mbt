@@ -73,6 +73,7 @@ fn restore_original_effect_material_packet(
     Array[@checked.HostRequestValuePolicyEvidence],
     @host.ClientEffectComputationIssue,
   ])? = None,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
   before_compilation~ : ((@host.ClientEffectCompilationConstructionInput) -> Result[
     Unit,
     @host.ClientEffectRunMaterialsIssue,
@@ -91,6 +92,7 @@ fn restore_original_effect_material_packet(
       graph~,
       expected_request=Some(original.request),
       retained_submission_input~,
+      before_typed_environment~,
       before_compilation~,
       request_value_policies~,
     ) {

@@ -43,6 +43,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     f.request,
@@ -152,6 +153,7 @@ test "saved Model constructors share original restoration reservation without a 
   for bodies in [["{\"saved\":true}"], ["{}", "{}", "{}"], ["{}", "{}", "{}"]] {
     let previous = @resources.ledger_usage(owner.ledger)
     let _ = reserve_request_model_recovery_materials(
+      TaskMaterial,
       owner,
       input,
       request,
@@ -161,6 +163,7 @@ test "saved Model constructors share original restoration reservation without a 
         observed.val = observed.val && owner.phase == Selecting
         observed.val = observed.val &&
           reserve_request_model_recovery_materials(
+            TaskMaterial,
             owner,
             input,
             request,
@@ -213,9 +216,12 @@ test "saved Model body returns only decoder workspace on its original Request" {
     @publication.publication_contract_json(definition),
   ]
   let quote = measure_model_recovery_capacity(
+    TaskMaterial,
     wires.length(),
     index => wires[index],
     4,
+    _ => Ok(()),
+    (),
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quote)
   let execution = @execution.execution_capacity_execution_bytes(quote)
@@ -230,6 +236,7 @@ test "saved Model body returns only decoder workspace on its original Request" {
     let during = Ref(initial)
     let discarded = Ref(false)
     let result : Result[Int32, ClientRequestPreparationIssue] = restore_client_model_recovery_original_bodies(
+      TaskMaterial,
       owner,
       input,
       request,
@@ -304,6 +311,7 @@ test "saved Model reservation rejects foreign pair and current refusal before re
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     request,
@@ -322,6 +330,7 @@ test "saved Model reservation rejects foreign pair and current refusal before re
     ] {
     assert_true(
       reserve_request_model_recovery_materials(
+        TaskMaterial,
         owner,
         selected_input,
         selected_request,
@@ -340,6 +349,7 @@ test "saved Model reservation rejects foreign pair and current refusal before re
   current.val = false
   assert_true(
     reserve_request_model_recovery_materials(
+      TaskMaterial,
       owner,
       input,
       request,
@@ -370,6 +380,7 @@ test "saved Model growth failure keeps original capacity and physical cleanup pe
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     request,
@@ -381,6 +392,7 @@ test "saved Model growth failure keeps original capacity and physical cleanup pe
   let previous = @resources.ledger_usage(owner.ledger)
   assert_true(
     reserve_request_model_recovery_materials(
+      TaskMaterial,
       owner,
       input,
       request,
@@ -413,6 +425,7 @@ test "cold Model Scope binds the original recovery Request census and ledger wit
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     f.request,
@@ -613,7 +626,14 @@ test "saved recovery counts escaped UTF-8 text independently of structure" {
   }
   let first = body(1)
   let (bytes, nodes, depth) = request_model_material_source_geometry(first).unwrap()
-  let baseline = measure_model_recovery_capacity(1, _ => first, 1).unwrap()
+  let baseline = measure_model_recovery_capacity(
+    TaskMaterial,
+    1,
+    _ => first,
+    1,
+    _ => Ok(()),
+    (),
+  ).unwrap()
   let decoded = @execution.execution_capacity_inventory_add(
     0L,
     DecodedTextBytes,
@@ -641,7 +661,14 @@ test "saved recovery counts escaped UTF-8 text independently of structure" {
       request_model_material_source_geometry(text),
       Some((original_bytes, nodes, depth)),
     )
-    let measured = measure_model_recovery_capacity(1, _ => text, 1).unwrap()
+    let measured = measure_model_recovery_capacity(
+      TaskMaterial,
+      1,
+      _ => text,
+      1,
+      _ => Ok(()),
+      (),
+    ).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(measured),
       @execution.execution_capacity_retained_bytes(baseline) +
@@ -652,6 +679,144 @@ test "saved recovery counts escaped UTF-8 text independently of structure" {
       @execution.execution_capacity_execution_bytes(baseline) +
       delta * (byte_retention + byte_workspace),
     )
+  }
+}
+
+///|
+fn saved_model_geometry_material(program : String) -> String {
+  "{\"check_environment\":\"{}\",\"check_environment_cid\":\"fixture\"," +
+  "\"created_at\":\"fixture\",\"parameters\":null,\"prepared_invocation\":\"{}\"," +
+  "\"program\":\"" +
+  program +
+  "\",\"program_format\":\"json\"," +
+  "\"run_authorization\":\"{}\",\"run_id\":\"fixture\",\"scope_id\":\"fixture\"," +
+  "\"valid_until\":\"fixture\",\"version\":\"actql-remote-run-materials/0.1\"}"
+}
+
+///|
+test "equal saved material envelopes account for different embedded node counts before restoration" {
+  let short_program = "[0" + " ".repeat(1024) + "]"
+  let wide_program = "[0" + ",0".repeat(512) + "]"
+  let short = saved_model_geometry_material(short_program)
+  let wide = saved_model_geometry_material(wide_program)
+  assert_eq(
+    request_model_material_source_geometry(short),
+    request_model_material_source_geometry(wide),
+  )
+  let a = measure_model_recovery_capacity(
+    TaskMaterial,
+    1,
+    _ => short,
+    1,
+    _ => Ok(()),
+    (),
+  ).unwrap()
+  let b = measure_model_recovery_capacity(
+    TaskMaterial,
+    1,
+    _ => wide,
+    1,
+    _ => Ok(()),
+    (),
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(b) -
+    @execution.execution_capacity_retained_bytes(a),
+    @execution.execution_capacity_inventory_add(0L, ValueNodeSlots, 512L, 6).unwrap(),
+  )
+  let little = saved_model_geometry_material("\\\"[{}]\\\"")
+  let long = saved_model_geometry_material(
+    "\\\"[{}]" + "x".repeat(4096) + "\\\"",
+  )
+  let a = measure_model_recovery_capacity(
+    TaskMaterial,
+    1,
+    _ => little,
+    1,
+    _ => Ok(()),
+    (),
+  ).unwrap()
+  let b = measure_model_recovery_capacity(
+    TaskMaterial,
+    1,
+    _ => long,
+    1,
+    _ => Ok(()),
+    (),
+  ).unwrap()
+  let added_text = @execution.execution_capacity_inventory_add(
+    0L,
+    DecodedTextBytes,
+    8192L,
+    6,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(b) -
+    @execution.execution_capacity_retained_bytes(a),
+    @execution.execution_capacity_inventory_add(
+      added_text,
+      CanonicalWireBytes,
+      8192L,
+      4,
+    ).unwrap(),
+  )
+  let (_, request, definition) = model_recovery_effect_originals()
+  let wires = [wide, "{}", @publication.publication_contract_json(definition)]
+  let quote = measure_model_recovery_capacity(
+    TaskMaterial,
+    wires.length(),
+    index => wires[index],
+    4,
+    _ => Ok(()),
+    (),
+  ).unwrap()
+  for shortfall in [0L, 1L] {
+    let input = [194]
+    let owner = begin_request_preparation(
+      request_parent_fixture(input),
+      input,
+      client_local_resource_policy(),
+    ).unwrap()
+    let initial = @resources.ledger_usage(owner.ledger)
+    let peak = Int64::max(
+      initial.reserved_execution_bytes,
+      initial.reserved_retention_bytes +
+      @execution.execution_capacity_execution_bytes(quote),
+    )
+    let available = @resources.ledger_limits(owner.ledger).execution_bytes
+    let occupancy = @resources.reserve_capacity(
+      owner.ledger,
+      0L,
+      available - peak + shortfall,
+    ).unwrap()
+    let original = @resources.ledger_usage(owner.ledger)
+    let restores = Ref(0)
+    let result = restore_client_model_recovery_original_bodies(
+      TaskMaterial,
+      owner,
+      input,
+      request,
+      definition,
+      wide,
+      "{}",
+      () => {
+        restores.val += 1
+        Ok(())
+      },
+      _ => (),
+      issue => issue,
+    )
+    if shortfall == 0L {
+      assert_true(result is Ok(_))
+      assert_eq(restores.val, 1)
+    } else {
+      assert_true(result is Err(Capacity(Resource(ExecutionLimit))))
+      assert_eq(restores.val, 0)
+      assert_eq(@resources.ledger_usage(owner.ledger), original)
+    }
+    @resources.settle_capacity(owner.ledger, occupancy).unwrap()
+    abort_request_preparation_after_cleanup(owner).unwrap()
+    assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
   }
 }
 
@@ -667,6 +832,7 @@ test "saved recovery preflight leaves incomplete syntax to the original decoder"
   let before = @resources.ledger_usage(owner.ledger)
   let wire = "{"
   let result = restore_client_model_recovery_original_bodies(
+    TaskMaterial,
     owner,
     input,
     request,
@@ -750,6 +916,7 @@ test "cold normalization admits only its saved original on the same recovery Req
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     f.request,
@@ -853,6 +1020,7 @@ test "cold normalization refuses current before constructing an audit or saved e
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     f.request,
@@ -930,6 +1098,7 @@ test "funded material inverse retains normalization and authoring on its one ori
     }
     assert_true(valid || selected != wire)
     let _ = reserve_request_model_recovery_materials(
+      TaskMaterial,
       owner,
       input,
       f.request,
@@ -1267,6 +1436,7 @@ fn check_recovered_query_before_snapshot(
     client_local_resource_policy(),
   ).unwrap()
   let _ = reserve_request_model_recovery_materials(
+    TaskMaterial,
     owner,
     input,
     f.request,
@@ -1427,6 +1597,7 @@ test "saved Query constructor checks both exact axes before admission without st
         client_local_resource_policy(),
       ).unwrap()
       let _ = reserve_request_model_recovery_materials(
+        TaskMaterial,
         owner,
         input,
         f.request,

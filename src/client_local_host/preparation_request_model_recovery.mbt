@@ -1,31 +1,170 @@
 ///|
-/// Fixed workspace for the saved wire preflight. Callers fund it on the
-/// original Request or Read before lending the already-owned wire.
-pub fn model_recovery_measurement_workspace() -> Int64 {
-  request_model_material_preflight_control_bytes
+pub(all) enum ModelRecoveryMaterialKind {
+  TaskMaterial
+  EffectMaterial
 }
 
 ///|
-/// Inspect the saved wire once without decoding it. Literal bytes and
-/// structural nodes feed their own inventory roles; no UTF-16 unit count
-/// stands in for a value node.
-pub fn measure_model_recovery_capacity(
+/// Price the saved envelopes and the JSON children actually read by the
+/// original materials codec. The first body is the materials envelope; the
+/// remaining bodies are Policy and Definition. Measurements own temporary
+/// space on the current Request/Read, never retained recovery capacity.
+pub fn[E] measure_model_recovery_capacity(
+  material_kind : ModelRecoveryMaterialKind,
   count : Int32,
   wire_at : (Int32) -> String,
   containers : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard count >= 0 && containers >= 0 else { return None }
+  fund_probe : (Int64) -> Result[Unit, E],
+  unknown_geometry : E,
+) -> Result[@execution.ExecutionCapacity, E] {
+  guard count >= 0 && containers >= 0 else { return Err(unknown_geometry) }
+  let controls = request_model_material_preflight_control_bytes
+  match fund_probe(controls) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   let mut nodes = 0L
   let mut bytes = 0L
+  let mut environment_capacity : @execution.ExecutionCapacity? = None
   for index in 0..<count {
-    guard request_model_material_source_geometry(wire_at(index))
-      is Some((wire_bytes, wire_nodes, _)) else {
-      return None
+    let wire = wire_at(index)
+    guard request_model_material_json_geometry(wire) is Some(geometry) else {
+      return Err(unknown_geometry)
     }
-    nodes += wire_nodes.to_int64()
-    bytes += wire_bytes.to_int64()
+    nodes += geometry.node_upper.to_int64()
+    bytes += geometry.input_bytes.to_int64()
+    if index != 0 || geometry.node_upper > 32 || geometry.depth_upper > 2 {
+      continue
+    }
+    // Opening the outer envelope exposes its original String payloads without
+    // building a Program, Environment or contract tree for the inner wire.
+    guard request_model_recovery_layout(
+        geometry.node_upper.to_int64(),
+        geometry.input_bytes.to_int64(),
+        1,
+      )
+      is Some(envelope) &&
+      @execution.checked_preparation_add_product(
+        controls,
+        @execution.execution_capacity_execution_bytes(envelope),
+        1L,
+      )
+      is Some(probe) else {
+      return Err(unknown_geometry)
+    }
+    match
+      fund_probe(probe).bind(_ => {
+        @publication_host.visit_client_run_materials_json_children(wire, (
+          field,
+          body,
+        ) => {
+          // The Task's measured normalization admission pays for this
+          // journal in prepare_request_program_normalization_owned. Effect
+          // admits its retained journal under this measured material owner.
+          if field == "normalization_journal_json" &&
+            material_kind is TaskMaterial {
+            return Ok(())
+          }
+          guard request_model_material_json_geometry(body) is Some(inner) else {
+            return Err(unknown_geometry)
+          }
+          if field == "check_environment" {
+            // The initial wire reader's inventory already pays for this JSON
+            // parser and index as well as typed wire admission. Do not also
+            // apply the generic material node inventory to this same tree.
+            let shape = @publication_host.client_project_wire_source_geometry(
+              inner,
+            )
+            guard @environment.wire_admission_construction_extent(shape)
+              is Some(peak) &&
+              @environment.wire_admission_retained_extent(shape)
+              is Some(retained) &&
+              @execution.preparation_representation_cost(
+                recovery_environment_units(peak),
+              )
+              is Some(e) &&
+              @execution.preparation_representation_cost(
+                recovery_environment_units(retained),
+              )
+              is Some(r) &&
+              @execution.execution_capacity(r, e) is Some(capacity) else {
+              return Err(unknown_geometry)
+            }
+            environment_capacity = Some(capacity)
+          } else {
+            nodes += inner.node_upper.to_int64()
+            bytes += inner.input_bytes.to_int64()
+            if field == "infer_execution_contracts_json" {
+              // The plural contract index contains distinct quoted contracts.
+              // Its temporary index overlaps the already funded outer envelope.
+              guard request_model_recovery_layout(
+                  inner.node_upper.to_int64(),
+                  inner.input_bytes.to_int64(),
+                  1,
+                )
+                is Some(inventory) &&
+                @execution.checked_preparation_add_product(
+                  probe,
+                  @execution.execution_capacity_execution_bytes(inventory),
+                  1L,
+                )
+                is Some(peak) else {
+                return Err(unknown_geometry)
+              }
+              return fund_probe(peak).bind(_ => {
+                @publication_host.visit_client_infer_contract_inventory_json_children(
+                  body,
+                  {
+                    max_input_bytes: inner.input_bytes,
+                    max_nodes: inner.node_upper,
+                    max_depth: Int32::max(inner.depth_upper, 1),
+                  },
+                  child => {
+                    guard request_model_material_json_geometry(child)
+                      is Some(geometry) else {
+                      return Err(unknown_geometry)
+                    }
+                    nodes += geometry.node_upper.to_int64()
+                    bytes += geometry.input_bytes.to_int64()
+                    Ok(())
+                  },
+                )
+              })
+            }
+          }
+          Ok(())
+        })
+      }) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
   }
-  request_model_recovery_layout(nodes, bytes, containers)
+  guard request_model_recovery_layout(nodes, bytes, containers) is Some(layout) else {
+    return Err(unknown_geometry)
+  }
+  match environment_capacity {
+    None => Ok(layout)
+    Some(environment) => {
+      guard @execution.add_execution_capacity(layout, environment)
+        is Some(total) else {
+        return Err(unknown_geometry)
+      }
+      Ok(total)
+    }
+  }
+}
+
+///|
+fn recovery_environment_units(
+  value : @environment.RegistryConstructionExtent,
+) -> @execution.PreparationRepresentationUnits {
+  {
+    record_headers: value.record_headers,
+    reference_slots: value.reference_slots,
+    scalar_words: value.scalar_words,
+    owned_utf16_units: value.owned_utf16_units,
+    owned_wire_bytes: value.owned_wire_bytes,
+  }
 }
 
 ///|
@@ -57,6 +196,7 @@ fn request_model_recovery_layout(
 /// issued. Completed constructor retention accumulates while scratch is a
 /// sequential peak. Failure leaves all prior capacity and cleanup intact.
 fn[I] reserve_request_model_recovery_materials(
+  material_kind : ModelRecoveryMaterialKind,
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
@@ -113,28 +253,34 @@ fn[I] reserve_request_model_recovery_materials(
         Err(issue) => return Err(Capacity(issue))
         Ok(_) => ()
       }
-      guard @execution.checked_preparation_add_product(
-          old_r,
-          model_recovery_measurement_workspace(),
-          1L,
-        )
-        is Some(preflight_execution) else {
-        return Err(Policy)
-      }
-      let preflight_peak = Int64::max(old_e, preflight_execution)
-      if preflight_peak > old_e {
-        match
+      let mut preflight_peak = old_e
+      let measured : Result[
+        @execution.ExecutionCapacity,
+        ClientRequestPreparationIssue,
+      ] = measure_model_recovery_capacity(
+        material_kind,
+        count,
+        wire_at,
+        containers,
+        bytes => {
+          guard @execution.checked_preparation_add_product(old_r, bytes, 1L)
+            is Some(peak) else {
+            return Err(Policy)
+          }
+          if peak <= preflight_peak {
+            return Ok(())
+          }
           @resources.reserve_working_preparation_phase(
             owner.capacity,
             input,
             old_r,
-            preflight_peak,
-          ) {
-          Err(issue) => return Err(Capacity(issue))
-          Ok(_) => ()
-        }
-      }
-      let measured = measure_model_recovery_capacity(count, wire_at, containers)
+            peak,
+          )
+          .map(_ => preflight_peak = peak)
+          .map_err(issue => Capacity(issue))
+        },
+        Policy,
+      )
       if preflight_peak > old_e {
         match
           @resources.reconcile_working_preparation_phase(
@@ -147,8 +293,11 @@ fn[I] reserve_request_model_recovery_materials(
           Ok(_) => ()
         }
       }
-      guard measured is Some(required) &&
-        @execution.checked_preparation_add_product(
+      let required = match measured {
+        Err(issue) => return Err(issue)
+        Ok(value) => value
+      }
+      guard @execution.checked_preparation_add_product(
           old_r,
           @execution.execution_capacity_retained_bytes(required),
           1L,
@@ -1033,17 +1182,87 @@ pub fn[I] request_model_recovery_source_routes(
 }
 
 ///|
-/// Original Effect compiler construction DATA after its checker/Model graph
-/// preparation and before artifact emission. This borrows the same geometry;
-/// it never issues a Request, compiler, ledger, currentness or physical grant.
-/// Native backing must project the wire/container facts separately, rather
-/// than treating logical R/E bytes as raw allocation bytes.
-pub fn request_model_recovery_effect_compiler_capacity(
-  value : @publication_host.ClientEffectCompilationConstruction,
+pub(all) enum ModelRecoveryCompilerInput {
+  TaskArtifact(
+    @publication_host.PreparedClientProgram,
+    Array[@publication_host.ClientInferPlanGraph],
+  )
+  EffectArtifact(@publication_host.ClientEffectCompilationConstructionInput)
+}
+
+///|
+/// The same compiler inventories as initial preparation. Pay the variable
+/// measurement before building it, and return one artifact/scratch extent.
+pub fn[E] measure_model_recovery_compiler(
+  original : ModelRecoveryCompilerInput,
+  manifests : @publication_host.ClientCompilationManifests,
+  limits : @publication_host.ClientValuesRunMaterialsLimits,
+  fund_measurement : (@execution.PreparationRepresentationUnits) -> Result[
+    Unit,
+    E,
+  ],
+  unavailable : E,
+) -> Result[
+  (
+    @publication_host.ClientPureCompilationConstruction,
+    @execution.ExecutionCapacity,
+  ),
+  E,
+] {
+  let bounds : @publication_host.ClientPureCompilationLimits = {
+    max_facts: limits.max_sequence_steps,
+    max_witnesses: limits.max_sequence_work,
+    max_wire_bytes: limits.max_evidence_bytes,
+    max_nodes: limits.max_evidence_nodes,
+    max_depth: limits.max_evidence_depth,
+  }
+  let storage = match original {
+    TaskArtifact(prepared, graphs) =>
+      @publication_host.prepared_client_model_measurement_storage(
+        prepared, graphs, bounds,
+      ).to_option()
+    EffectArtifact(input) =>
+      @publication_host.prepared_client_effect_measurement_storage(
+        input, bounds,
+      ).to_option()
+  }
+  guard storage is Some(storage) else { return Err(unavailable) }
+  match fund_measurement(storage) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let measured = match original {
+    TaskArtifact(prepared, graphs) =>
+      @publication_host.measure_prepared_client_model_compilation_construction(
+        prepared,
+        graphs,
+        manifests,
+        limits.sequence,
+        bounds.max_facts,
+        bounds.max_witnesses,
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      ).to_option()
+    EffectArtifact(input) =>
+      @publication_host.measure_prepared_client_effect_compilation_construction(
+        input, manifests, bounds,
+      )
+      .to_option()
+      .map(@publication_host.client_effect_compilation_construction_geometry)
+  }
+  guard measured is Some(geometry) &&
+    request_model_recovery_compiler_capacity(geometry) is Some(capacity) else {
+    return Err(unavailable)
+  }
+  Ok((geometry, capacity))
+}
+
+///|
+pub fn request_model_recovery_compiler_capacity(
+  value : @publication_host.ClientPureCompilationConstruction,
 ) -> @execution.ExecutionCapacity? {
-  guard program_artifact_construction_extents(
-      @publication_host.client_effect_compilation_construction_geometry(value),
-    )
+  guard program_artifact_construction_extents(value)
     is Some((retained, scratch)) else {
     return None
   }
@@ -1287,6 +1506,7 @@ pub fn client_installed_model_recovery_materials_limits() -> @publication_host.C
 /// three wire decoders' workspace can return at this boundary. Their outputs,
 /// older execution, and later construction sums stay on the same reservation.
 pub fn[I, T, E] restore_client_model_recovery_original_bodies(
+  material_kind : ModelRecoveryMaterialKind,
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
@@ -1299,6 +1519,7 @@ pub fn[I, T, E] restore_client_model_recovery_original_bodies(
 ) -> Result[T, E] {
   let (floor, workspace) = match
     reserve_request_model_recovery_materials(
+      material_kind,
       owner,
       input,
       request,
@@ -1391,6 +1612,7 @@ pub fn[I] prepare_installed_saved_model_recovery(
   let policy = original.result_policy
   let policy_wire = @publication.captured_effect_dependency_body_json(policy)
   let (materials, authoring) = restore_client_model_recovery_original_bodies(
+    TaskMaterial,
     owner,
     input,
     request,
@@ -1476,6 +1698,27 @@ pub fn[I] admit_request_model_recovery_materials(
     Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
+  let construction_issue : Ref[ClientRequestModelRecoveryMaterialsIssue?] = Ref(
+    None,
+  )
+  let charge : (@execution.ExecutionCapacity?) -> Result[
+    Unit,
+    ClientRequestModelRecoveryMaterialsIssue,
+  ] = capacity => {
+    guard capacity is Some(extent) else { return Err(Preparation(Policy)) }
+    grow_selected_model_recovery_construction(owner, input, extent).map_err(issue => {
+      ClientRequestModelRecoveryMaterialsIssue::Preparation(issue)
+    })
+  }
+  let note = result => {
+    match result {
+      Ok(_) => true
+      Err(issue) => {
+        construction_issue.val = Some(issue)
+        false
+      }
+    }
+  }
   let normalization_issue : Ref[ClientRequestNormalizationIssue?] = Ref(None)
   let material = @publication_host.admit_client_infer_run_materials(
     wire,
@@ -1484,6 +1727,34 @@ pub fn[I] admit_request_model_recovery_materials(
     operations,
     manifests,
     limits,
+    before_typed_environment=Some(inventory => {
+      note(
+        charge(
+          @execution.preparation_representation_cost(inventory).bind(bytes => {
+            @execution.execution_capacity(bytes, bytes)
+          }),
+        ),
+      )
+    }),
+    before_compilation=Some((prepared, graphs) => {
+      note(
+        measure_model_recovery_compiler(
+          TaskArtifact(prepared, graphs),
+          manifests,
+          limits,
+          storage => {
+            charge(
+              @execution.preparation_representation_cost(storage).bind(bytes => {
+                @execution.execution_capacity(0L, bytes)
+              }),
+            )
+          },
+          ClientRequestModelRecoveryMaterialsIssue::Materials(
+            Compilation(Encoding),
+          ),
+        ).bind(result => charge(Some(result.1))),
+      )
+    }),
     restore_normalization=Some((prepared, journal) => {
       let identity = @publication_host.prepared_client_identity(prepared)
       if identity.program_definition_cid !=
@@ -1509,6 +1780,9 @@ pub fn[I] admit_request_model_recovery_materials(
     }),
     graph~,
   )
+  if construction_issue.val is Some(issue) {
+    raise issue
+  }
   let material = match material {
     Err(issue) =>
       match normalization_issue.val {

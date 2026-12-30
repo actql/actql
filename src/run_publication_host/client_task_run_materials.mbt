@@ -285,20 +285,21 @@ fn admit_client_task_run_materials_input(
     Ok(value) => value
     Err(issue) => return Err(Compilation(issue))
   }
-  admit_client_task_run_materials_compilation(
-    input, compilation, expected_run_definition_cid, limits,
-  )
+  read_client_task_run_materials_evidence(input, limits).bind(evidence => {
+    admit_client_task_run_materials_compilation(
+      input, compilation, expected_run_definition_cid, limits, evidence,
+    )
+  })
 }
 
 ///|
-// Both task compilers must re-admit the same saved invocation, authorization
-// and complete Run identity. A reconstructed INFER graph is not authority.
-fn admit_client_task_run_materials_compilation(
+fn read_client_task_run_materials_evidence(
   input : ClientRunMaterialsInput,
-  compilation : ClientTaskCompilation,
-  expected_run_definition_cid : String,
   limits : ClientValuesRunMaterialsLimits,
-) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+  ClientTaskRunMaterialsIssue,
+] {
   let evidence = fn(name : String, wire : String) {
     @publication.admit_run_evidence_value(
       name,
@@ -318,6 +319,20 @@ fn admit_client_task_run_materials_compilation(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  Ok((prepared_invocation, authorization))
+}
+
+///|
+// Both task compilers re-admit the same decoded saved invocation,
+// authorization and complete Run identity. A rebuilt graph is not authority.
+fn admit_client_task_run_materials_compilation(
+  input : ClientRunMaterialsInput,
+  compilation : ClientTaskCompilation,
+  expected_run_definition_cid : String,
+  limits : ClientValuesRunMaterialsLimits,
+  evidence : (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
+  let (prepared_invocation, authorization) = evidence
   let admission = match
     admit_prepared_client_run_publication(
       input.prepared,

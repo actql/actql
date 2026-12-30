@@ -11,6 +11,8 @@ pub fn admit_client_infer_run_materials(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
+  before_compilation~ : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)? = None,
   graph~ : Bool,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
@@ -20,6 +22,7 @@ pub fn admit_client_infer_run_materials(
       operations,
       limits,
       allow_infer=true,
+      before_typed_environment~,
       restore_normalization~,
       graph~,
     ) {
@@ -31,6 +34,9 @@ pub fn admit_client_infer_run_materials(
       read_plural_client_infer_run_graphs(input.prepared, wire, limits) {
       Ok(value) => value
       Err(issue) => return Err(issue)
+    }
+    if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
+      return Err(Input(MaterialsConstructionRefused("model_compilation")))
     }
     let compilation = match
       issue_prepared_client_multi_infer_compilation(
@@ -48,9 +54,11 @@ pub fn admit_client_infer_run_materials(
       Ok(value) => value
       Err(issue) => return Err(Compilation(issue))
     }
-    return admit_client_task_run_materials_compilation(
-      input, compilation, expected_run_definition_cid, limits,
-    )
+    return read_client_task_run_materials_evidence(input, limits).bind(evidence => {
+      admit_client_task_run_materials_compilation(
+        input, compilation, expected_run_definition_cid, limits, evidence,
+      )
+    })
   }
   guard input.infer_input is Some((cid, wire)) else {
     return Err(Input(MaterialsEvidence("infer_execution_contract")))
@@ -93,13 +101,24 @@ pub fn admit_client_infer_run_materials(
   }
   let mut selected : ClientTaskRunMaterials? = None
   let mut first_error : ClientTaskRunMaterialsIssue? = None
+  let mut original_evidence = None
   for composed in modes {
     let candidate = infer_run_materials_compilation(
-      input, execution, composed, manifests, limits,
+      input, execution, composed, manifests, limits, before_compilation,
     ).bind(compilation => {
-      admit_client_task_run_materials_compilation(
-        input, compilation, expected_run_definition_cid, limits,
-      )
+      let evidence = match original_evidence {
+        Some(value) => value
+        None => {
+          let value = read_client_task_run_materials_evidence(input, limits)
+          original_evidence = Some(value)
+          value
+        }
+      }
+      evidence.bind(original => {
+        admit_client_task_run_materials_compilation(
+          input, compilation, expected_run_definition_cid, limits, original,
+        )
+      })
     })
     match candidate {
       Ok(value) => {
@@ -108,6 +127,7 @@ pub fn admit_client_infer_run_materials(
         }
         selected = Some(value)
       }
+      Err(Input(MaterialsConstructionRefused(_)) as issue) => return Err(issue)
       Err(issue) => if first_error is None { first_error = Some(issue) }
     }
   }
@@ -124,6 +144,7 @@ fn infer_run_materials_compilation(
   composed : Bool,
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
+  before_compilation : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)?,
 ) -> Result[ClientTaskCompilation, ClientTaskRunMaterialsIssue] {
   let graph = match
     infer_run_materials_installed_graph(
@@ -135,10 +156,14 @@ fn infer_run_materials_compilation(
     Ok(value) => value
     Err(_) => return Err(Input(MaterialsEvidence("infer_execution_contract")))
   }
+  let graphs = [graph]
+  if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
+    return Err(Input(MaterialsConstructionRefused("model_compilation")))
+  }
   let result = if composed {
     issue_prepared_client_multi_infer_compilation(
       input.prepared,
-      [graph],
+      graphs,
       manifests,
       limits.sequence,
       limits.max_sequence_steps,
@@ -274,6 +299,52 @@ fn original_serialized_infer_material_supported(
 }
 
 ///|
+fn read_client_infer_contract_inventory(
+  wire : String,
+  limits : @source.ParseLimits,
+) -> @decode.Cursor? {
+  guard @source.parse_json_bytes(@utf8.encode(wire), limits) is Ok(parsed) else {
+    return None
+  }
+  @decode.admit(parsed, {
+    max_nodes: limits.max_nodes,
+    max_depth: limits.max_depth,
+    max_string_bytes: limits.max_input_bytes,
+    max_total_string_bytes: limits.max_input_bytes,
+  }).to_option()
+}
+
+///|
+/// Lend the Model contract and native read profile JSON under each saved
+/// occurrence. Outer inventory admission still belongs to the actual restore.
+pub fn[E] visit_client_infer_contract_inventory_json_children(
+  wire : String,
+  limits : @source.ParseLimits,
+  visit : (String) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  guard read_client_infer_contract_inventory(wire, limits) is Some(root) &&
+    @decode.array_length(root) is Some(count) else {
+    return Ok(())
+  }
+  for index in 0..<count {
+    guard @decode.open_object(@decode.element_at(root, index).unwrap())
+      is Ok(object) else {
+      continue
+    }
+    for field in ["execution_contract_json", "native_read_profile"] {
+      if @decode.lookup(object, field) is Some(value) &&
+        @decode.text(value) is Ok(body) {
+        match visit(body) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 fn read_plural_client_infer_run_graphs(
   prepared : PreparedClientProgram,
   wire : String,
@@ -287,24 +358,13 @@ fn read_plural_client_infer_run_graphs(
     occurrences.length() > 1 else {
     return Err(invalid)
   }
-  let parsed = match
-    @source.parse_json_bytes(@utf8.encode(wire), {
+  guard read_client_infer_contract_inventory(wire, {
       max_input_bytes: limits.max_evidence_bytes,
       max_nodes: limits.max_evidence_nodes,
       max_depth: limits.max_evidence_depth,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(invalid)
-  }
-  let root = match
-    @decode.admit(parsed, {
-      max_nodes: limits.max_evidence_nodes,
-      max_depth: limits.max_evidence_depth,
-      max_string_bytes: limits.max_evidence_bytes,
-      max_total_string_bytes: limits.max_evidence_bytes,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(invalid)
+    })
+    is Some(root) else {
+    return Err(invalid)
   }
   guard @decode.array_length(root) == Some(occurrences.length()) else {
     return Err(invalid)

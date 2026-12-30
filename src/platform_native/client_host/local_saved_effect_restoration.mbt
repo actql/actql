@@ -219,23 +219,34 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Err(issue) => return Err(issue)
   }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
-  match
-    self.capture.reserve_saved_result_read_metadata(
-      0L,
-      @local.model_recovery_measurement_workspace(),
-      retain_output=false,
-    ) {
+  let (capacity, computation_retained_bytes) = match
+    self.capture.with_original_journal_queries((_, queries) => {
+      @local.measure_model_recovery_capacity(
+        EffectMaterial,
+        1,
+        _ => packet.materials_wire,
+        1,
+        bytes => {
+          queries
+          .fund_read_metadata(0L, bytes, retain_output=false)
+          .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        },
+        ConfigurationLimit,
+      ).bind(computation => {
+        guard saved_effect_restoration_capacities(
+            computation,
+            wire,
+            geometry,
+            wire_limits.max_depth,
+          )
+          is Some(quote) else {
+          return Err(ConfigurationLimit)
+        }
+        Ok(quote)
+      })
+    }) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard saved_effect_restoration_capacities(
-      packet.materials_wire,
-      wire,
-      geometry,
-      wire_limits.max_depth,
-    )
-    is Some((capacity, computation_retained_bytes)) else {
-    return Err(ConfigurationLimit)
+    Ok(value) => value
   }
   let preview_geometry = match
     saved_effect_capture_geometry(original_review_wire, wire_limits) {
@@ -801,14 +812,14 @@ fn native_saved_material_input_raw(units : Int32) -> Int64? {
 // cursor geometry supplies its tree/text roles, never compiler syntax nodes.
 // Neither component is counted again as another whole compiler allowance.
 fn saved_effect_restoration_capacities(
-  material : String,
+  computation : @execution.ExecutionCapacity,
   review : String,
   geometry : @decode.SubtreeConstructionGeometry,
   depth : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
-  guard @local.measure_model_recovery_capacity(1, _ => material, 1)
-    is Some(computation) &&
-    @local.request_model_recovery_material_capacity(review, geometry, depth, 1)
+  guard @local.request_model_recovery_material_capacity(
+      review, geometry, depth, 1,
+    )
     is Some(metadata) &&
     @execution.add_execution_capacity(computation, metadata) is Some(combined) &&
     @execution.execution_capacity(
@@ -980,6 +991,16 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
         limits,
         effect_limits,
         graph=self.capture.graph_snapshot_store_selected(),
+        before_typed_environment=Some(inventory => {
+          reserve_saved_effect_constructor_inventory(
+            entry,
+            current_capacity(),
+            retain_capacity,
+            inventory,
+            report_placement,
+          )
+          is Ok(_)
+        }),
         before_compilation=Some(input => {
           prepare_saved_effect_compiler_placement(
             entry,
@@ -999,7 +1020,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
                 if !current_work() {
                   return Err(@host.RequestValuePolicyConstruction)
                 }
-                reserve_saved_effect_policy_inventory(
+                reserve_saved_effect_constructor_inventory(
                   entry,
                   current_capacity(),
                   retain_capacity,

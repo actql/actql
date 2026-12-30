@@ -38,6 +38,15 @@ fn request_model_material_collection_bytes(count : Int32) -> Int64? {
 fn request_model_material_source_geometry(
   wire : String,
 ) -> (Int32, Int32, Int32)? {
+  request_model_material_json_geometry(wire).map(geometry => {
+    (geometry.input_bytes, geometry.node_upper, geometry.depth_upper)
+  })
+}
+
+///|
+fn request_model_material_json_geometry(
+  wire : String,
+) -> @source.JsonSourceGeometry? {
   let maximum = 3L * wire.length().to_int64()
   if maximum < 1L || maximum > 2147483647L {
     return None
@@ -55,7 +64,7 @@ fn request_model_material_source_geometry(
     Err(_) => return None
     Ok(value) => value
   }
-  fn observe() -> (Int32, Int32, Int32)? {
+  fn observe() -> @source.JsonSourceGeometry? {
     while true {
       match @source.advance_json_source_preflight(cursor, 4096) {
         Err(_) => return None
@@ -65,9 +74,7 @@ fn request_model_material_source_geometry(
           if geometry.input_bytes < 1 || geometry.node_upper < 1 {
             return None
           }
-          return Some(
-            (geometry.input_bytes, geometry.node_upper, geometry.depth_upper),
-          )
+          return Some(geometry)
         }
       }
     } nobreak {

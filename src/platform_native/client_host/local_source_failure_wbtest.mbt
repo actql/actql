@@ -1158,3 +1158,38 @@ test "Effect and Source-only Work retain the same determined input row limit" {
     )
   }
 }
+
+///|
+test "Model resume uses one confirmed capacity refusal across source preparation" {
+  let original = NativeRecoveredWholeModelFileIssue::RecoveredFileModel(
+    RecoveredModelScopes(Ledger(ExecutionLimit)),
+  )
+  let residual = NativeRecoveredWholeModelFileIssue::RecoveredFileCapture(
+    Physical(ExecutionLimit),
+  )
+  let whole = NativeRecoveredWholeModelFileIssue::RecoveredFilePreparation(
+    ResidentInstallationCapacity(RetentionLimit),
+  )
+  assert_true(
+    recovered_model_capacity_refusal(original)
+    is Some(FileReadLimit(ExecutionLimit)),
+  )
+  assert_true(
+    recovered_model_capacity_refusal(residual)
+    is Some(FileReadLimit(ExecutionLimit)),
+  )
+  assert_true(
+    recovered_model_capacity_refusal(whole)
+    is Some(FileReadLimit(RetentionLimit)),
+  )
+  for
+    deferred in [
+      NativeRecoveredWholeModelFileIssue::RecoveredFileSelection,
+      RecoveredFilePreparation(MissingQueryContracts),
+      RecoveredFilePreparation(ResidentInstallationCapacity(ResourceParked)),
+      RecoveredFileModel(RecoveredModelScopes(ForeignOriginal)),
+      RecoveredFileModel(RecoveredModelScopes(CleanupPending)),
+    ] {
+    assert_true(recovered_model_capacity_refusal(deferred) is None)
+  }
+}
