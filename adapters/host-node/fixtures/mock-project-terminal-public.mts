@@ -355,7 +355,7 @@ export async function runInstalledTerminalMockWorkflow(
   options: Omit<Parameters<typeof runTerminalMockWorkflow>[0], 'connect' | 'createWorkObservation'>,
 ) {
   const installed = await resolveInstalledCompletionModules(consumer, {observation: true});
-  assert(installed.observation);
+  assert('observation' in installed && typeof installed.observation === 'string');
   const {connect} = await import(pathToFileURL(installed.node).href);
   const {createHostObservationConnection} = await import(pathToFileURL(installed.observation).href);
   return runTerminalMockWorkflow({...options, connect,
