@@ -170,7 +170,7 @@ pub fn completed_output_matches_captured_inputs(
     let identity = completion.input_bindings[index]
     guard identity.carrier is None &&
       identity.input_index == index &&
-      identity.supplied is Some(actual) &&
+      identity.origin is Supplied(actual) &&
       physical_equal(actual, input) &&
       physical_equal(captured_owner(input), owner) &&
       captured_origin(input) == SuppliedInput(index) else {
@@ -480,8 +480,11 @@ pub fn completed_output_matches_inputs(
   // Generated execution can receive the bindings in a different array order;
   // their checked port positions, not that incidental order, are authoritative.
   for identity in completion.input_bindings {
+    match identity.origin {
+      Relation | ManagedRelation(_) => ()
+      Supplied(_) => return false
+    }
     guard identity.carrier is None &&
-      identity.supplied is None &&
       inputs.get(identity.input_index) is Some(input) &&
       physical_equal(input.bound.identity, identity) else {
       return false

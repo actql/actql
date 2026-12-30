@@ -4,7 +4,6 @@
 /// again. It is not receiving execution admission or a logical budget credit.
 struct ProducerRead {
   bound : BoundProducerInput
-  source_occurrence : CompletedOutputOccurrence
   schema : @schema.Schema
   columns : Array[Int32]
   max_entries : Int32
@@ -59,7 +58,7 @@ pub fn rebind_producer_representation(
     { ..input.bound, output: constrained, },
     input.max_entries,
     input.max_name_bytes,
-  ).map(rebound => { ..rebound, source_occurrence: input.source_occurrence, })
+  )
 }
 
 ///|
@@ -68,7 +67,10 @@ pub fn rebind_producer_representation(
 pub fn producer_read_source_occurrence(
   read : ProducerRead,
 ) -> CompletedOutputOccurrence {
-  read.source_occurrence
+  match read.bound.identity.origin {
+    ManagedRelation(original) => original
+    _ => completed_output_original_occurrence(read.bound.output)
+  }
 }
 
 ///|

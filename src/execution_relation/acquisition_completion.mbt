@@ -82,6 +82,6 @@ pub fn completed_acquisition_matches_captured_input(
   let identity = output.completion.input_bindings[0]
   identity.carrier is None &&
   identity.input_index == index &&
-  identity.supplied is Some(actual) &&
+  identity.origin is Supplied(actual) &&
   physical_equal(actual, input)
 }

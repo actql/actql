@@ -335,16 +335,22 @@ pub fn[T] finish_managed_producer_bridge(
       return Err(Binding(issue))
     }
   }
+  // Only an independent representation needs a distinct provenance token.
+  // Keep it on the existing checked port binding, through any later rebind.
+  let source = managed_completed_output_relation_occurrence(input.output)
+  let bound = if completed_output_occurrence_matches_original(source, output) {
+    bound
+  } else {
+    {
+      ..bound,
+      identity: { ..bound.identity, origin: ManagedRelation(source), },
+    }
+  }
   match
     prepare_producer_read(input.receiver, bound, max_entries, max_name_bytes) {
     Ok(read) => {
       bridge.handed_off = true
-      Ok({
-        ..read,
-        source_occurrence: managed_completed_output_relation_occurrence(
-          input.output,
-        ),
-      })
+      Ok(read)
     }
     Err(issue) => Err(View(issue))
   }

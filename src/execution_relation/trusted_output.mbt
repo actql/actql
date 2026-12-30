@@ -264,7 +264,7 @@ fn start_trusted_output_preparation(
           input_bindings.push({
             input_index: index,
             carrier: Some(input),
-            supplied: None,
+            origin: Relation,
           })
         }
       }

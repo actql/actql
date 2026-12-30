@@ -266,6 +266,24 @@
       ]
     },
     {
+      "path": "src/execution_relation/producer_binding.mbt",
+      "struct": "ProducerBindingIdentity",
+      "fields": ["input_index", "carrier", "origin"],
+      "fieldTypes": {"input_index": "Int32", "carrier": "@managed_carrier.ProducerReadReference?", "origin": "ProducerBindingOrigin"}
+    },
+    {
+      "path": "src/execution_relation/completed_output_occurrence.mbt",
+      "struct": "CompletedOutputOccurrence",
+      "fields": ["identity", "target"],
+      "fieldTypes": {"identity": "Ref[Unit]", "target": "@pipeline.Target"}
+    },
+    {
+      "path": "src/physical_strategy_host/task_completion_provenance.mbt",
+      "struct": "CapturedTaskCompletion",
+      "fields": ["committed_inputs", "original"],
+      "fieldTypes": {"committed_inputs": "Int32?", "original": "@execution.CompletedOutputOccurrence?"}
+    },
+    {
       "path": "src/execution_relation/row_name_charge.mbt",
       "struct": "RowNameCharge",
       "fields": [
@@ -346,7 +364,8 @@
     "rowTemporary": "6*w: snapshot, values, slot roots, output_row, checked_row, capture_row",
     "measureFrames": "5: conservative bound for the four measurement cursors on scalar numeric/NULL leaves"
   },
-  "borrowed": "ProducerRead retains exact upstream backing; original input rows/cells are counted by their existing owner, new receiving columns/wrappers remain parent/edge obligations",
+  "borrowed": "ProducerRead retains exact upstream backing; original input rows/cells are counted by their existing owner, new receiving columns/wrappers remain parent/edge obligations. Ordinary reads derive the occurrence from the bound output. An independent managed bridge retains at most one original identity and target as the origin of its existing port binding. That origin has no row backing or live callback and follows the binding lifetime, including through representation rebind.",
+  "capturedLineageScope": "Captured DAGs retain at most one completion record per checked task in the existing lifetime slot, through output reclamation. The record owns only a committed input count and optional identity/target. The reverse traversal's local Map has Int32 task and depth entries, at most one per distinct task and at most one insertion per charged edge visit after its initial entry. It dies when the proof returns and retains neither rows nor the completed output. This traversal is outside the sequential DISTINCT scope. The structural bound does not establish Map backing bytes or a new admitted physical reservation.",
   "fixedObjects": "Session/provider, comparison/control/budgets, typed schemas, closures, Refs, empty containers and cursor records have bounded source structure but no established per-target byte conversion. Sparse filter adds a Boolean, an optional ValueUsage record and a presence-cell container; these are false/None/empty on this DISTINCT scope. Sparse rows reserve their slots in the existing workspace and remain an independent runtime obligation, not an extension of this DISTINCT byte bound. The comparison cursor's optional admitted-tree continuation is None throughout this numeric/NULL scope. Nested complete-value comparisons reserve their cursor and child frames in the existing workspace; this does not extend the numeric/NULL byte bound to recursive values. The stepped metadata projection borrows prepared input. RowNameCharge and RowMetadataLookup retain their workspace until explicit close; pending sort cleanup returns before cursor close. Both cursors and the row-source cache are absent in this short-name numeric/NULL DISTINCT pilot. Snapshot is an empty tuple Array, not a Map. Cursor slot reservations do not establish record byte bounds.",
   "notDischarged": [
     "dynamic backing capacity and allocation growth overlap",

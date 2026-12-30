@@ -39,7 +39,7 @@ pub fn prepare_supplied_relation_read(
     return Err(InvalidProjection)
   }
   Ok({
-    identity: { input_index, carrier: None, supplied: Some(rows), },
+    identity: { input_index, carrier: None, origin: Supplied(rows), },
     receiver,
     input_index,
     rows,

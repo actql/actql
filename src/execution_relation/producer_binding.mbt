@@ -16,7 +16,14 @@ struct BoundProducerInput {
 struct ProducerBindingIdentity {
   input_index : Int32
   carrier : @managed_carrier.ProducerReadReference?
-  supplied : CapturedRows?
+  origin : ProducerBindingOrigin
+}
+
+///|
+priv enum ProducerBindingOrigin {
+  Relation
+  ManagedRelation(CompletedOutputOccurrence)
+  Supplied(CapturedRows)
 }
 
 ///|
@@ -121,7 +128,7 @@ pub fn bind_completed_input(
     Ok(_) => ()
   }
   Ok({
-    identity: { input_index, carrier: None, supplied: None, },
+    identity: { input_index, carrier: None, origin: Relation, },
     receiver,
     consumer_step: None,
     input_index,
@@ -160,7 +167,7 @@ pub fn bind_completed_operation_input(
     return Err(ProducerBindingMismatch)
   }
   Ok({
-    identity: { input_index, carrier: None, supplied: None, },
+    identity: { input_index, carrier: None, origin: Relation, },
     receiver,
     consumer_step: Some(consumer_step),
     input_index,

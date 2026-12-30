@@ -121,7 +121,7 @@ pub fn bind_completed_source_input_operation(
     None => return Err(ProducerBindingMismatch)
   }
   Ok({
-    identity: { input_index, carrier: None, supplied: Some(read.rows), },
+    identity: { input_index, carrier: None, origin: Supplied(read.rows), },
     receiver,
     consumer_step: None,
     input_index,
