@@ -1496,6 +1496,7 @@ if (submittedReceipt) {
   assert.equal(verified.resolution.checkpoint_cid, approval.checkpoint_cid);
   assert(process.env.ACTQL_TEST_CLIENT_HOST_PUBLIC_KEY);
   console.log('SUBMITTED_RECEIPT_APPROVAL_PROVISIONED');
+  console.log('SUBMITTED_RECEIPT_APPROVAL_ROOT=' + process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT);
   console.log('Total tests: 1, passed: 1, failed: 0.');
   process.exit(0);
 }
@@ -1733,7 +1734,9 @@ test('focused Native approval history receives the signed submitted receipt orig
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const namespace = /^Native core SQLite namespace: (.+)$/mu.exec(result.stdout)?.[1];
   assert(namespace);
-  assert(result.stdout.split('\n').includes(`SUBMITTED_RECEIPT_REFERENCE_ROOT=${namespace}`));
+  const output = result.stdout.split('\n');
+  assert(output.includes(`SUBMITTED_RECEIPT_REFERENCE_ROOT=${join(namespace, 'checkpoint-references')}`));
+  assert(output.includes(`SUBMITTED_RECEIPT_APPROVAL_ROOT=${namespace}`));
   assert.match(result.stdout, /SUBMITTED_RECEIPT_APPROVAL_PROVISIONED/u);
   f.verifyExternal();
 });
