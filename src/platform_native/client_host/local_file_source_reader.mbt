@@ -169,7 +169,7 @@ async fn read_native_local_file_source_rows(
   primitives : @filesystem.LocalRootPrimitives?,
   policy : @rows.RowInputLimits,
   listing~ : Bool = false,
-  project_current~ : () -> Bool = () => true,
+  project_current~ : () -> Bool,
   prepare : (
     @local.ClientInstalledOriginalSourceRead,
     @rows.RowInputLimits,
@@ -356,6 +356,8 @@ async fn read_native_local_file_source_rows(
           @rows.retire_file_row_response(response, Some(received)) is Ok(_)
         }
         // Authorization takes precedence even when the original body failed.
+        // The Project witness uses this Read. Capture after return uses the
+        // independent Work and row ownership checks.
         let permission = authorized()
         let valid = permission is Ok(_) &&
           (input.live)() &&

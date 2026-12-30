@@ -235,6 +235,7 @@ test "source-free resume prepares the adopted Project File before any saved sele
           "operator",
           "sha256:" + "a".repeat(64),
           (_, _, _, _) => abort("declaration must not open a Source directory"),
+          expected_selection=None,
         )
         .unwrap()
         .unwrap().0

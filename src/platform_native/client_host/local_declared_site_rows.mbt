@@ -154,6 +154,7 @@ fn declared_site_row_reader(
       declaration,
       access.host.session.root_primitives,
       policy,
+      project_current=() => true,
       (selected, limits, _) => {
         let original_page = match selected {
           @local.OriginalQueryRead(_, _, acquisition, _) =>
@@ -269,6 +270,7 @@ fn declared_site_listing_reader(
       access.host.session.root_primitives,
       declared_file_page_policy(binding._retained_limits.page),
       listing=true,
+      project_current=() => true,
       (_, limits, _) => {
         Ok({
           root: binding._retained_selection.directory,

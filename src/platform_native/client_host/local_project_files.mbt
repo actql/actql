@@ -410,33 +410,6 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
 }
 
 ///|
-/// Project Check aliases from the selected File Catalog in the active Read.
-/// This static projection does not create a Source reader or open a data root.
-pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
-  journal : Self,
-  selection : NativeLocalProjectSourceSelection,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  visibility~ : ((String, String) -> Bool)? = None,
-) -> Result[
-  (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  )?,
-  NativeLocalFilePreparationIssue,
-] {
-  journal
-  .prepare_project_files(Some(selection), environment, principal, visibility)
-  .map(original => {
-    original.map(value => {
-      let check = value.check
-      (check.environment, check.prepared, check.publication)
-    })
-  })
-}
-
-///|
 priv struct NativeLocalPreparedProjectFiles {
   check : @host.ClientProjectLocalFileCheck
   catalogs : Array[NativeLocalProjectListingCatalog]
@@ -956,7 +929,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   open_directory : NativeLocalProjectDirectoryOpen,
   visibility~ : ((String, String) -> Bool)? = None,
   physical_workspace~ : Int64 = 0L,
-  expected_selection~ : String? = None,
+  expected_selection~ : String?,
 ) -> Result[
   (
     @checked.CheckEnvironment,

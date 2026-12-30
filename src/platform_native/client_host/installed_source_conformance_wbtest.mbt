@@ -8,12 +8,14 @@ fn open_conformance_journal(
   resource : String,
   additional~ : Array[String] = [],
   principal~ : String = "operator",
+  read_outcome~ : String = "allow",
+  configuration_files~ : Array[String] = [],
 ) -> (NativeLocalJournalCapture, () -> Unit, @checked.CheckEnvironment) raise {
   let resources = ["files", resource, ..additional]
   resources.sort_by(@canonical_value.compare_utf16)
   let names = Json::array(resources.map(Json::string)).stringify()
   let account =
-    $|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["\{principal}"]},"connection":{"any_of":["\{connection}"]},"resource":{"any_of":\{names}},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"submit","outcome":"allow","principal":{"any_of":["\{principal}"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}
+    $|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"read","outcome":"\{read_outcome}","principal":{"any_of":["\{principal}"]},"connection":{"any_of":["\{connection}"]},"resource":{"any_of":\{names}},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"submit","outcome":"allow","principal":{"any_of":["\{principal}"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}
   local_adoption_write(root, "account.json", @utf8.encode(account)).unwrap()
   |> ignore
   root.close().unwrap()
@@ -33,6 +35,7 @@ fn open_conformance_journal(
     "account.json",
     @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap(),
     opening,
+    configuration_files~,
     request_preparation=@local.client_local_preparation_initial_limits(
       @local.client_local_resource_policy(),
     ).unwrap(),

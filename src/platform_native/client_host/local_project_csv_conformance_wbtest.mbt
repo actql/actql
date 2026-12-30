@@ -288,6 +288,16 @@ async test "saved Model resolves Project CSV and declared File by original posit
 
 ///|
 #cfg(target="js")
+async test "Project CSV checks its original inside the Read and seals rows after return" {
+  check_project_csv_acquisition(
+    b"id,score\n1,4\n",
+    None,
+    project_read_boundary=true,
+  )
+}
+
+///|
+#cfg(target="js")
 async fn check_project_csv_acquisition(
   body : Bytes,
   count : Int32?,
@@ -297,6 +307,7 @@ async fn check_project_csv_acquisition(
   mixed~ : Bool = false,
   second~ : Bytes? = None,
   sequence~ : Bool = false,
+  project_read_boundary~ : Bool = false,
 ) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="csv-conformance",
@@ -350,6 +361,20 @@ async fn check_project_csv_acquisition(
     .iter()
     .find_first(v => v.resource == "records")
     .unwrap()
+  let configuration_files = if project_read_boundary {
+    let project =
+      #|{"version":"actql-config/0.1","connectors":"connectors.json"}
+    for
+      (file, text) in [
+        ("actql.config.json", project),
+        ("connectors.json", connections),
+      ] {
+      local_adoption_write(root, file, @utf8.encode(text)).unwrap() |> ignore
+    }
+    ["actql.config.json", "connectors.json"]
+  } else {
+    []
+  }
   let (journal, close, original_base) = open_conformance_journal(
     path,
     opening,
@@ -357,6 +382,7 @@ async fn check_project_csv_acquisition(
     "local",
     "records",
     additional=if second is Some(_) { ["other"] } else { [] },
+    configuration_files~,
   )
   defer close()
   let files = if mixed {
@@ -382,7 +408,7 @@ async fn check_project_csv_acquisition(
     .unwrap()
     .unwrap()
   }
-  let (site, check) = journal
+  let (site, check, project) = journal
     .with_original_read(host => {
       let original : NativeLocalPreparedProjectFiles = if mixed {
         let selected = journal
@@ -391,6 +417,11 @@ async fn check_project_csv_acquisition(
           .unwrap()
         journal
         .prepare_project_files(Some(selected), base, "operator", None)
+        .unwrap()
+        .unwrap()
+      } else if project_read_boundary {
+        journal
+        .prepare_project_files(None, base, "operator", None)
         .unwrap()
         .unwrap()
       } else {
@@ -420,9 +451,87 @@ async fn check_project_csv_acquisition(
           host.session.root_primitives,
         ),
         original.check,
+        original,
       )
     })
     .unwrap()
+  if project_read_boundary {
+    let checks = Ref(0)
+    let current = Ref(true)
+    let checked_project = {
+      ..project,
+      current: () => {
+        checks.val += 1
+        (project.current)() && current.val
+      },
+    }
+    let site = native_project_csv_sources(
+      journal,
+      checked_project,
+      "operator",
+      journal.with_original_read(host => host.session.root_primitives).unwrap(),
+    )
+    let sql = "SELECT score FROM local.records"
+    let result = installed_acquisition_rows(
+      journal,
+      site,
+      check.environment,
+      check.prepared,
+      sql,
+      0,
+      whole=true,
+    )
+    assert_eq(result.unwrap(), ["{\"score\":\"4\"}"])
+    assert_eq(checks.val, 1)
+    current.val = false
+    let stale = installed_acquisition_rows(
+      journal,
+      site,
+      check.environment,
+      check.prepared,
+      sql,
+      1,
+      whole=true,
+    )
+    assert_true(stale is Err((Configuration, Some(SourceUnavailable))))
+    assert_eq(checks.val, 2)
+
+    let (path, opening, custody) = product_staging_test_roots(
+      name="csv-conformance-revoked",
+    )
+    let root = local_adoption_open_private_root(
+      path,
+      custody,
+      root_opening=opening,
+    ).unwrap()
+    let (revoked, close_revoked, _) = open_conformance_journal(
+      path,
+      opening,
+      root,
+      "local",
+      "records",
+      read_outcome="deny",
+    )
+    defer close_revoked()
+    let denied = native_project_csv_sources(
+      revoked,
+      checked_project,
+      "operator",
+      revoked.with_original_read(host => host.session.root_primitives).unwrap(),
+    )
+    let refused = installed_acquisition_rows(
+      revoked,
+      denied,
+      check.environment,
+      check.prepared,
+      sql,
+      2,
+      whole=true,
+    )
+    assert_true(refused is Err((OriginalOperation(SourceAccountDenied), None)))
+    assert_eq(checks.val, 2)
+    return
+  }
   async fn check_read_limits(sql : String, result_column : String) -> Unit {
     let short = installed_acquisition_rows(
       journal,
@@ -578,9 +687,9 @@ async fn check_project_csv_acquisition(
           .unwrap()
           .unwrap()
         journal
-        .prepare_selected_project_file_check(original, base, "operator")
+        .prepare_project_files(Some(original), base, "operator", None)
         .unwrap()
-        .unwrap().0
+        .unwrap().check.environment
       })
       .unwrap()
     for actual in [submitted, recovered] {
