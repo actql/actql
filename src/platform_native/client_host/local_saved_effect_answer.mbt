@@ -14,6 +14,7 @@ struct NativeLocalSavedEffectAnswer {
   mut registered_terminal : RegisteredEffectTerminalObservation?
   mut registered_unsent_stop : NativeRegisteredUnsentEffectStop?
   mut terminal_review : (NativeLocalCheckpointSelection, String)?
+  mut cleanup_observation : (() -> Unit)?
   mut failed : Bool
 }
 
@@ -91,6 +92,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     registered_terminal: None,
     registered_unsent_stop: None,
     terminal_review: None,
+    cleanup_observation: None,
     failed: false,
   }
 }
@@ -1412,12 +1414,24 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
           }
           work.publication = None
         }
-        if work.ledger is Some(_) {
+        if work.ledger is Some(ledger) {
           self.in_business(journal, () => {
             guard work.finish_business_children() is Ok(_) else {
               raise NativeLocalSavedEffectAnswerStop(
                 SavedEffectAnswerAdoption(OriginalResourceScopePending),
               )
+            }
+            if self.continuation is Some(original) &&
+              original.host.journal.original_run_cleanup_observer(
+                original.request,
+                original.record.definition,
+              )
+              is Some(observe) {
+              // Only accounting DATA crosses the remaining Store and Request
+              // return, never a live Ledger or authority from the closed Read.
+              let limits = @resources.ledger_limits(ledger)
+              let usage = @resources.ledger_usage(ledger)
+              self.cleanup_observation = Some(() => observe(limits, usage))
             }
           })
         }
@@ -1454,5 +1468,13 @@ pub fn NativeLocalSavedEffectAnswer::close_after_store(
     }
     self.application = None
   }
-  self.scope.close().map_err(issue => SavedEffectAnswerRequestScope(issue))
+  self.scope
+  .close()
+  .map_err(issue => SavedEffectAnswerRequestScope(issue))
+  .map(_ => {
+    if self.cleanup_observation is Some(observe) {
+      self.cleanup_observation = None
+      observe()
+    }
+  })
 }

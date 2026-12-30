@@ -245,7 +245,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     }
   }
-  start.observe_managed_work_cleanup(managed, definition)
+  start
+  .journal()
+  .observe_managed_work_cleanup(managed, start.request(), definition)
   let returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ] = []

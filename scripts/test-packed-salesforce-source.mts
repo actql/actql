@@ -970,12 +970,20 @@ const resumeFailures = [];
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
 let firstEffectFailure;
 let physicalStarts = 0;
+const measureEffectCapacity = process.argv[4] === 'measure-effect-capacity';
+const effectCapacityObservations = [];
 authorization.observe = (name, detail) => {
   // The packed command uploader retains stderr, not arbitrary scratch files.
   // Keep the same bounded Model DATA projection as the standalone consumer;
   // no Error, Run reference, input or current/acceptance decision is exported.
   inferFailureObserver(name,detail);
   if (name === 'physical_start_reserved') physicalStarts++;
+  if (measureEffectCapacity && name === 'dispatch_cleanup_completed' &&
+      effectCapacityObservations.length < 2) {
+    effectCapacityObservations.push({
+      ref: detail.ref, retainedCapacity: detail.resourceUsage.peakRetentionBytes,
+    });
+  }
   if (composed && name === 'physical_start_reserved') {
     appendFileSync('composition-custody.jsonl', JSON.stringify({name}) + '\\n');
   }
@@ -1396,6 +1404,17 @@ async function printImmediateEffectOutcome(execution, waitForEnd = false) {
       ? (await client.checkpoints()).items.length : undefined,
   }));
 }
+async function effectCapacityObservation(ref) {
+  if (!measureEffectCapacity) return {};
+  await waitFor(() => effectCapacityObservations.length === 0 ? undefined : true);
+  assert.equal(effectCapacityObservations.length, 1);
+  const [observed] = effectCapacityObservations;
+  assert.deepEqual(observed.ref, ref);
+  assert.equal(typeof observed.retainedCapacity, 'string');
+  assert.ok(Number.isSafeInteger(Number(observed.retainedCapacity)));
+  assert.ok(Number(observed.retainedCapacity) > 1);
+  return {retainedCapacity: Number(observed.retainedCapacity)};
+}
 async function printEffectCapacityPreview(execution, expected) {
   assert.ok(expected === 'waiting_checkpoint' || expected === 'failed');
   const state = await waitFor(async () => {
@@ -1415,7 +1434,8 @@ async function printEffectCapacityPreview(execution, expected) {
   if (expected === 'waiting_checkpoint') assert.equal(items[0].subject.runId, state.run_id);
   console.log(JSON.stringify({ref: execution.ref, pid: process.pid, id: state.run_id,
     status: state.status, revision: state.revision, error: state.terminal_error?.code,
-    physicalStop: state.control.physical_stop, physicalStarts}));
+    physicalStop: state.control.physical_stop, physicalStarts,
+    ...await effectCapacityObservation(execution.ref)}));
 }
 try {
   if (step === 'target-seed-root') {
@@ -2072,7 +2092,8 @@ try {
     if (step === 'application-capacity-reopen') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({ref, pid: process.pid, id: state.run_id, status: state.status,
       revision: state.revision, error: state.terminal_error?.code,
-      physicalStop: state.control.physical_stop, physicalStarts}));
+      physicalStop: state.control.physical_stop, physicalStarts,
+      ...await effectCapacityObservation(ref)}));
   } else if (step === 'answer') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const [checkpoint] = (await client.checkpoints()).items;
@@ -3020,44 +3041,49 @@ try {
       }, model ? duckDbComposition.sourceDataPolicy(mixed, selected) : undefined, mixed);
   }
 
-  async function checkEffectCapacity(phase: 'preview' | 'application', scenario: 'exact' | 'short',
-    retainedBytes: number) {
+  type EffectCapacityCase = {kind: 'probe'} | {kind: 'exact' | 'short'; retainedBytes: number};
+  async function checkEffectCapacity(phase: 'preview' | 'application', scenario: EffectCapacityCase) {
+    const probe = scenario.kind === 'probe';
+    const measure = scenario.kind === 'short' ? [] : ['measure-effect-capacity'];
     const profile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
     const writes = profile.writes.filter((write: {resource: string}) =>
       write.resource === 'Test_Record__c');
     assert.equal(writes.length, 1);
-    const caseName = `${phase}-capacity-${scenario}`;
+    const caseName = `${phase}-capacity-${scenario.kind}`;
     const directory = join(root, caseName);
     const publicationPath = join(root, caseName + '-publication.json');
     const profilePath = join(root, caseName + '-effect.json');
     const selectedProfile = {...profile, writes, publicationPath};
     await writeFile(profilePath, canonicalJson(selectedProfile));
     const environment: ProfileEnvironment = {...effectEnvironment, ACTQL_LOCAL_STATE_DIR: directory,
-      PACKED_EFFECT_APPLICATION_RETAINED_BYTES: String(retainedBytes),
+      PACKED_EFFECT_APPLICATION_RETAINED_BYTES: probe ? undefined : String(scenario.retainedBytes),
       PACKED_EFFECT_PUBLICATION: publicationPath,
       ACTQL_LOCAL_EFFECT_PROFILE: profilePath};
     await runChild('publish-effect.mjs', environment);
     const adopted = await adoptPackedEffect(environment, selectedProfile, publicationPath, effectAccount);
     const before = server.seen.length;
     const patches = () => server.seen.slice(before).filter(item => item.method === 'PATCH').length;
-    const previewStatus = phase === 'preview' && scenario === 'short' ? 'failed' : 'waiting_checkpoint';
-    const submitted = JSON.parse(await runChild('effect-run.mjs', adopted,
-      ['application-capacity-submit', previewStatus]));
+    const previewStatus = phase === 'preview' && scenario.kind === 'short' ? 'failed' : 'waiting_checkpoint';
+    const {retainedCapacity: previewCapacity, ...submitted} = JSON.parse(await runChild('effect-run.mjs', adopted,
+      ['application-capacity-submit', previewStatus, ...(phase === 'preview' ? measure : [])]));
     assert.equal(patches(), 0);
     if (phase === 'preview') {
+      if (scenario.kind === 'exact') assert.equal(previewCapacity, scenario.retainedBytes);
       const after = server.seen.length;
       const cold = JSON.parse(await runChild('effect-run.mjs', adopted,
         ['application-capacity-preview-reopen', previewStatus]));
       assert.notEqual(submitted.pid, cold.pid);
       assert.deepEqual(cold, {...submitted, pid: cold.pid, physicalStarts: 0});
       assert.equal(server.seen.length, after);
-      console.log(`packed Effect preview capacity ${scenario}: ${retainedBytes} B, ${previewStatus}, ` +
+      console.log(`packed Effect preview capacity ${scenario.kind}: ${probe ? previewCapacity : scenario.retainedBytes} B, ${previewStatus}, ` +
         'same Run, PATCH 0, cold requests and starts 0');
-      return;
+      return previewCapacity;
     }
-    const expected = scenario === 'exact' ? 'succeeded' : 'failed';
-    const expectedPatches = scenario === 'exact' ? 1 : 0;
-    const live = JSON.parse(await runChild('effect-run.mjs', adopted, ['application-capacity-answer', expected]));
+    const expected = scenario.kind === 'short' ? 'failed' : 'succeeded';
+    const expectedPatches = scenario.kind === 'short' ? 0 : 1;
+    const {retainedCapacity: applicationCapacity, ...live} = JSON.parse(await runChild('effect-run.mjs', adopted,
+      ['application-capacity-answer', expected, ...measure]));
+    if (scenario.kind === 'exact') assert.equal(applicationCapacity, scenario.retainedBytes);
     assert.deepEqual(live.ref, submitted.ref);
     assert.equal(live.id, submitted.id);
     assert.equal(patches(), expectedPatches);
@@ -3075,24 +3101,26 @@ try {
       assert.equal(typeof checkpoint.resolution_cid, 'string');
       assert.equal(JSON.parse(checkpoint.resume_intent).state, 'completed');
       assert.equal(JSON.parse(checkpoint.verified_wire).resolution.resolution_cid, checkpoint.resolution_cid);
-      if (scenario === 'short') {
+      if (scenario.kind === 'short') {
         const dispatchesOrReceipts = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_row_receipt')").get();
         assert.equal(dispatchesOrReceipts?.count, 0);
       }
     } finally {
       db.close();
     }
-    console.log(`packed Effect application capacity ${scenario}: ${retainedBytes} B, ` +
+    console.log(`packed Effect application capacity ${scenario.kind}: ${probe ? applicationCapacity : scenario.retainedBytes} B, ` +
       `same Run, stopped, PATCH ${expectedPatches}, cold requests and starts 0`);
+    return applicationCapacity;
   }
   if (effectApplicationCapacityOnly) {
-    // Preview keeps the returned receipt. Application borrows its own saved parent.
-    const previewRetainedBytes = 30_399_615;
-    const applicationRetainedBytes = 30_540_938;
-    await checkEffectCapacity('preview', 'exact', previewRetainedBytes);
-    await checkEffectCapacity('preview', 'short', previewRetainedBytes - 1);
-    await checkEffectCapacity('application', 'exact', applicationRetainedBytes);
-    await checkEffectCapacity('application', 'short', applicationRetainedBytes - 1);
+    // Each phase quotes the peak of its original ledger at ordinary capacity.
+    // The exact and one-byte-short attempts adopt separate, fresh Stores.
+    for (const phase of ['preview', 'application'] as const) {
+      const retainedBytes: unknown = await checkEffectCapacity(phase, {kind: 'probe'});
+      assert.ok(typeof retainedBytes === 'number' && Number.isSafeInteger(retainedBytes) && retainedBytes > 1);
+      await checkEffectCapacity(phase, {kind: 'exact', retainedBytes});
+      await checkEffectCapacity(phase, {kind: 'short', retainedBytes: retainedBytes - 1});
+    }
     if (normalRelease !== undefined) {
       await normalRelease.verifyUnchanged();
       auditPackedPackages(root, normalRelease.manifest.cohort.packages);

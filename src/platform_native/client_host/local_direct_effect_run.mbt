@@ -375,6 +375,11 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   let mut started = None
   let retain_start = (accepted, start, operation, store) => {
     self.source_start = Some(start)
+    start.journal.observe_managed_work_cleanup(
+      run,
+      start.request,
+      self.first.definition,
+    )
     started = Some((accepted, start, operation, store))
   }
   try {

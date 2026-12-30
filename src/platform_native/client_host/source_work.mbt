@@ -216,17 +216,32 @@ fn native_source_work_authorization(
 }
 
 ///|
-fn NativeValuesWorkStart::observe_managed_work_cleanup(
+fn NativeClientRunJournal::original_run_cleanup_observer(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> ((@resources.LedgerLimits, @resources.LedgerUsage) -> Unit)? {
+  guard self.cleanup_observer is Some(observe) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) else {
+    return None
+  }
+  let scope = @host.client_request_authority_scope_cid(request)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  Some((limits, usage) => {
+    observe(namespace_id, scope, definition_cid, limits, usage)
+  })
+}
+
+///|
+fn NativeClientRunJournal::observe_managed_work_cleanup(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
+  request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
 ) -> Unit {
-  if self.journal().cleanup_observer is Some(observe) &&
-    @publication.run_definition_namespace(definition) is Some(namespace_id) {
-    let scope = @host.client_request_authority_scope_cid(self.request())
-    let definition_cid = @publication.publication_contract_identity(definition)
+  if self.original_run_cleanup_observer(request, definition) is Some(observe) {
     @local.observe_installed_managed_run_retirement(managed, ledger => {
-      observe(namespace_id, scope, definition_cid, ledger)
+      observe(@resources.ledger_limits(ledger), @resources.ledger_usage(ledger))
     })
   }
 }

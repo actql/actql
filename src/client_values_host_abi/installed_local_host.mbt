@@ -325,16 +325,14 @@ fn InstalledLocalRuntime::install_run_observer(
   }
   journal.install_authorization_observer(
     start,
-    (namespace_id, scope, definition, ledger) => {
+    (namespace_id, scope, definition, limits, usage) => {
       cleanup(
         namespace_id,
         scope,
         definition,
-        @resources.ledger_usage_values(@resources.ledger_usage(ledger)),
+        @resources.ledger_usage_values(usage),
       )
       if observer.observe_resources() is Some(emit) {
-        let limits = @resources.ledger_limits(ledger)
-        let usage = @resources.ledger_usage(ledger)
         project(() => {
           let wire = @resources.ledger_resource_observation_json(limits, usage)
           emit(namespace_id, scope, definition, wire)

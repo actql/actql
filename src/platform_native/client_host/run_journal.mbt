@@ -19,7 +19,13 @@ struct NativeClientRunJournal {
   max_retained_intent_bytes : Int64
   mut authorization_observer : ((String, String, String) -> Unit)?
   mut accepted_observer : ((String, String, String, String) -> Unit)?
-  mut cleanup_observer : ((String, String, String, @resources.Ledger) -> Unit)?
+  mut cleanup_observer : ((
+    String,
+    String,
+    String,
+    @resources.LedgerLimits,
+    @resources.LedgerUsage,
+  ) -> Unit)?
   mut fenced : Bool
   // Same actual Database format; only acknowledged maintenance advances it.
   mut append_schema : Int32

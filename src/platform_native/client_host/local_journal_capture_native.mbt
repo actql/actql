@@ -345,7 +345,13 @@ pub fn NativeLocalJournalCapture::original_host(
 pub fn NativeLocalJournalCapture::install_authorization_observer(
   self : NativeLocalJournalCapture,
   observer : (String, String, String) -> Unit,
-  cleanup : (String, String, String, @resources.Ledger) -> Unit,
+  cleanup : (
+    String,
+    String,
+    String,
+    @resources.LedgerLimits,
+    @resources.LedgerUsage,
+  ) -> Unit,
   accepted~ : ((String, String, String, String) -> Unit)? = None,
 ) -> Bool {
   guard !self.closing &&
@@ -371,9 +377,10 @@ pub fn NativeLocalJournalCapture::install_authorization_observer(
     namespace_id,
     authority_scope_cid,
     definition_cid,
-    ledger,
+    limits,
+    usage,
   ) => {
-    cleanup(namespace_id, authority_scope_cid, definition_cid, ledger)
+    cleanup(namespace_id, authority_scope_cid, definition_cid, limits, usage)
     if run is Some(run) {
       (run.emit)(
         { namespace_id, authority_scope_cid, definition_cid, },

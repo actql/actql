@@ -504,7 +504,9 @@ fn prepare_native_client_local_values_work(
     return Err(values_unstarted_failure(run, original_access, Configuration))
   }
   if managed is Some(managed) {
-    start.observe_managed_work_cleanup(managed, definition)
+    start
+    .journal()
+    .observe_managed_work_cleanup(managed, start.request(), definition)
   }
   let samples = debug_start.bind(debug => debug.live)
   let work : NativeClientValuesWork = {
