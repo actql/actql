@@ -63,6 +63,8 @@ pub fn startup_package_edge_index(Int32, StartupPackageEdge, (Int32) -> String) 
 
 pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
 
+pub fn startup_same_package_image(StartupPackageImage, StartupPackageImage) -> Bool
+
 pub fn valid_abi_version(String) -> Bool
 
 pub fn validate_startup_package_coverage(Int32, (Int32) -> Bool, (Int32) -> String, (Int32) -> FixedArray[StartupPackageEdge], StartupPackageEdge?, FixedArray[StartupPackageEdge]?) -> Bool
@@ -125,6 +127,37 @@ pub(all) struct StartupPackageEdge {
   name : String
   index : () -> Int32
   local_link : () -> Bool
+}
+
+#derive(Eq)
+pub(all) struct StartupPackageFileImage {
+  path : String
+  bytes : Double
+  sha256 : String
+  release : StartupPackageReleaseImage?
+}
+
+pub(all) struct StartupPackageImage {
+  name : String
+  version : String
+  release_version : String?
+  files : Int32
+  image : (Int32) -> StartupPackageFileImage
+  edges : Int32
+  edge : (Int32) -> StartupPackageImageLink
+}
+
+#derive(Eq)
+pub(all) struct StartupPackageImageLink {
+  name : String
+  local_flag : Int32
+}
+
+#derive(Eq)
+pub(all) struct StartupPackageReleaseImage {
+  version : String
+  bytes : Double
+  sha256 : String
 }
 
 pub(all) struct StartupRegisteredSdkRoute {
