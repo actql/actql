@@ -143,6 +143,7 @@ fn kintone_read_preparation(
 ///|
 fn kintone_host_run(
   nonce : String,
+  residual_bytes~ : Int64 = 0L,
 ) -> (@kintone_host.PreparedRecordRead, @row_host.RowRun, @resources.Ledger) raise {
   let prepared = kintone_read_preparation()
   let acquisition = @kintone_host.record_read_acquisition(prepared)
@@ -153,7 +154,8 @@ fn kintone_host_run(
     transfer_bytes: 16384L,
     retained_bytes: @row_host.row_acquisition_retained_capacity(acquisition),
     execution_bytes: @row_host.row_acquisition_execution_capacity(acquisition) +
-    8192L,
+    8192L +
+    residual_bytes,
   }).unwrap()
   // Controlled Common evidence observation only, not physical HTTP stop.
   let run = @row_host.start_accounted_row_acquisition(
@@ -213,63 +215,88 @@ fn kintone_assert_closed(
 
 ///|
 test "kintone same accounted RowRun charges original bytes and captures nominal checked arrays" {
-  let (prepared, run, ledger) = kintone_host_run("kintone-original-capture")
-  let stopped = Ref(true)
-  let checks = Ref(0)
-  let read = kintone_borrow(prepared, run, stopped, checks)
   let body = kintone_original_page()
-  assert_eq(@kintone_host.accept_record_read_page(read, body).unwrap(), 2)
-  assert_eq(
-    @resources.ledger_usage(ledger).transferred_bytes,
-    body.length().to_int64(),
-  )
-  let page = @kintone_host.record_read_original(read).unwrap()
-  assert_eq(page.response_sha256, @sha.hex(body))
-  assert_eq(page.total_count, Some("2"))
-  @kintone_host.retire_record_read(read).unwrap()
-  assert_eq(checks.val, 1)
-  assert_true(@kintone_host.record_read_original(read) is None)
-  assert_true(@resources.ledger_usage(ledger).reserved_execution_bytes > 0L)
-  @row_host.finish_row_run(run).unwrap()
-  // The installed Host uses the existing bounded capture of the original
-  // acquisition prefix. The synchronous whole-pipeline helper cannot accept
-  // the Program's later assertion/sort; do not execute or discard them here.
-  @row_host.begin_row_capture(run).unwrap()
-  let mut complete = false
-  for _ in 0..<1000 {
-    let (done, _) = @row_host.advance_row_capture(run, 1).unwrap()
-    if done {
-      complete = true
-      break
+  let row_count = 2
+  let roots = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    row_count.to_int64(),
+    1,
+  ).unwrap()
+  for residual_bytes in [roots - 1L, roots] {
+    let (prepared, run, ledger) = kintone_host_run(
+      "kintone-original-capture",
+      residual_bytes~,
+    )
+    let stopped = Ref(true)
+    let checks = Ref(0)
+    let read = kintone_borrow(prepared, run, stopped, checks)
+    assert_eq(
+      @kintone_host.accept_record_read_page(read, body).unwrap(),
+      row_count,
+    )
+    assert_eq(
+      @resources.ledger_usage(ledger).transferred_bytes,
+      body.length().to_int64(),
+    )
+    let page = @kintone_host.record_read_original(read).unwrap()
+    assert_eq(page.response_sha256, @sha.hex(body))
+    assert_eq(page.total_count, Some("2"))
+    @kintone_host.retire_record_read(read).unwrap()
+    assert_eq(checks.val, 1)
+    assert_true(@kintone_host.record_read_original(read) is None)
+    assert_true(@resources.ledger_usage(ledger).reserved_execution_bytes > 0L)
+    @row_host.finish_row_run(run).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    // The bounded capture runs the checked acquisition prefix. The Program's
+    // later assertion and sort stay with the downstream computation.
+    let result = query_capture_original_row_run(run)
+    let input = if residual_bytes < roots {
+      assert_true(
+        result
+        is Err(
+          ResidualCapacity(
+            { dimension: ExecutionLimit, requested, available, .. },
+          ),
+        ) &&
+        requested == roots &&
+        available == residual_bytes,
+      )
+      assert_eq(@resources.ledger_usage(ledger), before)
+      None
+    } else {
+      let input = @query.captured_source_storage(
+        @row_host.row_capture_source(result.unwrap()).unwrap(),
+        10000,
+        10000,
+      ).unwrap()
+      assert_eq(@execution.producer_storage_row_count(input), row_count)
+      // The original row order proves the later sort did not run here.
+      assert_true(
+        @execution.producer_storage_cell(input, 0, 0)
+        is Some(@execution.Text("2")) &&
+        @execution.producer_storage_cell(input, 1, 0)
+        is Some(@execution.Text("1")),
+      )
+      assert_true(
+        @execution.producer_storage_cell(input, 0, 1)
+        is Some(@execution.Text("東京\r\nnext")),
+      )
+      guard @execution.producer_storage_cell(input, 0, 2)
+        is Some(@execution.Captured(tags)) else {
+        fail("original array cell")
+      }
+      let writer = @encode.writer(4096, 100, 16)
+      @admitted.emit_wire_value(tags, writer)
+      assert_eq(@encode.finish(writer), "[\"red\",\"東京\",\"red\"]")
+      Some(input)
+    }
+    kintone_assert_closed(run, ledger)
+    assert_eq(checks.val, 1)
+    if input is Some(storage) {
+      assert_false(@execution.producer_storage_available(storage))
     }
   }
-  assert_true(complete)
-  let capture = @row_host.capture_row_run(run).unwrap()
-  let input = @query.captured_source_storage(
-    @row_host.row_capture_source(capture).unwrap(),
-    10000,
-    10000,
-  ).unwrap()
-  assert_eq(@execution.producer_storage_row_count(input), 2)
-  // Capture preserves input order; authored sorting remains the existing
-  // Common residual/publication responsibility rather than this codec's.
-  assert_true(
-    @execution.producer_storage_cell(input, 0, 0) is Some(@execution.Text("2")),
-  )
-  assert_true(
-    @execution.producer_storage_cell(input, 0, 1)
-    is Some(@execution.Text("東京\r\nnext")),
-  )
-  guard @execution.producer_storage_cell(input, 0, 2)
-    is Some(@execution.Captured(tags)) else {
-    fail("original array cell")
-  }
-  let writer = @encode.writer(4096, 100, 16)
-  @admitted.emit_wire_value(tags, writer)
-  assert_eq(@encode.finish(writer), "[\"red\",\"東京\",\"red\"]")
-  kintone_assert_closed(run, ledger)
-  assert_eq(checks.val, 1)
-  assert_false(@execution.producer_storage_available(input))
 }
 
 ///|

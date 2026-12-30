@@ -342,6 +342,7 @@ fn bigquery_rows() -> Array[Json] {
 fn bigquery_read_ledger(
   prepared : @bigquery_read.PreparedRead,
   transfer : Int64,
+  residual_bytes~ : Int64 = 0L,
 ) -> @resources.Ledger {
   let acquisition = @bigquery_read.prepared_read_acquisition(prepared)
   @resources.create_ledger({
@@ -351,7 +352,8 @@ fn bigquery_read_ledger(
     transfer_bytes: transfer,
     retained_bytes: @row_host.row_acquisition_retained_capacity(acquisition),
     execution_bytes: @row_host.row_acquisition_execution_capacity(acquisition) +
-    4096L,
+    4096L +
+    residual_bytes,
   }).unwrap()
 }
 

@@ -1,8 +1,19 @@
 ///|
 test "BigQuery borrowed Int64 metadata bound cannot reserve or widen the original Host capture" {
   let prepared = bigquery_read_preparation().unwrap()
-  let body = bigquery_body(bigquery_rows())
-  let ledger = bigquery_read_ledger(prepared, body.length().to_int64())
+  let rows = bigquery_rows()
+  let body = bigquery_body(rows)
+  let residual_bytes = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    rows.length().to_int64(),
+    1,
+  ).unwrap()
+  let ledger = bigquery_read_ledger(
+    prepared,
+    body.length().to_int64(),
+    residual_bytes~,
+  )
   let acquisition = @bigquery_read.prepared_read_acquisition(prepared)
   let stopped = Ref(false)
   let run = @row_host.start_accounted_row_acquisition(
@@ -24,7 +35,10 @@ test "BigQuery borrowed Int64 metadata bound cannot reserve or widen the origina
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   @bigquery_read.bind_borrowed_read_transport(read, () => stopped.val).unwrap()
-  assert_eq(@bigquery_read.accept_query_page(read, None, body).unwrap(), 2)
+  assert_eq(
+    @bigquery_read.accept_query_page(read, None, body).unwrap(),
+    rows.length(),
+  )
   assert_true(@bigquery_read.result_read_complete(read))
   assert_true(
     @bigquery_read.begin_result_capture(read) is Err(@bigquery_read.BorrowedRun),
