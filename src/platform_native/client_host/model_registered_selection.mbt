@@ -413,6 +413,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
   physical : NativeRegisteredSdkPorts?,
+  lend_transport~ : Bool,
   saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[
   (@environment.ModelExecutionContract, NativeRegisteredSdkModelRecovery)?,
@@ -433,17 +434,23 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
       return Ok(None)
     }
     guard physical is Some(sdk) else { return Err(ForeignOriginal) }
-    let port = (sdk.model_port)(
-      selected.provider,
-      selected.route.selector,
-      selected.credential,
-      @environment.model_response_profile_limits(materials.response),
-    )
+    let port = if lend_transport {
+      Some(
+        (sdk.model_port)(
+          selected.provider,
+          selected.route.selector,
+          selected.credential,
+          @environment.model_response_profile_limits(materials.response),
+        ),
+      )
+    } else {
+      None
+    }
     Ok(
       Some(
         (
           materials.execution,
-          { original, dependencies: materials.dependencies, port: Some(port), },
+          { original, dependencies: materials.dependencies, port, },
         ),
       ),
     )

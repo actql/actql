@@ -362,11 +362,12 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               @client.Fenced
             },
             _ => @client.Fenced,
-            registered=Some((graph, limits) => {
+            registered=Some((graph, limits, lend_transport) => {
               self.original
               .prepare_registered_model_materials(
                 graph.occurrence,
                 limits,
+                lend_transport~,
                 saved=Some(
                   @host.client_infer_plan_graph_execution_contract(graph),
                 ),
@@ -1000,11 +1001,12 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
       })
     },
     settled_only~,
-    registered=Some((graph, limits) => {
+    registered=Some((graph, limits, lend_transport) => {
       owner
       .prepare_registered_model_materials(
         graph.occurrence,
         limits,
+        lend_transport~,
         saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
       )
       .map(selected => selected.map(value => value.1))

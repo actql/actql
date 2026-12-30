@@ -7,8 +7,9 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {stagePackedInferSourceObserver, stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {readPackedLocalRuntime, stagePackedInferSourceObserver, stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const approvalOnly = process.argv.includes('--approval-only');
@@ -49,9 +50,12 @@ async ({root, directory, run, recordTarball}) => {
     ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
+  const nativeRuntime = withAcquired
+    ? await nativeLocalAdoptionRuntimeForTest((await readPackedLocalRuntime(root)).runtime) : undefined;
   runPackedSingleInferCases({approvalOnly, cancellationOnly, recoveryOnly}, (transport, mode, ...input) => {
     console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport, ...input],
-      {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+      {cwd: root, env: mode === 'replay-cli' ? {...runtimeEnv, ACTQL_NATIVE_LOCAL_RUNTIME: nativeRuntime}
+        : runtimeEnv, timeout: 120000}).trimEnd());
   });
   if (!recoveryOnly) {
     const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
@@ -66,6 +70,7 @@ async ({root, directory, run, recordTarball}) => {
         'capture-unknown', 'replay-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
         'replay-unstarted', 'decision-allow', 'decision-permit',
         'concurrent-capacity', 'concurrent-capacity');
+      if (transport === 'local' && withAcquired) modes.push('capture-cli');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }

@@ -25,8 +25,7 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   child : @argparse.Matches,
 ) -> LocalCommonStatusSelection raise ClientStop {
   let settings = configuration.settings
-  guard settings.model_http_installations is Some(_) &&
-    selected.original.may_need_model_completion() &&
+  guard selected.original.may_need_model_completion() &&
     self.business is Some(business) &&
     !business.request_retiring &&
     self.publication_entrance is None else {
@@ -290,9 +289,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   )
   let claimant = local_generation_cid(crypto)
   let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
-  let configured = settings.model_http_installations.unwrap_or_else(() => {
-    stop("LocalModelHttpInstallationRefused:SavedConfigurationMissing")
-  })
+  let configured = settings.model_http_installations.unwrap_or([])
   let model_issue = issue => {
     self.retain_primary(CommandBusinessModel(issue))
     @local_values.Fenced

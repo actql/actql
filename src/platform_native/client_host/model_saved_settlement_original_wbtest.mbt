@@ -224,6 +224,8 @@ test "saved Model failure Journal points bind the original Entry and selected se
     select(store, locator, cap + 1L).unwrap().slot_cid,
     selected.slot_cid,
   )
+  assert_true(select(store, (first.0, adjacent.1), cap) is Err(CustodyLost))
+  assert_eq(select(store, locator, cap).unwrap().raw_cid, Some(first.1))
   assert_true(
     select(store, (adjacent.0, first.1), cap + 1L) is Err(CustodyLost),
   )
@@ -400,6 +402,39 @@ test "dependent Model success Journal points select the exact originating slot a
   ).unwrap()
   assert_false(unknown.matches_settled_dependency(0, first.0))
   assert_false(unknown.matches_settled_dependency(1, adjacent.0))
+  let original_settings : Array[LocalModelHttpInstallationSettings] = [
+    {
+      task_id: "retained-task",
+      provider_id: "retained-provider",
+      files: {
+        setting: "credential-selection.json",
+        installation_revision: "revision.json",
+        configuration_contract: "configuration.json",
+        response_profile: "profile.json",
+      },
+      response_profile_cid: "sha256:" + "d".repeat(64),
+      execution_file: Some("execution.json"),
+      policy_file: Some("policy.json"),
+    },
+  ]
+  let original_reads = Ref(0)
+  let recorded = () => {
+    original_reads.val += 1
+    Ok(original_settings[:])
+  }
+  let settings = prior
+    .select_completion_http_settings(1, 1, [][:], false, recorded)
+    .unwrap()
+  assert_eq(settings[0].files.setting, original_settings[0].files.setting)
+  assert_true(
+    unknown.select_completion_http_settings(1, 1, [][:], false, recorded)
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    prior.select_completion_http_settings(1, 2, [][:], false, recorded)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(original_reads.val, 1)
   let unindexed = model_replay_test_inventory(
     [Settled({ ..recovered, has_ordinal: false, })],
     Some((12L, 2L)),

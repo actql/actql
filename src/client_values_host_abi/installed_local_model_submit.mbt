@@ -80,7 +80,11 @@ fn InstalledLocalSubmission::prepare_original_model_request(
               .map_err(issue => ModelWork(issue))
           }
           owner
-          .prepare_registered_model_materials(occurrence, limits)
+          .prepare_registered_model_materials(
+            occurrence,
+            limits,
+            lend_transport=true,
+          )
           .map_err(issue => ModelWork(Transport(issue)))
           .bind(registered => {
             match registered {

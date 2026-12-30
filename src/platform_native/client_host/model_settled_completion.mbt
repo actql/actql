@@ -1101,11 +1101,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       return mark_unsettled(saved.definition, settled.request, settled.revision)
     }
     self
-    .prepare_original_model_recovery_plan(
+    .prepare_original_model_recovery_outline(
       saved,
       None,
       request.result_policy,
-      request.registrations.http,
       () => {
         operation
         .enter_business_from_original_read()
@@ -1125,15 +1124,13 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           operation.finish_original_business(compiled, store_issue)
         })
       },
-      cause => issue(ResumeHttp(cause)),
       cause => issue(ResumePlan(cause)),
-      registered=registered.map(select => (runtime, select)),
     )
-    .bind(plan => {
-      let graphs = plan.graphs
+    .bind(outline => {
+      let graphs = outline.graphs
       let captured = settled.preceding.length() + 1
       if graphs.length() > 1 &&
-        @host.prepared_client_has_checked_sources(plan.compiled.owner) {
+        @host.prepared_client_has_checked_sources(outline.compiled.owner) {
         guard file_admission is Some(_) &&
           cancellation is None &&
           settled.overrun is None &&
@@ -1195,7 +1192,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         guard settled_only &&
           graphs.length() == 1 &&
           settled.overrun is Some(_) &&
-          !@host.prepared_client_has_checked_sources(plan.compiled.owner) else {
+          !@host.prepared_client_has_checked_sources(outline.compiled.owner) else {
           return Ok(ModelUnchanged)
         }
       }
@@ -1253,7 +1250,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
             publisher,
             reference,
             at,
-            @host.client_compiled_run_result_names(plan.compiled),
+            @host.client_compiled_run_result_names(outline.compiled),
             (_, run, _) => {
               guard settled.matches_initial_cut(run) &&
                 run.cancellation_head == Some(head) &&
@@ -1296,7 +1293,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
             settled.revision,
             (request.clock)(),
             failure=Some(proof),
-            names=@host.client_compiled_run_result_names(plan.compiled),
+            names=@host.client_compiled_run_result_names(outline.compiled),
           )
           .map_err(cause => issue(ResumeJournal(cause)))
           .map(_ => ModelUnchanged)
@@ -1311,9 +1308,40 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         )
       }
       // The exclusive snapshot authenticated the original call census.
-      if @host.prepared_client_has_checked_sources(plan.compiled.owner) &&
+      if @host.prepared_client_has_checked_sources(outline.compiled.owner) &&
         file_admission is None {
         return Ok(ModelUnchanged)
+      }
+      let configured = match
+        settled.saved.inventory.select_completion_http_settings(
+          captured,
+          graphs.length(),
+          request.registrations.http,
+          registered is Some(_),
+          () => {
+            self
+            .recorded_model_http_settings_in_original_read()
+            .map_err(cause => NativeClientModelHttpIssue::Original(cause))
+          },
+        ) {
+        Ok(selection) => selection
+        Err(cause) => return Err(issue(ResumeHttp(cause)))
+      }
+      let plan = match
+        self.bind_original_model_recovery_providers(
+          outline,
+          configured,
+          cause => issue(ResumeHttp(cause)),
+          replay_occurrence=occurrence => {
+            settled.replays_occurrence(occurrence)
+          },
+          registered=registered.map(select => (runtime, select)),
+        ) {
+        Ok(plan) => plan
+        Err(cause) => return Err(cause)
+      }
+      if !settled.matches_recorded_model_providers(plan.providers.1) {
+        return Err(issue(ResumeJournal(CustodyLost)))
       }
       self
       .prepare_original_model_completion_work(
@@ -1335,6 +1363,74 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       .map(execution => ContinueModelWork(execution))
     })
   })
+}
+
+///|
+fn NativeModelRecoveryInventory::select_completion_http_settings(
+  self : Self,
+  captured : Int32,
+  tasks : Int32,
+  sending : ArrayView[LocalModelHttpInstallationSettings],
+  registered : Bool,
+  recorded : () -> Result[
+    ArrayView[LocalModelHttpInstallationSettings],
+    NativeClientModelHttpIssue,
+  ],
+) -> Result[ArrayView[LocalModelHttpInstallationSettings], NativeClientModelHttpIssue] {
+  if captured == tasks && self.is_complete() {
+    return recorded()
+  }
+  guard !sending.is_empty() || registered else { return Err(ForeignOriginal) }
+  Ok(sending)
+}
+
+///|
+/// The adopted settings hold the nonsecret Provider originals, independent
+/// of which transports this receiver lends for new Entries.
+fn NativeLocalJournalCapture::recorded_model_http_settings_in_original_read(
+  self : Self,
+) -> Result[
+  ArrayView[LocalModelHttpInstallationSettings],
+  NativeLocalAdoptionIssue,
+] {
+  self.with_current_adoption_material_in_original_read((host, _, _) => {
+    Ok(
+      host.session.operator_settings
+      .bind(selection => selection.0.model_http_installations)
+      .map(settings => settings[:])
+      .unwrap_or([][:]),
+    )
+  })
+}
+
+///|
+fn NativeSettledModelCompletion::replays_occurrence(
+  self : Self,
+  occurrence : @host.ClientInferOccurrence,
+) -> Bool {
+  let (task, _, _) = @host.client_infer_occurrence_coordinates(occurrence)
+  let matches = (saved : NativeCompletedModelScope) => {
+    @publication.model_invocation_scope_boundary(saved.input.scope).task_index ==
+    task.to_int64()
+  }
+  (self.saved.inventory.is_complete() && matches(self.saved)) ||
+  self.preceding.any(matches)
+}
+
+///|
+fn NativeSettledModelCompletion::matches_recorded_model_providers(
+  self : Self,
+  providers : FixedArray[@host.ClientModelProviderSelection],
+) -> Bool {
+  let matches = (saved : NativeCompletedModelScope) => {
+    @host.client_model_provider_replay(
+      @host.client_model_provider_selection(saved.input.scope),
+      providers,
+    )
+    is @host.ProviderUnchanged
+  }
+  (!self.saved.inventory.is_complete() || matches(self.saved)) &&
+  self.preceding.all(matches)
 }
 
 ///|

@@ -18,6 +18,7 @@ export function runPackedSingleInferCases({approvalOnly, cancellationOnly, recov
       'capture-before-model-entry', 'replay-before-model-entry',
       'capture-unstarted', 'replay-unstarted',
       'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign', 'concurrent-capacity');
+    if (transport === 'local' && full) modes.push('capture-cli', 'replay-cli');
     if (transport === 'http' && (full || cancellationOnly)) {
       modes.push('concurrent-admission', 'concurrent-admission-replay',
         'concurrent-carrier-return', 'concurrent-carrier-replay');

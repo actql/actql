@@ -891,6 +891,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
 ///|
 pub enum NativeSavedModelProvider {
   SavedPortableModel(NativeModelHttpExecution)
+  SavedPortableModelReplay(NativeModelHttpExecution)
   SavedRegisteredModel(NativeModelHttpInstallation)
   MissingRegisteredModel
 }
@@ -1004,21 +1005,45 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
     NativeRegisteredModelRecoverySelector,
   )? = None,
 ) -> Result[NativeOriginalModelHttpRecoveryPlan, Issue] {
+  self
+  .prepare_original_model_recovery_outline(
+    saved, selected, result_policy_cid, compile, preparation_issue,
+  )
+  .bind(outline => {
+    self.bind_original_model_recovery_providers(
+      outline,
+      configured,
+      transport_issue,
+      replay_occurrence=_ => false,
+      registered~,
+    )
+  })
+}
+
+///|
+/// Validate the saved graph and its bounds before borrowing a provider. The
+/// completion path uses this graph and the saved census to decide what may run.
+fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_outline(
+  self : Self,
+  saved : @host.ClientModelResumePreparationOriginal,
+  selected : NativeLocalCheckpointSelection?,
+  result_policy_cid : String,
+  compile : () -> Result[
+    (
+      NativeSavedModelMaterials,
+      @host.ClientAuthoringContextPreparation,
+      @host.ClientCompiledRun,
+    ),
+    Issue,
+  ],
+  preparation_issue : (NativeSavedModelWorkIssue) -> Issue,
+) -> Result[NativeSavedModelWorkPreparation[Unit], Issue] {
   prepare_native_saved_model_work(
     saved,
     selected,
     result_policy_cid,
     compile,
-    graphs => {
-      self
-      .prepare_model_http_recovery_originals_in_original_read(
-        configured,
-        graphs,
-        @host.client_local_model_task_limits(),
-        registered~,
-      )
-      .map_err(transport_issue)
-    },
+    _ => Ok(()),
     count => {
       guard @execution.preparation_array_representation(
           1L,
@@ -1045,6 +1070,38 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
     },
     preparation_issue,
   )
+}
+
+///|
+fn[Issue] NativeLocalJournalCapture::bind_original_model_recovery_providers(
+  self : Self,
+  outline : NativeSavedModelWorkPreparation[Unit],
+  configured : ArrayView[LocalModelHttpInstallationSettings],
+  transport_issue : (NativeClientModelHttpIssue) -> Issue,
+  replay_occurrence~ : (@host.ClientInferOccurrence) -> Bool,
+  registered~ : (
+    NativeLocalPackagedRuntime,
+    NativeRegisteredModelRecoverySelector,
+  )? = None,
+) -> Result[NativeOriginalModelHttpRecoveryPlan, Issue] {
+  self
+  .prepare_model_http_recovery_originals_in_original_read(
+    configured,
+    outline.graphs,
+    @host.client_local_model_task_limits(),
+    replay_occurrence~,
+    registered~,
+  )
+  .map_err(transport_issue)
+  .map(providers => {
+    materials: outline.materials,
+    authoring: outline.authoring,
+    compiled: outline.compiled,
+    graphs: outline.graphs,
+    bounds: outline.bounds,
+    preparation: outline.preparation,
+    providers,
+  })
 }
 
 ///|
@@ -1126,6 +1183,18 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
           } else {
             None
           },
+        )
+        .map_err(issue => NativeClientMockModelIssue::Transport(issue))
+      SavedPortableModelReplay(execution) =>
+        self
+        .admit_model_http_original_in_original_read(
+          runtime,
+          execution,
+          graph.occurrence,
+          @host.client_local_model_task_limits().bodies,
+          None,
+          None,
+          None,
         )
         .map_err(issue => NativeClientMockModelIssue::Transport(issue))
       SavedRegisteredModel(installation) => Ok(installation)
@@ -1585,6 +1654,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
   settings : ArrayView[LocalModelHttpInstallationSettings],
   graphs : Array[@host.ClientInferPlanGraph],
   limits : @environment.ModelTaskLimits,
+  replay_occurrence~ : (@host.ClientInferOccurrence) -> Bool,
   registered~ : (
     NativeLocalPackagedRuntime,
     NativeRegisteredModelRecoverySelector,
@@ -1630,8 +1700,9 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
       let originals = Array::make(configured.length(), None)
       Ok(
         @host.prepare_client_model_resume_provider_candidates(graphs, graph => {
+          let lend_transport = !replay_occurrence(graph.occurrence)
           if registered is Some((runtime, select)) {
-            match select(graph, limits) {
+            match select(graph, limits, lend_transport) {
               Err(SavedSelectorUnavailable) =>
                 return (MissingRegisteredModel, None)
               Err(issue) => raise NativeModelProviderOriginalRefused(issue)
@@ -1642,6 +1713,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
                     saved,
                     graph,
                     limits.bodies,
+                    lend_transport~,
                   ),
                 )
                 return (installed, Some(binding))
@@ -1674,7 +1746,14 @@ pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_origi
           let binding = require_native_model_provider_original(
             execution.resume_provider_original(self, graph),
           )
-          (SavedPortableModel(execution), Some(binding))
+          (
+            if lend_transport {
+              SavedPortableModel(execution)
+            } else {
+              SavedPortableModelReplay(execution)
+            },
+            Some(binding),
+          )
         }),
       )
     } catch {

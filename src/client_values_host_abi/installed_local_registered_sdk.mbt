@@ -325,6 +325,7 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
   self : Self,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
+  lend_transport~ : Bool,
   saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[
   (
@@ -344,6 +345,7 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
     occurrence,
     limits,
     physical,
+    lend_transport~,
     saved~,
   )
 }

@@ -73,8 +73,24 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
   limits : @environment.Limits,
   port : NativeRegisteredSdkPort?,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
-  guard port is Some(port) &&
-    original.profile.sdk is Some(_) &&
+  guard port is Some(_) else { return Err(Dispatch(@model.InvalidProvider)) }
+  self.admit_registered_sdk_model_original_in_original_read(
+    runtime, occurrence, execution, dependencies, original, limits, port,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::admit_registered_sdk_model_original_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  occurrence : @host.ClientInferOccurrence,
+  execution : @environment.ModelExecutionContract,
+  dependencies : @environment.SingleAttemptModelDependencies,
+  original : NativeRegisteredSdkModelOriginal,
+  limits : @environment.Limits,
+  port : NativeRegisteredSdkPort?,
+) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
+  guard original.profile.sdk is Some(_) &&
     original.profile.completion_basis == "generation_finish" &&
     original.route.endpoint.has_prefix("https://") else {
     return Err(Dispatch(@model.InvalidProvider))
@@ -167,7 +183,7 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
         post_headers: None,
         credential: None,
         run_policy,
-        cooperative: Some(RegisteredCooperative(port)),
+        cooperative: port.map(port => RegisteredCooperative(port)),
       }),
     )
   })
@@ -284,6 +300,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
 pub type NativeRegisteredModelRecoverySelector = (
   @host.ClientInferPlanGraph,
   @environment.ModelTaskLimits,
+  Bool,
 ) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue]
 
 ///|
@@ -294,20 +311,28 @@ fn NativeLocalJournalCapture::prepare_registered_sdk_recovery_provider(
   saved : NativeRegisteredSdkModelRecovery,
   graph : @host.ClientInferPlanGraph,
   limits : @environment.Limits,
+  lend_transport~ : Bool,
 ) -> Result[
   (NativeSavedModelProvider, @publication.RunEvidenceValue),
   NativeClientModelHttpIssue,
 ] {
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
+  guard !lend_transport || saved.port is Some(_) else {
+    return Err(Dispatch(@model.InvalidProvider))
+  }
   self
-  .admit_registered_sdk_model_in_original_read(
+  .admit_registered_sdk_model_original_in_original_read(
     runtime,
     graph.occurrence,
     execution,
     saved.dependencies,
     saved.original,
     limits,
-    saved.port,
+    if lend_transport {
+      saved.port
+    } else {
+      None
+    },
   )
   .map(installation => {
     (SavedRegisteredModel(installation), installation.binding)

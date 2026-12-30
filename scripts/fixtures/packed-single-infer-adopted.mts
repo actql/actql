@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFile, execFileSync, spawn} from 'node:child_process';
 import {sign} from 'node:crypto';
 import {once} from 'node:events';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, writeSync} from 'node:fs';
@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {mock} from 'node:test';
 import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {promisify} from 'node:util';
 import {ClientError, connect, type Client, type RunReference} from '@actql/node';
 import {getSubmissionAttempt, signCheckpointAnswer, type CheckpointSummary} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node/http-host';
@@ -34,7 +35,8 @@ if (mode === 'capture-first-unknown' || mode === 'capture-before-model-entry') {
   assert.equal(signal, 'SIGKILL');
   process.exit(0);
 }
-assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay', 'approval-wait', 'approval-approve',
+assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay', 'capture-cli', 'replay-cli',
+  'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
@@ -111,16 +113,17 @@ const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCanc
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const partial = mode === 'capture-partial' || mode === 'replay-partial';
 const coldUnknown = mode === 'replay-unknown-cold';
+const cliReplay = mode === 'replay-cli';
 const unknown = mode === 'capture-unknown' || mode === 'replay-unknown' || coldUnknown;
 const firstUnknown = mode === 'produce-first-unknown' || mode === 'observe-first-unknown' ||
   mode === 'replay-first-unknown' || firstOwnerCompletes;
 const interrupted = partial || unknown || (firstUnknown && !firstOwnerCompletes);
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || interrupted || firstOwnerCompletes;
 const captureMode = liveFirstOwner ? 'complete-first-owner' : firstUnknown ? 'capture-first-unknown' : unknown ? 'capture-unknown'
-  : partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
+  : partial ? 'capture-partial' : multiSlot ? 'capture-multi' : cliReplay || mode === 'capture-cli' ? 'capture-cli' : 'capture';
 const captureCalls = unknown ? 2 : multiSlot && !partial && !firstUnknown ? 3 : 1;
 const capturing = (mode === captureMode && !firstOwnerCompletes) || mode === 'produce-first-unknown';
-const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' ||
+const captureReplay = mode === 'replay' || cliReplay || mode === 'replay-multi' || mode === 'replay-partial' ||
   mode === 'replay-unknown' || coldUnknown || (firstUnknown && !capturing && !firstOwnerCompletes);
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay || replayBeforeModelEntry;
@@ -320,9 +323,14 @@ try {
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
     : {mode: 'remote', tls, beforeRequest} as const;
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
+  const modelCredential = mode === 'replay' || cliReplay ? join(directory, 'source/model.key') : undefined;
   if (coldDatabase !== undefined) renameSync(coldDatabase, coldDatabase + '.withheld');
   try {
-    await withPackedAdoptedHost({...ingress, directory,
+    // Preserve the adopted definitions while removing the private file used
+    // to lend a send. The saved settlement must suffice on a cold Host.
+    if (modelCredential !== undefined) renameSync(modelCredential, modelCredential + '.withheld');
+    if (cliReplay) await replayWithNativeCli();
+    else await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
       ...((captureReplay || concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
         beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
@@ -382,6 +390,9 @@ try {
       finally { await client.close(); }
     });
   } finally {
+    if (modelCredential !== undefined && existsSync(modelCredential + '.withheld')) {
+      renameSync(modelCredential + '.withheld', modelCredential);
+    }
     if (coldDatabase !== undefined) renameSync(coldDatabase + '.withheld', coldDatabase);
     if (carrierFault !== undefined) {
       try {
@@ -410,6 +421,36 @@ try {
 type SubmissionRef = ReturnType<Client['newSubmission']>;
 type ConcurrentRun = {submission: SubmissionRef; ref: RunReference};
 type ConcurrentRuns = {producerPid: number; model: ConcurrentRun; other: ConcurrentRun};
+
+async function replayWithNativeCli() {
+  const captured: CaptureBoundary = JSON.parse(readFileSync(boundaryPath, 'utf8'));
+  assert.equal(captured.calls, 1);
+  assert.equal(captured.boundary, 'infer_model_settlement_committed');
+  const journal = join(directory, 'state/client.sqlite3');
+  const original = readOriginalModelCalls(journal, captured.runDefinitionCid, 1);
+  assert.equal(original.runId, captured.runId);
+  assert.equal(original.calls[0]?.kind, 'saved');
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli && process.env.ACTQL_NATIVE_LOCAL_RUNTIME);
+  const status = promisify(execFile)(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
+    '--config-file', 'config.json', '--input-root', directory, 'status', captured.runId, '--json'],
+  {cwd: directory, timeout: 30_000});
+  const pid = status.child.pid;
+  assert(pid && pid !== captured.pid);
+  const {stdout} = await status;
+  const observed = JSON.parse(stdout);
+  assert.equal(observed.run_id, captured.runId);
+  assert.equal(observed.status, 'succeeded');
+  assert.equal(observed.result_available, true);
+  const saved = readCommittedModelRunState(journal, captured.runDefinitionCid);
+  assert.equal(saved.run_id, captured.runId);
+  assert.equal(saved.status, 'succeeded');
+  assert.equal(saved.control?.physical_stop, 'confirmed');
+  assert.deepEqual(readOriginalModelCalls(journal, captured.runDefinitionCid, 1), original);
+  assert.equal(calls, 0);
+  console.log(JSON.stringify({mode, transport, runId: captured.runId, runDefinitionCid: captured.runDefinitionCid,
+    producerPid: captured.pid, pid, physicalStop: saved.control?.physical_stop, calls}));
+}
 
 async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
