@@ -586,6 +586,11 @@ async fn local_publish_original_model_execution(
   operation
   .enter_business_from_original_read()
   .unwrap_or_else(() => stop("LocalBusinessScopeUnavailable"))
+  let return_business = () => {
+    operation
+    .return_business_to_original_read()
+    .map(_ => business.active = false)
+  }
   let work = match inputs {
     Files(entry, generations) => {
       let driver = model_wait_driver.unwrap_or_else(() => {
@@ -622,9 +627,7 @@ async fn local_publish_original_model_execution(
         Ok(DeferredOriginalFileSourceRefusal(issue)) => {
           // Return the original Read before command unwind. Work cleanup
           // still owns the Source and must confirm its stop before saving.
-          if operation.return_business_to_original_read() is Ok(_) {
-            business.active = false
-          }
+          return_business() |> ignore
           stop(local_file_open_failure_message(issue))
         }
         Ok(work) => work
@@ -648,11 +651,8 @@ async fn local_publish_original_model_execution(
   }
   if work is @local_host.WaitingOriginalModel(waiting) {
     command_preparation_result(
-      operation
-      .return_business_to_original_read()
-      .map_err(issue => CommandStoreOperation(issue)),
+      return_business().map_err(issue => CommandStoreOperation(issue)),
     )
-    business.active = false
     return waiting
   }
   let prepared_normalization = if inputs is Files(_, _) {
