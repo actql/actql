@@ -260,6 +260,10 @@ fn NativeLocalPublisherBinding::fence_effect_publication(
         },
         atomic_publication=true,
       ) {
+      Ok(Err(SaveAccessDenied)) => {
+        output.val = Some(Err(AccessDenied))
+        Ok(())
+      }
       Ok(value) => {
         output.val = Some(value)
         Ok(())

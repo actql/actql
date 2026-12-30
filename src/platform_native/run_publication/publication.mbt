@@ -14,6 +14,8 @@ pub(all) enum NativeRunPublicationIssue {
   Preparation(@local.ClientProgramValidationIssue)
   Commit(@publication.PublicationCommitIssue)
   Projection(@publication.DeliveryIssuanceIssue)
+  // The original fence confirmed that no publication could survive.
+  SaveAccessDenied
 }
 
 ///|

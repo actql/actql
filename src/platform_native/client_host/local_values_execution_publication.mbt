@@ -1101,7 +1101,7 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
         },
       )
     SaveCancellationCleanupPending => Err(CancelUnconfirmed)
-    SaveOutcomeUnconfirmed(issue) => Err(Commit(issue))
+    SaveRefused(issue) | SaveOutcomeUnconfirmed(issue) => Err(Commit(issue))
   }
 }
 

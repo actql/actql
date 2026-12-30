@@ -172,6 +172,7 @@ pub(all) enum NativeLocalPublicationAcknowledgement {
   SaveCancellationConfirmed
   SaveCancellationCleanupPending
   SaveOutcomeUnconfirmed(NativeRunPublicationIssue)
+  SaveRefused(NativeRunPublicationIssue)
 }
 
 type NativePreparedCapturedRunPublication
@@ -288,6 +289,7 @@ pub(all) enum NativeRunPublicationIssue {
   Preparation(@client_local_host.ClientProgramValidationIssue)
   Commit(@actql/actql/run_publication.PublicationCommitIssue)
   Projection(@actql/actql/run_publication.DeliveryIssuanceIssue)
+  SaveAccessDenied
 }
 
 pub(all) struct NativeRunPublicationOccurrence {

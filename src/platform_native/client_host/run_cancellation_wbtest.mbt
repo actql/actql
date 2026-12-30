@@ -1561,7 +1561,7 @@ test "Native final publication rolls back its index when save entry retirement f
     false
   })
   assert_true(staged.val)
-  assert_true(denied is Ok(Err(@native_publication.AccessDenied)))
+  assert_true(denied is Ok(Err(@native_publication.SaveAccessDenied)))
   assert_true(
     database.read("public_index", "original-published") is Err(@sqlite.NotFound),
   )

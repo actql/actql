@@ -419,6 +419,7 @@ pub(all) enum NativeLocalPublicationAcknowledgement {
   SaveCancellationConfirmed
   SaveCancellationCleanupPending
   SaveOutcomeUnconfirmed(NativeRunPublicationIssue)
+  SaveRefused(NativeRunPublicationIssue)
 }
 
 ///|
@@ -445,6 +446,10 @@ pub fn NativePreparedCapturedRunPublication::commit_original_local_save(
       } else {
         SaveCancellationCleanupPending
       }
+    }
+    Err(SaveAccessDenied) => {
+      self.local_commit_unconfirmed = false
+      SaveRefused(AccessDenied)
     }
     Err(issue) => SaveOutcomeUnconfirmed(issue)
   }

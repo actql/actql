@@ -517,7 +517,10 @@ fn observed_state_publication_case(
     if allowed {
       assert_true(pending.commit().unwrap().committed)
     } else {
-      assert_true(pending.commit() is Err(@native_publication.AccessDenied))
+      assert_true(
+        pending.commit_original_local_save() is SaveRefused(AccessDenied),
+      )
+      assert_false(pending.local_commit_requires_reconciliation())
       assert_eq(loan_commits.val, 0)
       assert_true(
         store
@@ -533,6 +536,9 @@ fn observed_state_publication_case(
         is None,
       )
       assert_true(pending.cancel().unwrap())
+      assert_true(
+        store.open_payload_reader(results[0].material_generation_cid) is Err(_),
+      )
     }
     assert_eq(account_checks.val, 1)
     assert_true(work.close())

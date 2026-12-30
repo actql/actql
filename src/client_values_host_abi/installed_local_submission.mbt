@@ -2948,7 +2948,7 @@ fn InstalledLocalSubmission::retain_publication_stage(
       self.pending = None
       self.terminal_save = Unpublished
     }
-    CommitObserved(SaveCancellationCleanupPending) =>
+    CommitObserved(SaveCancellationCleanupPending | SaveRefused(_)) =>
       self.terminal_save = Unpublished
     _ => ()
   }

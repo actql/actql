@@ -167,7 +167,7 @@ fn local_publication_commit_failure_tags(
 ) -> Unit {
   let (family, cause) = match issue {
     InvalidConfiguration => (1L, 0L)
-    AccessDenied => (2L, 0L)
+    AccessDenied | SaveAccessDenied => (2L, 0L)
     CommitConflict => (3L, 0L)
     CommitFenceUnavailable => (4L, 0L)
     SaveCancelled => (10L, 0L)

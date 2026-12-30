@@ -730,6 +730,10 @@ fn LocalCommandBusinessOriginal::retain_original_values_publication_stage(
           business.publication_pending = None
         }
         SaveCancellationCleanupPending => business.publication_attempted = false
+        SaveRefused(issue) => {
+          business.publication_attempted = false
+          business._retained_publication_commit_failure = Some(issue)
+        }
         SaveOutcomeUnconfirmed(issue) =>
           business._retained_publication_commit_failure = Some(issue)
       }
