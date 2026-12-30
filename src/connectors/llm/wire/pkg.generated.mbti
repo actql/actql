@@ -38,6 +38,10 @@ pub fn[T] read_registered_sdk_report(String, T, RegisteredSdkReportReader[T]) ->
 
 pub let registered_sdk_decision_questions : DecisionQuestionCodec
 
+pub fn[T] registered_sdk_factory_route_matches(RegisteredSdkRequestWire[T], String, String, T) -> Bool
+
+pub fn[T] registered_sdk_request_matches(RegisteredSdkRequestWire[T], String, T, T, T, (T) -> Bool, (T, T) -> Bool) -> Bool
+
 pub fn registered_sdk_response_codec_id(String) -> String
 
 // Errors
@@ -145,6 +149,22 @@ pub(all) struct RegisteredSdkReportedResponse {
   complete : Bool
   metadata_name : String?
   metadata_value : String?
+}
+
+pub(all) struct RegisteredSdkRequestWire[T] {
+  field : (T, String) -> T
+  optional_field : (T, String) -> T
+  item : (T, Int32) -> T
+  text : (String) -> T
+  boolean : (Bool) -> T
+  record : (Array[(String, T)]) -> T
+  array : (FixedArray[T]) -> T
+  is_missing : (T) -> Bool
+  is_text : (T, String) -> Bool
+  is_boolean : (T, Bool) -> Bool
+  is_number : (T) -> Bool
+  is_string : (T) -> Bool
+  number_is : (T, Double) -> Bool
 }
 
 pub(all) struct ReportedTokenUsage {

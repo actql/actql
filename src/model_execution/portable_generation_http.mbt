@@ -2,6 +2,9 @@
 pub using @llm_wire {
   type PortableGenerationHttp,
   type PortableModelHttp,
+  type RegisteredSdkRequestWire,
+  registered_sdk_request_matches,
+  registered_sdk_factory_route_matches,
   default_portable_generation_http,
   portable_model_http_providers,
   registered_sdk_response_codec_id,

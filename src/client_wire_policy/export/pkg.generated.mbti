@@ -4,7 +4,6 @@ package "actql/actql/client_wire_policy/export"
 import {
   "actql/actql/client_wire_policy",
   "actql/actql/connector_io",
-  "actql/actql/connectors/llm/wire/sdk_request",
 }
 
 // Values
@@ -118,11 +117,11 @@ pub fn registered_sdk_credential_replacement(String, Double, String, String, Dou
 
 pub fn registered_sdk_credential_wire_position_valid(String, String, String, Double) -> Bool
 
-pub fn registered_sdk_factory_route_matches(String, String, @sdk_request.SdkRequestValue) -> Bool
+pub fn registered_sdk_factory_route_matches(String, String, WireValue) -> Bool
 
 pub fn registered_sdk_request_header_count_valid(Double) -> Bool
 
-pub fn registered_sdk_request_matches(String, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, (@sdk_request.SdkRequestValue) -> Bool, (@sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue) -> Bool) -> Bool
+pub fn registered_sdk_request_matches(String, WireValue, WireValue, WireValue, (WireValue) -> Bool, (WireValue, WireValue) -> Bool) -> Bool
 
 pub fn same_control_operation_ref(WireValue, WireValue) -> Bool
 

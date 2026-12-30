@@ -1,32 +1,73 @@
 ///|
-extern "js" fn parse_test_wire(wire : String) -> SdkRequestValue = "wire => JSON.parse(wire)"
+fn parse_registered_request_fixture(wire : String) -> Json? {
+  Some(try! @json.parse(wire))
+}
 
 ///|
-extern "js" fn write_test_wire(value : SdkRequestValue) -> String = "value => JSON.stringify(value)"
-
-///|
-fn same_test_value(a : SdkRequestValue, b : SdkRequestValue) -> Bool {
-  try @json.parse(write_test_wire(a)) == @json.parse(write_test_wire(b)) catch {
-    _ => false
+fn registered_request_fixture_field(value : Json?, name : String) -> Json? {
+  match value {
+    Some(Object(fields)) => fields.get(name)
+    Some(Array(items)) if name == "length" =>
+      Some(Json::number(items.length().to_double()))
+    _ => None
   }
 }
 
 ///|
-fn fixture_route(
-  model : String,
-  mode : String,
-  endpoint : String,
-) -> SdkRequestValue {
-  record([
-    ("modelId", text(model)),
-    ("apiMode", text(mode)),
-    ("endpoint", text(endpoint)),
-  ])
+let registered_request_fixture_wire : RegisteredSdkRequestWire[Json?] = {
+  field: registered_request_fixture_field,
+  optional_field: registered_request_fixture_field,
+  item: (value, index) => {
+    match value {
+      Some(Array(items)) => items.get(index)
+      _ => None
+    }
+  },
+  text: value => Some(Json::string(value)),
+  boolean: value => Some(Json::boolean(value)),
+  record: fields => {
+    Some(
+      Json::object(
+        Map::from_array(
+          fields.map(pair => (pair.0, pair.1.unwrap_or(Json::null()))),
+        ),
+      ),
+    )
+  },
+  array: items => {
+    Some(
+      Json::array(
+        Array::from_iter(
+          items.iter().map(value => value.unwrap_or(Json::null())),
+        ),
+      ),
+    )
+  },
+  is_missing: value => value is None,
+  is_text: (value, expected) => value == Some(Json::string(expected)),
+  is_boolean: (value, expected) => value == Some(Json::boolean(expected)),
+  is_number: value => value is Some(Number(_)),
+  is_string: value => value is Some(String(_)),
+  number_is: (value, expected) => value == Some(Json::number(expected)),
+}
+
+///|
+fn same_test_value(a : Json?, b : Json?) -> Bool {
+  a == b
+}
+
+///|
+fn fixture_route(model : String, mode : String, endpoint : String) -> Json? {
+  Some({
+    "modelId": Json::string(model),
+    "apiMode": Json::string(mode),
+    "endpoint": Json::string(endpoint),
+  })
 }
 
 ///|
 test "registered model request codecs admit only their original wire" {
-  let options = parse_test_wire(
+  let options = parse_registered_request_fixture(
     (
       #|{"prompt":[{"role":"system","content":"Original instructions"},{"role":"user","content":[{"type":"text","text":"Original input"}]}],"responseFormat":{"type":"json","name":"answer","schema":{"type":"string"}},"temperature":0,"topP":1,"maxOutputTokens":16}
     ),
@@ -95,21 +136,27 @@ test "registered model request codecs admit only their original wire" {
   ]
   for (provider, model, mode, endpoint, provider_wire, request_wire) in cases {
     let route = fixture_route(model, mode, endpoint)
-    let provider_options = parse_test_wire(provider_wire)
-    assert_true(registered_sdk_factory_route_matches(provider, model, route))
+    let provider_options = parse_registered_request_fixture(provider_wire)
+    assert_true(
+      registered_sdk_factory_route_matches(
+        registered_request_fixture_wire, provider, model, route,
+      ),
+    )
     assert_false(
       registered_sdk_factory_route_matches(
+        registered_request_fixture_wire,
         provider,
         model,
         fixture_route(model, mode, "https://fixture.invalid"),
       ),
     )
-    let original = parse_test_wire(request_wire)
-    let extended = parse_test_wire(
+    let original = parse_registered_request_fixture(request_wire)
+    let extended = parse_registered_request_fixture(
       "{\"extra\":true," + request_wire[1:].to_owned(),
     )
     for (wire, accepted) in [(original, true), (extended, false)] {
       let actual = registered_sdk_request_matches(
+        registered_request_fixture_wire,
         provider,
         options,
         route,
@@ -128,17 +175,18 @@ test "registered model request policy refuses unsupported options before inspect
   let responses = fixture_route(
     "gpt-4.1-mini", "responses", "https://api.openai.com/v1/responses",
   )
-  let default_options = parse_test_wire(
+  let default_options = parse_registered_request_fixture(
     (
       #|{"prompt":[],"responseFormat":{},"topP":1}
     ),
   )
   assert_false(
     registered_sdk_request_matches(
+      registered_request_fixture_wire,
       "openai.responses",
       default_options,
       responses,
-      parse_test_wire(
+      parse_registered_request_fixture(
         (
           #|{"openai":{"store":true}}
         ),
@@ -147,17 +195,18 @@ test "registered model request policy refuses unsupported options before inspect
       same_test_value,
     ),
   )
-  let seeded = parse_test_wire(
+  let seeded = parse_registered_request_fixture(
     (
       #|{"prompt":[],"responseFormat":{},"topP":1,"seed":2}
     ),
   )
   assert_false(
     registered_sdk_request_matches(
+      registered_request_fixture_wire,
       "anthropic.messages",
       seeded,
       fixture_route("", "", ""),
-      parse_test_wire(
+      parse_registered_request_fixture(
         (
           #|{"anthropic":{"structuredOutputMode":"outputFormat"}}
         ),
@@ -168,10 +217,11 @@ test "registered model request policy refuses unsupported options before inspect
   )
   assert_false(
     registered_sdk_request_matches(
+      registered_request_fixture_wire,
       "google.generative-ai",
       seeded,
       fixture_route("", "", ""),
-      parse_test_wire(
+      parse_registered_request_fixture(
         (
           #|{"google":{"structuredOutputs":true}}
         ),

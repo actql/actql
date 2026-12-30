@@ -1,5 +1,0 @@
-supported_targets = "js"
-
-import {
-  "actql/actql/connectors/llm/wire/sdk_request" @codec,
-}
