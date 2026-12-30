@@ -448,15 +448,106 @@ test "a saved Run Read keeps the adopted Source identity while its file is absen
 
 ///|
 #cfg(target="js")
+fn seed_protected_sdk_cancellation(
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+) -> (
+  NativeClientSubmissionReference,
+  NativeRetainedCancellationRequest,
+  String,
+) {
+  let (principal, connection) = policy.subjects()
+  let store = policy.sdk_publication_store().unwrap()
+  let scope = policy.scope
+  let id = "protected-sdk-cancellation"
+  let epoch = capture
+    .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+    .unwrap()
+  let reference = prepare_native_client_submission_reference(epoch, id).unwrap()
+  let (intent, preparation, request, compiled, _) = submitted_run_test_input(
+    reference,
+    id,
+    scope~,
+  ) catch {
+    _ => abort("protected SDK original fixture would not prepare")
+  }
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled,
+    store.namespace_id,
+    id,
+    "2026-10-10T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  capture
+  .record_submitted_intent_in_original_read(
+    principal, connection, scope, reference, intent, 1001.0,
+  )
+  .unwrap()
+  |> ignore
+  capture
+  .accept_submitted_run_in_original_read(
+    principal, connection, scope, reference, preparation, request, compiled, definition,
+    1002.0,
+  )
+  .unwrap()
+  |> ignore
+  let publication = capture
+    .combined_cancellation_publication(
+      reference,
+      store.store_authority_cid,
+      store.namespace_id,
+      store.store_record_bytes,
+    )
+    .unwrap()
+  capture
+  .bind_installed_publication_in_original_read(
+    principal, connection, request, publication,
+  )
+  .unwrap()
+  let revision = capture
+  .with_original_journal_queries((host, queries) => {
+    host.journal
+    .retained(request, reads=Some(queries.access()))
+    .map_err(issue => Journal(issue))
+  })
+  .unwrap()
+  .unwrap().revision.to_int()
+  let original = capture
+    .cancel_operation_in_original_read(
+      principal,
+      connection,
+      scope,
+      request,
+      store.namespace_id,
+      id,
+      revision,
+      publication,
+      None,
+    )
+    .unwrap()
+  let lookup : NativeRetainedCancellationRequest = {
+    namespace_id: store.namespace_id,
+    scope,
+    definition_cid: @publication.publication_contract_identity(definition),
+    cancel_id: id,
+    expected_revision: revision,
+    attempt_id: None,
+  }
+  (reference, lookup, @host.client_cancellation_lookup_wire(original).unwrap())
+}
+
+///|
+#cfg(target="js")
 test "protected SDK adoption retains the exact Account without signing ports" {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/protected"
   let filesystem = @node_filesystem.node_local_filesystem()
   let wire =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"block","outcome":"deny","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]},{"entry_id":"cancel","outcome":"allow","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["run"]},"operation":{"any_of":["cancel"]},"exclusions":[]}]}
+    #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"block","outcome":"deny","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]},{"entry_id":"control","outcome":"allow","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["run"]},"operation":{"any_of":["cancel","submit"]},"exclusions":[]}]}
   let original = @utf8.encode(wire)
   let other = @utf8.encode(wire.replace(old="deny", new="allow"))
   let opens = []
+  let saved = Ref(None)
   for account in [b"", original, other, original] {
     let resources = open_fixed_test_read_resources()
     let (host, read, pair) = resources.originals().unwrap()
@@ -506,37 +597,55 @@ test "protected SDK adoption retains the exact Account without signing ports" {
     }
     ignore(result.unwrap())
     let selected = journal.val.unwrap()
-    let (denied, read_denied, cancel_allowed, foreign_denied) = selected
+    let (denied, read_denied, same_original, foreign_denied) = selected
       .with_original_read(_ => {
-        let read_denied = selected.bind_adopted_sdk_run_policy_in_original_read()
-          is Err(Journal(AuthorizationDenied))
         let cancel = selected
           .bind_adopted_sdk_policy(LookupOriginalCancellation, None, None)
           .unwrap()
         let (principal, connection) = cancel.subjects()
+        let (submission, lookup, expected) = match saved.val {
+          Some(original) => original
+          None => {
+            let original = seed_protected_sdk_cancellation(selected, cancel)
+            saved.val = Some(original)
+            original
+          }
+        }
+        let read_denied = selected.bind_adopted_sdk_run_policy_in_original_read()
+          is Err(Journal(AuthorizationDenied)) &&
+          selected.lookup_retained_sdk_run_in_original_read(
+            cancel,
+            lookup.namespace_id,
+            lookup.scope,
+            lookup.definition_cid,
+          )
+          is Err(Journal(AuthorizationDenied))
+        let sdk = selected
+          .retained_adopted_cancellation_in_original_read(lookup)
+          .unwrap()
+        let cli = (caller, request) => {
+          selected.retained_public_cancellation_in_original_read(
+            (caller, connection),
+            SubmittedCancellationRun(submission, 1003.0),
+            None,
+            request,
+          )
+        }
+        let same_original = sdk == expected &&
+          cli(principal, lookup) is Ok(wire) &&
+          wire == expected
+        let foreign_denied = cli("another-principal", lookup)
+          is Err(Epoch(ScopeMismatch)) &&
+          selected.retained_adopted_cancellation_in_original_read({
+            ..lookup,
+            scope: "sha256:" + "0".repeat(64),
+          })
+          is Err(Epoch(ScopeMismatch))
         selected.with_current_adoption_material_in_original_read((
           host,
           material,
           _,
         ) => {
-          let cancel_allowed = selected.original_run_operation_allowed(
-              host,
-              material,
-              principal,
-              connection,
-              cancel.scope,
-              "cancel",
-            )
-            is Ok(true)
-          let foreign_denied = selected.original_run_operation_allowed(
-              host,
-              material,
-              "another-principal",
-              connection,
-              cancel.scope,
-              "cancel",
-            )
-            is Err(Epoch(ScopeMismatch))
           selected
           .operation_account(host, material, {
             principal: "local-cli",
@@ -544,14 +653,14 @@ test "protected SDK adoption retains the exact Account without signing ports" {
             resource: "source-free-values",
             operation: "write",
           })
-          .map(outcome => (outcome, read_denied, cancel_allowed, foreign_denied))
+          .map(outcome => (outcome, read_denied, same_original, foreign_denied))
         })
       })
       .unwrap()
       .unwrap()
     assert_true(denied is Deny(Explicit("block")))
     assert_true(read_denied)
-    assert_true(cancel_allowed)
+    assert_true(same_original)
     assert_true(foreign_denied)
   }
 }
