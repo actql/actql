@@ -681,17 +681,29 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(explanation.plan.provider_io, 0);
       const help = await child('command-help', [...nativeArgs, '--help'], project);
       assert.doesNotMatch(help, /^\s+start\s{2,}/mu);
-      await assert.rejects(native('removed-aql-file', 'aql', '--program-file', document.file),
-        (error: {code?: number}) => error.code === 1);
-      await assert.rejects(native('removed-aql-named', 'aql', 'SELECT 42 AS n', '--request-id', 'installed-shape'),
-        (error: {code?: number}) => error.code === 1);
+      const beforeArgumentRefusals = journalCounts(journal);
+      const rejectArguments = (phase: string, args: string[], diagnostic: RegExp) =>
+        assert.rejects(native(phase, ...args), (error: {code?: number; stdout?: string; stderr?: string}) => {
+          assert.equal(error.code, 2);
+          assert.equal(error.stdout, '');
+          assert.match(error.stderr ?? '', /\bACTQL_E_ARGUMENT_INVALID\b/u);
+          assert.match(error.stderr ?? '', diagnostic);
+          return true;
+        });
+      await rejectArguments('removed-aql-file', ['aql', '--program-file', document.file],
+        /unexpected argument '--program-file'/u);
+      await rejectArguments('removed-aql-named', ['aql', 'SELECT 42 AS n', '--request-id', 'installed-shape'],
+        /unexpected argument '--request-id'/u);
       if (document.format !== 'json') {
-        await assert.rejects(native('inline-without-format', 'run', '--source', source, '--json', ...cliNamedArgs),
-          (error: {code?: number}) => error.code === 1);
-        await assert.rejects(native('both-input-kinds', 'run', '--source', source, ...input, ...cliNamedArgs),
-          (error: {code?: number}) => error.code === 1);
+        await rejectArguments('inline-without-format', ['run', '--source', source, '--json', ...cliNamedArgs],
+          /required argument was not provided: 'format' \(required by 'source'\)/u);
+        await rejectArguments('both-input-kinds', ['run', '--source', source, ...input, ...cliNamedArgs],
+          /conflicting arguments: program-file and source/u);
       }
-      assert.equal(journalCounts(journal).client_runs, 0);
+      const afterArgumentRefusals = journalCounts(journal);
+      assert.deepEqual(afterArgumentRefusals, beforeArgumentRefusals);
+      assert.equal(afterArgumentRefusals.client_runs, 0);
+      assert.equal(report.requests, 0);
     }
     const firstInline = naming && testCase.store && document.format === 'aql';
     const submitted = entry === 'cli' ? await native('submit', 'run', ...(firstInline ? cliInline : input),
