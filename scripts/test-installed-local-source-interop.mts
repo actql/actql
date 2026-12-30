@@ -917,7 +917,12 @@ async function checkSourceAcquisitionRefusals() {
       assert.match(first.stderr, /LocalSubmissionAuthorizationDenied/u);
       assert(!first.stderr.includes(code));
       const sdk = call('withhold-refusal');
-      const submitted = [JSON.parse(issued.stdout), JSON.parse(await readFile(submission, 'utf8'))];
+      const cliSubmission = JSON.parse(issued.stdout);
+      const sdkSubmission = JSON.parse(await readFile(submission, 'utf8'));
+      assert.match(cliSubmission.epoch.authorityScopeCid, /^sha256:[0-9a-f]{64}$/u);
+      assert.equal(sdkSubmission.epoch.authorityScopeCid, cliSubmission.epoch.authorityScopeCid,
+        'The SDK uses the same adopted authority scope as the CLI');
+      const submitted = [cliSubmission, sdkSubmission];
       const database = new DatabaseSync(installed.journal, {readOnly: true});
       try {
         const rows = database.prepare('SELECT revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ?');
