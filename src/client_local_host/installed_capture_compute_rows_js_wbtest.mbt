@@ -35,6 +35,7 @@ test "captured Source row bounds survive into the same Compute configuration" {
     Some(source_query_original_fragment),
     None,
     compute_rows=Some(domain),
+    complete_input_rows=None,
   ).unwrap()
   let compute = prepare_installed_compute_preparation(
     Pure(prepared),

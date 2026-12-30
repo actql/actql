@@ -360,7 +360,7 @@ fn[I] construct_request_model_input(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  complete_input_rows~ : ((Int32) -> Int32?)? = None,
+  complete_input_rows~ : ((Int32) -> Int32?)?,
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
@@ -400,7 +400,7 @@ fn lower_request_model_component(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  complete_input_rows~ : ((Int32) -> Int32?)? = None,
+  complete_input_rows~ : ((Int32) -> Int32?)?,
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
@@ -436,6 +436,7 @@ fn lower_request_model_component(
         selected_task=Some(task),
         infer_suffix=Some((task, step)),
         query_time=query_time.map(original => (original, request)),
+        complete_input_rows=None,
       ) {
       Err(issue) => raise Installed(issue)
       Ok(value) => value
@@ -560,6 +561,7 @@ pub fn[I] prepare_request_model_source_free_module(
           compilation.infers[0],
           contracts,
           query_time,
+          complete_input_rows=None,
         ) catch {
           issue => return Err(issue)
         }
@@ -569,7 +571,14 @@ pub fn[I] prepare_request_model_source_free_module(
         let inputs = []
         for graph in compilation.infers {
           let original = construct_request_model_input(
-            owner, input, prepared, request, graph, contracts, query_time,
+            owner,
+            input,
+            prepared,
+            request,
+            graph,
+            contracts,
+            query_time,
+            complete_input_rows=None,
           ) catch {
             issue => return Err(issue)
           }
@@ -1061,6 +1070,7 @@ pub fn[I] prepare_request_model_capture_module(
               selected_task=Some(task),
               infer_suffix=Some((task, step)),
               query_time=query_time.map(original => (original, request)),
+              complete_input_rows=None,
             ) {
             Err(issue) => return Err(Installed(issue))
             Ok(value) => value

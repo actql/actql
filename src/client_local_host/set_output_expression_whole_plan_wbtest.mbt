@@ -90,6 +90,7 @@ test "set output expression Whole Source preparation retains its original graph"
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
+    complete_input_rows=None,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(graph), 12)
   assert_eq(@strategy.graph_captured_prefix(graph), 0)

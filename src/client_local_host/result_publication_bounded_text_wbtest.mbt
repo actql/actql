@@ -92,6 +92,7 @@ test "bounded Text Result wire counts every alias independently of larger work p
       max_nodes: selected.checking.compilation.artifacts.nodes,
       max_depth: selected.checking.compilation.artifacts.depth,
     }),
+    complete_input_rows=None,
   ).unwrap()
   let admitted_rows = @publication_host.prepared_client_values_max_rows(
     prepared,

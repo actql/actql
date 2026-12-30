@@ -49,6 +49,7 @@ test "closed checked Values derive their row envelopes" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        complete_input_rows=None,
       )
       .to_option()
       .unwrap()

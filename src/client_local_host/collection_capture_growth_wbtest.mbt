@@ -319,6 +319,7 @@ fn collection_cross_text_proof_case(
     assets.values,
     Some(assets.fragment),
     assets.ordered,
+    complete_input_rows=None,
   ).unwrap()
   assert_eq(client_local_text_free_scalar_sequences(sequences), expected)
   // A complete leaf proof may use the caller's finite work-derived Text
@@ -396,6 +397,7 @@ test "ordinary FILTER entry demand uses checked scalar structures and finite ove
     assets.values,
     Some(assets.fragment),
     assets.ordered,
+    complete_input_rows=None,
   ).unwrap()
   let mut found = false
   for sequence in sequences {
@@ -439,6 +441,7 @@ test "ordinary FILTER entry demand uses checked scalar structures and finite ove
     assets.values,
     Some(assets.fragment),
     assets.ordered,
+    complete_input_rows=None,
   ).unwrap()
   let mut unsupported_filter = false
   for sequence in sequences {
@@ -487,6 +490,7 @@ test "ordinary FILTER entry demand covers a stepped output and preserves narrow 
       assets.values,
       Some(assets.fragment),
       assets.ordered,
+      complete_input_rows=None,
     ).unwrap()
     let mut filters = 0
     for sequence in sequences {
@@ -541,6 +545,7 @@ test "ordinary Append entry demand funds row roots and preserves unknown-shape f
       assets.values,
       Some(assets.fragment),
       assets.ordered,
+      complete_input_rows=None,
     ).unwrap()
     let mut found = false
     for sequence in sequences {
@@ -607,6 +612,7 @@ test "ordinary literal Array entry demand funds the original constructor and pre
     compilation_limits=Some(
       @publication_host.client_standard_pure_compilation_limits(),
     ),
+    complete_input_rows=None,
   ).unwrap()
   let plan = client_local_capacity_plan(
     sequences,

@@ -543,6 +543,7 @@ fn prepare_terminal_serialization_upstream(
       task_count=Some(upstream + 1),
       selected_task=Some(upstream),
       infer_prefix=Some((upstream, step)),
+      complete_input_rows=None,
     )
     is Ok(sequences) &&
     sequences is [sequence] else {

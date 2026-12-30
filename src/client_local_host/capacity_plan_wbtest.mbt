@@ -78,6 +78,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        complete_input_rows=None,
       )
       .to_option()
       .unwrap()
@@ -337,6 +338,7 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        complete_input_rows=None,
       )
       .to_option()
       .unwrap()

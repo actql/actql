@@ -220,7 +220,11 @@ fn prepare_local_query_requirement_owned(
     Err(issue) => return Err(Requirement(@publication_host.Requirement(issue)))
   }
   let rows = match
-    installed_local_query_guard_rows(prepared, query, registered_rows) {
+    installed_local_query_guard_rows(
+      query,
+      registered_rows,
+      client_local_owner_sequence_limits(prepared).max_rows,
+    ) {
     Some(value) => value
     None =>
       return Err(
@@ -259,9 +263,9 @@ fn prepare_local_query_requirement_owned(
 // Direct request's original installed reader. This is a finite rejection bound,
 // not observed DATA, capacity or permission. Other Sources keep their selection.
 fn installed_local_query_guard_rows(
-  owner : ClientLocalSequenceOwner,
   query : @sourceviews.QueryAcquisition,
   registered_rows : ClientQueryRowBound?,
+  fallback_rows : Int32,
 ) -> Int32? {
   guard @sourceviews.pipeline_request_at(
       @sourceviews.query_acquisition_owner(query),
@@ -279,7 +283,7 @@ fn installed_local_query_guard_rows(
     return match registered_rows {
       // A declaration-only acquisition has no installed reader profile.
       // Its original program still owns the materialized row domain.
-      None => Some(client_local_owner_sequence_limits(owner).max_rows)
+      None => Some(fallback_rows)
       Some(bound) =>
         match @planning.query_acquisition_source_evidence_facts(query) {
           Some(facts) if facts.source_ref == bound.source_ref &&

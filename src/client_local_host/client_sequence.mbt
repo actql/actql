@@ -18,6 +18,7 @@ pub fn prepare_client_local_sequences(
     ordered_body,
     task_count~,
     retained_input_rows~,
+    complete_input_rows=None,
   ).to_option()
 }
 
@@ -39,6 +40,7 @@ pub fn prepare_client_effect_local_sequences(
     fragment_body,
     ordered_body,
     task_count~,
+    complete_input_rows=None,
   ).to_option()
 }
 
@@ -67,6 +69,7 @@ pub fn prepare_client_effect_local_sequences_at_query_time(
     fragment_body,
     ordered_body,
     query_time=Some((original, request)),
+    complete_input_rows=None,
   ).to_option()
 }
 
@@ -109,6 +112,7 @@ pub fn prepare_client_infer_prefix(
     ordered_body,
     task_count=Some(1),
     infer_prefix=Some((task, step - 1)),
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -360,6 +364,7 @@ fn prepare_client_serialization_prefix_owned(
     ),
     serialization_input=Some((task, barrier)),
     query_time~,
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -391,6 +396,7 @@ pub fn prepare_client_infer_suffix(
     ordered_body,
     task_count=Some(1),
     infer_suffix=Some((0, step)),
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -467,6 +473,7 @@ fn prepare_owned_infer_segment(
     selected_task=Some(task),
     infer_prefix=if suffix { None } else { Some((task, step - 1)) },
     infer_suffix=if suffix { Some((task, step)) } else { None },
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -524,6 +531,7 @@ fn prepare_client_query_acquisition_prefix(
     acquisition_source=Some((task, source_index)),
     registered_rows~,
     query_time~,
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -563,6 +571,7 @@ fn prepare_client_restored_serialization_sequence(
     selected_task=Some(task),
     infer_prefix=Some((task, step - 1)),
     serialization_restore=Some((task, serialization_step, step)),
+    complete_input_rows=None,
   )
   .to_option()
   .bind(sequences => sequences.get(0))
@@ -596,7 +605,7 @@ fn prepare_client_local_sequences_owned(
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   compute_rows~ : InstalledComputeRows? = None,
-  complete_input_rows~ : ((Int32) -> Int32?)? = None,
+  complete_input_rows~ : ((Int32) -> Int32?)?,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
@@ -763,33 +772,48 @@ fn prepare_client_local_sequences_owned(
             )
         }).to_option()
     }
-    // Apply the admitted retained row domain only to its original consumer.
-    // Capture guards remain per Source. Only downstream fragments consume the
-    // installed Compute domain. This does not change lowering or output limits.
+    // A complete Source lends its input domain before filtering. Query and
+    // retained-task ceilings remain independent, even when they are lower.
+    let complete_rows = complete_input_rows.bind(bound => bound(task))
+    let retained_rows = retained_consumer_rows.bind(pair => {
+      if pair.0 == task {
+        Some(pair.1)
+      } else {
+        None
+      }
+    })
     let fragment_rows = match acquisition {
       Some(query) =>
         match
-          installed_local_query_guard_rows(prepared, query, registered_rows) {
+          installed_local_query_guard_rows(
+            query,
+            registered_rows,
+            complete_rows.unwrap_or(owner_fragment_rows.to_int()),
+          ) {
           Some(rows) => rows.to_int64()
           None => return Err(Unsupported)
         }
       None =>
-        match retained_consumer_rows {
-          Some((consumer, rows)) if consumer == task => rows
-          _ =>
-            compute_rows
-            .map(rows => {
-              rows.intermediate
-              .unwrap_or(rows.metered.unwrap_or(rows.quote))
-              .to_int64()
-            })
-            .unwrap_or(owner_fragment_rows)
-        }
+        retained_rows.unwrap_or(
+          match complete_rows {
+            Some(rows) => rows.to_int64()
+            None =>
+              compute_rows
+              .map(rows => {
+                rows.intermediate
+                .unwrap_or(rows.metered.unwrap_or(rows.quote))
+                .to_int64()
+              })
+              .unwrap_or(owner_fragment_rows)
+          },
+        )
     }
-    // A checked Query can also be lowered against its whole supplied input.
-    // In that case the fragment sees the admitted rows before filtering.
-    let fragment_rows = match complete_input_rows.bind(bound => bound(task)) {
-      Some(rows) => Int64::max(fragment_rows, rows.to_int64())
+    let fragment_rows = match complete_rows {
+      Some(rows) =>
+        Int64::min(
+          Int64::min(fragment_rows, retained_rows.unwrap_or(fragment_rows)),
+          rows.to_int64(),
+        )
       None => fragment_rows
     }
     let sequence = match

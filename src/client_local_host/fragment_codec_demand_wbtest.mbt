@@ -41,6 +41,7 @@ test "Request compiler ceilings do not become every small Fragment runtime body"
       max_nodes: 2000000,
       max_depth: 100,
     }),
+    complete_input_rows=None,
   ).unwrap()
   let mut fragments = 0
   for sequence in sequences {

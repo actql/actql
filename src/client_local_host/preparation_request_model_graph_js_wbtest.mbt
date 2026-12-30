@@ -2536,6 +2536,83 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     @row_source_host.row_input_acquisition_max_rows(source.acquisition),
     256,
   )
+  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    f.occurrence,
+  )
+  let facts = @planning.source_acquisition_evidence_facts(original).unwrap()
+  let constrained = prepare_client_local_sequences_owned(
+      Pure(f.prepared),
+      f.contracts,
+      f.contracts.original.values_body,
+      f.contracts.original.fragment_body,
+      f.contracts.original.ordered_body,
+      selected_task=Some(task),
+      infer_prefix=Some((task, step - 1)),
+      registered_rows=Some({ source_ref: facts.source_ref, max_rows: 32, }),
+      complete_input_rows=Some(task => {
+        installed_whole_input_rows_for_task(
+          @publication_host.prepared_client_graph(f.prepared),
+          task,
+          [source],
+        )
+      }),
+    ).unwrap()[0]
+  let requirements = @execution.generated_sequence_requirements(
+    constrained, 100,
+  ).unwrap()
+  let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+  assert_eq(filter.logical.max_input_rows, 32L)
+  let filter = @execution.select_generated_sequence_step(constrained, 0).unwrap()
+  let owner = @execution.generated_sequence_owner(filter)
+  let (values, execution, _) = client_local_execution_limits(max_rows=256)
+  for count in [32, 33] {
+    let rows = @execution.capture_input(
+      owner,
+      0,
+      Array::makei(count, row => {
+        funded_value_cursor(
+          "{\"id\":" + (row + 1).to_string() + ",\"amount\":7}",
+        )
+      }),
+      max_rows=256,
+      values,
+    ).unwrap()
+    let read = @execution.prepare_supplied_relation_read(owner, 0, rows, () => {
+      true
+    }).unwrap()
+    let filter_run = @execution.start_bounded_binding_rows_supplied(
+      @bounded.control(),
+      filter,
+      read,
+      execution.rows.max_rows,
+      values,
+      values,
+      execution.max_work,
+      execution.max_frames,
+      execution.rows.operation_entries,
+      10000,
+    )
+    if count == 33 {
+      assert_true(filter_run is Err(Rows(LogicalRows(InputRowLimit))))
+      continue
+    }
+    let active = filter_run.unwrap()
+    let mut completed = false
+    for _ in 0..<1000 {
+      match @execution.advance_bounded_binding_rows(active, 64).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsComplete(output, ..) => {
+          assert_eq(@execution.completed_row_count(output), 1)
+          completed = true
+          break
+        }
+        _ => fail("the input at the registered Compute row limit must complete")
+      }
+    }
+    assert_true(completed)
+    @execution.cleanup_bounded_binding_rows(active).unwrap() |> ignore
+    assert_false(@execution.bounded_binding_rows_cleanup_pending(active))
+  }
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)

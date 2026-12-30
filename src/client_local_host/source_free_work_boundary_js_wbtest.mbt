@@ -66,6 +66,7 @@ test "source-free work bounds Fragment preparation after independent Program che
       assets.ordered,
       source_free_max_work=Some(work),
       compilation_limits=Some(compilation),
+      complete_input_rows=None,
     )
   }
   assert_eq(client_local_source_free_max_work(Some(1)), Some(1))

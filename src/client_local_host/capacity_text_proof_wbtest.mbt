@@ -117,6 +117,7 @@ test "text-free capacity proof checks every typed child and original step" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        complete_input_rows=None,
       )
       .to_option()
       .unwrap()
@@ -194,6 +195,7 @@ test "capacity plan funds checked leaf nodes separately from text and Result met
       assets.values,
       Some(assets.fragment),
       assets.ordered,
+      complete_input_rows=None,
     )
     .to_option()
     .unwrap()
@@ -302,6 +304,7 @@ test "Decimal text proof retains unbounded and dormant child fallback" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
+        complete_input_rows=None,
       )
       .to_option()
       .unwrap()

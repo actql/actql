@@ -19,6 +19,7 @@ test "exact CTE string Results keep both original exports and same Ledger cleanu
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
+    complete_input_rows=None,
   ).unwrap()
   for slot, sequence in originals {
     for index in 0..<@execution.generated_sequence_step_count(sequence) {

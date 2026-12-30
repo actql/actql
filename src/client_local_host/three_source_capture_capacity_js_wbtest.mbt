@@ -65,6 +65,7 @@ test "three Source occurrences use the complete original capture capacity invent
       assets.values,
       Some(assets.fragment),
       assets.ordered,
+      complete_input_rows=None,
     ) {
     Ok(_) => ()
     Err(_) =>

@@ -141,6 +141,7 @@ test "split Local tasks prepare each original Fragment once and retain just the 
       Some(assets.fragment),
       assets.ordered,
       observe_fragments=Some(fragments => created += fragments),
+      complete_input_rows=None,
     ).unwrap()
     assert_eq(sequences.length(), @strategy.graph_task_count(graph))
     assert_eq(created, count)

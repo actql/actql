@@ -51,6 +51,7 @@ fn original_keyed_left_prefix_provider(
       selected_task=Some(task),
       infer_prefix=Some((task, left)),
       acquisition_source=Some((task, input)),
+      complete_input_rows=None,
     )
     .to_option()
     .bind(sequences => sequences.get(0))

@@ -872,7 +872,14 @@ fn[I] prepare_request_recovered_model_plan(
   let components = Array(capacity=graphs.length())
   for graph in graphs {
     components.push(
-      lower_request_model_component(prepared, request, graph, contracts, None),
+      lower_request_model_component(
+        prepared,
+        request,
+        graph,
+        contracts,
+        None,
+        complete_input_rows=None,
+      ),
     )
   }
   let installed = extent => {

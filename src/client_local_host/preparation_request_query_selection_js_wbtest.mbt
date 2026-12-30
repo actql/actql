@@ -452,6 +452,7 @@ test "large Source module retains its actual generated capacity before factory" 
       installed.ordered_body,
       source_free_max_work=Some(30000000),
       compilation_limits=Some(codec),
+      complete_input_rows=None,
     ) {
     Ok(value) => value
     Err(issue) => {

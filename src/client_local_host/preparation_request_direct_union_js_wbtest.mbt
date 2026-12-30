@@ -234,6 +234,7 @@ test "same Request CTE task sequence selects its original full step count beyond
       Some(assets.fragment),
       assets.ordered,
       compilation_limits=Some(request_program_compilation_limits(parent, input)),
+      complete_input_rows=None,
     ).unwrap()
     assert_eq(sequences.length(), @strategy.graph_task_count(graph))
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -442,6 +443,7 @@ test "direct forty-branch Request compiles once then prepares every original tas
     Some(assets.fragment),
     assets.ordered,
     compilation_limits=Some(request_program_compilation_limits(parent, input)),
+    complete_input_rows=None,
   ).unwrap()
   assert_true(sequences.length() > 32)
   assert_eq(sequences.length(), @strategy.graph_task_count(graph))

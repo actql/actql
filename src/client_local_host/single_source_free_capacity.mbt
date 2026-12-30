@@ -199,6 +199,7 @@ fn prepare_local_requirements_result(
       ordered_body,
       source_free_max_work~,
       compilation_limits~,
+      complete_input_rows=None,
     ) {
     Ok(original) => original
     Err(issue) => return Err(SequencePreparation(issue))

@@ -423,6 +423,7 @@ fn prepare_installed_zero_acquisition_plan(
       query_time~,
       source_free_max_work~,
       compilation_limits~,
+      complete_input_rows=None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
