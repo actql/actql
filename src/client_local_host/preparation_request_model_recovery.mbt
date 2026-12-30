@@ -740,8 +740,7 @@ fn[I] prepare_request_recovered_model_plan(
       (Some(configured), None, RecoveredModelValues(requirements))
     }
     Some(inputs) => {
-      let retained = Array(capacity=captures)
-      let execution = Array(capacity=captures)
+      let receiving = Array(capacity=captures)
       let whole_sources = []
       let queries = []
       for source in inputs.sources {
@@ -756,17 +755,24 @@ fn[I] prepare_request_recovered_model_plan(
           }
         }
         guard amount is Some(capacity) else { raise Preparation(Policy) }
-        retained.push(@execution.execution_capacity_retained_bytes(capacity))
-        execution.push(@execution.execution_capacity_execution_bytes(capacity))
+        receiving.push(
+          (
+            @execution.execution_capacity_retained_bytes(capacity),
+            @execution.execution_capacity_execution_bytes(capacity),
+          ),
+        )
       }
+      // The authenticated snapshots fund receiving input and workspace. They
+      // do not open a physical reader or consume a transport allowance.
+      let no_transport = Array::make(captures, 0L)
       let configured = match
         prepare_installed_mock_model_capture_plan(
           prepared,
           request,
           compilation,
           queries,
-          retained,
-          execution,
+          no_transport,
+          no_transport,
           contracts,
           contracts.original.values_body,
           contracts.original.fragment_body,
@@ -776,6 +782,7 @@ fn[I] prepare_request_recovered_model_plan(
           direct_occurrences=Some(inputs.occurrences),
           whole_sources~,
           terminal_content~,
+          source_capacities=receiving,
         ) {
         Err(issue) => raise Installed(issue)
         Ok(value) => value

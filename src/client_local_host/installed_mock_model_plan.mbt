@@ -6,7 +6,7 @@ fn terminal_model_content_component(
 }
 
 ///|
-struct ClientInstalledModelContentProvider {
+priv struct ClientInstalledModelContentProvider {
   component : @publication_host.ClientSerializationPlanGraph
   provider : @local.ManagedProvider
 }
@@ -117,7 +117,7 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
 /// The single Model component retains the SAME supplied acquisition
 /// inventory, module and compilation. Its ordinary sibling still excludes
 /// Model. This checked component does not supply a physical provider or grant.
-pub fn prepare_installed_mock_model_capture_plan(
+fn prepare_installed_mock_model_capture_plan(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   compilation : @publication_host.ClientTaskCompilation,
@@ -136,6 +136,7 @@ pub fn prepare_installed_mock_model_capture_plan(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   terminal_content~ : ClientInstalledModelContentProvider? = None,
+  source_capacities~ : Array[(Int64, Int64)],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
@@ -160,6 +161,7 @@ pub fn prepare_installed_mock_model_capture_plan(
       fragment_body,
       ordered_body,
       true,
+      source_capacities,
       retained_output~,
       provider_factory=capacity => {
         let providers = provider_factory(capacity)

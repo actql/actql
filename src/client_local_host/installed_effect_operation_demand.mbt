@@ -794,13 +794,20 @@ pub fn prepare_installed_effect_managed_source_plan(
   let whole_capacities = whole_sources.filter_map(value => {
     value.map(pair => pair.1)
   })
+  let source_capacities = match
+    installed_source_plan_capacities(
+      captures, whole_capacities, direct_occurrences,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let compute = match
     prepare_installed_compute_preparation(
       Effect(prepared),
       source_free,
       sequences,
       rows,
-      captures,
+      source_capacities,
       transport_bytes,
       transport_execution_bytes,
       true,
@@ -816,8 +823,7 @@ pub fn prepare_installed_effect_managed_source_plan(
         }
       },
       physical_graph=Some(graph),
-      direct=direct_occurrences,
-      whole_capacities~,
+      whole_inputs=!whole_capacities.is_empty(),
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

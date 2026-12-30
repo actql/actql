@@ -155,13 +155,13 @@ test "set output expression Whole Source preparation retains its original graph"
     None,
     sequences,
     rows,
-    [],
+    installed_source_plan_capacities([], [source], None).unwrap(),
     [10000000L],
     [239908928L],
     false,
     _ => [],
     physical_graph=Some(graph),
-    whole_capacities=[source],
+    whole_inputs=true,
   ).unwrap()
   assert_true(physical_equal(runtime.capacity_plan.graph.unwrap(), graph))
   assert_eq(

@@ -41,11 +41,12 @@ test "captured Source row bounds survive into the same Compute configuration" {
     None,
     sequences,
     domain,
-    [capture],
+    installed_source_plan_capacities([capture], [], None).unwrap(),
     [0L],
     [0L],
     true,
     _ => [],
+    whole_inputs=false,
   ).unwrap()
   let rows = Int64::min(
     @planning.query_requirement_guards(requirement).max_rows.to_int64(),
@@ -80,4 +81,69 @@ test "captured Source row bounds survive into the same Compute configuration" {
     @publication_host.client_standard_values_sequence_limits().max_rows,
     100,
   )
+  let saved_rows = Array::makei(256, index => {
+    "{\"id\":" + index.to_string() + "}"
+  })
+  let receiving = source_capture_restoration_capacity(
+    "",
+    saved_rows,
+    input_columns=1,
+  ).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(receiving)
+  let execution = @execution.execution_capacity_execution_bytes(receiving)
+  let from_view = {
+    ..capture,
+    retained_bytes: retained,
+    execution_bytes: execution,
+  }
+  let live = installed_source_plan_capacities([from_view], [], None).unwrap()
+  let saved = [(retained, execution)]
+  let limits = fn(source_capacities) {
+    prepare_installed_compute_preparation(
+      Pure(prepared),
+      None,
+      sequences,
+      domain,
+      source_capacities,
+      [0L],
+      [0L],
+      true,
+      _ => [],
+      whole_inputs=false,
+    ).unwrap().limits
+  }
+  let live_limits = limits(live)
+  let saved_limits = limits(saved)
+  assert_eq(live_limits, saved_limits)
+  assert_eq(saved_limits.transfer_bytes, compute.limits.transfer_bytes)
+  assert_eq(
+    saved_limits.retained_bytes,
+    compute.limits.retained_bytes - capture.retained_bytes + retained,
+  )
+  assert_true(saved_limits.execution_bytes >= execution)
+  for limit in [live_limits, saved_limits] {
+    let other_retained = limit.retained_bytes - retained
+    for shortage in [0L, 1L] {
+      let ledger = @resources.create_ledger(limit).unwrap()
+      let sibling = @resources.reserve_capacity(
+        ledger,
+        other_retained + shortage,
+        0L,
+      ).unwrap()
+      let before = @resources.ledger_usage(ledger)
+      let claim = @resources.reserve_attempt(ledger, 0L, retained, execution)
+      if shortage == 0L {
+        @resources.settle_reservation(ledger, claim.unwrap()).unwrap()
+      } else {
+        assert_true(claim is Err(@resources.RetentionLimit))
+      }
+      assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 0L)
+      assert_eq(
+        @resources.ledger_usage(ledger).reserved_retention_bytes,
+        before.reserved_retention_bytes,
+      )
+      @resources.settle_capacity(ledger, sibling).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    }
+  }
 }

@@ -305,6 +305,7 @@ fn request_model_fixture(
         assets.ordered,
         retained_output=true,
         provider_factory=factory,
+        source_capacities=installed_source_plan_capacities(captures, [], None).unwrap(),
       ).unwrap()
     }
     prepare_installed_mock_model_capture_plan_binding(

@@ -4936,6 +4936,7 @@ async function runPhase() {
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
     const rows = await run.result('answer').all();
+    if (phase === 'cold') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: project.endsWith('-file-store')
       ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
           contentCid: row.content.metadata.content_cid})) : rows}));

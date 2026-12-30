@@ -1135,6 +1135,11 @@ pub fn[I] prepare_request_model_capture_module(
           issue => return Err(issue)
         }
       }
+      let source_capacities = match
+        installed_source_plan_capacities(captures, whole_sources, Some(direct)) {
+        Ok(value) => value
+        Err(issue) => return Err(Installed(issue))
+      }
       let original = match
         prepare_installed_mock_model_capture_plan(
           prepared,
@@ -1167,6 +1172,7 @@ pub fn[I] prepare_request_model_capture_module(
           direct_occurrences=Some(direct),
           whole_sources~,
           terminal_content~,
+          source_capacities~,
         ) {
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value

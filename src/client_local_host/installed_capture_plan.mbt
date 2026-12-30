@@ -100,6 +100,11 @@ pub fn prepare_installed_managed_capture_plan(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
+  let source_capacities = match
+    installed_source_plan_capacities(captures, [], None) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   prepare_installed_managed_capture_plan_owned(
     prepared,
     request,
@@ -111,6 +116,7 @@ pub fn prepare_installed_managed_capture_plan(
     fragment_body,
     ordered_body,
     false,
+    source_capacities,
     retained_output~,
     provider_factory~,
     query_time~,
@@ -130,6 +136,7 @@ fn prepare_installed_managed_capture_plan_owned(
   fragment_body : String?,
   ordered_body : String?,
   model_purpose : Bool,
+  source_capacities : Array[(Int64, Int64)],
   retained_output~ : Bool,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
@@ -159,6 +166,7 @@ fn prepare_installed_managed_capture_plan_owned(
     ) ||
     count < 1 ||
     (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||
+    source_capacities.length() != count ||
     transport_bytes.length() != count ||
     transport_execution_bytes.length() != count {
     return Err(Unsupported)
@@ -275,14 +283,13 @@ fn prepare_installed_managed_capture_plan_owned(
       None,
       sequences,
       rows,
-      captures,
+      source_capacities,
       transport_bytes,
       transport_execution_bytes,
       retained_output,
       provider_factory,
       physical_graph=Some(physical_graph),
-      whole_capacities=whole_sources,
-      direct=Some(direct),
+      whole_inputs=whole,
       compute_engine~,
     ) {
     Err(issue) => return Err(issue)

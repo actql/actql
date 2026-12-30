@@ -122,6 +122,51 @@ fn installed_capture_rows(
 }
 
 ///|
+fn installed_source_plan_capacities(
+  captures : Array[ClientInstalledCaptureCapacity],
+  whole : Array[ClientInstalledWholeSourceCapacity],
+  direct : @publication_host.ClientDirectAcquisitionOccurrences?,
+) -> Result[Array[(Int64, Int64)], ClientInstalledManagedRunIssue] {
+  let capacities = []
+  let mut query_index = 0
+  for index in 0..<(captures.length() + whole.length()) {
+    let query = if whole.is_empty() {
+      true
+    } else if captures.is_empty() {
+      false
+    } else {
+      guard direct is Some(original) else { return Err(ForeignOriginal) }
+      guard @publication_host.client_direct_acquisition_binding_at(
+          original, index,
+        )
+        is Some(binding) else {
+        return Err(ForeignOriginal)
+      }
+      binding is @publication_host.CaptureTask(_)
+    }
+    if query {
+      guard captures.get(query_index) is Some(source) else {
+        return Err(ForeignOriginal)
+      }
+      capacities.push((source.retained_bytes, source.execution_bytes))
+      query_index += 1
+    } else {
+      guard whole.get(index - query_index) is Some(source) else {
+        return Err(ForeignOriginal)
+      }
+      capacities.push(
+        (
+          @execution.execution_capacity_retained_bytes(source.complete),
+          @execution.execution_capacity_execution_bytes(source.complete),
+        ),
+      )
+    }
+  }
+  guard query_index == captures.length() else { return Err(ForeignOriginal) }
+  Ok(capacities)
+}
+
+///|
 /// Quote the checked Compute tail under its existing budget. Dropping
 /// captured tasks does not erase any receiving ports in the remaining tail.
 fn quote_installed_compute(
@@ -181,16 +226,15 @@ fn prepare_installed_compute_preparation(
   source_free : ClientInstalledManagedSourceFreePreparation?,
   sequences : Array[@execution.GeneratedSequence],
   rows : InstalledComputeRows,
-  captures : Array[ClientInstalledCaptureCapacity],
+  source_capacities : Array[(Int64, Int64)],
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
   retained_output : Bool,
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  direct~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   physical_graph~ : @strategy.CheckedDAG? = None,
-  whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  whole_inputs~ : Bool,
   compute_engine~ : @connector.CapabilityDescription? = None,
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
@@ -257,7 +301,7 @@ fn prepare_installed_compute_preparation(
   }
   let compute_limits = match source_free {
     Some(_) => {
-      if !captures.is_empty() ||
+      if !source_capacities.is_empty() ||
         !transport_bytes.is_empty() ||
         !transport_execution_bytes.is_empty() {
         return Err(Unsupported)
@@ -265,57 +309,14 @@ fn prepare_installed_compute_preparation(
       actual_local_capacity.limits
     }
     None => {
-      if @strategy.graph_captured_prefix(graph) == 0 &&
-        whole_capacities.is_empty() {
-        return Err(Unsupported)
-      }
-      let capacities = []
-      let mut query_index = 0
-      for index in 0..<transport_bytes.length() {
-        let query = if whole_capacities.is_empty() {
-          true
-        } else if captures.is_empty() {
-          false
-        } else {
-          guard direct is Some(original) &&
-            @publication_host.client_direct_acquisition_occurrence_at(
-              original, index,
-            )
-            is Some((_, _, task)) else {
-            return Err(ForeignOriginal)
-          }
-          graph.is_capture_task(task)
-        }
-        if query {
-          guard captures.get(query_index) is Some(value) else {
-            return Err(ForeignOriginal)
-          }
-          capacities.push((value.retained_bytes, value.execution_bytes))
-          query_index += 1
-        } else {
-          guard whole_capacities.get(index - query_index) is Some(value) else {
-            return Err(ForeignOriginal)
-          }
-          capacities.push(
-            (
-              @execution.execution_capacity_retained_bytes(value.complete),
-              @execution.execution_capacity_execution_bytes(value.complete),
-            ),
-          )
-        }
-      }
-      if query_index != captures.length() ||
-        capacities.length() - query_index != whole_capacities.length() {
-        return Err(ForeignOriginal)
-      }
       guard multi_captured_capacity_limits_selected(
           graph,
-          capacities,
+          source_capacities,
           transport_bytes,
           transport_execution_bytes,
           sequences,
           local_capacity=Some(actual_local_capacity),
-          source_inputs=!whole_capacities.is_empty(),
+          source_inputs=whole_inputs,
         )
         is Some(limits) else {
         return Err(Unsupported)
@@ -451,6 +452,7 @@ fn attach_installed_compute_configuration(
     [],
     retained_output,
     provider_factory,
+    whole_inputs=false,
     work_policy~,
   )
   // Keep the configured module on the admitted sequence original.

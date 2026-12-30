@@ -1134,6 +1134,11 @@ pub fn prepare_installed_managed_whole_sources_plan(
   if sources.is_empty() {
     return Err(Unsupported)
   }
+  let source_capacities = match
+    installed_source_plan_capacities([], sources, None) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   prepare_installed_managed_capture_plan_owned(
     prepared,
     request,
@@ -1145,6 +1150,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
     fragment_body,
     ordered_body,
     false,
+    source_capacities,
     retained_output~,
     provider_factory~,
     query_time~,

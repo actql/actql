@@ -45,6 +45,19 @@ pub fn prepare_installed_capture_plan_for_sources(
       return Err(ForeignOriginal)
     }
   }
+  let direct = match installed_direct_occurrences_owned(Pure(prepared)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let source_capacities = match
+    installed_source_plan_capacities(
+      sources.queries,
+      sources.whole,
+      Some(direct),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   prepare_installed_managed_capture_plan_owned(
     prepared,
     request,
@@ -56,6 +69,8 @@ pub fn prepare_installed_capture_plan_for_sources(
     fragment,
     ordered,
     false,
+    source_capacities,
+    direct_occurrences=Some(direct),
     retained_output~,
     provider_factory~,
     query_time~,
