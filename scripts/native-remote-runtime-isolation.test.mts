@@ -44,7 +44,15 @@ test('remote Native outputs and tool homes remain private for the stripped comma
     return ['execFileSync','spawn'].includes(callee(call)??'')&&argument?.type==='Identifier'&&argument.name==='moon';
   });
   const native=calls.filter(call=>call.arguments[1]?.type==='ArrayExpression'&&call.arguments[1].elements.some(x=>value(x)==='native'));
-  assert.equal(native.length,6);
+  assert.deepEqual(native.map(call=>{
+    const args=call.arguments[1];
+    assert(args.type==='ArrayExpression');
+    return [value(args.elements[0]),value(args.elements[1])];
+  }),[
+    ['test','src/platform_native/executor_slot'],
+    ['test','src/platform_native/remote_runtime/native_test'],
+    ['test','src/platform_native/remote_agent/native_test'],
+  ]);
   for(const call of native) {
     const args=call.arguments[1], options=call.arguments[2];
     assert(args.type==='ArrayExpression'&&options.type==='ObjectExpression');
@@ -61,44 +69,6 @@ test('remote Native outputs and tool homes remain private for the stripped comma
   assert(source.includes("copyNativePreparationTools(process.env.MOON_HOME, nativeMoonHome"));
   assert(source.includes("join(root, 'native-strip-build')"));
   assert(source.includes("join(root, 'compiler-tool')"));
-});
-
-test('the Values destination selects both Native tools from the same private build',()=>{
-  const start=source.indexOf('function nativeValuesDestinationTools(');
-  const end=source.indexOf('\nasync function openNativeValuesDestination(',start);
-  assert(start>=0&&end>start);
-  const commands: string[][]=[];
-  const select=runInNewContext('('+source.slice(start,end).trim()+')',{
-    assert,moon:'/private/compiler-tool/bin/moon',repositoryRoot:'/checkout',
-    valuesHttpsOnly:false,nativeTargetArguments:['--target-dir','/private/native-strip-build'],
-    nativeEnvironment:(environment: NodeJS.ProcessEnv)=>environment,
-    execFileSync:(file: string,args: string[])=>{
-      assert.equal(file,'/private/compiler-tool/bin/moon');
-      commands.push(args);
-      return args[1].slice('src/'.length);
-    },
-    linkedMoonArtifact:(artifact: string,owner: string,target: string)=>{
-      assert.equal(artifact,owner);
-      assert.equal(target,'native');
-      return '/private/native-strip-build/'+owner;
-    },
-    isAbsolute:(path: string)=>path.startsWith('/'),
-  });
-  assert.deepEqual(JSON.parse(JSON.stringify(select({}))),{
-    executable:'/private/native-strip-build/cmd/native_direct_transfer_site',
-    receiver:'/private/native-strip-build/cmd/native_remote_transfer_receive',
-  });
-  assert.deepEqual(JSON.parse(JSON.stringify(commands)),[
-    'native_direct_transfer_site','native_remote_transfer_receive',
-  ].map(name=>['build','src/cmd/'+name,'--target','native','--strip','--output-json',
-    '--target-dir','/private/native-strip-build','--frozen','-j','2']));
-  assert.throws(()=>select({ACTQL_TEST_NATIVE_VALUES_DIRECT_SITE_EXECUTABLE:'/original/direct'}),
-    /Select both absolute Native destination executables/u);
-  assert.deepEqual(JSON.parse(JSON.stringify(select({
-    ACTQL_TEST_NATIVE_VALUES_DIRECT_SITE_EXECUTABLE:'/original/direct',
-    ACTQL_TEST_NATIVE_VALUES_TRANSFER_RECEIVE_EXECUTABLE:'/original/receive',
-  }))),{executable:'/original/direct',receiver:'/original/receive'});
-  assert.equal(commands.length,2);
 });
 
 test('overlapping portable consumers verify their original Core or coordinator before import',()=>{
@@ -140,7 +110,7 @@ test('remote compiler environment changes only the private tool home and PATH wh
     {nativeMoonHome:home,join,delimiter});
   const original=Object.freeze({MOON_HOME:'/original/tool',PATH:'/original/bin',ACTQL_TEST_NATIVE_SQLITE_LIBRARY:'/original/sqlite',
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY:'same body',ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE:'same signature',
-    ACTQL_TEST_NATIVE_VALUES_HTTPS_KEY:'/original/key'});
+    ACTQL_TEST_NATIVE_HTTP_KEY:'/original/key'});
   assert.deepEqual(JSON.parse(JSON.stringify(select(original))),{...original,MOON_HOME:home,PATH:join(home,'bin')+delimiter+original.PATH});
   assert.equal(original.MOON_HOME,'/original/tool');
 });

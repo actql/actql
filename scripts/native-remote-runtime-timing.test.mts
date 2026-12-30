@@ -47,8 +47,8 @@ test('remote async timing preserves original rejection and synchronous throws th
   const failure = new Error('original');
   for (const reportFailure of [undefined, new Error('reporting')]) {
     const f = phaseReceipt(t, {reportFailure});
-    await assert.rejects(timedRemoteAsyncPhase('values-exchange', () => Promise.reject(failure)), error => error === failure);
-    await assert.rejects(timedRemoteAsyncPhase('values-exchange', () => {throw failure;}), error => error === failure);
+    await assert.rejects(timedRemoteAsyncPhase('agent', () => Promise.reject(failure)), error => error === failure);
+    await assert.rejects(timedRemoteAsyncPhase('agent', () => {throw failure;}), error => error === failure);
     if (!reportFailure) assert(f.records.every(record => !record.succeeded));
   }
 });
@@ -67,8 +67,8 @@ test('remote timing selects only the existing preparation and Native command bou
   assert.deepEqual(calls.map(call => [(call.callee as Identifier).name, (call.arguments[0] as Literal).value]).sort(), [
     ['timedRemotePhase', 'compiler-copy'], ['timedRemotePhase', 'portable-core'],
     ['timedRemotePhase', 'executor'], ['timedRemotePhase', 'runtime'],
-    ['timedRemoteAsyncPhase', 'query'], ['timedRemotePhase', 'values-build'],
-    ['timedRemoteAsyncPhase', 'values-exchange'], ['timedRemoteAsyncPhase', 'agent'],
+    ['timedRemoteAsyncPhase', 'query'],
+    ['timedRemoteAsyncPhase', 'agent'],
   ].sort());
   for (const call of calls) {
     assert.equal(call.arguments.length, 2);

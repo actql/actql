@@ -5,14 +5,11 @@ import {
   "actql/actql/client_local_host",
   "actql/actql/execution_relation",
   "actql/actql/execution_site",
-  "actql/actql/platform_native/http_client",
   "actql/actql/platform_native/remote_journal",
   "actql/actql/platform_native/remote_runtime",
   "actql/actql/platform_native/remote_standard_host",
-  "actql/actql/platform_native/remote_transfer_journal",
   "actql/actql/platform_native/runtime_bundle",
   "actql/actql/remote_site_protocol",
-  "actql/actql/remote_transfer",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
 }
@@ -44,8 +41,6 @@ pub fn NativeRemoteValuesSiteEndpoint::output_plan_json(Self, String, String) ->
 pub fn NativeRemoteValuesSiteEndpoint::query_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::release_json(Self, String, String) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 pub fn NativeRemoteValuesSiteEndpoint::route(Self) -> (String, Int32)
-pub fn NativeRemoteValuesSiteEndpoint::send_output_direct(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int32, Int32, Int32, Int64) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteValuesSiteEndpointIssue]
-pub fn NativeRemoteValuesSiteEndpoint::send_output_direct_json(Self, @http_client.Client, @remote_transfer_journal.Journal, String, String, String, Int32, Int32, Int32, Int64) -> Result[String, NativeRemoteValuesSiteEndpointIssue]
 
 pub(all) enum NativeRemoteValuesSiteEndpointIssue {
   InvalidConfiguration
@@ -54,7 +49,6 @@ pub(all) enum NativeRemoteValuesSiteEndpointIssue {
   InvalidOutput
   OutputPlan(@remote_standard_host.NativeRemoteObservedOutputPlanIssue)
   OutputSource(@remote_standard_host.NativeRemoteStandardSiteComponentIssue)
-  Transfer(@remote_transfer.RemoteTransferIssue)
   Runtime(@remote_runtime.NativeRemoteRuntimeIssue)
   Journal(@remote_journal.NativeRemoteJournalIssue)
   Protocol(@remote_site_protocol.DispatchIssue)

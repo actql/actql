@@ -15,7 +15,7 @@ import {prepareNativeResidentPortableRuntime, verifyNativeResidentPortablePrepar
 import * as portablePreparation from './native-resident-portable-preparation.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {parse, type ArrowFunctionExpression, type ArrayExpression, type CallExpression,
-  type Identifier, type Literal, type UnaryExpression} from 'acorn';
+  type Identifier, type Literal} from 'acorn';
 import {nativePreparationOpenSSL} from './native-preparation-lanes.mjs';
 import {nativePreparationTimer, parseNativePreparationOptions, prepareNativeFixture}
   from './prepare-native-runtime-bundle-fixture.mjs';
@@ -214,8 +214,8 @@ function remoteAgentLaunchSource() {
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
   const launches=tree.body.filter(node=>node.type==='TryStatement').flatMap(node=>node.block.body)
     .flatMap(node => {
-      if (node.type !== 'IfStatement' || node.consequent.type !== 'ExpressionStatement') return [];
-      const expression = node.consequent.expression;
+      if (node.type !== 'ExpressionStatement') return [];
+      const expression = node.expression;
       if (expression.type !== 'AwaitExpression' || expression.argument.type !== 'CallExpression') return [];
       const timed = expression.argument;
       if ((timed.callee as Identifier).name !== 'timedRemoteAsyncPhase' ||
@@ -227,7 +227,6 @@ function remoteAgentLaunchSource() {
   const loopback = (timed.arguments[1] as ArrowFunctionExpression).body as CallExpression;
   assert.equal((loopback.callee as Identifier).name, 'testBundleReports');
   const call = (loopback.arguments[3] as ArrowFunctionExpression).body as CallExpression;
-  assert.equal((launch.test as UnaryExpression).operator,'!');assert.equal(((launch.test as UnaryExpression).argument as Identifier).name,'valuesHttpsOnly');
   assert.equal((call.callee as Identifier).name,'spawn');assert.equal((call.arguments[0] as Identifier).name,'moon');
   assert.equal(((call.arguments[1] as ArrayExpression).elements[1] as Literal).value,'src/platform_native/remote_agent/native_test');
   return source.slice(launch.start,launch.end);
@@ -243,8 +242,8 @@ async function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: bool
   else delete parent.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT;
   let observation!: ProcessRootObservation;
   await runInNewContext('(async () => {' + remoteAgentLaunchSource() + '})()', {
-    valuesHttpsOnly:false,moon:'original-selected-moon',repositoryRoot:root,
-    root, join, valuesTls: {peer: 'original-peer'},
+    moon:'original-selected-moon',repositoryRoot:root,
+    root, join, agentTls: {peer: 'original-peer'},
     testBundleReports: (directory: string, store: string, tls: {peer: string}, run: (origin: string) => unknown) => {
       assert.equal(directory,root);
       assert.equal(store,agentRoot);
