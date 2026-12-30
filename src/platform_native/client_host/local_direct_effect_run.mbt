@@ -589,25 +589,10 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   }
   let capture_recipes = []
   let model = self.prepare_effect_model_plan(model_work)
-  let wire = match self._retained_models {
-    [selected, ..] => selected._retained_limits.identity.wire
-    [] => {
-      let limits = local_project_mock_file_limits()
-      // The File capacity recipe consumes only the page geometry. Each
-      // field needs a value node. Actual row admission uses the checked schema.
-      {
-        max_columns: limits.page.max_nodes,
-        max_order_work: limits.max_work,
-        max_bytes: limits.page.max_bytes,
-        max_nodes: limits.page.max_nodes,
-        max_depth: limits.page.max_depth,
-      }
-    }
-  }
   let plan = self.prepare_file_plan(
     installations,
     contracts,
-    wire,
+    self.file_effect_capture_wire(),
     max_bytes,
     capture_recipes,
     values~,

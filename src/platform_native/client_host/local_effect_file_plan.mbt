@@ -658,6 +658,29 @@ pub fn native_local_effect_result_consumed(
 }
 
 ///|
+/// Quote the Result and proposal constructors with their existing wire.
+/// Model capture uses the original Result identity wire at export and
+/// projection. The selected File target owns its physical page separately.
+fn NativeLocalEffectCompilation::file_effect_capture_wire(
+  self : Self,
+) -> @execution.RowWireLimits {
+  match self._retained_models {
+    [selected, ..] => selected._retained_limits.identity.wire
+    [] => {
+      let limits = local_project_mock_file_limits()
+      // Each field needs a value node. The checked schema admits actual rows.
+      {
+        max_columns: limits.page.max_nodes,
+        max_order_work: limits.max_work,
+        max_bytes: limits.page.max_bytes,
+        max_nodes: limits.page.max_nodes,
+        max_depth: limits.page.max_depth,
+      }
+    }
+  }
+}
+
+///|
 /// Prepare the selected file Effect with the original checked Source slots
 /// and the installed Compute provider. The selected profile owns both budgets.
 pub fn NativeLocalEffectCompilation::prepare_file_plan(

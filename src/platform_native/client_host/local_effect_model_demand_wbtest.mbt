@@ -352,6 +352,92 @@ test "File Effect quotes checked Result imports without external acquisitions" {
 }
 
 ///|
+test "File Effect keeps its target page and quotes the original Result wire" {
+  let (plain, _) = native_file_effect_model_demand_fixture(0)
+  let (modeled, sends) = native_file_effect_model_demand_fixture(1)
+  let page = local_project_mock_file_limits().page
+  let file_wire = plain.file_effect_capture_wire()
+  let model_wire = modeled.file_effect_capture_wire()
+  let original = modeled._retained_models[0]._retained_limits.identity.wire
+  assert_true(physical_equal(original, model_wire))
+  assert_eq(
+    (file_wire.max_bytes, file_wire.max_nodes, file_wire.max_depth),
+    (1048576, 4096, 32),
+  )
+  assert_eq(
+    (model_wire.max_bytes, model_wire.max_nodes, model_wire.max_depth),
+    (500000, 20000, 100),
+  )
+
+  // The same target allocation stays in both recipes. The Result row and
+  // the canonical request built beside the target observation are different.
+  let target = @execution.execution_capacity(11L, 17L).unwrap()
+  let quote = (wire : @execution.RowWireLimits) => {
+    let request = native_file_effect_request_bytes(
+      wire,
+      page.max_bytes,
+      "fixture-binding",
+      "fixture-mapping",
+    ).unwrap()
+    let recipe = native_file_effect_recipe_capacities(
+      wire,
+      page.max_bytes,
+      request,
+      target,
+    ).unwrap()
+    assert_true(physical_equal(recipe[3], target))
+    let (_, imports) = native_local_effect_import_construction(
+      modeled.materials.prepared,
+      wire,
+    )
+    (
+      request,
+      @execution.execution_capacity_execution_bytes(recipe[1]),
+      @execution.execution_capacity_execution_bytes(imports),
+    )
+  }
+  let (file_request, file_row, file_imports) = quote(file_wire)
+  let (model_request, model_row, model_imports) = quote(model_wire)
+  assert_eq(file_request - model_request, 1097152)
+  assert_true(file_row != model_row)
+  assert_true(file_imports != model_imports)
+
+  // The byte and nesting limits are independent. Substitution in either
+  // direction changes whether the original bounded writers accept a value.
+  let mut nested : Json = Json::null()
+  for _ in 0..<33 {
+    nested = Json::array([nested])
+  }
+  let deep = @canonical.from_json(nested, 100, 100, 100)
+  let wide = @canonical.from_json(
+    Json::string("a".repeat(499999)),
+    1,
+    1,
+    500001,
+  )
+  let encode = (
+    value : @canonical.CanonicalValue,
+    wire : @execution.RowWireLimits,
+  ) => {
+    Ok(
+      @canonical.stringify_value(
+        value,
+        wire.max_bytes,
+        wire.max_nodes,
+        wire.max_depth,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+  }
+  assert_true(encode(deep, model_wire) is Ok(_))
+  assert_true(encode(deep, file_wire) is Err(@encode.OutputLimit))
+  assert_eq(encode(wide, file_wire).unwrap().length(), 500001)
+  assert_true(encode(wide, model_wire) is Err(@encode.OutputLimit))
+  assert_eq(sends.val, 0)
+}
+
+///|
 #cfg(target="native")
 test "Native File Effect funds 128 and 129 original Model reads within the same finite Ledger" {
   for count in [128, 129] {
