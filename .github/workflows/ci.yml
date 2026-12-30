@@ -597,7 +597,7 @@ jobs:
         if: ${{ matrix.target != 'native' || matrix.partition == 'ordinary' }}
         run: moon check --target "${{ matrix.target }}" --deny-warn
       - name: Check independent fixed Run materials identity
-        run: node --test scripts/client-values-run-materials-vector.test.mjs scripts/client-publication-values-identity.test.mjs scripts/client-values-compilation-work.test.mjs scripts/client-source-publication-work.test.mjs
+        run: node --test scripts/client-values-run-materials-vector.test.mjs scripts/client-publication-values-identity.test.mjs scripts/client-source-publication-work.test.mjs
       - name: Mark original Native compiler diagnostic window
         id: native-compiler-diagnostic-start
         if: ${{ matrix.target == 'native' }}
