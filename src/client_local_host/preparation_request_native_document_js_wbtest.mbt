@@ -884,18 +884,24 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
       let checked = @checked.effect_computation_checked_program(candidate)
       let environment = child.arguments.unwrap().environment
       let (publication, _) = static_native_effect_publication(environment)
+      let program = @checked.checked_source_program(checked)
+      let census = @syntax.program_preparation_data(program)
+      let (retained_topology, construction_topology) = serialization_topology_capacity(
+        census,
+        @syntax.stage_count(program),
+        child.effect_limits.unwrap().program.max_graph_work,
+      ).unwrap()
       let bytes = program_check_data_extent_cost(child.check_data.unwrap()).unwrap() +
         sequence_demand_scalar_delta_bytes +
-        program_effect_selection_extent_cost(
-          @syntax.program_preparation_data(
-            @checked.checked_source_program(checked),
-          ).effect_members,
-        ).unwrap()
+        program_effect_selection_extent_cost(census.effect_members).unwrap()
       let (r, e) = @resources.preparation_capacity_working_extents(
         child.capacity,
         input,
       ).unwrap()
-      let expected = (r + bytes, e + bytes)
+      let expected = (
+        r + bytes + retained_topology,
+        e + bytes + construction_topology,
+      )
       let limits = @resources.ledger_limits(parent.ledger)
       let blocker = @resources.reserve_capacity(
         parent.ledger,
