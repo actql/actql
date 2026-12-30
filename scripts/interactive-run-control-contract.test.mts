@@ -9,8 +9,10 @@ import {identityVectors, shapeVectors, negativeVectors, legacyState, profile,
   command, confirmWrite, cid, bindingVectors, running, breakpointResume} from './fixtures/interactive-run-control-vectors.mjs';
 import {explanationBody, explanationCid, explanationFacts, explanationLeakageVectors,
   runExplanation, unprojectedRunExplanation, originalRunExplanationSchemaCid,
-  originalRunPlanSchemaCid, runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
+  originalRunPlanSchemaCid, preSerializeProjectionSchemaCids, runExecutionSchemaNames} from
+  './fixtures/explanation-facts-vectors.mjs';
 import {relationPrefix, sampleIdentityVectors} from './fixtures/relation-sample-identity-vectors.mjs';
+import {effectfulStaticExplanationFixture} from './fixtures/effectful-static-plan-vectors.mjs';
 
 const schemaName = (name: string) => 'validWire' + name.split('_')
   .map(part => part[0].toUpperCase() + part.slice(1)).join('') + 'Shape';
@@ -157,6 +159,28 @@ test('interactive registry preserves identity domains and logical operators', ()
   assert.equal(logicalOperators.includes('effect'), false);
 });
 
+test('static explanation accepts the checked serializer tag without enabling a selector', () => {
+  const registry = buildControlRegistry();
+  const explanation = effectfulStaticExplanationFixture();
+  const [, logical] = explanation.plan.computation.plan_view.logical_map.steps;
+  const [, fact] = explanation.facts.steps;
+  for (const [schema, step] of [['logical_step', logical], ['explanation_step', fact]] as const) {
+    assert.equal(validateShape(schema, {...step, operator: 'serialize'}), true);
+    assert.equal(validateShape(schema, {...step, operator: 'serialization'}), false);
+    const preceding = structuredClone(registry.schemas[schema]);
+    const operation = preceding.properties?.operator.oneOf?.[1];
+    assert.ok(operation?.enum);
+    assert.equal(operation.enum.filter(tag => tag === 'serialize').length, 1);
+    operation.enum = operation.enum.filter(tag => tag !== 'serialize');
+    assert.equal(hash(preceding), preSerializeProjectionSchemaCids[schema]);
+  }
+  assert.equal(wire.validWireControlProfileShape({...profile,
+    execution: {...profile.execution, breakpoints: [{
+      kind: 'logical_step', select: {by: 'operator', operator: 'serialize'}, position: 'before',
+    }]},
+  }), false);
+});
+
 test('independent canonical preimages distinguish input-only output and operation', () => {
   for (const vector of [...identityVectors, ...bindingVectors]) {
     verifyIdentity(vector.body, vector.cid);
@@ -256,6 +280,7 @@ test('private Relation Sample seals preserve the current public schema and ident
   assert.equal(remainingSchemas.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
   assert.equal(remainingSchemas.plan_view, 'sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a');
   assert.equal(hash({...remainingSchemas,
+    ...preSerializeProjectionSchemaCids,
     effectful_static_plan_view: 'sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645',
     explanation_context: 'sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb',
     static_explanation_view: originalStaticExplanationSchemaCid,

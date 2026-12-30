@@ -8475,7 +8475,27 @@ fn generated_protocol_schema_nodes_4(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(
+    protocol_string_rule(
+      None,
+      [
+        "analytic", "append", "apply_graph_delta", "asof_join", "assert_rows", "calendar_bucket",
+        "calendar_series", "components", "cross_join", "dedupe_events", "dedupe_rows",
+        "degree", "derive", "distinct", "drop", "edge_rows", "events", "except",
+        "filter", "graft_graph", "graph", "graph_bounds", "graph_diff", "graphs_equal",
+        "group", "infer", "intersect", "interval_join", "join", "json_pick", "lag",
+        "match_edges", "match_nodes", "mean_graphs", "merge_rankings", "nearest",
+        "nest", "node_rows", "normalize_graph", "normalize_vectors", "pivot", "pool_vectors",
+        "reach", "rename", "row_window", "score_vectors", "select", "sequence", "serialize",
+        "session", "shortest_path", "sort", "subgraph", "subtract_graphs", "take",
+        "text_rank", "time_series", "to_events", "to_vectors", "top_k", "top_k_by",
+        "traverse", "union_graphs", "unnest", "unpivot", "values", "vectors", "watermark_events",
+        "watermark_rows", "window_events", "window_group",
+      ],
+      0,
+      0,
+    ),
+  )
   nodes.push(protocol_one_of_rule([4125, 4126]))
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -8542,7 +8562,7 @@ fn generated_protocol_schema_nodes_4(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -8608,7 +8628,7 @@ fn generated_protocol_schema_nodes_4(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -8712,7 +8732,7 @@ fn generated_protocol_schema_nodes_4(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -12285,7 +12305,7 @@ fn generated_protocol_schema_nodes_6(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -12608,7 +12628,7 @@ fn generated_protocol_schema_nodes_6(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -13227,7 +13247,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])
@@ -13352,7 +13372,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])
@@ -13483,7 +13503,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])
@@ -13718,7 +13738,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])
@@ -14288,7 +14308,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -14383,7 +14403,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -14526,7 +14546,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])
@@ -14855,7 +14875,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[4072])
@@ -14935,7 +14955,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4057])
   nodes.push(nodes[122])
-  nodes.push(nodes[3806])
+  nodes.push(nodes[4126])
   nodes.push(nodes[4127])
   nodes.push(nodes[2])
   nodes.push(nodes[117])

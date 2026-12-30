@@ -121,6 +121,10 @@ structural Explanation on an installed Native Local Host, use
 `actql explain <program> --explanation-json` instead of `--json`. It returns
 `actql-static-explanation/0.1`, which contains a compiler Plan and
 structural Explanation Facts, not observed rows or actual provider work.
+For `SERIALIZE`, the Logical Map and Explanation Facts retain the checked
+operation tag `serialize` and its original input and output ports. Use a
+consumer from the same release to read this explanation. Older consumers
+may reject the newly represented operation.
 
 ## How pushdown is decided
 

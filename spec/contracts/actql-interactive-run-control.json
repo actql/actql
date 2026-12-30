@@ -1208,6 +1208,7 @@
                 "score_vectors",
                 "select",
                 "sequence",
+                "serialize",
                 "session",
                 "shortest_path",
                 "sort",
@@ -4413,6 +4414,7 @@
                 "score_vectors",
                 "select",
                 "sequence",
+                "serialize",
                 "session",
                 "shortest_path",
                 "sort",
@@ -6244,7 +6246,7 @@
     "logical_port_key": "sha256:5e6d862b4a4a1b778c39e466598ccf88eeeb4a2395f8b990a69f6dfa271cac86",
     "logical_source_locator": "sha256:40d85149915b4f67a9ee59a8ed043dcf1e8e78b89b29762021d182683a764a08",
     "logical_port": "sha256:f9bf3a936eded99c37d35dca9552e16e6344e290e1626278b06740f158131c8a",
-    "logical_step": "sha256:358b99d025a24cb2136eecd815d76d4420ebca12376ab6e3f2ef9b8a2abb8038",
+    "logical_step": "sha256:180d2f8e79cdad69bd860dd0af7e1397248d1320f2785f6098fcbff768937415",
     "logical_map": "sha256:89c090b128f4cd79aa09cc767eb439890032f8c897f3f44ec93c0159b4495df4",
     "run_control_capabilities": "sha256:ec77b63d8ce6993243c2431db8d100f11c75b0fbdb1751acf31db9330a82e498",
     "plan_view": "sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a",
@@ -6273,7 +6275,7 @@
     "explanation_expression_node": "sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd",
     "explanation_predicate": "sha256:764b56c14af42f3f8c3f6adee77272e18483d67a156782321941742cb50db10f",
     "explanation_meaning": "sha256:9e82adf26acb09fee7542facadca2b5511c0362979a12376c7ec3b59d42403c6",
-    "explanation_step": "sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a",
+    "explanation_step": "sha256:257803cb5077cfd670cd4b44cabe0321b6df1cfc62c20ec1093cb013f7321ffa",
     "explanation_facts": "sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2",
     "run_execution_quantity": "sha256:6db41d0cd911ab437f09e9e113ff1664a8a072cee3e558b62041d712044cb34a",
     "run_execution_candidate": "sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c",
@@ -6415,5 +6417,5 @@
     "observation": "non_atomic_owner_local",
     "schema_registration": "does_not_advertise_runtime_capabilities"
   },
-  "registry_cid": "sha256:437eb864e8b13b97a15030c81cc02ed5394da7cd0cadd950738c558d1ae24232"
+  "registry_cid": "sha256:f8e4a19e412b8363d251220e1828fab91795addaca69895593574e678ff2be0b"
 }

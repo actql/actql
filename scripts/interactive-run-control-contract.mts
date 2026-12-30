@@ -84,6 +84,9 @@ export const logicalOperators = Object.freeze([
   'union_graphs', 'unnest', 'unpivot', 'values', 'vectors', 'watermark_events',
   'watermark_rows', 'window_events', 'window_group',
 ]);
+// Static projections also describe the checked serializer. Interactive
+// selectors keep their existing vocabulary and do not acquire a new control.
+const projectedLogicalOperators = [...logicalOperators, 'serialize'].sort();
 const selector = {oneOf: [
   object({by: {const: 'name'}, name: text}),
   object({by: {const: 'operator'}, operator: choice(...logicalOperators)}),
@@ -183,7 +186,7 @@ export function interactiveRunControlSchemas() {
     sample_reason: nullable(text)});
   schemas.logical_step = object({step_id: cid,
     key: ref('logical_step_key'), names: {...list(text), uniqueItems: true},
-    operator: nullable(choice(...logicalOperators)), ports: list(ref('logical_port'), 1),
+    operator: nullable(choice(...projectedLogicalOperators)), ports: list(ref('logical_port'), 1),
     can_stop_before: bool, can_stop_after: bool, stop_reason: nullable(text)});
   schemas.logical_map = envelope('logical_map', {
     compiled_plan_cid: cid, program_definition_cid: cid,
@@ -433,7 +436,7 @@ export function interactiveRunControlSchemas() {
       permission: unobserved, gate: unobserved, approval: unobserved,
       preview: object({state: {const: 'unavailable'}, reason: {const: 'not_sealed'}})}),
   });
-  Object.assign(schemas, explanationFactSchemas({logicalOperators, effectDeclaration,
+  Object.assign(schemas, explanationFactSchemas({logicalOperators: projectedLogicalOperators, effectDeclaration,
     resourceBytesPattern: amountMicroPattern}));
   const runRef = {$ref: 'actql-client-host.json#/schemas/run_ref'};
   schemas.sample_source_generation = envelope('sample_source_generation', {

@@ -761,7 +761,7 @@ test "Native original accepted Run rejects altered admission custody without rep
 }
 
 ///|
-test "Native terminal Content accepts the original Run with its unrepresentable static view absent" {
+test "Native terminal Content accepts the original Run without retaining a static view" {
   let name = "native-terminal-content-accepted"
   let (database, journal, authority, reference) = submitted_test_setup(name)
   let scope = "sha256:" + "a".repeat(64)
@@ -852,7 +852,7 @@ test "Native terminal Content accepts the original Run with its unrepresentable 
       definition,
       before_construction=Some((_, _, _) => Ok(())),
     )
-    is Err(UnsupportedPreparation),
+    is Ok(_),
   )
   assert_true(native_terminal_content_omits_static_plan(prepared, compiled))
   let (_, other, other_compiled, _) = journal_test_run("other", "other")

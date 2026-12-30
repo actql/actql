@@ -31,6 +31,10 @@ export const originalRunExplanationSchemaCid =
   'sha256:f5c04ef26d8501d981d8640929b657255eb8156d3c114d28d91472f80f281aa1';
 export const originalRunPlanSchemaCid =
   'sha256:bc7d46d0fead62582cde82f78ce9467814640a8ccd293541ee30e31efba6ed77';
+export const preSerializeProjectionSchemaCids = {
+  logical_step: 'sha256:358b99d025a24cb2136eecd815d76d4420ebca12376ab6e3f2ef9b8a2abb8038',
+  explanation_step: 'sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a',
+} as const;
 
 export const explanationLeakageVectors = [
   ...['value', 'value_cid', 'length', 'byte_length', 'text', 'source', 'prompt'].map(field => {

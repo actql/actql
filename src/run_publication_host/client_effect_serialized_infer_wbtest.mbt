@@ -393,4 +393,63 @@ test "Effect compilation and restoration keep the checked Model output leading t
     (content_task, content_step),
   )
   assert_true(physical_equal(compilation.compiled.infers[0], initial))
+  let original = match
+    capture_client_static_effect_explanation_original(
+      owner, compilation, 65536, 8192, 64,
+    ) {
+    Ok((original, _)) => original
+    Err(issue) => fail(@debug.to_string(issue))
+  }
+  let facts = seal_client_static_effect_explanation_facts(
+    original, owner, compilation, 65536, 8192, 64,
+  ).unwrap()
+  let map = @publication.interactive_logical_map_original(original.map).unwrap()
+  let facts = parse_plan_identity_value(
+    @publication.run_evidence_value_json(facts),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  assert_eq(
+    explanation_original_text(facts, "logical_map_cid"),
+    explanation_original_text(map, "self_cid"),
+  )
+  let serialization_steps = value => {
+    guard @canonical.object_field(value, "steps")
+      is Some(@canonical.Array(steps)) else {
+      fail("Missing checked steps")
+    }
+    @canonical.array_values(steps).filter(entry => {
+      @canonical.object_field(entry, "operator")
+      is Some(@canonical.String("serialize"))
+    })
+  }
+  let map_steps = serialization_steps(map)
+  let facts_steps = serialization_steps(facts)
+  assert_eq(map_steps.length(), 1)
+  assert_eq(facts_steps.length(), 1)
+  assert_eq(
+    explanation_original_text(map_steps[0], "step_id"),
+    explanation_original_text(facts_steps[0], "step_id"),
+  )
+  let original_key = explanation_original_field(map_steps[0], "key")
+  let position = explanation_original_field(original_key, "occurrence")
+  assert_eq(
+    explanation_original_ordinal(position, "operation_ordinal"),
+    content_step,
+  )
+  let context = @encode.writer(65536, 8192, 64)
+  write_client_static_effect_explanation_context(
+    original, owner, compilation, context, 10000,
+  ).unwrap()
+  assert_true(
+    @publication.parse_interactive_run_control_shape(
+      "explanation_context",
+      @encode.finish(context),
+      65536,
+      8192,
+      64,
+    )
+    is Ok(_),
+  )
 }

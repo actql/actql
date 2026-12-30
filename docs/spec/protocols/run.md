@@ -31,7 +31,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_port_key sha256:5e6d862b4a4a1b778c39e466598ccf88eeeb4a2395f8b990a69f6dfa271cac86 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_source_locator sha256:40d85149915b4f67a9ee59a8ed043dcf1e8e78b89b29762021d182683a764a08 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_port sha256:f9bf3a936eded99c37d35dca9552e16e6344e290e1626278b06740f158131c8a -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_step sha256:358b99d025a24cb2136eecd815d76d4420ebca12376ab6e3f2ef9b8a2abb8038 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_step sha256:180d2f8e79cdad69bd860dd0af7e1397248d1320f2785f6098fcbff768937415 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/logical_map sha256:89c090b128f4cd79aa09cc767eb439890032f8c897f3f44ec93c0159b4495df4 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_control_capabilities sha256:ec77b63d8ce6993243c2431db8d100f11c75b0fbdb1751acf31db9330a82e498 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/plan_view sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a -->
@@ -54,7 +54,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:572ab9cf34ec739a7ab0cf4e8e176dd08e510093c4dcae7569428a78d8fa8386 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:09c3176c9a84bfba6eb051754ff42c74ec378ca1120e481c235f9d732c499b99 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
@@ -62,7 +62,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_expression_node sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_predicate sha256:764b56c14af42f3f8c3f6adee77272e18483d67a156782321941742cb50db10f -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_meaning sha256:9e82adf26acb09fee7542facadca2b5511c0362979a12376c7ec3b59d42403c6 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:ada75fc915fb14351ec4f7406071864b728d9ef2233f0a32fbc77dfce9f5089a -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:257803cb5077cfd670cd4b44cabe0321b6df1cfc62c20ec1093cb013f7321ffa -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f -->

@@ -2541,6 +2541,7 @@ fn wire_rule_1277(value : Json) -> Bool {
     text == "score_vectors" ||
     text == "select" ||
     text == "sequence" ||
+    text == "serialize" ||
     text == "session" ||
     text == "shortest_path" ||
     text == "sort" ||

@@ -11,9 +11,9 @@ priv struct NativeClientCapturedRunPlan {
 }
 
 ///|
-// LogicalMap/0.1 lacks SERIALIZE. Only the genuine terminal Content
-// compiler makes its optional static view unavailable at Native admission.
-// The caller still binds and retains the same checked Run and authorization.
+// Terminal Content admission retains the original Run observation and
+// authorization with optional static metadata absent. An explicit static
+// explanation uses the common compiler projection under its own Read.
 fn native_terminal_content_omits_static_plan(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,

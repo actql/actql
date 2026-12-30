@@ -5454,6 +5454,20 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const modelCheck = await native('check', '--format', format, '--program-file', basename(program), '--json');
           const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
           assert.equal(modelExplain.value.plan.provider_io, 0);
+          if (store) {
+            const map = modelExplain.value.plan.computation.plan_view.logical_map;
+            const serialization = map.steps.filter((step: {operator: string | null}) => step.operator === 'serialize');
+            assert.equal(serialization.length, 1);
+            const [step] = serialization;
+            const facts = modelExplain.value.facts;
+            const fact = facts.steps.find((candidate: {step_id: string}) => candidate.step_id === step.step_id);
+            const portIds = (role: string) => step.ports
+              .filter((port: {role: string}) => port.role === role).map((port: {port_id: string}) => port.port_id);
+            assert.equal(facts.logical_map_cid, map.self_cid);
+            assert.equal(fact?.operator, 'serialize');
+            assert.deepEqual(fact.input_ports, portIds('input'));
+            assert.deepEqual(fact.output_ports, portIds('output'));
+          }
           assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
             .map((item: {task_id: string}) => item.task_id), Array(pair ? 2 : 1).fill('model-task:first.v1'));
           requireAdoptedModelCheck(modelCheck.value, journal);

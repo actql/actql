@@ -9,7 +9,7 @@ import {validWireEffectfulStaticPlanViewShape, validWireExplanationContextShape,
 import {effectfulStaticPlan, computationPlan, commandMember,
   positiveEffectfulPlans, negativeEffectfulPlans} from './fixtures/effectful-static-plan-vectors.mjs';
 import {cid} from './fixtures/interactive-run-control-vectors.mjs';
-import {originalRunExplanationSchemaCid, originalRunPlanSchemaCid,
+import {originalRunExplanationSchemaCid, originalRunPlanSchemaCid, preSerializeProjectionSchemaCids,
   runExecutionSchemaNames} from './fixtures/explanation-facts-vectors.mjs';
 
 test('Explanation Context admits structural declarations and refuses leaked or invented data', () => {
@@ -113,6 +113,7 @@ test('versioned static Explanation composes the existing closed schema families'
   assert.equal(originalPins.effectful_static_plan_view,
     'sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54');
   const precedingPins = {...originalPins,
+    ...preSerializeProjectionSchemaCids,
     effectful_static_plan_view: 'sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645',
     run_explanation_view: originalRunExplanationSchemaCid,
     run_plan_view: originalRunPlanSchemaCid,

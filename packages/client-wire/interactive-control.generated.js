@@ -1658,6 +1658,7 @@ const schemas = {
                             "score_vectors",
                             "select",
                             "sequence",
+                            "serialize",
                             "session",
                             "shortest_path",
                             "sort",
@@ -1996,6 +1997,7 @@ const schemas = {
                                         "score_vectors",
                                         "select",
                                         "sequence",
+                                        "serialize",
                                         "session",
                                         "shortest_path",
                                         "sort",
@@ -2430,6 +2432,7 @@ const schemas = {
                                                 "score_vectors",
                                                 "select",
                                                 "sequence",
+                                                "serialize",
                                                 "session",
                                                 "shortest_path",
                                                 "sort",
@@ -13274,6 +13277,7 @@ const schemas = {
                                                         "score_vectors",
                                                         "select",
                                                         "sequence",
+                                                        "serialize",
                                                         "session",
                                                         "shortest_path",
                                                         "sort",
@@ -14195,6 +14199,7 @@ const schemas = {
                                                                 "score_vectors",
                                                                 "select",
                                                                 "sequence",
+                                                                "serialize",
                                                                 "session",
                                                                 "shortest_path",
                                                                 "sort",
@@ -16316,6 +16321,7 @@ const schemas = {
                             "score_vectors",
                             "select",
                             "sequence",
+                            "serialize",
                             "session",
                             "shortest_path",
                             "sort",
@@ -17113,6 +17119,7 @@ const schemas = {
                                         "score_vectors",
                                         "select",
                                         "sequence",
+                                        "serialize",
                                         "session",
                                         "shortest_path",
                                         "sort",
@@ -18601,6 +18608,7 @@ const schemas = {
                                                                 "score_vectors",
                                                                 "select",
                                                                 "sequence",
+                                                                "serialize",
                                                                 "session",
                                                                 "shortest_path",
                                                                 "sort",
@@ -20756,6 +20764,7 @@ const schemas = {
                                                                 "score_vectors",
                                                                 "select",
                                                                 "sequence",
+                                                                "serialize",
                                                                 "session",
                                                                 "shortest_path",
                                                                 "sort",
@@ -21329,6 +21338,7 @@ const schemas = {
                                                                                 "score_vectors",
                                                                                 "select",
                                                                                 "sequence",
+                                                                                "serialize",
                                                                                 "session",
                                                                                 "shortest_path",
                                                                                 "sort",
@@ -22172,6 +22182,7 @@ const schemas = {
                                                 "score_vectors",
                                                 "select",
                                                 "sequence",
+                                                "serialize",
                                                 "session",
                                                 "shortest_path",
                                                 "sort",
@@ -24112,6 +24123,7 @@ const schemas = {
                                                                                 "score_vectors",
                                                                                 "select",
                                                                                 "sequence",
+                                                                                "serialize",
                                                                                 "session",
                                                                                 "shortest_path",
                                                                                 "sort",
@@ -24623,6 +24635,7 @@ const schemas = {
                                                                         "score_vectors",
                                                                         "select",
                                                                         "sequence",
+                                                                        "serialize",
                                                                         "session",
                                                                         "shortest_path",
                                                                         "sort",
@@ -26212,7 +26225,7 @@ const schemas = {
         }
     }
 };
-export const interactiveControlRegistryCid = "sha256:437eb864e8b13b97a15030c81cc02ed5394da7cd0cadd950738c558d1ae24232";
+export const interactiveControlRegistryCid = "sha256:f8e4a19e412b8363d251220e1828fab91795addaca69895593574e678ff2be0b";
 export const interactiveControlErrors = Object.freeze(["RunControlCapabilityRequired", "RunStateVersionUnsupported", "RunNotPaused", "CheckpointPending", "ControlRevisionConflict", "ControlOperationConflict", "ControlRevisionExhausted", "BreakpointUnresolved", "BreakpointAmbiguous", "BreakpointPlanMismatch", "BreakpointUnsupported", "BoundaryUnsupported", "InitialPauseUnsupported", "InspectionRetentionUnsupported", "SampleCaptureRequiredFailed", "GuardExceeded", "GuardUnavailable", "InvalidCostAmount", "ExecutionProfileConflict", "CLIOptionConflict", "InteractiveTTYRequired"]);
 const valid = structuralWireValidator({ schemas, extended: true });
 export function validWireControlQuantityShape(value) {
