@@ -202,7 +202,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       let selection = require_installed_local_submission(
         @installed_host.select_native_local_registered_effect_inputs(
           runtime, prepared,
-        ).map_err(issue => Managed(issue)),
+        ).map_err(issue => EffectPreparation(SourceSelection(issue))),
       )
       Some(
         require_installed_local_submission(

@@ -53,6 +53,8 @@ fn LocalCommandPreparationOriginal::effect_preparation_stop(
     Compilation(cause) => local_effect_compilation_result(Err(cause))
     Original => stop("LocalBusinessOriginalUnavailable")
     Runtime => stop("LocalOriginalEffectPlanUnavailable")
+    SourceSelection(cause) =>
+      self.require_effect_sources(Err(cause.managed_issue()))
     ModelWork(cause) => {
       self.retain_primary(CommandBusinessModel(cause))
       stop("LocalOriginalModelWorkUnavailable")
@@ -225,23 +227,32 @@ async fn local_effect_prepare_start_with_clocks(
       )
     _ => None
   }
-  let registered_inputs = match (registered_effect, submitted_preparation) {
+  let selection = match (registered_effect, submitted_preparation) {
     (Some(_), EffectComputation(prepared)) =>
-      Some(business.select_registered_effect_inputs(prepared))
-    _ => None
+      business
+      .select_registered_effect_inputs(prepared)
+      .map(value => Some(value))
+    _ => Ok(None)
   }
-  let native_effect = match
-    business.prepare_effect_first(
-      configuration_cid,
-      now,
-      until,
-      request,
-      utc_now,
-      settings.model_http_installations,
-      registered_effect,
-      registered_inputs,
-      run,
-    ) {
+  let (prepared_effect, registered_inputs) = match selection {
+    Ok(inputs) =>
+      (
+        business.prepare_effect_first(
+          configuration_cid,
+          now,
+          until,
+          request,
+          utc_now,
+          settings.model_http_installations,
+          registered_effect,
+          inputs,
+          run,
+        ),
+        inputs,
+      )
+    Err(issue) => (Err(issue), None)
+  }
+  let native_effect = match prepared_effect {
     Ok(EffectAdopted) => true
     Ok(EffectImplementationUnavailable) => false
     Err(issue) => {

@@ -22,16 +22,21 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 fn[T] effect_source_inventory(
   result : Result[T, @host.ClientDirectAcquisitionOccurrenceIssue],
 ) -> Result[T, @local.ClientInstalledManagedRunIssue] {
-  result.map_err(issue => {
-    match issue {
-      WorkLimit => InsufficientCapacity
-      InvalidLimits
-      | ForeignRequest
-      | UnsupportedShape
-      | DuplicateCapture
-      | MissingCapture => ForeignOriginal
-    }
-  })
+  result.map_err(native_local_effect_source_managed_issue)
+}
+
+///|
+fn native_local_effect_source_managed_issue(
+  issue : @host.ClientDirectAcquisitionOccurrenceIssue,
+) -> @local.ClientInstalledManagedRunIssue {
+  match issue {
+    WorkLimit => InsufficientCapacity
+    InvalidLimits
+    | ForeignRequest
+    | UnsupportedShape
+    | DuplicateCapture
+    | MissingCapture => ForeignOriginal
+  }
 }
 
 ///|
@@ -39,13 +44,11 @@ fn effect_source_occurrences(
   prepared : @host.PreparedClientEffectComputation,
 ) -> Result[
   @host.ClientDirectAcquisitionOccurrences,
-  @local.ClientInstalledManagedRunIssue,
+  @host.ClientDirectAcquisitionOccurrenceIssue,
 ] {
-  effect_source_inventory(
-    @host.select_client_effect_direct_acquisition_occurrences(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    ),
+  @host.select_client_effect_direct_acquisition_occurrences(
+    prepared,
+    @host.client_standard_effect_computation_limits().effects.max_work,
   )
 }
 
@@ -61,7 +64,7 @@ pub fn NativeLocalFileRun::prepare_declared_effect_sources(
   Array[LocalProjectMockEffectSourceInput],
   @local.ClientInstalledManagedRunIssue,
 ] {
-  effect_source_occurrences(prepared).bind(occurrences => {
+  effect_source_inventory(effect_source_occurrences(prepared)).bind(occurrences => {
     if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
       return Ok([])
     }
@@ -311,22 +314,38 @@ pub struct NativeRegisteredEffectSelection {
 }
 
 ///|
+pub(all) enum NativeLocalRegisteredEffectSelectionIssue {
+  SourceOccurrence(@host.ClientDirectAcquisitionOccurrenceIssue)
+  OriginalProtocols
+}
+
+///|
+pub fn NativeLocalRegisteredEffectSelectionIssue::managed_issue(
+  self : Self,
+) -> @local.ClientInstalledManagedRunIssue {
+  match self {
+    SourceOccurrence(issue) => native_local_effect_source_managed_issue(issue)
+    OriginalProtocols => Unsupported
+  }
+}
+
+///|
 pub fn select_native_local_registered_effect_inputs(
   runtime : NativeLocalPackagedRuntime,
   prepared : @host.PreparedClientEffectComputation,
 ) -> Result[
   NativeRegisteredEffectSelection,
-  @local.ClientInstalledManagedRunIssue,
+  NativeLocalRegisteredEffectSelectionIssue,
 ] {
   let direct = match effect_source_occurrences(prepared) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(SourceOccurrence(issue))
   }
   if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
     return Ok({ prepared, inputs: None, })
   }
   guard runtime.query_contract_assets() is Ok(Some(bodies)) else {
-    return Err(Unsupported)
+    return Err(OriginalProtocols)
   }
   Ok({ prepared, inputs: Some((direct, bodies)), })
 }
@@ -860,7 +879,9 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         select_native_local_registered_effect_inputs(
           runtime,
           materials.prepared,
-        ).bind(selection => selection.bind_readers(readers, contracts)) {
+        )
+        .map_err(value => value.managed_issue())
+        .bind(selection => selection.bind_readers(readers, contracts)) {
         Ok(selected) => selected
         Err(issue) => return Err(ResumeEffectSelection(issue))
       }

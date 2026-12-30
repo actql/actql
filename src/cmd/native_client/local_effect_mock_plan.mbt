@@ -8,7 +8,10 @@ type LocalNativeMockEffectPlan = @local_host.NativeLocalFileEffectWork
 fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
   self : Self,
   prepared : @run_host.PreparedClientEffectComputation,
-) -> @local_host.NativeRegisteredEffectInputs raise ClientStop {
+) -> Result[
+  @local_host.NativeRegisteredEffectInputs,
+  @local_host.NativeLocalEffectPreparationIssue,
+] raise ClientStop {
   guard self.original.runtime is Some(runtime) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
@@ -25,12 +28,16 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
     site,
     declarations~,
   )
-  let selection = self.original.require_effect_sources(
-    @local_host.select_native_local_registered_effect_inputs(runtime, prepared),
+  let selection = match
+    @local_host.select_native_local_registered_effect_inputs(runtime, prepared) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceSelection(issue))
+  }
+  Ok(
+    self.original.with_business_request(self.capture, () => {
+      self.original.require_effect_sources(
+        selection.bind_readers(readers, self.installed_contracts),
+      )
+    }),
   )
-  self.original.with_business_request(self.capture, () => {
-    self.original.require_effect_sources(
-      selection.bind_readers(readers, self.installed_contracts),
-    )
-  })
 }

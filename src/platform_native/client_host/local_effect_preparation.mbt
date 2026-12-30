@@ -42,6 +42,7 @@ pub(all) struct NativeLocalEffectPreparationCustody {
 pub(all) enum NativeLocalEffectPreparationIssue {
   Original
   Runtime
+  SourceSelection(NativeLocalRegisteredEffectSelectionIssue)
   Compilation(NativeLocalEffectCompilationIssue)
   ModelWork(NativeClientMockModelIssue)
   Construction(NativeLocalFileEffectPlanIssue)
@@ -182,6 +183,9 @@ fn NativeLocalEffectPreparationIssue::submission_refusal(
   self : Self,
 ) -> (String, String)? {
   match self {
+    SourceSelection(SourceOccurrence(UnsupportedShape)) =>
+      confirmed_compilation_failure()
+    SourceSelection(SourceOccurrence(WorkLimit)) => source_preparation_limit()
     Compilation(issue) => issue.submission_refusal()
     Construction(Managed(Unsupported)) | RegisteredPlan(Unsupported) =>
       confirmed_compilation_failure()

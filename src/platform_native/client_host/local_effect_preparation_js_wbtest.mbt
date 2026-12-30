@@ -7,6 +7,7 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
   let account = @utf8.encode(wire)
   let problems : Array[NativeLocalEffectPreparationIssue] = [
     Compilation(Compilation(Graph(ContractMismatch))),
+    SourceSelection(SourceOccurrence(UnsupportedShape)),
     Construction(Managed(Unsupported)),
     RegisteredPlan(Unsupported),
   ]
@@ -55,7 +56,11 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
       }
       for
         uncertain in [
-          NativeLocalEffectPreparationIssue::RegisteredPlan(ForeignOriginal),
+          NativeLocalEffectPreparationIssue::SourceSelection(
+            SourceOccurrence(ForeignRequest),
+          ),
+          SourceSelection(OriginalProtocols),
+          RegisteredPlan(ForeignOriginal),
           Construction(Managed(CleanupPending)),
           Adoption(Body(BorrowReturned)),
           Adoption(Plan(Unsupported)),

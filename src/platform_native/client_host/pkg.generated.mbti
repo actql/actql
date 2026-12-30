@@ -647,7 +647,7 @@ pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapaci
 
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
-pub fn select_native_local_registered_effect_inputs(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation) -> Result[NativeRegisteredEffectSelection, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn select_native_local_registered_effect_inputs(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation) -> Result[NativeRegisteredEffectSelection, NativeLocalRegisteredEffectSelectionIssue]
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
@@ -2350,6 +2350,7 @@ pub(all) struct NativeLocalEffectPreparationCustody {
 pub(all) enum NativeLocalEffectPreparationIssue {
   Original
   Runtime
+  SourceSelection(NativeLocalRegisteredEffectSelectionIssue)
   Compilation(NativeLocalEffectCompilationIssue)
   ModelWork(NativeClientMockModelIssue)
   Construction(NativeLocalFileEffectPlanIssue)
@@ -4208,6 +4209,12 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   footprint : String
   rows : FixedArray[NativeLocalRegisteredEffectPreviewRow]
 }
+
+pub(all) enum NativeLocalRegisteredEffectSelectionIssue {
+  SourceOccurrence(@run_publication_host.ClientDirectAcquisitionOccurrenceIssue)
+  OriginalProtocols
+}
+pub fn NativeLocalRegisteredEffectSelectionIssue::managed_issue(Self) -> @client_local_host.ClientInstalledManagedRunIssue
 
 type NativeLocalRegisteredEffectSourcePorts
 
