@@ -491,6 +491,22 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
     Ok(Err(issue)) => return Ok(Err(issue))
     Err(issue) => return Err(issue)
   }
+  self
+  .observe_saved_run_in_original_read(authority, original)
+  .map(result => result.map(state => { original, state, }))
+}
+
+///|
+/// Observe an already selected Run in a deferred snapshot under current
+/// RunRead authority. The selection grants neither permission nor recovery.
+pub fn NativeLocalJournalCapture::observe_saved_run_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  original : NativeClientOriginalRunSelection,
+) -> Result[
+  Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
+  NativeLocalAdoptionIssue,
+] {
   let result = self.with_original_journal_queries((_, queries) => {
     self
     .read_saved_run_observation_snapshot(
@@ -506,50 +522,11 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
       if !authority.current_in_original_run_read(self) {
         return Ok(Err(Journal(AuthorizationDenied)))
       }
-      Ok(Ok({ original, state, }))
+      Ok(Ok(state))
     }
     Ok(Err(issue)) => Ok(Err(issue))
     Err(issue) => Err(issue)
   }
-}
-
-///|
-/// Read saved state for this already authenticated original without resolving
-/// its Run ID again. State is read afresh under current RunRead and the same
-/// original Database operations; the selection is neither permission nor a
-/// substitute for the saved-state custody, epoch, revision and return checks.
-/// ModelProofRequired carries no state. The caller may activate the selected
-/// original observation Store after this Journal transaction has returned.
-pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_original_read(
-  self : NativeLocalJournalCapture,
-  principal : String,
-  connection : String,
-  original : NativeClientOriginalRunSelection,
-  now : Double,
-  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
-) -> Result[
-  Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
-  NativeLocalAdoptionIssue,
-] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
-    Ok(
-      host.lookup_submitted_run_state_with_operations(
-        self.crypto,
-        principal,
-        connection,
-        original.reference,
-        original.request,
-        now,
-        operations~,
-        capture=Some(self),
-        model_store~,
-      ),
-    )
-  })
 }
 
 ///|

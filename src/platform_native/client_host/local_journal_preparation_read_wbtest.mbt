@@ -376,6 +376,18 @@ async test "retained Run observation shares the original snapshot while another 
       before.state().control_revision(),
     )
     assert_true(locked.state().has_published_manifest())
+    let selected = capture
+      .with_original_read(_ => {
+        let authority = capture
+          .admit_run_read_in_original_read(principal, connection)
+          .unwrap()
+        capture.observe_saved_run_in_original_read(authority, locked.original())
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    assert_eq(selected.wire(), locked.state().wire())
+    assert_eq(selected.control_revision(), locked.state().control_revision())
     let denied = capture.with_original_read(_ => {
       capture.lookup_submitted_run_state_by_id_in_original_read(
         "foreign-principal", connection, run_id,

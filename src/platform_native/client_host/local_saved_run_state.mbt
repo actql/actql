@@ -722,7 +722,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   expected_checkpoint_state~ : String? = None,
   capture~ : NativeLocalJournalCapture? = None,
-  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
   let authority = match
     native_local_policy_authority_for(
@@ -744,7 +743,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
     authority,
     operations~,
     expected_checkpoint_state~,
-    model_store~,
   )
 }
 

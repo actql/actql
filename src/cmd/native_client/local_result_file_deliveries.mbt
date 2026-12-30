@@ -105,13 +105,11 @@ fn local_result_delivery_run_state(
   settings : LocalHostSettings,
   original : @local_host.NativeClientOriginalRunSelection,
 ) -> @local_host.NativeClientSavedRunState raise ClientStop {
+  let authority = capture
+    .admit_run_read_in_original_read(settings.principal, settings.connection)
+    .unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
   local_result_host_value(
-    capture.lookup_submitted_run_state_for_original_in_original_read(
-      settings.principal,
-      settings.connection,
-      original,
-      @env.now().to_double(),
-    ),
+    capture.observe_saved_run_in_original_read(authority, original),
     "saved Run after delivery",
   ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
 }
