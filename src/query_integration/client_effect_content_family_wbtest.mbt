@@ -53,12 +53,21 @@ fn effect_content_workspace() -> @client_local_host.ClientSerializationWorkspace
 test "Content family advances actual generation inside the original Relation chain and retains pending physical cleanup" {
   for preserve in [false, true] {
     let totals : Array[Int64] = []
-    for (quantum, buffer_output, input_rows, dispatch_rows) in [
-      (1, false, 2, 2), (7, false, 2, 2), (7, true, 2, 2), (7, true, 1, 1),
-      (7, true, 0, 1), (7, true, 3, 3),
-    ] {
+    let cases = [
+      (1, false, 2, 100),
+      (7, false, 2, 100),
+      (7, true, 2, 100),
+      (7, true, 2, 2),
+      (7, true, 1, 1),
+      (7, true, 0, 1),
+    ]
+    if preserve {
+      cases.push((7, true, 3, 3))
+    }
+    for (quantum, buffer_output, input_rows, dispatch_rows) in cases {
       let prepared = effect_serialization_prefix_fixture(
-        preserve~, rows=input_rows,
+        preserve~,
+        rows=input_rows,
       )
       let serialization_step = if preserve { 4 } else { 3 }
       let (registry, values, fragment, ordered) = acquired_serialization_contracts()
@@ -314,10 +323,8 @@ test "Content family advances actual generation inside the original Relation cha
         for _ in 0..<10000 {
           match @local_connector.advance_managed_provider(active, quantum) {
             Ok(Continue(..)) => ()
-            Ok(Failed(@connector.Execution(InputLimit | InputSet | Rows(_, RowLimit)), ..))
-            | Err(@connector.Execution(InputLimit | InputSet | Rows(_, RowLimit)))
-            | Ok(Failed(@connector.CommonInputRows, ..))
-            | Err(@connector.CommonInputRows) => {
+            Ok(Failed(@connector.Execution(InputSet), ..))
+            | Err(@connector.Execution(InputSet)) => {
               refused = true
               break
             }
@@ -339,9 +346,12 @@ test "Content family advances actual generation inside the original Relation cha
         }
         assert_true(@local_connector.managed_provider_stopped(active))
         assert_true(cleaned)
-        assert_true(selected.all(step => {
-          @client_local_host.client_local_content_byte_completion(step) is None
-        }))
+        assert_true(
+          selected.all(step => {
+            @client_local_host.client_local_content_byte_completion(step)
+            is None
+          }),
+        )
         @resources.settle_reservation(ledger, reservation).unwrap() |> ignore
         assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
         assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)

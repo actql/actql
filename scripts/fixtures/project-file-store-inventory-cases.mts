@@ -92,7 +92,7 @@ export function projectFileStoreMembers17() {
 
 function projectFileStoreSerializedValuesCsv() {
   const name = 'project-file-store-serialized-values-csv';
-  const file = Object.freeze({path: 'probe.csv', body: 'id,note\r\n42,alpha\r\n'});
+  const file = Object.freeze({path: 'probe.csv', body: 'id,note\n42,"alpha"\n'});
   const program = {version: 'actql/0.1', id: name, stages: [{
     id: 'source', inputs: {}, steps: [
       {values: {schema: {id: {type: 'number', nullable: false}, note: {type: 'string', nullable: false}},
