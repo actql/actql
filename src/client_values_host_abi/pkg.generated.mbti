@@ -2186,7 +2186,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   EffectCompilation(@client_host.NativeLocalEffectCompilationIssue)
   EffectModelPlan(@client_host.NativeLocalFileEffectModelPlanIssue)
   ModelPlanBorrow(@client_host.NativeLocalModelPlanBorrowIssue)
-  ModelGraph(@client_host.NativeModelRequestGraphIssue)
+  ModelPlanning(@client_host.NativeLocalModelPlanningIssue)
   ModelSourceRead(@client_host.NativeLocalAdoptionIssue)
   ModelSourceReaderMissing
   ComputationCompilation(@client_host.NativeLocalComputationCompilationIssue)

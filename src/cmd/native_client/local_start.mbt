@@ -284,8 +284,9 @@ async fn local_submission_start(
         )
         let (code, classification) = refusal.problem
         if business.model_compilation
-          is Err(ConfirmedRefusal(issue, (original, _))) &&
-          original == code {
+          is Err(ConfirmedRefusal(failure, (original, _))) &&
+          original == code &&
+          failure.transport_issue() is Some(issue) {
           business.original.retain_primary(CommandBusinessModelHttp(issue))
         }
         local_stop_recorded_preparation_refusal(code, classification)

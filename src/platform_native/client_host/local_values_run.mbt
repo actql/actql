@@ -1347,7 +1347,7 @@ pub enum NativeLocalPurePreparationIssue[Failure] {
 ///|
 pub enum NativeLocalPureModelPreparationIssue[Failure] {
   BeforeAdmission(Failure)
-  ConfirmedRefusal(NativeClientModelHttpIssue, (String, String))
+  ConfirmedRefusal(Failure, (String, String))
 }
 
 ///|
@@ -1364,17 +1364,15 @@ pub fn[Model, Failure] prepare_native_local_pure_submission(
     NativeLocalModelRoute,
     Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue],
   ) -> Result[Model, Failure] raise?,
-  transport_issue : (Failure) -> NativeClientModelHttpIssue?,
+  confirmed_problem : (Failure) -> (String, String)?,
   approved~ : Bool,
 ) -> Result[
   (NativeLocalInstalledPureInputs, Model?),
   NativeLocalPurePreparationIssue[Failure],
 ] raise? {
   let classify = failure => {
-    if !approved &&
-      transport_issue(failure) is Some(cause) &&
-      cause.preparation_refusal_problem() is Some(problem) {
-      ModelPreparation(ConfirmedRefusal(cause, problem))
+    if !approved && confirmed_problem(failure) is Some(problem) {
+      ModelPreparation(ConfirmedRefusal(failure, problem))
     } else {
       ModelPreparation(BeforeAdmission(failure))
     }

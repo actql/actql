@@ -16,7 +16,7 @@ test "The checked Model outcome precedes an unavailable physical Source without 
       preparations += 1
       Ok(())
     },
-    issue => Some(issue),
+    issue => issue.preparation_refusal_problem(),
     approved=false,
   )
   assert_true(
@@ -35,7 +35,7 @@ test "The checked Model outcome precedes an unavailable physical Source without 
       preparations += 1
       Err(NativeClientModelHttpIssue::ExecutionNotSelected)
     },
-    issue => Some(issue),
+    issue => issue.preparation_refusal_problem(),
     approved=false,
   )
   assert_true(
@@ -50,7 +50,7 @@ test "The checked Model outcome precedes an unavailable physical Source without 
   ] = prepare_native_local_pure_submission(
     Ok(selected),
     (_, _) => Err(NativeClientModelHttpIssue::ForeignOriginal),
-    issue => Some(issue),
+    issue => issue.preparation_refusal_problem(),
     approved=false,
   )
   assert_true(
@@ -66,7 +66,7 @@ test "The checked Model outcome precedes an unavailable physical Source without 
       preparations += 1
       Ok(())
     },
-    issue => Some(issue),
+    issue => issue.preparation_refusal_problem(),
     approved=false,
   )
   assert_true(uninstalled is Err(InputsRefused(ModelUnavailable)))
@@ -93,7 +93,7 @@ test "Model preparation disposition does not vary with Source availability" {
     ] = prepare_native_local_pure_submission(
       input,
       prepare,
-      issue => Some(issue),
+      issue => issue.preparation_refusal_problem(),
       approved=false,
     )
     assert_true(
@@ -108,7 +108,7 @@ test "Model preparation disposition does not vary with Source availability" {
     ] = prepare_native_local_pure_submission(
       input,
       refuse,
-      issue => Some(issue),
+      issue => issue.preparation_refusal_problem(),
       approved=false,
     )
     assert_true(
@@ -129,7 +129,7 @@ test "Model preparation disposition does not vary with Source availability" {
     ] = prepare_native_local_pure_submission(
       input,
       refuse,
-      issue => Some(issue),
+      issue => issue.preparation_refusal_problem(),
       approved=true,
     )
     assert_true(
@@ -154,7 +154,7 @@ test "Model preparation refuses the same proven egress failure with or without S
     ] = prepare_native_local_pure_submission(
       Ok(Model(OperatorRoute, None)),
       (_, _) => Err(issue),
-      issue => Some(issue),
+      issue => issue.preparation_refusal_problem(),
       approved=false,
     )
     let problem = match pure {

@@ -45,7 +45,7 @@ fn local_compiled_run_failure(
           record,
         ) {
         Ok(refusal) =>
-          local_recorded_preparation_refusal(
+          local_preparation_problem_stop(
             refusal.problem.0,
             refusal.problem.1,
             describe_plain=false,

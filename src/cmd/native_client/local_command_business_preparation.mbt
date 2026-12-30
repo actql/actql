@@ -248,6 +248,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     environment,
     publication,
     run_installation.source_free.bind(values => values.values_max_rows),
+    settings,
+    scope,
   )
   if target_read is Some(original) {
     local_host_result(original.confirm_effect_preparation(preparation))
@@ -309,7 +311,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
               ClientStop(message) => Err(ModelPreparationStop(message))
             }
           },
-          failure => failure.transport_issue(),
+          failure => failure.confirmed_problem(),
           approved=resumed_input is Some(_),
         ) {
         Ok((selected, model)) => (Some(selected), None, Ok(model))

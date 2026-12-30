@@ -21,7 +21,8 @@ fn[T] local_effect_compilation_result(
           NormalizationProfileNotInstalled | ModelRegistrationConflict =>
             issue.submission_refusal().unwrap().0
           NormalizationUnavailable => "LocalOriginalNormalizationNotInstalled"
-          CompilationUnavailable => "LocalEffectCompilationNotReady"
+          CompilationUnavailable | Compilation(_) =>
+            "LocalEffectCompilationNotReady"
           RunUnavailable => "LocalEffectRunNotReady"
           DefinitionUnavailable => "LocalEffectRunDefinitionNotReady"
           MaterialsCapacity | MaterialPreparation(_) =>

@@ -9,6 +9,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   ModelRegistrationConflict
   NormalizationUnavailable
   CompilationUnavailable
+  Compilation(@host.ClientEffectCompilationIssue)
   RunUnavailable
   DefinitionUnavailable
   MaterialsUnavailable
@@ -30,16 +31,20 @@ pub fn NativeLocalEffectCompilationIssue::submission_refusal(
   if self is MaterialPreparation(Preparation(Capacity(Resource(issue)))) {
     return native_local_source_installation_problem(issue)
   }
-  if self is EffectModelPreparation(issue) {
-    return issue
+  match self {
+    EffectModelPreparation(Graph(issue)) => source_program_plan_refusal(issue)
+    EffectModelPreparation(issue) =>
+      issue
       .transport_issue()
       .bind(NativeClientModelHttpIssue::preparation_refusal_problem)
+    Compilation(
+      Serialization(UnsupportedGraph)
+      | Graph(Serialization(UnsupportedGraph)),
+    )
+    | NormalizationProfileNotInstalled
+    | ModelRegistrationConflict => unsupported_source_plan()
+    _ => None
   }
-  guard self is (NormalizationProfileNotInstalled | ModelRegistrationConflict) else {
-    return None
-  }
-  let code = UNSUPPORTED_MODEL_PROFILE
-  Some((code, @host.client_submit_problem_classification(code)))
 }
 
 ///|
@@ -343,15 +348,16 @@ pub fn compile_native_local_effect(
   } else {
     None
   }
-  guard @host.compile_selected_client_effect(
+  let compilation = match
+    @host.compile_selected_client_effect(
       prepared,
       native_local_request_compilation_manifests(),
       normalization,
       infers,
       source_free_policy~,
-    )
-    is Ok(compilation) else {
-    return Err(CompilationUnavailable)
+    ) {
+    Ok(compilation) => compilation
+    Err(issue) => return Err(Compilation(issue))
   }
   guard @host.issue_client_effect_allowed_run(
       compilation, scope, configuration_cid, until,

@@ -101,7 +101,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   EffectCompilation(@installed_host.NativeLocalEffectCompilationIssue)
   EffectModelPlan(@installed_host.NativeLocalFileEffectModelPlanIssue)
   ModelPlanBorrow(@installed_host.NativeLocalModelPlanBorrowIssue)
-  ModelGraph(@installed_host.NativeModelRequestGraphIssue)
+  ModelPlanning(@installed_host.NativeLocalModelPlanningIssue)
   ModelSourceRead(@installed_host.NativeLocalAdoptionIssue)
   ModelSourceReaderMissing
   ComputationCompilation(@installed_host.NativeLocalComputationCompilationIssue)
@@ -774,7 +774,13 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
   .bind(result => {
     let (prepared, returned) = result
     let must_return = returned is Err(LeavePreparation(_)) ||
-      prepared is Err(SourceInstallationCapacity(_) | AdoptionRefusal(_)) ||
+      prepared
+      is Err(
+        SourceInstallationCapacity(_)
+        | AdoptionRefusal(_)
+        | ModelPlanning(_)
+        | EffectModelPlan(_),
+      ) ||
       (
         prepared is Err(EffectCompilation(issue)) &&
         issue.submission_refusal() is Some(_)
@@ -1341,7 +1347,8 @@ async fn InstalledLocalSubmission::run_computation(
       },
       issue => {
         match issue {
-          ModelWork(Transport(cause)) => Some(cause)
+          ModelWork(Transport(cause)) => cause.preparation_refusal_problem()
+          ModelPlanning(cause) => cause.submission_refusal()
           _ => None
         }
       },

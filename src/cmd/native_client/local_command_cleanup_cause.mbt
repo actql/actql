@@ -35,6 +35,7 @@ fn command_preparation_cleanup_cause(
         ForeignOriginal => "ForeignOriginal"
         WrongPhase => "WrongPhase"
         Policy => "Policy"
+        CheckedPlanUnsupported => "CheckedPlanUnsupported"
         SerializationOutputLimit => "SerializationOutputLimit"
         Initial(_) => "Initial"
         Capacity(_) | SnapshotCapacityExceeded(_, _) => "Capacity"

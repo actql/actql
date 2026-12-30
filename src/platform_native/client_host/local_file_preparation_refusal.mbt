@@ -108,7 +108,9 @@ fn source_program_plan_refusal(
     Preparation(Capacity(Resource(cause)) | Initial(Resource(cause))) =>
       native_local_source_installation_problem(cause)
     Construction(TaskGraph(UnsupportedGraph))
-    | TaskCompilation(Graph(UnsupportedGraph)) => unsupported_source_plan()
+    | ModelGraph(UnsupportedProgram | Serialization(UnsupportedGraph))
+    | TaskCompilation(Graph(UnsupportedGraph | ContractMismatch)) =>
+      unsupported_source_plan()
     _ => None
   }
 }

@@ -6,6 +6,26 @@ pub enum NativeModelRequestGraphIssue {
 }
 
 ///|
+pub(all) enum NativeLocalModelPlanningIssue {
+  PlanGraph(NativeModelRequestGraphIssue)
+  PlanTransport(NativeClientModelHttpIssue)
+  PlanCompilation(@local.ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Preserve a refusal from the checked plan or selected execution only.
+pub fn NativeLocalModelPlanningIssue::submission_refusal(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    PlanGraph(GraphPlan(issue)) | PlanCompilation(issue) =>
+      source_program_plan_refusal(issue)
+    PlanTransport(issue) => issue.preparation_refusal_problem()
+    PlanGraph(GraphCapacity | GraphBounds(_)) => None
+  }
+}
+
+///|
 /// Construct a checked occurrence and its bounds on the original Request.
 /// Both entry points fund the same graph and retained caller materials.
 pub fn[Input] prepare_native_model_request_graph(
@@ -104,9 +124,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
     (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
     Issue,
   ],
-  graph_issue : (NativeModelRequestGraphIssue) -> Issue,
-  transport_issue : (NativeClientModelHttpIssue) -> Issue,
-  compile_issue : (@local.ClientRequestProgramPlanIssue) -> Issue,
+  refuse : (NativeLocalModelPlanningIssue) -> Issue,
 ) -> Result[NativeLocalModelCompilationPlan, Issue] {
   let count = occurrences.length()
   let mut selected = None
@@ -129,7 +147,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
         },
         has_source,
       )
-      .map_err(graph_issue)
+      .map_err(issue => refuse(PlanGraph(issue)))
       .map(pair => {
         if selected is None {
           selected = Some(
@@ -151,7 +169,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
     }
   }
   guard selected is Some((graphs, bounds, providers)) else {
-    return Err(transport_issue(ForeignOriginal))
+    return Err(refuse(PlanTransport(ForeignOriginal)))
   }
   let (installations, mock_providers) = if providers.all(provider => {
       provider is MockModel(_, _)
@@ -161,12 +179,12 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
     let http = Array(capacity=providers.length())
     for provider in providers {
       guard provider is HttpModel(installation) else {
-        return Err(transport_issue(ForeignOriginal))
+        return Err(refuse(PlanTransport(ForeignOriginal)))
       }
       http.push(installation)
     }
     guard native_model_http_output_policies_match(self, http, graphs) else {
-      return Err(transport_issue(ForeignOriginal))
+      return Err(refuse(PlanTransport(ForeignOriginal)))
     }
     (http, None)
   }
@@ -180,7 +198,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
       )
       Ok(())
     } catch {
-      issue => Err(compile_issue(issue))
+      issue => Err(refuse(PlanCompilation(issue)))
     }
   }).map(_ => {
     occurrences,

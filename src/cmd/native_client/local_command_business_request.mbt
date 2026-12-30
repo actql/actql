@@ -154,6 +154,8 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int32?,
+  settings : LocalHostSettings,
+  scope : String,
 ) -> (
   @local_host.NativeClientSubmittedPreparation,
   @run_host.ClientLocalNormalization?,
@@ -166,7 +168,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
     stop("LocalBusinessOriginalUnavailable")
   }
   business.request_intent = Some(intent)
-  self.with_business_request(capture, () => {
+  let prepared = self.with_business_request(capture, () => {
     if business.request_intake_units > 0L {
       // construct_business_intent returned before this entry. Keep the same
       // typed output and retire only its completed transport/construction peak.
@@ -199,17 +201,40 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             })
         },
       ) {
+      Err(issue) if issue.checked_plan_refusal() is Some(problem) =>
+        Err(problem)
       Err(issue) => local_stop_submitted_preparation(issue)
       Ok((preparation, holder, authoring)) => {
         business.request_body = Some(holder)
-        (
-          preparation,
-          authoring.map(value => value.0),
-          authoring.map(value => value.1),
+        Ok(
+          (
+            preparation,
+            authoring.map(value => value.0),
+            authoring.map(value => value.1),
+          ),
         )
       }
     }
   })
+  match prepared {
+    Ok(value) => value
+    Err((code, classification)) => {
+      guard capture.local_submission_current_in_original_read(
+        settings.principal,
+        settings.connection,
+        scope,
+      ) else {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      let ClientStop(message) as refusal = local_preparation_problem_stop(
+        code,
+        classification,
+        describe_plain=true,
+      )
+      self.retain_primary(CommandApplication(message))
+      raise refusal
+    }
+  }
 }
 
 ///|

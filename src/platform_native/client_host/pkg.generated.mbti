@@ -603,7 +603,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
 
 pub fn prepare_native_local_project_http_configuration(@run_publication_host.ClientProjectConnections, Int32, String, (Int64, Int64) -> Bool, definition? : String?, transform? : ((String) -> String?)?, restoring? : Bool) -> Result[NativeLocalProjectHttpConfiguration, NativeLocalProjectHttpConfigurationIssue]
 
-pub fn[Model, Failure] prepare_native_local_pure_submission(Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue], (NativeLocalModelRoute, Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue]) -> Result[Model, Failure] raise?, (Failure) -> NativeClientModelHttpIssue?, approved~ : Bool) -> Result[(NativeLocalInstalledPureInputs, Model?), NativeLocalPurePreparationIssue[Failure]] raise?
+pub fn[Model, Failure] prepare_native_local_pure_submission(Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue], (NativeLocalModelRoute, Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue]) -> Result[Model, Failure] raise?, (Failure) -> (String, String)?, approved~ : Bool) -> Result[(NativeLocalInstalledPureInputs, Model?), NativeLocalPurePreparationIssue[Failure]] raise?
 
 pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], durability? : @run_publication_host.ClientJournalDurability, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool, runtime? : NativeLocalPackagedRuntime?) -> NativeLocalRetainedProductOpening
 
@@ -1561,6 +1561,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   RequestAuthoring(@client_local_host.ClientRequestAuthoringIssue)
   RequestBranchUnavailable
 }
+pub fn NativeClientSubmittedPreparationIssue::checked_plan_refusal(Self) -> (String, String)?
 pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(Self, NativeLocalAdoptedRequestEnvironment, NativeLocalPreparationProblemEvidence) -> (() -> ((String, String), @json.Json?))?
 
 pub enum NativeClientSubmittedRequestBody {
@@ -2253,6 +2254,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   ModelRegistrationConflict
   NormalizationUnavailable
   CompilationUnavailable
+  Compilation(@run_publication_host.ClientEffectCompilationIssue)
   RunUnavailable
   DefinitionUnavailable
   MaterialsUnavailable
@@ -3446,7 +3448,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(Self,
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(Self, NativeModelHttpConfiguration, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, original? : NativeModelHttpExecution?, saved? : @check_environment.ModelExecutionContract?) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_model_http_recovery_originals_in_original_read(Self, ArrayView[LocalModelHttpInstallationSettings], Array[@run_publication_host.ClientInferPlanGraph], @check_environment.ModelTaskLimits, replay_occurrence~ : (@run_publication_host.ClientInferOccurrence) -> Bool, registered? : (NativeLocalPackagedRuntime, (@run_publication_host.ClientInferPlanGraph, @check_environment.ModelTaskLimits, Bool) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue])?) -> Result[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection]), NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(Self, NativeLocalPackagedRuntime, Array[NativeModelHttpConfiguration], @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, originals? : Array[NativeModelHttpExecution?]?, diagnostic_ceiling? : Int32?) -> Result[(NativeModelHttpExecution, NativeModelHttpInstallation), NativeOriginalModelHttpExecutionIssue]
-pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilation_plan(Self, @client_local_host.ClientRequestPreparation[Input], Input, Array[@run_publication_host.ClientInferOccurrence], @client_local_host.ClientInstalledSequenceContracts, String, Bool, (() -> Result[Unit, Issue]) -> Result[Unit, Issue], (@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), Issue], (NativeModelRequestGraphIssue) -> Issue, (NativeClientModelHttpIssue) -> Issue, (@client_local_host.ClientRequestProgramPlanIssue) -> Issue) -> Result[NativeLocalModelCompilationPlan, Issue]
+pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilation_plan(Self, @client_local_host.ClientRequestPreparation[Input], Input, Array[@run_publication_host.ClientInferOccurrence], @client_local_host.ClientInstalledSequenceContracts, String, Bool, (() -> Result[Unit, Issue]) -> Result[Unit, Issue], (@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), Issue], (NativeLocalModelPlanningIssue) -> Issue) -> Result[NativeLocalModelCompilationPlan, Issue]
 pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_driver(Self, NativeLocalPackagedRuntime, NativeLocalCheckpointSelection, NativeOriginalModelResumeRequest[Input], (@run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientCompiledRun) -> Result[NativeLocalModelApproval, Issue], (NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])], Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientLocalRequirements?) -> Unit, (NativeClientMockModelWork) -> Unit, (NativeOriginalModelResumeIssue) -> Issue, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, registered? : ((@run_publication_host.ClientInferPlanGraph, @check_environment.ModelTaskLimits, Bool) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue])?, native_http_diagnostic_ceiling? : Int32?, file_admission? : ((NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit) -> Result[@client_local_host.ClientInstalledManagedRun, Issue])?, adopt_effect? : ((@run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials, NativeEffectModelResume) -> Result[Unit, Issue])?) -> Result[NativeOriginalModelResumeStart, Issue]
 pub fn NativeLocalJournalCapture::prepare_read_transfer_in_original_read(Self, String, String?, String?, (String, () -> Bytes?)?) -> Result[NativeLocalReadTransfer?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(Self, @run_publication_host.PreparedClientEffectComputation, NativeSavedCreateTransportSizing?, store_principal? : String?) -> Result[NativeRegisteredEffectPlan?, NativeLocalAdoptionIssue]
@@ -3700,6 +3702,13 @@ pub enum NativeLocalModelPlanBorrowIssue {
   ModelPlanRequest(@client_local_host.ClientRequestPreparationIssue)
   ModelPlanUnavailable
 }
+
+pub(all) enum NativeLocalModelPlanningIssue {
+  PlanGraph(NativeModelRequestGraphIssue)
+  PlanTransport(NativeClientModelHttpIssue)
+  PlanCompilation(@client_local_host.ClientRequestProgramPlanIssue)
+}
+pub fn NativeLocalModelPlanningIssue::submission_refusal(Self) -> (String, String)?
 
 pub struct NativeLocalModelReadOwnership {
   compiled : @run_publication_host.ClientCompiledRun
@@ -4030,7 +4039,7 @@ pub(all) enum NativeLocalPublisherBindingIssue {
 
 pub enum NativeLocalPureModelPreparationIssue[Failure] {
   BeforeAdmission(Failure)
-  ConfirmedRefusal(NativeClientModelHttpIssue, (String, String))
+  ConfirmedRefusal(Failure, (String, String))
 }
 
 pub enum NativeLocalPurePreparationIssue[Failure] {

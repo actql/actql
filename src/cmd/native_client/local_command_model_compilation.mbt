@@ -71,6 +71,7 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
 priv enum LocalCommandModelPreparationIssue {
   ModelPreparationStop(String)
   ModelPreparationOccurrence(@local_host.NativeOriginalModelHttpExecutionIssue)
+  ModelPreparationPlan(@local_host.NativeLocalModelPlanningIssue)
 }
 
 ///|
@@ -79,7 +80,21 @@ fn LocalCommandModelPreparationIssue::transport_issue(
 ) -> @local_host.NativeClientModelHttpIssue? {
   match self {
     ModelPreparationOccurrence(issue) => issue.transport_issue()
-    ModelPreparationStop(_) => None
+    ModelPreparationPlan(PlanTransport(issue)) => Some(issue)
+    ModelPreparationPlan(_) | ModelPreparationStop(_) => None
+  }
+}
+
+///|
+fn LocalCommandModelPreparationIssue::confirmed_problem(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    ModelPreparationPlan(issue) => issue.submission_refusal()
+    _ =>
+      self
+      .transport_issue()
+      .bind(@local_host.NativeClientModelHttpIssue::preparation_refusal_problem)
   }
 }
 
@@ -92,6 +107,22 @@ fn[T] LocalCommandPreparationOriginal::stop_model_preparation(
     ModelPreparationStop(message) => stop(message)
     ModelPreparationOccurrence(issue) =>
       stop(self.model_occurrence_issue(issue))
+    ModelPreparationPlan(PlanTransport(issue)) =>
+      stop(self.model_compilation_transport_issue(issue))
+    ModelPreparationPlan(PlanGraph(GraphPlan(original))) => {
+      self.retain_primary(CommandBusinessModelGraph(original))
+      stop("LocalOriginalModelGraphUnavailable")
+    }
+    ModelPreparationPlan(PlanGraph(GraphBounds(original))) => {
+      self.retain_primary(CommandBusinessModel(@local_host.Model(original)))
+      stop("LocalOriginalModelBoundsUnavailable")
+    }
+    ModelPreparationPlan(PlanGraph(GraphCapacity)) =>
+      stop("LocalOriginalModelBoundsUnavailable")
+    ModelPreparationPlan(PlanCompilation(issue)) => {
+      self.retain_primary(CommandBusinessModelGraph(issue))
+      stop("LocalOriginalModelCompilationUnavailable")
+    }
   }
 }
 
@@ -177,28 +208,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       }
     },
     select,
-    issue => {
-      ModelPreparationStop(
-        match issue {
-          @local_host.GraphPlan(original) => {
-            self.retain_primary(CommandBusinessModelGraph(original))
-            "LocalOriginalModelGraphUnavailable"
-          }
-          @local_host.GraphBounds(original) => {
-            self.retain_primary(
-              CommandBusinessModel(@local_host.Model(original)),
-            )
-            "LocalOriginalModelBoundsUnavailable"
-          }
-          @local_host.GraphCapacity => "LocalOriginalModelBoundsUnavailable"
-        },
-      )
-    },
-    issue => ModelPreparationStop(self.model_compilation_transport_issue(issue)),
-    issue => {
-      self.retain_primary(CommandBusinessModelGraph(issue))
-      ModelPreparationStop("LocalOriginalModelCompilationUnavailable")
-    },
+    issue => ModelPreparationPlan(issue),
   )
   plan.map(plan => { program: prepared, plan, })
 }

@@ -151,7 +151,7 @@ test "Fresh recorded Source refusals share the replay JSON diagnostic and keep t
   defer local_command_diagnostic_reset()
   for code in ["ACTQL_E_EXECUTION_LIMIT", "ClientProgramUnsupported"] {
     local_command_diagnostic_reset()
-    let ClientStop(plain) = local_recorded_preparation_refusal(
+    let ClientStop(plain) = local_preparation_problem_stop(
       code,
       "implementation_limit",
       describe_plain=false,
@@ -161,7 +161,7 @@ test "Fresh recorded Source refusals share the replay JSON diagnostic and keep t
       "actql-native-client: " + code,
     )
     command_diagnostic_json.val = true
-    let ClientStop(first) = local_recorded_preparation_refusal(
+    let ClientStop(first) = local_preparation_problem_stop(
       code,
       "implementation_limit",
       describe_plain=false,

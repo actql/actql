@@ -155,9 +155,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
           }
         })
       },
-      issue => ModelGraph(issue),
-      issue => ModelWork(Transport(issue)),
-      issue => Compilation(issue),
+      issue => ModelPlanning(issue),
     )
   })
 }

@@ -2734,6 +2734,7 @@ pub(all) enum ClientRequestPreparationIssue {
   ForeignOriginal
   WrongPhase
   Policy
+  CheckedPlanUnsupported
   SerializationOutputLimit
   Initial(@physical_resources.ImportedChildLedgerIssue)
   Capacity(@physical_resources.PreparationCapacityIssue)

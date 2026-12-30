@@ -224,7 +224,7 @@ fn[T] local_stop_runtime_requirements(
 }
 
 ///|
-fn local_recorded_preparation_refusal(
+fn local_preparation_problem_stop(
   code : String,
   classification : String,
   describe_plain~ : Bool,
@@ -253,7 +253,7 @@ fn[T] local_stop_recorded_preparation_refusal(
   code : String,
   classification : String,
 ) -> T raise ClientStop {
-  raise local_recorded_preparation_refusal(
+  raise local_preparation_problem_stop(
     code,
     classification,
     describe_plain=true,

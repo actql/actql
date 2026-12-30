@@ -249,60 +249,58 @@ async fn InstalledLocalSubmission::run_file_effect(
       Err(issue) => return Err(EffectCompilation(issue))
     }
     let mock = route is Some(MockRoute)
-    let models = if route is None {
-      []
+    let prepared_models = if route is None {
+      Ok([])
     } else if !mock {
-      match
-        journal.prepare_file_effect_http_models(
-          runtime,
-          configured,
-          prepared,
-          parent,
-          input,
-          contracts,
-          step => self.with_request_preparation(journal, step),
-          installed_local_file_effect_model_plan_issue,
-          registered=registered_plan,
-          listings=self.file.model_listing_origins(
-            sources.bind(files => files.listings),
-          ),
-        ) {
-        Ok(models) => models
-        Err(EffectModelPlan(issue)) if origin
-          is SubmittedEffect(submitted, original) &&
-          @installed_host.NativeLocalEffectCompilationIssue::EffectModelPreparation(
-            issue,
-          ).submission_refusal()
-          is Some(problem) =>
-          return installed_local_record_preparation_refusal(
-            journal,
-            policy,
-            original,
-            submitted,
-            scope,
-            problem,
-            unclaimed=None,
-          )
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      require_installed_local_submission(
-        @installed_host.prepare_native_local_file_effect_mock_models(
-          prepared,
-          registered_plan,
-          self.file.model_listing_origins(sources.bind(files => files.listings)),
-          parent,
-          input,
-          contracts,
-          occurrence => {
-            journal
-            .prepare_sdk_mock_model_occurrence(occurrence)
-            .map_err(issue => ModelWork(issue))
-          },
-          step => self.with_request_preparation(journal, step),
-          installed_local_file_effect_model_plan_issue,
+      journal.prepare_file_effect_http_models(
+        runtime,
+        configured,
+        prepared,
+        parent,
+        input,
+        contracts,
+        step => self.with_request_preparation(journal, step),
+        installed_local_file_effect_model_plan_issue,
+        registered=registered_plan,
+        listings=self.file.model_listing_origins(
+          sources.bind(files => files.listings),
         ),
       )
+    } else {
+      @installed_host.prepare_native_local_file_effect_mock_models(
+        prepared,
+        registered_plan,
+        self.file.model_listing_origins(sources.bind(files => files.listings)),
+        parent,
+        input,
+        contracts,
+        occurrence => {
+          journal
+          .prepare_sdk_mock_model_occurrence(occurrence)
+          .map_err(issue => ModelWork(issue))
+        },
+        step => self.with_request_preparation(journal, step),
+        installed_local_file_effect_model_plan_issue,
+      )
+    }
+    let models = match prepared_models {
+      Ok(models) => models
+      Err(EffectModelPlan(issue)) if origin
+        is SubmittedEffect(submitted, original) &&
+        @installed_host.NativeLocalEffectCompilationIssue::EffectModelPreparation(
+          issue,
+        ).submission_refusal()
+        is Some(problem) =>
+        return installed_local_record_preparation_refusal(
+          journal,
+          policy,
+          original,
+          submitted,
+          scope,
+          problem,
+          unclaimed=None,
+        )
+      Err(issue) => return Err(issue)
     }
     let first = match
       self.with_request_preparation(journal, () => {

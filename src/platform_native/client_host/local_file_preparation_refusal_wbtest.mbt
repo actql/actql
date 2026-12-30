@@ -67,17 +67,67 @@ test "compiled preparation never records an unverified original, return or resou
 }
 
 ///|
+test "checked compiler refusals exclude unknown replies and lost ownership" {
+  let pure = NativeLocalModelPlanningIssue::PlanTransport(ExecutionNotSelected)
+  let serialization = NativeLocalEffectCompilationIssue::Compilation(
+    Serialization(UnsupportedGraph),
+  )
+  let problem = Some(("ClientProgramUnsupported", "implementation_limit"))
+  assert_eq(pure.submission_refusal(), problem)
+  assert_eq(serialization.submission_refusal(), problem)
+  assert_eq(
+    NativeClientSubmittedPreparationIssue::RequestPreparation(
+      CheckedPlanUnsupported,
+    ).checked_plan_refusal(),
+    problem,
+  )
+  for
+    issue in [
+      @local.ClientRequestPreparationIssue::Policy,
+      WrongPhase,
+      ForeignOriginal,
+    ] {
+    assert_eq(
+      NativeClientSubmittedPreparationIssue::RequestPreparation(issue).checked_plan_refusal(),
+      None,
+    )
+  }
+
+  for
+    issue in [
+      NativeLocalModelPlanningIssue::PlanGraph(GraphCapacity),
+      PlanTransport(ForeignOriginal),
+      PlanTransport(Original(TransactionUnknown)),
+    ] {
+    assert_eq(issue.submission_refusal(), None)
+  }
+  for
+    issue in [
+      NativeLocalEffectCompilationIssue::Compilation(ForeignInferOwner),
+      CompilationUnavailable,
+    ] {
+    assert_eq(issue.submission_refusal(), None)
+  }
+}
+
+///|
 #cfg(target="js")
 test "compiled refusal is retained independently of RunRead before any Run" {
   let file = NativeLocalFilePreparationIssue::WholeCapacity(Unsupported)
   let model = NativeLocalFileModelPreparationIssue::ModelFileSource(
     AcquisitionUnsupported,
   )
+  let graph = NativeLocalModelPlanningIssue::PlanTransport(ExecutionNotSelected)
+  let effect = NativeLocalEffectCompilationIssue::Compilation(
+    Serialization(UnsupportedGraph),
+  )
   let output_limit = Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
   for
     refusal in [
       file.submission_refusal(),
       model.submission_refusal(),
+      graph.submission_refusal(),
+      effect.submission_refusal(),
       output_limit,
     ] {
     for deny_run_read in [false, true] {
