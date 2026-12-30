@@ -725,6 +725,59 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
 // This is not a normal installed Host/Read or a resource-funding qualification.
 #cfg(target="native")
 test "closed Checkpoint metadata reuses the first admitted snapshot without another metadata transaction" {
+  let (database, close) = open_test_pinned_journal("checkpoint-metadata-pinned")
+  defer close()
+  let crypto = epoch_test_crypto()
+  defer crypto.close_checked().unwrap()
+  let (authority, journal) = checkpoint_lookup_pinned_journal(database, crypto)
+  let scope = "sha256:" + "a".repeat(64)
+  let (reference, request, artifact) = seed_checkpoint_lookup_original(
+    journal, authority, scope,
+  )
+  let original = journal
+    .transaction(() => journal.retained(request))
+    .unwrap()
+    .unwrap()
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(database, calls)
+  authority.begin_operation(false)
+  journal.operation_active = true
+  journal.operation_record = Some(original)
+  for index in 0..<3 {
+    if index == 1 {
+      // Keep the already admitted Submission/Run relationship on this Read.
+      journal.operation_record = None
+    }
+    let value = journal
+      .lookup_checkpoint_metadata(
+        authority,
+        reference,
+        scope,
+        request,
+        1003.0,
+        () => true,
+        operations,
+      )
+      .unwrap()
+      .unwrap()
+    assert_eq(value.checkpoint_cid, artifact.checkpoint_cid)
+    assert_eq(value.revision, original.revision)
+    assert_eq(value.cancellation_requested, original.cancellation_requested())
+    assert_eq(value.state, original.checkpoint.unwrap().state)
+  }
+  // The first epoch ACK and the first metadata snapshot each own a COMMIT.
+  let stamp = journal.operation_checkpoint_version.unwrap()
+  assert_eq(operations.reads.effect_version().unwrap(), Some(stamp))
+  assert_eq(calls.filter(value => value == "begin").length(), 2)
+  assert_eq(calls.filter(value => value == "commit").length(), 2)
+  authority.end_operation()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+}
+
+///|
+#cfg(target="native")
+test "closed Checkpoint metadata rereads the original when the legacy SQLite version is unavailable outside the transaction" {
   let (host, reference, request, artifact) = local_checkpoint_lookup_fixture(
     "checkpoint-metadata-closed-original",
   )
@@ -734,6 +787,7 @@ test "closed Checkpoint metadata reuses the first admitted snapshot without anot
     .unwrap()
   let calls : Array[String] = []
   let operations = journal_test_operation_access(host.database, calls)
+  assert_true(operations.reads.effect_version() is Err(_))
   host.epoch.begin_operation(false)
   host.journal.operation_active = true
   host.journal.operation_record = Some(original)
@@ -759,13 +813,41 @@ test "closed Checkpoint metadata reuses the first admitted snapshot without anot
     assert_eq(value.cancellation_requested, original.cancellation_requested())
     assert_eq(value.state, original.checkpoint.unwrap().state)
   }
-  // The first epoch ACK and the first metadata snapshot each own a COMMIT.
-  assert_eq(calls.filter(value => value == "begin").length(), 2)
-  assert_eq(calls.filter(value => value == "commit").length(), 2)
+  // Legacy SQLite needs a transaction for every version and metadata read.
+  // The first lookup also has the original epoch ACK transaction.
+  assert_eq(calls.filter(value => value == "begin").length(), 4)
+  assert_eq(calls.filter(value => value == "commit").length(), 4)
+  assert_true(
+    host.lookup_submitted_checkpoint_metadata_with_operations(
+      epoch_test_crypto(),
+      "other-operator",
+      "cli",
+      reference,
+      request,
+      1003.0,
+      operations~,
+    )
+    is Err(Journal(AuthorizationDenied)),
+  )
+  assert_eq(calls.filter(value => value == "begin").length(), 4)
   host.epoch.end_operation()
   host.journal.operation_active = false
   host.journal.invalidate_operation_record()
   host.close().unwrap()
+}
+
+///|
+fn checkpoint_lookup_pinned_journal(
+  database : @sqlite.Database,
+  crypto : @crypto.Library,
+) -> (NativeClientEpochAuthority, NativeClientRunJournal) {
+  initialize_native_client_epoch_authority(database, crypto).unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  seed_test_journal_counters(database, SubmittedIntent).unwrap()
+  (
+    open_native_client_epoch_authority(database, crypto, 100.0).unwrap(),
+    open_native_client_run_journal(database, 8).unwrap(),
+  )
 }
 
 ///|
@@ -780,11 +862,9 @@ test "Checkpoint cache refreshes both Run slots after a sibling SQLite cancellat
     initialize_test_pinned_journal_catalog(database)
     let crypto = epoch_test_crypto()
     defer crypto.close_checked().unwrap()
-    initialize_native_client_epoch_authority(database, crypto).unwrap()
-    initialize_native_client_run_journal(database).unwrap()
-    seed_test_journal_counters(database, SubmittedIntent).unwrap()
-    let authority = open_native_client_epoch_authority(database, crypto, 100.0).unwrap()
-    let journal = open_native_client_run_journal(database, 8).unwrap()
+    let (authority, journal) = checkpoint_lookup_pinned_journal(
+      database, crypto,
+    )
     let scope = "sha256:" + "a".repeat(64)
     let (reference, request, artifact) = seed_checkpoint_lookup_original(
       journal, authority, scope,
