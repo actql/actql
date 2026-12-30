@@ -576,11 +576,12 @@ fn client_serialization_direct_source_coverage(
     client_direct_observations_cover_sources(owner, count) else {
     return None
   }
-  // Split the bounded structural selection from the Whole route check.
-  let remaining = max_work - checks - 3 * count
-  let selector_work = remaining / 2
-  let mut route_work = remaining - selector_work
-  guard select_client_direct_acquisition_occurrences(owner, selector_work)
+  let remaining = Ref(max_work - checks - 3 * count)
+  guard select_client_direct_acquisition_occurrences_owned(
+      DirectPure(owner),
+      owner,
+      remaining,
+    )
     is Ok(occurrences) &&
     client_direct_acquisition_occurrence_count(occurrences) == count else {
     return None
@@ -616,17 +617,11 @@ fn client_serialization_direct_source_coverage(
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, input, _)) &&
       inputs.get((stage, input)) is Some(original) &&
-      physical_equal(original, occurrences.checks[index]) else {
+      physical_equal(original, occurrences.checks[index]) &&
+      client_direct_acquisition_binding_at(occurrences, index)
+      is Some(SupplyPort(_, _)) else {
       return None
     }
-    let subject = @checked.source_execution_subject(original)
-    guard @context.program_identity_stage_requests(subject.owner, stage)
-      is Some(requests) &&
-      @acquisition.select_source_acquisition_route(requests, input, route_work)
-      is Ok(@acquisition.WholeInputRoute(acquisition)) else {
-      return None
-    }
-    route_work -= @acquisition.source_acquisition_work(acquisition)
     if stage == unit {
       same_stage += 1
     }
@@ -639,7 +634,11 @@ fn client_serialization_direct_source_coverage(
   } else {
     guard same_stage == 0 &&
       client_serialization_direct_source_imports(
-        owner, task, policy, occurrences, route_work,
+        owner,
+        task,
+        policy,
+        occurrences,
+        remaining.val,
       )
       is Some(bindings) else {
       return None

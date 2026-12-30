@@ -50,7 +50,7 @@ pub fn select_client_direct_acquisition_occurrences(
   select_client_direct_acquisition_occurrences_owned(
     DirectPure(prepared),
     prepared,
-    max_work,
+    Ref(max_work),
   )
 }
 
@@ -65,7 +65,7 @@ pub fn select_client_effect_direct_acquisition_occurrences(
   select_client_direct_acquisition_occurrences_owned(
     DirectEffect(prepared),
     client_effect_program_view(prepared),
-    max_work,
+    Ref(max_work),
   )
 }
 
@@ -73,19 +73,18 @@ pub fn select_client_effect_direct_acquisition_occurrences(
 fn select_client_direct_acquisition_occurrences_owned(
   retained : ClientDirectAcquisitionProgramOwner,
   prepared : PreparedClientProgram,
-  max_work : Int32,
+  remaining : Ref[Int32],
 ) -> Result[
   ClientDirectAcquisitionOccurrences,
   ClientDirectAcquisitionOccurrenceIssue,
 ] {
-  if max_work < 0 {
+  if remaining.val < 0 {
     return Err(InvalidLimits)
   }
   let graph = prepared.graph
   let checked = @strategy.graph_program(graph)
   let count = @checked.source_execution_count(checked)
   let captures = @strategy.graph_captured_prefix(graph)
-  let remaining = Ref(max_work)
   if count > remaining.val {
     return Err(WorkLimit)
   }

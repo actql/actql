@@ -47,6 +47,73 @@ test "terminal serialization refuses an unrelated ordinary Source capture" {
 }
 
 ///|
+test "terminal serialization uses the selected Source input for a residual producer port" {
+  let query = serialization_whole_capture_document(false).replace(
+    old="{\"select\":[\"id\",\"amount\"],\"as\":\"captured\"}",
+    new="{\"filter\":\"id >= 0\"},{\"select\":[\"id\",\"amount\"],\"as\":\"captured\"}",
+  )
+  let residual = query
+    .replace(
+      old="{\"select\":[\"id\",\"amount\"],\"as\":\"captured\"}],",
+      new="{\"select\":[\"id\",\"amount\"],\"as\":\"captured\"},{\"from\":\"captured\",\"derive\":{\"extra\":{\"literal\":1}},\"as\":\"derived\"}],",
+    )
+    .replace(
+      old="\"from\":\"captured\",\"fields\"",
+      new="\"from\":\"derived\",\"fields\"",
+    )
+  for (document, supplied) in [(query, false), (residual, true)] {
+    let owner = multi_source_prepared(document)
+    let task = @strategy.graph_stage_operation_task(owner.graph, 1, 1).unwrap()
+    let program = @strategy.graph_program(owner.graph)
+    let policy = @checked.prepare_serialization_output_source_policy(
+      program, 1, 1, 10000, 1000000, 100000, 100,
+    ).unwrap()
+    let available = Ref(10000)
+    let direct = select_client_direct_acquisition_occurrences_owned(
+      DirectPure(owner),
+      owner,
+      available,
+    ).unwrap()
+    if !supplied {
+      assert_eq(
+        client_direct_acquisition_binding_at(direct, 0),
+        Some(CaptureTask(0)),
+      )
+      assert_true(
+        client_serialization_direct_source_coverage(
+          owner, task, 1, policy, 10000,
+        )
+        is None,
+      )
+      continue
+    }
+    assert_eq(
+      client_direct_acquisition_binding_at(direct, 0),
+      Some(SupplyPort(0, 0)),
+    )
+    // A single source costs three policy probes and six import checks.
+    let required = @checked.source_execution_count(program) +
+      3 +
+      (10000 - available.val) +
+      6
+    let coverage = client_serialization_direct_source_coverage(
+      owner, task, 1, policy, required,
+    ).unwrap()
+    assert_eq(coverage.upstream, [(0, @pipeline.Step(2))])
+    assert_true(
+      client_serialization_direct_source_coverage(
+        owner,
+        task,
+        1,
+        policy,
+        required - 1,
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "terminal serialization distinguishes two Whole inputs in one original task" {
   let document =
     #|{"version":"actql/0.1","id":"whole-join-content","stages":[{"id":"joined","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","left_amount":"left.amount","right_amount":"right.amount"}}},{"as":"unique","assert_rows":{"unique_by":["id"]}},{"as":"attachment","serialize":{"format":"jsonl","fields":["id","left_amount","right_amount"],"name":"joined.jsonl","order_by":[{"id":"asc"},{"left_amount":"asc"},{"right_amount":"asc"}],"bounds":{"max_rows":10,"max_bytes":1024}}}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"joined","result":"file"}}}}
