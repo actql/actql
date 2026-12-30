@@ -1026,15 +1026,16 @@ const installation = immediateSeed ? {directory: process.env.ACTQL_LOCAL_STATE_D
   authorization,
 };
 let sourceObservation;
+let compositionDatabases;
 if (composed) {
   // A Site-only adoption has no database originals. Keep the scan observer
   // armed with no allowed databases; the parent counts the actual Site GET.
   if (siteOnlyModelApproval) assert.equal(adoptedDuckDb, false);
-  const databases = siteOnlyModelApproval ? {} : JSON.parse(readFileSync(
+  compositionDatabases = siteOnlyModelApproval ? {} : JSON.parse(readFileSync(
     process.env.PACKED_COMPOSITION_DATABASES ?? 'composition-databases.json', 'utf8'));
   sourceObservation = observeTwoSourceProvider(createRequire(
     new URL('./node_modules/@actql/local-node/package.json', import.meta.url))(
-      '@duckdb/node-api'), databases);
+      '@duckdb/node-api'), compositionDatabases);
   delete installation.sourceProfilePath;
   assert.equal(installedEffect, true, 'Composition requires an explicitly adopted Project');
   assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
@@ -1295,10 +1296,9 @@ async function recordSourceReadCheckpoint(checkpoint, ref, index) {
   const side = reuseFirstSource || index === 0 ? 'left' : 'right';
   assert.equal(occurrence.checkedSource.sourceRef,
     side === 'left' ? 'connector://crm/main/r#v' : 'connector://crm/right/r#v');
-  const databases = JSON.parse(readFileSync(chainedSource
-    ? process.env.PACKED_COMPOSITION_DATABASES : 'composition-databases.json', 'utf8'));
+  assert.equal(typeof compositionDatabases?.[side], 'string');
   assert.deepEqual(occurrence.readTuple, {connection: 'local-database',
-    resource: databases[side], operation: 'read'});
+    resource: compositionDatabases[side], operation: 'read'});
   writeFileSync('source-checkpoint.json', JSON.stringify(checkpoint));
 }
 const observationPolls = 400;
@@ -4325,8 +4325,8 @@ try {
         }
         continue;
       }
-      const databases = JSON.parse(await readFile(join(root,
-        'composition-databases.json'), 'utf8'));
+      assert(rceEnvironment.PACKED_COMPOSITION_DATABASES);
+      const databases = JSON.parse(await readFile(rceEnvironment.PACKED_COMPOSITION_DATABASES, 'utf8'));
       const sources = [databases.left, databases.right];
       const sourceProviderOpenCounts = [];
       const phases = [
