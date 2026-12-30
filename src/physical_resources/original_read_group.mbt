@@ -467,14 +467,8 @@ fn[T] finish_original_read_children(
   }
   // No live child can use these read snapshots now. The original census,
   // actual usage and unknown obligations remain with the same Ledger.
-  claim.descriptor.reservations.clear()
-  claim.descriptor.reservations.shrink_to_fit()
-  claim.descriptor.holdings.clear()
-  claim.descriptor.holdings.shrink_to_fit()
-  claim.descriptor.delegations.clear()
-  claim.descriptor.delegations.shrink_to_fit()
-  match settle_capacity(ledger, claim.read) {
-    Err(issue) => return Err(Resource(issue))
+  match settle_funded_read_original_tokens(claim) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   for child in group.members {

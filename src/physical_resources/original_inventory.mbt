@@ -38,6 +38,8 @@ priv struct LedgerOriginalInventory {
   mut preparation_attempt_base : Int32
   mut descriptor_issued : Bool
   mut read_claimed : Bool
+  // The funded Read owns this snapshot. Its existing retirement clears it.
+  mut read_holdings : Array[(Holding, Bool)]?
   mut closing : Bool
   // Resident even when None. The original bootstrap/installed envelope must
   // fund this reference and any live park controls before registration/use.
@@ -170,6 +172,7 @@ fn begin_original_ledger_inventory_owned(
     preparation_attempt_base: -1,
     descriptor_issued: false,
     read_claimed: false,
+    read_holdings: None,
     closing: false,
     park: None,
   })
@@ -505,6 +508,20 @@ pub fn[T] issue_recorded_original_ledger_descriptor(
   }
   value.descriptor_issued = true
   Ok(descriptor)
+}
+
+///|
+/// A normal producer must keep its original holding until the funded Read
+/// returns it. Owning stop and physical cleanup keep their existing ports.
+pub fn original_read_retains_holding(
+  ledger : Ledger,
+  holding : Holding,
+) -> Bool {
+  physical_equal(holding.owner, ledger) &&
+  holding.live &&
+  ledger.original_inventory is Some(inventory) &&
+  inventory.read_holdings is Some(snapshot) &&
+  snapshot.any(entry => entry.1 && physical_equal(entry.0, holding))
 }
 
 ///|

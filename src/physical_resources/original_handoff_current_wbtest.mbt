@@ -41,6 +41,69 @@ test "handed off consumer observes original origin without restoring initial usa
 }
 
 ///|
+fn check_funded_read_result_holding(grouped : Bool) -> Unit raise {
+  let ledger = read_capacity_fixture(100L, 100L)
+  let bootstrap = reserve_capacity(ledger, 3L, 2L).unwrap()
+  let identity = begin_original_ledger_inventory(ledger, bootstrap, 5, 3, 0).unwrap()
+  let producer = reserve_attempt(ledger, 0L, 10L, 12L).unwrap()
+  let previous = retain_allocation(ledger, producer, 4L).unwrap()
+  settle_completed_output_reservation(ledger, producer, Some(previous), 4L, 0L).unwrap()
+  let origin = original_read_test_origin()
+  let descriptor = issue_recorded_original_ledger_descriptor(identity, origin).unwrap()
+  assert_false(original_read_retains_holding(ledger, previous))
+  let (retained, execution) = if grouped { (14L, 10L) } else { (7L, 5L) }
+  let claim = fund_original_read(
+    ledger, origin, descriptor, retained, execution,
+  ).unwrap()
+  let (consumer, sibling) = if grouped {
+    let second = { ..origin, run: "later-model", }
+    let children = claim_funded_read_preparations(
+      claim,
+      origin,
+      [origin, second],
+      [7L, 7L],
+      [5L, 5L],
+    ).unwrap()
+    (children[0], Some(children[1]))
+  } else {
+    (claim_funded_read_preparation(claim, origin, 7L, 5L).unwrap(), None)
+  }
+  enter_funded_read_consumer(consumer, origin, 7L, 5L).unwrap()
+  let (_, child) = handoff_funded_read_consumer_capacity(
+    consumer, origin, 10L, 5L,
+  ).unwrap()
+  let later = retain_allocation(ledger, child.reservation, 4L).unwrap()
+  assert_true(original_read_retains_holding(ledger, previous))
+  assert_false(original_read_retains_holding(ledger, later))
+  assert_false(
+    original_read_retains_holding(read_capacity_fixture(100L, 100L), previous),
+  )
+  assert_true(funded_read_consumer_handed_off_origin(consumer) is Some(_))
+  assert_true(
+    settle_funded_read_consumer(consumer, false) is Err(CleanupPending),
+  )
+  assert_true(original_read_retains_holding(ledger, previous))
+  assert_true(funded_read_consumer_handed_off_origin(consumer) is None)
+  release_allocation(ledger, later).unwrap()
+  settle_capacity(ledger, child).unwrap()
+  settle_funded_read_consumer(consumer, true).unwrap()
+  if sibling is Some(sibling) {
+    assert_true(original_read_retains_holding(ledger, previous))
+    settle_funded_read_consumer(sibling, true).unwrap()
+  }
+  assert_false(original_read_retains_holding(ledger, previous))
+  release_allocation(ledger, previous).unwrap()
+  assert_eq(ledger_usage(ledger).held_bytes, 0L)
+  assert_true(finish_original_ledger_inventory(ledger, true).unwrap())
+}
+
+///|
+test "funded Reads keep the preceding Result's exact holding until return" {
+  check_funded_read_result_holding(false)
+  check_funded_read_result_holding(true)
+}
+
+///|
 fn handed_off_output_fixture(
   quantities~ : QuantityAmounts? = None,
 ) -> (Ledger, FundedReadConsumer[OriginalReadTestOrigin], Reservation) {

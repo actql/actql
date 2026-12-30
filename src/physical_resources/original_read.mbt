@@ -526,6 +526,7 @@ pub fn[T] fund_original_read(
   }
   descriptor.claimed = true
   inventory.read_claimed = true
+  inventory.read_holdings = Some(descriptor.holdings)
   Ok({
     descriptor,
     read,
@@ -785,6 +786,29 @@ pub fn[T] stop_funded_read(
 }
 
 ///|
+fn[T] settle_funded_read_original_tokens(
+  claim : FundedReadClaim[T],
+) -> Result[Unit, OriginalReadIssue] {
+  let descriptor = claim.descriptor
+  match settle_capacity(descriptor.ledger, claim.read) {
+    Err(issue) => return Err(Resource(issue))
+    Ok(_) => ()
+  }
+  if descriptor.ledger.original_inventory is Some(inventory) &&
+    inventory.read_holdings is Some(holdings) &&
+    physical_equal(holdings, descriptor.holdings) {
+    inventory.read_holdings = None
+  }
+  descriptor.reservations.clear()
+  descriptor.reservations.shrink_to_fit()
+  descriptor.holdings.clear()
+  descriptor.holdings.shrink_to_fit()
+  descriptor.delegations.clear()
+  descriptor.delegations.shrink_to_fit()
+  Ok(())
+}
+
+///|
 // Existing owning cleanup supplies the physical acknowledgement. Failed close,
 // cancellation request and read completion must pass false, retaining both
 // reservations. Handoff leaves this custody with that same owning cleanup.
@@ -830,13 +854,10 @@ pub fn[T] settle_funded_read(
   if reservation_check(ledger, claim.read.reservation) is Err(issue) {
     return Err(Resource(issue))
   }
-  claim.descriptor.reservations.clear()
-  claim.descriptor.reservations.shrink_to_fit()
-  claim.descriptor.holdings.clear()
-  claim.descriptor.holdings.shrink_to_fit()
-  claim.descriptor.delegations.clear()
-  claim.descriptor.delegations.shrink_to_fit()
-  settle_capacity(ledger, claim.read).unwrap()
+  match settle_funded_read_original_tokens(claim) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   // Failed cleanup retains both directions. A retired escaped consumer must
   // not keep the original graph alive after its reservation has been returned.
   match claim.phase {

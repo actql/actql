@@ -2583,6 +2583,11 @@ fn captured_managed_producer_releasable(
     ) {
     return false
   }
+  if run.resources[producer] is Some(resource) &&
+    resource.holding is Some(holding) &&
+    @resources.original_read_retains_holding(run.ledger, holding) {
+    return false
+  }
   let mut has_consumer = false
   for edge in run.graph.data_iter() {
     if edge.producer == producer {

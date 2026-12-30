@@ -433,6 +433,8 @@ pub fn original_read_bootstrap_available(Ledger, CapacityReservation) -> Bool
 
 pub fn original_read_children_construction_slots(Int32) -> (Int64, Int64, Int64)?
 
+pub fn original_read_retains_holding(Ledger, Holding) -> Bool
+
 pub fn[T] original_read_workspace_binding_current(OriginalReadWorkspaceBinding[T], T, SharedCapacity) -> Bool
 
 pub fn[T] original_resource_invalidation_current(OriginalResourceInvalidationRequest[T], OriginalResourcePark[T], T) -> OriginalResourceInvalidationRequest[T]?

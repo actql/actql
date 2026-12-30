@@ -18,12 +18,12 @@ pub fn preparation_inventory_initial_control_slots(
   let slots = max_reservations.to_int64() +
     max_holdings.to_int64() +
     max_delegations.to_int64()
-  // Inventory1H7R8W, identity1H2R, three slot records3H6R3W,
+  // Inventory1H8R8W, identity1H2R, three slot records3H6R3W,
   // ledger Some and returned identity Ok2H2R2W. Three scalar order arrays;
   // three original-token Maps and one count Map with <=max_holdings entries.
   guard @shape.collection_construction_extent({
       records: 7L,
-      record_references: 17L,
+      record_references: 18L,
       record_words: 13L,
       reference_arrays: 0L,
       reference_items: 0L,
