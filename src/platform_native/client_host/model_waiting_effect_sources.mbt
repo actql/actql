@@ -515,7 +515,7 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
   }
   for index in 0..<(end - start) {
     guard entries.get(start + index) is Some(entry) &&
-      entry.recorded &&
+      entry.activation is Recorded(_) &&
       entry.page_recorded &&
       entry.activation_revision is Some(_) &&
       @publication.model_lookup_attempt_original(done.receipt, index)

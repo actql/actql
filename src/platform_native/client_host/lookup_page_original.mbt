@@ -44,6 +44,26 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
 }
 
 ///|
+// Ordinals restart for each lookup. The slot identifies the activation
+// across occurrences; the ordinal must match within that original batch.
+fn recorded_lookup_page_entry(
+  entries : Array[NativeMockLookupJournalEntry],
+  slot_cid : String,
+  batch_index : Int32,
+) -> NativeMockLookupJournalEntry? {
+  guard entries.iter().find_first(entry => entry.slot_cid == slot_cid)
+    is Some(entry) &&
+    entry.activation is Recorded(index) &&
+    index == batch_index &&
+    !entry.page_attempted &&
+    !entry.page_recorded &&
+    entry._retained_page is None else {
+    return None
+  }
+  Some(entry)
+}
+
+///|
 fn NativeClientMockModelWork::persist_original_lookup_page(
   self : Self,
   page : @host.ClientKeyedNativeCapturedPage,
@@ -54,14 +74,8 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
     !self.advancing &&
     self.first_start is Some(_) &&
     self.lookup_entries is Some(entries) &&
-    entries.iter().find_first(e => e.slot_cid == page.call_slot_cid)
+    recorded_lookup_page_entry(entries, page.call_slot_cid, page.batch_index)
     is Some(entry) &&
-    entry._retained_original is Some(activation) &&
-    activation.batch_index == page.batch_index &&
-    entry.recorded &&
-    !entry.page_attempted &&
-    !entry.page_recorded &&
-    entry._retained_page is None &&
     entry.activation_body is Some(activation_body) &&
     entry.activation_revision is Some(activation_revision) else {
     return Err(ForeignOriginal)

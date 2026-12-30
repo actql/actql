@@ -548,3 +548,44 @@ test "declared listing lends its rebound Model profile and physical evidence wit
     ),
   )
 }
+
+///|
+test "Lookup page adoption follows the committed slot and its own batch after original retirement" {
+  let entry = (slot, index) => NativeMockLookupJournalEntry::{
+    slot_cid: slot,
+    activation: Recorded(index),
+    attempted: true,
+    activation_body: Some(@utf8.encode(slot)),
+    activation_revision: Some(1L),
+    _retained_page: None,
+    page_attempted: false,
+    page_recorded: false,
+  }
+  let first = entry("first", 0)
+  let second = entry("second", 1)
+  let next = entry("next", 0)
+  let entries = [first, second, next]
+  for original in [first, second, next] {
+    let index = if physical_equal(original, second) { 1 } else { 0 }
+    assert_true(
+      physical_equal(
+        recorded_lookup_page_entry(entries, original.slot_cid, index).unwrap(),
+        original,
+      ),
+    )
+    assert_true(
+      recorded_lookup_page_entry(entries, original.slot_cid, index + 1) is None,
+    )
+  }
+  assert_true(recorded_lookup_page_entry(entries, "foreign", 0) is None)
+  first.page_attempted = true
+  assert_true(recorded_lookup_page_entry(entries, "first", 0) is None)
+  first.page_recorded = true
+  assert_true(recorded_lookup_page_entry(entries, "first", 0) is None)
+  assert_true(
+    physical_equal(
+      recorded_lookup_page_entry(entries, "next", 0).unwrap(),
+      next,
+    ),
+  )
+}

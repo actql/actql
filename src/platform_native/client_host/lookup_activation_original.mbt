@@ -1,11 +1,17 @@
 ///|
+// Only a known COMMIT can replace the original graph with its batch ordinal.
+priv enum NativeLookupActivation {
+  Retaining(@host.ClientKeyedNativeActivation)
+  Recorded(Int32)
+}
+
+///|
 // One original's persistence observation in the existing Work/Journal, not a
 // Source, Ledger, cleanup owner or issuer. Retained BEFORE first fallible I/O.
 priv struct NativeMockLookupJournalEntry {
   slot_cid : String
-  mut _retained_original : @host.ClientKeyedNativeActivation?
+  mut activation : NativeLookupActivation
   mut attempted : Bool
-  mut recorded : Bool
   mut activation_body : Bytes?
   mut activation_revision : Int64?
   mut _retained_page : @host.ClientKeyedNativeCapturedPage?
@@ -109,7 +115,9 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
       array,
       fields,
       {
-        // Entry H1/R5/W4 plus original/body Some H2/R2/W2 and revision
+        // Entry H1/R5/W3. Activation holds either the original reference
+        // or the recorded ordinal. Allow the larger count on each axis.
+        // Activation and body Some H2/R2/W3 and revision
         // Some H1/W1, six (name,contract)
         // and five (name,count) pairs,
         // and current-Read (3Refs+bound Int) / transaction (9Refs) closures.
@@ -145,9 +153,8 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
   }
   let entry = {
     slot_cid: @publication.publication_contract_identity(original.slot),
-    _retained_original: Some(original),
+    activation: Retaining(original),
     attempted: false,
-    recorded: false,
     activation_body: None,
     activation_revision: None,
     _retained_page: None,
@@ -264,12 +271,11 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
       reads~,
     )
     // Keep a known COMMIT even if the following Read/current return fails.
-    if result is Ok(_) {
-      entry.recorded = true
+    if result is Ok(_) && entry.activation is Retaining(held) {
       // The durable original is now in the Journal. Do not retain the whole
       // lookup/Request graph past its own payload retirement through this
       // persistence observation. An uncertain transaction keeps that original.
-      entry._retained_original = None
+      entry.activation = Recorded(held.batch_index)
     }
     result.map_err(issue => Journal(issue))
   })

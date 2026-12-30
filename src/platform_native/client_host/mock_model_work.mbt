@@ -1662,7 +1662,7 @@ pub fn NativeClientMockModelWork::close(
     }
     if self.lookup_entries is Some(entries) {
       for entry in entries {
-        if (entry.attempted && !entry.recorded) ||
+        if (entry.attempted && entry.activation is Retaining(_)) ||
           (entry.page_attempted && !entry.page_recorded) {
           // The original Journal owns this unresolved write/return. A Model
           // close cannot turn ambiguous activation/adoption into no send.
