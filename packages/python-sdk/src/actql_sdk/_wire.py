@@ -131,6 +131,10 @@ def valid_body(operation, body):
         return False
     if operation == 'connect':
         return True
+    if operation in ('static-explanation', 'run-explanation') and not all(
+            valid(body[key], {'type': 'integer', 'minimum': 1, 'maximum': limit})
+            for key, limit in RESULT_DESCRIPTION_LIMITS.items()):
+        return False
     if operation == 'lookup-submission':
         return submission_ref(body['submissionRef'])
     if operation == 'submit-named-intent':
@@ -147,14 +151,16 @@ def valid_body(operation, body):
             if key in body:
                 submitted[key] = body[key]
         return valid_body('submit', submitted | {'requestId': body['submissionRef']['nonce']}) and (body['parameters'] is None or type(body['parameters']) is dict)
-    if operation in ('submit', 'check'):
+    if operation in ('submit', 'check', 'static-explanation'):
         is_check = operation == 'check'
         if is_check:
             if body['scope'] not in ('template_only', 'bound_input') or body['kind'] not in ('text', 'program'):
                 return False
-            if body['scope'] == 'bound_input' and body['parameters'] is not None and type(body['parameters']) is not dict:
-                return False
-        elif not bounded_text(body['requestId']) or body['kind'] not in ('aql', 'program'):
+        elif body['kind'] not in ('aql', 'program'):
+            return False
+        elif operation == 'submit' and not bounded_text(body['requestId']):
+            return False
+        if body.get('parameters') is not None and type(body['parameters']) is not dict:
             return False
         item = body['input']
         if body['kind'] == 'program':
@@ -200,4 +206,24 @@ def valid_body(operation, body):
     if operation == 'wait':
         return ((body['until'] is None or bounded_text(body['until'], 128))
                 and (body['since'] is None or valid(body['since'], SCHEMAS['run_state']['properties']['revision'])))
-    return operation in ('attach', 'status', 'reconcile')
+    return operation in ('attach', 'status', 'reconcile', 'run-explanation')
+
+
+def run_explanation(value, ref):
+    required = {'version', 'run_ref', 'explanation'}
+    if (type(value) is not dict or not required <= value.keys() <= required | {'plan_view', 'execution_attempts'}
+            or value['version'] != 'actql-run-explanation-view/0.1'
+            or value['run_ref'] != ref
+            or ('plan_view' in value and type(value['plan_view']) is not dict)
+            or ('execution_attempts' in value and type(value['execution_attempts']) is not list)):
+        return False
+    explanation = value['explanation']
+    if type(explanation) is not dict:
+        return False
+    if explanation.get('state') == 'projected':
+        return set(explanation) == {'state', 'facts'} and type(explanation['facts']) is dict
+    if explanation.get('state') == 'refused':
+        return (set(explanation) == {'state', 'code'}
+                and explanation['code'] in ('RunExplanationEncodingRejected', 'RunExplanationReadLimit'))
+    return (set(explanation) == {'state', 'reason'} and explanation['state'] == 'not_projected'
+            and explanation['reason'] in ('not_retained', 'profile_not_supported'))

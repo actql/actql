@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import httpx
 from actql_sdk import AsyncClient, Client, ClientError, Signer
-from fixtures import PROFILE
+from fixtures import ADMISSION, AUTHORITY, PROFILE, RUN_CHECKPOINT, RUN_REF
 from test_checkpoints import SUMMARY, original_checkpoint_clock
 
 
@@ -17,6 +17,7 @@ class Peer:
         self.signatures = []
         self.lookup = {'items': [deepcopy(SUMMARY)]}
         self.loss = None
+        self.resolution = None
 
     async def handle(self, request):
         operation = request.url.path.rsplit('/', 1)[1]
@@ -24,12 +25,18 @@ class Peer:
         self.operations.append((operation, body))
         if operation == 'connect':
             return httpx.Response(200, json=PROFILE)
+        if operation == 'attach':
+            return httpx.Response(200, json=ADMISSION)
         if operation == self.loss:
             raise httpx.ReadError('Original reply unavailable')
         if operation == 'checkpoints':
             return httpx.Response(200, json=self.lookup)
         assert operation == 'resolve'
         answer, = body['items']
+        if self.resolution is not None:
+            return httpx.Response(200, json={'results': [
+                {'checkpointCid': answer['checkpointCid'], **self.resolution},
+            ]})
         resolution = json.loads(answer['resolutionWire'])
         return httpx.Response(200, json={'results': [{'checkpointCid': answer['checkpointCid'],
             'status': 'committed', 'decision': resolution['decision'],
@@ -39,7 +46,7 @@ class Peer:
         def sign(raw):
             self.signatures.append((reviewer, raw))
             return bytes(64)
-        return Signer('alice-key', reviewer, sign)
+        return Signer('alice-key', reviewer, sign, authority_scope_cid=AUTHORITY)
 
 
 class CheckpointConvenienceTests(unittest.IsolatedAsyncioTestCase):
@@ -79,6 +86,38 @@ class CheckpointConvenienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['results'][0]['decision'], 'rejected')
         self.assertEqual(result['signed'][0]['approvalEvidenceWire'], '')
         self.assertEqual(len(peer.signatures), 1)
+
+    async def test_execution_decisions_require_its_own_pending_checkpoint(self):
+        peer = Peer()
+        client = await self.client(peer, signer=peer.signer())
+        run = await client.attach(RUN_REF)
+        effect = RUN_CHECKPOINT
+        for summary, code in [
+            (None, 'CheckpointNotPending'),
+            (SUMMARY | {'checkpointId': 'review'}, 'CheckpointRunMismatch'),
+            (effect | {'subject': effect['subject'] | {'runDefinitionCid': 'sha256:' + '0' * 64}},
+             'CheckpointRunMismatch'),
+        ]:
+            peer.lookup = {'items': [] if summary is None else [summary]}
+            for decide in (run.approve, run.reject):
+                with self.subTest(summary=summary, decision=decide.__name__), self.assertRaises(ClientError) as failure:
+                    await decide('review')
+                self.assertEqual(failure.exception.code, code)
+        self.assertEqual(peer.signatures, [])
+        self.assertEqual([op for op, _ in peer.operations], ['connect', 'attach'] + ['checkpoints'] * 6)
+
+        peer.lookup = {'items': [effect]}
+        peer.resolution = {'status': 'invalid', 'reason': 'authorization'}
+        self.assertEqual((await run.approve('review'))['results'][0]['reason'], 'authorization')
+        peer.resolution = None
+        approved = await run.approve('review')
+        rejected = await run.reject('review')
+        for observed, expected in [(approved, 'approved'), (rejected, 'rejected')]:
+            self.assertEqual(observed['results'][0]['decision'], expected)
+            resolution = json.loads(observed['signed'][0]['resolutionWire'])
+            self.assertEqual(resolution['checkpoint_cid'], effect['checkpointCid'])
+            self.assertEqual(resolution['review_projection_cid'], effect['reviewProjectionCid'])
+        self.assertEqual([op for op, _ in peer.operations][-6:], ['checkpoints', 'resolve'] * 3)
 
     async def test_explicit_resolution_can_use_or_override_configured_signer(self):
         peer = Peer()

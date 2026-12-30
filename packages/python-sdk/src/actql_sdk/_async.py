@@ -13,13 +13,24 @@ from . import _wire as wire
 from ._errors import ClientError, RequestConflict, _retain_context_cleanup
 from ._connection import NO_TOKEN as _NO_TOKEN, remote_connection as _remote_connection, valid_dsn_credential as _valid_dsn_credential
 from ._run_state import RunState
-from ._values import Observation, content_cid, decode_json, freeze, snapshot, thaw, wire_bytes
+from ._values import Observation, _admit_value, content_cid, decode_json, freeze, snapshot, thaw, wire_bytes
 from ._diagnostics import bind_check, retain_submission_check
 from ._checkpoints import capture_signer, signed_answer, review_bytes_match_cid
 
 _submission_inputs = weakref.WeakKeyDictionary()
 _MISSING = object()
 _HTTP_SUBMISSION_REFUSALS = frozenset(map(tuple, wire.CONTRACT['http_submission_refusals']))
+
+
+def _program_input(value, format, declarations):
+    if type(value) is str and format is not _MISSING:
+        source = {'text': value, 'format': format}
+        if declarations is not _MISSING:
+            source['parameterDeclarations'] = declarations
+        return 'aql', source
+    if type(value) is dict and format is _MISSING and declarations is _MISSING:
+        return 'program', value
+    raise ClientError('InvalidClientRequest')
 
 
 def _submission_context(body, original=None):
@@ -328,18 +339,38 @@ class AsyncClient:
         value = await self._request('check', body)
         return bind_check(value, body)
 
-    def start(self, program, *, submission_ref=None, request_id=None, parameters=None, attempt_id=None, stop_before=_MISSING, read_only=_MISSING):
-        reference = self._submission_candidate(submission_ref, request_id)
-        return self._prepare_start('program', program, reference, parameters, attempt_id, stop_before, read_only,
-                                   request_name=_MISSING if request_id is None else request_id)
+    def explain(self, input, *, format=_MISSING, parameter_declarations=_MISSING, parameters=None,
+                max_wire_bytes=65536, max_nodes=10000, max_depth=64):
+        if type(input) is str and format is _MISSING:
+            format = 'aql-text'
+        kind, item = _program_input(input, format, parameter_declarations)
+        body = self._body('static-explanation', {
+            'kind': kind, 'input': item, 'parameters': parameters,
+            'maxWireBytes': max_wire_bytes, 'maxNodes': max_nodes, 'maxDepth': max_depth,
+        })
+        body.pop('connection')
+        return self._explain(body)
 
-    def start_source(self, text, *, format, submission_ref=None, request_id=None, parameters=None, parameter_declarations=_MISSING, attempt_id=None, stop_before=_MISSING, read_only=_MISSING):
-        item = {'text': text, 'format': format}
-        if parameter_declarations is not _MISSING:
-            item['parameterDeclarations'] = parameter_declarations
-        reference = self._submission_candidate(submission_ref, request_id)
-        return self._prepare_start('aql', item, reference, parameters, attempt_id, stop_before, read_only,
-                                   request_name=_MISSING if request_id is None else request_id)
+    async def _explain(self, body):
+        value = await self._read_explanation('static-explanation', body)
+        required = {'version', 'plan', 'facts', 'context'}
+        if (type(value) is not dict or not required <= value.keys() <= required | {'source_pushdown'}
+                or value['version'] != 'actql-static-explanation/0.1'
+                or any(type(value[key]) is not dict for key in ('plan', 'facts', 'context'))
+                or ('source_pushdown' in value and type(value['source_pushdown']) is not list)):
+            raise ClientError('InvalidHostStaticExplanation')
+        return Observation(value)
+
+    async def _read_explanation(self, operation, body):
+        value = await self._request(operation, body, body['maxWireBytes'])
+        _admit_value(value, body['maxNodes'], body['maxDepth'] - 1, measure_fresh=True)
+        return value
+
+    def run(self, input, *, format=_MISSING, submission_ref=None, request_id=None, parameters=None,
+            parameter_declarations=_MISSING, attempt_id=None, stop_before=_MISSING, read_only=_MISSING):
+        return self._start(self._capture_start(
+            input, format, parameter_declarations, submission_ref, request_id,
+            parameters, attempt_id, stop_before, read_only))
 
     def _submission_candidate(self, reference, request_id):
         if reference is not None and request_id is not None:
@@ -349,12 +380,11 @@ class AsyncClient:
         # epoch nonce, client cache or permission to repeat preparation.
         return self.new_submission() if reference is None else reference
 
-    def _prepare_start(self, kind, input, reference, parameters, attempt_id, stop_before, read_only=_MISSING, *, request_name=_MISSING):
-        return self._start(self._capture_start(kind, input, reference, parameters, attempt_id, stop_before, read_only,
-                                              request_name=request_name))
-
-    def _capture_start(self, kind, input, reference, parameters, attempt_id, stop_before, read_only, *, request_name=_MISSING):
-        body = snapshot({'kind': kind, 'input': input, 'submissionRef': thaw(reference), 'parameters': parameters,
+    def _capture_start(self, input, format, declarations, submission_ref, request_id, parameters,
+                       attempt_id, stop_before, read_only):
+        kind, item = _program_input(input, format, declarations)
+        reference = self._submission_candidate(submission_ref, request_id)
+        body = snapshot({'kind': kind, 'input': item, 'submissionRef': thaw(reference), 'parameters': parameters,
                          'attemptRef': {'operation': 'submit', 'attemptId': str(uuid.uuid4()) if attempt_id is None else attempt_id}})
         intent = {key: body[key] for key in ('kind', 'input', 'parameters')}
         if stop_before is not _MISSING:
@@ -363,9 +393,9 @@ class AsyncClient:
             body['readOnly'] = intent['readOnly'] = snapshot(read_only)
         body['intentCid'] = content_cid({'version': 'actql-submitted-intent/0.1',
                                       'intent': intent}, data_keys=True)
-        if request_name is not _MISSING:
-            body['requestName'] = snapshot(request_name)
-        self._body('submit-named-intent' if request_name is not _MISSING else 'submit-intent', body)
+        if request_id is not None:
+            body['requestName'] = snapshot(request_id)
+        self._body('submit-named-intent' if request_id is not None else 'submit-intent', body)
         return body
 
     def sql(self, text, parameters=None, **options):
@@ -381,12 +411,8 @@ class AsyncClient:
             raise ClientError('InvalidResultName')
         if parameters is not None and type(parameters) is not dict:
             raise ClientError('InvalidQueryParameters')
-        reference = self._submission_candidate(submission_ref, request_id)
-        item = {'text': text, 'format': format}
-        if parameter_declarations is not _MISSING:
-            item['parameterDeclarations'] = parameter_declarations
-        body = self._capture_start('aql', item, reference, parameters, attempt_id, _MISSING, True,
-                                   request_name=_MISSING if request_id is None else request_id)
+        body = self._capture_start(text, format, parameter_declarations, submission_ref, request_id,
+                                   parameters, attempt_id, _MISSING, True)
         query = AsyncQuery(self, body, result)
         _submission_inputs[query] = freeze(snapshot(body))
         return query
@@ -478,26 +504,29 @@ class AsyncClient:
         return Observation(value)
 
     def approve(self, checkpoint_id):
-        return self._decide_checkpoint(checkpoint_id, 'approved')
+        return self._decide_checkpoint(checkpoint_id, 'approved', {})
 
     def reject(self, checkpoint_id):
-        return self._decide_checkpoint(checkpoint_id, 'rejected')
+        return self._decide_checkpoint(checkpoint_id, 'rejected', {})
 
-    def _decide_checkpoint(self, checkpoint_id, decision):
+    def _decide_checkpoint(self, checkpoint_id, decision, expected_subject):
         if self._closed:
             raise ClientError('ClientClosed')
         body = {'after': '', 'limit': 1, 'checkpointId': checkpoint_id}
         self._body('checkpoints', body)
         signer = capture_signer(self._signer)
-        return self._answer_checkpoint(body, decision, signer)
+        return self._answer_checkpoint(body, decision, signer, expected_subject)
 
-    async def _answer_checkpoint(self, body, decision, signer):
+    async def _answer_checkpoint(self, body, decision, signer, expected_subject):
         # The exact original summary comes from the Host/Journal, never an
         # independent Client cache, a fabricated Preview or a paging search.
         page = await self._checkpoints(body)
         if not page['items']:
             raise ClientError('CheckpointNotPending')
-        return await self.resolve_checkpoints([{'checkpoint': page['items'][0],
+        checkpoint = page['items'][0]
+        if any(checkpoint['subject'].get(key) != value for key, value in expected_subject.items()):
+            raise ClientError('CheckpointRunMismatch')
+        return await self.resolve_checkpoints([{'checkpoint': checkpoint,
                                                 'decision': decision}], signer=signer)
 
     def review_checkpoint(self, checkpoint, *, max_bytes=65536):
@@ -607,6 +636,31 @@ class AsyncExecution:
 
     async def reconcile(self):
         return await self._observe('reconcile')
+
+    def explain(self, *, max_wire_bytes=65536, max_nodes=10000, max_depth=64):
+        body = self._client._body('run-explanation', {
+            'ref': thaw(self.ref), 'maxWireBytes': max_wire_bytes,
+            'maxNodes': max_nodes, 'maxDepth': max_depth,
+        })
+        body.pop('connection')
+        return self._explain(body)
+
+    async def _explain(self, body):
+        value = await self._client._read_explanation('run-explanation', body)
+        if not wire.run_explanation(value, body['ref']):
+            raise ClientError('InvalidHostRunExplanation')
+        return Observation(value)
+
+    def approve(self, checkpoint_id):
+        return self._decide_checkpoint(checkpoint_id, 'approved')
+
+    def reject(self, checkpoint_id):
+        return self._decide_checkpoint(checkpoint_id, 'rejected')
+
+    def _decide_checkpoint(self, checkpoint_id, decision):
+        return self._client._decide_checkpoint(checkpoint_id, decision, {
+            'kind': 'run_unit', 'runDefinitionCid': self.ref['runDefinitionCid'],
+        })
 
     def cancel(self, *, cancel_id=None, expected_revision=None, attempt_id=None):
         if expected_revision is not None and not wire.valid(expected_revision, {'type': 'integer', 'minimum': 0, 'maximum': 2147483647}):

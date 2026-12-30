@@ -10,6 +10,35 @@ PROFILE = {'version': 'actql-client-host/0.1', 'mode': 'remote', 'owner': 'remot
                'maxReadWireBytes': 4096, 'maxRowWireBytes': 1024, 'maxRowRetainedValueBytes': 2048,
                'maxRetainedValueBytes': 4096, 'maxRows': 100, 'maxBatchRows': 10, 'maxBatchRetainedValueBytes': 2048}}
 ADMISSION = {'ref': RUN_REF, 'durability': 'durable', 'revision': 0}
+STATIC_EXPLANATION = {
+    'version': 'actql-static-explanation/0.1',
+    'plan': {'version': 'actql-plan-view/0.1'},
+    'facts': {'version': 'actql-explanation-facts/0.1'},
+    'context': {},
+}
+RUN_EXPLANATION = {
+    'version': 'actql-run-explanation-view/0.1',
+    'run_ref': RUN_REF,
+    'explanation': {'state': 'not_projected', 'reason': 'not_retained'},
+    'plan_view': STATIC_EXPLANATION['plan'],
+    'execution_attempts': [{
+        'task': 0, 'attempt': 0, 'strategy_revision': 1, 'site': 'local',
+        'logical_step_ids': [], 'candidates': [], 'quantities': [],
+    }],
+}
+RUN_CHECKPOINT = {
+    'checkpointId': 'review',
+    'checkpointCid': 'sha256:' + 'e' * 64,
+    'kind': 'effect_set',
+    'phase': 'commit',
+    'subject': {'kind': 'run_unit', 'runId': 'run-a', 'runDefinitionCid': RUN_REF['runDefinitionCid']},
+    'requiredArtifact': {'type': 'effect_set_preview', 'cid': 'sha256:' + 'f' * 64},
+    'reviewProjectionCid': 'sha256:' + 'a' * 64,
+    'requirements': ['effect_scope_approved'],
+    'createdAt': '2026-09-26T00:00:00.000Z',
+    'expiresAt': '2026-09-27T00:00:00.000Z',
+    'humanSummary': 'Stored Effect preview',
+}
 REVISION = 'rev:' + '1' * 64
 SELECTED = {'mode': 'remote', 'owner': 'remote', 'durability': 'durable', 'consentRefs': [], 'runners': []}
 

@@ -78,11 +78,8 @@ class Client:
             raise ClientError('ClientClosed')
         return self._client.new_submission(**options)
 
-    def start(self, program, **options):
-        return Execution(self, self._call(self._client.start, program, **options))
-
-    def start_source(self, text, **options):
-        return Execution(self, self._call(self._client.start_source, text, **options))
+    def run(self, input, **options):
+        return Execution(self, self._call(self._client.run, input, **options))
 
     def sql(self, text, parameters=None, **options):
         _outside_loop()
@@ -98,6 +95,9 @@ class Client:
 
     def check(self, input, **options):
         return self._call(self._client.check, input, **options)
+
+    def explain(self, input, **options):
+        return self._call(self._client.explain, input, **options)
 
     def lookup_submission(self, reference):
         return self._call(self._client.lookup_submission, reference)
@@ -159,6 +159,15 @@ class Execution:
 
     def reconcile(self):
         return self._client._call(self._execution.reconcile)
+
+    def explain(self, **options):
+        return self._client._call(self._execution.explain, **options)
+
+    def approve(self, checkpoint_id):
+        return self._client._call(self._execution.approve, checkpoint_id)
+
+    def reject(self, checkpoint_id):
+        return self._client._call(self._execution.reject, checkpoint_id)
 
     def cancel(self, **options):
         return self._client._call(self._execution.cancel, **options)

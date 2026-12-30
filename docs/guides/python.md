@@ -40,7 +40,7 @@ with Client.connect(
 argument is the parameters map. `all()` reads every row; `rows()` streams.
 Both run inside the `with` block — the handle is closed when it ends.
 
-Short queries read; a Program with an Effect goes through `start_source`.
+Short queries read; a Program with an Effect goes through `run()`.
 
 ## Connecting
 
@@ -72,7 +72,7 @@ only when that Host supports Checkpoints.
 
 ```python
 source = open("churn-risk.aql").read()
-execution = client.start_source(
+execution = client.run(
     source,
     format="aql",
     parameters={"owner": "kim"},
@@ -82,7 +82,9 @@ state = execution.wait()
 print(state.status)              # "succeeded", "waiting_checkpoint", "failed", …
 ```
 
-`start_source` checks the Program and starts a durable Run. `wait()` returns
+`run()` submits the Program and returns an Execution. Pass `format=` for
+text, or pass the Program dictionary directly. With `AsyncClient`, use
+`await client.run(...)` and `await execution.wait()`. `wait()` returns
 at the next **stable state** — waiting for a decision, waiting for
 reconciliation, or final — as a `RunState` dataclass with `status`,
 `checkpoint`, `effects` and `revision`. If the Run is already stable, `wait()`
@@ -123,7 +125,7 @@ waits in the Store:
 
 ```python
 if len(ckpt.items) <= 100:
-    client.approve(ckpt.id)
+    execution.approve(ckpt.id)
     final = execution.wait(since=state.revision)
 else:
     notify_reviewer(run_ref=execution.ref, checkpoint=ckpt.id)
@@ -131,9 +133,12 @@ else:
     # a later process attaches to execution.ref and reads the outcome.
 ```
 
-`approve()` and `reject()` sign the decision with the client's configured
-signer and bind it to that exact preview. Approving continues the same Run;
-rejecting ends it as `cancelled` with nothing sent.
+`execution.approve(checkpoint_id)` and `execution.reject(checkpoint_id)`
+read the specified pending Checkpoint and verify that it belongs to the
+Execution before signing. Approving continues the same Run. Rejecting ends it as
+`cancelled`. Use `client.approve(checkpoint_id)` or
+`client.reject(checkpoint_id)` for a Checkpoint created before a Run or when
+reviewing multiple Runs.
 
 `client.checkpoints()`,
 `client.review_checkpoint(item)` and
@@ -162,7 +167,7 @@ the Program, parameters, inputs and authorization scope are the same. The same
 `request_id` with different content raises `RequestConflict`:
 
 ```python
-execution = client.start_source(source, format="aql", request_id="nightly-2026-10-15")
+execution = client.run(source, format="aql", request_id="nightly-2026-10-15")
 ```
 
 ## Checking without running
@@ -174,8 +179,17 @@ if outcome.report.verdict != "valid":
         print(reason.code, reason.location)
 ```
 
-`client.plan(source, format="aql")` returns what `actql explain` prints, as
-data.
+`client.explain(source, format="aql")` returns the Host's static explanation.
+Read its Plan with `explanation["plan"]` and its explanation facts with
+`explanation["facts"]`. String input defaults to `aql-text`; a Program dictionary
+already specifies its structure. This operation creates no Run.
+
+Use `execution.explain()` to read the explanation for an existing Run. Its
+`plan_view` and `execution_attempts` fields are present when the Host has retained
+and can disclose them. The `explanation` field reports whether explanation facts
+are available. A refusal limited to the facts is reported in that field with
+`state="refused"` and the Host's code. Retained Plan and attempt information
+can still be present. With `AsyncExecution`, await the same method.
 
 Reading a file's content, creating one with `SERIALIZE` and collecting a
 Result are three different things; [Working with files](../authoring.md#working-with-files)
@@ -192,6 +206,7 @@ Failures raise `actql_sdk.ClientError` with a stable `code`.
 | `RequestConflict` | The `request_id` was used before with a different Program, parameters, inputs or scope |
 | `SubmissionUnknown` | The reply to a start was lost. Look the request up; do not start again under a new ID |
 | `ResolutionUnknown` | The reply to an approval was lost; resend the same items — the Host recognises the repeat and does not apply it twice |
+| `CheckpointRunMismatch` | The specified pending Checkpoint belongs to a different Run or precedes Run creation |
 | `ClientClosed` | The client was closed |
 
 A lost reply never means nothing happened. Look the request or Run up by its

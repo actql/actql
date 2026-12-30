@@ -12,7 +12,7 @@ from actql_sdk import AsyncClient
 async def example(endpoint, token):
     async with await AsyncClient.connect(endpoint, token) as client:
         reference = client.new_submission()
-        run = await client.start_source(
+        run = await client.run(
             "SELECT 1 AS n", format="sql", submission_ref=reference)
         state = await run.wait()
         if state["status"] == "succeeded":
@@ -24,7 +24,7 @@ from actql_sdk import Client
 
 with Client.connect(endpoint, token) as client:
     reference = client.new_submission()
-    run = client.start_source(
+    run = client.run(
         "SELECT 1 AS n", format="sql", submission_ref=reference)
     state = run.wait()
     if state["status"] == "succeeded":
@@ -34,6 +34,14 @@ with Client.connect(endpoint, token) as client:
 Sync calls reject with `SyncClientInRunningEventLoop` before I/O when a caller's
 event loop is running. Use the async facade there. The sync facade owns a private,
 persistent Runner; it does not stop or nest an application loop.
+
+Use `run(program)` for a Program dictionary and `run(text, format=...)` for
+text. Use `wait()` on the returned Execution to observe a stable state.
+`explain(input, format=...)` reads a static explanation with the Plan under
+`["plan"]`. For explanation, text defaults to `aql-text`, and a Program
+dictionary takes no format argument.
+Use `execution.explain()` for a saved Run. It reads the Host's explanation
+along with the retained `plan_view` and `execution_attempts` when available.
 
 ## Lazy short queries
 
@@ -62,7 +70,7 @@ The same original submission carries `readOnly: true`. The Common admission
 Owner checks the complete checked Effect inventory of that same preparation
 before Source, Model, Preview or Effect work. This is a restriction, not an
 authorization grant or `stop_before="commit"`; even a zero-row or unreachable
-Effect requires the general `start_source` surface. An older Host that cannot
+Effect requires the general `run()` surface. An older Host that cannot
 admit the restriction refuses it; the SDK never removes it or sends a separate
 check as a substitute.
 
@@ -82,8 +90,8 @@ retired or uncertain history never becomes a fresh submission. The captured
 input retains the proposed reference, while `execution.submission` identifies
 the actual original selected by the Host.
 
-Omission on general `start`/`start_source` preserves their original behavior;
-their explicit `read_only=True` selects the same restriction. `False` and `None`
+Omission on general `run()` preserves the original behavior;
+explicit `read_only=True` selects the same restriction. `False` and `None`
 are invalid choices. No restriction is inferred when attaching to a Run.
 
 After one submission and one stable wait, the query selects an available named
@@ -122,12 +130,12 @@ To request the existing Host's stop before the first write, select the closed
 literal on the original submission:
 
 ```python
-run = client.start_source(effect_text, format="sql",
+run = client.run(effect_text, format="sql",
     submission_ref=client.new_submission(), stop_before="commit")
-# Async: run = await client.start_source(..., stop_before="commit")
+# Async: run = await client.run(..., stop_before="commit")
 ```
 
-The same option is available on `start(program, ...)`. It is a restriction,
+The same option is available on `run(program, ...)`. It is a restriction,
 not a write grant or a COMMIT acknowledgement; the existing Checkpoint,
 Preview and authorization Owners still decide whether execution may continue.
 Omit the argument when no requested stop is needed. Explicit `None`, booleans
@@ -158,6 +166,12 @@ with Client.connect(endpoint, token, signer=signer) as client:
     client.approve(original_checkpoint_id)
     # Or client.reject(original_checkpoint_id).
 ```
+
+For a Checkpoint owned by an Execution, call `run.approve(checkpoint_id)` or
+`run.reject(checkpoint_id)`. These methods verify the Checkpoint's Run reference
+before invoking the configured signer. A Checkpoint for another Run or a
+preparation attempt raises `CheckpointRunMismatch`. The Client methods also
+support pre-Run Checkpoints.
 
 The convenience calls perform one exact pending-ID metadata lookup in the
 original Host/Journal and delegate to `resolve_checkpoints`. They do not cache
