@@ -393,7 +393,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
       match @local_host.native_local_submission_record_phase(record) {
         HeldPreparation =>
           RetainedPreparation(self.local_held_request_reply(host, record))
-        PreparationRefused(_, _) =>
+        PreparationRefused =>
           local_stop_saved_preparation_refusal(capture, settings, scope, record)
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")

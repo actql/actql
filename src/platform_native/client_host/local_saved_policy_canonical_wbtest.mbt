@@ -816,8 +816,7 @@ test "Native preparation refusal settles only the exact original preparing revis
         abort("The refusal was not recorded on the original Submission")
       }
       assert_true(
-        native_local_submission_record_phase(refused)
-        is PreparationRefused(_, _),
+        native_local_submission_record_phase(refused) is PreparationRefused,
       )
       assert_true(
         capture.record_local_preparation_refusal_in_original_read(
@@ -845,7 +844,7 @@ test "Native preparation refusal settles only the exact original preparing revis
         abort("Original refusal not retained")
       }
       assert_true(
-        native_local_submission_record_phase(saved) is PreparationRefused(_, _),
+        native_local_submission_record_phase(saved) is PreparationRefused,
       )
       assert_eq(saved.revision, preparing.revision + 1L)
       assert_eq(saved.reference.wire, preparing.reference.wire)

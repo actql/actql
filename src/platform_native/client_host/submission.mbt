@@ -174,7 +174,7 @@ pub fn native_client_submitted_intent_revision(
 
 ///|
 /// The original stored explanation only; it grants no Run or retry authority.
-pub fn native_client_submitted_preparation_problem(
+fn native_client_submitted_preparation_problem(
   value : NativeClientSubmittedIntentRecord,
 ) -> (String, String)? {
   if value.cancelled_before_admission {
@@ -185,7 +185,7 @@ pub fn native_client_submitted_preparation_problem(
 }
 
 ///|
-pub fn native_client_submitted_preparation_refusal_phase(
+fn native_client_submitted_preparation_refusal_phase(
   value : NativeClientSubmittedIntentRecord,
 ) -> String {
   if value.cancelled_before_admission {

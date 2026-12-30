@@ -276,8 +276,11 @@ test "Native first Run Write honors the original Request cancellation after reop
   assert_eq(native_client_submitted_intent_revision(record), 0L)
   assert_true(native_client_submitted_run_admission(record) is None)
   assert_true(
-    native_local_submission_record_phase(record)
-    is PreparationRefused("ClientRequestCancelled", "operation_failed"),
+    native_local_submission_record_phase(record) is PreparationRefused,
+  )
+  assert_eq(
+    native_client_submitted_preparation_problem(record),
+    Some(("ClientRequestCancelled", "operation_failed")),
   )
   assert_eq(
     native_client_submitted_preparation_refusal_phase(record),

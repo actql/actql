@@ -46,7 +46,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
   ResultPolicyUnavailable
   DefinitionUnavailable
   SourceInstallationCapacity(@resources.LedgerIssue)
-  SourcePreparationRefused((String, String))
+  SourcePreparationRefused(NativeClientSubmittedIntentRecord)
   SourceRefusalAuthority
   SourceRefusalWrite(NativeLocalAdoptionIssue)
   Acceptance(NativeLocalAdoptionIssue)
@@ -474,19 +474,40 @@ fn[Failure] NativeLocalJournalCapture::record_compiled_preparation_refusal(
   if !ports.selection_current.map(check => check()).unwrap_or(true) {
     return (ports.refuse)(SourceRefusalAuthority)
   }
-  if policy.debug_resume is Some(_) {
-    return (ports.refuse)(SourcePreparationRefused(problem))
-  }
-  match
-    self.record_local_preparation_refusal_in_original_read(
+  (ports.refuse)(
+    self.compiled_preparation_refusal_in_original_read(
       policy,
       selection.original,
       problem,
       ports.clock,
+    ),
+  )
+}
+
+///|
+/// Keep the selected Submission for disclosure under the current RunRead.
+pub fn NativeLocalJournalCapture::compiled_preparation_refusal_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  original : NativeClientSubmittedIntentRecord,
+  problem : (String, String),
+  clock : () -> Double,
+) -> NativeLocalCompiledRunIssue {
+  if policy.debug_resume is Some(_) {
+    // A parked Run already owns its Submission. Resume cannot replace it
+    // with a preparation refusal or disclose a newly computed reason.
+    return SourcePreparationRefused(original)
+  }
+  match
+    self.record_local_preparation_refusal_in_original_read(
+      policy,
+      original,
+      problem,
+      clock,
       unclaimed=None,
     ) {
-    Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
-    Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
+    Ok(record) => SourcePreparationRefused(record)
+    Err(issue) => SourceRefusalWrite(issue)
   }
 }
 

@@ -1,6 +1,7 @@
 ///|
 fn local_compiled_run_failure(
   selection : LocalCommandBusinessPreparation,
+  policy : @local_host.NativeLocalRunPolicyBinding,
   issue : @local_host.NativeLocalCompiledRunIssue,
   ordinary_values~ : Bool,
 ) -> ClientStop {
@@ -36,12 +37,23 @@ fn local_compiled_run_failure(
     DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
     SourceInstallationCapacity(_) =>
       ClientStop("LocalSourceCaptureCapacityUnavailable")
-    SourcePreparationRefused((code, classification)) =>
-      local_recorded_preparation_refusal(
-        code,
-        classification,
-        describe_plain=false,
-      )
+    SourcePreparationRefused(record) =>
+      match
+        selection.capture.read_policy_preparation_refusal_in_original_read(
+          policy,
+          selection.scope,
+          record,
+        ) {
+        Ok(refusal) =>
+          local_recorded_preparation_refusal(
+            refusal.problem.0,
+            refusal.problem.1,
+            describe_plain=false,
+          )
+        Err(Journal(AuthorizationDenied)) =>
+          ClientStop("LocalSubmissionAuthorizationDenied")
+        Err(_) => ClientStop("LocalCompiledRunNotReady")
+      }
     SourceRefusalAuthority => ClientStop("LocalSubmissionAuthorizationDenied")
     SourceRefusalWrite(issue) => {
       local_report_submission_failure(issue)
@@ -284,6 +296,7 @@ async fn local_run_prepared_computation(
           CompiledRun(original) =>
             local_compiled_run_failure(
               selection,
+              policy,
               original,
               ordinary_values=!source && !profile.special,
             )

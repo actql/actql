@@ -2214,7 +2214,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   FileWorkPreparation(@client_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@physical_resources.LedgerIssue)
   AdoptionRefusal((String, String))
-  SourcePreparationRefused((String, String))
+  SourcePreparationRefused(@client_host.NativeClientSubmittedIntentRecord)
   Publication(@client_host.NativeClientValuesPublicationIssue)
   Commit(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)
   Observation(@client_host.NativeLocalObservedRunStateIssue)

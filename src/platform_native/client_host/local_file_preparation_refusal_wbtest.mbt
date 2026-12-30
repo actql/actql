@@ -54,16 +54,31 @@ test "compiled preparation never records an unverified original, return or resou
 
 ///|
 #cfg(target="js")
-test "compiled refusal closes only the current HTTPS preparing intent before any Run" {
+test "compiled refusal is retained independently of RunRead before any Run" {
+  for deny_run_read in [false, true] {
+    check_compiled_preparation_refusal(deny_run_read)
+  }
+}
+
+///|
+#cfg(target="js")
+fn check_compiled_preparation_refusal(deny_run_read : Bool) -> Unit raise {
   let (intent, preparation, prepared) = source_policy_preparation()
   let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
   defer close()
   let account = @utf8.encode(wire)
+  let denied = @utf8.encode(
+    wire.replace(
+      old="\"entry_id\":\"read-run\",\"outcome\":\"allow\"",
+      new="\"entry_id\":\"read-run\",\"outcome\":\"deny\"",
+    ),
+  )
+  let account_now = Ref(account)
   let write_in_read = () => {
     capture
     .admit_configured_https_write_in_original_read(
       "operator",
-      () => Some(account),
+      () => Some(account_now.val),
       "selected-realization",
     )
     .unwrap()
@@ -72,6 +87,13 @@ test "compiled refusal closes only the current HTTPS preparing intent before any
   let problem = NativeLocalFilePreparationIssue::WholeCapacity(Unsupported)
     .submission_refusal()
     .unwrap()
+  let decision_record : Ref[
+    (
+      Int64,
+      NativeClientSubmittedIntentRecord,
+      Result[NativeLocalSavedPreparationRefusal, NativeLocalAdoptionIssue],
+    )?,
+  ] = Ref(None)
   let reference = capture
     .with_original_read(_ => {
       let (_, epoch) = capture
@@ -82,6 +104,9 @@ test "compiled refusal closes only the current HTTPS preparing intent before any
       let reference = prepare_native_client_submission_reference(
         epoch, "compiled-source-refusal",
       ).unwrap()
+      if deny_run_read {
+        account_now.val = denied
+      }
       let write = write_in_read()
       let original = capture
         .record_submitted_intent_in_original_read(
@@ -133,13 +158,36 @@ test "compiled refusal closes only the current HTTPS preparing intent before any
         match (mode, decision) {
           (0, Err(CompiledRunUnavailable)) | (1, Err(SourceRefusalAuthority)) =>
             ()
-          (2, Err(SourcePreparationRefused(saved))) if saved == problem => ()
+          (2, Err(SourcePreparationRefused(saved))) =>
+            decision_record.val = Some(
+              (
+                original.revision,
+                saved,
+                capture.read_policy_preparation_refusal_in_original_read(
+                  policy, scope, saved,
+                ),
+              ),
+            )
           _ => abort("unexpected compiled refusal outcome")
         }
       }
       reference
     })
     .unwrap()
+  guard decision_record.val is Some((before, refused, disclosed)) else {
+    fail("missing compiled refusal")
+  }
+  assert_eq(refused.reference.wire, reference.wire)
+  assert_eq(refused.revision, before + 1L)
+  assert_true(refused.run_admission is None)
+  if deny_run_read {
+    assert_true(disclosed is Err(Journal(AuthorizationDenied)))
+  } else {
+    let authorized = disclosed.unwrap()
+    assert_eq(authorized.problem, problem)
+    assert_eq(authorized.phase, "preparation_failed")
+  }
+  account_now.val = account
   let observed = capture
     .with_original_read(_ => {
       capture.lookup_submitted_intent_in_original_read(

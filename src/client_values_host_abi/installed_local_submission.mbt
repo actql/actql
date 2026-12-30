@@ -131,7 +131,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   FileWorkPreparation(@installed_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
   AdoptionRefusal((String, String))
-  SourcePreparationRefused((String, String))
+  SourcePreparationRefused(@installed_host.NativeClientSubmittedIntentRecord)
   Publication(@installed_host.NativeClientValuesPublicationIssue)
   Commit(@local_publication.NativeRunPublicationIssue)
   Observation(@installed_host.NativeLocalObservedRunStateIssue)
@@ -965,26 +965,6 @@ fn installed_local_record_preparation_refusal(
 }
 
 ///|
-fn installed_local_read_saved_preparation_refusal(
-  journal : @installed_host.NativeLocalJournalCapture,
-  policy : @installed_host.NativeLocalRunPolicyBinding,
-  scope : String,
-  record : @installed_host.NativeClientSubmittedIntentRecord,
-) -> Result[
-  @installed_host.NativeLocalSavedPreparationRefusal,
-  @installed_host.NativeLocalAdoptionIssue,
-] {
-  let (principal, connection) = policy.subjects()
-  journal.read_saved_preparation_refusal_in_original_read(
-    record,
-    scope,
-    principal,
-    connection,
-    policy.configured_https_write().map(pair => pair.1),
-  )
-}
-
-///|
 fn installed_local_preparation_failed_reply(
   journal : @installed_host.NativeLocalJournalCapture,
   policy : @installed_host.NativeLocalRunPolicyBinding,
@@ -993,29 +973,12 @@ fn installed_local_preparation_failed_reply(
   submitted : InstalledLocalSubmissionReference,
   kind : String,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
-  guard installed_local_read_saved_preparation_refusal(
-      journal, policy, scope, record,
+  guard journal.read_policy_preparation_refusal_in_original_read(
+      policy, scope, record,
     )
     is Ok(refusal) else {
     return Err(PublicationUnavailable)
   }
-  installed_local_preparation_problem_reply(
-    submitted,
-    @installed_host.native_client_submitted_intent(record),
-    refusal.problem,
-    kind,
-    phase=refusal.phase,
-  )
-}
-
-///|
-fn installed_local_preparation_problem_reply(
-  submitted : InstalledLocalSubmissionReference,
-  intent : @host.ClientSubmittedIntent,
-  problem : (String, String),
-  kind : String,
-  phase~ : String = "preparation_failed",
-) -> Result[String, InstalledLocalSubmissionIssue] {
   let reference = @json.parse(
     @installed_host.native_client_submission_reference_wire(submitted.reference),
   ) catch {
@@ -1027,9 +990,9 @@ fn installed_local_preparation_problem_reply(
       kind,
       installed_local_preparation_problem_outcome(
         reference,
-        intent,
-        problem,
-        phase~,
+        @installed_host.native_client_submitted_intent(record),
+        refusal.problem,
+        phase=refusal.phase,
       ),
     ),
   )
@@ -1188,7 +1151,7 @@ fn installed_local_observe_accepted_reply(
           installed_local_held_reply(journal, record, submitted, kind).map(value => {
             Some(value)
           })
-        PreparationRefused(_, _) =>
+        PreparationRefused =>
           installed_local_preparation_failed_reply(
             journal, policy, scope, record, submitted, kind,
           ).map(value => Some(value))
@@ -1826,8 +1789,8 @@ async fn InstalledLocalSubmission::run_computation(
               | Acceptance(issue) => Journal(issue)
               SourceInstallationCapacity(issue) =>
                 SourceInstallationCapacity(issue)
-              SourcePreparationRefused(problem) =>
-                SourcePreparationRefused(problem)
+              SourcePreparationRefused(record) =>
+                SourcePreparationRefused(record)
               SourceRefusalAuthority =>
                 Journal(@installed_host.Journal(AuthorizationDenied))
               EffectCompilation
@@ -1898,18 +1861,10 @@ async fn InstalledLocalSubmission::run_computation(
       self.model.publish_evaluation()
     }
     match result {
-      Err(SourcePreparationRefused(problem)) => {
-        guard journal.require_submitted_run_read_in_original_read(policy, scope)
-          is Ok(_) else {
-          return Err(PublicationUnavailable)
-        }
-        installed_local_preparation_problem_reply(
-          submitted,
-          input.intent(),
-          problem,
-          "recorded",
+      Err(SourcePreparationRefused(record)) =>
+        installed_local_preparation_failed_reply(
+          journal, policy, scope, record, submitted, "recorded",
         )
-      }
       _ => result
     }
   } catch {
@@ -2433,7 +2388,10 @@ async fn run_installed_local_submission(
             }
           })
         }
-        let record_preparation_refusal = (problem, refusal_report) => {
+        let record_preparation_refusal = (
+          problem : (String, String),
+          refusal_report : Json?,
+        ) => {
           let recorded = journal.record_rejected_local_submission_in_original_read(
             policy,
             scope,
@@ -2474,12 +2432,8 @@ async fn run_installed_local_submission(
                 installation.namespace_id,
                 scope,
                 CheckAtProjection(policy),
-                refusal_report=if fresh &&
-                  @installed_host.native_client_submitted_preparation_problem(
-                    record,
-                  ) ==
-                  Some(problem) {
-                  refusal_report
+                refusal_report=if fresh {
+                  refusal_report.map(report => (problem, report))
                 } else {
                   None
                 },

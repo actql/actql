@@ -283,19 +283,12 @@ async fn local_effect_prepare_start_with_clocks(
           issue.submission_refusal() is Some(problem) => {
           // Compilation has returned the Request loan. Now persist the
           // refusal against the exact preparing Submission.
-          let failure : @local_host.NativeLocalCompiledRunIssue = match
-            original.capture.record_local_preparation_refusal_in_original_read(
-              binding,
-              record,
-              problem,
-              epoch_now,
-              unclaimed=None,
-            ) {
-            Ok(_) => SourcePreparationRefused(problem)
-            Err(cause) => SourceRefusalWrite(cause)
-          }
+          let failure = original.capture.compiled_preparation_refusal_in_original_read(
+            binding, record, problem, epoch_now,
+          )
           raise local_compiled_run_failure(
             original,
+            binding,
             failure,
             ordinary_values=false,
           )

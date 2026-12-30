@@ -314,10 +314,6 @@ pub fn native_client_submitted_preparation_intent_cid(NativeClientSubmittedPrepa
 
 pub fn native_client_submitted_preparation_lowered_effect_query(NativeClientSubmittedPreparation) -> Bool
 
-pub fn native_client_submitted_preparation_problem(NativeClientSubmittedIntentRecord) -> (String, String)?
-
-pub fn native_client_submitted_preparation_refusal_phase(NativeClientSubmittedIntentRecord) -> String
-
 pub fn native_client_submitted_restart_history(NativeClientSubmittedIntentRecord) -> (String, String)?
 
 pub fn native_client_submitted_run_admission(NativeClientSubmittedIntentRecord) -> NativeClientSubmittedRunAdmission?
@@ -2006,7 +2002,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
   ResultPolicyUnavailable
   DefinitionUnavailable
   SourceInstallationCapacity(@physical_resources.LedgerIssue)
-  SourcePreparationRefused((String, String))
+  SourcePreparationRefused(NativeClientSubmittedIntentRecord)
   SourceRefusalAuthority
   SourceRefusalWrite(NativeLocalAdoptionIssue)
   Acceptance(NativeLocalAdoptionIssue)
@@ -3356,6 +3352,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run
 pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, () -> String, (@run_publication_host.ClientModelResumePreparationOriginal) -> Result[NativeOriginalModelResumeSelection[Work], Issue], (NativeLocalAdoptionIssue) -> Issue, lease_ms? : Int64, configured_reviewer? : (String, () -> Bytes?)?) -> Result[(Work, NativeOriginalModelContinuation), Issue]
 pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, NativeClientSubmissionReference, String, String, Int64) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::compiled_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> NativeLocalCompiledRunIssue
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_effect_site_seed_in_original_read(Self) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(Self, String, Bytes?) -> Result[NativeLocalConfiguredHttpsCheckSubject, NativeLocalRunReadAdmissionIssue]
@@ -3473,6 +3470,7 @@ pub fn NativeLocalJournalCapture::read_model_resume_preparation_in_original_read
 pub fn NativeLocalJournalCapture::read_original_model_http_configurations(Self, ArrayView[LocalModelHttpInstallationSettings], @check_environment.ModelTaskLimits) -> Result[Array[NativeModelHttpConfiguration], NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[@run_publication_host.ClientSubmittedIntent, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_read(Self, NativeLocalPolicyAuthority, String, @publication_store.Store, Double, String, Int32, String?) -> Result[String, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::read_policy_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, String, NativeClientSubmittedIntentRecord) -> Result[NativeLocalSavedPreparationRefusal, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_preparation_resume_input_in_original_read(Self, NativeLocalPreparationSelection, String, String, String) -> Result[NativeLocalApprovedPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(Self) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_preparation_refusal_in_original_read(Self, NativeClientSubmittedIntentRecord, String, String, String, NativeLocalConfiguredHttpsWrite?) -> Result[NativeLocalSavedPreparationRefusal, NativeLocalAdoptionIssue]
@@ -4894,7 +4892,7 @@ pub(all) enum NativeLocalSubmissionRecordIssue {
 }
 
 pub(all) enum NativeLocalSubmissionRecordPhase {
-  PreparationRefused(String, String)
+  PreparationRefused
   AlreadyAdmitted(NativeClientSubmittedRunAdmission)
   HeldPreparation
   AwaitingAdmission

@@ -372,7 +372,7 @@ fn installed_local_recorded_submission_projection(
   namespace_id : String,
   scope : String,
   read : InstalledLocalSubmissionProjectionRead,
-  refusal_report~ : Json? = None,
+  refusal_report~ : ((String, String), Json)? = None,
 ) -> Result[Json, String] {
   let policy = match read {
     AdmissionReadChecked(policy) | CheckAtProjection(policy) => policy
@@ -410,17 +410,20 @@ fn installed_local_recorded_submission_projection(
         "submissionRef": ref_json,
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
-    PreparationRefused(_, _) =>
-      installed_local_read_saved_preparation_refusal(
-        journal, policy, scope, record,
-      )
+    PreparationRefused =>
+      journal
+      .read_policy_preparation_refusal_in_original_read(policy, scope, record)
       .map_err(installed_local_submission_lookup_issue)
       .map(refusal => {
         installed_local_preparation_problem_outcome(
           ref_json,
           intent,
           refusal.problem,
-          refusal_report~,
+          refusal_report=match refusal_report {
+            Some((problem, report)) if problem == refusal.problem =>
+              Some(report)
+            _ => None
+          },
           phase=refusal.phase,
         )
       })

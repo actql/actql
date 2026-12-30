@@ -421,7 +421,7 @@ fn local_submission_lookup_selected(
   )
   let refusal = if observed is Submitted(record) &&
     @local_host.native_local_submission_record_phase(record)
-    is PreparationRefused(_, _) {
+    is PreparationRefused {
     let projected = match capture {
       Some(original) =>
         original
@@ -607,7 +607,7 @@ fn local_submission_lookup_reply(
             .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnknown"))
         }
         AwaitingAdmission => fields.set("phase", Json::string("preparing"))
-        PreparationRefused(_, _) => {
+        PreparationRefused => {
           guard refusal is Some(original) else {
             stop("LocalSubmissionLookupUnavailable")
           }

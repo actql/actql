@@ -201,7 +201,7 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(_, _) =>
+          PreparationRefused =>
             local_stop_saved_preparation_refusal(
               capture, settings, scope, record,
             )
@@ -303,7 +303,7 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(_, _) =>
+          PreparationRefused =>
             local_stop_saved_preparation_refusal(
               capture, settings, scope, record,
             )

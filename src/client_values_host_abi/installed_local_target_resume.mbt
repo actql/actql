@@ -154,7 +154,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
     if inputs is Some(Err(InitialRefusal(cause, refusal))) {
       raise InstalledLocalSubmissionStop(
         if held is Some(_) {
-          SourcePreparationRefused(refusal.problem())
+          AdoptionRefusal(refusal.problem())
         } else {
           Capacity(cause)
         },
@@ -288,8 +288,7 @@ fn installed_approval_preparation_problem(
   issue : InstalledLocalSubmissionIssue,
 ) -> (String, String)? {
   match issue {
-    SourcePreparationRefused(problem) | AdoptionRefusal(problem) =>
-      Some(problem)
+    AdoptionRefusal(problem) => Some(problem)
     Capacity(cause) =>
       cause.initial_input_refusal().map(refusal => refusal.problem())
     _ if installed_approval_capacity_issue(issue) =>

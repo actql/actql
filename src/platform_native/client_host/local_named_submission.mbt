@@ -279,6 +279,23 @@ pub fn NativeLocalJournalCapture::read_saved_preparation_refusal_in_original_rea
 }
 
 ///|
+pub fn NativeLocalJournalCapture::read_policy_preparation_refusal_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  scope : String,
+  record : NativeClientSubmittedIntentRecord,
+) -> Result[NativeLocalSavedPreparationRefusal, NativeLocalAdoptionIssue] {
+  let (principal, connection) = policy.subjects()
+  self.read_saved_preparation_refusal_in_original_read(
+    record,
+    scope,
+    principal,
+    connection,
+    policy.https_write,
+  )
+}
+
+///|
 /// Compatibility lookup on the standalone Host uses its original RunRead
 /// and the same saved refusal projection.
 pub fn NativeLocalHostConnection::read_saved_preparation_refusal(

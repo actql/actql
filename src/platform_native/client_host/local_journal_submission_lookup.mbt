@@ -189,8 +189,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
     self
     .confirm_initial_submission_attempt(record, namespace_id)
     .bind(_ => {
-      if native_local_submission_record_phase(record)
-        is PreparationRefused(_, _) {
+      if native_local_submission_record_phase(record) is PreparationRefused {
         // The attempt custody check followed the request-ID selection fence.
         // Disclose through current RunRead, using the already selected row.
         self
