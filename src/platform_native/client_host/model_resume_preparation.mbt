@@ -1615,6 +1615,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     }
     if project_selection is Some(cid) {
       return self.project_file_model_recovery_approval_in_original_read(
+        runtime,
         settings,
         authorization,
         cid,
@@ -1687,6 +1688,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         return bind(context.environment, None)
       }
       self.with_model_declarations(
+        runtime,
         sources,
         settings.principal,
         context.environment,

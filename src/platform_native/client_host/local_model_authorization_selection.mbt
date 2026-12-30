@@ -399,6 +399,7 @@ fn NativeLocalJournalCapture::project_file_model_approval_in_original_read(
 /// can reproduce the Check Environment, but supplies no acquired Model rows.
 fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_read(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   settings : LocalHostSettings,
   original : NativeLocalModelAuthorizationOriginal,
   expected : String,
@@ -423,10 +424,13 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
           Some(settings),
         ) &&
         settings.source_configurations.get(0) == Some(name) =>
-        self.with_model_declarations(sources, settings.principal, base, (
-          environment,
-          _,
-        ) => Ok(environment))
+        self.with_model_declarations(
+          runtime,
+          sources,
+          settings.principal,
+          base,
+          (environment, _) => Ok(environment),
+        )
       _ => Err(ModelAuthorizationSourceBindingRequired)
     }
     // A selected Project extends the registered submission Environment.
@@ -458,10 +462,11 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
 }
 
 ///|
-/// Rebuild all adopted File declarations in their original order. The
-/// temporary readers are returned even when the approval comparison fails.
+/// Use submission's adopted File preparation, including its writable
+/// Mappings. The temporary declarations are retired even on refusal.
 fn[T] NativeLocalJournalCapture::with_model_declarations(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   sources : NativeLocalInstalledSources,
   principal : String,
   base : @checked.CheckEnvironment,
@@ -470,24 +475,17 @@ fn[T] NativeLocalJournalCapture::with_model_declarations(
     NativeLocalModelApprovalIssue,
   ],
 ) -> Result[T, NativeLocalModelApprovalIssue] {
-  NativeLocalFileRun::new()
-  .prepare_installed_declarations(self, sources, principal, (retained, working) => {
-    self.fund_saved_result_read_metadata(retained, working)
-  })
+  let file = NativeLocalFileRun::new()
+  defer file.retire_declarations()
+  file
+  .prepare_installation(self, runtime, Some(sources), principal, base)
   .map_err(issue => {
     match issue {
       Authority(cause) => ModelAuthorizationAdoption(cause)
       _ => ModelAuthorizationSourceBindingRequired
     }
   })
-  .bind(selected => {
-    guard selected is Some(file) else { return consume(base, None) }
-    defer file.retire()
-    file
-    .prepare_check_environment(base)
-    .map_err(_ => ModelAuthorizationSourceBindingRequired)
-    .bind(environment => consume(environment, Some(file)))
-  })
+  .bind(environment => consume(environment, file.declared_sources()))
 }
 
 ///|
