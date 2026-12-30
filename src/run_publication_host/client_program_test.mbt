@@ -1421,7 +1421,7 @@ test "ordinary values document prepares one named Effect-free result" {
     prepared,
   )
   assert_eq(
-    @run_publication_host.admit_source_free_client_request_identity_record(
+    @run_publication_host.admit_client_request_identity_record(
       scope_cid,
       "no-input-request",
       source_free_identity.program_definition_cid,
@@ -1433,7 +1433,7 @@ test "ordinary values document prepares one named Effect-free result" {
     source_free,
   )
   assert_true(
-    @run_publication_host.admit_source_free_client_request_identity_record(
+    @run_publication_host.admit_client_request_identity_record(
       scope_cid,
       "no-input-request",
       source_free_identity.program_definition_cid,
@@ -1442,7 +1442,7 @@ test "ordinary values document prepares one named Effect-free result" {
       @run_publication_host.client_request_scope_cid(source_free),
       @run_publication_host.client_request_intent_cid(source_free),
     )
-    is Err(InvalidInputIntent),
+    is Err(IdentityMismatch),
   )
   let request = @run_publication_host.prepare_client_request_identity(
     prepared, scope_cid, "saved-request", input_cid,

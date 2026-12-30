@@ -435,7 +435,7 @@ fn private_result_test_request(
   let intent = native_payload_cid(
     "{\"caller_input_intent_cid\":\"\{input}\",\"parameter_values_cid\":\"\{parameters}\",\"program_definition_cid\":\"\{program}\",\"version\":\"actql-logical-request-intent/0.1\"}",
   )
-  @run_host.admit_source_free_client_request_identity_record(
+  @run_host.admit_client_request_identity_record(
     authority, label, program, parameters, input, scope, intent,
   ).unwrap()
 }

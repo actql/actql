@@ -160,25 +160,6 @@ pub fn prepare_source_free_client_request_identity(
 }
 
 ///|
-pub fn admit_source_free_client_request_identity_record(
-  authority_scope_cid : String,
-  caller_request_id : String,
-  program_definition_cid : String,
-  parameter_values_cid : String,
-  caller_input_intent_cid : String,
-  logical_request_scope_cid : String,
-  intent_fingerprint_cid : String,
-) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue] {
-  if caller_input_intent_cid != source_free_caller_input_intent_cid() {
-    return Err(InvalidInputIntent)
-  }
-  admit_client_request_identity_record(
-    authority_scope_cid, caller_request_id, program_definition_cid, parameter_values_cid,
-    caller_input_intent_cid, logical_request_scope_cid, intent_fingerprint_cid,
-  )
-}
-
-///|
 /// Compute the closed logical request key and immutable checked intent.
 /// Physical storage must still atomically bind this identity to exactly one
 /// owner-issued Run record before dispatch; this function performs no I/O.

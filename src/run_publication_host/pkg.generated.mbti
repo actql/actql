@@ -322,8 +322,6 @@ pub fn admit_prepared_client_values_plan_graph(PreparedClientProgram, String, @l
 
 pub fn admit_recorded_client_source_cleanup_graph(String, String, @run_publication.RecordedRunPublication, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], String, String) -> Result[ClientRecordedSourceCleanup, ClientRetainedTaskInputIssue]
 
-pub fn admit_source_free_client_request_identity_record(String, String, String, String, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
-
 pub fn admit_source_free_result_policy_body(String, String, Int32, Int32, Int32) -> Result[@run_publication.CapturedEffectDependencyBody, ClientCompiledRunIssue]
 
 pub fn advance_client_keyed_file_locator(ClientKeyedFileLocator) -> Result[String?, ClientKeyedRequestIssue]

@@ -230,7 +230,7 @@ test "Native saved review admits exactly one version-bound original Capture" {
 ///|
 test "File and registered Effects use one measured capture reference with distinct Review authority" {
   // Keep the original codec inputs fixed across changes to the compiler.
-  let request = @host.admit_source_free_client_request_identity_record(
+  let request = @host.admit_client_request_identity_record(
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mock-review-wire-request",
     "sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103", "sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52",
     "sha256:6ae68bff5e3ede5f6636cec5d87431d3a84b2c2b11af0698dd555a27e4c59d1f", "sha256:20ccdae11d8a223309f26fc7da8c86fc404b51872eb3b32f766bbc2f7e523857",
