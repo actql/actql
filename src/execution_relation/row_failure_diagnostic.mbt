@@ -100,10 +100,11 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
 /// Resource and custody failures leave the computation outcome unknown.
 pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
   match issue {
-    Evaluation(_, _, {
-      kind: Scalar(ArithmeticFailure) | ScalarValueRejected,
-      ..,
-    })
+    Evaluation(
+      _,
+      _,
+      { kind: Scalar(ArithmeticFailure) | ScalarValueRejected, .. },
+    )
     | Signed64SumOutOfRange
     | AssertionPredicate(_)
     | AssertionNullKey(_, _)

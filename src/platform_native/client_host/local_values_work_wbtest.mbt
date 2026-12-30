@@ -144,11 +144,12 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
 
 ///|
 test "definitive scalar value refusals retain the started Values Run" {
-  for (name, sql) in [
-    ("cast", "SELECT CAST('bad' AS BOOLEAN) AS flag"),
-    ("negative-offset", "SELECT [1][OFFSET(-1)] AS flag"),
-    ("fractional-safe-offset", "SELECT [1][SAFE_OFFSET(0.5)] AS flag"),
-  ] {
+  for
+    (name, sql) in [
+      ("cast", "SELECT CAST('bad' AS BOOLEAN) AS flag"),
+      ("negative-offset", "SELECT [1][OFFSET(-1)] AS flag"),
+      ("fractional-safe-offset", "SELECT [1][SAFE_OFFSET(0.5)] AS flag"),
+    ] {
     let database = epoch_test_database("values-scalar-domain-" + name)
     defer database.close_checked().unwrap()
     initialize_native_client_run_journal(database).unwrap()
@@ -166,7 +167,9 @@ test "definitive scalar value refusals retain the started Values Run" {
       @host.client_standard_program_preparation_limits(),
     ).unwrap()
     let (request, _, compiled, definition) = journal_test_prepared_run(
-      prepared, "values-scalar-domain-request-" + name, "values-scalar-domain-run-" + name,
+      prepared,
+      "values-scalar-domain-request-" + name,
+      "values-scalar-domain-run-" + name,
     )
     journal.bind_run(request, prepared, compiled, definition, true).unwrap()
     |> ignore
