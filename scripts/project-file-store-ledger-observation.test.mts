@@ -8,11 +8,11 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
-  observeProjectFileStoreSourceAcquisitions, projectFileStoreAttemptDelta}
+  observeProjectFileStoreGeneratedContent, observeProjectFileStoreSourceAcquisitions, projectFileStoreAttemptDelta}
   from './fixtures/project-file-store-ledger-observation.mjs';
 
 const files = [{path: 'one.jsonl', body: '{"id":1}\n'}];
-const ref = {namespaceId: 'namespace', authorityScopeCid: 'authority', runDefinitionCid: 'definition'};
+const ref = {namespaceId: 'namespace', authorityScopeCid: 'sha256:' + '1'.repeat(64), runDefinitionCid: 'definition'};
 const stateRecord = 'scope';
 const responseNamespace = 'client_effect_response_bytes';
 const contentSha256 = createHash('sha256').update(files[0].body).digest('hex');
@@ -133,18 +133,22 @@ test('Saved original snapshot detects new Source and refuses any Model attempt',
 test('STORE phase deltas count sealed Source holdings and original execution attempts separately', async t => {
   const {root, path} = await fixture(t);
   const db = new DatabaseSync(path);
-  const insertContent = (key: string, issuerKind: string) => {
+  const contentCid = 'sha256:' + contentSha256;
+  const insertContent = (key: string, issuerKind: 'connector_capture' | 'content_derivation') => {
     const wire = JSON.stringify({$actql_ref: 'content', version: 'actql-content-ref/0.1',
-      metadata: {content_cid: 'sha256:' + contentSha256, issuer_evidence: {issuer_kind: issuerKind}}});
+      metadata: {content_cid: contentCid, issuer_evidence: {
+        issuer_kind: issuerKind, content_cid: contentCid, workspace_scope_cid: ref.authorityScopeCid,
+      }}});
     db.prepare("INSERT INTO actql_records VALUES ('captured_content', ?, 1, ?)").run(key,
       Buffer.from(JSON.stringify(['actql-native-captured-content-custody/0.1', key, wire, 'sealed', '1', '2', '9'])));
   };
   try {
     insertContent('source-1', 'connector_capture');
     const before = observeProjectFileStoreAttempts(root, ref);
-    insertContent('result-1', 'runtime_generation');
+    insertContent('result-1', 'content_derivation');
     const approved = observeProjectFileStoreAttempts(root, ref);
     assert.deepEqual(approved, before);
+    assert.deepEqual(observeProjectFileStoreGeneratedContent(root, ref), [contentCid]);
     const decision = db.prepare("INSERT INTO actql_records VALUES ('client_run_execution_decisions', ?, 0, ?)");
     insertContent('source-2', 'connector_capture');
     decision.run(stateRecord + ':0:1', Buffer.from('another execution attempt'));
