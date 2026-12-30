@@ -1052,6 +1052,21 @@ fn combined_source_unit_completed_fixture(
     )
     let unit = @strategy.pin_captured_effect_acquired_unit_results(run, 0, 10).unwrap()
     assert_eq(@strategy.captured_effect_local_unit_result_count(unit), 1)
+    assert_true(
+      @strategy.captured_effect_local_unit_inputs_match_unit(
+        unit,
+        prepared.graph,
+        0,
+      ),
+    )
+    assert_false(
+      @strategy.captured_effect_local_unit_inputs_match_unit(
+        unit,
+        prepared.graph,
+        1,
+      ),
+    )
+    assert_false(client_captured_effect_unit_is_literal(prepared, run, unit, 0))
     let wire : @execution.RowWireLimits = {
       max_columns: 2,
       max_order_work: 10000,
@@ -2756,6 +2771,13 @@ fn combined_source_unit_completed_fixture(
       assert_false(client_infer_call_scope_generation_available(scope))
     }
     assert_eq(@strategy.captured_effect_local_unit_result_count(unit), 0)
+    assert_false(
+      @strategy.captured_effect_local_unit_inputs_match_unit(
+        unit,
+        prepared.graph,
+        0,
+      ),
+    )
     assert_false(
       @strategy.captured_effect_local_unit_result_export_retained(
         unit, exported,

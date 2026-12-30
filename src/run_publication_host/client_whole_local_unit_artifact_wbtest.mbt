@@ -87,6 +87,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let ordered = Some(compiler_registered_ordered_wire())
   assert_true(client_infer_composed_whole_sources_match_run(sources, run))
   assert_false(
+    client_infer_composed_whole_unit_sources_match_run(sources, run, 0),
+  )
+  assert_false(
     client_infer_composed_whole_sources_match_run(
       sources,
       run,
@@ -195,6 +198,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_model_read_scope_live(scope, compiled, definition, plans[0]),
   )
   assert_false(client_infer_composed_whole_sources_match_run(sources, run))
+  assert_true(
+    client_infer_composed_whole_unit_sources_match_run(sources, run, 0),
+  )
   assert_true(
     client_infer_composed_whole_sources_match_run(
       sources,
