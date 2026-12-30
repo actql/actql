@@ -62,32 +62,10 @@ fn emit_client_effect_local_invocation(
 }
 
 ///|
-/// Issue the local semantic Invocation from the checked owner. The first
-/// Unit must begin with admitted Values and have no imported or external
-/// observations. Other Units require a captured observation owner and cannot
-/// use this source-free issuance path.
-pub fn issue_source_free_client_effect_local_invocation(
-  owner : PreparedClientEffectComputation,
-  unit : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  issue_source_free_effect_unit_invocation(
-    owner,
-    unit,
-    None,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn issue_source_free_effect_unit_invocation(
   owner : PreparedClientEffectComputation,
   unit : Int32,
-  custody : ClientEffectLocalArtifactCustody?,
+  custody : ClientEffectLocalArtifactCustody,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -118,7 +96,7 @@ fn issue_source_free_effect_unit_invocation(
 fn checked_source_free_effect_unit(
   owner : PreparedClientEffectComputation,
   unit : Int32,
-  custody : ClientEffectLocalArtifactCustody?,
+  custody : ClientEffectLocalArtifactCustody,
 ) -> Result[(String, String, String, String), ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
@@ -130,10 +108,9 @@ fn checked_source_free_effect_unit(
     return Err(MissingUnit)
   }
   let original = match custody {
-    None => unit == 0
-    Some(EffectInputs(inputs)) =>
+    EffectInputs(inputs) =>
       @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
-    Some(AcquiredUnit(inputs)) =>
+    AcquiredUnit(inputs) =>
       @strategy.captured_effect_local_unit_inputs_match_computation(
         inputs,
         owner.graph,
@@ -345,7 +322,7 @@ pub fn issue_source_free_captured_client_effect_local_invocation(
   issue_source_free_effect_unit_invocation(
     owner,
     unit,
-    Some(EffectInputs(inputs)),
+    EffectInputs(inputs),
     max_wire_bytes,
     max_nodes,
     max_depth,

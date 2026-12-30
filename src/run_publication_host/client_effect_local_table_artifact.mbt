@@ -34,11 +34,7 @@ pub fn issue_source_free_client_effect_local_table_artifact(
     return Err(MissingInput)
   }
   let unit = @strategy.captured_effect_table_input_stage(input)
-  // The existing source-free Invocation issuer proves zero imports and no
-  // external Source. Acquired Units must use their actual capture provenance.
-  if issue_source_free_client_effect_local_invocation(
-      owner, unit, max_bytes, max_nodes, max_depth,
-    )
+  if checked_source_free_effect_unit(owner, unit, EffectInputs(inputs))
     is Err(_) ||
     !client_effect_local_invocation_matches(invocation, owner, unit) {
     return Err(ForeignInvocation)

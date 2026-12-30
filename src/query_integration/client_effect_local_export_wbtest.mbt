@@ -250,30 +250,49 @@ fn local_effect_execute_managed_values(
   @execution.ManagedCompletedOutput[Int32],
   Ref[Bool],
 ) raise {
+  let result = local_effect_execute_independent_values(prepared, run)
+  guard result is [one] else { fail("expected one managed task") }
+  one
+}
+
+///|
+fn local_effect_execute_independent_values(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  run : @strategy.CapturedDAG,
+) -> Array[
+  (
+    @local_driver.LocalManagedDispatchOperations[Int32],
+    @execution.ManagedCompletedOutput[Int32],
+    Ref[Bool],
+  ),
+] raise {
   let registry = search_registry()
   let dispatch = dispatch_test_limits()
-  let generated = @publication_host.prepare_client_effect_task_sequence(
-    prepared,
-    0,
-    registered_relation_contracts(),
-    [],
-    {
-      max_steps: 100,
-      max_rows: 100,
-      max_cells: 10000,
-      max_bindings: 100,
-      max_name_bytes: 10000,
-      expressions: {
-        max_nodes: 10000,
-        max_work: 100000,
-        max_depth: 100,
-        max_literal_nodes: 10000,
-        max_literal_text_bytes: 10000,
+  let count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
+  let sequences = Array::makei(count, task => {
+    @publication_host.prepare_client_effect_task_sequence(
+      prepared,
+      task,
+      registered_relation_contracts(),
+      [],
+      {
+        max_steps: 100,
+        max_rows: 100,
+        max_cells: 10000,
+        max_bindings: 100,
+        max_name_bytes: 10000,
+        expressions: {
+          max_nodes: 10000,
+          max_work: 100000,
+          max_depth: 100,
+          max_literal_nodes: 10000,
+          max_literal_text_bytes: 10000,
+        },
       },
-    },
-    100000,
-    10000,
-  ).unwrap()
+      100000,
+      10000,
+    ).unwrap()
+  })
   let modules = @builtin.configure_compute_modules(
     @host_driver.open_dispatch_driver(run),
     registry,
@@ -283,7 +302,7 @@ fn local_effect_execute_managed_values(
       (
         @connector.capability_registration_at(registry, 0).unwrap(),
         {
-          sequences: [generated],
+          sequences,
           managed_providers: [],
           managed_capacity: dispatch.capacity,
           execution: dispatch.local_execution,
@@ -307,17 +326,21 @@ fn local_effect_execute_managed_values(
     },
     None,
   ).unwrap()
-  let available = Ref(true)
-  let (operations, completed) = run_local_managed_test_task(
-    installed,
-    run,
-    0,
-    [],
-    [],
-    1,
-    available,
-  )
-  (operations, completed, available)
+  let result = Array(capacity=count)
+  for task in 0..<count {
+    let available = Ref(true)
+    let (operations, completed) = run_local_managed_test_task(
+      installed,
+      run,
+      task,
+      [],
+      [],
+      1,
+      available,
+    )
+    result.push((operations, completed, available))
+  }
+  result
 }
 
 ///|
@@ -459,8 +482,8 @@ test "shared local Artifact issuer rejects foreign Result export ownership" {
   let local_definition = @publication_host.issue_client_effect_local_result_definition(
     prepared, 0, "out", 4096, 32, 8,
   ).unwrap()
-  let local_invocation = @publication_host.issue_source_free_client_effect_local_invocation(
-    prepared, 0, 4096, 32, 8,
+  let local_invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
+    prepared, inputs, 0, 4096, 32, 8,
   ).unwrap()
   let policy = native_publication_cid("effect-data-policy")
   let observation = native_publication_evidence(

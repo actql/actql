@@ -157,7 +157,7 @@ pub fn issue_source_free_client_effect_local_result_artifact(
     return Err(MissingInput)
   }
   let unit = @strategy.captured_effect_input_stage(input)
-  if checked_source_free_effect_unit(owner, unit, Some(EffectInputs(inputs)))
+  if checked_source_free_effect_unit(owner, unit, EffectInputs(inputs))
     is Err(_) {
     return Err(ForeignInvocation)
   }
@@ -255,7 +255,7 @@ pub fn issue_source_free_exported_client_effect_local_result_artifact(
     ) {
     return Err(ForeignExport)
   }
-  if checked_source_free_effect_unit(owner, unit, Some(EffectInputs(inputs)))
+  if checked_source_free_effect_unit(owner, unit, EffectInputs(inputs))
     is Err(_) ||
     !client_effect_local_invocation_matches(invocation, owner, unit) {
     return Err(ForeignInvocation)

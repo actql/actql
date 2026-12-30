@@ -697,12 +697,6 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
     parent, owner, request, plan, captured, 2,
   ).unwrap()
   assert_eq(@strategy.captured_effect_inputs_count(pins), 2)
-  assert_true(
-    @publication_host.issue_source_free_client_effect_local_invocation(
-      owner, 1, 16384, 1024, 20,
-    )
-    is Err(NotSourceFree),
-  )
   let issue = fn(index) {
     @publication_host.issue_source_free_captured_client_effect_local_invocation(
       owner, pins, index, 16384, 1024, 20,

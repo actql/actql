@@ -27,8 +27,7 @@ pub fn client_effect_source_free_result_original_scope(
   guard artifact.run_invocation is Some(invocation) &&
     physical_equal(invocation, publication.invocation) &&
     client_effect_local_invocation_matches(artifact.invocation, owner, unit) &&
-    checked_source_free_effect_unit(owner, unit, Some(artifact.custody))
-    is Ok(_) &&
+    checked_source_free_effect_unit(owner, unit, artifact.custody) is Ok(_) &&
     artifact.scope is Some(scope) &&
     source_free_effect_result_scope_matches(scope) else {
     return None
@@ -299,7 +298,7 @@ pub fn issue_preconsumer_computed_effect_results(
       guard issue_source_free_effect_unit_invocation(
           owner,
           unit,
-          Some(custody),
+          custody,
           max_bytes,
           max_nodes,
           max_depth,
