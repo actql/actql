@@ -741,10 +741,10 @@ fn installed_model_terminal_content_provider(
 ) -> ClientInstalledModelContentProvider? {
   let installed = contracts.original
   guard physical_equal(prepared, component.owner) &&
-    prepare_client_serialization_prefix_owned(
+    prepare_managed_client_serialization_prefix(
       Pure(prepared),
       component.task,
-      component.step,
+      component.barrier,
       contracts,
       installed.values_body,
       installed.fragment_body,

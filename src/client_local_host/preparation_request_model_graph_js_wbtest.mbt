@@ -4114,6 +4114,7 @@ test "Pure and Effect Content borrow the same checked Model relation port" {
         ),
       ),
     ]
+    let mut seen = None
     for (owner, occurrences) in owners {
       assert_eq(occurrences.length(), 1)
       let (task, step) = occurrences[0]
@@ -4135,15 +4136,32 @@ test "Pure and Effect Content borrow the same checked Model relation port" {
           ).unwrap()
       }
       assert_eq(step, 2)
+      if seen is Some(foreign) {
+        assert_true(
+          prepare_managed_client_serialization_prefix(
+            owner, task, foreign, contracts, values, fragment, ordered,
+          )
+          is None,
+        )
+      }
+      seen = Some(barrier)
       assert_eq(
         @publication_host.client_serialization_relation_producer(
           graph, task, barrier,
         ),
         Some(1),
       )
-      let generated = prepare_client_serialization_prefix_owned(
-        owner, task, step, contracts, values, fragment, ordered,
-      ).unwrap()
+      let prefix = match owner {
+        Pure(_) =>
+          prepare_managed_client_serialization_prefix(
+            owner, task, barrier, contracts, values, fragment, ordered,
+          )
+        Effect(original) =>
+          prepare_client_effect_serialization_prefix(
+            original, task, step, contracts, values, fragment, ordered,
+          )
+      }
+      let generated = prefix.unwrap()
       assert_true(
         @execution.select_generated_sequence_step(generated, step) is Some(_),
       )

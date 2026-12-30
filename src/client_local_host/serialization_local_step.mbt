@@ -78,17 +78,10 @@ pub fn client_effect_content_local_provider(
   recovery~ : ClientRetainedContentOutput? = None,
   buffer_output~ : Bool = false,
 ) -> @local.ManagedProvider? {
-  guard @publication_host.prepare_client_effect_serialization(
-      prepared,
-      task,
-      step,
-      max_work=10000,
-    )
-    is Ok(barrier) &&
-    prepare_client_effect_serialization_prefix(
+  guard prepare_client_effect_content_prefix(
       prepared, task, step, installed_contracts, values_body, fragment_body, ordered_body,
     )
-    is Some(prefix) else {
+    is Some((barrier, prefix)) else {
     return None
   }
   client_content_local_provider_owned(

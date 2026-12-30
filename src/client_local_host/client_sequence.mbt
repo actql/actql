@@ -261,21 +261,45 @@ pub fn prepare_client_effect_serialization_prefix(
   fragment_body : String?,
   ordered_body : String?,
 ) -> @execution.GeneratedSequence? {
+  prepare_client_effect_content_prefix(
+    prepared, task, step, installed_contracts, values_body, fragment_body, ordered_body,
+  ).map(value => value.1)
+}
+
+///|
+fn prepare_client_effect_content_prefix(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  task : Int32,
+  step : Int32,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+) -> (@lower.PreparedSerialization, @execution.GeneratedSequence)? {
   if @publication_host.prepared_client_effect_serialization_occurrences(
       prepared,
     ) !=
     [(task, step)] {
     return None
   }
-  prepare_client_serialization_prefix_owned(
+  guard @publication_host.prepare_client_effect_serialization(
+      prepared,
+      task,
+      step,
+      max_work=10000,
+    )
+    is Ok(barrier) else {
+    return None
+  }
+  prepare_managed_client_serialization_prefix(
     Effect(prepared),
     task,
-    step,
+    barrier,
     installed_contracts,
     values_body,
     fragment_body,
     ordered_body,
-  )
+  ).map(prefix => (barrier, prefix))
 }
 
 ///|
@@ -309,6 +333,40 @@ fn prepare_client_serialization_prefix_owned(
 priv enum ClientSerializationPrefixInput {
   CheckedRelationPrefix
   CapturedRelationRange(Int32)
+  CheckedRelationPredecessor(Int32)
+}
+
+///|
+// This family receives the checked predecessor's completed Relation during
+// execution. Independent prefixes still compute their own checked input.
+fn prepare_managed_client_serialization_prefix(
+  prepared : ClientLocalSequenceOwner,
+  task : Int32,
+  barrier : @lower.PreparedSerialization,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+) -> @execution.GeneratedSequence? {
+  let graph = installed_managed_owner_graph(prepared)
+  let input = match
+    @publication_host.client_serialization_relation_producer(
+      graph, task, barrier,
+    ) {
+    Some(producer) => CheckedRelationPredecessor(producer)
+    None => CheckedRelationPrefix
+  }
+  prepare_bound_client_serialization_prefix(
+    prepared,
+    task,
+    barrier,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    input,
+    None,
+  )
 }
 
 ///|
@@ -326,33 +384,50 @@ fn prepare_client_serialization_prefix_from_input(
     @publication_host.ClientRequestIdentity,
   )?,
 ) -> @execution.GeneratedSequence? {
-  let (graph, barrier) = match prepared {
+  let barrier = match prepared {
     Pure(value) =>
-      (
-        @publication_host.prepared_client_graph(value),
-        @publication_host.prepare_client_serialization(
-          value,
-          task,
-          step,
-          max_work=10000,
-        ),
+      @publication_host.prepare_client_serialization(
+        value,
+        task,
+        step,
+        max_work=10000,
       )
     Effect(value) =>
-      (
-        @strategy.checked_effect_computation_graph(
-          @publication_host.prepared_client_effect_computation_graph(value),
-        ),
-        @publication_host.prepare_client_effect_serialization(
-          value,
-          task,
-          step,
-          max_work=10000,
-        ),
+      @publication_host.prepare_client_effect_serialization(
+        value,
+        task,
+        step,
+        max_work=10000,
       )
   }
   guard barrier is Ok(barrier) else { return None }
+  prepare_bound_client_serialization_prefix(
+    prepared, task, barrier, installed_contracts, values_body, fragment_body, ordered_body,
+    input, query_time,
+  )
+}
+
+///|
+fn prepare_bound_client_serialization_prefix(
+  prepared : ClientLocalSequenceOwner,
+  task : Int32,
+  barrier : @lower.PreparedSerialization,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  input : ClientSerializationPrefixInput,
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+) -> @execution.GeneratedSequence? {
+  let graph = installed_managed_owner_graph(prepared)
+  let step = @lower.serialization_step(barrier)
   let selected = @strategy.graph_task_selected_step(graph, task)
-  guard !(selected is Some(index) && index != step) &&
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    physical_equal(owner, @lower.serialization_owner(barrier)) &&
+    !(selected is Some(index) && index != step) &&
     @pipeline.serialization_order_input(@lower.serialization_order(barrier))
     is @pipeline.Step(source) &&
     source >= 0 &&
@@ -368,11 +443,8 @@ fn prepare_client_serialization_prefix_from_input(
     source
   }
   let producer = match input {
-    CheckedRelationPrefix =>
-      @publication_host.client_serialization_relation_producer(
-        graph, task, barrier,
-      )
-    CapturedRelationRange(_) => None
+    CheckedRelationPredecessor(step) => Some(step)
+    CheckedRelationPrefix | CapturedRelationRange(_) => None
   }
   guard prepare_client_local_sequences_owned(
       prepared,
@@ -393,7 +465,7 @@ fn prepare_client_serialization_prefix_from_input(
     return None
   }
   match input {
-    CheckedRelationPrefix => Some(prefix)
+    CheckedRelationPrefix | CheckedRelationPredecessor(_) => Some(prefix)
     CapturedRelationRange(first) =>
       @execution.select_generated_sequence_range(prefix, first, terminal)
   }
