@@ -909,6 +909,91 @@ test "one acquired serialized Model retains its original Query module and prefix
 }
 
 ///|
+test "a supplied Values stage keeps its original Model and terminal Content through Request adoption" {
+  let document =
+    #|{"version":"actql/0.1","id":"values-two-stage-model-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false},"original":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first","original":"first"}]},"as":"values"}],"results":{"rows":{"from":"values","fields":["id","text","original"]}}},{"id":"main","inputs":{"seed":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"seed","filter":"original = text","as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let f = request_serialized_model_fixture(
+    serialized=false,
+    authored=Some(document),
+    model_content_policy_wire=Some(request_graph_policy_wire),
+  )
+  let (slot, original, _) = @publication_host.client_compiled_run_terminal_model_content(
+    f.compiled,
+  ).unwrap()
+  assert_eq(slot, 0)
+  assert_true(physical_equal(original, f.graph))
+  assert_eq(
+    @publication_host.client_infer_occurrence_coordinates(f.occurrence),
+    (1, 1, 2),
+  )
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => Ok(true),
+    },
+    retain: (_, _) => abort("unexpected Content start in preparation"),
+  }
+  let selected = prepare_request_model_source_free_module(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+    f.compilation,
+    f.contracts,
+    true,
+    0,
+    _ => [],
+    terminal_content=Some(ports),
+  )
+  assert_true(selected.model_local_requirements(f.prepared) is Some(_))
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
+test "a later Join retains its original Values and selected Model through Request adoption" {
+  let document =
+    #|{"version":"actql/0.1","id":"f20-14-i-m1-w0","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed"},{"values":{"schema":{"id":{"type":"string","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":"one","label":"matched"}]},"as":"labels"},{"from":"seed","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","join":{"with":"labels","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"outcome":"left.outcome","label":"right.label"}},"as":"joined"},{"from":"joined","select":["outcome","label"],"as":"projected"}],"results":{"answer":{"from":"projected","fields":["outcome","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let f = request_serialized_model_fixture(
+    serialized=false,
+    authored=Some(document),
+  )
+  assert_eq(
+    @publication_host.client_infer_occurrence_coordinates(f.occurrence),
+    (3, 0, 3),
+  )
+  let checked = @publication_host.prepared_client_graph(f.prepared)
+  let producers = []
+  for index in 0..<@strategy.graph_data_count(checked) {
+    let edge = @strategy.graph_data_at(checked, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == 4 {
+      producers.push(@strategy.data_edge_producer(edge))
+    }
+  }
+  assert_eq(producers, [3, 1])
+  let selected = prepare_request_model_source_free_module(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+    f.compilation,
+    f.contracts,
+    true,
+    0,
+    _ => [],
+    terminal_content=None,
+  )
+  assert_true(selected.model_local_requirements(f.prepared) is Some(_))
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
 test "acquired Model and terminal Content adopt the same Request and configured module" {
   let document =
     #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{"rows":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"model.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
