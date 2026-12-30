@@ -691,8 +691,9 @@ fn prepare_client_local_sequences_owned(
     return Err(Unsupported)
   }
   for task in 0..<count {
-    let composed_boundary = composed_boundaries
-      .filter(occurrence => {
+    let composed_original = composed_boundaries
+      .iter()
+      .find_first(occurrence => {
         @strategy.graph_task_owner(graph, task)
         .map(owner => {
           physical_equal(
@@ -702,8 +703,9 @@ fn prepare_client_local_sequences_owned(
         })
         .unwrap_or(false)
       })
-      .get(0)
-      .map(@publication_host.client_infer_occurrence_coordinates)
+    let composed_boundary = composed_original.map(
+      @publication_host.client_infer_occurrence_coordinates,
+    )
     let serialization_boundary = serialization_boundaries
       .filter(boundary => {
         @strategy.graph_task_owner(graph, boundary.0) is Some(boundary_owner) &&
@@ -795,12 +797,18 @@ fn prepare_client_local_sequences_owned(
               @lower.prepare_serialization_input_sequence(
                 barrier,
                 task_limits,
-                producer=if @strategy.graph_task_selected_step(graph, task) ==
-                  Some(@lower.serialization_step(barrier)) {
-                  Some(@lower.serialization_step(barrier) - 1)
-                } else {
-                  None
-                },
+                producer=composed_original.bind(occurrence => {
+                  if @publication_host.client_terminal_model_content_coordinates(
+                      occurrence,
+                    ) ==
+                    Some((task, @lower.serialization_step(barrier))) {
+                    @publication_host.client_infer_occurrence_output_step(
+                      occurrence,
+                    )
+                  } else {
+                    None
+                  }
+                }),
               )
             _ =>
               match infer_prefix {

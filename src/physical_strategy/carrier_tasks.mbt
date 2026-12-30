@@ -359,6 +359,7 @@ fn infer_result_prefix_end(
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
   let mut boundary = None
+  let mut content = serialize_at
   for step in 0..<serialize_at.unwrap_or(count) {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) else { return None }
@@ -369,12 +370,37 @@ fn infer_result_prefix_end(
         }
         boundary = Some(step)
       }
-      @lower.Serialize(_) => return None
+      @lower.Serialize(_) => {
+        content = Some(step)
+        break
+      }
       _ => ()
     }
   }
   guard boundary is Some(infer) else { return None }
-  let mut terminal = serialize_at.unwrap_or(count) - 1
+  select_infer_relation_suffix(graph, stage, prepared, infer, content, work)
+}
+
+///|
+/// The first suffix task may be Content once the exact Model prefix has one
+/// output. Later tasks still require their existing checked Relation provider.
+fn select_infer_relation_suffix(
+  graph : CheckedDAG,
+  stage : Int32,
+  prepared : @lower.Prepared,
+  infer : Int32,
+  content : Int32?,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
+  if content is Some(step) &&
+    (
+      step <= infer ||
+      (graph.source_free_root && graph_program_has_effects(graph))
+    ) {
+    return None
+  }
+  let count = @lower.node_count(prepared)
+  let mut terminal = content.unwrap_or(count) - 1
   for result in graph.results {
     carrier_work(work)
     if result.task != stage {
@@ -389,7 +415,7 @@ fn infer_result_prefix_end(
     }
     terminal = Int32::min(terminal, step)
   }
-  if terminal == count - 1 {
+  if terminal == count - 1 || (content is Some(step) && terminal != step - 1) {
     return None
   }
   // The one Model operation stays in its original fused prefix. Only the
@@ -398,6 +424,7 @@ fn infer_result_prefix_end(
   for step in (terminal + 1)..<count {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) &&
+      (!(@lower.payload(node) is @lower.Serialize(_)) || content == Some(step)) &&
       carrier_node_supports_selected_execution(node, work) &&
       @lower.node_input_count(node) == 1 &&
       @lower.node_accepts_managed_relation_view(node, 0) &&
@@ -423,9 +450,19 @@ fn infer_graph_prefix_end(
   let mut builds_graph = false
   for step in (infer + 1)..<count {
     carrier_work(work)
-    guard @lower.node_at(prepared, step) is Some(node) &&
-      @lower.node_input_count(node) > 0 &&
-      carrier_node_supports_selected_execution(node, work) else {
+    guard @lower.node_at(prepared, step) is Some(node) else { return None }
+    if !builds_graph && @lower.payload(node) is @lower.Serialize(_) {
+      return select_infer_relation_suffix(
+        graph,
+        stage,
+        prepared,
+        infer,
+        Some(step),
+        work,
+      )
+    }
+    if @lower.node_input_count(node) == 0 ||
+      !carrier_node_supports_selected_execution(node, work) {
       return None
     }
     builds_graph = builds_graph ||
@@ -559,26 +596,20 @@ fn carrier_segment_prefix_end(
     graph.prefix_ends[stage] is Some(_) {
     return None
   }
-  // A checked Content operation can consume the complete Model relation
-  // as its own task. Keep the same Stage owner and ordinary producer edge.
+  // Keep the original direct Model-to-Content boundary available even
+  // when the same task also owns the acquired prefix.
   let owner = @lower.bound_preparation(graph.owners[stage])
-  if !graph.source_free_root || !graph_program_has_effects(graph) {
-    let mut serialize = None
-    for step in 2..<@lower.node_count(owner) {
-      carrier_work(work)
-      if @lower.node_at(owner, step) is Some(node) &&
-        @lower.payload(node) is @lower.Serialize(_) {
-        if serialize is Some(_) {
-          serialize = None
-          break
-        }
-        serialize = Some(step)
-      }
-    }
-    if serialize is Some(step) &&
-      infer_result_prefix_end(graph, stage, work, serialize_at=Some(step)) ==
-      Some(step - 1) {
-      return Some(step - 1)
+  let last = @pipeline.step_count(@lower.pipeline(owner)) - 1
+  if last > 1 &&
+    !graph_program_has_effects(graph) &&
+    @lower.node_at(owner, last) is Some(content) &&
+    @lower.payload(content) is @lower.Serialize(_) &&
+    @lower.node_at(owner, last - 1) is Some(producer) &&
+    @lower.payload(producer) is @lower.Infer(_) {
+    carrier_work(work)
+    if infer_result_prefix_end(graph, stage, work, serialize_at=Some(last))
+      is Some(prefix) {
+      return Some(prefix)
     }
   }
   if stage < graph.captured_prefix {
@@ -599,16 +630,33 @@ fn carrier_segment_prefix_end(
       intermediate_result = true
     }
   }
-  // An installed Content child already owns generation inside a fused task.
-  // Split that task only when a checked intermediate Result requires its own
-  // retained completion; selected capability alone is not a reason to change
-  // an existing single-terminal realization or repeat its pure prefix.
+  // Inspect the existing fused-Content scan for the preceding checked
+  // Model. Ordinary tasks still visit and charge exactly the same nodes.
   if !intermediate_result {
+    let mut infer = None
+    let mut repeated = false
     for step in 0..<count {
       carrier_work(work)
-      if @lower.node_at(prepared, step) is Some(node) &&
-        @lower.payload(node) is @lower.Serialize(_) {
-        return None
+      guard @lower.node_at(prepared, step) is Some(node) else { return None }
+      match @lower.payload(node) {
+        @lower.Infer(_) => {
+          repeated = infer is Some(_)
+          infer = Some(step)
+        }
+        @lower.Serialize(_) =>
+          return if !repeated && infer is Some(original) {
+            select_infer_relation_suffix(
+              graph,
+              stage,
+              prepared,
+              original,
+              Some(step),
+              work,
+            )
+          } else {
+            None
+          }
+        _ => ()
       }
     }
   }
