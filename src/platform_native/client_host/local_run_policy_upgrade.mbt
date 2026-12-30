@@ -999,56 +999,6 @@ fn policy_binding_from_upgrade(
 }
 
 ///|
-/// Read the committed upgrade through current Run read; no implicit append is
-/// performed. This preserves original selected files rather than faking a file
-/// generation for the new, authenticated journal configuration original.
-pub fn NativeLocalHostConnection::bind_upgraded_run_policy(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  read_file : String,
-  run_file : String,
-) -> Result[NativeLocalRunPolicyBinding?, NativeClientRunJournalIssue] {
-  let scope = match self.authority_scope_cid(principal, connection, crypto) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  let current = () => {
-    local_policy_upgrade_current(
-      self, crypto, principal, connection, scope, false,
-    )
-  }
-  if !current() {
-    return Err(AuthorizationDenied)
-  }
-  self.journal.transaction(() => {
-    if !current() {
-      return Err(AuthorizationDenied)
-    }
-    let upgrade = match self.retained_policy_upgrade() {
-      Ok(None) => return Ok(None)
-      Ok(Some(value)) => value
-      Err(issue) => return Err(issue)
-    }
-    if upgrade.scope != scope {
-      return Err(AuthorizationDenied)
-    }
-    if upgrade.files[0].name != read_file || upgrade.files[1].name != run_file {
-      return Err(ChangedIntent)
-    }
-    let binding = match policy_binding_from_upgrade(self, crypto, upgrade) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if !current() {
-      return Err(AuthorizationDenied)
-    }
-    Ok(Some(binding))
-  })
-}
-
-///|
 fn local_policy_upgrade_custody_issue(
   issue : NativeLocalAdoptionIssue,
 ) -> NativeClientRunJournalIssue {

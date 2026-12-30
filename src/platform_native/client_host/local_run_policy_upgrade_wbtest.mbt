@@ -292,7 +292,7 @@ test "Native upgrade packet cannot borrow another envelope role changed tag or o
 }
 
 ///|
-test "Native upgrade binds old accepted Run facts and never fills a missing finite packet" {
+test "Native saved reads after an upgrade require the exact previously accepted Run" {
   let name = "legacy-upgrade-old-run"
   let host = policy_upgrade_host_fixture(name)
   let crypto = epoch_test_crypto()
@@ -337,18 +337,15 @@ test "Native upgrade binds old accepted Run facts and never fills a missing fini
     )
     .unwrap()
   let before = host.journal.retained(request).unwrap().unwrap()
-  policy_upgrade_test_append(host, name).unwrap() |> ignore
-  let policy = host
-    .bind_upgraded_run_policy(
-      crypto,
-      "local-cli",
-      "local",
-      name + ".read",
-      name + ".run",
-    )
+  let upgrade = policy_upgrade_test_append(host, name).unwrap()
+  host.close().unwrap()
+  let host = policy_upgrade_host_fixture(name, existing=true)
+  let observed = host
+    .lookup_run_policy_upgrade(crypto, "local-cli", "local", "explicit-upgrade")
     .unwrap()
     .unwrap()
-  assert_true(policy.original_run_requires_finite_policy(request) is Ok(false))
+  assert_eq(observed.original_cid, upgrade.original_cid)
+  assert_true(host.require_original_legacy_policy(request) is Ok(_))
   let after = host.journal.retained(request).unwrap().unwrap()
   assert_eq(run_record_body(before).unwrap(), run_record_body(after).unwrap())
   assert_true(after.local_run_policy_originals is None)
@@ -364,9 +361,7 @@ test "Native upgrade binds old accepted Run facts and never fills a missing fini
   )
   host.journal.bind_run(foreign, prepared, compiled, definition, true).unwrap()
   |> ignore
-  assert_true(
-    policy.original_run_requires_finite_policy(foreign) is Err(CustodyLost),
-  )
+  assert_true(host.require_original_legacy_policy(foreign) is Err(CustodyLost))
   assert_true(
     host.journal.retained(foreign).unwrap().unwrap().local_run_policy_originals
     is None,
