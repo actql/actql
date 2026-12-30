@@ -175,7 +175,7 @@ fn NativeLocalPolicyAuthority::current_for_checkpoint_review(
 fn NativeLocalJournalCapture::configured_effect_answer_reviewer(
   self : Self,
   principal : String,
-  account : () -> Bytes?,
+  account : (String) -> Bytes?,
   scope : String,
 ) -> Result[NativeLocalInstalledEffectReviewer, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
@@ -199,7 +199,10 @@ fn NativeLocalJournalCapture::configured_effect_answer_reviewer(
     }
     reviewer
   }
-  let reviewer = { ..reviewer, https_account: Some((self, scope, account)), }
+  let reviewer = {
+    ..reviewer,
+    https_account: Some((self, scope, () => account(principal))),
+  }
   guard reviewer.current() else { return Err(Journal(AuthorizationDenied)) }
   Ok(reviewer)
 }

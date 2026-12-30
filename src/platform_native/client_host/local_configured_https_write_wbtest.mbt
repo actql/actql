@@ -565,6 +565,7 @@ test "configured HTTPS records a named write only in its authorized original Rea
 test "configured Effect Reviewer keeps original owner and delegation under the current Account" {
   for actor in ["operator", "reviewer"] {
     let (path, root_opening, custody) = product_staging_test_roots()
+    let (_, _, prepared) = source_policy_preparation()
     let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
     let account = @utf8.encode(
       (
@@ -572,12 +573,12 @@ test "configured Effect Reviewer keeps original owner and delegation under the c
       ),
     )
     let revoked = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}"
-    let reviewer_wire = @utf8.encode(
-      local_reviewer_selection_wire.replace(
-        old="\"operator\"",
-        new="\"" + actor + "\"",
-      ),
+    let reviewer_text = local_reviewer_selection_wire.replace(
+      old="\"operator\"",
+      new="\"" + actor + "\"",
     )
+    let public_key = admit_native_local_effect_reviewer_selection(reviewer_text).unwrap().public_key_pem
+    let reviewer_wire = @utf8.encode(reviewer_text)
     let host_wire = @utf8.encode(
       (
         #|{"version":"actql-host/0.1","signers":{"approved":{"principal":"ACTOR","key_id":"release-approver-2026","private_key":"./private.pem","public_key":"./public.pem","checkpoint_kinds":["effect_set"]}}}
@@ -587,6 +588,7 @@ test "configured Effect Reviewer keeps original owner and delegation under the c
       (name, wire) in [
         ("account.json", account),
         ("host.json", host_wire),
+        ("public.pem", @utf8.encode(public_key)),
         ("reviewer.json", reviewer_wire),
       ] {
       local_adoption_write(root, name, wire).unwrap() |> ignore
@@ -599,7 +601,7 @@ test "configured Effect Reviewer keeps original owner and delegation under the c
       "account.json",
       crypto,
       root_opening,
-      configuration_files=["host.json", "reviewer.json"],
+      configuration_files=["host.json", "public.pem", "reviewer.json"],
       journal_open=@local_journal.open_configured_https_host_journal,
     )
     defer close()
@@ -654,10 +656,37 @@ test "configured Effect Reviewer keeps original owner and delegation under the c
         )
         .unwrap()
       let current_account = Ref(account)
-      let current = () => Some(current_account.val)
+      let current = subject => {
+        if subject == actor {
+          Some(current_account.val)
+        } else {
+          None
+        }
+      }
+      let request = @host.prepare_client_request_identity(
+        prepared,
+        scope,
+        "presented-effect-reviewer",
+        @host.source_free_caller_input_intent_cid(),
+      ).unwrap()
+      let origin = ConfiguredHttpsCheckpointAnswer(actor, current, "fixture")
+      let presented = () => {
+        capture.select_presented_effect_reviewer(
+          origin,
+          "operator",
+          "cli",
+          @checkpoint.EffectSet,
+          request,
+        )
+      }
+      guard presented() is Ok(RegisteredEffectProofReviewer(first)) else {
+        fail("the configured presenter must select the registered Reviewer")
+      }
       let installed = capture
         .configured_effect_answer_reviewer(actor, current, scope)
         .unwrap()
+      assert_true(first.reviewer == installed.reviewer)
+      assert_true(first.effect_answer_kind_current(@checkpoint.EffectSet))
       assert_eq(installed.reviewer.principal, actor)
       assert_eq(installed.reviewer.key_id, "release-approver-2026")
       assert_eq(
@@ -680,13 +709,22 @@ test "configured Effect Reviewer keeps original owner and delegation under the c
         is Err(Journal(AuthorizationDenied)),
       )
       current_account.val = revoked
+      assert_false(first.current())
       assert_false(installed.current())
+      assert_true(
+        presented()
+        is Err(SavedResolutionOriginal(Journal(AuthorizationDenied))),
+      )
       assert_true(
         capture.configured_effect_answer_reviewer(actor, current, scope)
         is Err(Journal(AuthorizationDenied)),
       )
       current_account.val = account
       assert_true(installed.current())
+      guard presented() is Ok(RegisteredEffectProofReviewer(replayed)) else {
+        fail("the same presenter must recover its registered Reviewer")
+      }
+      assert_true(replayed.reviewer == installed.reviewer)
     }
     capture
     .with_original_read(_ => Ok(verify()) catch { error => Err(error) })

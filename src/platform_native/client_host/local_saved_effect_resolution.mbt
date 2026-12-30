@@ -636,6 +636,52 @@ fn NativeLocalEffectReviewerBinding::admit_signed_answer(
 }
 
 ///|
+priv enum NativeLocalPresentedEffectReviewer {
+  RegisteredEffectProofReviewer(NativeLocalInstalledEffectReviewer)
+  InitialEffectProofReviewer
+}
+
+///|
+// A newly presented proof is admitted under the authenticated presenter.
+// Recovery instead has the already recorded Reviewer identity and calls the
+// same configured registration check with that original identity.
+fn NativeLocalJournalCapture::select_presented_effect_reviewer(
+  self : Self,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
+  principal : String,
+  connection : String,
+  kind : @checkpoint.CheckpointKind,
+  request : @host.ClientRequestIdentity,
+) -> Result[
+  NativeLocalPresentedEffectReviewer,
+  NativeLocalSavedEffectResolutionIssue,
+] {
+  guard self.opening is JournalAcquired(host) else {
+    return Err(SavedResolutionOriginal(CustodyLost))
+  }
+  let scope = @host.client_request_authority_scope_cid(request)
+  let operator = host.uses_operator_signers()
+  let installed = if answer_origin
+    is ConfiguredHttpsCheckpointAnswer(authenticated, account, _) &&
+    (authenticated != principal || operator) {
+    match
+      self.configured_effect_answer_reviewer(authenticated, account, scope) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionOriginal(issue))
+    }
+  } else if operator {
+    guard self.operator_effect_reviewer(kind, principal, connection)
+      is Some(value) else {
+      return Err(SavedResolutionReviewer(ReviewerUnavailable))
+    }
+    value
+  } else {
+    return Ok(InitialEffectProofReviewer)
+  }
+  Ok(RegisteredEffectProofReviewer(installed))
+}
+
+///|
 /// Resolve a caller-signed answer under the same saved checkpoint and
 /// initialized Reviewer registration. Only the Host attestation is signed here.
 fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
@@ -662,58 +708,44 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let scope = @host.client_request_authority_scope_cid(self.selected.request)
   let now = () => @env.now().to_double()
-  let (binding, key) = if self.answer_origin
-    is ConfiguredHttpsCheckpointAnswer(principal, account, _) &&
-    (principal != self.principal || host.uses_operator_signers()) {
-    let installed = match
-      self.capture.configured_effect_answer_reviewer(
-        principal,
-        () => account(principal),
-        scope,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionOriginal(issue))
+  let (binding, key) = match
+    self.capture.select_presented_effect_reviewer(
+      self.answer_origin,
+      self.principal,
+      self.connection,
+      self.selected.kind,
+      self.selected.request,
+    ) {
+    Ok(RegisteredEffectProofReviewer(installed)) => {
+      let binding = match
+        self.bind_configured_effect_answer_reviewer(installed, now) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedResolutionReviewer(issue))
+      }
+      (binding, ExternalEffectReviewerKey(binding.installed))
     }
-    let binding = match
-      self.bind_configured_effect_answer_reviewer(installed, now) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    Ok(InitialEffectProofReviewer) => {
+      let initial = match
+        host.restore_initial_signing_original(capture=Some(self.capture)) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedResolutionOriginal(issue))
+      }
+      let (binding, installed) = match
+        self.bind_initial_effect_reviewer(initial, host_configuration_file, now) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedResolutionReviewer(issue))
+      }
+      let key = match
+        host.acquire_initial_reviewer_signing_key(initial, installed) {
+        Ok(value) => value
+        Err(issue) => return Err(SavedResolutionKey(issue))
+      }
+      (binding, InitialReviewerKey(key))
     }
-    (binding, ExternalEffectReviewerKey(binding.installed))
-  } else if host.uses_operator_signers() {
-    guard self.capture.operator_effect_reviewer(
-        self.selected.kind,
-        self.principal,
-        self.connection,
-      )
-      is Some(installed) &&
-      self.bind_configured_effect_answer_reviewer(installed, now) is Ok(binding) else {
-      return Err(SavedResolutionReviewer(ReviewerUnavailable))
-    }
-    (binding, ExternalEffectReviewerKey(binding.installed))
-  } else {
-    let initial = match
-      host.restore_initial_signing_original(capture=Some(self.capture)) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionOriginal(issue))
-    }
-    let (binding, installed) = match
-      self.bind_initial_effect_reviewer(initial, host_configuration_file, now) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionReviewer(issue))
-    }
-    let key = match
-      host.acquire_initial_reviewer_signing_key(initial, installed) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionKey(issue))
-    }
-    (binding, InitialReviewerKey(key))
+    Err(issue) => return Err(issue)
   }
-  if host.uses_operator_signers() &&
-    binding.installed.operator_effect_selection(self.selected.kind, None)
-    is None {
+  guard binding.installed.effect_answer_kind_current(self.selected.kind) else {
     return Err(SavedResolutionReviewer(ReviewerUnavailable))
   }
   let (authenticated, materials) = match
@@ -1146,48 +1178,35 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
       @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
       return Err(Journal(AuthorizationDenied))
     }
-    let reviewer = if answer_origin
-      is ConfiguredHttpsCheckpointAnswer(authenticated, current_account, _) &&
-      authenticated != principal {
-      match
-        self.configured_effect_answer_reviewer(
-          authenticated,
-          () => current_account(authenticated),
-          scope,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    } else if host.uses_operator_signers() {
-      guard self.operator_effect_reviewer(
-          checkpoint.artifact.checkpoint.kind,
-          principal,
-          connection,
-        )
-        is Some(installed) else {
-        return Err(Journal(AuthorizationDenied))
-      }
-      installed
-    } else {
-      let initial = match
-        host.restore_initial_signing_original(capture=Some(self)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      match
-        host.install_initial_effect_reviewer(
-          initial, principal, connection, "host.json",
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(Journal(AuthorizationDenied))
-      }
-    }
-    if host.uses_operator_signers() &&
-      reviewer.operator_effect_selection(
+    let reviewer = match
+      self.select_presented_effect_reviewer(
+        answer_origin,
+        principal,
+        connection,
         checkpoint.artifact.checkpoint.kind,
-        None,
-      )
-      is None {
+        request,
+      ) {
+      Ok(RegisteredEffectProofReviewer(reviewer)) => reviewer
+      Ok(InitialEffectProofReviewer) => {
+        let initial = match
+          host.restore_initial_signing_original(capture=Some(self)) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        match
+          host.install_initial_effect_reviewer(
+            initial, principal, connection, "host.json",
+          ) {
+          Ok(value) => value
+          Err(_) => return Err(Journal(AuthorizationDenied))
+        }
+      }
+      Err(SavedResolutionOriginal(issue)) => return Err(issue)
+      Err(_) => return Err(Journal(AuthorizationDenied))
+    }
+    guard reviewer.effect_answer_kind_current(
+      checkpoint.artifact.checkpoint.kind,
+    ) else {
       return Err(Journal(AuthorizationDenied))
     }
     let current = () => reviewer.current()

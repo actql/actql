@@ -402,10 +402,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       Err(issue) => return Err(SavedResolutionReviewer(issue))
     }
     let principal = original.reviewer.principal
-    guard (
-        !host.uses_operator_signers() ||
-        original.operator_effect_selection(selected.kind, None) is Some(_)
-      ) &&
+    guard original.effect_answer_kind_current(selected.kind) &&
       proof.key_id == original.reviewer.key_id &&
       proof.actor == original.reviewer.reviewer_id else {
       return Err(SavedResolutionUnavailable)
@@ -414,9 +411,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       ConfiguredHttpsCheckpointAnswer(_, current, _) =>
         match
           self.capture.configured_effect_answer_reviewer(
-            principal,
-            () => current(principal),
-            scope,
+            principal, current, scope,
           ) {
           Ok(value) => value
           Err(issue) => return Err(SavedResolutionOriginal(issue))

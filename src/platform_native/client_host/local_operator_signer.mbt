@@ -122,6 +122,15 @@ fn NativeLocalInstalledEffectReviewer::operator_effect_selection(
 }
 
 ///|
+fn NativeLocalInstalledEffectReviewer::effect_answer_kind_current(
+  self : Self,
+  kind : @checkpoint.CheckpointKind,
+) -> Bool {
+  !self.host.uses_operator_signers() ||
+  self.operator_effect_selection(kind, None) is Some(_)
+}
+
+///|
 fn operator_answer_selection(
   config : @host.ClientHostSignerConfiguration,
   root : @filesystem.Root,

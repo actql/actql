@@ -117,11 +117,7 @@ fn NativeLocalJournalCapture::preflight_verification(
     match answer_origin {
       ConfiguredHttpsCheckpointAnswer(_, account, _) => {
         let actor = value.reviewer.principal
-        guard self.configured_effect_answer_reviewer(
-            actor,
-            () => account(actor),
-            scope,
-          )
+        guard self.configured_effect_answer_reviewer(actor, account, scope)
           is Ok(current) &&
           current.reviewer == value.reviewer else {
           return Err(Journal(AuthorizationDenied))
