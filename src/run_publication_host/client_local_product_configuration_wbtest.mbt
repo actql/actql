@@ -55,7 +55,7 @@ fn product_test_text(value : @canonical.CanonicalValue) -> String {
 }
 
 ///|
-test "fresh finite product Journal shares retained count policy without enlarging byte storage or legacy history" {
+test "fresh finite adoption shares the Local Journal default independently of Store objects" {
   let finite = client_local_product_finite_originals(
     "/Users/operator/.actql-local",
     "/product/lib/sqlite.dylib",
@@ -63,7 +63,22 @@ test "fresh finite product Journal shares retained count policy without enlargin
     "2026-10-12T00:00:00.000Z",
     product_test_assets(),
   ).unwrap()
-  for (originals, records) in [(product_test_originals(), 8), (finite, 100000)] {
+  let defaults = client_local_product_sdk_settings()
+  for
+    (originals, records, objects) in [
+      (product_test_originals(), 8, 8),
+      (finite, defaults.journal_record_limit, 100000),
+    ] {
+    let run = product_asset_value(product_test_original(originals, "run.json")).unwrap()
+    assert_eq(
+      @canonical.stringify_value(
+        product_test_field(run, ["native", "run", "store_objects"]),
+        32,
+        2,
+        2,
+      ),
+      objects.to_string(),
+    )
     let config = product_asset_value(
       product_test_original(originals, "config.json"),
     ).unwrap()
@@ -87,8 +102,6 @@ test "fresh finite product Journal shares retained count policy without enlargin
       "8388608",
     )
   }
-  assert_eq(product_default_store_objects(true), 100000)
-  assert_eq(product_default_store_objects(false), 8)
 }
 
 ///|

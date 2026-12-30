@@ -618,12 +618,8 @@ pub fn client_local_product_store_authority_for_original(
 }
 
 ///|
-// Select the retained-object/intent count of the fresh finite Local profile. Its
-// ordinary Local default retains each Model proof/response cell separately.
-// Journal snapshot bytes, Store bytes and Result limits remain independent;
-// the original absolute
-// profile retains eight objects. This is configuration DATA, not occupancy,
-// prepaid memory, a reservation or permission to discard retained evidence.
+// Store objects count retained evidence independently of Journal submissions.
+// The original absolute profile retains its eight-object limit.
 fn product_default_store_objects(finite_run_profile : Bool) -> Int32 {
   if finite_run_profile {
     100000
@@ -844,6 +840,11 @@ fn product_assemble_originals(
   if assets.ordered is Some(wire) && source_free is Object(fields) {
     fields["ordered"] = Json::string(wire)
   }
+  let journal_record_limit = if finite_run_profile {
+    client_local_product_sdk_settings().journal_record_limit
+  } else {
+    8
+  }
   let result_payload_bytes = @publication.LOCAL_SDK_RESULT_STREAM_BYTES
   let run = product_require(
     product_wire(
@@ -968,9 +969,7 @@ fn product_assemble_originals(
                 ("submission_ttl_ms", Json::number(86400000)),
                 (
                   "journal_record_limit",
-                  Json::number(
-                    product_default_store_objects(finite_run_profile).to_double(),
-                  ),
+                  Json::number(journal_record_limit.to_double()),
                 ),
                 ("journal_snapshot_bytes", Json::number(8388608)),
                 (
