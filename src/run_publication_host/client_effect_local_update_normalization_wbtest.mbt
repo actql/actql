@@ -544,7 +544,10 @@ test "update proof cannot be grafted onto a foreign original Run or transported 
   )
   assert_true(
     issue_prepared_client_effect_normalization_materials(
-      allowed, definition, proof,
+      allowed,
+      definition,
+      proof,
+      before_body=(_, _, _, _) => true,
     )
     is Err(Normalization(ForeignPreparation)),
   )
@@ -556,6 +559,7 @@ test "update proof cannot be grafted onto a foreign original Run or transported 
         client_effect_compilation_owner(allowed.compilation),
       ).unwrap(),
     ),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let grafted = normalization_materials_replace(
     wire,

@@ -27,7 +27,7 @@ pub fn issue_prepared_client_effect_normalization_materials(
   definition : @publication.PublicationContract,
   original : ClientEffectNormalization,
   request~ : ClientRequestIdentity? = None,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[
   ClientEffectIssuedNormalizationMaterials,
   ClientEffectRunMaterialsIssue,
@@ -67,6 +67,7 @@ pub fn issue_bound_client_effect_run_originals(
   valid_until : String,
   original : ClientEffectNormalization,
   request : ClientRequestIdentity,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[
   (
     @publication.PublicationContract,
@@ -87,22 +88,35 @@ pub fn issue_bound_client_effect_run_originals(
     definition,
     Some(request),
     Some(original),
-    None,
+    before_body,
   )
-  .map(wire => {
-    (
-      definition,
-      bound,
-      retain_issued_effect_normalization_materials(
-        allowed,
-        definition,
-        original,
-        Some(request),
+  .map_err(issue => ClientEffectRunOriginalsIssue::Materials(issue))
+  .bind(wire => {
+    // The adopted Journal uses the existing Run Materials frame for its
+    // complete set of chunks. Refuse before accepting any Run or Source work.
+    guard @scalar.admit_utf8_length(
         wire,
+        @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+      )
+      is Ok(_) else {
+      return Err(
+        Materials(Input(MaterialsConstructionRefused("run_materials"))),
+      )
+    }
+    Ok(
+      (
+        definition,
+        bound,
+        retain_issued_effect_normalization_materials(
+          allowed,
+          definition,
+          original,
+          Some(request),
+          wire,
+        ),
       ),
     )
   })
-  .map_err(issue => Materials(issue))
 }
 
 ///|

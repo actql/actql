@@ -164,7 +164,12 @@ test "retained static Effect compilation preserves original supplied input witho
     prepared_client_effect_computation_environment_cid(prepared),
     @checked.checking_environment_cid(environment),
   )
-  let (_, parameters, _) = client_effect_original_input_wires(prepared).unwrap()
+  let (_, parameters, _) = client_effect_funded_original_input_wires(prepared, (
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let actual = decode_client_run_materials_parameters(parameters)
     .unwrap()
     .unwrap()
@@ -218,6 +223,7 @@ test "original Effect materials project original Program environment request and
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let body = read_client_run_materials_body(
     wire,
@@ -274,7 +280,12 @@ test "original Effect materials preserve supplied Unicode and line ending values
     parameters=Some(parameters),
     parameterized=true,
   )
-  let wire = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let wire = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let body = read_client_run_materials_body(
     wire,
     { text_time: false, veca: false, },
@@ -295,7 +306,12 @@ test "original Effect materials reject a foreign Run and request before encoding
   let (other, _, foreign) = original_effect_materials_fixture(alternate=true)
   // A definition for another checked Program does not bind this original Owner.
   assert_true(
-    issue_prepared_client_effect_run_materials(allowed, foreign)
+    issue_prepared_client_effect_run_materials(allowed, foreign, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true)
     is Err(Binding(_)),
   )
   let foreign_request = prepare_client_effect_request_identity(
@@ -309,6 +325,7 @@ test "original Effect materials reject a foreign Run and request before encoding
     allowed,
     definition,
     request=Some(foreign_request),
+    before_body=(_, _, _, _) => true,
   )
   assert_true(projection is Err(Request(_)))
 }
@@ -328,6 +345,7 @@ test "Effect material binding uses the supplied original compilation without rec
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let (_, _, effect_limits) = client_composed_effect_base_fixture()
   let restored = admit_client_effect_run_materials(
@@ -366,6 +384,7 @@ test "Effect material binding rejects changed authored input without a second Pr
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let body = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()
   let body = @canonical.object_without_field(body, "program").unwrap()
@@ -412,6 +431,7 @@ test "Effect material binding requires the independently selected original Reque
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let (_, _, effect_limits) = client_composed_effect_base_fixture()
   for expected in [None, Some(foreign)] {
@@ -455,6 +475,7 @@ test "Effect material binding rejects a different original compiler without rebu
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let (_, _, effect_limits) = client_composed_effect_base_fixture()
   assert_true(
@@ -499,6 +520,7 @@ test "Effect material binding reuses live custody and never displaces it with an
     definition,
     normalization,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let bound = bind_prepared_client_effect_original_materials(
     allowed,
@@ -534,6 +556,7 @@ test "Effect material binding reuses live custody and never displaces it with an
     definition,
     normalization=Some(normalization),
     request=Some(foreign),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     admit_client_effect_run_materials(
@@ -642,6 +665,7 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
     definition,
     normalization,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = client_effect_issued_normalization_materials_wire(issued)
   let run = @publication.publication_contract_identity(definition)

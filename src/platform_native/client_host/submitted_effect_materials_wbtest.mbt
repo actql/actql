@@ -36,6 +36,7 @@ fn submitted_original_effect_material_fixture(
     definition,
     @host.issue_prepared_client_effect_normalization(prepared).unwrap(),
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   (
     database, journal, authority, reference, preparation, request, allowed, definition,
@@ -314,6 +315,7 @@ test "Native material binding distinguishes retained preparation from unresolved
       definition,
       @host.issue_prepared_client_effect_normalization(prepared).unwrap(),
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let outcome = journal.bind_submitted_effect_original_materials(
       authority,

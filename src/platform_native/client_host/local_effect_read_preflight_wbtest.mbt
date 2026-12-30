@@ -35,6 +35,7 @@ fn target_read_test_original(name : String) -> TargetReadTestOriginal raise {
       @host.client_effect_compilation_owner(allowed.compilation),
     ).unwrap(),
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let materials = @host.bind_prepared_client_effect_original_materials(
     allowed,

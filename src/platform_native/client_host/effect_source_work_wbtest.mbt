@@ -44,6 +44,7 @@ test "Native live original materials do not reset cancelled or claimed Effect wo
       definition,
       @host.issue_prepared_client_effect_normalization(prepared).unwrap(),
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     if cancelled {
       let record = journal.retained(request).unwrap().unwrap()

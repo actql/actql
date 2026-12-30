@@ -112,7 +112,12 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     "2026-10-16T00:00:00.000Z",
   ).unwrap()
   // A retained Program cannot select Graph support for its next Host.
-  let saved = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let saved = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let restore = graph => {
     admit_client_effect_run_materials(
       saved,

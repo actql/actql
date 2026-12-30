@@ -143,3 +143,61 @@ pub fn client_effect_allowed_run_owner(
 ) -> PreparedClientEffectComputation {
   value.compilation.owner
 }
+
+///|
+// Verify exact canonical correspondence without constructing a second copy
+// of the original inputs. Each bounded comparator borrows the admitted wire.
+fn client_effect_original_inputs_match(
+  prepared : PreparedClientEffectComputation,
+  program : String,
+  parameters : String?,
+  environment : String?,
+) -> Bool {
+  try {
+    guard @scalar.admit_utf8_length(program, 2147483646) is Ok(bytes) else {
+      return false
+    }
+    let source = @encode.comparing_writer(program, bytes, bytes, 64)
+    @syntax.emit_program_source(prepared.source, source)
+    guard @encode.finish_comparison_usage(source).0 else { return false }
+    match (prepared.supplied, parameters) {
+      (None, None) => ()
+      (Some(value), Some(wire)) => {
+        guard @scalar.admit_utf8_length(wire, 2147483646) is Ok(bytes) else {
+          return false
+        }
+        let writer = @encode.comparing_writer(wire, bytes, bytes, 64)
+        @syntax.emit_admitted_source_value(value, writer)
+        if !@encode.finish_comparison_usage(writer).0 {
+          return false
+        }
+      }
+      _ => return false
+    }
+    match environment {
+      None => true
+      Some(wire) =>
+        client_effect_environment_matches(
+          @checked.effect_program_static_environment(prepared.candidate),
+          wire,
+        )
+    }
+  } catch {
+    _ => false
+  }
+}
+
+///|
+fn client_effect_environment_matches(
+  original : @environment.WireEnvironment,
+  wire : String,
+) -> Bool {
+  let (bytes, nodes, depth) = @environment.emission_geometry(original)
+  try {
+    let writer = @encode.comparing_writer(wire, bytes, nodes, depth)
+    @environment.emit(original, writer)
+    @encode.finish_comparison_usage(writer).0
+  } catch {
+    _ => false
+  }
+}

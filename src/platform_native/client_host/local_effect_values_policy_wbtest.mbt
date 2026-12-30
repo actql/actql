@@ -232,6 +232,7 @@ fn effect_values_policy_original_test_input(
       definition,
       normalization,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ),
     "materials",
   )

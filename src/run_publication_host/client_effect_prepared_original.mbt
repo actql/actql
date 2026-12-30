@@ -26,19 +26,41 @@ pub fn client_effect_prepared_original_compilation(
 /// compilation's CID in its original captured_input before continuation.
 pub fn issue_client_effect_prepared_original(
   compilation : ClientEffectCompilation,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[String, ClientEffectRunMaterialsIssue] {
+  let inputs = match
+    client_effect_funded_original_input_wires(compilation.owner, before_body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  encode_client_effect_prepared_original(compilation, inputs, before_body).bind(wire => {
+      if @scalar.admit_utf8_length(wire, @remote.REMOTE_RUN_MATERIALS_MAX_BYTES)
+        is Err(_) {
+        Err(Input(MaterialsConstructionRefused("run_materials")))
+      } else {
+        Ok(wire)
+      }
+    },
+  )
+}
+
+///|
+fn encode_client_effect_prepared_original(
+  compilation : ClientEffectCompilation,
+  inputs : (String, String?, String),
+  before_body : (String, Int32, Int32, Int32) -> Bool,
+  compare_to~ : String? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = compilation.owner
   guard prepared_client_effect_target_selections(prepared) is Some(selections) else {
     return Err(TargetSelection(OriginalOwnerRequired))
   }
-  let (program, parameters, environment) = match
-    client_effect_original_input_wires(prepared, before_body~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let (program, parameters, environment) = inputs
   let infer_input = match
-    client_effect_original_infer_input(compilation, before_body~) {
+    client_effect_original_infer_input(
+      compilation,
+      before_body=Some(before_body),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -48,18 +70,32 @@ pub fn issue_client_effect_prepared_original(
     Err(issue) => return Err(issue)
   }
   let infer_inputs_wire = match
-    client_effect_original_infer_inputs(compilation, before_body~) {
+    client_effect_original_infer_inputs(
+      compilation,
+      before_body=Some(before_body),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let source_free_policy_input = match
-    client_effect_original_source_free_policy_input(compilation, before_body~) {
+    client_effect_original_source_free_policy_input(
+      compilation,
+      before_body=Some(before_body),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let max_bytes = match before_body {
-    None => @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
-    Some(fund) => {
+  let max_bytes = match compare_to {
+    Some(original) =>
+      match
+        @scalar.admit_utf8_length(
+          original,
+          @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+        ) {
+        Ok(bytes) => bytes
+        Err(_) => return Err(Input(MaterialsMalformed))
+      }
+    None => {
       let mut units = 0L
       for name in client_effect_prepared_original_fields {
         units += name.length().to_int64() + 2L
@@ -94,14 +130,17 @@ pub fn issue_client_effect_prepared_original(
         bound < 2147483647L else {
         return Err(Input(MaterialsConstructionRefused("run_materials")))
       }
-      if !fund("run_materials", bound.to_int(), 32, 2) {
+      if !before_body("run_materials", bound.to_int(), 32, 2) {
         return Err(Input(MaterialsConstructionRefused("run_materials")))
       }
       bound.to_int()
     }
   }
   try {
-    let writer = @encode.writer(max_bytes, 32, 2)
+    let writer = match compare_to {
+      None => @encode.writer(max_bytes, 32, 2)
+      Some(wire) => @encode.comparing_writer(wire, max_bytes, 32, 2)
+    }
     @encode.begin_object(writer)
     @encode.key(writer, "check_environment")
     @encode.string_value(writer, environment)
@@ -149,17 +188,14 @@ pub fn issue_client_effect_prepared_original(
       @encode.string_value(writer, wire)
     }
     @encode.end_object(writer)
-    Ok(@encode.finish(writer))
+    match compare_to {
+      None => Ok(@encode.finish(writer))
+      Some(wire) =>
+        Ok(if @encode.finish_comparison_usage(writer).0 { wire } else { "" })
+    }
   } catch {
-    issue =>
-      Err(
-        Input(
-          match before_body {
-            None => MaterialsMalformed
-            Some(_) => MaterialsEncoding("run_materials", issue)
-          },
-        ),
-      )
+    @encode.OutputLimit if compare_to is Some(_) => Ok("")
+    issue => Err(Input(MaterialsEncoding("run_materials", issue)))
   }
 }
 
@@ -184,6 +220,7 @@ pub fn admit_client_effect_prepared_original(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   effect_limits : ClientEffectComputationLimits,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
   request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     ClientEffectComputationIssue,
@@ -192,14 +229,20 @@ pub fn admit_client_effect_prepared_original(
   if !valid_client_request_cid(expected_compiled_plan_cid) {
     return Err(TargetSelection(InvalidMaterials))
   }
+  guard @scalar.admit_utf8_length(
+      original,
+      @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+    )
+    is Ok(bytes) else {
+    return Err(Input(MaterialsMalformed))
+  }
+  if !before_body("run_materials_read", bytes, 32, 2) {
+    return Err(Input(MaterialsConstructionRefused("run_materials_read")))
+  }
   let parsed = match
     @source.parse_json_bytes(
       @utf8.encode(original),
-      {
-        max_input_bytes: @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
-        max_nodes: 32,
-        max_depth: 2,
-      },
+      { max_input_bytes: bytes, max_nodes: 32, max_depth: 2, },
       source_path="Original Prepared Effect",
     ) {
     Ok(value) => value
@@ -209,8 +252,8 @@ pub fn admit_client_effect_prepared_original(
     @decode.admit(parsed, {
       max_nodes: 32,
       max_depth: 2,
-      max_string_bytes: @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
-      max_total_string_bytes: @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+      max_string_bytes: bytes,
+      max_total_string_bytes: bytes,
     }) {
     Ok(value) => value
     Err(_) => return Err(Input(MaterialsMalformed))
@@ -241,9 +284,20 @@ pub fn admit_client_effect_prepared_original(
       Err(_) => return Err(Input(MaterialsMalformed))
     }
   }
-  let supplied = match decode_client_run_materials_parameters(parameters_wire) {
+  let supplied = match
+    decode_client_run_materials_parameters(
+      parameters_wire,
+      before_body=Some(before_body),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
+  }
+  guard @scalar.admit_utf8_length(environment_wire, bytes)
+    is Ok(environment_bytes) else {
+    return Err(Input(MaterialsEnvironment))
+  }
+  if !before_body("environment_read", environment_bytes, environment_bytes, 64) {
+    return Err(Input(MaterialsConstructionRefused("environment_read")))
   }
   guard admit_client_check_environment(
       environment_wire, environment_cid, expressions, operations,
@@ -382,7 +436,21 @@ pub fn admit_client_effect_prepared_original(
     expected_compiled_plan_cid {
     return Err(TargetSelection(ForeignSelection))
   }
-  let canonical = match issue_client_effect_prepared_original(compilation) {
+  if !client_effect_original_inputs_match(
+      prepared,
+      program,
+      parameters_wire,
+      Some(environment_wire),
+    ) {
+    return Err(TargetSelection(InvalidMaterials))
+  }
+  let canonical = match
+    encode_client_effect_prepared_original(
+      compilation,
+      (program, parameters_wire, environment_wire),
+      before_body,
+      compare_to=Some(original),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

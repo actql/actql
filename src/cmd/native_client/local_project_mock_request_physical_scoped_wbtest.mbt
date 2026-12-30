@@ -2,7 +2,7 @@
 fn local_project_effect_sources(
   prepared : @run_host.PreparedClientEffectComputation,
   project : LocalProjectMockDeclarations,
-) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
+) -> Array[@local_host.LocalProjectMockEffectSourceInput] raise ClientStop {
   @local_host.NativeLocalFileRun::new()
   .prepare_declared_effect_sources(
     prepared,
@@ -926,6 +926,7 @@ fn native_mock_readme_request_payload(
               if effect_prepared_restore {
                 let wire = @run_host.issue_client_effect_prepared_original(
                   compiled.allowed.compilation,
+                  before_body=(_, _, _, _) => true,
                 ).unwrap()
                 let restored = @run_host.admit_client_effect_prepared_original(
                   wire,
@@ -954,12 +955,18 @@ fn native_mock_readme_request_payload(
                   },
                   @run_host.client_standard_effect_computation_limits(),
                   request_value_policies=saved_policies,
+                  before_body=(_, _, _, _) => true,
                 ).unwrap()
                 let compilation = @run_host.client_effect_prepared_original_compilation(
                   restored,
                 )
                 assert_true(
-                  @run_host.issue_client_effect_prepared_original(compilation)
+                  @run_host.issue_client_effect_prepared_original(compilation, before_body=(
+                    _,
+                    _,
+                    _,
+                    _,
+                  ) => true)
                   is Ok(same) &&
                   same == wire,
                 )

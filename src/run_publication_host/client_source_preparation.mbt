@@ -187,17 +187,12 @@ pub fn prepare_client_source_computation(
           ),
         )
         |> ignore
-        let (original_program, original_parameters, _) = match
-          client_effect_original_input_wires(prepared) {
-          Ok(value) => value
-          Err(issue) => return Err(Materials(issue))
-        }
         return Ok({
           intent,
           environment,
           publication,
-          document: original_program,
-          parameters: original_parameters,
+          document: lowered.document,
+          parameters: parameters_wire,
           source_document: document,
           source_format: spelling,
           declarations,

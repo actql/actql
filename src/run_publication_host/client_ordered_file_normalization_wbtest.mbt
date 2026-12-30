@@ -270,6 +270,7 @@ test "ordered File mutations use their original tuple journal and require File p
       definition,
       proof,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let wire = client_effect_issued_normalization_materials_wire(issued)
     let restored = admit_client_effect_run_materials(

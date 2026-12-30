@@ -22,27 +22,12 @@ pub fn bind_prepared_client_effect_original_materials(
   }
   // The issuer already validated these immutable invocation/authorization
   // artifacts and Run/request tuple. This is not a current policy evaluation.
-  // Equal canonical Definitions and equivalent admitted evidence may reuse it;
-  // a different tuple still takes the original validation and error path.
-  let exact = if issued.request == request &&
-    issued.prepared_cid ==
-    @publication.run_evidence_value_identity(allowed.prepared) &&
-    issued.authorization_cid ==
-    @publication.run_evidence_value_identity(allowed.authorization) {
-    issued.wire
-  } else {
-    match
-      issue_prepared_client_effect_run_materials(
-        allowed,
-        definition,
-        request~,
-        normalization=Some(issued.original),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-  }
-  if exact != issued.wire ||
+  // Equal canonical Definitions and equivalent admitted evidence may reuse it.
+  if issued.request != request ||
+    issued.prepared_cid !=
+    @publication.run_evidence_value_identity(allowed.prepared) ||
+    issued.authorization_cid !=
+    @publication.run_evidence_value_identity(allowed.authorization) ||
     !same_client_effect_normalization_profile(
       issued.normalization_profile,
       allowed.compilation.normalization_profile,

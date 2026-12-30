@@ -196,6 +196,7 @@ test "Source binding refuses material request substitution before dispatch admis
     definition,
     request=Some(first),
     normalization=Some(normalization),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run = @publication.publication_contract_identity(definition)
   let restored = normalization_materials_untrusted_admission(
@@ -212,6 +213,7 @@ test "Source binding refuses material request substitution before dispatch admis
     definition,
     request=Some(second),
     normalization=Some(normalization),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     normalization_materials_untrusted_admission(changed, run, expected_request~)

@@ -120,6 +120,7 @@ fn selected_infer_original_admit(
     run_materials_manifests(),
     run_materials_limits(),
     effect_limits,
+    before_body=(_, _, _, _) => true,
   )
 }
 
@@ -127,7 +128,12 @@ fn selected_infer_original_admit(
 test "selected Model originals restore the exact compilation graph and nominal occurrence" {
   let (owner, allowed, definition, request) = selected_infer_original_fixture()
   let compilation = allowed.compilation
-  let original = issue_client_effect_prepared_original(compilation).unwrap()
+  let original = issue_client_effect_prepared_original(compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let plan_cid = @publication.publication_contract_identity(
     compilation.compiled.compiled_plan,
   )
@@ -136,6 +142,7 @@ test "selected Model originals restore the exact compilation graph and nominal o
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run_cid = @publication.publication_contract_identity(definition)
   let restored = target_selection_materials_admit(
@@ -144,7 +151,12 @@ test "selected Model originals restore the exact compilation graph and nominal o
     Some(request),
   ).unwrap()
   assert_eq(
-    issue_client_effect_prepared_original(held.compilation).unwrap(),
+    issue_client_effect_prepared_original(held.compilation, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true).unwrap(),
     original,
   )
   assert_eq(
@@ -152,6 +164,7 @@ test "selected Model originals restore the exact compilation graph and nominal o
       restored.allowed,
       restored.run_definition,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     materials,
   )
@@ -232,7 +245,12 @@ test "selected Model originals restore the exact compilation graph and nominal o
 test "both Model original readers refuse missing malformed and changed execution material" {
   let (_, allowed, definition, request) = selected_infer_original_fixture()
   let compilation = allowed.compilation
-  let original = issue_client_effect_prepared_original(compilation).unwrap()
+  let original = issue_client_effect_prepared_original(compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let plan_cid = @publication.publication_contract_identity(
     compilation.compiled.compiled_plan,
   )
@@ -240,6 +258,7 @@ test "both Model original readers refuse missing malformed and changed execution
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run_cid = @publication.publication_contract_identity(definition)
   let (execution_cid, execution_wire) = client_effect_original_infer_input(
@@ -405,11 +424,17 @@ test "both Model original readers refuse missing malformed and changed execution
 ///|
 test "non-Model originals remain absent and generic materials cannot discard Model fields" {
   let (_, allowed, definition, request) = target_selection_fixture()
-  let original = issue_client_effect_prepared_original(allowed.compilation).unwrap()
+  let original = issue_client_effect_prepared_original(allowed.compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let materials = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     client_effect_compilation_infer_original(allowed.compilation) is None,
@@ -421,6 +446,7 @@ test "non-Model originals remain absent and generic materials cannot discard Mod
     model,
     model_definition,
     request=Some(model_request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let generic = target_selection_replace_field(
     wire,
@@ -495,7 +521,12 @@ test "serialized Model original reconstruction retains the Content component" {
     allowed, "serialized-original", "serialized-run", "2026-10-15T00:00:00.000Z",
     "2026-10-16T00:00:00.000Z",
   ).unwrap()
-  let wire = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let wire = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let (_, _, effect_limits) = client_composed_effect_base_fixture()
   let construction : Ref[ClientEffectCompilationConstruction?] = Ref(None)
   let calls = Ref(0)
@@ -584,6 +615,7 @@ test "serialized Model original reconstruction retains the Content component" {
     issue_prepared_client_effect_run_materials(
       restored.allowed,
       restored.run_definition,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )

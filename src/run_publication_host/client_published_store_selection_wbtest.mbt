@@ -267,6 +267,7 @@ test "published STORE selection preserves independent eight-field bytes and Plan
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let restored = target_selection_materials_admit(
     material,
@@ -282,6 +283,7 @@ test "published STORE selection preserves independent eight-field bytes and Plan
       restored.allowed,
       restored.run_definition,
       request=restored.request,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     material,
   )
@@ -331,6 +333,7 @@ test "valid mixed UPDATE and published STORE keep ordered separate original occu
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let restored = published_selection_mixed_materials_admit(
     material,
@@ -428,6 +431,7 @@ test "published STORE restore rejects substituted occurrence Mapping environment
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   for
     replacement in [
@@ -472,7 +476,12 @@ test "published STORE restore rejects substituted occurrence Mapping environment
 test "published STORE saved preparation retains original selection without current alias resolution" {
   let prepared = published_selection_prepare().unwrap()
   let (allowed, _, _) = published_selection_run(prepared)
-  let wire = issue_client_effect_prepared_original(allowed.compilation).unwrap()
+  let wire = issue_client_effect_prepared_original(allowed.compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let cid = @publication.publication_contract_identity(
     client_effect_compilation_compiled_plan(allowed.compilation),
   )
@@ -485,13 +494,19 @@ test "published STORE saved preparation retains original selection without curre
     run_materials_manifests(),
     run_materials_limits(),
     effect_limits,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_eq(
     prepared_client_effect_target_selections(restored.prepared),
     prepared_client_effect_target_selections(prepared),
   )
   assert_eq(
-    issue_client_effect_prepared_original(restored.compilation).unwrap(),
+    issue_client_effect_prepared_original(restored.compilation, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true).unwrap(),
     wire,
   )
 }

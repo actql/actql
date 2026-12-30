@@ -230,6 +230,7 @@ test "absent update publication retains the legacy compilation and material fiel
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_false(wire.contains("effect_target_selections_json"))
   let restored = target_selection_materials_admit(
@@ -246,6 +247,7 @@ test "absent update publication retains the legacy compilation and material fiel
       restored.allowed,
       restored.run_definition,
       request=restored.request,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )
@@ -258,6 +260,7 @@ test "selected update Run restores original concrete custody without a normaliza
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let restored = target_selection_materials_admit(
     wire,
@@ -275,6 +278,7 @@ test "selected update Run restores original concrete custody without a normaliza
       restored.allowed,
       restored.run_definition,
       request=restored.request,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )
@@ -303,6 +307,7 @@ test "selected update Run refuses removed substituted and malformed selection ev
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let selection = prepared_client_effect_target_selections(prepared).unwrap()
   let changed : Array[String?] = [
@@ -432,7 +437,12 @@ test "initial selection refuses an equal CID replacement environment owner" {
 test "held original selection restores only the independently pinned compiled plan" {
   for normalized in [false, true] {
     let (prepared, allowed, _, _) = target_selection_fixture(normalized~)
-    let original = issue_client_effect_prepared_original(allowed.compilation).unwrap()
+    let original = issue_client_effect_prepared_original(allowed.compilation, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true).unwrap()
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(allowed.compilation),
     )
@@ -452,6 +462,7 @@ test "held original selection restores only the independently pinned compiled pl
         run_materials_manifests(),
         run_materials_limits(),
         effect_limits,
+        before_body=(_, _, _, _) => true,
       )
     }
     let restored = restore(original, cid).unwrap()
@@ -463,7 +474,12 @@ test "held original selection restores only the independently pinned compiled pl
     )
     assert_true(restored.prepared.normalization is None)
     assert_eq(
-      issue_client_effect_prepared_original(restored.compilation).unwrap(),
+      issue_client_effect_prepared_original(restored.compilation, before_body=(
+        _,
+        _,
+        _,
+        _,
+      ) => true).unwrap(),
       original,
     )
     assert_true(

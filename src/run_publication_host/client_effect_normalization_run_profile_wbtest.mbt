@@ -8,6 +8,7 @@ test "original normalization profile is bound through Template and original Run"
     allowed,
     definition,
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run = @publication.publication_contract_identity(definition)
   let restored = normalization_materials_admit(wire, run)
@@ -34,7 +35,12 @@ test "original normalization profile is bound through Template and original Run"
   let (_, _, legacy) = original_effect_materials_fixture()
   assert_true(run != @publication.publication_contract_identity(legacy))
   assert_true(
-    issue_prepared_client_effect_run_materials(allowed, definition)
+    issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true)
     is Err(Normalization(MissingOriginalJournal)),
   )
 }
@@ -43,7 +49,11 @@ test "original normalization profile is bound through Template and original Run"
 test "profile cannot be grafted onto an original legacy Run or another original identity" {
   let (prepared, allowed, legacy) = original_effect_materials_fixture()
   let original = issue_prepared_client_effect_normalization(prepared).unwrap()
-  let legacy_wire = issue_prepared_client_effect_run_materials(allowed, legacy).unwrap()
+  let legacy_wire = issue_prepared_client_effect_run_materials(
+    allowed,
+    legacy,
+    before_body=(_, _, _, _) => true,
+  ).unwrap()
   let grafted = normalization_materials_replace(
     legacy_wire,
     @publication.run_evidence_value_json(
@@ -65,6 +75,7 @@ test "profile cannot be grafted onto an original legacy Run or another original 
     normalized_allowed,
     normalized_run,
     normalization=Some(proof),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     normalization_materials_untrusted_admission(
@@ -92,6 +103,7 @@ test "normalized original material canonical bytes reject omission and value sub
     allowed,
     definition,
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run = @publication.publication_contract_identity(definition)
   let value = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()
@@ -145,12 +157,14 @@ test "wire-only profile restoration requires the independently selected original
     definition,
     request=Some(request),
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let changed = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(other),
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run = @publication.publication_contract_identity(definition)
   assert_true(
@@ -169,6 +183,7 @@ test "wire-only profile restoration requires the independently selected original
     allowed,
     definition,
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     normalization_materials_untrusted_admission(

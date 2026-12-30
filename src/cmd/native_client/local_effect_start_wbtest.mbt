@@ -1,4 +1,40 @@
 ///|
+fn local_effect_first_compilation(
+  preparation : @local_host.NativeClientSubmittedPreparation,
+  scope : String,
+  configuration_cid : String,
+  namespace_id : String,
+  request_id : String,
+  now : String,
+  until : String,
+  infers~ : Array[@run_host.ClientInferPlanGraph] = [],
+  models~ : Array[@local_host.NativeLocalEffectModelInput] = [],
+  request~ : @run_host.ClientRequestIdentity? = None,
+  source_inputs~ : Array[@local_host.LocalProjectMockEffectSourceInput] = [],
+  registered_mapping~ : Bool = false,
+  values~ : @local_values.ClientLocalValuesInstallationData? = None,
+) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
+  local_effect_compilation_result(
+    @local_host.compile_native_local_effect(
+      preparation,
+      scope,
+      configuration_cid,
+      namespace_id,
+      request_id,
+      now,
+      until,
+      request~,
+      infers~,
+      models~,
+      source_inputs~,
+      registered_mapping~,
+      values~,
+      before_body=(_, _, _, _) => true,
+    ),
+  )
+}
+
+///|
 // Prepare the exact Effect input used by the captured Start fixture.
 fn prepare_effect_fixture_submission(
   intent : @run_host.ClientSubmittedIntent,

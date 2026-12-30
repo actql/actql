@@ -150,7 +150,7 @@ pub fn admit_client_effect_local_source_evidence(PreparedClientEffectComputation
 
 pub fn admit_client_effect_outcome_receipt(@effect_application.EffectLedgerEntry, Bytes, @checkpoint_runtime.WireLimits) -> @run_publication.PublicationContract?
 
-pub fn admit_client_effect_prepared_original(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], ClientEffectComputationLimits, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue]
+pub fn admit_client_effect_prepared_original(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], ClientEffectComputationLimits, before_body~ : (String, Int32, Int32, Int32) -> Bool, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue]
 
 pub fn admit_client_effect_review_checkpoint_binding(ClientEffectAllowedRun, @run_publication.PublicationContract, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointBindingIssue]
 
@@ -2740,7 +2740,7 @@ pub fn issue_acquired_client_effect_local_result_artifact(PreparedClientEffectCo
 
 pub fn issue_acquired_client_effect_unit_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectAcquiredEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
-pub fn issue_bound_client_effect_run_originals(ClientEffectAllowedRun, String, String, String, String, ClientEffectNormalization, ClientRequestIdentity) -> Result[(@run_publication.PublicationContract, PreparedClientEffectRun, ClientEffectIssuedNormalizationMaterials), ClientEffectRunOriginalsIssue]
+pub fn issue_bound_client_effect_run_originals(ClientEffectAllowedRun, String, String, String, String, ClientEffectNormalization, ClientRequestIdentity, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[(@run_publication.PublicationContract, PreparedClientEffectRun, ClientEffectIssuedNormalizationMaterials), ClientEffectRunOriginalsIssue]
 
 pub fn issue_captured_client_effect_local_result_definition(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, Int32, Int32) -> Result[ClientLocalUnitResultDefinition[PreparedClientEffectComputation], ClientEffectLocalResultDefinitionIssue]
 
@@ -2796,7 +2796,7 @@ pub fn issue_client_effect_local_result_definition(PreparedClientEffectComputati
 
 pub fn issue_client_effect_local_source_artifact(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int32, Int32, Int32, before_body? : ((@encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication.PublicationContract, ClientEffectSourceArtifactIssue]
 
-pub fn issue_client_effect_prepared_original(ClientEffectCompilation, before_body? : ((String, Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientEffectRunMaterialsIssue]
+pub fn issue_client_effect_prepared_original(ClientEffectCompilation, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[String, ClientEffectRunMaterialsIssue]
 
 pub fn issue_client_effect_result_import_observation(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectResultImport, ClientEffectLocalManifest, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue]
 
@@ -2908,9 +2908,9 @@ pub fn issue_prepared_client_effect_local_update_normalization(PreparedClientEff
 
 pub fn issue_prepared_client_effect_normalization(PreparedClientEffectComputation) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 
-pub fn issue_prepared_client_effect_normalization_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientEffectNormalization, request? : ClientRequestIdentity?, before_body? : ((String, Int32, Int32, Int32) -> Bool)?) -> Result[ClientEffectIssuedNormalizationMaterials, ClientEffectRunMaterialsIssue]
+pub fn issue_prepared_client_effect_normalization_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientEffectNormalization, request? : ClientRequestIdentity?, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[ClientEffectIssuedNormalizationMaterials, ClientEffectRunMaterialsIssue]
 
-pub fn issue_prepared_client_effect_run_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, request? : ClientRequestIdentity?, normalization? : ClientEffectNormalization?, before_body? : ((String, Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientEffectRunMaterialsIssue]
+pub fn issue_prepared_client_effect_run_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, request? : ClientRequestIdentity?, normalization? : ClientEffectNormalization?, before_body~ : (String, Int32, Int32, Int32) -> Bool) -> Result[String, ClientEffectRunMaterialsIssue]
 
 pub fn issue_prepared_client_effect_selected_normalization(PreparedClientEffectComputation, allow_source_completion? : Bool, allow_file_mutation? : Bool, allow_registered_command? : Bool) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 

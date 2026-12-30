@@ -169,7 +169,10 @@ test "Source request original Effect constructor retains intent before same body
     )
     is Err(IdentityMismatch),
   )
-  let (program, parameters, _) = client_effect_original_input_wires(prepared).unwrap()
+  let (program, parameters, _) = client_effect_funded_original_input_wires(
+    prepared,
+    (_, _, _, _) => true,
+  ).unwrap()
   assert_eq(client_source_computation_material(source), (program, parameters))
   let equal_intent = prepare_client_submitted_intent(
     client_submitted_intent_wire(input.intent),

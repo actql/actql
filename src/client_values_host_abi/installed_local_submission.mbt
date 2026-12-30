@@ -774,7 +774,11 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
   .bind(result => {
     let (prepared, returned) = result
     let must_return = returned is Err(LeavePreparation(_)) ||
-      prepared is Err(SourceInstallationCapacity(_) | AdoptionRefusal(_))
+      prepared is Err(SourceInstallationCapacity(_) | AdoptionRefusal(_)) ||
+      (
+        prepared is Err(EffectCompilation(issue)) &&
+        issue.submission_refusal() is Some(_)
+      )
     let returned = returned.map_err(
       installed_local_request_preparation_scope_issue,
     )

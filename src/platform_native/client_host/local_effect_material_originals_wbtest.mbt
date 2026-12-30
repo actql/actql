@@ -210,6 +210,7 @@ fn effect_material_original_host_fixture(
       @host.client_effect_compilation_owner(allowed.compilation),
     ).unwrap(),
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   (host, reference, preparation, request, allowed, definition, issued)
 }
@@ -841,6 +842,7 @@ test "Model capacity refusal checks the same original materials at first start a
       @host.client_effect_compilation_owner(target.allowed.compilation),
     ).unwrap(),
     request=Some(target.request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let effect = terminal_test_effect(
     target.request,

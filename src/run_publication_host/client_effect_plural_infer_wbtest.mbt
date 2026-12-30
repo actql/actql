@@ -127,7 +127,12 @@ test "plural Effect compiler and materials keep both same-Task occurrences and c
     .length(),
     2,
   )
-  let held = issue_client_effect_prepared_original(allowed.compilation).unwrap()
+  let held = issue_client_effect_prepared_original(allowed.compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let restored = plural_effect_original_admit(
     held,
     @publication.publication_contract_identity(
@@ -141,13 +146,19 @@ test "plural Effect compiler and materials keep both same-Task occurrences and c
     2,
   )
   assert_eq(
-    issue_client_effect_prepared_original(restored.compilation).unwrap(),
+    issue_client_effect_prepared_original(restored.compilation, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true).unwrap(),
     held,
   )
   let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let run = plural_effect_materials_admit(
     wire,
@@ -163,6 +174,7 @@ test "plural Effect compiler and materials keep both same-Task occurrences and c
       run.allowed,
       run.run_definition,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )
@@ -187,6 +199,7 @@ test "plural Effect refuses missing duplicate swapped foreign and corrupt origin
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let entries = plural_infer_run_materials_entries(wire)
   let foreign = @canonical.object_with_replaced_fields(entries[0], [
@@ -249,6 +262,7 @@ fn plural_effect_original_admit(
     run_materials_manifests(),
     run_materials_limits(),
     client_standard_effect_computation_limits(),
+    before_body=(_, _, _, _) => true,
   )
 }
 

@@ -87,25 +87,59 @@ let client_run_materials_fields : Array[String] = [
 ///|
 fn decode_client_run_materials_parameters(
   parameters_wire : String?,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  effect_material~ : Bool = false,
 ) -> Result[@decode.Cursor?, ClientValuesRunMaterialsIssue] {
   match parameters_wire {
     None => Ok(None)
     Some(body) => {
-      let parsed = match
+      let (parameter_bytes, parameter_nodes) = match before_body {
+        None =>
+          if effect_material {
+            match
+              @scalar.admit_utf8_length(
+                body,
+                @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+              ) {
+              Err(_) => return Err(MaterialsParameters)
+              Ok(bytes) => (bytes, Int32::max(1, bytes))
+            }
+          } else {
+            (65536, 8192)
+          }
+        Some(fund) => {
+          let bytes = match @scalar.admit_utf8_length(body, 2147483646) {
+            Ok(value) => value
+            Err(_) => return Err(MaterialsParameters)
+          }
+          // A JSON value needs at least one input byte. The same Local
+          // holding pays for this duplicate tree BEFORE UTF8/parser admission.
+          let nodes = Int32::max(1, bytes)
+          if !fund("parameters_read", bytes, nodes, 64) {
+            return Err(MaterialsConstructionRefused("parameters_read"))
+          }
+          (bytes, nodes)
+        }
+      }
+      let node = match
         @source.parse_json_bytes(
           @utf8.encode(body),
-          { max_input_bytes: 65536, max_nodes: 8192, max_depth: 64, },
-          source_path="Retained Run Parameters",
+          {
+            max_input_bytes: parameter_bytes,
+            max_nodes: parameter_nodes,
+            max_depth: 64,
+          },
+          source_path="Run Materials Parameters",
         ) {
         Ok(value) => value
         Err(_) => return Err(MaterialsParameters)
       }
       match
-        @decode.admit(parsed, {
-          max_nodes: 8192,
+        @decode.admit(node, {
+          max_nodes: parameter_nodes,
           max_depth: 64,
-          max_string_bytes: 65536,
-          max_total_string_bytes: 65536,
+          max_string_bytes: parameter_bytes,
+          max_total_string_bytes: parameter_bytes,
         }) {
         Ok(value) => Ok(Some(value))
         Err(_) => return Err(MaterialsParameters)
@@ -195,6 +229,7 @@ fn encode_client_run_materials_body(
   infer_inputs_wire~ : String? = None,
   infer_native_read_profile~ : String? = None,
   source_free_policy_input~ : (String, String)?,
+  compare_to~ : String? = None,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   if (infer_input is Some(_) && infer_inputs_wire is Some(_)) ||
@@ -267,9 +302,14 @@ fn encode_client_run_materials_body(
     ("valid_until", text("valid_until")),
     ("version", Some("actql-remote-run-materials/0.1")),
   ]
-  let max_bytes = match before_body {
-    None => @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
-    Some(fund) => {
+  let max_bytes = match (compare_to, before_body) {
+    (Some(original), _) =>
+      match @scalar.admit_utf8_length(original, 2147483646) {
+        Ok(bytes) => bytes
+        Err(_) => return Err(MaterialsMalformed)
+      }
+    (None, None) => @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
+    (None, Some(fund)) => {
       let extra = [
         request_wire, normalization_wire, target_selections_wire, infer_inputs_wire,
         infer_native_read_profile,
@@ -304,16 +344,11 @@ fn encode_client_run_materials_body(
       bound.to_int()
     }
   }
-  let writer = @encode.writer(max_bytes, 32, 2) catch {
-    issue =>
-      return Err(
-        match before_body {
-          None => MaterialsMalformed
-          Some(_) => MaterialsEncoding("run_materials", issue)
-        },
-      )
-  }
   try {
+    let writer = match compare_to {
+      None => @encode.writer(max_bytes, 32, 2)
+      Some(original) => @encode.comparing_writer(original, max_bytes, 32, 2)
+    }
     @encode.begin_object(writer)
     for field in fields {
       if field.0 == "created_at" && request_wire is Some(wire) {
@@ -361,8 +396,19 @@ fn encode_client_run_materials_body(
       }
     }
     @encode.end_object(writer)
-    Ok(@encode.finish(writer))
+    match compare_to {
+      None => Ok(@encode.finish(writer))
+      Some(original) =>
+        Ok(
+          if @encode.finish_comparison_usage(writer).0 {
+            original
+          } else {
+            ""
+          },
+        )
+    }
   } catch {
+    @encode.OutputLimit if compare_to is Some(_) => Ok("")
     issue =>
       Err(
         match before_body {
@@ -563,6 +609,7 @@ fn read_client_run_materials_body(
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
   before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
+  effect_material~ : Bool = false,
 ) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
   let {
     object,
@@ -580,49 +627,14 @@ fn read_client_run_materials_body(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let parameters = match parameters_wire {
-    None => None
-    Some(body) => {
-      let (parameter_bytes, parameter_nodes) = match before_body {
-        None => (65536, 8192)
-        Some(fund) => {
-          let bytes = match @scalar.admit_utf8_length(body, 2147483646) {
-            Ok(value) => value
-            Err(_) => return Err(MaterialsParameters)
-          }
-          // A JSON value needs at least one input byte. The same Local
-          // holding pays for this duplicate tree BEFORE UTF8/parser admission.
-          let nodes = Int32::max(1, bytes)
-          if !fund("parameters_read", bytes, nodes, 64) {
-            return Err(MaterialsConstructionRefused("parameters_read"))
-          }
-          (bytes, nodes)
-        }
-      }
-      let node = match
-        @source.parse_json_bytes(
-          @utf8.encode(body),
-          {
-            max_input_bytes: parameter_bytes,
-            max_nodes: parameter_nodes,
-            max_depth: 64,
-          },
-          source_path="Run Materials Parameters",
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(MaterialsParameters)
-      }
-      match
-        @decode.admit(node, {
-          max_nodes: parameter_nodes,
-          max_depth: 64,
-          max_string_bytes: parameter_bytes,
-          max_total_string_bytes: parameter_bytes,
-        }) {
-        Ok(value) => Some(value)
-        Err(_) => return Err(MaterialsParameters)
-      }
-    }
+  let parameters = match
+    decode_client_run_materials_parameters(
+      parameters_wire,
+      before_body~,
+      effect_material~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let environment = match original_environment {
     Some(original) => {
@@ -631,21 +643,11 @@ fn read_client_run_materials_body(
         return Err(MaterialsEnvironment)
       }
       let wire = @checked.checking_environment_wire(original)
-      let canonical = match
-        client_effect_funded_material_input(
-          "environment",
-          @environment.emission_geometry(wire),
-          writer => @environment.emit(wire, writer),
-          fund,
-        ) {
-        Ok(value) => value
-        Err(Input(issue)) => return Err(issue)
-        Err(_) => return Err(MaterialsEnvironment)
+      let (bytes, nodes, depth) = @environment.emission_geometry(wire)
+      if !fund("environment", bytes, nodes, depth) {
+        return Err(MaterialsConstructionRefused("environment"))
       }
-      // The trusted Local caller proved this exact configured wrapper before
-      // entry. Core separately binds its nominal wire/tasks/profiles and ALL
-      // canonical bytes; a CID or saved boolean cannot select this branch.
-      if canonical != environment_wire {
+      if !client_effect_environment_matches(wire, environment_wire) {
         return Err(MaterialsEnvironment)
       }
       original

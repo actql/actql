@@ -155,6 +155,7 @@ fn effect_original_restorable_host_fixture(
     definition,
     normalization,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   host
   .accept_submitted_effect_material_original(

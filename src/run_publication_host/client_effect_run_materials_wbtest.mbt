@@ -358,7 +358,14 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
     until,
   ).unwrap()
   let (definition, _, issued) = issue_bound_client_effect_run_originals(
-    allowed, "original-scope", "wide-effect", at, until, normalization, request,
+    allowed,
+    "original-scope",
+    "wide-effect",
+    at,
+    until,
+    normalization,
+    request,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let original = client_effect_issued_normalization_materials_wire(issued)
   let expected = @publication.publication_contract_identity(definition)

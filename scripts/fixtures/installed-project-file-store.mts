@@ -4,6 +4,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {
@@ -13,7 +14,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
   from './native-local-adoption.mjs';
 import {
   projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
-  projectFileStoreOrdinaryCases, projectFileStoreRows101,
+  projectFileStoreOrdinaryCases, projectFileStoreRows101, projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
@@ -231,6 +232,7 @@ type FixtureOptions = {
   platformPackage: string;
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
+  wideEnvironment: boolean;
   splitListing: boolean;
   standardStore: boolean;
   resultBytes?: number;
@@ -238,7 +240,7 @@ type FixtureOptions = {
 };
 
 async function prepareInstalledStore(
-  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore}: FixtureOptions,
+  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -253,9 +255,19 @@ async function prepareInstalledStore(
   await mkdir(destination, {mode: 0o700});
   await writeFile(join(destination, 'existing.txt'), 'original bytes\n', {flag: 'wx'});
   const sourceDirectory = join(directory, splitListing ? 'input' : 'source-data');
-  if (sourceFiles?.length) {
+  if (sourceFiles?.length || wideEnvironment) {
     await mkdir(sourceDirectory, {mode: 0o700});
-    await Promise.all(sourceFiles.map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
+    await Promise.all((sourceFiles ?? []).map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
+  }
+  const tables = Object.fromEntries(
+    (wideEnvironment ? ['events', ...Array.from({length: 16}, (_, i) => `archive_${i}`)] : [])
+      .map(name => [name, {format: 'csv', path: `${name}.csv`, key: ['id'],
+        columns: {id: 'int64', note: 'string'}}]),
+  );
+  for (const [name, table] of Object.entries(tables)) {
+    if (!sourceFiles?.some(file => file.path === table.path)) {
+      await writeFile(join(sourceDirectory, table.path), 'id,note\n42,alpha\n', {flag: 'wx'});
+    }
   }
   if (standardStore) {
     const path = join(configuration, 'run-installation.json');
@@ -290,6 +302,9 @@ async function prepareInstalledStore(
     installation.native.result_read = {...resultRead, accepted_run_policy: true};
     await writeFile(path, canonicalText(installation));
   }
+  if (wideEnvironment && sourceFiles?.length) account.entries.push(
+    {...permission('read-csv-events', 'events', 'read'), connection: {any_of: ['source']}},
+  );
   if (writeAuthorized) account.entries.push(
     {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
   );
@@ -326,7 +341,8 @@ async function prepareInstalledStore(
     'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
     'connectors.json': {version: 'actql-connectors/0.1', connections: {
       destination: {connector: 'local', root: '../destination'},
-      ...(sourceFiles?.length ? {source: {connector: 'local', root: `../${basename(sourceDirectory)}`}} : {}),
+      ...(sourceFiles?.length || wideEnvironment ? {source: {connector: 'local',
+        root: `../${basename(sourceDirectory)}`, ...(wideEnvironment ? {tables} : {})}} : {}),
     }},
   }).map(([name, body]) => writeFile(join(configuration, name), canonicalText(body))));
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -348,7 +364,7 @@ async function observeFile(root: string, name: string) {
 
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
-  {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
+  {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |
   {kind: 'recovery'; cut: 'claim' | 'receipts'; reconcile: 'cli' | 'sdk'}
@@ -379,12 +395,13 @@ export async function checkInstalledProjectFileStore(
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
     : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
+  const wideEnvironment = 'wideEnvironment' in authored && authored.wideEnvironment;
   const conflict = 'conflict' in authored;
   const refuse = 'refuse' in authored;
   const root = join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
-      sourceFiles: authored.inputs, splitListing, standardStore,
+      sourceFiles: authored.inputs, splitListing, standardStore, wideEnvironment,
       resultBytes: resultBytes ?? (standardStore ? nativeSourceResultStore.capacityBytes : undefined)});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
@@ -475,6 +492,26 @@ export async function checkInstalledProjectFileStore(
   assert.deepEqual(await readdir(destination), ['existing.txt']);
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
   assertCombinedProjectFileStore(directory);
+  if (wideEnvironment) {
+    const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      // Each fresh installation contains exactly one material packet. Check
+      // the real stored Check Environment rather than the configuration size.
+      const chunks = db.prepare(`SELECT body FROM actql_records
+        WHERE namespace = 'client_task_run_materials' ORDER BY record_key`).all();
+      const wire = Buffer.concat(chunks.map(({body}) => {
+        assert(body instanceof Uint8Array);
+        return body;
+      })).toString('utf8');
+      const material = JSON.parse(wire);
+      const environmentBytes = Buffer.byteLength(material.check_environment);
+      assert(environmentBytes > 65_536, `Check Environment was only ${environmentBytes} bytes`);
+      options.report.push({case: authored.name, entry, runId: waiting.run_id,
+        phase: 'original-effect-materials', environmentBytes});
+    } finally {
+      db.close();
+    }
+  }
   const attempts = observeProjectFileStoreAttempts(directory, ref);
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     ('capturedContents' in authored ? authored.capturedContents : authored.inputs).map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());

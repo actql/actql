@@ -1,7 +1,4 @@
 ///|
-type LocalProjectMockEffectSourceInput = @local_host.LocalProjectMockEffectSourceInput
-
-///|
 fn LocalProjectMockDeclarations::active_source_declarations(
   self : Self,
 ) -> @local_host.NativeLocalDeclaredFileSources? {

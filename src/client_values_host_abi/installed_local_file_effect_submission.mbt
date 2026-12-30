@@ -305,23 +305,34 @@ async fn InstalledLocalSubmission::run_file_effect(
       )
     }
     let first = match
-      @installed_host.compile_native_local_effect(
-        preparation,
-        scope,
-        configuration.configuration_cid(),
-        installation.namespace_id,
-        request_id,
-        issued_at,
-        until,
-        infers=models.map(model => model.graph),
-        models~,
-        request=Some(request),
-        source_inputs~,
-        registered_mapping=registered_plan is Some(_),
-        values=installation.source_free,
-      ) {
+      self.with_request_preparation(journal, () => {
+        @installed_host.compile_native_local_effect_in_request(
+          parent,
+          input,
+          prepared,
+          before_body => {
+            @installed_host.compile_native_local_effect(
+              preparation,
+              scope,
+              configuration.configuration_cid(),
+              installation.namespace_id,
+              request_id,
+              issued_at,
+              until,
+              infers=models.map(model => model.graph),
+              models~,
+              request=Some(request),
+              source_inputs~,
+              registered_mapping=registered_plan is Some(_),
+              values=installation.source_free,
+              before_body~,
+            )
+          },
+        ).map_err(issue => EffectCompilation(issue))
+      }) {
       Ok(compilation) => compilation
-      Err(issue) if origin is SubmittedEffect(submitted, original) &&
+      Err(EffectCompilation(issue)) if origin
+        is SubmittedEffect(submitted, original) &&
         issue.submission_refusal() is Some(problem) =>
         return installed_local_record_preparation_refusal(
           journal,
@@ -332,7 +343,7 @@ async fn InstalledLocalSubmission::run_file_effect(
           problem,
           unclaimed=None,
         )
-      Err(issue) => return Err(EffectCompilation(issue))
+      Err(issue) => return Err(issue)
     }
     let query_contracts = if registered_inputs is Some(_) ||
       source_inputs.is_empty() {

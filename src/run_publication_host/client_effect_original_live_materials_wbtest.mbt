@@ -20,6 +20,7 @@ fn live_original_materials_fixture() -> (
     definition,
     issue_prepared_client_effect_normalization(prepared).unwrap(),
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   (prepared, allowed, definition, request, issued)
 }
@@ -212,6 +213,7 @@ test "live original Effect materials refuse foreign Run request and unissued pro
     another_run,
     issued.original,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     bind_prepared_client_effect_original_materials(

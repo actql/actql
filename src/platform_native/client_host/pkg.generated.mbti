@@ -187,7 +187,9 @@ pub fn[Issue] commit_native_model_resume_claim(@run_publication_host.ClientModel
 
 pub fn[Issue, Cause] compare_exchange_native_journal_plan(((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], @run_publication_host.ClientJournalPhysicalWritePlan, () -> Result[Unit, NativeClientRunJournalIssue], (NativeClientRunJournalIssue) -> Cause, (Issue) -> Cause?, delivery_reservation? : (String, @run_publication_host.ClientJournalPhysicalCapacity)?, delivery_deletion? : @run_publication_host.LocalSDKDeliveryDeletionFence?) -> @run_publication_host.ClientJournalCommitObservation[Unit, Unit, Cause, Issue]
 
-pub fn compile_native_local_effect(NativeClientSubmittedPreparation, String, String, String, String, String, String, request? : @run_publication_host.ClientRequestIdentity?, infers? : Array[@run_publication_host.ClientInferPlanGraph], models? : Array[NativeLocalEffectModelInput], source_inputs? : Array[LocalProjectMockEffectSourceInput], registered_mapping? : Bool, values? : @client_local_host.ClientLocalValuesInstallationData?) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
+pub fn compile_native_local_effect(NativeClientSubmittedPreparation, String, String, String, String, String, String, before_body~ : (String, Int32, Int32, Int32) -> Bool, request? : @run_publication_host.ClientRequestIdentity?, infers? : Array[@run_publication_host.ClientInferPlanGraph], models? : Array[NativeLocalEffectModelInput], source_inputs? : Array[LocalProjectMockEffectSourceInput], registered_mapping? : Bool, values? : @client_local_host.ClientLocalValuesInstallationData?) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
+
+pub fn[I] compile_native_local_effect_in_request(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, ((String, Int32, Int32, Int32) -> Bool) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue]
 
 pub fn[I] compile_native_local_request(@client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientRunCompilation raise @client_local_host.ClientRequestProgramPlanIssue
 
@@ -2253,6 +2255,8 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   RunUnavailable
   DefinitionUnavailable
   MaterialsUnavailable
+  MaterialsCapacity
+  MaterialPreparation(@client_local_host.ClientRequestProgramPlanIssue)
   ModelWorkUnavailable
   EffectModelPreparation(NativeLocalFileEffectModelPlanIssue)
 }

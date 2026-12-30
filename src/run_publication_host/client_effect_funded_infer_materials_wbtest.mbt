@@ -5,16 +5,17 @@ test "funded single Model materials preserve original bytes and stop before exec
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let seen : Array[String] = []
   let funded = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(request),
-    before_body=Some(fn(purpose, _, _, _) {
+    before_body=fn(purpose, _, _, _) {
       seen.push(purpose)
       true
-    }),
+    },
   ).unwrap()
   assert_eq(funded, ordinary)
   assert_eq(seen.filter(value => value == "model_execution"), [
@@ -26,10 +27,10 @@ test "funded single Model materials preserve original bytes and stop before exec
       allowed,
       definition,
       request=Some(request),
-      before_body=Some(fn(purpose, _, _, _) {
+      before_body=fn(purpose, _, _, _) {
         seen.push(purpose)
         purpose != "model_execution"
-      }),
+      },
     )
     is Err(Input(MaterialsConstructionRefused("model_execution"))),
   )
@@ -60,13 +61,14 @@ test "funded plural Model materials keep complete original inventory without gra
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_eq(
     issue_prepared_client_effect_run_materials(
       allowed,
       definition,
       request=Some(request),
-      before_body=Some((_, _, _, _) => true),
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     expected_materials,
   )

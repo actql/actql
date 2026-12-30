@@ -12,6 +12,8 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   RunUnavailable
   DefinitionUnavailable
   MaterialsUnavailable
+  MaterialsCapacity
+  MaterialPreparation(@local.ClientRequestProgramPlanIssue)
   ModelWorkUnavailable
   EffectModelPreparation(NativeLocalFileEffectModelPlanIssue)
 }
@@ -22,6 +24,12 @@ pub(all) enum NativeLocalEffectCompilationIssue {
 pub fn NativeLocalEffectCompilationIssue::submission_refusal(
   self : Self,
 ) -> (String, String)? {
+  if self is MaterialsCapacity {
+    return source_preparation_limit()
+  }
+  if self is MaterialPreparation(Preparation(Capacity(Resource(issue)))) {
+    return native_local_source_installation_problem(issue)
+  }
   if self is EffectModelPreparation(issue) {
     return issue
       .transport_issue()
@@ -271,6 +279,7 @@ pub fn compile_native_local_effect(
   request_id : String,
   now : String,
   until : String,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
   request~ : @host.ClientRequestIdentity? = None,
   infers~ : Array[@host.ClientInferPlanGraph] = [],
   models~ : Array[NativeLocalEffectModelInput] = [],
@@ -406,10 +415,19 @@ pub fn compile_native_local_effect(
   }
   let (definition, bound, issued) = match
     @host.issue_bound_client_effect_run_originals(
-      allowed, namespace_id, request_id, now, until, normalization, request,
+      allowed,
+      namespace_id,
+      request_id,
+      now,
+      until,
+      normalization,
+      request,
+      before_body~,
     ) {
     Ok(value) => value
     Err(Definition(_)) => return Err(DefinitionUnavailable)
+    Err(Materials(Input(MaterialsConstructionRefused(_)))) =>
+      return Err(MaterialsCapacity)
     Err(Materials(_)) => return Err(MaterialsUnavailable)
   }
   guard @host.bind_prepared_client_effect_original_materials(
@@ -435,6 +453,25 @@ pub fn compile_native_local_effect(
     _retained_sources: source_inputs,
     _retained_models: models,
   })
+}
+
+///|
+/// Issue materials under the original Request's existing preparation capacity.
+/// The caller must return the suspended Read before persisting a refusal.
+pub fn[I] compile_native_local_effect_in_request(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  prepared : @host.PreparedClientEffectComputation,
+  compile : ((String, Int32, Int32, Int32) -> Bool) -> Result[
+    NativeLocalEffectCompilation,
+    NativeLocalEffectCompilationIssue,
+  ],
+) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
+  @local.construct_request_effect_materials(parent, input, prepared, fund => {
+    Ok(compile(fund))
+  }) catch {
+    issue => Err(MaterialPreparation(issue))
+  }
 }
 
 ///|

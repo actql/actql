@@ -50,6 +50,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
       definition,
       issue_prepared_client_effect_normalization(prepared).unwrap(),
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let materials = bind_prepared_client_effect_original_materials(
       allowed,
@@ -64,7 +65,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
         allowed,
         definition,
         request=Some(request),
-        before_body=Some((_, _, _, _) => false),
+        before_body=(_, _, _, _) => false,
       )
       is Err(Input(MaterialsConstructionRefused(_))),
     )
@@ -72,7 +73,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
       allowed,
       definition,
       request=Some(request),
-      before_body=Some((_, _, _, _) => true),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let materials : ClientEffectRunMaterials = {
       normalization: None,

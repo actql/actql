@@ -54,27 +54,36 @@ fn funded_materials_large_environment() -> @checked.CheckEnvironment raise {
 ///|
 test "funded prepared original preserves complete bytes and refuses before each projection" {
   let (_, allowed, _, _) = target_selection_fixture()
-  let ordinary = issue_client_effect_prepared_original(allowed.compilation).unwrap()
+  let ordinary = issue_client_effect_prepared_original(allowed.compilation, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let seen : Array[String] = []
-  let funded = issue_client_effect_prepared_original(
-    allowed.compilation,
-    before_body=Some(fn(purpose, bytes, nodes, depth) {
-      seen.push(purpose)
-      bytes > 0 && nodes > 0 && depth > 0
-    }),
-  ).unwrap()
+  let funded = issue_client_effect_prepared_original(allowed.compilation, before_body=fn(
+    purpose,
+    bytes,
+    nodes,
+    depth,
+  ) {
+    seen.push(purpose)
+    bytes > 0 && nodes > 0 && depth > 0
+  }).unwrap()
   assert_eq(funded, ordinary)
   assert_eq(seen, ["program", "environment", "run_materials"])
   for refused in ["program", "environment", "run_materials"] {
     seen.clear()
     assert_true(
-      issue_client_effect_prepared_original(
-        allowed.compilation,
-        before_body=Some(fn(purpose, _, _, _) {
-          seen.push(purpose)
-          purpose != refused
-        }),
-      )
+      issue_client_effect_prepared_original(allowed.compilation, before_body=fn(
+        purpose,
+        _,
+        _,
+        _,
+      ) {
+        seen.push(purpose)
+        purpose != refused
+      })
       is Err(Input(MaterialsConstructionRefused(reason))) &&
       reason == refused,
     )
@@ -88,44 +97,51 @@ test "funded material projection preserves exact small bytes and refuses before 
   assert_true(
     physical_equal(client_effect_allowed_run_owner(allowed), prepared),
   )
-  let ordinary = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
-  let seen : Array[String] = []
-  let funded = issue_prepared_client_effect_run_materials(
+  let ordinary = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
-    before_body=Some(fn(purpose, bytes, nodes, depth) {
-      seen.push(purpose)
-      bytes > 0 && nodes > 0 && depth > 0
-    }),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
+  let seen : Array[String] = []
+  let funded = issue_prepared_client_effect_run_materials(allowed, definition, before_body=fn(
+    purpose,
+    bytes,
+    nodes,
+    depth,
+  ) {
+    seen.push(purpose)
+    bytes > 0 && nodes > 0 && depth > 0
+  }).unwrap()
   assert_eq(funded, ordinary)
   assert_eq(seen, [
     "program", "environment", "run_definition_read", "run_materials",
   ])
   seen.clear()
   assert_true(
-    issue_prepared_client_effect_run_materials(
-      allowed,
-      definition,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        purpose != "environment"
-      }),
-    )
+    issue_prepared_client_effect_run_materials(allowed, definition, before_body=fn(
+      purpose,
+      _,
+      _,
+      _,
+    ) {
+      seen.push(purpose)
+      purpose != "environment"
+    })
     is Err(Input(MaterialsConstructionRefused("environment"))),
   )
   assert_eq(seen, ["program", "environment"])
   let (_, _, foreign) = original_effect_materials_fixture(alternate=true)
   seen.clear()
   assert_true(
-    issue_prepared_client_effect_run_materials(
-      allowed,
-      foreign,
-      before_body=Some(fn(purpose, _, _, _) {
-        seen.push(purpose)
-        true
-      }),
-    )
+    issue_prepared_client_effect_run_materials(allowed, foreign, before_body=fn(
+      purpose,
+      _,
+      _,
+      _,
+    ) {
+      seen.push(purpose)
+      true
+    })
     is Err(Binding(_)),
   )
   assert_eq(seen.length(), 0)
@@ -143,29 +159,32 @@ test "funded material projection and inverse retain the complete large original 
     "funded-original",
     source_free_caller_input_intent_cid(),
   ).unwrap()
+  let geometry = @environment.emission_geometry(
+    @checked.checking_environment_wire(environment),
+  )
+  assert_true(geometry.0 > 65536 && geometry.1 > 4096)
   assert_true(
     issue_prepared_client_effect_run_materials(
       allowed,
       definition,
       request=Some(request),
+      before_body=(part, bytes, _, _) => {
+        part != "environment" || bytes < geometry.0
+      },
     )
-    is Err(Input(MaterialsMalformed)),
+    is Err(Input(MaterialsConstructionRefused("environment"))),
   )
-  let geometry = @environment.emission_geometry(
-    @checked.checking_environment_wire(environment),
-  )
-  assert_true(geometry.0 > 65536 && geometry.1 > 4096)
   let emitted : Array[(Int32, Int32, Int32)] = []
   let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(request),
-    before_body=Some(fn(purpose, bytes, nodes, depth) {
+    before_body=fn(purpose, bytes, nodes, depth) {
       if purpose == "environment" {
         emitted.push((bytes, nodes, depth))
       }
       true
-    }),
+    },
   ).unwrap()
   assert_eq(emitted, [geometry])
   assert_true(
@@ -204,7 +223,7 @@ test "funded material projection and inverse retain the complete large original 
   assert_true(physical_equal(restored.compilation, allowed.compilation))
   assert_eq(read_purposes, [
     "run_materials_read", "environment_read", "prepared_invocation_read", "run_authorization_read",
-    "request_read", "program", "environment", "run_definition_read", "run_materials",
+    "request_read", "run_definition_read",
   ])
   read_purposes.clear()
   assert_true(
@@ -289,14 +308,15 @@ test "funded materials preserve original supplied Unicode and reject before its 
     parameterized=true,
   )
   let purposes : Array[String] = []
-  let wire = issue_prepared_client_effect_run_materials(
-    allowed,
-    definition,
-    before_body=Some(fn(purpose, _, _, _) {
-      purposes.push(purpose)
-      true
-    }),
-  ).unwrap()
+  let wire = issue_prepared_client_effect_run_materials(allowed, definition, before_body=fn(
+    purpose,
+    _,
+    _,
+    _,
+  ) {
+    purposes.push(purpose)
+    true
+  }).unwrap()
   assert_eq(purposes, [
     "program", "parameters", "environment", "run_definition_read", "run_materials",
   ])
@@ -352,7 +372,7 @@ test "nominal material inverse compares full original Environment before borrowi
     allowed,
     definition,
     request=Some(request),
-    before_body=Some((_, _, _, _) => true),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let seen : Array[String] = []
   let restore = (material, selected) => {
@@ -379,9 +399,7 @@ test "nominal material inverse compares full original Environment before borrowi
   let restored = restore(wire, environment).unwrap()
   assert_true(physical_equal(restored.prepared, prepared))
   assert_false(seen.contains("environment_read"))
-  assert_eq(seen.filter(value => value == "environment"), [
-    "environment", "environment",
-  ])
+  assert_eq(seen.filter(value => value == "environment"), ["environment"])
   let wrong = target_projection_replace_raw_field(
     wire,
     "check_environment",
@@ -436,7 +454,7 @@ test "nominal material inverse rejects equal ModelTask bodies from another admit
     allowed,
     definition,
     request=Some(request),
-    before_body=Some((_, _, _, _) => true),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let calls = Ref(0)
   assert_true(

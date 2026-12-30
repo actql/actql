@@ -8,7 +8,7 @@ pub fn issue_prepared_client_effect_run_materials(
   definition : @publication.PublicationContract,
   request~ : ClientRequestIdentity? = None,
   normalization~ : ClientEffectNormalization? = None,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = client_effect_compilation_owner(allowed.compilation)
   if prepared.source_intent is Some(_) && request is None {
@@ -31,7 +31,7 @@ fn project_bound_client_effect_run_materials(
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity?,
   normalization : ClientEffectNormalization?,
-  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = allowed.compilation.owner
   if allowed.compilation.normalization_profile is Some(_) &&
@@ -72,12 +72,18 @@ fn project_bound_client_effect_run_materials(
       }
     }
   }
+  let inputs = match
+    client_effect_funded_original_input_wires(prepared, before_body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   encode_prepared_client_effect_materials(
     allowed,
     definition,
     request_wire,
     normalization_wire,
-    before_body~,
+    inputs,
+    before_body=Some(before_body),
   )
 }
 
@@ -102,14 +108,12 @@ fn encode_prepared_client_effect_materials(
   definition : @publication.PublicationContract,
   request_wire : String?,
   normalization_wire : String?,
+  inputs : (String, String?, String),
+  compare_to~ : String? = None,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = client_effect_compilation_owner(allowed.compilation)
-  let (program, parameters, environment) = match
-    client_effect_original_input_wires(prepared, before_body~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let (program, parameters, environment) = inputs
   let infer_input = match
     client_effect_original_infer_input(allowed.compilation, before_body~) {
     Ok(value) => value
@@ -147,40 +151,7 @@ fn encode_prepared_client_effect_materials(
     infer_native_read_profile~,
     infer_inputs_wire~,
     source_free_policy_input~,
+    compare_to~,
     before_body~,
   ).map_err(fn(issue) { ClientEffectRunMaterialsIssue::Input(issue) })
-}
-
-///|
-/// Both pre-Run checkpoint and admitted Run projection read the same retained
-/// source, supplied values and checked environment. Neither accepts replacement
-/// authoring inputs or reads a current alias publication.
-fn client_effect_original_input_wires(
-  prepared : PreparedClientEffectComputation,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
-) -> Result[(String, String?, String), ClientEffectRunMaterialsIssue] {
-  if before_body is Some(fund) {
-    return client_effect_funded_original_input_wires(prepared, fund)
-  }
-  try {
-    let source_writer = @encode.writer(65536, 8192, 64)
-    @syntax.emit_program_source(prepared.source, source_writer)
-    let program = @encode.finish(source_writer)
-    let parameters = match prepared.supplied {
-      None => None
-      Some(value) => {
-        let writer = @encode.writer(65536, 8192, 64)
-        @syntax.emit_admitted_source_value(value, writer)
-        Some(@encode.finish(writer))
-      }
-    }
-    let environment_writer = @encode.writer(65536, 4096, 64)
-    @environment.emit(
-      @checked.effect_program_static_environment(prepared.candidate),
-      environment_writer,
-    )
-    Ok((program, parameters, @encode.finish(environment_writer)))
-  } catch {
-    _ => return Err(Input(MaterialsMalformed))
-  }
 }

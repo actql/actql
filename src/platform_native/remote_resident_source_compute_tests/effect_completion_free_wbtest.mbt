@@ -104,6 +104,7 @@ fn native_completion_free_effect_fixture(
     definition,
     normalization,
     request=Some(caller),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = @host.client_effect_issued_normalization_materials_wire(original)
   let materials = @host.admit_client_effect_run_materials(

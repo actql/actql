@@ -24,6 +24,11 @@ fn[T] local_effect_compilation_result(
           CompilationUnavailable => "LocalEffectCompilationNotReady"
           RunUnavailable => "LocalEffectRunNotReady"
           DefinitionUnavailable => "LocalEffectRunDefinitionNotReady"
+          MaterialsCapacity | MaterialPreparation(_) =>
+            issue
+            .submission_refusal()
+            .map(problem => problem.0)
+            .unwrap_or("LocalEffectOriginalMaterialsUnavailable")
           MaterialsUnavailable => "LocalEffectOriginalMaterialsUnavailable"
           ModelWorkUnavailable => "LocalOriginalModelWorkUnavailable"
           EffectModelPreparation(_) =>
@@ -49,41 +54,6 @@ fn local_effect_request_identity(
       scope,
       request_id,
       submitted_input_cid~,
-    ),
-  )
-}
-
-///|
-fn local_effect_first_compilation(
-  preparation : @local_host.NativeClientSubmittedPreparation,
-  scope : String,
-  configuration_cid : String,
-  namespace_id : String,
-  request_id : String,
-  now : String,
-  until : String,
-  infers~ : Array[@run_host.ClientInferPlanGraph] = [],
-  models~ : Array[@local_host.NativeLocalEffectModelInput] = [],
-  request~ : @run_host.ClientRequestIdentity? = None,
-  source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
-  registered_mapping~ : Bool = false,
-  values~ : @local_values.ClientLocalValuesInstallationData? = None,
-) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
-  local_effect_compilation_result(
-    @local_host.compile_native_local_effect(
-      preparation,
-      scope,
-      configuration_cid,
-      namespace_id,
-      request_id,
-      now,
-      until,
-      request~,
-      infers~,
-      models~,
-      source_inputs~,
-      registered_mapping~,
-      values~,
     ),
   )
 }
@@ -250,17 +220,7 @@ async fn local_effect_prepare_start_with_clocks(
     _ => None
   }
   let original = match business {
-    None =>
-      local_effect_first_compilation(
-        preparation,
-        scope,
-        configuration_cid,
-        run.namespace_id,
-        request_id,
-        now,
-        until,
-        request=Some(request),
-      )
+    None => stop("LocalBusinessOriginalUnavailable")
     Some(original) =>
       match
         original.compile_effect_first(

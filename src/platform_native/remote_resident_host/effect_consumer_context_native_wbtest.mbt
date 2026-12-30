@@ -100,17 +100,20 @@ fn effect_consumer_context_fixture(
     definition,
     request=Some(caller),
     normalization=Some(normalization),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let changed = @host.issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     request=Some(second),
     normalization=Some(normalization),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let without_request = @host.issue_prepared_client_effect_run_materials(
     allowed,
     definition,
     normalization=Some(normalization),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let binding = @host.prepare_client_effect_source_input_binding(
     compilation,

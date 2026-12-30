@@ -23,7 +23,7 @@ import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
-import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases} from './fixtures/project-file-store-inventory-cases.mjs';
+import {projectFileStoreKeyedSource, projectFileStoreOrdinaryCases, projectFileStoreWideEnvironmentCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -64,7 +64,7 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 const storeCase = selection === '--project-file-store' && extra.length === 1 &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
     extra[0] === 'sdk-101' || extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
-    extra[0] === 'sdk-listing-publication-capacity' ||
+    extra[0] === 'sdk-listing-publication-capacity' || extra[0] === 'wide-environment' ||
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
     extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery')
   ? extra[0] : undefined;
@@ -6743,8 +6743,9 @@ try {
         }
       }
     }
-    if (storeCase === undefined) {
-      const ordinary = projectFileStoreOrdinaryCases();
+    if (storeCase === undefined || storeCase === 'wide-environment') {
+      const wide = projectFileStoreWideEnvironmentCases();
+      const ordinary = storeCase === undefined ? [...projectFileStoreOrdinaryCases(), ...wide] : wide;
       for (const entry of entries) {
         for (const authored of ordinary) {
           await check({kind: 'ordinary', entry, authored}, 'ordinary', authored.name);

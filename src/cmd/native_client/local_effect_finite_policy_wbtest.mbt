@@ -178,7 +178,7 @@ fn effect_finite_cli_submission(
 }
 
 ///|
-async test "CLI Effect preflight refuses its supplier while actual Policy values remain fresh and unaccepted" {
+async test "CLI Effect preflight requires its original Request while Policy remains fresh and unaccepted" {
   let (host, settings, crypto, installed) = effect_finite_cli_host(
     "cli-effect-finite-fresh",
   )
@@ -193,23 +193,25 @@ async test "CLI Effect preflight refuses its supplier while actual Policy values
     ),
     Ok("delete_due"),
   )
-  let prepared = local_effect_prepare_start_with_clocks(
-    host,
-    settings,
-    crypto,
-    preparation,
-    reference,
-    installed,
-    scope,
-    () => "2026-10-12T00:00:00.000Z",
-    () => 1791763200002.0,
-  )
-  guard prepared is AuthoritySupplierUnavailable else {
-    fail("expected completed preflight")
+  let refusal = try {
+    local_effect_prepare_start_with_clocks(
+      host,
+      settings,
+      crypto,
+      preparation,
+      reference,
+      installed,
+      scope,
+      () => "2026-10-12T00:00:00.000Z",
+      () => 1791763200002.0,
+    )
+    |> ignore
+    None
+  } catch {
+    ClientStop(reason) => Some(reason)
   }
-  // The preflight already bound live normalization to its compiler. Use a
-  // separate preparation for observing the policy and creating its Definition.
-  let policy_preparation = local_effect_prefix_fixture_preparation()
+  assert_eq(refusal, Some("LocalBusinessOriginalUnavailable"))
+  let policy_preparation = preparation
   let request = local_effect_request_identity(
     policy_preparation,
     scope,

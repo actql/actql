@@ -167,6 +167,7 @@ fn native_file_effect_model_demand_fixture(
   let values = file_effect_model_demand_values()
   let result = compile_native_local_effect(
     preparation,
+    before_body=(_, _, _, _) => true,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
     "file-effect-model-demand",

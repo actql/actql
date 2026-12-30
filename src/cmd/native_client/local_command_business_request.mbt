@@ -572,20 +572,28 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     }
   }
   self.original.with_business_request(self.capture, () => {
-    let compiled = @local_host.compile_native_local_effect(
-      self.preparation,
-      scope,
-      configuration_cid,
-      namespace_id,
-      request_id,
-      now,
-      until,
-      infers=models.map(value => value.graph),
-      models~,
-      request=Some(request),
-      source_inputs~,
-      registered_mapping=registered_effect is Some(_),
-      values~,
+    let compiled = @local_host.compile_native_local_effect_in_request(
+      parent,
+      input,
+      prepared,
+      before_body => {
+        @local_host.compile_native_local_effect(
+          self.preparation,
+          scope,
+          configuration_cid,
+          namespace_id,
+          request_id,
+          now,
+          until,
+          infers=models.map(value => value.graph),
+          models~,
+          request=Some(request),
+          source_inputs~,
+          registered_mapping=registered_effect is Some(_),
+          values~,
+          before_body~,
+        )
+      },
     )
     guard compiled is Ok(first) else { return compiled }
     if first.prepare_mock_effect_model_works(

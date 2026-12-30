@@ -83,6 +83,7 @@ fn local_original_effect_material_fixture(
       @host.client_effect_compilation_owner(allowed.compilation),
     ).unwrap(),
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   (host, reference, preparation, request, allowed, definition, issued)
 }

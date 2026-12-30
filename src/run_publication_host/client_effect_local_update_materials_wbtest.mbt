@@ -67,6 +67,7 @@ fn original_local_update_materials_fixture(
     definition,
     proof,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   (prepared, allowed, definition, request, issued)
 }
@@ -186,6 +187,7 @@ test "update live custody refuses foreign Run request and replacement physical c
     other_run,
     issued.original,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     bind_prepared_client_effect_original_materials(
@@ -258,6 +260,7 @@ test "original update profile reaches the same physical compilation and material
       allowed,
       definition,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     )
     is Err(Normalization(MissingOriginalJournal)),
   )
@@ -325,6 +328,7 @@ test "an update journal cannot bind an unprofiled Template or a foreign original
       definition,
       request=Some(request),
       normalization=Some(issued.original),
+      before_body=(_, _, _, _) => true,
     )
     is Err(Normalization(ForeignCatalog)),
   )

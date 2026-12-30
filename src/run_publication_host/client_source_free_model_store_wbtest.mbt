@@ -195,7 +195,12 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(compiled),
     )
-    let wire = issue_client_effect_prepared_original(compiled).unwrap()
+    let wire = issue_client_effect_prepared_original(compiled, before_body=(
+      _,
+      _,
+      _,
+      _,
+    ) => true).unwrap()
     let restore = wire => {
       admit_client_effect_prepared_original(
         wire,
@@ -211,11 +216,17 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         manifests,
         restore_limits,
         limits,
+        before_body=(_, _, _, _) => true,
       )
     }
     let restored = restore(wire).unwrap()
     assert_eq(
-      issue_client_effect_prepared_original(restored.compilation).unwrap(),
+      issue_client_effect_prepared_original(restored.compilation, before_body=(
+        _,
+        _,
+        _,
+        _,
+      ) => true).unwrap(),
       wire,
     )
     let policy_removed = target_selection_replace_field(
@@ -235,7 +246,14 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       compiled, scope, configuration, until,
     ).unwrap()
     let (effect_definition, _, issued) = issue_bound_client_effect_run_originals(
-      allowed, scope, "original-model-content-store", at, until, normalization, request,
+      allowed,
+      scope,
+      "original-model-content-store",
+      at,
+      until,
+      normalization,
+      request,
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let effect_wire = client_effect_issued_normalization_materials_wire(issued)
     fn restore_effect_run(candidate : String) {

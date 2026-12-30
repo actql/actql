@@ -82,13 +82,13 @@ pub fn issue_client_effect_run_materials(
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid ==
     prepared_client_effect_computation_environment_cid(prepared) &&
-    @environment.read(@utf8.encode(environment_wire), environment_cid, {
-      max_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 64,
-      max_members: 256,
-    })
-    is Ok(_) else {
+    @scalar.admit_utf8_length(
+      environment_wire,
+      @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
+    )
+    is Ok(_) &&
+    admit_client_check_environment_wire(environment_wire, environment_cid)
+    is Some(_) else {
     return Err(Input(MaterialsEnvironment))
   }
   if prepared.source_intent is Some(_) {
@@ -97,18 +97,27 @@ pub fn issue_client_effect_run_materials(
       client_effect_original_input_intent_cid(prepared) else {
       return Err(Request(IdentityMismatch))
     }
-    let (original_program, original_parameters, _) = match
-      client_effect_original_input_wires(prepared) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if program != original_program || parameters_wire != original_parameters {
+    if !client_effect_original_inputs_match(
+        prepared,
+        program,
+        parameters_wire,
+        Some(environment_wire),
+      ) {
       return Err(RunMismatch)
     }
-    return issue_prepared_client_effect_run_materials(
+    if prepared_client_effect_request_scope(prepared, value) is Err(issue) {
+      return Err(Request(issue))
+    }
+    let request_wire = match client_request_identity_record_wire(value) {
+      Ok(wire) => wire
+      Err(issue) => return Err(Request(issue))
+    }
+    return encode_prepared_client_effect_materials(
       allowed,
       definition,
-      request~,
+      Some(request_wire),
+      None,
+      (program, parameters_wire, environment_wire),
     )
   }
   // Use the same bounded encoder and Parameter Values decoder as ordinary
@@ -156,7 +165,10 @@ pub fn issue_client_effect_run_materials(
     Err(issue) => return Err(Input(issue))
   }
   let parameters = match
-    decode_client_run_materials_parameters(parameters_wire) {
+    decode_client_run_materials_parameters(
+      parameters_wire,
+      effect_material=true,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
   }
@@ -267,6 +279,7 @@ pub fn admit_client_effect_run_materials(
       before_typed_environment~,
       before_body~,
       original_environment~,
+      effect_material=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
@@ -626,16 +639,31 @@ pub fn admit_client_effect_run_materials(
     original_source is Some(_) ||
     original_compilation is Some(_) ||
     retained_submission_input is Some(_) {
-    let canonical = match
-      encode_prepared_client_effect_materials(
-        allowed,
-        run_definition,
-        body.request_wire,
-        body.normalization_wire,
-        before_body~,
+    let canonical = if !client_effect_original_inputs_match(
+        prepared,
+        body.program,
+        body.parameters_wire,
+        if original_environment is None {
+          Some(body.environment_wire)
+        } else {
+          None
+        },
       ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
+      ""
+    } else {
+      match
+        encode_prepared_client_effect_materials(
+          allowed,
+          run_definition,
+          body.request_wire,
+          body.normalization_wire,
+          (body.program, body.parameters_wire, body.environment_wire),
+          compare_to=Some(materials),
+          before_body~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
     }
     if canonical != materials {
       if original_compilation is Some(_) {

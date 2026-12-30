@@ -45,7 +45,10 @@ test "saved Effect normalization restores exact original bytes without journal i
     prepared, original,
   ).unwrap()
   let issued = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = client_effect_issued_normalization_materials_wire(issued)
   let run = @publication.publication_contract_identity(definition)
@@ -86,11 +89,15 @@ test "normalization material custody refuses copied projection and foreign prepa
       foreign_allowed,
       definition,
       normalization=Some(original),
+      before_body=(_, _, _, _) => true,
     )
     is Err(_),
   )
   let issued = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = client_effect_issued_normalization_materials_wire(issued)
   let restored = normalization_materials_admit(
@@ -127,7 +134,12 @@ test "normalization material custody refuses copied projection and foreign prepa
 ///|
 test "normalization restoration refuses missing original journal and substituted catalog" {
   let (prepared, allowed, definition) = original_effect_materials_fixture()
-  let plain = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let plain = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let run = @publication.publication_contract_identity(definition)
   assert_true(
     restore_client_effect_run_normalization(
@@ -202,6 +214,7 @@ test "ordinary material admission cannot silently discard Effect normalization c
     allowed,
     definition,
     normalization=Some(original),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   // Legal Effect-free/INFER material may now retain its verified journal.
   // This fixture has a real create Effect: the ordinary reader must still
@@ -209,7 +222,12 @@ test "ordinary material admission cannot silently discard Effect normalization c
   for
     body in [
       wire,
-      issue_prepared_client_effect_run_materials(allowed, definition).unwrap(),
+      issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+        _,
+        _,
+        _,
+        _,
+      ) => true).unwrap(),
     ] {
     assert_true(
       admit_client_task_run_materials(
@@ -258,7 +276,12 @@ fn normalization_materials_untrusted_admission(
 ///|
 test "fixed empty journal appended after issuance cannot mint original custody" {
   let (prepared, allowed, definition) = original_effect_materials_fixture()
-  let plain = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let plain = issue_prepared_client_effect_run_materials(allowed, definition, before_body=(
+    _,
+    _,
+    _,
+    _,
+  ) => true).unwrap()
   let original = issue_prepared_client_effect_normalization(prepared).unwrap()
   let journal = prepared_client_effect_normalization_evidence(
     prepared, original,
@@ -275,7 +298,10 @@ test "fixed empty journal appended after issuance cannot mint original custody" 
   // Correct journal/Run content still refuses without the original issuance
   // projection, even if its Owner subsequently issues byte-identical material.
   let _ = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_true(
     normalization_materials_untrusted_admission(changed, run)
@@ -289,7 +315,10 @@ test "unissued nominal proof and changed exact material bytes are refused" {
   let (prepared, allowed, definition) = original_effect_materials_fixture()
   let original = issue_prepared_client_effect_normalization(prepared).unwrap()
   let proof = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = client_effect_issued_normalization_materials_wire(proof)
   let run = @publication.publication_contract_identity(definition)
@@ -328,7 +357,10 @@ test "unissued nominal proof and changed exact material bytes are refused" {
     is Err(Normalization(UnverifiedOriginalMaterials)),
   )
   let repeated = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   assert_eq(client_effect_issued_normalization_materials_wire(repeated), wire)
   assert_true(original_effect_materials_match(repeated, wire, run))
@@ -341,7 +373,10 @@ test "distinct Runs and requests use caller-owned proofs without preparation ret
   let (prepared, allowed, definition) = original_effect_materials_fixture()
   let original = issue_prepared_client_effect_normalization(prepared).unwrap()
   let first = issue_prepared_client_effect_normalization_materials(
-    allowed, definition, original,
+    allowed,
+    definition,
+    original,
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let first_wire = client_effect_issued_normalization_materials_wire(first)
   let first_run = @publication.publication_contract_identity(definition)
@@ -367,6 +402,7 @@ test "distinct Runs and requests use caller-owned proofs without preparation ret
       next_definition,
       original,
       request=Some(request),
+      before_body=(_, _, _, _) => true,
     ).unwrap()
     let wire = client_effect_issued_normalization_materials_wire(issued)
     let run = @publication.publication_contract_identity(next_definition)

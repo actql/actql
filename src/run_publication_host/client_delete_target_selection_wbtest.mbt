@@ -176,6 +176,7 @@ test "DELETE selection binds independent bytes and restores without UPDATE capab
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let restored = delete_selection_admit(wire, definition, request).unwrap()
   assert_eq(
@@ -187,6 +188,7 @@ test "DELETE selection binds independent bytes and restores without UPDATE capab
       restored.allowed,
       restored.run_definition,
       request=restored.request,
+      before_body=(_, _, _, _) => true,
     ).unwrap(),
     wire,
   )
@@ -308,6 +310,7 @@ test "DELETE selection preserves mixed UPDATE DELETE published STORE original or
     allowed,
     definition,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let restored = delete_selection_admit(wire, definition, request).unwrap()
   assert_eq(
@@ -425,6 +428,7 @@ test "file mutation normalization retains the checked mixed mapping set and rest
     definition,
     proof,
     request=Some(request),
+    before_body=(_, _, _, _) => true,
   ).unwrap()
   let wire = client_effect_issued_normalization_materials_wire(issued)
   let restored = delete_selection_admit(wire, definition, request).unwrap()
