@@ -858,6 +858,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       modelHandoff.reconciledBy = crossCheck.recoverWith;
       const rows = crossCheck.recoverWith === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : reconciliation.rows;
       assert.deepEqual(rows, testCase.expectedRows);
+      let coldState: State;
       if (crossCheck.recoverWith === 'cli') {
         // An authenticated Journal-only status preserves the outcome and
         // leaves current Result availability for a fresh Store observation.
@@ -869,16 +870,17 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         assert.equal(retained.state.result_availability.answer.state, 'unknown');
         assert.equal(retained.state.result_availability.answer.reason, 'verification_pending');
         assert.deepEqual(retained.state.next_action, {kind: 'refresh_availability', results: ['answer']});
+        // Positional status reads current Store availability and returns the
+        // portable RunState directly.
+        coldState = await native('cold', 'status', state.run_id, '--json');
+      } else {
+        const cold = await sdk('cold');
+        assert.deepEqual(cold.ref, ref);
+        coldState = cold.state;
       }
-      const cold = crossCheck.recoverWith === 'cli'
-        ? await native('cold', 'status', state.run_id, '--json') : await sdk('cold');
-      assert.deepEqual(cold.ref, ref);
-      assert.deepEqual(terminal(cold.state), terminal(recovered));
-      if (crossCheck.recoverWith === 'cli') {
-        assert.deepEqual(cold.submissionRef, issued);
-        if (entry === 'cli') {
-          assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
-        }
+      assert.deepEqual(terminal(coldState), terminal(recovered));
+      if (crossCheck.recoverWith === 'cli' && entry === 'cli') {
+        assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
       }
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
       assert.equal(report.requests, 1);
@@ -891,7 +893,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(report.storage.client_model_call_originals, 1);
       assert.equal(report.storage.client_model_call_settlements, 1);
       assert.equal(report.storage.client_effect_row_receipt, 0);
-      report.lastState = terminal(cold.state);
+      report.lastState = terminal(coldState);
       report.crossCheck = {kind: 'saved-response', status: recovered.status, stop: recovered.control.physical_stop,
         revision: recovered.revision, sent: 1, entries: 1, settlements: 1, extraSends: 0};
       report.phase = 'complete';
