@@ -696,6 +696,20 @@ test "Native Project Mock actual backed Read binds File facts to original schema
 }
 
 ///|
+// Retain the README fixture's own listing implementation before the
+// declaration owner captures its readers and lookup policy.
+fn bind_native_mock_readme_listing(
+  original : LocalProjectMockDeclarations,
+) -> Unit {
+  original.file_sources = Some([
+    @local_host.local_project_mock_file_source(
+      original.sources[1],
+      "sha256:" + "8".repeat(64),
+    ).unwrap(),
+  ])
+}
+
+///|
 // Explicit immutable installation DATA ports exercise the SAME pure projection
 // used after the normal Runtime/Account observations. They are not a Host,
 // Account/capture, Runtime acquisition or normal installation qualification.
@@ -739,6 +753,8 @@ fn native_project_mock_write_mapping_in_original_read(
   assert_true(physical_equal(projected[0].write, write))
   assert_true(physical_equal(projected[0]._retained_source, source))
   original.write_installations = Some(projected)
+  bind_native_mock_readme_listing(original)
+  assert_true(original.file_lookup_policy() is Some(_))
   original
   .prepare_models(
     @run_host.client_local_model_task_limits(),
@@ -764,6 +780,7 @@ fn native_project_mock_write_mapping_in_original_read(
     .unwrap()
   assert_true(wire.contains(projected[0].binding))
   assert_true(wire.contains(projected[0].owner.0))
+  assert_true(wire.contains("\"drive.files\""))
   if static_disclosure {
     let mut observations = 0
     let mut originals = true

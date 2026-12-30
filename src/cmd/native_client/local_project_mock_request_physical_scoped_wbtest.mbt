@@ -1103,12 +1103,7 @@ fn native_mock_readme_request_in_metadata_read(
   original.prepare_source_declarations().unwrap()
   // Publication needs the same listing reader in both cases. Removing it
   // hides the alias before the compiler can check the lookup policy.
-  original.file_sources = Some([
-    @local_host.local_project_mock_file_source(
-      original.sources[1],
-      "sha256:" + "8".repeat(64),
-    ).unwrap(),
-  ])
+  bind_native_mock_readme_listing(original)
   assert_true(original.file_lookup_policy() is Some(_))
   // Exact metadata-only ports of the existing installation projection. This
   // does not qualify Runtime/Account observations or authorize any operation.
