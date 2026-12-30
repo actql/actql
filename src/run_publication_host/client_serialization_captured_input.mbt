@@ -539,6 +539,11 @@ fn admit_client_serialization_source_observation_value(
 fn client_serialization_whole_captures_live(
   captured : ClientSerializationCapturedInput,
 ) -> Bool {
+  if captured.effect_inputs is Some(units) {
+    return units.source.captures.all(source => {
+      @query.captured_source_available(source)
+    })
+  }
   match captured.whole_originals {
     Some((ledger, originals)) =>
       @row_host.row_captured_inputs_borrowed_available(originals, ledger)
@@ -598,13 +603,7 @@ pub fn bind_client_effect_content_input(
   )
   captured.bind(value => {
     bind_client_acquired_serialization_input_identity(
-      run,
-      input,
-      receipt,
-      { ..value, effect_inputs: Some(units), },
-      max_bytes,
-      max_nodes,
-      max_depth,
+      run, input, receipt, value, max_bytes, max_nodes, max_depth,
     )
   })
 }
@@ -621,40 +620,111 @@ fn admit_effect_content_sources(
   @publication.RunEvidenceValueIssue,
 ] {
   let sources = units.source
+  let owner = run.owner
+  let mismatch = @publication.RunEvidenceReferenceMismatch(
+    "content_effect_owner",
+  )
   guard run.compilation is Effects(allowed) &&
     physical_equal(allowed.compilation.owner, units.owner) &&
     client_compiled_run_serialization(run) is Some(component) &&
-    sources.originals is [original] else {
-    return Err(
-      @publication.RunEvidenceReferenceMismatch("content_effect_owner"),
-    )
+    physical_equal(component.owner, owner) &&
+    client_direct_acquisition_occurrences_match_effect_program(
+      sources.occurrences,
+      units.owner,
+    ) &&
+    client_direct_observations_cover_sources(owner, sources.captures.length()) else {
+    return Err(mismatch)
   }
-  match original {
-    WholeSourceOriginal(capacity) =>
-      admit_client_effect_serialization_whole_captured_input(
-        run,
-        units.owner,
-        sources.captures[0],
-        sources.identities[0],
-        capacity,
-        sources.inputs[0],
-        sources.sources[0],
+  let named_sources = []
+  let mut first_source = None
+  let names : Map[(Int32, String), Unit] = Map([])
+  let evidence_ids : Map[String, Unit] = Map([])
+  for index, source in sources.captures {
+    guard client_direct_acquisition_occurrence_at(sources.occurrences, index)
+      is Some((stage, ordinal, task)) &&
+      @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
+      @query.captured_source_matches(
+        source,
+        @checked.source_identity(@strategy.graph_program(owner.graph)),
+        preparation,
+      ) &&
+      @query.captured_source_relation_identity_matches_source(
+        sources.identities[index],
+        source,
+      ) else {
+      return Err(mismatch)
+    }
+    let (name, facts) = match sources.originals[index] {
+      WholeSourceOriginal(capacity) => {
+        guard client_source_acquisition_matches_program(
+            owner, stage, ordinal, capacity,
+          ) &&
+          @query.captured_source_matches_input_acquisition(source, capacity) &&
+          @planning.source_acquisition_evidence_facts(capacity) is Some(facts) else {
+          return Err(mismatch)
+        }
+        (
+          @acquisition.declaration(
+            @acquisition.mode_input(
+              @acquisition.source_acquisition_mode(capacity),
+            ),
+          ).input_name,
+          facts,
+        )
+      }
+      QuerySourceOriginal(requirement) => {
+        guard client_captured_task_tuple_matches(
+            owner,
+            source,
+            sources.identities[index],
+            requirement,
+            task,
+          ) &&
+          @planning.query_requirement_source_evidence_facts(requirement)
+          is Some(facts) else {
+          return Err(mismatch)
+        }
+        (@planning.query_requirement_site(requirement).1, facts)
+      }
+    }
+    let identity = sources.identities[index]
+    let observation = match
+      admit_client_serialization_source_observation_value(
+        identity,
+        facts,
+        sources.inputs[index],
+        sources.sources[index],
         authority,
         started,
         completed,
-      )
-    QuerySourceOriginal(requirement) =>
-      admit_client_serialization_captured_input(
-        run.owner,
-        component,
-        sources.captures[0],
-        sources.identities[0],
-        requirement,
-        sources.inputs[0],
-        sources.sources[0],
-        authority,
-        started,
-        completed,
-      )
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let citation = @publication.model_source_observation_fields(observation).0
+    if names.contains((stage, name)) || evidence_ids.contains(citation) {
+      return Err(mismatch)
+    }
+    names[(stage, name)] = ()
+    evidence_ids[citation] = ()
+    if first_source is None {
+      first_source = Some((source, identity, observation))
+    }
+    named_sources.push((name, observation))
   }
+  guard first_source is Some((source, identity, observation)) else {
+    return Err(mismatch)
+  }
+  Ok({
+    owner,
+    task: component.task,
+    step: component.step,
+    source,
+    identity,
+    observation,
+    keyed: None,
+    named_sources,
+    effect_inputs: Some(units),
+    whole_originals: None,
+  })
 }

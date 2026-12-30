@@ -16,11 +16,12 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   let journal = work.capture
   let prepared = self._retained_prepared
   let request = self.first.request
-  let originals = self.acquisition.catalog_captures
+  let originals = self.acquisition.input_originals
   let rows = self.acquisition.captured_inputs
-  let count = originals.length() + rows.length()
+  let count = rows.length()
   let plan = self._retained_plan
   guard self.model_read is Some(held) &&
+    originals.length() == count &&
     count == held.captures.length() &&
     count == held.identities.length() &&
     count == held.observations.length() &&
@@ -40,12 +41,11 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   }
   let captures = Array(capacity=total)
   let domain = @publication.publication_contract_identity(self.first.definition)
-  let mut borrowed = 0
   for index, source in held.captures {
     guard @host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((_, _, task)) &&
-      borrowed_effect_capture_at(originals, ledger, borrowed, task)
-      is Ok(resident) &&
+      @rows.row_captured_input_source(rows[index]) is Some(physical) &&
+      physical_equal(physical, source) &&
       @execution_query.captured_source_relation_identity_matches_source(
         held.identities[index],
         source,
@@ -53,9 +53,14 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
       return Err(ForeignOriginal)
     }
     let binding = domain + "/" + index.to_string()
-    let requirement = match resident {
-      Some((_, requirement, physical)) => {
-        guard physical_equal(physical, source) &&
+    let requirement = match originals[index] {
+      BorrowedQueryEffectInput(_, requirement) => {
+        guard @rows.row_captured_query_matches(
+            rows[index],
+            ledger,
+            task,
+            requirement,
+          ) &&
           @local.installed_effect_managed_registered_query_capture(
             run, prepared, request, index,
           )
@@ -63,15 +68,9 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
           physical_equal(selected, requirement) else {
           return Err(ForeignOriginal)
         }
-        borrowed += 1
         requirement
       }
-      None => {
-        guard rows.get(index - borrowed) is Some(row) &&
-          @rows.row_captured_input_source(row) is Some(physical) &&
-          physical_equal(physical, source) else {
-          return Err(ForeignOriginal)
-        }
+      _ => {
         if @local.prepared_installed_effect_managed_whole_source(plan, index)
           is Ok((_, _, capacity)) {
           match
@@ -129,7 +128,6 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
     }
     captures.push(capture)
   }
-  guard borrowed == originals.length() else { return Err(ForeignOriginal) }
   let mut previous = 0
   for offset, item in self.model_lookups {
     guard item.lookup is Some(lookup) &&

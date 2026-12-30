@@ -2292,7 +2292,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(Self, @client_local_host
 pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(Self, @client_local_host.ClientInstalledManagedRun, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, () -> Bool, start_time? : (() -> String)?) -> Result[@client_local_host.LocalValuesExecution, @client_local_host.LocalValuesExecutionFailure]
 pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
-pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput], catalog? : Array[(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)], keyed? : @run_publication_host.ClientKeyedLookupInput?) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
+pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput], keyed? : @run_publication_host.ClientKeyedLookupInput?) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_model_demand(Self) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_plan(Self, Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values~ : @client_local_host.ClientLocalValuesInstallationData?, model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
 pub fn NativeLocalEffectCompilation::prepare_mock_effect_model_works(Self, NativeLocalJournalCapture, Array[NativeClientMockModelWork], String, String, () -> String) -> Result[Unit, NativeClientMockModelIssue]
@@ -2772,18 +2772,17 @@ pub(all) struct NativeLocalFileEffectRunOutcome {
 pub(all) enum NativeLocalFileEffectSourceOriginal {
   WholeEffectInput(@sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition)
   QueryEffectInput(@client_row_source_host.RowAcquisition, @client_row_source_host.RowInputLimits)
+  BorrowedQueryEffectInput(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)
 }
 
 pub struct NativeLocalFileEffectSources {
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectBorrowedQuery]
-  catalog_captures : Array[(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)]
   restored_queries : Array[NativeRecoveredEffectQuery]
   sources : Array[@row_source.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
   returned_source_credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
   source_failures : Array[@row_source.NativeRelationFileFailure]
-  row_captures : Array[@client_row_source_host.RowSourceCapture]
   captured_inputs : Array[@client_row_source_host.RowCapturedInput]
   input_originals : Array[NativeLocalFileEffectSourceOriginal]
   // private fields

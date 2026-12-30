@@ -8,6 +8,14 @@ struct RowCapturedInput {
 ///|
 priv enum RowCapturedInputOriginal {
   Live(RowSourceCapture)
+  BorrowedQuery(
+    Int32,
+    @planning.QueryRequirement,
+    @query.CapturedInputSource,
+    @resources.Ledger,
+    @resources.Reservation,
+    @resources.Holding,
+  )
   Restored(
     RowInputAcquisition,
     RowRestoredOriginalInput,
@@ -31,6 +39,41 @@ pub fn row_capture_input(capture : RowSourceCapture) -> RowCapturedInput? {
   } else {
     None
   }
+}
+
+///|
+/// Borrow the existing query allocation. Only the original owner retires it.
+pub fn borrow_query_row_capture(
+  task : Int32,
+  requirement : @planning.QueryRequirement,
+  source : @query.CapturedInputSource,
+  ledger : @resources.Ledger,
+  reservation : @resources.Reservation,
+  holding : @resources.Holding,
+) -> RowCapturedInput? {
+  let input = RowCapturedInput::{
+    original: BorrowedQuery(
+      task, requirement, source, ledger, reservation, holding,
+    ),
+  }
+  guard task >= 0 && row_captured_input_source(input) is Some(_) else {
+    return None
+  }
+  Some(input)
+}
+
+///|
+pub fn row_captured_query_matches(
+  input : RowCapturedInput,
+  ledger : @resources.Ledger,
+  task : Int32,
+  requirement : @planning.QueryRequirement,
+) -> Bool {
+  input.original is BorrowedQuery(actual, selected, _, owner, _, holding) &&
+  actual == task &&
+  physical_equal(selected, requirement) &&
+  physical_equal(owner, ledger) &&
+  @resources.holding_available(ledger, holding)
 }
 
 ///|
@@ -84,6 +127,18 @@ pub fn row_captured_input_source(
         None
       }
     }
+    BorrowedQuery(_, requirement, source, ledger, _, holding) => {
+      guard @query.captured_source_matches_query(
+          source,
+          @planning.query_material_owner(
+            @planning.query_requirement_material(requirement),
+          ),
+        ) &&
+        @resources.holding_available(ledger, holding) else {
+        return None
+      }
+      Some(source)
+    }
     Restored(acquisition, original, source, ledger, _, holding, live) => {
       guard live.val &&
         restored_row_original_read(original) is Some(read) &&
@@ -111,7 +166,7 @@ pub fn row_captured_input_live_capture(
 ) -> RowSourceCapture? {
   match value.original {
     Live(capture) => Some(capture)
-    Restored(_, _, _, _, _, _, _) => None
+    Restored(_, _, _, _, _, _, _) | BorrowedQuery(_, _, _, _, _, _) => None
   }
 }
 
@@ -126,6 +181,7 @@ pub fn row_captured_input_source_original(
           Some(acquisition.preparation.original)
         _ => None
       }
+    BorrowedQuery(_, _, _, _, _, _) => None
     Restored(acquisition, _, _, _, _, _, _) =>
       Some(acquisition.preparation.original)
   }
@@ -147,7 +203,8 @@ fn row_captured_input_pair(
       }
       Some((physical.reservation, holding))
     }
-    Restored(_, _, _, original, reservation, holding, _) =>
+    BorrowedQuery(_, _, _, original, reservation, holding)
+    | Restored(_, _, _, original, reservation, holding, _) =>
       if physical_equal(original, ledger) {
         Some((reservation, holding))
       } else {
@@ -181,6 +238,11 @@ fn row_captured_input_fence(
         _ => false
       }
     }
+    BorrowedQuery(_, _, _, owner, token, holding) =>
+      physical_equal(owner, ledger) &&
+      physical_equal(token, reservation) &&
+      physical_equal(holding, original) &&
+      @resources.holding_available(ledger, holding)
     Restored(_, input, _, actual_ledger, actual_reservation, holding, live) =>
       live.val &&
       input.live.val &&

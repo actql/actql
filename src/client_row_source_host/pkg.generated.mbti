@@ -117,6 +117,8 @@ pub fn bind_query_response_original(RowAcquisition, RowDeclaration, @query_plann
 
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
+pub fn borrow_query_row_capture(Int32, @query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Ledger, @physical_resources.Reservation, @physical_resources.Holding) -> RowCapturedInput?
+
 pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
 pub fn borrow_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
@@ -518,6 +520,8 @@ pub fn row_captured_inputs_source_at(RowCapturedInputs, Int32) -> @execution_que
 pub fn row_captured_inputs_source_original_at(RowCapturedInputs, Int32) -> @sourceview_resolution.SourceAcquisition?
 
 pub fn row_captured_inputs_source_same_original(RowCapturedInputs, Int32, @execution_query.CapturedInputSource) -> Bool
+
+pub fn row_captured_query_matches(RowCapturedInput, @physical_resources.Ledger, Int32, @query_planning.QueryRequirement) -> Bool
 
 pub fn row_captures_original_keyed_child_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int32, prefix? : @physical_resources.Reservation?) -> Bool
 

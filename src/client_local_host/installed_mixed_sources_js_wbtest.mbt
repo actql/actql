@@ -415,8 +415,48 @@ test "restored mixed Effect inputs return their own holdings in either physical 
       .unwrap()
       .unwrap()
     let dag = @strategy.captured_effect_run_dag(captured)
+    assert_true(accounted_client_source_capture_input(task) is None)
     retain_accounted_client_source_capture_task(task, dag, query).unwrap()
     retain_accounted_client_source_capture_input(port, dag, whole).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let borrowed = ordered.map(value => {
+      accounted_client_source_capture_input(value).unwrap()
+    })
+    for index, input in borrowed {
+      assert_true(
+        @row_source_host.row_captured_input_source(input) is Some(source) &&
+        accounted_client_source_capture_source(ordered[index]) is Some(actual) &&
+        physical_equal(source, actual),
+      )
+    }
+    assert_true(
+      @row_source_host.row_captured_input_source_original(borrowed[whole])
+      is Some(_),
+    )
+    assert_true(
+      @row_source_host.row_captured_input_source_original(borrowed[query])
+      is None,
+    )
+    assert_true(
+      @row_source_host.row_captured_query_matches(
+        borrowed[query],
+        ledger,
+        query,
+        capacity.requirement,
+      ),
+    )
+    assert_false(
+      @row_source_host.row_captured_query_matches(
+        borrowed[query],
+        ledger,
+        whole,
+        capacity.requirement,
+      ),
+    )
+    assert_eq(
+      @resources.ledger_usage(ledger).live_reservations,
+      before.live_reservations,
+    )
     assert_true(retire_installed_effect_captured_consumers(receiver).unwrap())
     assert_true(@strategy.captured_task_retirement_pending(dag))
     assert_true(
@@ -433,6 +473,12 @@ test "restored mixed Effect inputs return their own holdings in either physical 
         quantum=whole_file_current_work(),
       ),
     )
+    assert_true(
+      borrowed.all(input => {
+        @row_source_host.row_captured_input_source(input) is None
+      }),
+    )
+    assert_true(accounted_client_source_capture_input(task) is None)
     assert_false(@strategy.captured_task_retirement_pending(dag))
     retire_installed_managed_run(receiver).unwrap()
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)

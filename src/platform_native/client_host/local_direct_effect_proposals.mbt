@@ -602,26 +602,20 @@ pub fn prepare_native_local_direct_effect_proposals(
       @host.client_direct_acquisition_occurrence_count(occurrences) == count &&
       direct.captures.length() == count &&
       acquisition.input_originals.length() +
-      acquisition.catalog_captures.length() +
       acquisition.restored_queries.length() ==
       count &&
       first.borrow_file_effect_captured_inputs(
         run,
         acquisition.captured_inputs,
-        acquisition.catalog_captures,
         restored=acquisition.restored_queries,
       )
       is Ok(sources) &&
       sources.length() == count else {
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
-    let mut borrowed = 0
     for slot, source in sources {
-      let registered = acquisition.catalog_queries.get(borrowed) is Some(query) &&
-        query.slot == slot
-      if registered {
-        borrowed += 1
-      }
+      let registered = acquisition.input_originals.get(slot)
+        is Some(BorrowedQueryEffectInput(_, _))
       guard @host.client_direct_acquisition_occurrence_at(occurrences, slot)
         is Some((stage, _, task)) &&
         stage < unit &&

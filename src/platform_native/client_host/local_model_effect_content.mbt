@@ -314,18 +314,48 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             ),
           )
         } else {
-          guard self.acquisition.input_originals.get(index) is Some(original) &&
-            self.acquisition.row_captures.get(index) is Some(capture) else {
+          guard self.acquisition.input_originals.get(index) is Some(original) else {
             refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")
           }
           match original {
-            WholeEffectInput(source, acquisition) =>
+            BorrowedQueryEffectInput(origin, requirement) =>
+              (
+                @host.Query(requirement),
+                @host.BorrowedQuery(input, (
+                  identity,
+                  logical,
+                  authority,
+                  policy,
+                  at,
+                ) => {
+                  origin
+                  .query_publication_evidence(
+                    identity, logical, authority, policy, at,
+                  )
+                  .to_option()
+                }),
+              )
+            WholeEffectInput(source, acquisition) => {
+              guard @rows.row_captured_input_live_capture(input)
+                is Some(capture) else {
+                refuse_model_effect_content(
+                  "LocalOriginalSourceCaptureUnavailable",
+                )
+              }
               (@host.Whole(source), @host.LiveWhole(capture, acquisition))
-            QueryEffectInput(acquisition, _) =>
+            }
+            QueryEffectInput(acquisition, _) => {
+              guard @rows.row_captured_input_live_capture(input)
+                is Some(capture) else {
+                refuse_model_effect_content(
+                  "LocalOriginalSourceCaptureUnavailable",
+                )
+              }
               (
                 @host.Query(@rows.row_acquisition_requirement(acquisition)),
                 @host.LiveQuery(capture, acquisition),
               )
+            }
           }
         }
         match
@@ -572,12 +602,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       access,
       () => self.read_lifetime.is_live() && (ports.owner_current)(),
     )
-    let reads = self.acquisition.row_captures.map(
-      @rows.row_capture_original_read,
-    )
-    let sources = self.acquisition.captured_inputs.filter_map(
-      @rows.row_captured_input_source,
-    )
+    let reads = inputs.map(input => {
+      @rows.row_captured_input_live_capture(input).bind(
+        @rows.row_capture_original_read,
+      )
+    })
+    let sources = inputs.filter_map(@rows.row_captured_input_source)
     guard sources.length() == inputs.length() &&
       reads.length() == inputs.length() else {
       refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")

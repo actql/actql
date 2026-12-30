@@ -188,6 +188,10 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
 pub(all) enum NativeLocalFileEffectSourceOriginal {
   WholeEffectInput(@sourceviews.SourceAcquisition, @rows.RowInputAcquisition)
   QueryEffectInput(@rows.RowAcquisition, @rows.RowInputLimits)
+  BorrowedQueryEffectInput(
+    @resident.ResidentOpenedSourceInput,
+    @planning.QueryRequirement,
+  )
 }
 
 ///|
@@ -1048,9 +1052,6 @@ pub struct NativeLocalFileEffectSources {
   priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectBorrowedQuery]
-  catalog_captures : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ]
   restored_queries : Array[NativeRecoveredEffectQuery]
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
@@ -1058,7 +1059,6 @@ pub struct NativeLocalFileEffectSources {
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
   source_failures : Array[@row_file.NativeRelationFileFailure]
-  row_captures : Array[@rows.RowSourceCapture]
   captured_inputs : Array[@rows.RowCapturedInput]
   input_originals : Array[NativeLocalFileEffectSourceOriginal]
 }
@@ -1070,13 +1070,11 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     project_selection: None,
     registered_site: None,
     catalog_queries: [],
-    catalog_captures: [],
     restored_queries: [],
     sources: [],
     site_returns: [],
     returned_source_credentials: [],
     source_failures: [],
-    row_captures: [],
     captured_inputs: [],
     input_originals: [],
   }
@@ -1095,7 +1093,6 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
   let acquisition = self.acquisition
   guard self.read_lifetime.is_live() &&
     acquisition.captured_inputs.is_empty() &&
-    acquisition.catalog_captures.is_empty() &&
     acquisition.restored_queries.is_empty() &&
     acquisition.recovery is Some((listings, inputs)) &&
     model.claimed_model_resume() is Some(claim) &&
@@ -1273,9 +1270,11 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
     @rows.row_capture_input(capture) is Some(input) else {
     raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   }
+  guard self.acquisition.captured_inputs.length() == source.slot else {
+    raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
+  }
   self.acquisition.input_originals.push(original)
   self.acquisition.captured_inputs.push(input)
-  self.acquisition.row_captures.push(capture)
 }
 
 ///|
@@ -1339,7 +1338,23 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
           self.acquisition.site_returns.push(() => {
             original.release_borrowed_capture(ledger)
           })
-          self.acquisition.catalog_captures.push((original, requirement))
+          guard self.acquisition.captured_inputs.length() == index &&
+            @local.installed_effect_managed_source_occurrence(
+              run, prepared, request, index,
+            )
+            is Ok((_, _, task)) &&
+            original.borrow_query_input(ledger, task, requirement)
+            is Some((source, reservation, holding)) &&
+            @rows.borrow_query_row_capture(
+              task, requirement, source, ledger, reservation, holding,
+            )
+            is Some(input) else {
+            return Err(NativeLocalDirectFileEffectIssue::Host(ForeignOriginal))
+          }
+          self.acquisition.input_originals.push(
+            BorrowedQueryEffectInput(original, requirement),
+          )
+          self.acquisition.captured_inputs.push(input)
           Ok(())
         }
         Err((issue, close)) => {
@@ -1425,14 +1440,10 @@ pub fn NativeLocalFileEffectSources::release_capture_aliases(
   self.registered_site = None
   self.sources.clear()
   self.sources.shrink_to_fit()
-  self.row_captures.clear()
-  self.row_captures.shrink_to_fit()
   self.captured_inputs.clear()
   self.captured_inputs.shrink_to_fit()
   self.input_originals.clear()
   self.input_originals.shrink_to_fit()
-  self.catalog_captures.clear()
-  self.catalog_captures.shrink_to_fit()
   self.restored_queries.clear()
   self.restored_queries.shrink_to_fit()
   self.catalog_queries.clear()
@@ -1446,9 +1457,6 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   run : @local.ClientInstalledManagedRun,
   bound : @host.PreparedClientEffectRun,
   captured_inputs : Array[@rows.RowCapturedInput],
-  catalog~ : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ] = [],
   keyed~ : @host.ClientKeyedLookupInput? = None,
 ) -> Result[
   (
@@ -1459,7 +1467,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
 ] {
   guard self._retained_models.is_empty() else { return Err(ForeignOriginal) }
   let sources = match
-    self.borrow_file_effect_captured_inputs(run, captured_inputs, catalog) {
+    self.borrow_file_effect_captured_inputs(run, captured_inputs) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1479,46 +1487,11 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
 }
 
 ///|
-/// Both compact sequences follow the checked occurrence order. Only Query
-/// inputs own a unique capture task. A later task belongs to a later slot.
-fn borrowed_effect_capture_at(
-  catalog : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ],
-  ledger : @resources.Ledger,
-  ordinal : Int32,
-  expected : Int32,
-) -> Result[
-  (
-    @resident.ResidentOpenedSourceInput,
-    @planning.QueryRequirement,
-    @execution_query.CapturedInputSource,
-  )?,
-  @local.ClientInstalledManagedRunIssue,
-] {
-  guard catalog.get(ordinal) is Some((original, requirement)) else {
-    return Ok(None)
-  }
-  guard original.original_capture(ledger) is Ok((task, source, _)) &&
-    task >= expected else {
-    return Err(ForeignOriginal)
-  }
-  if task == expected {
-    Ok(Some((original, requirement, source)))
-  } else {
-    Ok(None)
-  }
-}
-
-///|
 /// Lend the original physical input sequence to the checked Effect DAG.
 fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   captured_inputs : Array[@rows.RowCapturedInput],
-  catalog : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ],
   restored~ : Array[NativeRecoveredEffectQuery] = [],
 ) -> Result[
   Array[@execution_query.CapturedInputSource],
@@ -1526,8 +1499,7 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
 ] {
   let sources = []
   if !restored.is_empty() {
-    guard catalog.is_empty() &&
-      captured_inputs.is_empty() &&
+    guard captured_inputs.is_empty() &&
       @local.installed_effect_source_acquisition_ledger(
         run,
         self.materials.prepared,
@@ -1563,52 +1535,6 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
         return Err(ForeignOriginal)
       }
       sources.push(source)
-    }
-  } else if !catalog.is_empty() {
-    let ledger = match
-      @local.installed_effect_source_acquisition_ledger(
-        run,
-        self.materials.prepared,
-        self.request,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let mut borrowed = 0
-    for slot in 0..<(captured_inputs.length() + catalog.length()) {
-      guard @local.installed_effect_managed_source_occurrence(
-          run,
-          self.materials.prepared,
-          self.request,
-          slot,
-        )
-        is Ok((_, _, task)) else {
-        return Err(ForeignOriginal)
-      }
-      match borrowed_effect_capture_at(catalog, ledger, borrowed, task) {
-        Err(issue) => return Err(issue)
-        Ok(Some((_, requirement, source))) => {
-          guard @local.installed_effect_managed_registered_query_capture(
-              run,
-              self.materials.prepared,
-              self.request,
-              slot,
-            )
-            is Ok((selected, _)) &&
-            physical_equal(requirement, selected) else {
-            return Err(ForeignOriginal)
-          }
-          sources.push(source)
-          borrowed += 1
-        }
-        Ok(None) => {
-          guard captured_inputs.get(slot - borrowed) is Some(input) &&
-            @rows.row_captured_input_source(input) is Some(source) else {
-            return Err(ForeignOriginal)
-          }
-          sources.push(source)
-        }
-      }
     }
   } else {
     for input in captured_inputs {

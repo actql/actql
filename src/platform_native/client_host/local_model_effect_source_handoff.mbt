@@ -145,7 +145,6 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
     .borrow_file_effect_captured_inputs(
       run,
       self.acquisition.captured_inputs,
-      self.acquisition.catalog_captures,
       restored=self.acquisition.restored_queries,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))

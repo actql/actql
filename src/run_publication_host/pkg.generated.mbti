@@ -655,6 +655,8 @@ pub fn client_captured_content_workspace_capacity(Int32, inventory_count? : Int3
 
 pub fn client_captured_infer_run_materials_wire(ClientCapturedInferRunMaterials) -> String
 
+pub fn client_captured_source_originals(@client_row_source_host.RowCapturedInputs) -> Array[ClientDirectSourceOriginal]?
+
 pub fn client_captured_task_first_run_rows_retained(ClientCapturedTaskFirstRunRows) -> Int64?
 
 pub fn client_captured_task_first_run_rows_wire(ClientCapturedTaskFirstRunRows) -> Result[String, ClientJournalEncodingIssue]
@@ -759,7 +761,7 @@ pub fn client_compiled_run_template(ClientCompiledRun) -> @run_publication.RunEv
 
 pub fn client_composed_keyed_content_matches_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
-pub fn client_composed_keyed_host_inputs_match(@physical_strategy_host.CapturedEffectRunDAG, ClientInferPlanGraph, @physical_resources.Ledger, Array[@execution_query.CapturedInputSource], Array[@sourceview_resolution.SourceAcquisition], Array[(Int32, Int32, @execution_relation.ProducerRead)]) -> Bool
+pub fn client_composed_keyed_host_inputs_match(@physical_strategy_host.CapturedEffectRunDAG, ClientInferPlanGraph, @physical_resources.Ledger, Array[@execution_query.CapturedInputSource], Array[ClientDirectSourceOriginal], Array[(Int32, Int32, @execution_relation.ProducerRead)]) -> Bool
 
 pub fn client_composed_keyed_lookup_input_slot(ClientKeyedLookupInput, ClientInferOccurrence) -> Int32?
 
@@ -3413,7 +3415,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(ClientModelReadSco
 
 pub fn prepare_client_original_composed_keyed_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, @execution_relation.GeneratedSequence, Int32, Int32, producers? : Array[ClientComposedKeyedProducer], host? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
-pub fn prepare_client_original_composed_keyed_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32, producers? : Array[ClientComposedKeyedProducer], host? : @physical_strategy_host.CapturedEffectRunDAG?, host_sources? : Array[@sourceview_resolution.SourceAcquisition]) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
+pub fn prepare_client_original_composed_keyed_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32, producers? : Array[ClientComposedKeyedProducer], host? : @physical_strategy_host.CapturedEffectRunDAG?, host_sources? : Array[ClientDirectSourceOriginal]) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 
 pub fn prepare_client_original_effect_request_identity(PreparedClientEffectComputation, String, String, submitted_input_cid? : String?) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
@@ -7301,6 +7303,7 @@ pub struct ClientLookupReconstruction {
 }
 
 pub(all) enum ClientLookupSourceOrigin {
+  BorrowedQuery(@client_row_source_host.RowCapturedInput, (@execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> @run_publication.RunEvidenceValue?)
   LiveWhole(@client_row_source_host.RowSourceCapture, @client_row_source_host.RowInputAcquisition)
   LiveQuery(@client_row_source_host.RowSourceCapture, @client_row_source_host.RowAcquisition)
   SavedInput(@client_row_source_host.RowCapturedInput, String, String, String)

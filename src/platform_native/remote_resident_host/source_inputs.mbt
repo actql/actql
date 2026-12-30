@@ -30,6 +30,7 @@ struct ResidentPhysicalSourceInput {
 ///|
 struct ResidentOpenedSourceInput {
   evidence : ResidentAcquiredSourceCapture
+  reservation : @resources.Reservation
   holding : @resources.Holding
   close : () -> Bool
 }
@@ -69,6 +70,22 @@ pub fn ResidentOpenedSourceInput::original_capture(
     return Err(Unavailable)
   }
   Ok((evidence.task, evidence.source, self.holding))
+}
+
+///|
+/// The original holding and its creating reservation stay with this input.
+pub fn ResidentOpenedSourceInput::borrow_query_input(
+  self : Self,
+  ledger : @resources.Ledger,
+  task : Int32,
+  requirement : @planning.QueryRequirement,
+) -> (@query.CapturedInputSource, @resources.Reservation, @resources.Holding)? {
+  guard self.original_capture(ledger) is Ok((actual, source, holding)) &&
+    actual == task &&
+    physical_equal(requirement, self.evidence.requirement) else {
+    return None
+  }
+  Some((source, self.reservation, holding))
 }
 
 ///|
@@ -628,6 +645,7 @@ fn ResidentStartedSourceInput::retain_capture(
       capture,
       source: captured,
     },
+    reservation: self.reservation,
     holding,
     close,
   })

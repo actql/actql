@@ -106,18 +106,16 @@ pub fn prepare_client_keyed_native_source_evidence(
         is Some(same_original) &&
         physical_equal(same_original, acquired) &&
         @query.captured_source_matches_input_acquisition(source, acquired)
-      Query(_) =>
-        @row_host.row_captured_inputs_source_original_at(
-          composed.captures,
-          index,
-        )
-        is None
+      Query(requirement) =>
+        @row_host.row_captured_input_requirement_at(composed.captures, index)
+        is Some(actual) &&
+        physical_equal(actual, requirement)
     }) &&
     (match capture {
       LiveWhole(row, _) | LiveQuery(row, _) =>
         @row_host.row_capture_source(row) is Ok(same) &&
         physical_equal(same, source)
-      SavedInput(row, _, _, _) =>
+      BorrowedQuery(row, _) | SavedInput(row, _, _, _) =>
         @row_host.row_captured_input_live_capture(row) is None &&
         @row_host.row_captured_input_source(row) is Some(same) &&
         physical_equal(same, source)
@@ -390,6 +388,38 @@ fn build_client_keyed_native_source_evidence(
             Ok(value) => value
             Err(issue) => return Err(SourceObservation(issue))
           }
+        }
+        BorrowedQuery(row, issue) => {
+          guard original is Query(requirement) &&
+            @row_host.row_captured_query_matches(
+              row,
+              lookup.ledger,
+              task,
+              requirement,
+            ) &&
+            issue(
+              identity,
+              logical,
+              authority,
+              facts.source_data_policy_cid,
+              observed_at,
+            )
+            is Some(value) &&
+            @publication.admit_completed_source_observation_binding(
+              value,
+              logical,
+              facts.source_ref,
+              facts.source_contract_cid,
+              authority,
+              facts.source_data_policy_cid,
+              max_bytes,
+              max_nodes,
+              max_depth,
+            )
+            is Ok(_) else {
+            return Err(ForeignLeft)
+          }
+          value
         }
         SavedInput(_, started, saved_logical, saved_evidence) => {
           guard @publication.run_evidence_value_json(logical) == saved_logical else {
@@ -836,6 +866,16 @@ fn keyed_lookup_source_metadata_state(
 
 ///|
 pub(all) enum ClientLookupSourceOrigin {
+  BorrowedQuery(
+    @row_host.RowCapturedInput,
+    (
+      @query.CapturedSourceRelationIdentity,
+      @publication.RunEvidenceValue,
+      String,
+      String,
+      String,
+    ) -> @publication.RunEvidenceValue?,
+  )
   LiveWhole(@row_host.RowSourceCapture, @row_host.RowInputAcquisition)
   LiveQuery(@row_host.RowSourceCapture, @row_host.RowAcquisition)
   SavedInput(@row_host.RowCapturedInput, String, String, String)

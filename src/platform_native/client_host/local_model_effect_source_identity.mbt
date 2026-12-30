@@ -205,7 +205,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
   held : NativeLocalEffectModelRead,
   graph : @strategy.CheckedDAG,
   source : @execution_query.CapturedInputSource,
-  captured : @rows.RowSourceCapture,
+  input : @rows.RowCapturedInput,
   original : NativeLocalFileEffectSourceOriginal,
   index : Int32,
   task : Int32,
@@ -214,61 +214,12 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
 ) -> Unit raise NativeLocalFileEffectModelIssue {
   let identity = self.identify_model_effect_capture(held, source, index)
   held.identities.push(identity)
-  let logical = (match original {
-      WholeEffectInput(acquisition, _) =>
-        @host.issue_captured_whole_source_input_logical(
-          graph,
-          source,
-          identity,
-          acquisition,
-          task~,
-        )
-      QueryEffectInput(acquisition, _) =>
-        @host.issue_captured_source_input_logical(
-          graph,
-          source,
-          identity,
-          @rows.row_acquisition_requirement(acquisition),
-          task~,
-        )
-    })
-    .map_err(issue => NativeLocalEffectSourceIdentityIssue::Logical(issue))
+  let (logical, observation) = original
+    .issue_original_evidence(
+      graph, input, source, identity, task, authority, observed_at,
+    )
     .require_model_effect_source_identity()
   held.logicals.push(logical)
-  let observation = (match original {
-      WholeEffectInput(_, acquisition) => {
-        let facts = @rows.row_input_acquisition_facts(acquisition)
-        @rows.issue_row_input_source_evidence(
-          acquisition,
-          captured,
-          identity,
-          logical,
-          authority,
-          facts.source_data_policy_cid,
-          observed_at,
-        )
-      }
-      QueryEffectInput(acquisition, _) => {
-        let requirement = @rows.row_acquisition_requirement(acquisition)
-        guard @planning.query_requirement_source_evidence_facts(requirement)
-          is Some(facts) else {
-          refuse_model_effect_input(
-            "LocalOriginalModelSourceEvidenceUnavailable",
-          )
-        }
-        @rows.issue_row_source_evidence(
-          acquisition,
-          captured,
-          identity,
-          logical,
-          authority,
-          facts.source_data_policy_cid,
-          observed_at,
-        )
-      }
-    })
-    .map_err(issue => NativeLocalEffectSourceIdentityIssue::Observation(issue))
-    .require_model_effect_source_identity()
   held.observations.push(observation)
 }
 

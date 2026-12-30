@@ -4712,7 +4712,6 @@ fn capture_original_mock_effect_fixture(
     holder.site_returns.push(() => close() is Ok(_))
     holder.input_originals.push(original)
     holder.captured_inputs.push(@row_host.row_capture_input(capture).unwrap())
-    holder.row_captures.push(capture)
   }
 }
 

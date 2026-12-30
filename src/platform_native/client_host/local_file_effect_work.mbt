@@ -154,7 +154,6 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
     started,
     completed,
     held => self.direct_sources = Some(held),
-    catalog=self.acquisition.catalog_captures,
   )
 }
 

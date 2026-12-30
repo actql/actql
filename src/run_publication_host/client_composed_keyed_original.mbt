@@ -16,7 +16,7 @@ priv struct ClientComposedKeyedOriginal {
   prefix_work : Int64
   producers : ClientComposedKeyedProducerIndex
   host : @strategy.CapturedEffectRunDAG?
-  host_sources : Array[@acquisition.SourceAcquisition]
+  host_sources : Array[ClientDirectSourceOriginal]
 }
 
 ///|
@@ -519,17 +519,43 @@ pub fn borrow_client_original_composed_keyed_ledger(
   prefix~ : @resources.Reservation? = None,
 ) -> Result[@resources.Ledger, ClientModelReadPreparationIssue] {
   let owner = plan.owner
-  let originals = []
-  for slot in 0..<@row_host.row_captured_inputs_count(captures) {
-    if @row_host.row_captured_inputs_source_original_at(captures, slot)
-      is Some(original) {
-      originals.push(original)
+  guard plan.direct_sources() is Some(direct) &&
+    client_captured_source_originals(captures) is Some(originals) &&
+    sources.length() == originals.length() else {
+    return Err(ForeignRun)
+  }
+  let whole = []
+  let queries = []
+  for slot, original in originals {
+    guard client_direct_acquisition_occurrence_at(direct, slot)
+      is Some((stage, _, task)) else {
+      return Err(ForeignRun)
+    }
+    match original {
+      WholeSourceOriginal(acquisition) => whole.push(acquisition)
+      QuerySourceOriginal(requirement) => {
+        guard client_direct_acquisition_binding_at(direct, slot)
+          is Some(CaptureTask(selected)) &&
+          selected == task else {
+          return Err(ForeignRun)
+        }
+        queries.push(
+          (
+            @query.query_sequence_requirement(
+              @planning.query_material_owner(
+                @planning.query_requirement_material(requirement),
+              ),
+            ),
+            stage,
+          ),
+        )
+      }
     }
   }
-  let graph = if originals.is_empty() {
+  let graph = if whole.is_empty() {
     Some(owner.graph)
   } else {
-    @strategy.prepare_source_inputs_dag(owner.graph, originals).to_option()
+    @strategy.prepare_source_inputs_dag(owner.graph, whole, captures=queries).to_option()
   }
   guard client_model_origin_matches(scope.origin, compiled, definition, plan) &&
     client_compiled_run_matches(compiled, owner) &&
@@ -548,7 +574,6 @@ pub fn borrow_client_original_composed_keyed_ledger(
       task,
       plan.source_ordinal,
     ) &&
-    plan.direct_sources() is Some(direct) &&
     sources.length() == client_direct_acquisition_occurrence_count(direct) else {
     return Err(ForeignRun)
   }
@@ -562,19 +587,15 @@ pub fn borrow_client_original_composed_keyed_ledger(
       physical_equal(source, actual) else {
       return Err(ForeignRun)
     }
-    match @row_host.row_captured_inputs_source_original_at(captures, slot) {
-      Some(original) =>
-        if !client_source_acquisition_matches_program(
-            owner, stage, input, original,
-          ) ||
-          !@query.captured_source_matches_input_acquisition(source, original) {
-          return Err(ForeignRun)
-        }
-      None =>
-        if task != slot ||
-          @row_host.row_captured_input_requirement_at(captures, slot) is None {
-          return Err(ForeignRun)
-        }
+    if !client_keyed_source_origin_matches(
+        owner,
+        stage,
+        input,
+        task,
+        source,
+        originals[slot],
+      ) {
+      return Err(ForeignRun)
     }
   }
   // Liveness can reenter. The actual census after those callbacks owns the
@@ -1598,7 +1619,7 @@ pub fn prepare_client_original_composed_keyed_left(
   max_name_bytes : Int32,
   producers~ : Array[ClientComposedKeyedProducer] = [],
   host~ : @strategy.CapturedEffectRunDAG? = None,
-  host_sources~ : Array[@acquisition.SourceAcquisition] = [],
+  host_sources~ : Array[ClientDirectSourceOriginal] = [],
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
   let _ = match
     borrow_client_original_composed_keyed_ledger(
@@ -1743,7 +1764,7 @@ pub fn client_composed_keyed_host_inputs_match(
   plan : ClientInferPlanGraph,
   ledger : @resources.Ledger,
   sources : Array[@query.CapturedInputSource],
-  originals : Array[@acquisition.SourceAcquisition],
+  originals : Array[ClientDirectSourceOriginal],
   inputs : Array[(Int32, Int32, @execution.ProducerRead)],
 ) -> Bool {
   let run = @strategy.captured_effect_run_dag(host)
@@ -1785,6 +1806,52 @@ pub fn client_composed_keyed_host_inputs_match(
 }
 
 ///|
+pub fn client_captured_source_originals(
+  captures : @row_host.RowCapturedInputs,
+) -> Array[ClientDirectSourceOriginal]? {
+  let originals = []
+  for slot in 0..<@row_host.row_captured_inputs_count(captures) {
+    if @row_host.row_captured_inputs_source_original_at(captures, slot)
+      is Some(original) {
+      originals.push(WholeSourceOriginal(original))
+    } else if @row_host.row_captured_input_requirement_at(captures, slot)
+      is Some(requirement) {
+      originals.push(QuerySourceOriginal(requirement))
+    } else {
+      return None
+    }
+  }
+  Some(originals)
+}
+
+///|
+fn client_keyed_source_origin_matches(
+  owner : PreparedClientProgram,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
+  source : @query.CapturedInputSource,
+  original : ClientDirectSourceOriginal,
+) -> Bool {
+  match original {
+    WholeSourceOriginal(acquisition) =>
+      client_source_acquisition_matches_program(
+        owner, stage, input, acquisition,
+      ) &&
+      @query.captured_source_matches_input_acquisition(source, acquisition)
+    QuerySourceOriginal(requirement) => {
+      let sequence = @planning.query_material_owner(
+        @planning.query_requirement_material(requirement),
+      )
+      @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
+      client_query_requirement_matches_program(owner, stage, input, requirement) &&
+      physical_equal(@query.query_sequence_owner(sequence), preparation) &&
+      @query.captured_source_matches_query(source, sequence)
+    }
+  }
+}
+
+///|
 // The original Source slots remain custody after a consumer commits and clears
 // its execution-read cache. This observes the same Source owners, not another
 // keyed read or a reconstructed Result.
@@ -1793,7 +1860,7 @@ fn client_composed_keyed_host_source_inventory_match(
   plan : ClientInferPlanGraph,
   ledger : @resources.Ledger,
   sources : Array[@query.CapturedInputSource],
-  originals : Array[@acquisition.SourceAcquisition],
+  originals : Array[ClientDirectSourceOriginal],
 ) -> Bool {
   let run = @strategy.captured_effect_run_dag(host)
   guard @strategy.captured_effect_run_matches_preparation(
@@ -1811,13 +1878,23 @@ fn client_composed_keyed_host_source_inventory_match(
     guard client_direct_acquisition_occurrence_at(direct, slot)
       is Some((stage, input, task)) &&
       originals.get(slot) is Some(original) &&
-      client_source_acquisition_matches_program(
+      client_keyed_source_origin_matches(
         plan.owner,
         stage,
         input,
+        task,
+        source,
         original,
-      ) &&
-      @query.captured_source_matches_input_acquisition(source, original) &&
+      ) else {
+      return false
+    }
+    if original is QuerySourceOriginal(_) {
+      if !@strategy.captured_task_source_original_matches(run, task, source) {
+        return false
+      }
+      continue
+    }
+    guard original is WholeSourceOriginal(original) &&
       @query.captured_source_original_input_read(source) is Some(read) &&
       (if task == plan.task {
         @acquisition.source_acquisition_input(original) is @pipeline.Input(port) &&
@@ -1977,11 +2054,9 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     Ok(value) => value
     Err(_) => return Err(ForeignLeft)
   }
-  let originals = sources
-    .mapi((slot, _) => {
-      @row_host.row_captured_inputs_source_original_at(captures, slot)
-    })
-    .filter_map(value => value)
+  guard client_captured_source_originals(captures) is Some(originals) else {
+    return Err(ForeignLeft)
+  }
   let inputs = [(join, 0, read)]
   guard client_composed_keyed_host_inputs_match(
     host, plan, ledger, sources, originals, inputs,

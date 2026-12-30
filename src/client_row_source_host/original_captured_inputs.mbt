@@ -305,6 +305,10 @@ pub fn row_captured_input_requirement_at(
   value : RowCapturedInputs,
   index : Int32,
 ) -> @planning.QueryRequirement? {
+  if value.captures.get(index)
+    is Some({ original: BorrowedQuery(_, requirement, _, _, _, _), }) {
+    return Some(requirement)
+  }
   guard row_captured_input_at(value, index) is Some(capture) &&
     capture.run.configuration is DirectConfiguration(configuration) else {
     return None

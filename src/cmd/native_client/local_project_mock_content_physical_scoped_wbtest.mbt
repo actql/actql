@@ -624,6 +624,8 @@ fn native_mock_readme_content_join_adopt(
       @local_host.WholeEffectInput(source, acquisition) =>
         Whole(source, acquisition)
       @local_host.QueryEffectInput(acquisition, _) => Query(acquisition)
+      @local_host.BorrowedQueryEffectInput(_, _) =>
+        fail("unexpected borrowed query for scoped File")
     }
     source_originals.push(same_original)
     if collect_closure && !source_artifacts {

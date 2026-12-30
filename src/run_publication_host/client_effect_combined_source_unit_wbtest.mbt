@@ -1245,7 +1245,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             ledger,
             captures,
-            [right.2, left.2],
+            [WholeSourceOriginal(right.2), WholeSourceOriginal(left.2)],
             input_slots,
           ),
         )
@@ -1255,7 +1255,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             ledger,
             captures,
-            [left.2, right.2],
+            [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
           ),
         )
@@ -1265,7 +1265,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             ledger,
             [captures[1], captures[0]],
-            [left.2, right.2],
+            [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
           ),
         )
@@ -1283,7 +1283,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             foreign,
             captures,
-            [left.2, right.2],
+            [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
           ),
         )
@@ -1293,7 +1293,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             ledger,
             captures,
-            [left.2, right.2],
+            [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             [],
           ),
         )

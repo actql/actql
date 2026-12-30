@@ -656,6 +656,12 @@ pub fn close_client_source_capture(value : ClientSourceCapture) -> Bool {
 }
 
 ///|
+priv enum ClientSourceCaptureCustody {
+  WholeCustody(@row_source_host.RowInputAcquisition, @resources.Reservation)
+  QueryCustody(@planning.QueryRequirement, @resources.Reservation)
+}
+
+///|
 /// Exact receiving allocation on the original Run ledger. Logical close does
 /// not release this allocation while a DAG consumer still owns it.
 struct ClientAccountedSourceCapture {
@@ -667,7 +673,7 @@ struct ClientAccountedSourceCapture {
   mut original : @row_source_host.RowRestoredOriginalInput?
   mut dag : (@strategy.CapturedDAG, Int32)?
   mut input_dag : @strategy.CapturedDAG?
-  input_custody : (@row_source_host.RowInputAcquisition, @resources.Reservation)?
+  input_custody : ClientSourceCaptureCustody
 }
 
 ///|
@@ -858,7 +864,7 @@ pub fn restore_accounted_client_source_capture(
     original: None,
     dag: None,
     input_dag: None,
-    input_custody: None,
+    input_custody: QueryCustody(requirement, reservation),
   })
 }
 

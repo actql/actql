@@ -2081,7 +2081,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
             run,
             bound,
             self.acquisition.captured_inputs,
-            catalog=self.acquisition.catalog_captures,
             keyed=self.lookup,
           ) {
           Ok(value) => value
@@ -2097,8 +2096,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
       self.issue_keyed_file_source_evidence(
         run, captured, lookup, started, completed,
       )
-    } else if self.acquisition.captured_inputs.is_empty() &&
-      self.acquisition.catalog_captures.is_empty() {
+    } else if self.acquisition.captured_inputs.is_empty() {
       guard installation.source_free is Some(values) else {
         raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
       }

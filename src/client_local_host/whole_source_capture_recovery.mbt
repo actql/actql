@@ -190,7 +190,7 @@ pub fn restore_accounted_client_whole_source_capture(
     original: Some(original),
     dag: None,
     input_dag: None,
-    input_custody: Some((capacity.acquisition, reservation)),
+    input_custody: WholeCustody(capacity.acquisition, reservation),
   })
 }
 
@@ -223,9 +223,25 @@ pub fn retain_accounted_client_source_capture_input(
 pub fn accounted_client_source_capture_input(
   value : ClientAccountedSourceCapture,
 ) -> @row_source_host.RowCapturedInput? {
-  guard accounted_client_source_capture_source(value) is Some(source) &&
-    value.original is Some(original) &&
-    value.input_custody is Some((acquisition, reservation)) else {
+  guard accounted_client_source_capture_source(value) is Some(source) else {
+    return None
+  }
+  if value.input_custody is QueryCustody(requirement, reservation) {
+    guard value.dag is Some((dag, task)) &&
+      @strategy.captured_task_source_original_matches(dag, task, source) else {
+      return None
+    }
+    return @row_source_host.borrow_query_row_capture(
+      task,
+      requirement,
+      source,
+      value.ledger,
+      reservation,
+      value.holding,
+    )
+  }
+  guard value.original is Some(original) &&
+    value.input_custody is WholeCustody(acquisition, reservation) else {
     return None
   }
   @row_source_host.restored_row_capture_input(

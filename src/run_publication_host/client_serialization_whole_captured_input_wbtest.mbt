@@ -555,6 +555,8 @@ test "Effect Content uses the admitted source unit and rejects a different owner
   assert_eq(original.named_sources.length(), 1)
   let (_, foreign) = serialization_whole_effect_run()
   assert_true(admit(foreign) is Err(_))
+  assert_true(client_serialization_whole_captures_live(original))
   live.val = false
+  assert_false(client_serialization_whole_captures_live(original))
   assert_true(admit(run) is Err(_))
 }

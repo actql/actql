@@ -658,6 +658,7 @@ pub(all) enum ResidentLocalEffectCaptureIssue {
 }
 
 type ResidentOpenedSourceInput
+pub fn ResidentOpenedSourceInput::borrow_query_input(Self, @physical_resources.Ledger, Int32, @query_planning.QueryRequirement) -> (@execution_query.CapturedInputSource, @physical_resources.Reservation, @physical_resources.Holding)?
 pub fn ResidentOpenedSourceInput::close_acquisition(Self) -> Bool
 pub fn ResidentOpenedSourceInput::original_capture(Self, @physical_resources.Ledger) -> Result[(Int32, @execution_query.CapturedInputSource, @physical_resources.Holding), ResidentSourceComputeIssue]
 pub fn ResidentOpenedSourceInput::query_identity_limits(Self) -> ResidentSourceIdentityLimits

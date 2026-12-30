@@ -303,12 +303,9 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
   input_originals : Array[NativeLocalFileEffectSourceOriginal],
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-  catalog~ : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ] = [],
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
-    let count = captured_inputs.length() + catalog.length()
+    let count = captured_inputs.length()
     let prepared = first.materials.prepared
     guard first._retained_models.is_empty() &&
       count > 0 &&
@@ -327,144 +324,55 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
     }
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
     let scope = @host.client_request_authority_scope_cid(first.request)
-    let mut borrowed = 0
     for index in 0..<count {
       guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
         is Some((_, _, task)) else {
         return Err(Coverage)
       }
-      let selected = direct_source_original(
-        borrowed_effect_capture_at(catalog, held.ledger, borrowed, task).map_err(issue => {
-            Installed(issue)
-          },
-        ),
-      )
-      if selected is Some((original, requirement, source)) {
-        guard @local.prepared_installed_effect_managed_query_requirement(
-            plan, index,
-          )
-          is Ok(planned) &&
-          physical_equal(planned, requirement) &&
-          @planning.query_requirement_source_evidence_facts(requirement)
-          is Some(facts) else {
-          return Err(Coverage)
-        }
-        held.captures.push(source)
-        let limits = original.query_identity_limits()
-        let identity = held.identify(
-          source,
-          limits.max_rows,
-          limits.values,
-          limits.payload_wire,
-          limits.logical_wire,
-          limits.schema,
-        )
-        let logical = direct_source_original(
-          @host.issue_captured_source_input_logical(
-            graph,
-            source,
-            identity,
-            requirement,
-            task~,
-          ).map_err(issue => Logical(issue)),
-        )
-        held.logicals.push(logical)
-        let evidence = direct_source_original(
-          original
-          .query_publication_evidence(
-            identity,
-            logical,
-            scope,
-            facts.source_data_policy_cid,
-            completed,
-          )
-          .map_err(issue => CatalogObservation(issue)),
-        )
-        held.observations.push(evidence)
-        borrowed += 1
-        continue
-      }
-      let row = index - borrowed
-      guard captured_inputs.get(row) is Some(input) &&
-        @rows.row_captured_input_source(input) is Some(source) &&
-        @rows.row_captured_input_live_capture(input) is Some(physical) else {
+      let input = captured_inputs[index]
+      let entry = input_originals[index]
+      guard @rows.row_captured_input_source(input) is Some(source) else {
         return Err(Coverage)
       }
-      held.captures.push(source)
-      let original = input_originals[row]
-      let bounds = match original {
+      let limits = match entry {
+        BorrowedQueryEffectInput(original, requirement) => {
+          guard @rows.row_captured_query_matches(
+              input,
+              held.ledger,
+              task,
+              requirement,
+            ) &&
+            @local.prepared_installed_effect_managed_query_requirement(
+              plan, index,
+            )
+            is Ok(planned) &&
+            physical_equal(planned, requirement) else {
+            return Err(Coverage)
+          }
+          original.query_identity_limits()
+        }
         WholeEffectInput(_, acquisition) =>
-          @rows.row_input_acquisition_limits(acquisition)
-        QueryEffectInput(_, bounds) => bounds
+          effect_source_identity_limits(
+            @rows.row_input_acquisition_limits(acquisition),
+          )
+        QueryEffectInput(_, bounds) => effect_source_identity_limits(bounds)
       }
-      let wire = bounds.wire
+      held.captures.push(source)
       let identity = held.identify(
         source,
-        bounds.max_rows,
-        bounds.retention,
-        wire,
-        wire,
-        {
-          max_fields: wire.max_columns,
-          max_bytes: wire.max_bytes,
-          max_nodes: wire.max_nodes,
-          max_depth: wire.max_depth,
-        },
+        limits.max_rows,
+        limits.values,
+        limits.payload_wire,
+        limits.logical_wire,
+        limits.schema,
       )
-      let logical = direct_source_original(
-        (match original {
-          WholeEffectInput(acquisition, _) =>
-            @host.issue_captured_whole_source_input_logical(
-              graph,
-              source,
-              identity,
-              acquisition,
-              task~,
-            )
-          QueryEffectInput(acquisition, _) =>
-            @host.issue_captured_source_input_logical(
-              graph,
-              source,
-              identity,
-              @rows.row_acquisition_requirement(acquisition),
-              task~,
-            )
-        }).map_err(issue => Logical(issue)),
+      let (logical, observation) = direct_source_original(
+        entry.issue_original_evidence(
+          graph, input, source, identity, task, scope, completed,
+        ),
       )
       held.logicals.push(logical)
-      let evidence = direct_source_original(
-        (match original {
-          WholeEffectInput(_, acquisition) => {
-            let facts = @rows.row_input_acquisition_facts(acquisition)
-            @rows.issue_row_input_source_evidence(
-              acquisition,
-              physical,
-              identity,
-              logical,
-              scope,
-              facts.source_data_policy_cid,
-              completed,
-            )
-          }
-          QueryEffectInput(acquisition, _) => {
-            let requirement = @rows.row_acquisition_requirement(acquisition)
-            guard @planning.query_requirement_source_evidence_facts(requirement)
-              is Some(facts) else {
-              return Err(Coverage)
-            }
-            @rows.issue_row_source_evidence(
-              acquisition,
-              physical,
-              identity,
-              logical,
-              scope,
-              facts.source_data_policy_cid,
-              completed,
-            )
-          }
-        }).map_err(issue => Observation(issue)),
-      )
-      held.observations.push(evidence)
+      held.observations.push(observation)
     }
     held.retain_source_metadata()
     Ok(held)
@@ -485,9 +393,6 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   started : String,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-  catalog~ : Array[
-    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
-  ] = [],
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
     let graph = @strategy.captured_dag_graph(
@@ -495,14 +400,7 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
     )
     let held = direct_source_original(
       first.collect_file_effect_source_evidence(
-        run,
-        plan,
-        graph,
-        captured_inputs,
-        input_originals,
-        completed,
-        retain,
-        catalog~,
+        run, plan, graph, captured_inputs, input_originals, completed, retain,
       ),
     )
     let scope = @host.client_request_authority_scope_cid(first.request)
@@ -697,4 +595,123 @@ pub fn NativeLocalFileEffectEvidence::close(
   @resources.settle_capacity(self.ledger, self.capacity).map_err(issue => {
     Ledger(issue)
   })
+}
+
+///|
+fn effect_source_identity_limits(
+  bounds : @rows.RowInputLimits,
+) -> @resident.ResidentSourceIdentityLimits {
+  let wire = bounds.wire
+  {
+    max_rows: bounds.max_rows,
+    values: bounds.retention,
+    payload_wire: wire,
+    logical_wire: wire,
+    schema: {
+      max_fields: wire.max_columns,
+      max_bytes: wire.max_bytes,
+      max_nodes: wire.max_nodes,
+      max_depth: wire.max_depth,
+    },
+  }
+}
+
+///|
+fn NativeLocalFileEffectSourceOriginal::issue_original_evidence(
+  self : Self,
+  graph : @strategy.CheckedDAG,
+  input : @rows.RowCapturedInput,
+  source : @execution_query.CapturedInputSource,
+  identity : @execution_query.CapturedSourceRelationIdentity,
+  task : Int32,
+  authority : String,
+  completed : String,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+  NativeLocalEffectSourceIdentityIssue,
+] {
+  let logical = match
+    (match self {
+      WholeEffectInput(capacity, _) =>
+        @host.issue_captured_whole_source_input_logical(
+          graph,
+          source,
+          identity,
+          capacity,
+          task~,
+        )
+      QueryEffectInput(acquisition, _) =>
+        @host.issue_captured_source_input_logical(
+          graph,
+          source,
+          identity,
+          @rows.row_acquisition_requirement(acquisition),
+          task~,
+        )
+      BorrowedQueryEffectInput(_, requirement) =>
+        @host.issue_captured_source_input_logical(
+          graph,
+          source,
+          identity,
+          requirement,
+          task~,
+        )
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(Logical(issue))
+  }
+  let observation : Result[
+    @publication.RunEvidenceValue,
+    NativeLocalEffectSourceIdentityIssue,
+  ] = match self {
+    WholeEffectInput(_, acquisition) => {
+      guard @rows.row_captured_input_live_capture(input) is Some(physical) else {
+        return Err(Coverage)
+      }
+      let facts = @rows.row_input_acquisition_facts(acquisition)
+      @rows.issue_row_input_source_evidence(
+        acquisition,
+        physical,
+        identity,
+        logical,
+        authority,
+        facts.source_data_policy_cid,
+        completed,
+      ).map_err(issue => Observation(issue))
+    }
+    QueryEffectInput(acquisition, _) => {
+      guard @rows.row_captured_input_live_capture(input) is Some(physical) &&
+        @planning.query_requirement_source_evidence_facts(
+          @rows.row_acquisition_requirement(acquisition),
+        )
+        is Some(facts) else {
+        return Err(Coverage)
+      }
+      @rows.issue_row_source_evidence(
+        acquisition,
+        physical,
+        identity,
+        logical,
+        authority,
+        facts.source_data_policy_cid,
+        completed,
+      ).map_err(issue => Observation(issue))
+    }
+    BorrowedQueryEffectInput(origin, requirement) => {
+      guard @planning.query_requirement_source_evidence_facts(requirement)
+        is Some(facts) else {
+        return Err(Coverage)
+      }
+      origin
+      .query_publication_evidence(
+        identity,
+        logical,
+        authority,
+        facts.source_data_policy_cid,
+        completed,
+      )
+      .map_err(issue => CatalogObservation(issue))
+    }
+  }
+  observation.map(value => (logical, value))
 }

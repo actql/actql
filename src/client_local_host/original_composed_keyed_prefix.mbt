@@ -23,7 +23,7 @@ struct ClientOriginalComposedKeyedPrefix {
   mut started : Bool
   control_bytes : Int64
   mut host : @strategy.CapturedEffectRunDAG?
-  host_sources : Array[@sourceviews.SourceAcquisition]
+  host_sources : Array[@publication_host.ClientDirectSourceOriginal]
 }
 
 ///|
@@ -876,13 +876,10 @@ pub fn start_installed_original_composed_keyed_host_prefix(
         Ok(inputs) => inputs
         Err(_) => return Err(Unavailable)
       }
-      let host_sources = sources
-        .mapi((slot, _) => {
-          @row_source_host.row_captured_inputs_source_original_at(
-            captures, slot,
-          )
-        })
-        .filter_map(value => value)
+      guard @publication_host.client_captured_source_originals(captures)
+        is Some(host_sources) else {
+        return Err(Unavailable)
+      }
       if !@publication_host.client_composed_keyed_host_inputs_match(
           host, plan, ledger, sources, host_sources, inputs,
         ) {
