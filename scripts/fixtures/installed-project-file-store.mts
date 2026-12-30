@@ -420,6 +420,7 @@ export async function checkInstalledProjectFileStore(
   await writeFile(input, authored.source, {flag: 'wx'});
   const competitor = await observeFile(destination, 'existing.txt');
   const runReferenceFile = 'run-reference.json';
+  const submissionReferenceFile = 'submission.json';
   if (reviewBoundary !== undefined) {
     const installation = JSON.parse(await readFile(join(configuration, 'run-installation.json'), 'utf8'));
     assert.equal(installation.native.run.store_record_bytes, 1_048_576);
@@ -447,6 +448,19 @@ export async function checkInstalledProjectFileStore(
     '--input-root', root, ...args,
   ];
   const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
+  const readRefusedStoreRun = async (label: 'status' | 'cold', ref: RunReference) => {
+    const child = cli(label, 'status', '--ref-file', runReferenceFile,
+      '--submission-ref-file', submissionReferenceFile, '--json');
+    const saved = JSON.parse(child.stdout);
+    assert.equal(saved.kind, 'local_saved_run_state');
+    assert.deepEqual(saved.ref, ref);
+    const submissionRef = JSON.parse(await readFile(join(root, submissionReferenceFile), 'utf8'));
+    assert.deepEqual(saved.submissionRef, submissionRef);
+    const state: RunState = saved.state;
+    assert(state.control);
+    assert.equal(saved.controlRevision, String(state.control.revision));
+    return {pid: child.pid, state};
+  };
   const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' |
     'reconcile' | 'reconciled-status' | 'waiting-review') =>
     run(phase, [
@@ -470,7 +484,7 @@ export async function checkInstalledProjectFileStore(
       '--program-file', basename(input)).stdout);
     assert.equal(checked.outcome, 'completed');
     assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
-    const reference = join(root, 'submission.json');
+    const reference = join(root, submissionReferenceFile);
     await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
       'project-file-store').stdout, {flag: 'wx'});
     const argumentsForRun = ['run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
@@ -485,7 +499,7 @@ export async function checkInstalledProjectFileStore(
     if (recordRefusal) {
       assert.equal(started.status, 1);
       await writeFile(join(root, runReferenceFile), JSON.stringify(lookup.ref), {flag: 'wx'});
-      const saved: RunState = JSON.parse(cli('status', 'status', '--ref-file', runReferenceFile, '--json').stdout);
+      const {state: saved} = await readRefusedStoreRun('status', lookup.ref);
       if (started.stdout.trim()) compareSavedStoreState(saved, JSON.parse(started.stdout));
       else assert.match(started.stderr, /LocalOriginalEffectReviewPersistenceUnavailable/u);
       submitted = {ref: lookup.ref, state: saved};
@@ -575,17 +589,19 @@ export async function checkInstalledProjectFileStore(
         await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
       }
     }
-    const cold = entry === 'cli'
-      ? recordRefusal
-        ? cli('cold', 'status', '--ref-file', runReferenceFile, '--json')
-        : cli('cold', 'status', waiting.run_id, '--json')
-      : sdk('cold');
-    assert.notEqual(cold.pid, startPid);
-    const observation = JSON.parse(cold.stdout);
-    compareSavedStoreState(entry === 'cli' ? observation : observation.state, waiting);
-    if (entry === 'sdk') {
-      assert.equal(observation.starts, 0);
-      assert.deepEqual(observation.ref, ref);
+    if (entry === 'cli' && recordRefusal) {
+      const cold = await readRefusedStoreRun('cold', ref);
+      assert.notEqual(cold.pid, startPid);
+      compareSavedStoreState(cold.state, waiting);
+    } else {
+      const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
+      assert.notEqual(cold.pid, startPid);
+      const observation = JSON.parse(cold.stdout);
+      compareSavedStoreState(entry === 'cli' ? observation : observation.state, waiting);
+      if (entry === 'sdk') {
+        assert.equal(observation.starts, 0);
+        assert.deepEqual(observation.ref, ref);
+      }
     }
     assert.deepEqual(records(), before);
     assert.deepEqual(observeProjectFileStoreClaim(directory, ref), pending);
