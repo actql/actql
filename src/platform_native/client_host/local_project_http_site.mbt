@@ -30,8 +30,16 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
     extent += name.length().to_int64() + value.length().to_int64()
   }
   let parameter_count = connection.profile_parameters.length().to_int64()
+  let classification_extent = connection.resource_classifications_wire
+    .map(wire => wire.length().to_int64())
+    .unwrap_or(0L)
   guard @execution.preparation_representation_cost(
-      operator_metadata_units(24L, 48L + 2L * parameter_count, 16L, 6L * extent),
+      operator_metadata_units(
+        24L,
+        48L + 2L * parameter_count,
+        16L,
+        6L * (extent + classification_extent),
+      ),
     )
     is Some(bytes) &&
     fund(bytes, bytes) else {
@@ -76,6 +84,18 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
   ])
   if connection.ca_path is Some(ca) {
     payload["caPath"] = Json::string(ca)
+  }
+  if connection.resource_classifications_wire is Some(wire) {
+    guard @host.client_project_connections_admission_construction_inventory(
+        wire,
+      ).bind(@execution.preparation_representation_cost)
+      is Some(bytes) &&
+      fund(bytes, bytes) else {
+      return Err(ConfigurationLimit)
+    }
+    payload["resourceClassifications"] = @json.parse(wire) catch {
+      _ => return Err(HttpSourceConfiguration(Site))
+    }
   }
   let cursor = native_local_operator_settings_cursor(
     Some(fund),

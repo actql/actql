@@ -5104,13 +5104,15 @@ try {
 }
 `;
 
-type ModelPreparationRefusalCase = 'lookup-model-egress' | 'model-store-graph-refusal';
+type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' |
+  'csv-store-model-egress' | 'model-store-graph-refusal';
 
 async function checkInstalledModelPreparationRefusal(root: string, endpoint: string, certificate: string,
   installer: string, scenario: ModelPreparationRefusalCase) {
   const project = join(root, scenario);
   const home = join(root, 'home-' + scenario);
-  const egress = scenario === 'lookup-model-egress';
+  const lookup = scenario === 'lookup-model-egress';
+  const egress = scenario !== 'model-store-graph-refusal';
   const expectedPhase = egress ? 'preparation_failed' : 'preparing';
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
@@ -5121,9 +5123,10 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     ACTQL_TEST_NATIVE_LOCAL_CLI: nativeCli};
   const nativeEnv = {...env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
-    egress ? 'lookup-file-store' : 'csv-file-store', runtime], {cwd: consumer, env, timeout: 30000});
+    lookup ? 'lookup-file-store' : 'csv-file-store', runtime, '--omit-resource-classifications'],
+  {cwd: consumer, env, timeout: 30000});
   const program = join(project, 'original.aql');
-  await writeFile(program, (egress ? [
+  await writeFile(program, (lookup ? [
     'SELECT f.path AS id, f.path AS text, c.content AS original, f.path AS tag',
     'FROM LIST_FILES(local) AS f',
     'JOIN local.contents AS c USING (resource, version)',
@@ -5131,6 +5134,18 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id, tag, original) AS assessment',
     '|> SELECT id, tag, original, assessment.outcome AS outcome, assessment.value AS value',
     '|> RESULT answer;',
+  ] : egress ? [
+    'SELECT id, name AS text FROM local.events WHERE id = 1',
+    '|> ASSERT UNIQUE BY (id)',
+    '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
+    '|> SELECT assessment.outcome AS outcome',
+    ...(scenario === 'csv-store-model-egress'
+      ? ["|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)"]
+      : []),
+    '|> RESULT answer',
+    ...(scenario === 'csv-store-model-egress'
+      ? ['|> EFFECT STORE destination.files SET (path = name, content = content)']
+      : []),
   ] : [
     "SELECT 'key-a' AS id, 'alpha' AS text",
     '|> ASSERT UNIQUE BY (id)',
@@ -5176,7 +5191,8 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const database = new DatabaseSync(join(project, localSqliteFormat.storeLocation.stateDirectory,
     localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
   try {
-    assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+    assert.deepEqual(database.prepare(`SELECT namespace FROM actql_records
+      WHERE namespace IN ('client_runs','client_model_call_originals','client_model_call_settlements','client_effect_row_receipt')`).all(), []);
   } finally {
     database.close();
   }
@@ -5186,12 +5202,13 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
 
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk';
 
-async function checkProjectModelApproval(cases: ProjectModelApprovalSelection, refusalCase?: ModelPreparationRefusalCase) {
+async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
+  refusalCases: ModelPreparationRefusalCase[] = []) {
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const scenario = 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
-  const root = join(scratch.path, 'project-model-approval');
+  const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal' : 'project-model-approval');
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
@@ -5216,8 +5233,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection, r
   await listening;
   try {
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
-    if (refusalCase) {
-      report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase));
+    if (refusalCases.length) {
+      for (const refusalCase of refusalCases) {
+        report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase));
+      }
       assert.deepEqual({modelSends, restGets}, {modelSends: 0, restGets: 0});
       assert.ifError(failure);
       return;
@@ -6031,7 +6050,10 @@ async function checkInstalledSourceInterop() {
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
   checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
-  checks.push(...await Promise.allSettled([checkProjectModelApproval('without-large-file')]));
+  checks.push(...await Promise.allSettled([
+    checkProjectModelApproval('without-large-file'),
+    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress']),
+  ]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -6157,7 +6179,9 @@ try {
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
   } else if (selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal') {
-    await checkProjectModelApproval('all', selection === '--lookup-model-egress' ? 'lookup-model-egress' : 'model-store-graph-refusal');
+    await checkProjectModelApproval('all', selection === '--lookup-model-egress'
+      ? ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress']
+      : ['model-store-graph-refusal']);
   } else if (largeModelApprovalEntry !== undefined) {
     await checkProjectModelApproval(largeModelApprovalEntry);
   } else if (selection === '--project-model-approval') {

@@ -76,7 +76,7 @@ pub fn admit_installed_http_source_site_with_fields(
     installed_http_source_optional_path(fields, "credentialSecretPath")
     is Ok(secret_path) &&
     installed_http_source_environment_secret(fields) is Ok(environment) &&
-    installed_http_site_resource_classifications(fields)
+    installed_site_resource_classifications(fields)
     is Some(resource_classifications) else {
     return Err(Site)
   }
@@ -97,29 +97,13 @@ pub fn admit_installed_http_source_site_with_fields(
 }
 
 ///|
-fn installed_http_site_resource_classifications(
+fn installed_site_resource_classifications(
   fields : @decode.ObjectView,
 ) -> Map[String, @environment.DataClassification]? {
-  let classifications = Map([])
-  match @decode.field(fields, "resourceClassifications") {
-    Missing => ()
-    ExplicitNull => return None
-    Present(value) => {
-      guard @decode.object_length(value) is Some(count) else { return None }
-      for index in 0..<count {
-        guard @decode.field_at(value, index) is Some((resource, name)) &&
-          !resource.is_empty() &&
-          @decode.text(name)
-          .to_option()
-          .bind(@environment.data_classification_from_name)
-          is Some(classification) else {
-          return None
-        }
-        classifications[resource] = classification
-      }
-    }
+  match @decode.lookup(fields, "resourceClassifications") {
+    None => Some(Map([]))
+    Some(field) => @environment.admit_source_resource_classifications(field)
   }
-  Some(classifications)
 }
 
 ///|
@@ -128,7 +112,10 @@ pub fn InstalledHttpSourceSite::resource_classification(
   self : Self,
   resource : String,
 ) -> @environment.DataClassification {
-  self.resource_classifications.get(resource).unwrap_or(@environment.Unknown)
+  @environment.source_resource_classification(
+    self.resource_classifications,
+    resource,
+  )
 }
 
 ///|
@@ -136,7 +123,10 @@ fn InstalledHttpSourceProfile::site_classification(
   self : Self,
   resource : String,
 ) -> @environment.DataClassification {
-  self.site_classifications.get(resource).unwrap_or(@environment.Unknown)
+  @environment.source_resource_classification(
+    self.site_classifications,
+    resource,
+  )
 }
 
 ///|

@@ -13,6 +13,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   DefinitionUnavailable
   MaterialsUnavailable
   ModelWorkUnavailable
+  EffectModelPreparation(NativeLocalFileEffectModelPlanIssue)
 }
 
 ///|
@@ -21,6 +22,11 @@ pub(all) enum NativeLocalEffectCompilationIssue {
 pub fn NativeLocalEffectCompilationIssue::submission_refusal(
   self : Self,
 ) -> (String, String)? {
+  if self is EffectModelPreparation(issue) {
+    return issue
+      .transport_issue()
+      .bind(NativeClientModelHttpIssue::preparation_refusal_problem)
+  }
   guard self is (NormalizationProfileNotInstalled | ModelRegistrationConflict) else {
     return None
   }
@@ -635,6 +641,17 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
   Selection(NativeOriginalModelHttpExecutionIssue)
   Graph(@local.ClientRequestProgramPlanIssue)
   Bounds
+}
+
+///|
+fn NativeLocalFileEffectModelPlanIssue::transport_issue(
+  self : Self,
+) -> NativeClientModelHttpIssue? {
+  match self {
+    Configuration(issue) => Some(issue)
+    Selection(issue) => issue.transport_issue()
+    Unsupported | Graph(_) | Bounds => None
+  }
 }
 
 ///|

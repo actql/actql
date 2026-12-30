@@ -7830,6 +7830,7 @@ pub struct ClientProjectHttpConnection {
   ca_path : String?
   token : ClientProjectTokenReference
   profile_parameters : Array[(String, String)]
+  resource_classifications_wire : String?
 }
 
 #derive(Eq, @debug.Debug)
@@ -7925,7 +7926,7 @@ pub struct ClientProjectLocalFiles {
 }
 pub fn ClientProjectLocalFiles::catalog_specification_capacity(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits) -> Result[Int64, @client_row_source_host.RowHostIssue]
 pub fn ClientProjectLocalFiles::json(Self) -> String
-pub fn ClientProjectLocalFiles::prepare_catalog_specification(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits, csv_classification? : (String, @check_environment.DataClassification)?) -> Result[ClientProjectPreparedLocalFileCatalog, @client_row_source_host.RowHostIssue]
+pub fn ClientProjectLocalFiles::prepare_catalog_specification(Self, String, @client_row_source_host.LocalFileSourceDeclarationLimits) -> Result[ClientProjectPreparedLocalFileCatalog, @client_row_source_host.RowHostIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientProjectLocalFilesIssue {

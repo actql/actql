@@ -418,8 +418,7 @@ pub struct PreparedLocalFileSourceDeclaration {
   priv scope : String
   priv version : String
   priv csv_inventory : @execution.PreparationRepresentationUnits?
-  priv files_classification : @environment.DataClassification
-  priv csv_classification : (Int32, @environment.DataClassification)?
+  priv classifications : Array[@environment.DataClassification]?
   priv mut issued : Bool
 }
 
@@ -483,17 +482,12 @@ pub fn prepare_local_file_source_declaration(
   content_version : Bool,
   selected : LocalFileSourceDeclarationLimits,
   csv_views : Array[RowRelationViewSpec],
-  files_classification~ : @environment.DataClassification = @environment.Unknown,
-  csv_classification~ : (Int32, @environment.DataClassification)? = None,
+  resource_classifications : Map[String, @environment.DataClassification]?,
 ) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue] {
   let csv_count = csv_views.length()
   guard valid_local_file_source_declaration_selection(
     connection, root, selected, csv_count,
   ) else {
-    return Err(InvalidSpecification)
-  }
-  if csv_classification is Some((index, classification)) &&
-    (index < 0 || index >= csv_count || classification is @environment.Unknown) {
     return Err(InvalidSpecification)
   }
   let csv_inventory = if csv_count == 0 {
@@ -530,8 +524,14 @@ pub fn prepare_local_file_source_declaration(
       scope,
       version,
       csv_inventory,
-      files_classification,
-      csv_classification,
+      classifications: resource_classifications.map(classifications => {
+        views.map(view => {
+          @environment.source_resource_classification(
+            classifications,
+            view.resource,
+          )
+        })
+      }),
       issued: false,
     })
   } catch {
@@ -570,24 +570,13 @@ pub fn PreparedLocalFileSourceDeclaration::issue(
   }
   self.issued = true
   let limits = { ..declaration_limits, max_fields: 1024, }
-  let classifications = if self.files_classification is @environment.Unknown &&
-    self.csv_classification is None {
-    None
-  } else {
-    let values = Array::make(self.views.length(), @environment.Unknown)
-    values[0] = self.files_classification
-    if self.csv_classification is Some((index, classification)) {
-      values[index + 2] = classification
-    }
-    Some(values)
-  }
   generate_relation_row_declaration_with_resource_identities(
     self.connection,
     "local",
     "local/0.1",
     self.views,
     limits,
-    classifications,
+    self.classifications,
     None,
     Some(self.root),
   ).map(value => (value, self.scope, self.version))

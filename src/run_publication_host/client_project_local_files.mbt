@@ -6,7 +6,7 @@ pub struct ClientProjectLocalFiles {
   priv csv_tables : Array[@row_host.LocalCsvTable]
   root : String
   content_version : Bool
-  priv files_classification : @environment.DataClassification
+  priv resource_classifications : Map[String, @environment.DataClassification]?
 }
 
 ///|
@@ -48,7 +48,7 @@ pub fn ClientProjectConnections::local_files(
     max_path_bytes,
     max_depth,
     csv_only=false,
-    table_funding=_ => Ok(()),
+    entry_funding=_ => Ok(()),
     issue=issue => issue,
   )
 }
@@ -78,17 +78,13 @@ pub fn[E] ClientProjectConnections::funded_local_files(
       max_path_bytes,
       max_depth,
       csv_only=true,
-      table_funding=table => {
-        guard @row_host.local_csv_table_construction_inventory(table)
-          is Some(table_inventory) else {
-          return Err(issue(InvalidLocalFilesConnection))
-        }
+      entry_funding=entry_inventory => {
         match working {
-          None => grow(table_inventory)
+          None => grow(entry_inventory)
           Some(prepare) => {
             // The bounded member cursor is still live inside this callback.
             guard @execution.compose_preparation_representation([
-                inventory, table_inventory,
+                inventory, entry_inventory,
               ])
               is Some(overlap) else {
               return Err(issue(InvalidLocalFilesConnection))
@@ -104,6 +100,14 @@ pub fn[E] ClientProjectConnections::funded_local_files(
         }
         grow(retained)
       },
+      retain_classifications=classifications => {
+        guard working is Some(_) else { return Ok(()) }
+        guard retained_local_resource_classification_inventory(classifications)
+          is Some(retained) else {
+          return Err(issue(InvalidLocalFilesConnection))
+        }
+        grow(retained)
+      },
       issue~,
     ).bind(original => {
       guard working is Some(_) else { return Ok(original) }
@@ -111,8 +115,8 @@ pub fn[E] ClientProjectConnections::funded_local_files(
       // vector survive after the preserving parser and cursor have returned.
       let wrapper : @execution.PreparationRepresentationUnits = {
         record_headers: 2L,
-        reference_slots: 3L,
-        scalar_words: 2L,
+        reference_slots: 4L,
+        scalar_words: 1L,
         owned_utf16_units: original.root.length().to_int64(),
         owned_wire_bytes: 0L,
       }
@@ -138,8 +142,15 @@ fn[E] project_local_files_from_entry(
   max_path_bytes : Int32,
   max_depth : Int32,
   csv_only~ : Bool,
-  table_funding~ : (@decode.Cursor) -> Result[Unit, E],
+  entry_funding~ : (@execution.PreparationRepresentationUnits) -> Result[
+    Unit,
+    E,
+  ],
   retain_table~ : (@row_host.LocalCsvTable) -> Result[Unit, E] = _ => Ok(()),
+  retain_classifications~ : (Map[String, @environment.DataClassification]) -> Result[
+    Unit,
+    E,
+  ] = _ => Ok(()),
   issue~ : (ClientProjectLocalFilesIssue) -> E,
 ) -> Result[ClientProjectLocalFiles, E] {
   guard project_metadata_cursor(@utf8.encode(wire)) is Ok(original) &&
@@ -156,19 +167,32 @@ fn[E] project_local_files_from_entry(
       @decode.text(value) == Ok("content") => true
     _ => return Err(issue(LocalFilesVersionUnavailable))
   }
-  let files_classification = match
+  let resource_classifications = match
     @decode.lookup_original_field(original, "resourceClassifications") {
-    None => @environment.Unknown
-    Some(resources) => {
-      guard @decode.object_length(resources) is Some(1) &&
-        @decode.lookup_original_field(resources, "files") is Some(value) &&
-        @decode.text(value)
-        .to_option()
-        .bind(@environment.data_classification_from_name)
-        is Some(classification) else {
+    None => None
+    Some(field) => {
+      let span = @decode.cursor_span(field)
+      guard @decode.object_length(field) is Some(count) &&
+        span.end_byte >= span.start_byte &&
+        local_resource_classification_inventory(
+          count.to_int64(),
+          (span.end_byte - span.start_byte).to_int64(),
+        )
+        is Some(inventory) else {
         return Err(issue(InvalidLocalFilesConnection))
       }
-      classification
+      match entry_funding(inventory) {
+        Ok(_) => ()
+        Err(cause) => return Err(cause)
+      }
+      guard @environment.admit_source_resource_classifications(field)
+        is Some(classifications) else {
+        return Err(issue(InvalidLocalFilesConnection))
+      }
+      match retain_classifications(classifications) {
+        Ok(_) => Some(classifications)
+        Err(cause) => return Err(cause)
+      }
     }
   }
   if local_project_uses_iceberg(original, "default_format") {
@@ -198,7 +222,11 @@ fn[E] project_local_files_from_entry(
         return Err(issue(InvalidLocalFilesConnection))
       }
       if @row_host.local_csv_table_is_selected(table) {
-        match table_funding(table) {
+        guard @row_host.local_csv_table_construction_inventory(table)
+          is Some(inventory) else {
+          return Err(issue(InvalidLocalFilesConnection))
+        }
+        match entry_funding(inventory) {
           Ok(_) => ()
           Err(cause) => return Err(cause)
         }
@@ -220,7 +248,41 @@ fn[E] project_local_files_from_entry(
     @decode.lookup_original_field(original, "tables") is Some(_) {
     return Err(issue(InvalidLocalFilesConnection))
   }
-  Ok({ connection, root, content_version, files_classification, csv_tables, })
+  Ok({
+    connection,
+    root,
+    content_version,
+    resource_classifications,
+    csv_tables,
+  })
+}
+
+///|
+fn retained_local_resource_classification_inventory(
+  classifications : Map[String, @environment.DataClassification],
+) -> @execution.PreparationRepresentationUnits? {
+  let mut resource_units = 0L
+  for resource, _ in classifications {
+    resource_units += resource.length().to_int64()
+  }
+  local_resource_classification_inventory(
+    classifications.length().to_int64(),
+    resource_units,
+  )
+}
+
+///|
+fn local_resource_classification_inventory(
+  count : Int64,
+  resource_units : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  @shape.map_construction_extent(1L, count).map(map => {
+    record_headers: map.record_headers + count,
+    reference_slots: map.reference_slots,
+    scalar_words: map.scalar_words,
+    owned_utf16_units: resource_units,
+    owned_wire_bytes: 0L,
+  })
 }
 
 ///|

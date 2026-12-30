@@ -78,11 +78,8 @@ fn LocalCommandModelPreparationIssue::transport_issue(
   self : Self,
 ) -> @local_host.NativeClientModelHttpIssue? {
   match self {
-    ModelPreparationOccurrence(
-      ModelHttpBinding(issue)
-      | ModelHttpInstallation(issue),
-    ) => Some(issue)
-    _ => None
+    ModelPreparationOccurrence(issue) => issue.transport_issue()
+    ModelPreparationStop(_) => None
   }
 }
 

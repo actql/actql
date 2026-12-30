@@ -24,6 +24,17 @@ async fn check_registered_rest_pages(
 ) -> Unit {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}}}}
+  let (declaration, classification) = if sequence {
+    ("{\"unused\":\"internal\",\"records\":\"restricted\"}", "restricted")
+  } else if wide {
+    ("{\"unused\":\"internal\"}", "unknown")
+  } else {
+    ("{\"records\":\"internal\"}", "internal")
+  }
+  let document = document.replace(
+    old="\"credentials\":",
+    new="\"resourceClassifications\":" + declaration + ",\"credentials\":",
+  )
   let wire =
     #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"records":{"read":{"method":"GET","path":"/v1/records","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["records"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"key","type":"string","nullable":false},{"name":"id","type":"integer","nullable":false},{"name":"score","type":"integer","nullable":true}],"uniqueKey":"key"}}}
   let wire = if wide {
@@ -94,6 +105,7 @@ async fn check_registered_rest_pages(
     .unwrap()
   assert_eq(original.describe.connection, connection)
   let definition = original.definition
+  assert_eq(definition.declaration.views[0].classification, classification)
   let check = @host.prepare_funded_client_project_read_check(
     base,
     [selected],

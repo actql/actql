@@ -141,13 +141,9 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
                 runtime, originals, occurrence, limits,
               )
               .map_err(issue => {
-                let cause : @installed_host.NativeClientModelHttpIssue = match
-                  issue {
-                  ModelHttpOccurrence | ModelHttpSelection => ForeignOriginal
-                  ModelHttpBinding(cause) | ModelHttpInstallation(cause) =>
-                    cause
-                }
-                ModelWork(Transport(cause))
+                ModelWork(
+                  Transport(issue.transport_issue().unwrap_or(ForeignOriginal)),
+                )
               })
               .map(pair => {
                 (pair.0.execution_contract(), @installed_host.HttpModel(pair.1))

@@ -82,34 +82,14 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(
   self : Self,
   resolved_root : String,
   limits : @row_host.LocalFileSourceDeclarationLimits,
-  csv_classification~ : (String, @environment.DataClassification)? = None,
 ) -> Result[ClientProjectPreparedLocalFileCatalog, @row_host.RowHostIssue] {
-  let selected = match csv_classification {
-    None => None
-    Some((resource, classification)) => {
-      let mut found = None
-      for index, table in self.csv_tables {
-        if table.view.resource == resource {
-          if found is Some(_) {
-            return Err(@row_host.InvalidSpecification)
-          }
-          found = Some(index)
-        }
-      }
-      guard found is Some(index) else {
-        return Err(@row_host.InvalidSpecification)
-      }
-      Some((index, classification))
-    }
-  }
   @row_host.prepare_local_file_source_declaration(
     self.connection,
     resolved_root,
     self.content_version,
     limits,
     self.csv_tables.map(table => table.view),
-    files_classification=self.files_classification,
-    csv_classification=selected,
+    self.resource_classifications,
   ).map(prepared => { project_files: self, resolved_root, prepared, })
 }
 

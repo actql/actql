@@ -404,6 +404,36 @@ fn[T] LocalCommandPreparationOriginal::require_effect_sources(
 }
 
 ///|
+priv enum LocalCommandEffectModelPreparationIssue {
+  RequestStop(String)
+  EffectModelPlan(@local_host.NativeLocalFileEffectModelPlanIssue)
+}
+
+///|
+fn LocalCommandPreparationOriginal::effect_model_plan_stop(
+  self : Self,
+  issue : @local_host.NativeLocalFileEffectModelPlanIssue,
+) -> String {
+  match issue {
+    Configuration(Original(failure) as issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      local_host_issue(failure)
+    }
+    Configuration(issue) => {
+      self.retain_primary(CommandBusinessModelHttp(issue))
+      local_model_http_installation_refusal("Configuration", issue)
+    }
+    Selection(issue) => self.model_occurrence_issue(issue, show_egress=false)
+    Graph(issue) => {
+      self.retain_primary(CommandBusinessModelGraph(issue))
+      "LocalOriginalModelGraphUnavailable"
+    }
+    Unsupported => "LocalOriginalModelHttpEffectUnavailable"
+    Bounds => "LocalOriginalModelBoundsUnavailable"
+  }
+}
+
+///|
 // Consume the already checked Effect and its same Request borrow inside the
 // original backed execution. This is the first sequence compiler, never a
 // second input/check compiler or a durable admission/approval/write permit.
@@ -484,29 +514,10 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       self.installed_contracts,
       step => {
         self.original.with_business_request(self.capture, () => step()) catch {
-          ClientStop(message) => Err(message)
+          ClientStop(message) => Err(RequestStop(message))
         }
       },
-      issue => {
-        match issue {
-          Configuration(Original(failure) as issue) => {
-            self.original.retain_primary(CommandBusinessModelHttp(issue))
-            local_host_issue(failure)
-          }
-          Configuration(issue) => {
-            self.original.retain_primary(CommandBusinessModelHttp(issue))
-            local_model_http_installation_refusal("Configuration", issue)
-          }
-          Selection(issue) =>
-            self.original.model_occurrence_issue(issue, show_egress=false)
-          Graph(issue) => {
-            self.original.retain_primary(CommandBusinessModelGraph(issue))
-            "LocalOriginalModelGraphUnavailable"
-          }
-          Unsupported => "LocalOriginalModelHttpEffectUnavailable"
-          Bounds => "LocalOriginalModelBoundsUnavailable"
-        }
-      },
+      issue => EffectModelPlan(issue),
       registered=registered_effect,
       listings=self.original.file.model_listing_origins(
         self.original.project
@@ -517,7 +528,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     )
     match models {
       Ok(value) => Some(value)
-      Err(message) => stop(message)
+      Err(EffectModelPlan(issue)) => return Err(EffectModelPreparation(issue))
+      Err(RequestStop(message)) => stop(message)
     }
   } else {
     None

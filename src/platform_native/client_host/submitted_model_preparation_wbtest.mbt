@@ -137,3 +137,45 @@ test "Model preparation disposition does not vary with Source availability" {
     )
   }
 }
+
+///|
+test "Model preparation refuses the same proven egress failure with or without STORE" {
+  for
+    issue in [
+      NativeClientModelHttpIssue::Egress(UnknownClassification),
+      Egress(ClassificationDenied),
+      Egress(MissingObservation),
+      ForeignOriginal,
+    ] {
+    let pure : Result[
+      (NativeLocalInstalledPureInputs, Unit?),
+      NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
+    ] = prepare_native_local_pure_submission(
+      Ok(Model(OperatorRoute, None)),
+      (_, _) => Err(issue),
+      issue => Some(issue),
+      approved=false,
+    )
+    let problem = match pure {
+      Err(ModelPreparation(ConfirmedRefusal(_, problem))) => Some(problem)
+      _ => None
+    }
+    let effect = NativeLocalEffectCompilationIssue::EffectModelPreparation(
+      Selection(ModelHttpInstallation(issue)),
+    )
+    assert_eq(effect.submission_refusal(), problem)
+    match issue {
+      Egress(UnknownClassification) =>
+        assert_eq(
+          problem,
+          Some(("ACTQL_E_EGRESS_PROVENANCE_UNKNOWN", "operation_failed")),
+        )
+      Egress(ClassificationDenied) =>
+        assert_eq(
+          problem,
+          Some(("ACTQL_E_EGRESS_POLICY_DENIED", "operation_failed")),
+        )
+      _ => assert_eq(problem, None)
+    }
+  }
+}

@@ -13,6 +13,7 @@ pub struct ClientProjectHttpConnection {
   ca_path : String?
   token : ClientProjectTokenReference
   profile_parameters : Array[(String, String)]
+  resource_classifications_wire : String?
 }
 
 ///|
@@ -149,7 +150,7 @@ fn[T, E] ClientProjectConnections::with_funded_http_fields(
   parameter_count : Int64,
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectHttpConnectionIssue) -> E,
-  project : (String, String, @decode.ObjectView) -> T raise ClientProjectHttpConnectionStop,
+  project : (String, String, @decode.ObjectView, Bytes) -> T raise ClientProjectHttpConnectionStop,
 ) -> Result[T, E] {
   guard self.at(index) is Some((connection_alias, _, wire)) else {
     return Err(invalid({ path: "connections", reason: Required, }))
@@ -174,11 +175,12 @@ fn[T, E] ClientProjectConnections::with_funded_http_fields(
   }
   grow(inventory).bind(_ => {
     try {
-      let value = project_metadata_cursor(@utf8.encode(wire)).unwrap_or_else(() => {
+      let bytes = @utf8.encode(wire)
+      let value = project_metadata_cursor(bytes).unwrap_or_else(() => {
         raise ClientProjectHttpConnectionStop({ path, reason: Invalid, })
       })
       let object = project_http_fields(value, keys, path)
-      Ok(project(connection_alias, path, object))
+      Ok(project(connection_alias, path, object, bytes))
     } catch {
       ClientProjectHttpConnectionStop(issue) => Err(invalid(issue))
     }
@@ -187,7 +189,7 @@ fn[T, E] ClientProjectConnections::with_funded_http_fields(
 
 ///|
 let project_http_connection_fields : Array[String] = [
-  "connector", "api_origin", "ca_path", "credentials",
+  "connector", "api_origin", "ca_path", "credentials", "resourceClassifications",
 ]
 
 ///|
@@ -207,7 +209,7 @@ pub fn[E] ClientProjectConnections::funded_http_definition_path(
     0L,
     grow,
     invalid,
-    (_, path, object) => {
+    (_, path, object, _) => {
       match @decode.lookup(object, "definition") {
         None => None
         Some(value) => {
@@ -254,7 +256,7 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
     profile_parameters.length().to_int64(),
     grow,
     invalid,
-    (connection_alias, path, object) => {
+    (connection_alias, path, object, bytes) => {
       let origin_path = path + ".api_origin"
       let configured_origin = @decode.lookup(object, "api_origin").map(value => {
         project_http_text(value, origin_path)
@@ -285,12 +287,33 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
         }
         parameters.push((parameter.profile_key, value))
       }
+      let resource_classifications_wire = @decode.lookup(
+        object, "resourceClassifications",
+      ).map(field => {
+        let span = @decode.cursor_span(field)
+        guard span.start_byte >= 0 &&
+          span.end_byte >= span.start_byte &&
+          span.end_byte <= bytes.length() else {
+          raise ClientProjectHttpConnectionStop({
+            path: path + ".resourceClassifications",
+            reason: Invalid,
+          })
+        }
+        @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
+          _ =>
+            raise ClientProjectHttpConnectionStop({
+              path: path + ".resourceClassifications",
+              reason: Invalid,
+            })
+        }
+      })
       {
         connection_alias,
         origin,
         ca_path,
         token,
         profile_parameters: parameters,
+        resource_classifications_wire,
       }
     },
   )

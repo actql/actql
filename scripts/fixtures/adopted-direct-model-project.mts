@@ -25,7 +25,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
   caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store' | 'lookup-file-store' | 'resident-lookup-file-store' | 'declared-lookup-file-store',
-  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false) {
+  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false, omitResourceClassifications = false) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -146,7 +146,13 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         connections: driveOnly('connectors.json'), catalog: driveOnly('mock/catalog.json')};
       account.entries.push(permit('ph1-listing', 'files', ['read'], 'drive'));
     }
-    const connections = {local: {connector: 'local', root: '../data', tables: {events: {
+    const resourceClassifications = sources === 'csv' || sources === 'csv-file-store'
+      ? {events: 'internal'}
+      : sources === 'lookup-file-store' || resident
+        ? {files: 'internal', contents: 'internal'}
+        : sources === 'file-store' ? {files: 'internal'} : undefined;
+    const connections = {local: {connector: 'local', root: '../data',
+      ...(!omitResourceClassifications && resourceClassifications ? {resourceClassifications} : {}), tables: {events: {
       format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
     }}}, ...(withStore ? {destination: {connector: 'local', root: '../destination'}} : {}),
       ...(sources === 'file-rest' ? {unused_calendar: {
@@ -205,6 +211,6 @@ assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store' ||
   sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store' ||
   sources === 'lookup-file-store' || sources === 'resident-lookup-file-store' || sources === 'declared-lookup-file-store');
-assert(selection === undefined || selection === '--omit-execution-selection');
+assert(selection === undefined || selection === '--omit-execution-selection' || selection === '--omit-resource-classifications');
 await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
-  selection === '--omit-execution-selection');
+  selection === '--omit-execution-selection', selection === '--omit-resource-classifications');

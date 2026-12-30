@@ -69,45 +69,36 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       assert_eq(before.data_policy_cid, after.data_policy_cid)
     }
   }
-  let classified = local_files
-    .prepare_catalog_specification(
-      resolved_root,
-      catalog_limits,
-      csv_classification=Some(("small", @environment.Internal)),
-    )
+  let classified_wire = wire.replace(
+    old="\"root\":\"./data\",",
+    new="\"root\":\"./data\",\"resourceClassifications\":{\"contents\":\"restricted\",\"small\":\"internal\"},",
+  )
+  let classified = admit_client_project_connections(classified_wire)
+    .unwrap()
+    .local_files(0, 100, 2)
+    .unwrap()
+    .prepare_catalog_specification(resolved_root, catalog_limits)
     .unwrap()
     .issue()
     .unwrap().declaration
-  for resource in ["contents", "files", "small"] {
+  for
+    (resource, classification) in [
+      ("contents", "restricted"),
+      ("files", "unknown"),
+      ("small", "internal"),
+    ] {
     let source_ref = "connector://local/" + resource + "#records"
     let original_view = @row_host.row_declaration_view(declaration, source_ref).unwrap()
     let selected_view = @row_host.row_declaration_view(classified, source_ref).unwrap()
     assert_eq(original_view.classification, "unknown")
+    assert_eq(selected_view.classification, classification)
     assert_eq(
       original_view.carrier_schema_cid,
       selected_view.carrier_schema_cid,
     )
-    if resource == "small" {
-      assert_eq(selected_view.classification, "internal")
-      assert_true(
-        original_view.data_policy_cid != selected_view.data_policy_cid,
-      )
-    } else {
-      assert_eq(original_view.data_policy_cid, selected_view.data_policy_cid)
-    }
-  }
-  for
-    (name, classification) in [
-      ("contents", @environment.Internal),
-      ("small", @environment.Unknown),
-    ] {
-    assert_true(
-      local_files.prepare_catalog_specification(
-        resolved_root,
-        catalog_limits,
-        csv_classification=Some((name, classification)),
-      )
-      is Err(_),
+    assert_eq(
+      original_view.data_policy_cid == selected_view.data_policy_cid,
+      classification == "unknown",
     )
   }
   let views = declaration.views.map(view => view.resource)

@@ -26,6 +26,11 @@ fn[T] local_effect_compilation_result(
           DefinitionUnavailable => "LocalEffectRunDefinitionNotReady"
           MaterialsUnavailable => "LocalEffectOriginalMaterialsUnavailable"
           ModelWorkUnavailable => "LocalOriginalModelWorkUnavailable"
+          EffectModelPreparation(_) =>
+            issue
+            .submission_refusal()
+            .map(problem => problem.0)
+            .unwrap_or("LocalOriginalModelWorkUnavailable")
         },
       )
   }
@@ -295,6 +300,8 @@ async fn local_effect_prepare_start_with_clocks(
             ordinary_values=false,
           )
         }
+        Err(EffectModelPreparation(issue)) =>
+          stop(original.original.effect_model_plan_stop(issue))
         outcome => local_effect_compilation_result(outcome)
       }
   }

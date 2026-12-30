@@ -252,7 +252,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     let models = if route is None {
       []
     } else if !mock {
-      require_installed_local_submission(
+      match
         journal.prepare_file_effect_http_models(
           runtime,
           configured,
@@ -266,8 +266,25 @@ async fn InstalledLocalSubmission::run_file_effect(
           listings=self.file.model_listing_origins(
             sources.bind(files => files.listings),
           ),
-        ),
-      )
+        ) {
+        Ok(models) => models
+        Err(EffectModelPlan(issue)) if origin
+          is SubmittedEffect(submitted, original) &&
+          @installed_host.NativeLocalEffectCompilationIssue::EffectModelPreparation(
+            issue,
+          ).submission_refusal()
+          is Some(problem) =>
+          return installed_local_record_preparation_refusal(
+            journal,
+            policy,
+            original,
+            submitted,
+            scope,
+            problem,
+            unclaimed=None,
+          )
+        Err(issue) => return Err(issue)
+      }
     } else {
       require_installed_local_submission(
         @installed_host.prepare_native_local_file_effect_mock_models(

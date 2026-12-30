@@ -20,6 +20,8 @@ import {
 // Values
 pub fn admit_calendar_profile(CalendarSelection, Bytes, @calendar_profile.Limits) -> Result[SelectedCalendarProfile, @calendar_profile.Issue]
 
+pub fn admit_source_resource_classifications(@decode_core.Cursor) -> Map[String, DataClassification]?
+
 pub fn admit_text_rank_profile(TextRankSelection, Bytes, Array[(@text_rank_profile.Dependency, Bytes)], @text_rank_profile.Limits) -> Result[SelectedTextRankProfile, @text_rank_profile.Issue]
 
 pub fn assess_pushdown_candidate(SourcePushdown?, PushdownOperation, ArrayView[String], (String) -> Bool?) -> PushdownCandidateDecision
@@ -1007,6 +1009,8 @@ pub fn source_request_retained_construction_extent(SourceRequestConstructionGeom
 pub fn source_request_schema(SourceViewRequestContract) -> @relation_schema.Schema
 
 pub fn source_request_usage(SourceRequestContracts) -> (Int32, Int32, Int32)
+
+pub fn source_resource_classification(Map[String, DataClassification], String) -> DataClassification
 
 pub fn source_sql_filter_operations() -> Array[PushdownOperation]
 

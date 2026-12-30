@@ -359,6 +359,13 @@ HTTPS endpoint, set `api_origin` and supply its CA file with `ca_path`.
 | connection fields | varies | Endpoint, account, database, project — as each Connector page documents. |
 | `credentials` | object | One entry per secret the Connector needs, each referencing an environment variable (`{"env": "NAME"}`) or a file (`{"path": "./file"}`); secrets are never written inline. Each Connector page lists its fields. |
 
+On Local or Project HTTP connections, `resourceClassifications` maps each
+resource name to its data classification. Use the exact resource name, such
+as `files`, `contents`, a declared CSV table, or `calendars`. Qualifying one
+resource leaves all other resources unknown unless separately declared.
+An unknown classification prevents sending that input to an external Model.
+The Host still applies its existing read and Model egress policies.
+
 The `--profile mock` option replaces every connection with a mock Connector
 serving the records in `mock.data`, and the model with the answers in
 `mock.answers`, without editing this file.

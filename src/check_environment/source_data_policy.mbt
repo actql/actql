@@ -32,6 +32,34 @@ pub fn data_classification_name(value : DataClassification) -> String {
 }
 
 ///|
+/// Parse the exact resource declarations shared by adopted Sites and local
+/// connections. An omitted resource retains Unknown.
+pub fn admit_source_resource_classifications(
+  value : @decode.Cursor,
+) -> Map[String, DataClassification]? {
+  guard @decode.object_length(value) is Some(count) else { return None }
+  let classifications = Map([])
+  for index in 0..<count {
+    guard @decode.field_at(value, index) is Some((resource, name)) &&
+      !resource.is_empty() &&
+      @decode.text(name).to_option().bind(data_classification_from_name)
+      is Some(classification) else {
+      return None
+    }
+    classifications[resource] = classification
+  }
+  Some(classifications)
+}
+
+///|
+pub fn source_resource_classification(
+  classifications : Map[String, DataClassification],
+  resource : String,
+) -> DataClassification {
+  classifications.get(resource).unwrap_or(Unknown)
+}
+
+///|
 pub fn data_classification_rank(value : DataClassification) -> Int32 {
   match value {
     Public => 0

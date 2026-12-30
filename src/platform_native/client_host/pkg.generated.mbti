@@ -2262,6 +2262,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   DefinitionUnavailable
   MaterialsUnavailable
   ModelWorkUnavailable
+  EffectModelPreparation(NativeLocalFileEffectModelPlanIssue)
 }
 pub fn NativeLocalEffectCompilationIssue::submission_refusal(Self) -> (String, String)?
 
@@ -5205,6 +5206,7 @@ pub(all) enum NativeOriginalModelHttpExecutionIssue {
   ModelHttpBinding(NativeClientModelHttpIssue)
   ModelHttpInstallation(NativeClientModelHttpIssue)
 }
+pub fn NativeOriginalModelHttpExecutionIssue::transport_issue(Self) -> NativeClientModelHttpIssue?
 
 pub struct NativeOriginalModelHttpRecovery {
   plan : NativeSavedModelWorkPreparation[(Array[NativeSavedModelProvider], FixedArray[@run_publication_host.ClientModelProviderSelection])]

@@ -64,20 +64,35 @@ test "Local Project refuses CSV paths outside the original root and invalid keys
 }
 
 ///|
-test "Local Project adoption accepts classification for only the files resource" {
+test "Local Project uses the shared per-resource classification declaration" {
   let selected = classification => {
     let wire =
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","resourceClassifications":\{classification}}}}
     admit_client_project_connections(wire).unwrap().local_files(0, 100, 2)
   }
+  let selection = selected(
+    (
+      #|{"files":"internal","contents":"restricted","small":"public"}
+    ),
+  ).unwrap()
   assert_eq(
-    selected("{\"files\":\"internal\"}").unwrap().files_classification,
-    @environment.Internal,
+    selection.resource_classifications.unwrap().get("files"),
+    Some(@environment.Internal),
+  )
+  assert_eq(
+    selection.resource_classifications.unwrap().get("contents"),
+    Some(@environment.Restricted),
+  )
+  assert_eq(
+    selection.resource_classifications.unwrap().get("small"),
+    Some(@environment.Public),
+  )
+  assert_true(
+    selected("{}").unwrap().resource_classifications.unwrap().is_empty(),
   )
   for
     invalid in [
-      "null", "[]", "{}", "{\"files\":\"team-only\"}", "{\"contents\":\"internal\"}",
-      "{\"files\":\"internal\",\"contents\":\"public\"}",
+      "null", "[]", "{\"files\":\"team-only\"}", "{\"\":\"internal\"}", "{\"files\":\"internal\",\"contents\":null}",
     ] {
     assert_true(selected(invalid) is Err(InvalidLocalFilesConnection))
   }

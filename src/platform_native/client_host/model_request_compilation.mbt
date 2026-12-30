@@ -332,6 +332,16 @@ pub(all) enum NativeOriginalModelHttpExecutionIssue {
 }
 
 ///|
+pub fn NativeOriginalModelHttpExecutionIssue::transport_issue(
+  self : Self,
+) -> NativeClientModelHttpIssue? {
+  match self {
+    ModelHttpBinding(issue) | ModelHttpInstallation(issue) => Some(issue)
+    ModelHttpOccurrence | ModelHttpSelection => None
+  }
+}
+
+///|
 /// Repeated occurrences in one Program reuse its selected configuration's
 /// first admitted execution. The SDK's single occurrence needs no cache.
 pub fn NativeLocalJournalCapture::select_original_model_http_execution(
