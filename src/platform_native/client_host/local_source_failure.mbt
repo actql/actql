@@ -942,6 +942,10 @@ priv enum NativeReturnedModelFailure {
     NativeLocalFileEffectTerminalFailure?,
     @local.ClientInstalledManagedRunIssue?,
   )
+  EffectModelDispatchRefusal(
+    NativeLocalEffectCompilation,
+    @local.LocalModelDispatchRefusal,
+  )
 }
 
 ///|
@@ -966,6 +970,8 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
     SourceRefusal(issue) => (None, Some(issue), None, None, None)
     EffectRefusal(original, issue, detail) =>
       (None, None, issue, Some(original), detail)
+    EffectModelDispatchRefusal(original, reason) =>
+      (Some(ModelDispatchFailure(reason)), None, None, Some(original), None)
   }
   let mut unknown = None
   operation.receiver.run_stop_after_return = Some(() => {
@@ -1877,6 +1883,22 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   let model_scopes = capture_returned_work_model_scopes(
     start, models, publisher,
   )
+  let dispatch_refusal = match evidence {
+    Some(DispatchRefusal(reason)) => {
+      if start is ResumedModelValuesStart(resumed) {
+        guard self.resumed_model is Some((_, group)) &&
+          owner is Some(work) &&
+          physical_equal(group.claimed(), work) &&
+          resumed.owner is CheckpointOwner(claim) &&
+          work.claimed_model_resume() is Some(original) &&
+          physical_equal(claim, original) else {
+          return Err(Journal(Journal(CustodyLost)))
+        }
+      }
+      Some(reason)
+    }
+    _ => None
+  }
   if observed && evidence is None {
     return Err(Journal(Journal(CustodyLost)))
   }
@@ -1937,6 +1959,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   // Keep the entered call alive through the same terminal transaction as
   // a standalone Model. A saved Entry alone is not physical stop evidence.
   if !source_pending &&
+    dispatch_refusal is None &&
     start is ResumedModelValuesStart(resumed) &&
     (observed || (unsettled_call && model_scopes is None)) {
     guard self.resumed_model is Some((_, group)) &&
@@ -1951,7 +1974,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       (match evidence {
         Some(UnknownResponse) =>
           unfinished is Some(active) && physical_equal(active, work)
-        Some(SettledFailure(_) | DispatchRefusal(_)) => !unsettled_call
+        Some(SettledFailure(_)) => !unsettled_call
         _ => false
       }) &&
       (ports.with_request(journal, () => {
@@ -2013,7 +2036,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       names.push(name)
     }
   }
-  if !source_pending && returned && !observed && model_scopes is Some(scopes) {
+  if !source_pending &&
+    returned &&
+    !unsettled_call &&
+    (!observed || dispatch_refusal is Some(_)) &&
+    model_scopes is Some(scopes) {
+    let reason = match (effect_failure, dispatch_refusal) {
+      (None, Some(refusal)) => EffectModelDispatchRefusal(self.first, refusal)
+      _ => EffectRefusal(self.first, effect_failure, inventory_failure)
+    }
     if journal.defer_returned_model_work_failure(
         operation,
         start,
@@ -2021,7 +2052,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         reference,
         names,
         scopes,
-        EffectRefusal(self.first, effect_failure, inventory_failure),
+        reason,
         ports.clock,
         None,
         self.acquisition.returned_source_credentials,
@@ -2033,7 +2064,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   let execution_unknown = source_pending ||
     unsettled_call ||
     !returned ||
-    (!observed && model_scopes is None)
+    ((!observed || dispatch_refusal is Some(_)) && model_scopes is None)
   if !returned && start is ResumedModelValuesStart(_) {
     return Err(Journal(CustodyLost))
   }
@@ -2065,11 +2096,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         native_local_effect_dependency_inventory_detail(issue) +
         "]"
       })
-    },
-    values_failure=match evidence {
-      Some(DispatchRefusal(reason)) if !execution_unknown &&
-        start is FirstValuesStart(_) => Some(ModelDispatchFailure(reason))
-      _ => None
     },
     model_failure~,
     stopped_http_entry~,

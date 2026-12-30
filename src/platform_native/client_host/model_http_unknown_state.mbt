@@ -1043,11 +1043,9 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   (@publication.BoundModelHttpFailure?, NativeClientSavedRunState),
   NativeLocalAdoptionIssue,
 ] {
-  let (strict_failure, dispatch_refusal) = match self.terminal_evidence() {
-    Some(SettledFailure(_)) if physical_stop_confirmed => (true, None)
-    Some(DispatchRefusal(reason)) if physical_stop_confirmed =>
-      (false, Some(reason))
-    Some(UnknownResponse) => (false, None)
+  let strict_failure = match self.terminal_evidence() {
+    Some(SettledFailure(_)) if physical_stop_confirmed => true
+    Some(UnknownResponse) => false
     _ => return Err(Journal(ForeignRun))
   }
   guard self.matches_model_publisher(publisher) &&
@@ -1082,8 +1080,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         authority.current_for(journal, self.request) &&
         (match self.terminal_evidence() {
           Some(SettledFailure(_)) => strict_failure
-          Some(DispatchRefusal(_)) => dispatch_refusal is Some(_)
-          Some(UnknownResponse) => !strict_failure && dispatch_refusal is None
+          Some(UnknownResponse) => !strict_failure
           _ => false
         })
       }
@@ -1100,9 +1097,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         Ok(_) => return Err(Journal(CustodyLost))
         Err(issue) => return Err(Journal(issue))
       }
-      let stopped = if physical_stop_confirmed &&
-        !strict_failure &&
-        dispatch_refusal is None {
+      let stopped = if physical_stop_confirmed && !strict_failure {
         match self.stopped_file_model_entry(publisher) {
           Ok(value) => value
           Err(issue) => return Err(Journal(issue))
@@ -1166,9 +1161,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               // Cancellation fences new dispatch. Only the stopped, entered
               // call may settle its unknown outcome against that cancellation.
               if run.cancellation_requested() {
-                guard physical_stop_confirmed &&
-                  !strict_failure &&
-                  dispatch_refusal is None else {
+                guard physical_stop_confirmed && !strict_failure else {
                   return Err(CustodyLost)
                 }
                 match
@@ -1216,44 +1209,6 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
-          if self.entry_refusal is Some(RawDenied(attempt)) {
-            guard self.raw_denial_scope() is Some(original_scope) &&
-              dispatch_refusal is Some(AuthorizationRefused) else {
-              return Err(CustodyLost)
-            }
-            let scope = @publication.model_invocation_scope_cid(original_scope)
-            if self.resumption is Some(resumed) {
-              guard supersede_producer_stop && resumed.input() is Some(input) else {
-                return Err(CustodyLost)
-              }
-              match
-                read_native_model_captured_input_scope_index(
-                  operations.reads.read_bounded,
-                  input.receipt.run_definition_cid,
-                  (bytes, nodes, depth) => {
-                    fund_native_saved_model_parse(
-                      operations.reads,
-                      bytes,
-                      nodes,
-                      depth,
-                    )
-                  },
-                ) {
-                Ok(Some((_, locations))) if locations.any(item => {
-                    item.scope_cid == scope &&
-                    item.input_cid == input.receipt.cid
-                  }) => ()
-                Ok(None) => return Err(Physical(@sqlite.NotFound))
-                Ok(Some(_)) => return Err(CustodyLost)
-                Err(issue) => return Err(issue)
-              }
-            }
-            match
-              require_absent_model_attempt(operations.reads, scope, attempt) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-          }
           let proof = if strict_failure {
             match
               self.bind_stopped_http_failure(publisher.store, run.definition) {
@@ -1278,7 +1233,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               Ok(value) => value
               Err(issue) => return Err(issue)
             }
-          } else if strict_failure || dispatch_refusal is Some(_) {
+          } else if strict_failure {
             None
           } else {
             match
@@ -1308,10 +1263,6 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
                 is Ok(run_id) else {
                 return Err(CustodyLost)
               }
-              let (code, message) = match dispatch_refusal {
-                Some(reason) => ModelDispatchFailure(reason).diagnostic()
-                None => (None, None)
-              }
               @publication.issue_effect_free_unpublished_run_state_wire(
                 run_id,
                 observed_at,
@@ -1321,12 +1272,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
                 max_wire,
                 max_nodes,
                 max_depth,
-                observed_terminal_outcome=dispatch_refusal.map(_ => {
-                  @publication.Failed
-                }),
-                execution_unknown=dispatch_refusal is None,
-                failure_code=code,
-                failure_message=message,
+                execution_unknown=true,
               )
             }
           }

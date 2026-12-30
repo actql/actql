@@ -287,6 +287,7 @@ fn read_native_model_recovery_slot(
 ///|
 priv enum NativeReturnedUnsentModelAttempt {
   BeforeEntry(Int32, String)
+  BeforeResumedEntry(Int32, String, String)
   AfterEntry(Int32, String)
 }
 
@@ -354,7 +355,21 @@ fn capture_returned_work_model_scopes(
           let proof = match
             (work.entry_refusal, work.entry, work.entry_attempt) {
             (Some(RawDenied(attempt)), Some(entry), None) =>
-              BeforeEntry(entry.slot, attempt)
+              match start {
+                ResumedModelValuesStart({ owner: CheckpointOwner(claim), .. }) => {
+                  guard work.claimed_model_resume() is Some(original) &&
+                    physical_equal(original, claim) &&
+                    work.resumption is Some(resumption) &&
+                    resumption.input() is Some(input) &&
+                    input.receipt.cid == claim.original.input.receipt.cid else {
+                    return None
+                  }
+                  BeforeResumedEntry(entry.slot, attempt, input.receipt.cid)
+                }
+                FirstValuesStart(_) | ResumedTargetReadValuesStart(_) if work.resumption
+                  is None => BeforeEntry(entry.slot, attempt)
+                _ => return None
+              }
             (None, _, Some((slot, attempt))) => AfterEntry(slot, attempt)
             _ => return None
           }
@@ -366,6 +381,32 @@ fn capture_returned_work_model_scopes(
     }
   }
   Some({ scopes, entered, unsent, })
+}
+
+///|
+/// A resumed refusal also needs the saved input at the original scope.
+fn NativeReturnedUnsentModelAttempt::confirm_absent_entry(
+  self : Self,
+  reads : NativeClientJournalReadAccess,
+  scope : String,
+  index : (Int64, Array[@model.ModelScopeIndexLocation])?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let (slot, attempt) = match self {
+    BeforeEntry(slot, attempt) => (slot, attempt)
+    BeforeResumedEntry(slot, attempt, input) => {
+      guard index is Some((_, indexed)) else {
+        return Err(Physical(@sqlite.NotFound))
+      }
+      guard indexed.any(location => {
+        location.scope_cid == scope && location.input_cid == input
+      }) else {
+        return Err(CustodyLost)
+      }
+      (slot, attempt)
+    }
+    AfterEntry(_, _) => return Err(CustodyLost)
+  }
+  require_absent_model_attempt(reads, scope, attempt, slot~)
 }
 
 ///|
@@ -384,15 +425,16 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  let indexed = match
+  let index = match
     read_native_model_captured_input_scope_index(
       operations.reads.read_bounded,
       definition_cid,
       fund,
     ) {
-    Ok(index) => index.map(row => row.1).unwrap_or([])
+    Ok(index) => index
     Err(issue) => return Err(issue)
   }
+  let indexed = index.map(row => row.1).unwrap_or([])
   let scope_ids : Set[String] = Set([], capacity=work.scopes.length())
   for scope in work.scopes {
     scope_ids.insert(@publication.model_invocation_scope_cid(scope))
@@ -417,9 +459,8 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
       Err(issue) => return Err(issue)
     }
     let pending = match work.unsent.get(cid) {
-      Some(BeforeEntry(slot, attempt)) => {
-        match
-          require_absent_model_attempt(operations.reads, cid, attempt, slot~) {
+      Some(BeforeEntry(_, _) | BeforeResumedEntry(_, _, _) as refusal) => {
+        match refusal.confirm_absent_entry(operations.reads, cid, index) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }

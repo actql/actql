@@ -910,12 +910,37 @@ test "pre-entry refusal rejects an ordinal, original Entry or settlement indepen
   let first = "sha256:" + "c".repeat(64)
   let second = "sha256:" + "d".repeat(64)
   let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  let input = "sha256:" + "e".repeat(64)
+  let resumed = NativeReturnedUnsentModelAttempt::BeforeResumedEntry(
+    0, first, input,
+  )
+  let location : @model.ModelScopeIndexLocation = {
+    scope_cid: scope,
+    input_cid: input,
+  }
+  let check_resumed = index => {
+    journal.transaction_with_reads(
+      () => resumed.confirm_absent_entry(reads, scope, index),
+      reads=Some(reads),
+    )
+  }
+  assert_true(check_resumed(None) is Err(Physical(@sqlite.NotFound)))
+  assert_true(
+    check_resumed(Some((0L, [{ ..location, input_cid: second, }])))
+    is Err(CustodyLost),
+  )
+  assert_true(
+    check_resumed(Some((0L, [{ ..location, scope_cid: other, }])))
+    is Err(CustodyLost),
+  )
+  check_resumed(Some((0L, [location]))).unwrap()
   check(scope, first).unwrap()
   database
   .insert(ordinal.namespace_name, ordinal.key, @utf8.encode(first))
   .unwrap()
   |> ignore
   assert_true(check(scope, first) is Err(CustodyLost))
+  assert_true(check_resumed(Some((0L, [location]))) is Err(CustodyLost))
   let successor = () => {
     journal.transaction_with_reads(
       () => require_absent_model_attempt(reads, scope, second, slot=1),
