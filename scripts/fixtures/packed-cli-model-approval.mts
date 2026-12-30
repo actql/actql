@@ -10,6 +10,7 @@ import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork,
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
+import {assertNativeLocalJournalUnchanged, describeNativeLocalJournal} from '../native-local-journal-observation.mjs';
 import layout from '../local-sqlite-format.json' with {type: 'json'};
 
 const execute = promisify(execFile);
@@ -43,6 +44,17 @@ function sqliteDifference(before: SqliteTable[], after: SqliteTable[]) {
     [table.name, table.name === 'actql_records' ? {...table, rows: []} : table]));
   return {records: changedEntries(records(before), records(after)),
     tables: changedEntries(tables(before), tables(after))};
+}
+
+function describeLookupEpoch(snapshot: SqliteTable[]) {
+  const records = snapshot.find(table => table.name === 'actql_records')?.rows;
+  const epochs = records?.filter(row => row.namespace === 'client_submission_epoch');
+  assert(epochs?.length === 1, 'Lookup retains one original epoch authority');
+  const [{record_key, revision, body}] = epochs;
+  assert(typeof record_key === 'string' && typeof revision === 'bigint' && body instanceof Uint8Array,
+    'The original epoch authority has an invalid SQLite shape');
+  return describeNativeLocalJournal([{namespace: 'client_submission_epoch',
+    record_key, revision: Number(revision), body}], [], []);
 }
 
 function withoutObservationClock(state: State, startedAt: number, finishedAt: number, resultNames: readonly string[]) {
@@ -315,14 +327,17 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(cold.code, 0);
     assert.notEqual(cold.pid, submitted.pid);
     const saved = JSON.parse(cold.stdout);
+    assert.equal(saved.history, 'retained');
     assert.equal(saved.phase, 'preparation_failed');
     assert.deepEqual(saved.submissionRef, JSON.parse(issued.stdout));
     assert.deepEqual(saved.problem, {code, classification: 'operation_failed'});
     assert.equal(saved.ref, undefined);
-    const difference = sqliteDifference(beforeLookup, sqliteSnapshot());
-    assert.deepEqual(difference.tables, []);
-    assert.deepEqual(difference.records.filter(change =>
-      (change.before ?? change.after)?.namespace !== 'trusted_clock'), []);
+    const afterLookup = sqliteSnapshot();
+    const difference = sqliteDifference(beforeLookup, afterLookup);
+    assert.deepEqual(difference.tables.map(change => change.key), []);
+    assert.deepEqual(difference.records.map(change => change.key)
+      .filter(key => key !== JSON.stringify(['client_submission_epoch', 'authority'])), []);
+    assertNativeLocalJournalUnchanged(describeLookupEpoch(beforeLookup), describeLookupEpoch(afterLookup));
     assert.deepEqual(journal(), {runCount: 0, definition: undefined, resolutions: [], work: []});
     assert.equal(requests(), 0);
     assert.equal(modelRequests(), modelBefore);
