@@ -867,7 +867,7 @@ import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:cryp
 import {appendFileSync, readFileSync, writeFileSync, writeSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
-import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
@@ -1030,20 +1030,6 @@ if (composed) {
   delete installation.sourceProfilePath;
   assert.equal(installedEffect, true, 'Composition requires an explicitly adopted Project');
   assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
-}
-const stopBeforeSourceDeletion = process.env.PACKED_STOP_BEFORE_SOURCE_DELETION;
-if (stopBeforeSourceDeletion !== undefined) {
-  const files = process.getBuiltinModule('node:fs/promises');
-  const unlink = files.unlink;
-  files.unlink = async function(path) {
-    if (path === stopBeforeSourceDeletion) {
-      assert.ok(sourceObservation);
-      writeFileSync('interrupted-source-reads.json', JSON.stringify(sourceObservation.snapshot()));
-      process.exit(78);
-    }
-    return unlink(path);
-  };
-  syncBuiltinESMExports();
 }
 let remoteHost;
 let remoteServer;
@@ -4057,15 +4043,23 @@ try {
     }
     if (sourceReadApproval) {
       const stateDirectory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
-      function sourceCustody(runId: string) {
-        const db = new DatabaseSync(join(stateDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+      function sourceCustody(checkpointCid: string) {
+        const {stateDirectory: relativeDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+        const db = new DatabaseSync(join(stateDirectory, relativeDirectory, journalDatabaseFile), {readOnly: true});
         try {
-          const row = db.prepare(`SELECT body FROM actql_records
-            WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`).get(runId);
-          const usage = db.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
-            FROM actql_capacity_usage WHERE namespace = 'client_model_resource_cut'`).get();
-          return {reservation: row === undefined ? undefined : Buffer.from(row.body as Uint8Array),
-            bytes: Number(usage?.bytes ?? 0), objects: Number(usage?.objects ?? 0)};
+          const keyPrefix = checkpointCid + '/source/';
+          const bodies = db.prepare(`SELECT record_key AS key, body FROM actql_records
+            WHERE namespace = 'model_evidence_custody' AND record_key LIKE ?
+            ORDER BY record_key`).all(keyPrefix + '%').map(row => {
+              assert.equal(typeof row.key, 'string');
+              assert(row.body instanceof Uint8Array);
+              return {key: row.key, storedDigest: createHash('sha256').update(row.body).digest('hex')};
+            });
+          const reservations = db.prepare(`SELECT reservation_key AS key,
+              reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
+            WHERE namespace = 'publication_payload' AND reservation_key LIKE ?
+            ORDER BY reservation_key`).all('model-checkpoint:' + keyPrefix + '%');
+          return {bodies, reservations};
         } finally {db.close();}
       }
       const databases = JSON.parse(await readFile(join(root,
@@ -4077,56 +4071,37 @@ try {
         {step: 'source-answer', output: 'approved', exit: 77},
         {step: 'source-resume', output: 'held', exit: 77},
         {step: 'answer', output: 'approved', exit: 77},
-        {step: 'rce-resume', argument: 'resubmit', apply: true, exit: 0, interruptRetirement: true},
+        {step: 'rce-resume', argument: 'resubmit', apply: true, exit: 0},
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
       let observations;
+      let sourceCheckpointCid: string | undefined;
+      let held: ReturnType<typeof sourceCustody> | undefined;
+      const sourceHoldings = [];
       for (const [index, phase] of phases.entries()) {
-        let interrupted: {runId: string; auxiliary: string[]; returned: ReturnType<typeof sourceCustody>} | undefined;
-        if (transport === 'local' && phase.interruptRetirement) {
-          const checkpoint = JSON.parse(await readFile(join(root, 'source-effect-checkpoint.json'), 'utf8'));
-          const runId = checkpoint.subject.runId as string;
-          const directory = join(stateDirectory, 'checkpoints');
-          const attempt = join(directory, 'attempts', 'effect-' + runId + '.json');
-          const manifest = JSON.parse(await readFile(attempt, 'utf8')) as {holdings: {holding_cid: string}[]};
-          const pending = manifest.holdings.map(holding => join(directory, 'private-store',
-            'physical-holding-deletions', holding.holding_cid.slice(7) + '.json'));
-          assert.equal(pending.length, 2);
-          const held = sourceCustody(runId);
-          assert.ok(held.reservation);
-          await runChild('effect-run.mjs', {...rceEnvironment, PACKED_STOP_BEFORE_SOURCE_DELETION: pending[0]},
-            ['rce-resume', 'resubmit', 'apply'], 78);
-          const stopped = JSON.parse(await readFile(join(root, 'interrupted-source-reads.json'), 'utf8'));
-          assert.equal(stopped.sourceReadSessions, 0);
-          assert.deepEqual(stopped.sourceProviderOpens, []);
-          assert.deepEqual(stopped.sourceReadCommands, []);
-          const returned = sourceCustody(runId);
-          assert.equal(held.bytes - returned.bytes, held.reservation.readUInt32LE(4));
-          assert.equal(held.objects - returned.objects, held.reservation.readUInt32LE(0));
-          const auxiliary = [...pending, attempt];
-          await Promise.all(auxiliary.map(path => access(path)));
-          interrupted = {runId, auxiliary, returned};
-        }
         const output = (await runChild('effect-run.mjs', rceEnvironment,
           [phase.step, ...(phase.argument === undefined ? [] : [phase.argument]),
             ...(phase.apply ? ['apply'] : [])], phase.exit)).trim();
-        if (interrupted !== undefined) {
-          const {runId, auxiliary, returned} = interrupted;
-          const remains = await Promise.all(auxiliary.map(path => access(path).then(() => true, error => {
-            if (error.code !== 'ENOENT') throw error;
-            return false;
-          })));
-          const remainingFiles = remains.filter(Boolean).length;
-          const recovered = sourceCustody(runId);
-          console.log('packed interrupted Source capture retirement ' + JSON.stringify({
-            auxiliaryBefore: auxiliary.length, auxiliaryAfter: remainingFiles,
-            afterCapacityReturn: {bytes: returned.bytes, objects: returned.objects},
-            afterRecovery: {bytes: recovered.bytes, objects: recovered.objects},
-          }));
-          assert.equal(remainingFiles, 0, 'recovery must remove every Source capture auxiliary file');
-          assert.equal(returned.reservation?.[8], 3, 'capacity return keeps the existing recovery entry');
-          assert.deepEqual(recovered, {reservation: undefined, bytes: returned.bytes, objects: returned.objects});
+        if (sourceCheckpointCid === undefined) {
+          const checkpoint = JSON.parse(await readFile(join(root, 'source-checkpoint.json'), 'utf8'));
+          assert.match(checkpoint.checkpointCid, /^sha256:[0-9a-f]{64}$/u);
+          sourceCheckpointCid = checkpoint.checkpointCid as string;
         }
+        const custody = sourceCustody(sourceCheckpointCid);
+        if (index === 0) {
+          const key = sourceCheckpointCid + '/source/0';
+          assert.deepEqual(custody.bodies.map(body => body.key), [key]);
+          assert.deepEqual(custody.reservations.map(row => row.key), ['model-checkpoint:' + key]);
+          assert.equal(custody.reservations[0].objects, 1);
+          assert.ok(Number(custody.reservations[0].bytes) > 0);
+          held = custody;
+        } else if (index === 1) {
+          assert.deepEqual(custody, held, 'the original Source body and reservation survive answering');
+        } else {
+          assert.deepEqual(custody, {bodies: [], reservations: []},
+            'the successor releases the same Source body and reservation exactly once');
+        }
+        sourceHoldings.push(custody);
         if (phase.output !== undefined) assert.equal(output, phase.output);
         else {
           normalResult = JSON.parse(output);
@@ -4186,7 +4161,7 @@ try {
         writes: patches().map(item => ({id: item.path.split('/').at(-1),
           body: JSON.parse(item.body!)})),
         rows: normalResult.rows, columns: normalResult.columns,
-        restartBoundaries: boundaries};
+        sourceHoldings, restartBoundaries: boundaries};
       await appendFile(join(root, 'composition-acceptance.jsonl'), JSON.stringify(observation) + '\n');
       console.log('packed Source approval acceptance ' + JSON.stringify(observation));
       continue;

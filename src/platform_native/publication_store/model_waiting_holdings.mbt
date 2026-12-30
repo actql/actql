@@ -141,6 +141,23 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
       Err(issue) => return Err(issue)
     }
   }
+  self
+  .stage_checkpoint_source_captures(
+    write, artifact, sources, crypto, key, mutations,
+  )
+  .map(_ => mutations)
+}
+
+///|
+fn Store::stage_checkpoint_source_captures(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  artifact : @checkpoint.SealedCheckpoint,
+  sources : ArrayView[NativeModelWaitingSourceCapture],
+  crypto : @signature.Library,
+  key : Bytes,
+  mutations : Array[@run_host.ClientJournalPhysicalMutation],
+) -> Result[Unit, NativePublicationStoreIssue] {
   for index, source in sources {
     let (target, reservation) = model_waiting_source_target(
       artifact.checkpoint_cid,
@@ -161,7 +178,7 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
       Err(issue) => return Err(issue)
     }
   }
-  Ok(mutations)
+  Ok(())
 }
 
 ///|
@@ -174,10 +191,25 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
+  sources : ArrayView[NativeModelWaitingSourceCapture],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   match self.require_borrowed_journal_write(write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  let captures = match review {
+    ReadAccess(waiting) if waiting.review.source_prefix() is Some(source) =>
+      source.captures()
+    _ => []
+  }
+  guard captures.length() == sources.length() &&
+    self.model_source_capture_work(sources) is Some(source_work) else {
+    return Err(InvalidConfiguration)
+  }
+  for index, capture in sources {
+    if capture.cid != captures[index] {
+      return Err(DigestMismatch)
+    }
   }
   let (target, reservation, role, cid) = checkpoint_review_holding_original(
     artifact.checkpoint_cid,
@@ -190,7 +222,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   }
   let reserve = bytes => {
     @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
-    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L)
+    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L + source_work)
   }
   let staged = match review {
     Preview(value) if artifact.checkpoint.kind == @checkpoint.EffectSet &&
@@ -198,8 +230,8 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
       @publication.run_evidence_value_identity(value) ==
       artifact.checkpoint.review_projection_cid =>
       @run_host.client_checkpoint_review_body(artifact, value, maximum, reserve)
-    Target(waiting) if waiting.artifact == artifact =>
-      @run_host.client_effect_target_checkpoint_review_body(
+    ReadAccess(waiting) if waiting.artifact == artifact =>
+      @run_host.client_effect_read_checkpoint_review_body(
         artifact,
         waiting.review.wire,
         maximum,
@@ -222,7 +254,16 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
     body,
     @publication.EvidenceLeaf,
   )
-  .map(_ => ())
+  .bind(_ => {
+    self.stage_checkpoint_source_captures(
+      write,
+      artifact,
+      sources,
+      crypto,
+      key,
+      [],
+    )
+  })
 }
 
 ///|
@@ -521,13 +562,69 @@ fn Store::read_model_waiting_source_original(
   fund : (Int64) -> Bool,
 ) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
   let captures = original.source_captures()
-  guard occurrence >= 0 &&
-    occurrence < captures.length() &&
-    @publication.source_capture_evidence_aad(captures[occurrence]) is Some(aad) else {
+  guard occurrence >= 0 && occurrence < captures.length() else {
+    return Err(InvalidConfiguration)
+  }
+  self.read_checkpoint_source_capture(
+    rows,
+    original.artifact,
+    occurrence,
+    captures[occurrence],
+    crypto,
+    key,
+    fund,
+  )
+}
+
+///|
+pub fn NativePublicationRead::read_effect_waiting_source_capture(
+  self : Self,
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @run_host.ClientEffectReadReview,
+  occurrence : Int32,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard self.live &&
+    @run_host.client_effect_source_read_checkpoint(artifact) &&
+    artifact.checkpoint.required_artifact_cid == review.scope_cid &&
+    review.source_prefix() is Some(prefix) &&
+    occurrence >= 0 &&
+    occurrence < prefix.captures().length() &&
+    @sha.text_hex(prefix.wire) is Ok(digest) &&
+    "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
+    return Err(InvalidConfiguration)
+  }
+  self.store
+  .read_checkpoint_source_capture(
+    self.rows,
+    artifact,
+    occurrence,
+    prefix.captures()[occurrence],
+    crypto,
+    key,
+    fund,
+  )
+  .map(value => value.1)
+}
+
+///|
+fn Store::read_checkpoint_source_capture(
+  self : Self,
+  rows : @sqlite.NativeStoreRead,
+  artifact : @checkpoint.SealedCheckpoint,
+  occurrence : Int32,
+  cid : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
+  guard @publication.source_capture_evidence_aad(cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
   let (target, reservation) = model_waiting_source_target(
-    original.artifact.checkpoint_cid,
+    artifact.checkpoint_cid,
     occurrence,
   )
   self.read_model_source_capture_envelope(
@@ -768,15 +865,43 @@ fn Store::remove_model_waiting_sources(
   fund : (Int64) -> Bool,
   repeatable~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  self.remove_checkpoint_source_captures(
+    write,
+    original.artifact,
+    original.source_captures(),
+    crypto,
+    key,
+    fund,
+    repeatable,
+  )
+}
+
+///|
+fn Store::remove_checkpoint_source_captures(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  artifact : @checkpoint.SealedCheckpoint,
+  captures : ArrayView[String],
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+  repeatable : Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
   let rows = write.read_access()
-  for index in 0..<original.source_captures().length() {
+  for index in 0..<captures.length() {
     let (target, reservation) = model_waiting_source_target(
-      original.artifact.checkpoint_cid,
+      artifact.checkpoint_cid,
       index,
     )
     let (row, _) = match
-      self.read_model_waiting_source_original(
-        rows, original, index, crypto, key, fund,
+      self.read_checkpoint_source_capture(
+        rows,
+        artifact,
+        index,
+        captures[index],
+        crypto,
+        key,
+        fund,
       ) {
       Ok(value) => value
       // Reopening may observe a completed removal. Both records must be
@@ -910,4 +1035,36 @@ fn Store::retire_checkpoint_review_holding(
     }
     Err(issue) => Err(issue)
   }
+}
+
+///|
+/// Return the transient Source bodies when the same entered ReadAccess
+/// advances. The checkpoint and signature evidence remain in the archive.
+pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @run_host.ClientEffectReadReview,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard @run_host.client_effect_source_read_checkpoint(artifact) &&
+    artifact.checkpoint.required_artifact_cid == review.scope_cid &&
+    review.source_prefix() is Some(prefix) &&
+    @sha.text_hex(prefix.wire) is Ok(digest) &&
+    "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
+    return Err(StateCollision)
+  }
+  self.with_borrowed_journal_write(write, write => {
+    self.remove_checkpoint_source_captures(
+      write,
+      artifact,
+      prefix.captures(),
+      crypto,
+      key,
+      fund,
+      false,
+    )
+  })
 }

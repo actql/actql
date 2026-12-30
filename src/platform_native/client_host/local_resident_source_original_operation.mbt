@@ -1,7 +1,7 @@
 ///|
 /// One installed Source original and the physical binding made from it. SDK
 /// adoption uses the original; Work selection uses the same installed pair.
-priv struct NativeLocalCooperativeResidentSourceInstallation {
+priv struct NativeLocalResidentSourceInstallation {
   original : NativeLocalRuntimeSourceOriginal
   source : @resident.ResidentSourceConfiguration
   engine : @native_engine.RegisteredNativeSourceEngine

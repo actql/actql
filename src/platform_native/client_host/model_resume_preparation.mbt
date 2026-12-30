@@ -126,85 +126,15 @@ fn NativeClaimedModelResume::restore_effect_queries(
       current() else {
       return Err(BindingMismatch)
     }
-    let fund = (bytes, nodes, depth) => {
-      @local.model_recovery_snapshot_capacity(bytes, nodes, depth)
-      is Some(extent) &&
-      @local.reserve_effect_unit_publication_capacity(
-        run, plan, request, extent,
-      )
-      is Ok(_)
-    }
-    let (saved_source, original) = if @local.prepared_installed_effect_managed_whole_source(
-        plan, index,
-      )
-      is Ok((original, _, capacity)) {
-      let snapshot = match
-        @local.read_client_whole_source_snapshot(body, capacity, binding, fund) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let declaration = match inputs.ordered.get(index) {
-        Some((DeclaredFile(file), _)) => file._retained_profile.declaration
-        Some((SiteRows(site), _)) => site.profile.declaration
-        _ => return Err(BindingMismatch)
-      }
-      (
-        NativeRecoveredModelFileSnapshot::WholeModelFileSnapshot(
-          snapshot,
-          capacity,
-          Some(declaration),
-        ),
-        @host.Whole(original),
-      )
-    } else {
-      let (requirement, capacity) = match
-        @local.prepared_installed_effect_managed_source(plan, index) {
-        Ok((_, requirement, _, capacity)) => (requirement, capacity)
-        Err(_) =>
-          match
-            @local.installed_effect_managed_registered_query_capture(
-              run, prepared, request, index,
-            ) {
-            Ok(pair) => pair
-            Err(_) => return Err(BindingMismatch)
-          }
-      }
-      let query = match
-        read_waiting_model_query_source(
-          body,
-          binding,
-          @planning.query_requirement_guards(requirement).max_rows,
-          fund,
-        ) {
-        Ok(query) => query
-        Err(CapacityExceeded) => return Err(CustodyUnavailable)
-        Err(_) => return Err(BindingMismatch)
-      }
-      guard @planning.query_requirement_cid(requirement) ==
-        query.requirement_cid &&
-        current() else {
-        return Err(BindingMismatch)
-      }
-      (
-        NativeRecoveredModelFileSnapshot::QueryModelFileSnapshot(
-          query, requirement, capacity,
-        ),
-        @host.Query(requirement),
-      )
-    }
-    let (evidence, logical, started, completed) = saved_source.wires()
-    match saved_source.restore(binding, ledger, current, request, listings) {
-      Ok(capture) =>
-        retain({
-          capture,
-          ledger,
-          task,
-          original,
-          evidence,
-          logical,
-          started,
-          completed,
-        })
+    let declaration = inputs.ordered
+      .get(index)
+      .bind(pair => pair.0.source_read_declaration())
+    match
+      restore_effect_source_capture(
+        body, binding, task, index, declaration, run, plan, prepared, request, ledger,
+        current, listings,
+      ) {
+      Ok(receipt) => retain(receipt)
       Err(issue) => return Err(issue)
     }
   }
@@ -213,6 +143,106 @@ fn NativeClaimedModelResume::restore_effect_queries(
   } else {
     Err(CustodyUnavailable)
   }
+}
+
+///|
+fn NativeRegisteredEffectInput::source_read_declaration(
+  self : Self,
+) -> @rows.RowDeclaration? {
+  match self {
+    DeclaredFile(file) => Some(file._retained_profile.declaration)
+    SiteRows(site) => Some(site.profile.declaration)
+    ResidentQuery(_) => None
+  }
+}
+
+///|
+/// Re-admit one authenticated Source body through its original Plan and ledger.
+fn restore_effect_source_capture(
+  body : Bytes,
+  binding : String,
+  task : Int32,
+  index : Int32,
+  declaration : @rows.RowDeclaration?,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  ledger : @resources.Ledger,
+  current : () -> Bool,
+  listings : NativeLocalListingOrigins,
+) -> Result[NativeRecoveredEffectQuery, @local.ClientSourceCaptureIssue] {
+  let fund = (bytes, nodes, depth) => {
+    @local.model_recovery_snapshot_capacity(bytes, nodes, depth) is Some(extent) &&
+    @local.reserve_effect_unit_publication_capacity(run, plan, request, extent)
+    is Ok(_)
+  }
+  let (saved_source, original) = if @local.prepared_installed_effect_managed_whole_source(
+      plan, index,
+    )
+    is Ok((original, _, capacity)) {
+    let snapshot = match
+      @local.read_client_whole_source_snapshot(body, capacity, binding, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard declaration is Some(declaration) else { return Err(BindingMismatch) }
+    (
+      NativeRecoveredModelFileSnapshot::WholeModelFileSnapshot(
+        snapshot,
+        capacity,
+        Some(declaration),
+      ),
+      @host.Whole(original),
+    )
+  } else {
+    let (requirement, capacity) = match
+      @local.prepared_installed_effect_managed_source(plan, index) {
+      Ok((_, requirement, _, capacity)) => (requirement, capacity)
+      Err(_) =>
+        match
+          @local.installed_effect_managed_registered_query_capture(
+            run, prepared, request, index,
+          ) {
+          Ok(pair) => pair
+          Err(_) => return Err(BindingMismatch)
+        }
+    }
+    let query = match
+      read_waiting_model_query_source(
+        body,
+        binding,
+        @planning.query_requirement_guards(requirement).max_rows,
+        fund,
+      ) {
+      Ok(query) => query
+      Err(CapacityExceeded) => return Err(CustodyUnavailable)
+      Err(_) => return Err(BindingMismatch)
+    }
+    guard @planning.query_requirement_cid(requirement) == query.requirement_cid &&
+      current() else {
+      return Err(BindingMismatch)
+    }
+    (
+      NativeRecoveredModelFileSnapshot::QueryModelFileSnapshot(
+        query, requirement, capacity,
+      ),
+      @host.Query(requirement),
+    )
+  }
+  let (evidence, logical, started, completed) = saved_source.wires()
+  saved_source
+  .restore(binding, ledger, current, request, listings)
+  .map(capture => {
+    capture,
+    ledger,
+    task,
+    original,
+    evidence,
+    logical,
+    started,
+    completed,
+  })
 }
 
 ///|

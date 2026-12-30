@@ -436,9 +436,11 @@ async fn check_row_source_decisions(
       capture
       .with_original_read(_ => {
         write.authority
-        .with_configured_source_checks(capture, Some((request, decision)), check => {
-          rows.authorize("operator", "actql-remote-host", check)
-        })
+        .with_configured_source_checks(
+          capture,
+          ImmediateSourceReadGrant(request, decision),
+          check => rows.authorize("operator", "actql-remote-host", check),
+        )
         .map(_ => actions.val += 1)
       })
       .unwrap()

@@ -28,6 +28,7 @@ import {
   "actql/actql/run_publication_host" @publication,
   "actql/actql/sourceview_resolution" @sourceviews,
   "actql/actql/value_contract" @contract,
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {

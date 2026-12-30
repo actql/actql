@@ -270,6 +270,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       () => {
         current().bind(_ => {
           let funding = Ref(None)
+          let source_read = Ref(None)
           let fund = (bytes, nodes, depth, held : Int32) => {
             guard direct_effect_ledger_construction_working(bytes, nodes, depth)
               is Some((r, e, raw)) else {
@@ -321,6 +322,9 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   ) {
                   Ok(value) => value
                   Err(issue) => return Err(issue)
+                }
+                if claim.entered && claim.review.source_prefix() is Some(_) {
+                  source_read.val = Some((prior.checkpoint(), claim.review))
                 }
                 prior.prepare_direct_ledger(
                   locator,
@@ -411,6 +415,22 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             key,
           )
           .map_err(issue => PublicationObservation(issue))
+          .bind(_ => {
+            match source_read.val {
+              Some((artifact, review)) =>
+                store
+                .retire_advanced_effect_source_captures_in_journal_write(
+                  write.rows,
+                  artifact,
+                  review,
+                  self.crypto,
+                  key,
+                  bytes => self.fund_saved_result_read_metadata(bytes, bytes),
+                )
+                .map_err(issue => PublicationObservation(issue))
+              None => Ok(())
+            }
+          })
           // Account revocation can race the Write without changing the Run.
           .bind(_ => current())
           .bind(_ => {

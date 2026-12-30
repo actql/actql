@@ -4528,7 +4528,12 @@ fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
     return Err(ForeignOriginal)
   }
   self.first
-  .open_file_effect_source_host(run, bound, self.acquisition.captured_inputs)
+  .open_file_effect_source_host(
+    run,
+    bound,
+    self.acquisition.captured_inputs,
+    restored=self.acquisition.restored_queries,
+  )
   .map(opened => {
     self.effect_host = Some(opened.0)
     self.effect_capture = Some(opened.1)

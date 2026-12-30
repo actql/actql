@@ -149,14 +149,14 @@ fn NativeClientWorkFirstStart::direct_dispatch_revision(self : Self) -> Int64? {
 ///|
 /// Reuse the journal's checked locator reader for active and archived
 /// targets. An absent locator is distinct from a present, invalid one.
-fn NativeLocalJournalCapture::target_read_row(
+fn NativeLocalJournalCapture::preflight_read_row(
   self : Self,
   host : NativeLocalHostConnection,
   queries : NativeLocalJournalReadQueries,
   namespace_id : String,
   binding : String,
   request : @host.ClientRequestIdentity,
-  review : @host.ClientEffectReadReview,
+  checkpoint_id : String,
 ) -> Result[
   (@host.ClientJournalPhysicalRow, @host.ClientEffectClosedOriginal)?,
   NativeClientRunJournalIssue,
@@ -166,7 +166,7 @@ fn NativeLocalJournalCapture::target_read_row(
     client_journal_read(
       host.database,
       "client_checkpoint_id_index",
-      @host.client_checkpoint_locator_key(scope, review.checkpoint_id),
+      @host.client_checkpoint_locator_key(scope, checkpoint_id),
       reads=Some(queries.access()),
     ) {
     Ok(None) => return Ok(None)
@@ -183,10 +183,14 @@ fn NativeLocalJournalCapture::target_read_row(
       locator,
       retain_output=true,
     ) {
-    Ok(Some(TargetReadReview(ClosedEffect(original)))) if original.request ==
-      request &&
-      original.checkpoint.artifact.checkpoint.checkpoint_id ==
-      review.checkpoint_id => Ok(Some((locator, original)))
+    Ok(
+      Some(
+        TargetReadReview(ClosedEffect(original))
+        | SourceReadReview(ClosedEffect(original)),
+      ),
+    ) if original.request == request &&
+      original.checkpoint.artifact.checkpoint.checkpoint_id == checkpoint_id =>
+      Ok(Some((locator, original)))
     Ok(_) => Err(CustodyLost)
     Err(issue) => Err(issue)
   }
@@ -220,13 +224,13 @@ fn NativeLocalJournalCapture::target_resume_in_write(
     return Err(ForeignRun)
   }
   let (locator, closed) = match
-    self.target_read_row(
+    self.preflight_read_row(
       host,
       queries,
       namespace_id,
       binding,
       start.request,
-      claim.review,
+      claim.review.checkpoint_id,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
@@ -347,14 +351,15 @@ fn NativeLocalJournalCapture::wait_after_target_read(
 ///|
 /// Reopen the three retained originals under the same Store read. The CID
 /// supplied by a caller only selects a locator. It cannot supply any body.
-fn NativeLocalJournalCapture::read_target_answer(
+fn NativeLocalJournalCapture::read_preflight_answer(
   self : Self,
   store : @publication_store.Store,
   namespace_id : String,
   request : @host.ClientRequestIdentity,
-  review : @host.ClientEffectReadReview,
+  checkpoint_id : String,
+  review_for : (@host.ClientCheckpointJournalRecord, String, String) -> @host.ClientEffectReadReview?,
 ) -> Result[
-  (@host.ClientEffectClosedOriginal, String)?,
+  (@host.ClientEffectClosedOriginal, @host.ClientEffectReadReview, String)?,
   NativeLocalAdoptionIssue,
 ] {
   self.with_original_journal_queries((host, queries) => {
@@ -366,8 +371,8 @@ fn NativeLocalJournalCapture::read_target_answer(
         Err(issue) => return Err(Journal(issue))
       }
       let closed = match
-        self.target_read_row(
-          host, queries, namespace_id, binding, request, review,
+        self.preflight_read_row(
+          host, queries, namespace_id, binding, request, checkpoint_id,
         ) {
         Ok(Some((_, closed))) => closed
         Ok(None) => return Ok(None)
@@ -418,11 +423,12 @@ fn NativeLocalJournalCapture::read_target_answer(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        guard review.signing_subject(record, reviewer, continuation, text)
+        guard review_for(record, continuation, text) is Some(review) &&
+          review.signing_subject(record, reviewer, continuation, text)
           is Ok(ReadAccessSigningSubject(read_scope_cid~, ..)) else {
           return Err(@publication_store.DigestMismatch)
         }
-        Ok(Some((closed, read_scope_cid)))
+        Ok(Some((closed, review, read_scope_cid)))
       })
       checked.map_err(issue => Journal(PublicationObservation(issue)))
     })
@@ -454,8 +460,14 @@ fn NativeLocalJournalCapture::authenticate_target_answer(
   guard current() && account.configuration_cid() == review.configuration_cid else {
     return Err(Journal(AuthorizationDenied))
   }
-  let (closed, read_scope_cid) = match
-    self.read_target_answer(store, namespace_id, request, review) {
+  let (closed, _, read_scope_cid) = match
+    self.read_preflight_answer(
+      store,
+      namespace_id,
+      request,
+      review.checkpoint_id,
+      (_, _, _) => Some(review),
+    ) {
     Ok(None) => return Ok(None)
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
@@ -516,15 +528,19 @@ fn NativeLocalJournalCapture::archived_target_permit(
 }
 
 ///|
-fn NativeLocalJournalCapture::claim_target_start(
+fn NativeLocalJournalCapture::claim_preflight_start(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   selected : NativeLocalCheckpointSelection,
   request : @host.ClientRequestIdentity,
   store : @publication_store.Store,
   namespace_id : String,
-  inventory : @host.ClientEffectReadInventory,
-  account : @authorization.AdmittedAccountConfiguration,
+  review_for : (
+    @host.ClientCheckpointJournalRecord,
+    String,
+    String,
+    @authorization.AdmittedAccountConfiguration,
+  ) -> @host.ClientEffectReadReview?,
   owner_current : () -> Bool,
   retain : (NativeClientWorkFirstStart) -> Unit,
   effect_current_account : ((String) -> Bytes?)?,
@@ -536,31 +552,50 @@ fn NativeLocalJournalCapture::claim_target_start(
   let clock = () => @env.now().reinterpret_as_int64()
   guard selected.kind == @checkpoint.ReadAccess &&
     selected.request == request &&
-    inventory.select(selected.checkpoint_id, account) is Ok(review) &&
+    owner_current() &&
+    policy.effect_commit_account_in_original_read(self, request)
+    is Some(account) &&
     @values.epoch_milliseconds_timestamp(clock()) is Some(at) else {
     return Err(Journal(ForeignRun))
+  }
+  let (closed, review, read_scope_cid) = match
+    self.read_preflight_answer(
+      store,
+      namespace_id,
+      request,
+      selected.checkpoint_id,
+      (record, continuation, wire) => {
+        review_for(record, continuation, wire, account)
+      },
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(Journal(CustodyLost))
+    Err(issue) => return Err(issue)
+  }
+  guard closed.checkpoint.effect_authorization
+    is Some({ authorities: [reviewer], .. }) else {
+    return Err(Journal(CustodyLost))
   }
   let current = () => {
     owner_current() &&
     policy.effect_commit_account_in_original_read(self, request) is Some(actual) &&
     actual.configuration_cid() == review.configuration_cid &&
-    self.effect_decision_answerer(principal) is Some(authority) &&
-    review.decision(actual, authority) is Ok(_)
+    self.read_review_answerer_current(connection, review, reviewer) &&
+    review.decision(actual, reviewer.reviewer_id) is Ok(_)
   }
-  let (closed, verified, permit) = match
-    self.authenticate_target_answer(
-      store,
-      namespace_id,
+  let (verified, permit) = match
+    self.authenticate_read_approval(
       request,
       review,
       connection,
       account,
+      closed.checkpoint,
+      read_scope_cid,
       at,
       current,
       effect_current_account~,
     ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(Journal(CustodyLost))
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   guard closed.current is Some((before, (run, _, _))) &&
@@ -648,7 +683,7 @@ fn NativeLocalJournalCapture::claim_target_start(
 /// After the last target has been approved, persist the existing acquisition
 /// entry generation before any Source, Model or target IO. A lost commit reply
 /// grants no live owner. A later process cannot acquire this generation again.
-fn NativeLocalJournalCapture::enter_target_acquisition(
+fn NativeLocalJournalCapture::enter_approved_read_acquisition(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   start : NativeClientWorkFirstStart,
@@ -686,12 +721,15 @@ fn NativeLocalJournalCapture::enter_target_acquisition(
           }
           guard start.owns_execution(original) &&
             original.checkpoint is Some(checkpoint) &&
-            checkpoint.source_read_entered_generation is None else {
+            checkpoint.enter_approved_read(
+              claim.lease.intent_id,
+              claim.lease.claim,
+              claim.review.resume_binding(),
+              claim.lease.approval,
+              (claim.clock)(),
+            )
+            is Some(entered) else {
             return Err(Checkpoint(StaleRevision))
-          }
-          let entered = {
-            ..checkpoint,
-            source_read_entered_generation: Some(claim.lease.claim.generation),
           }
           journal
           .save_with_operations(
@@ -756,9 +794,12 @@ fn NativeClientWorkFirstStart::owns_target_model_run(
 
 ///|
 fn NativeClientWorkFirstStart::target_model_current(self : Self) -> Bool {
-  self.target_claim() is Some(claim) &&
-  self.target_reads is Some(bound) &&
-  bound.request == self.request &&
-  claim.current_before_commit() &&
-  bound.permits.all(item => (item.1)())
+  guard self.target_claim() is Some(claim) && claim.current_before_commit() else {
+    return false
+  }
+  match self.target_reads {
+    Some(bound) =>
+      bound.request == self.request && bound.permits.all(item => (item.1)())
+    None => claim.review.source_reference() is Some(_)
+  }
 }

@@ -96,15 +96,6 @@ fn NativeLocalSavedEffectReview::complete_target_read_original(
     self.read_target_account() is Some(account) else {
     return Err(Journal(CustodyLost))
   }
-  let inventory = match self.restore_target_inventory(materials, restoration) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard inventory.select(self.selected.checkpoint_id, account) is Ok(review) &&
-    review.continuation() == continuation &&
-    review.wire == restoration.original_review_wire else {
-    return Err(Journal(CustodyLost))
-  }
   let selected = self.capture.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -122,7 +113,45 @@ fn NativeLocalSavedEffectReview::complete_target_read_original(
         !run.cancellation_requested() &&
         run.checkpoint is Some(record) &&
         record.artifact == persisted.artifact &&
-        record.effect_authorization is Some({ authorities: [reviewer], .. }) &&
+        record.effect_authorization is Some({ authorities: [reviewer], .. }) else {
+        return Err(Journal(CustodyLost))
+      }
+      let selected : Result[
+        @host.ClientEffectReadReview,
+        NativeLocalAdoptionIssue,
+      ] = if @host.client_effect_source_read_checkpoint(record.artifact) {
+        @host.restore_client_effect_source_signing_review(
+          self.selected.request,
+          materials,
+          record,
+          continuation,
+          restoration.original_review_wire,
+          binding => {
+            self.capture.source_signing_tuple(
+              self.principal,
+              self.connection,
+              binding,
+            )
+          },
+        ).map_err(_ => Journal(CustodyLost))
+      } else {
+        self
+        .restore_target_inventory(materials, restoration)
+        .bind(inventory => {
+          inventory
+          .select(self.selected.checkpoint_id, account)
+          .map_err(_ => Journal(CustodyLost))
+        })
+      }
+      let review = match selected {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard self.capture.read_review_answerer_current(
+          self.connection,
+          review,
+          reviewer,
+        ) &&
         review.decision(account, reviewer.reviewer_id) is Ok(_) &&
         review.signing_subject(
           record,
@@ -185,8 +214,11 @@ fn NativeLocalSavedEffectReview::target_original_current(
   self.read_target_account() is Some(account) &&
   account.configuration_cid() == target.review.configuration_cid &&
   target.review.decision(account, target.reviewer.reviewer_id) is Ok(_) &&
-  self.capture.effect_decision_answerer(self.principal) ==
-  Some(target.reviewer.reviewer_id)
+  self.capture.read_review_answerer_current(
+    self.connection,
+    target.review,
+    target.reviewer,
+  )
 }
 
 ///|
@@ -232,19 +264,27 @@ fn NativeLocalSavedEffectReview::reopen_target_answer(
     metadata.checkpoint_cid == record.artifact.checkpoint_cid &&
     !metadata.cancellation_requested
   }
+  guard current() &&
+    record.resolution_cid is Some(resolution) &&
+    record.verified_wire is Some(wire) &&
+    target.review.check_committed_answer(account, target.reviewer, record, at)
+    is Ok(_) else {
+    return Err(SavedResolutionUnavailable)
+  }
   let verified = self.capture
-    .authenticate_read_approval(
-      self.selected.request,
-      target.review,
+    .preflight_verification(
+      self.principal,
       self.connection,
-      account,
-      record,
+      self.selected.request,
+      record.artifact,
       read_scope_cid,
-      at,
+      resolution,
+      wire,
+      target.reviewer,
       current,
       effect_current_account~,
     )
-    .bind(pair => pair.0.verify_approval(record.resume_intent_id))
+    .bind(value => value.verify_approval(record.resume_intent_id))
   match verified {
     Ok(_) if current() => Ok(target.run)
     Ok(_) => Err(SavedResolutionUnavailable)

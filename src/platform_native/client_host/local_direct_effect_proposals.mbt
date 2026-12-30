@@ -614,15 +614,17 @@ pub fn prepare_native_local_direct_effect_proposals(
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
     for slot, source in sources {
-      let registered = acquisition.input_originals.get(slot)
-        is Some(BorrowedQueryEffectInput(_, _))
+      let independent_rows = acquisition.input_originals.get(
+          slot - acquisition.restored_queries.length(),
+        )
+        is Some(QueryEffectInput(_, _) | WholeEffectInput(_, _))
       guard @host.client_direct_acquisition_occurrence_at(occurrences, slot)
         is Some((stage, _, task)) &&
         stage < unit &&
         !producers.contains(stage) &&
         physical_equal(source, direct.captures[slot]) &&
         (
-          (!registered && !acquisition.input_originals.is_empty()) ||
+          independent_rows ||
           (
             acquisition.restored_queries.get(slot) is Some(saved) &&
             saved.original is Whole(_) &&

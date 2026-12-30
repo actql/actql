@@ -154,7 +154,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   let prepared = self._retained_prepared
   let request = self.first.request
   guard captures.length() == self.acquisition.input_originals.length() &&
-    (restored.is_empty() || restored.length() == count) &&
     @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
     is Ok(Some(direct)) &&
     @host.client_direct_acquisition_occurrence_count(direct) == count else {
@@ -203,50 +202,32 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
       }
       let identity = self.identify_model_effect_capture(held, source, index)
       held.identities.push(identity)
-      let logical = (match saved.original {
-          Query(requirement) =>
-            @host.issue_captured_source_input_logical(
-              graph,
-              source,
-              identity,
-              requirement,
-              task~,
-            )
-          Whole(acquisition) =>
-            @host.issue_captured_whole_source_input_logical(
-              graph,
-              source,
-              identity,
-              acquisition,
-              task~,
-            )
-        })
-        .map_err(issue => NativeLocalEffectSourceIdentityIssue::Logical(issue))
-        .require_model_effect_source_identity()
-      guard @publication.run_evidence_value_json(logical) == saved.logical &&
-        @host.restore_client_invocation_source_evidence(
-          saved.evidence,
+      let (logical, observation) = saved
+        .restore_evidence(
+          graph,
+          source,
+          identity,
+          task,
           limits.max_bytes,
           limits.max_nodes,
           limits.max_depth,
-          extra => {
+          fn(extra) raise NativeLocalFileEffectModelIssue {
             held.reserve_source_metadata(self, extra)
             true
           },
         )
-        is Some(observation) else {
-        refuse_model_effect_input("LocalOriginalModelSourceEvidenceUnavailable")
-      }
+        .require_model_effect_source_identity()
       held.logicals.push(logical)
       held.observations.push(observation)
       originals.push(saved.original)
       continue
     }
-    guard captures.get(index) is Some(input) &&
+    let live_index = index - restored.length()
+    guard captures.get(live_index) is Some(input) &&
       @rows.row_captured_input_source(input) is Some(source) else {
       refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
     }
-    let original = self.acquisition.input_originals[index]
+    let original = self.acquisition.input_originals[live_index]
     match original {
       BorrowedQueryEffectInput(_, requirement) => {
         guard @rows.row_captured_query_matches(input, ledger, task, requirement) else {

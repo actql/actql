@@ -870,18 +870,14 @@ fn NativeRegisteredInput::prepare_query(
     root,
     fragment,
   )
-  let installation = if original.physical is @resident.Cooperative(_) {
-    Some(NativeLocalCooperativeResidentSourceInstallation::{
-      original: {
-        ..self.original.binding,
-        source_ref: binding.source_ref,
-        source_contract_cid: binding.source_contract_cid,
-      },
-      source: original,
-      engine: self.original.settings.source_engine,
-    })
-  } else {
-    None
+  let installation : NativeLocalResidentSourceInstallation = {
+    original: {
+      ..self.original.binding,
+      source_ref: binding.source_ref,
+      source_contract_cid: binding.source_contract_cid,
+    },
+    source: original,
+    engine: self.original.settings.source_engine,
   }
   let source = {
     ..original,
@@ -906,7 +902,13 @@ fn NativeRegisteredInput::prepare_query(
   let amounts = @local.installed_capture_capacity_values(capacity)
   (
     capacity,
-    { original: physical, acquire: read, installation, },
+    {
+      original: physical,
+      acquire: read,
+      installation,
+      planning: binding.acquisition_planning,
+      receive,
+    },
     {
       source_ref: source.source_ref,
       source_contract_cid: source.source_contract_cid,

@@ -1,4 +1,7 @@
 ///|
+using @duckdb_host {type CaptureConfiguration, configured_capture_owner}
+
+///|
 pub(all) enum ResidentSourcePublicationObservationIssue {
   Unavailable
   Identity(@query.CapturedSourceIssue)
@@ -109,10 +112,11 @@ pub(all) struct ResidentSourceIdentityLimits {
 
 ///|
 fn resident_source_identity_limits(
-  original : ResidentAcquiredSourceCapture,
+  setup : CaptureConfiguration,
+  requirement : @planning.QueryRequirement,
 ) -> ResidentSourceIdentityLimits {
   let (values, measurement, row_bytes, records) = match
-    @duckdb_host.configured_capture_owner(original.setup) {
+    configured_capture_owner(setup) {
     Native(setup) => {
       let limits = @duckdb_host.configured_native_host_limits(setup)
       let completion = limits.completion
@@ -139,7 +143,7 @@ fn resident_source_identity_limits(
     max_bytes: Int32::min(measurement.max_bytes, row_bytes),
   }
   {
-    max_rows: @planning.query_requirement_guards(original.requirement).max_rows,
+    max_rows: @planning.query_requirement_guards(requirement).max_rows,
     values,
     payload_wire: payload,
     logical_wire: {
@@ -162,7 +166,10 @@ fn resident_source_publication_limits(
   original : ResidentAcquiredSourceCapture,
   result : @host.PublicationOutputExportLimits,
 ) -> @host.PublicationOutputExportLimits {
-  let limits = resident_source_identity_limits(original)
+  let limits = resident_source_identity_limits(
+    original.setup,
+    original.requirement,
+  )
   {
     ..result,
     max_rows: limits.max_rows,
@@ -177,7 +184,19 @@ fn resident_source_publication_limits(
 pub fn ResidentOpenedSourceInput::query_identity_limits(
   self : Self,
 ) -> ResidentSourceIdentityLimits {
-  resident_source_identity_limits(self.evidence)
+  resident_source_identity_limits(
+    self.evidence.setup,
+    self.evidence.requirement,
+  )
+}
+
+///|
+/// The checked preparation and its eventual opened acquisition share the
+/// same identity limits. Restoring a receipt does not require another open.
+pub fn ResidentPhysicalSourceInput::query_identity_limits(
+  self : Self,
+) -> ResidentSourceIdentityLimits {
+  resident_source_identity_limits(self.setup, self.requirement())
 }
 
 ///|

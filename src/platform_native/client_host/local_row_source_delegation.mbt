@@ -115,8 +115,8 @@ fn NativeLocalSourceDecisionPlan::acquisition_original(
     guard self.rows is Query(inputs, _) &&
       inputs.get(index) is Some(source) &&
       source.input is BorrowInput(selected) &&
-      selected.installation is Some(installation) &&
-      installation.source.source_ref == tuple.resource &&
+      selected.installation.source.physical is @resident.Cooperative(_) &&
+      selected.installation.source.source_ref == tuple.resource &&
       @local.prepared_installed_catalog_query_capacity(plan, index)
       is Some(capacity) &&
       selected.original.matches_query_capacity(capacity) else {
@@ -125,7 +125,7 @@ fn NativeLocalSourceDecisionPlan::acquisition_original(
     return configured_resident_source_acquisition_original(
       selected.original.requirement(),
       coordinates,
-      installation,
+      selected.installation,
       tuple,
     )
   }
@@ -217,7 +217,7 @@ fn NativeClientRelationFileWorkEntry::bind_row_source_delegation(
     !self.used &&
     !self.closed &&
     self.access is Some(access) &&
-    access.base.source_delegation is None &&
+    access.base.source_read_grant is NoSourceReadGrant &&
     self.payload is Some((prepared, _, definition)) &&
     delegation.mutation_for(access.base.request, definition) is Some(_) &&
     @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
@@ -258,7 +258,13 @@ fn NativeClientRelationFileWorkEntry::bind_row_source_delegation(
   }
   self.access = Some({
     ..access,
-    base: { ..access.base, source_delegation: Some(delegation), },
+    base: {
+      ..access.base,
+      source_read_grant: ImmediateSourceReadGrant(
+        access.base.request,
+        delegation,
+      ),
+    },
   })
   true
 }

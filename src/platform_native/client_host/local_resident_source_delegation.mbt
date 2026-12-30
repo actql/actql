@@ -5,7 +5,7 @@
 fn configured_resident_source_acquisition_original(
   requirement : @planning.QueryRequirement,
   coordinates : (Int32, Int32, Int32),
-  installation : NativeLocalCooperativeResidentSourceInstallation,
+  installation : NativeLocalResidentSourceInstallation,
   tuple : @authorization.AccessTuple,
 ) -> @host.ClientSourceAcquisitionOriginal? {
   let source = installation.source

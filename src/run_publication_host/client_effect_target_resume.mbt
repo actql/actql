@@ -5,6 +5,7 @@ struct ClientEffectTargetResume {
   prior : ClientDirectEffectPredecessor
   permit : ClientEffectReadPermit
   claim : @checkpoint.ResumeClaim
+  entered : Bool
   clock : Int64
   binding : String
 }
@@ -20,7 +21,7 @@ pub fn ClientEffectClosedOriginal::admit_target_resume(
   clock : Int64,
 ) -> Result[ClientEffectTargetResume, ClientEffectResumeAdmissionIssue] {
   let review = permit.review
-  let inventory = review.inventory
+  let owner = review.owner
   let record = self.checkpoint
   guard self.current is Some((before, (run, _, _))) &&
     run.dispatch_reserved &&
@@ -30,9 +31,9 @@ pub fn ClientEffectClosedOriginal::admit_target_resume(
     before.key == client_request_scope_cid(request) &&
     self.request == request &&
     run.request == request &&
-    request == inventory.request &&
+    request == owner.request &&
     @publication.publication_contract_identity(run.definition) ==
-    inventory.definition_cid &&
+    owner.definition_cid &&
     record.effect_authorization is Some(gate) &&
     gate.authorities is [reviewer] &&
     review.matches_checkpoint(record.artifact, gate, reviewer) &&
@@ -45,7 +46,14 @@ pub fn ClientEffectClosedOriginal::admit_target_resume(
   }
   self
   .direct_effect_predecessor(intent, claim, review.resume_binding(), clock)
-  .map(prior => { prior, permit, claim, clock, binding, })
+  .map(prior => {
+    prior,
+    permit,
+    claim,
+    clock,
+    binding,
+    entered: record.source_read_entered_generation == Some(claim.generation),
+  })
 }
 
 ///|
@@ -65,7 +73,7 @@ pub fn ClientEffectTargetResume::prepare_waiting(
   ],
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
   let review = self.permit.review
-  let inventory = review.inventory
+  let owner = review.owner
   guard review.resume_binding() == next_binding &&
     self.permit.approval is Some(approval) &&
     @values.timestamp_epoch_milliseconds(at) is Some(_) else {
@@ -76,20 +84,23 @@ pub fn ClientEffectTargetResume::prepare_waiting(
   }
   let authorization = match target {
     Some(waiting) => {
-      guard waiting.review.inventory.inventory_cid == inventory.inventory_cid &&
+      let ordered = match (owner.subject, waiting.review.owner.subject) {
+        (TargetReadSubject(prior), TargetReadSubject(next_inventory)) =>
+          prior == next_inventory &&
+          client_effect_target_index(owner.run_id, review.checkpoint_id)
+          is Some(index) &&
+          client_effect_target_index(owner.run_id, waiting.review.checkpoint_id)
+          is Some(after) &&
+          after > index
+        (TargetReadSubject(_), SourceReadSubject(_, Some(_))) => self.entered
+        _ => false
+      }
+      guard ordered &&
         waiting.review.configuration_cid == review.configuration_cid &&
-        client_effect_target_index(inventory.run_id, review.checkpoint_id)
-        is Some(index) &&
-        client_effect_target_index(
-          inventory.run_id,
-          waiting.review.checkpoint_id,
-        )
-        is Some(after) &&
-        after > index &&
         waiting.matches_run(
-          inventory.request,
-          inventory.allowed,
-          inventory.definition,
+          owner.request,
+          owner.allowed,
+          owner.definition,
           next,
           next_binding,
         ) else {
@@ -100,8 +111,8 @@ pub fn ClientEffectTargetResume::prepare_waiting(
     None => {
       guard next.checkpoint.kind == @checkpoint.EffectSet &&
         admit_client_effect_review_checkpoint_binding(
-          inventory.allowed,
-          inventory.definition,
+          owner.allowed,
+          owner.definition,
           next.wire,
           client_checkpoint_journal_limits(),
         )
@@ -140,7 +151,7 @@ pub fn ClientEffectTargetResume::prepare_direct_ledger(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
-  let owner = self.permit.review.inventory
+  let owner = self.permit.review.owner
   self.prior.stage_direct_effect_ledger(
     owner.request,
     owner.definition,
@@ -151,4 +162,11 @@ pub fn ClientEffectTargetResume::prepare_direct_ledger(
     claims,
     fund,
   )
+}
+
+///|
+pub fn ClientEffectTargetResume::checkpoint(
+  self : Self,
+) -> @checkpoint.SealedCheckpoint {
+  self.prior.checkpoint
 }

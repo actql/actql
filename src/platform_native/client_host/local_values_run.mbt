@@ -272,7 +272,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         waiting = self.preflight_reviewer(
           policy.principal,
           policy.connection,
-          kind=@checkpoint.RunScope,
+          RunPreparationReviewer,
         )
         if waiting is Some(_) {
           None

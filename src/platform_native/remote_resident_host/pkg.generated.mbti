@@ -706,6 +706,7 @@ pub(all) enum ResidentOutputIssue {
 type ResidentPhysicalSourceInput
 pub fn ResidentPhysicalSourceInput::acquisition(Self, @physical_resources.Ledger, String, () -> Bool, authorize_start? : (() -> Bool)?) -> ResidentSourceAcquisitionTask
 pub fn ResidentPhysicalSourceInput::matches_query_capacity(Self, @client_local_host.ClientInstalledCaptureCapacity) -> Bool
+pub fn ResidentPhysicalSourceInput::query_identity_limits(Self) -> ResidentSourceIdentityLimits
 pub fn ResidentPhysicalSourceInput::requirement(Self) -> @query_planning.QueryRequirement
 
 pub struct ResidentPlacedRetainedInput {

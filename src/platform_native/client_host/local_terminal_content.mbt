@@ -85,7 +85,7 @@ fn NativeLocalPublisherBinding::open_terminal_content_work(
     } else {
       None
     },
-    source_delegation: None,
+    source_read_grant: NoSourceReadGrant,
     primary: None,
   }
   let start = match access.claim() {

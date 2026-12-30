@@ -1566,43 +1566,6 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
 }
 
 ///|
-/// Confirm the current Source Read approval before writing the single entry
-/// that fences retries, including after another process acquires the Store.
-pub fn ClientEffectClosedOriginal::prepare_source_read_entry(
-  self : Self,
-  intent_id : String,
-  claim : @checkpoint.ResumeClaim,
-  binding : @checkpoint.ResumeBinding,
-  now_ms : Int64,
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  guard self.current is Some((before, (run, policy, observation))) &&
-    source_read_identity_matches(self.checkpoint.artifact) &&
-    self.checkpoint.source_read_entered_generation is None &&
-    self.admit_resume(intent_id, claim, binding, now_ms) is Ok(_) else {
-    return Err(ResumeFenceStale)
-  }
-  let entered = {
-    ..self.checkpoint,
-    source_read_entered_generation: Some(claim.generation),
-  }
-  encode_effect_checkpoint_on_run(
-    run,
-    policy,
-    observation,
-    entered,
-    Some(before_encode),
-  ).map(body => {
-    effect_run_checkpoint_plan(before, body, [
-      { namespace_name: "client_runs", row: before, },
-    ])
-  })
-}
-
-///|
 fn checkpoint_waiting_guards(
   run : ClientRunJournalEncoding,
   checkpoint : ClientCheckpointJournalRecord,

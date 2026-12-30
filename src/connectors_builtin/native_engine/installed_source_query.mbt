@@ -2,6 +2,7 @@
 /// The adopted planner stays with the registered Source.
 pub struct RegisteredNativeQueryPlanning {
   original : @physical.InstalledDuckDBPlanning
+  review : Json
 }
 
 ///|

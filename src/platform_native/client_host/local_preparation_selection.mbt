@@ -269,7 +269,7 @@ fn NativeLocalJournalCapture::preparation_signing_original(
   let (principal, connection) = policy.subjects()
   guard policy.https_write is None &&
     self.admit_run_read_in_original_read(principal, connection) is Ok(authority) &&
-    self.preflight_reviewer(principal, connection, kind=@checkpoint.RunScope)
+    self.preflight_reviewer(principal, connection, RunPreparationReviewer)
     is Some(reviewer) else {
     return Err(Journal(AuthorizationDenied))
   }

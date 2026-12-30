@@ -150,7 +150,10 @@ priv struct NativeEffectPreviewMaterial {
 ///|
 priv enum NativeEffectWaitingMaterial {
   Computed(NativeEffectPreviewMaterial)
-  BeforeRead(@host.ClientEffectReadWaiting)
+  BeforeRead(
+    @host.ClientEffectReadWaiting,
+    Array[@publication_store.NativeModelWaitingSourceCapture],
+  )
 }
 
 ///|
@@ -191,7 +194,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               value.limits,
             ),
           )
-        BeforeRead(_) => None
+        BeforeRead(_, _) => None
       },
       checkpoint: None,
       checkpoint_confirmed: false,
@@ -250,7 +253,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           Some(authority),
         )
       }
-      BeforeRead(waiting) => {
+      BeforeRead(waiting, _) => {
         guard origin is StartedEffectReview(_) &&
           waiting.matches_run(
             request, allowed, definition, checkpoint, resume_binding,
@@ -258,7 +261,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           waiting.review.continuation() == continuation_wire else {
           return Err(ForeignOriginal)
         }
-        (Target(waiting), Some(waiting), [], [], None)
+        (ReadAccess(waiting), Some(waiting), [], [], None)
       }
     }
     let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
@@ -454,8 +457,36 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                 )
                 is Ok(_)
               },
+              match selected {
+                BeforeRead(_, captures) => captures[:]
+                Computed(_) => []
+              },
             )
             .map_err(issue => PublicationObservation(issue))
+            .bind(_ => {
+              match origin {
+                StartedEffectReview(first) if first.target_claim()
+                  is Some(claim) &&
+                  claim.review.source_prefix() is Some(_) &&
+                  record.checkpoint is Some(prior) => {
+                  guard claim.entered &&
+                    prior.artifact.checkpoint_cid == claim.lease.checkpoint_cid else {
+                    return Err(CustodyLost)
+                  }
+                  store
+                  .retire_advanced_effect_source_captures_in_journal_write(
+                    write,
+                    prior.artifact,
+                    claim.review,
+                    self.crypto,
+                    key,
+                    bytes => self.fund_saved_result_read_metadata(bytes, bytes),
+                  )
+                  .map_err(issue => PublicationObservation(issue))
+                }
+                _ => Ok(())
+              }
+            })
           }
           let waiting = match
             (match origin {

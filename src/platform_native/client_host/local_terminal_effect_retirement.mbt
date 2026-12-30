@@ -633,7 +633,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     return self.journal.transaction_with_reads(
       () => {
         store
-        .retire_terminal_target_checkpoint_in_journal_write(
+        .retire_terminal_read_checkpoint_in_journal_write(
           write,
           artifact,
           run.definition,

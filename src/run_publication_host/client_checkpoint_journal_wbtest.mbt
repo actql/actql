@@ -1368,13 +1368,13 @@ test "a Run target read admits its own authorization without granting an Effect 
   }
   for limit in [-2147483648, -1, 0, expected.length() - 1] {
     assert_true(
-      client_effect_target_checkpoint_review_body(artifact, review, limit, fund)
+      client_effect_read_checkpoint_review_body(artifact, review, limit, fund)
       is Err(InvalidMaterial),
     )
   }
   assert_eq(funded.length(), 0)
   assert_eq(
-    client_effect_target_checkpoint_review_body(
+    client_effect_read_checkpoint_review_body(
       artifact,
       review,
       expected.length(),
@@ -1384,13 +1384,13 @@ test "a Run target read admits its own authorization without granting an Effect 
   )
   assert_eq(funded, [expected.length()])
   assert_true(
-    client_effect_target_checkpoint_review_body(artifact, review + " ", 65536, _ => {
+    client_effect_read_checkpoint_review_body(artifact, review + " ", 65536, _ => {
       true
     })
     is Err(InvalidMaterial),
   )
   assert_true(
-    client_effect_target_checkpoint_review_body(artifact, review, 65536, _ => {
+    client_effect_read_checkpoint_review_body(artifact, review, 65536, _ => {
       false
     })
     is Err(InvalidMaterial),

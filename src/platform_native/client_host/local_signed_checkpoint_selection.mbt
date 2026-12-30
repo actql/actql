@@ -111,7 +111,12 @@ fn NativeLocalJournalCapture::read_archived_checkpoint_answer_in_snapshot(
       locator,
       retain_output=true,
     ) {
-    Ok(Some(TargetReadReview(ClosedEffect(closed)))) if closed.current is None &&
+    Ok(
+      Some(
+        TargetReadReview(ClosedEffect(closed))
+        | SourceReadReview(ClosedEffect(closed)),
+      ),
+    ) if closed.current is None &&
       closed.request == location.request &&
       closed.checkpoint.artifact.checkpoint_cid == cid &&
       closed.checkpoint.verified_wire is Some(_) =>

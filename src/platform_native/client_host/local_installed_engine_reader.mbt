@@ -10,7 +10,9 @@ type NativeRegisteredRead = async (@resident.ResidentSourceAcquisitionTask) -> R
 priv struct NativeBorrowedQuery {
   original : @resident.ResidentPhysicalSourceInput
   acquire : NativeRegisteredRead
-  installation : NativeLocalCooperativeResidentSourceInstallation?
+  installation : NativeLocalResidentSourceInstallation
+  planning : @native_engine.RegisteredNativeQueryPlanning?
+  receive : @native_engine.RegisteredNativeQueryReceive
 }
 
 ///|

@@ -45,7 +45,7 @@ test "original Checkpoint continuation preserves exact values and line endings" 
 }
 
 ///|
-test "the Store restores an original Run target read but never a Source or another ordinal's bytes" {
+test "the Store restores the original Run read and rejects a forged locator or other bytes" {
   let plain = @utf8.encode("original binding")
   let original = original_continuation_test_checkpoint(plain)
   let seal = id => {
@@ -60,19 +60,25 @@ test "the Store restores an original Run target read but never a Source or anoth
       { max_wire_bytes: 4096, max_nodes: 100, max_depth: 16, },
     ).unwrap()
   }
-  let target = seal("original-run-target-0")
-  assert_eq(
-    original_effect_checkpoint_continuation(target, plain, 4096L).unwrap(),
-    "original binding",
-  )
-  assert_true(
-    original_effect_checkpoint_continuation(
-      target,
-      @utf8.encode("other binding"),
-      4096L,
+  let source_id = @checkpoint.effect_source_read_checkpoint_id(
+    "original-run",
+    original.checkpoint.required_artifact_cid,
+  ).unwrap()
+  for id in ["original-run-target-0", source_id] {
+    let exact = seal(id)
+    assert_eq(
+      original_effect_checkpoint_continuation(exact, plain, 4096L).unwrap(),
+      "original binding",
     )
-    is Err(DigestMismatch),
-  )
+    assert_true(
+      original_effect_checkpoint_continuation(
+        exact,
+        @utf8.encode("other binding"),
+        4096L,
+      )
+      is Err(DigestMismatch),
+    )
+  }
   for
     id in [
       "original-run-source-0", "other-run-target-0", "original-run-target-00",

@@ -27,6 +27,19 @@ priv struct ClientEffectReadGroup {
 /// Inventory identity covers the entire original submission, including members
 /// using the same read tuple. No item grants permission to observe the target.
 struct ClientEffectReadInventory {
+  owner : ClientEffectReadOwner
+  targets : Array[ClientEffectReadGroup]
+}
+
+///|
+priv enum ClientEffectReadSubject {
+  TargetReadSubject(String)
+  SourceReadSubject(String, ClientEffectSourceReadContinuation?)
+}
+
+///|
+priv struct ClientEffectReadOwner {
+  subject : ClientEffectReadSubject
   request : ClientRequestIdentity
   allowed : ClientEffectAllowedRun
   definition : @publication.PublicationContract
@@ -34,11 +47,9 @@ struct ClientEffectReadInventory {
   definition_cid : String
   unit_id : String
   prepared_invocation_cid : String
-  inventory_cid : String
+  unit_definition_cid : String
   continuation : String
   continuation_cid : String
-  unit_definition_cid : String
-  targets : Array[ClientEffectReadGroup]
 }
 
 ///|
@@ -51,7 +62,7 @@ pub struct ClientEffectReadReview {
   context_cid : String
   wire : String
   review_cid : String
-  priv inventory : ClientEffectReadInventory
+  priv owner : ClientEffectReadOwner
 }
 
 ///|
@@ -178,13 +189,7 @@ pub fn prepare_client_effect_read_inventory(
     is Ok(unit_definition_cid) else {
     return Err(InvalidMaterial)
   }
-  let submission : Json = {
-    "requestId": Json(client_request_caller_id(request)),
-    "request_scope_cid": Json(client_request_scope_cid(request)),
-    "request_cid": Json(client_request_intent_cid(request)),
-    "submission_cid": Json(submission_cid),
-    "principal_id": Json(principal),
-  }
+  let submission = effect_read_submission(request, submission_cid, principal)
   let target_bindings = Json::array(bindings)
   guard client_effect_read_cid(target_bindings) is Some(bindings_cid) &&
     client_effect_read_cid({
@@ -221,19 +226,36 @@ pub fn prepare_client_effect_read_inventory(
     return Err(InvalidMaterial)
   }
   Ok({
-    request,
-    allowed,
-    definition,
-    run_id,
-    definition_cid,
-    unit_id,
-    prepared_invocation_cid,
-    inventory_cid,
-    continuation,
-    continuation_cid: "sha256:" + digest,
-    unit_definition_cid,
+    owner: {
+      subject: TargetReadSubject(inventory_cid),
+      request,
+      allowed,
+      definition,
+      run_id,
+      definition_cid,
+      unit_id,
+      prepared_invocation_cid,
+      unit_definition_cid,
+      continuation,
+      continuation_cid: "sha256:" + digest,
+    },
     targets,
   })
+}
+
+///|
+fn effect_read_submission(
+  request : ClientRequestIdentity,
+  submission_cid : String,
+  principal : String,
+) -> Json {
+  {
+    "requestId": Json(client_request_caller_id(request)),
+    "request_scope_cid": Json(client_request_scope_cid(request)),
+    "request_cid": Json(client_request_intent_cid(request)),
+    "submission_cid": Json(submission_cid),
+    "principal_id": Json(principal),
+  }
 }
 
 ///|
@@ -250,15 +272,19 @@ pub fn ClientEffectReadInventory::review(
   guard self.targets.get(index) is Some({ tuple, bindings, }) else {
     return Err(InvalidMaterial)
   }
-  let context_cid = client_request_authority_scope_cid(self.request)
+  let context_cid = client_request_authority_scope_cid(self.owner.request)
   let configuration_cid = configuration.configuration_cid()
+  let owner = self.owner
+  guard owner.subject is TargetReadSubject(inventory_cid) else {
+    return Err(InvalidMaterial)
+  }
   let scope : Json = {
     "version": Json("actql-effect-target-read-scope/0.1"),
-    "run_definition_cid": Json(self.definition_cid),
-    "unit_id": Json(self.unit_id),
+    "run_definition_cid": Json(owner.definition_cid),
+    "unit_id": Json(owner.unit_id),
     "authority_scope_cid": Json(context_cid),
     "principal_id": Json(tuple.principal),
-    "inventory_cid": Json(self.inventory_cid),
+    "inventory_cid": Json(inventory_cid),
     "target": {
       "index": Json(index),
       "readTuple": {
@@ -269,7 +295,31 @@ pub fn ClientEffectReadInventory::review(
       "physicalBindings": Json::array(bindings),
     },
   }
+  let checkpoint_id = @checkpoint.effect_target_read_checkpoint_id(
+    owner.run_id,
+    index,
+  )
+  prepare_effect_read_review(
+    owner,
+    tuple,
+    scope,
+    configuration_cid,
+    context_cid,
+    _ => Some(checkpoint_id),
+  )
+}
+
+///|
+fn prepare_effect_read_review(
+  owner : ClientEffectReadOwner,
+  tuple : @authorization.AccessTuple,
+  scope : Json,
+  configuration_cid : String,
+  context_cid : String,
+  checkpoint_id : (String) -> String?,
+) -> Result[ClientEffectReadReview, ClientEffectReadIssue] {
   guard client_effect_read_cid(scope) is Some(scope_cid) &&
+    checkpoint_id(scope_cid) is Some(id) &&
     client_effect_read_value({
       "scope": scope,
       "configuration_cid": Json(configuration_cid),
@@ -289,11 +339,8 @@ pub fn ClientEffectReadInventory::review(
   }
   guard @sha.text_hex(wire) is Ok(digest) else { return Err(InvalidMaterial) }
   Ok({
-    inventory: self,
-    checkpoint_id: @checkpoint.effect_target_read_checkpoint_id(
-      self.run_id,
-      index,
-    ),
+    owner,
+    checkpoint_id: id,
     tuple,
     scope_cid,
     configuration_cid,
@@ -347,7 +394,7 @@ pub struct ClientEffectReadWaiting {
 ///|
 pub(all) enum ClientEffectWaitingReview {
   Preview(@publication.RunEvidenceValue)
-  Target(ClientEffectReadWaiting)
+  ReadAccess(ClientEffectReadWaiting)
 }
 
 ///|
@@ -362,7 +409,7 @@ pub fn ClientEffectReadReview::seal(
     self.decision(account, reviewer.reviewer_id) is Ok(_) else {
     return Err(AuthorizationDenied)
   }
-  let owner = self.inventory
+  let owner = self.owner
   let artifact = match
     @checkpoint.seal_checkpoint(
       {
@@ -379,8 +426,11 @@ pub fn ClientEffectReadReview::seal(
         review_projection_cid: self.review_cid,
         requirements: [@checkpoint.InvocationScopeApproved],
         reason_code: "read_access_required",
-        human_summary: "Read Effect target " +
-        self.tuple.resource +
+        human_summary: "Read " +
+        (match owner.subject {
+          TargetReadSubject(_) => "Effect target " + self.tuple.resource
+          SourceReadSubject(source_ref, _) => source_ref
+        }) +
         " for Run " +
         owner.run_id,
         created_at,
@@ -411,7 +461,7 @@ pub fn ClientEffectReadReview::matches_checkpoint(
   gate : ClientEffectCheckpointAuthorization,
   reviewer : @checkpoint.ReviewerAuthority,
 ) -> Bool {
-  let owner = self.inventory
+  let owner = self.owner
   let request = artifact.checkpoint
   request.kind == @checkpoint.ReadAccess &&
   request.phase == @checkpoint.Preflight &&
@@ -421,12 +471,22 @@ pub fn ClientEffectReadReview::matches_checkpoint(
   request.review_projection_cid == self.review_cid &&
   request.requirements == [@checkpoint.InvocationScopeApproved] &&
   gate == self.gate(reviewer) &&
-  validate_client_effect_checkpoint_subject(
-    owner.allowed,
-    owner.definition,
-    artifact,
-  )
-  is Ok(_) &&
+  request.subject ==
+  @checkpoint.RunUnit(
+    run_id=owner.run_id,
+    unit_id=owner.unit_id,
+    run_definition_cid=owner.definition_cid,
+  ) &&
+  (match owner.subject {
+    TargetReadSubject(_) =>
+      validate_client_effect_checkpoint_subject(
+        owner.allowed,
+        owner.definition,
+        artifact,
+      )
+      is Ok(_)
+    SourceReadSubject(_, _) => client_effect_source_read_checkpoint(artifact)
+  }) &&
   validate_client_effect_checkpoint_lifetime(
     owner.allowed,
     owner.definition,
@@ -446,6 +506,19 @@ struct ClientEffectReadPermit {
 
 ///|
 pub fn ClientEffectReadReview::authorize(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  reviewer : String,
+  answer : @authorization.RuntimeAction,
+) -> Result[ClientEffectReadPermit, ClientEffectReadIssue] {
+  guard self.owner.subject is TargetReadSubject(_) else {
+    return Err(AuthorizationDenied)
+  }
+  self.bind_answer(account, reviewer, answer)
+}
+
+///|
+fn ClientEffectReadReview::bind_answer(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
   reviewer : String,
@@ -475,13 +548,16 @@ pub fn ClientEffectReadReview::authorize(
 ///|
 /// Derive dispatch from an already authenticated journal decision. A read
 /// answer must still name the same PreparedInvocation and the current key.
-pub fn ClientEffectReadReview::restore_permit(
+fn ClientEffectReadReview::check_committed_action(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
   reviewer : @checkpoint.ReviewerAuthority,
   original : ClientCheckpointJournalRecord,
   at : String,
-) -> Result[ClientEffectReadPermit, ClientEffectReadIssue] {
+) -> Result[
+  (@checkpoint.ResumedApproval, @authorization.RuntimeAction),
+  ClientEffectReadIssue,
+] {
   let limits = client_checkpoint_journal_limits()
   guard original.state.status == @publication.Resuming &&
     original.resume_intent
@@ -518,9 +594,40 @@ pub fn ClientEffectReadReview::restore_permit(
   guard @checkpoint.resumed_approval_current(approval, at) else {
     return Err(Expired)
   }
+  Ok((approval, answer))
+}
+
+///|
+/// A repeated request can observe its committed decision without obtaining an
+/// acquisition permit. Both paths authenticate the same retained approval.
+pub fn ClientEffectReadReview::check_committed_answer(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  reviewer : @checkpoint.ReviewerAuthority,
+  original : ClientCheckpointJournalRecord,
+  at : String,
+) -> Result[Unit, ClientEffectReadIssue] {
+  self.check_committed_action(account, reviewer, original, at).map(_ => ())
+}
+
+///|
+pub fn ClientEffectReadReview::restore_permit(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  reviewer : @checkpoint.ReviewerAuthority,
+  original : ClientCheckpointJournalRecord,
+  at : String,
+) -> Result[ClientEffectReadPermit, ClientEffectReadIssue] {
+  guard !(self.owner.subject is SourceReadSubject(_, None)) else {
+    return Err(InvalidMaterial)
+  }
   self
-  .authorize(account, reviewer.reviewer_id, answer)
-  .map(value => { ..value, approval: Some(approval), })
+  .check_committed_action(account, reviewer, original, at)
+  .bind(pair => {
+    self
+    .bind_answer(account, reviewer.reviewer_id, pair.1)
+    .map(value => { ..value, approval: Some(pair.0), })
+  })
 }
 
 ///|
@@ -532,8 +639,24 @@ pub fn ClientEffectReadPermit::current(
   at : String,
 ) -> Bool {
   let review = self.review
-  review.inventory.inventory_cid == inventory.inventory_cid &&
-  client_effect_run_start_current(inventory.allowed, inventory.definition, at) &&
+  guard review.owner.subject is TargetReadSubject(cid) &&
+    inventory.owner.subject is TargetReadSubject(expected) &&
+    cid == expected else {
+    return false
+  }
+  self.current_for_bound_read(account, tuple, at)
+}
+
+///|
+fn ClientEffectReadPermit::current_for_bound_read(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  at : String,
+) -> Bool {
+  let review = self.review
+  let owner = review.owner
+  client_effect_run_start_current(owner.allowed, owner.definition, at) &&
   self.approval.map_or(true, approval => {
     @checkpoint.resumed_approval_current(approval, at)
   }) &&
@@ -551,7 +674,7 @@ pub fn ClientEffectReadPermit::current(
 /// The private continuation references the exact Submission and checked
 /// Effect materials already retained in the original admission transaction.
 pub fn ClientEffectReadReview::continuation(self : Self) -> String {
-  self.inventory.continuation
+  self.owner.continuation
 }
 
 ///|
@@ -561,7 +684,7 @@ pub fn ClientEffectReadReview::resume_binding(
   {
     authorization_context_cid: self.context_cid,
     environment_binding_cid: prepared_client_effect_computation_environment_cid(
-      self.inventory.allowed.compilation.owner,
+      self.owner.allowed.compilation.owner,
     ),
   }
 }
@@ -579,15 +702,15 @@ pub fn ClientEffectReadReview::signing_subject(
   guard original.effect_authorization is Some(gate) &&
     self.matches_checkpoint(original.artifact, gate, reviewer) &&
     original.binding == self.resume_binding() &&
-    continuation == self.inventory.continuation &&
+    continuation == self.owner.continuation &&
     review == self.wire else {
     return Err(InvalidMaterial)
   }
   Ok(
     @credential.ReadAccessSigningSubject(
-      prepared_invocation_cid=self.inventory.prepared_invocation_cid,
+      prepared_invocation_cid=self.owner.prepared_invocation_cid,
       read_scope_cid=self.scope_cid,
-      unit_definition_cid=self.inventory.unit_definition_cid,
+      unit_definition_cid=self.owner.unit_definition_cid,
     ),
   )
 }
@@ -598,7 +721,8 @@ pub fn ClientEffectReadInventory::select(
   checkpoint_id : String,
   configuration : @authorization.AdmittedAccountConfiguration,
 ) -> Result[ClientEffectReadReview, ClientEffectReadIssue] {
-  guard client_effect_target_index(self.run_id, checkpoint_id) is Some(index) else {
+  guard client_effect_target_index(self.owner.run_id, checkpoint_id)
+    is Some(index) else {
     return Err(InvalidMaterial)
   }
   self.review(index, configuration)
@@ -619,8 +743,8 @@ fn client_effect_target_index(run_id : String, id : String) -> Int32? {
 }
 
 ///|
-/// Select only a Run's existing Effect review or a target-read preflight.
-/// Source reads and Preparation belong to different continuations.
+/// Select the original Effect or preflight-read checkpoint of an Effect Run.
+/// Preparation has a different subject and cannot enter the Run journal.
 pub fn client_effect_run_checkpoint(
   artifact : @checkpoint.SealedCheckpoint,
 ) -> Bool {
@@ -633,7 +757,10 @@ pub fn client_effect_run_checkpoint(
     @checkpoint.ReadAccess =>
       request.phase == @checkpoint.Preflight &&
       request.requirements == [@checkpoint.InvocationScopeApproved] &&
-      client_effect_target_index(run_id, request.checkpoint_id) is Some(_)
+      (
+        client_effect_target_index(run_id, request.checkpoint_id) is Some(_) ||
+        client_effect_source_read_checkpoint(artifact)
+      )
     _ => false
   }
 }
@@ -647,7 +774,11 @@ pub fn ClientEffectReadWaiting::matches_run(
   artifact : @checkpoint.SealedCheckpoint,
   binding : @checkpoint.ResumeBinding,
 ) -> Bool {
-  let owner = self.review.inventory
+  let owner = self.review.owner
+  guard self.gate.authorities is [reviewer] &&
+    self.review.matches_checkpoint(artifact, self.gate, reviewer) else {
+    return false
+  }
   self.artifact == artifact &&
   self.review.resume_binding() == binding &&
   owner.request == request &&
@@ -660,9 +791,8 @@ pub fn ClientEffectReadWaiting::matches_run(
     definition,
   )
   is Ok(_) &&
-  validate_client_effect_checkpoint_subject(allowed, definition, artifact)
-  is Ok(_) &&
-  client_effect_run_checkpoint(artifact)
+  client_effect_compilation_unit_id(allowed.compilation) ==
+  client_effect_compilation_unit_id(owner.allowed.compilation)
 }
 
 ///|
@@ -747,4 +877,15 @@ pub fn ClientEffectReadPermit::current_for_original(
   at : String,
 ) -> Bool {
   self.current(inventory, account, self.review.tuple, at)
+}
+
+///|
+/// Captures of prior Source occurrences authenticated by this exact Review.
+pub fn ClientEffectReadReview::source_prefix(
+  self : Self,
+) -> ClientEffectSourceReadContinuation? {
+  match self.owner.subject {
+    SourceReadSubject(_, original) => original
+    TargetReadSubject(_) => None
+  }
 }

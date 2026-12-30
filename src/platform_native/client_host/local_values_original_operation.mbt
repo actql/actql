@@ -33,6 +33,34 @@ type NativeLocalSourceReadCheck = (
 ) -> Result[Unit, NativeLocalWorkSourceRefusal]
 
 ///|
+priv enum NativeLocalSourceReadGrant {
+  NoSourceReadGrant
+  ImmediateSourceReadGrant(
+    @host.ClientRequestIdentity,
+    @host.ClientSourceDelegationOriginal,
+  )
+  SignedSourceReadGrant(NativeLocalSignedSourceReadGrant)
+}
+
+///|
+priv struct NativeLocalSignedSourceReadGrant {
+  occurrence : @host.ClientEffectSourceReadOccurrence
+  permit : @host.ClientEffectReadPermit
+  owner : NativeLocalTargetReadClaim
+}
+
+///|
+fn NativeLocalSourceReadGrant::immediate_account_current(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Bool {
+  match self {
+    ImmediateSourceReadGrant(_, original) => original.current_account(account)
+    NoSourceReadGrant | SignedSourceReadGrant(_) => true
+  }
+}
+
+///|
 priv struct NativeLocalValuesOriginalAccess {
   operation : NativeLocalStoreOperation
   host : NativeLocalHostConnection
@@ -40,7 +68,7 @@ priv struct NativeLocalValuesOriginalAccess {
   connection : String
   request : @host.ClientRequestIdentity
   configured_https : NativeLocalPolicyAuthority?
-  source_delegation : @host.ClientSourceDelegationOriginal?
+  source_read_grant : NativeLocalSourceReadGrant
   mut primary : NativeClientValuesWorkIssue?
 }
 
@@ -179,7 +207,8 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
         ) {
         Ok(_) => outcome
         Err(AccountDenied(_)) => Err(SourceAccountDenied)
-        Err(_) => Err(AuthorizationDenied)
+        Err(DelegationUnavailable) => Err(SourceDelegationUnavailable)
+        Err(OtherDenied) => Err(AuthorizationDenied)
       }
     }
 
@@ -769,7 +798,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     connection,
     request,
     configured_https,
-    source_delegation: None,
+    source_read_grant: NoSourceReadGrant,
     primary: None,
   }
   let prepared = prepare_native_client_local_values_work(
@@ -940,17 +969,13 @@ fn NativeLocalValuesOriginalAccess::work_authorization_in_original_read(
   require_local_submit~ : Bool = true,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   let scope = @host.client_request_authority_scope_cid(self.request)
-  let delegated = self.source_delegation.map(original => {
-    (self.request, original)
-  })
+  let delegated = self.source_read_grant
   if self.configured_https is Some(authority) {
     guard physical_equal(authority.host, host) && authority.scope == scope else {
       return Err(OtherDenied)
     }
     return authority.configured_https_source_authorization(
-      source,
-      capture,
-      delegated~,
+      source, capture, delegated,
     )
   }
   if require_local_submit &&
@@ -964,8 +989,7 @@ fn NativeLocalValuesOriginalAccess::work_authorization_in_original_read(
     is Ok(true)) {
     return Err(OtherDenied)
   }
-  if self.source_delegation is Some(original) &&
-    !original.current_account(material.account) {
+  if !delegated.immediate_account_current(material.account) {
     return Err(DelegationUnavailable)
   }
   authorize_native_local_work_source(self.principal, self.connection, source, (
@@ -993,10 +1017,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_authorization(
   self : Self,
   source : NativeLocalWorkSourceOriginal,
   capture : NativeLocalJournalCapture,
-  delegated~ : (
-    @host.ClientRequestIdentity,
-    @host.ClientSourceDelegationOriginal,
-  )? = None,
+  delegated : NativeLocalSourceReadGrant,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   self.with_configured_source_checks(capture, delegated, check => {
     authorize_native_local_work_source(
@@ -1014,10 +1035,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_authorization(
 fn NativeLocalPolicyAuthority::with_configured_source_checks(
   self : Self,
   capture : NativeLocalJournalCapture,
-  delegated : (
-    @host.ClientRequestIdentity,
-    @host.ClientSourceDelegationOriginal,
-  )?,
+  delegated : NativeLocalSourceReadGrant,
   visit : (NativeLocalSourceReadCheck) -> Result[
     Unit,
     NativeLocalWorkSourceRefusal,
@@ -1026,7 +1044,7 @@ fn NativeLocalPolicyAuthority::with_configured_source_checks(
   guard self.configured_https_write_account() is Some(account) else {
     return Err(OtherDenied)
   }
-  if delegated is Some((_, original)) && !original.current_account(account) {
+  if !delegated.immediate_account_current(account) {
     return Err(DelegationUnavailable)
   }
   visit((tuple, site) => {
@@ -1052,24 +1070,30 @@ fn NativeLocalJournalCapture::work_source_read_authorization(
   host_connection : String,
   tuple : @authorization.AccessTuple,
   outcome : @authorization.AccountOutcome,
-  delegated : (
-    @host.ClientRequestIdentity,
-    @host.ClientSourceDelegationOriginal,
-  )?,
+  delegated : NativeLocalSourceReadGrant,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   match outcome {
     @authorization.Allow(_) => Ok(())
     @authorization.Delegate(_) => {
-      guard delegated is Some((request, original)) else {
-        return Err(DelegationUnavailable)
+      let allowed = match delegated {
+        NoSourceReadGrant => false
+        ImmediateSourceReadGrant(request, original) =>
+          original.permits_current_read(request, account, tuple, source_ref => {
+            self.installed_source_answering_authorities(
+              tuple.principal,
+              host_connection,
+              source_ref,
+            )
+          })
+        SignedSourceReadGrant(grant) => {
+          let owner = grant.owner
+          owner.entered &&
+          owner.current_before_commit() &&
+          @values.epoch_milliseconds_timestamp((owner.clock)()) is Some(at) &&
+          grant.permit.current_for_source(grant.occurrence, account, tuple, at)
+        }
       }
-      if original.permits_current_read(request, account, tuple, source_ref => {
-          self.installed_source_answering_authorities(
-            tuple.principal,
-            host_connection,
-            source_ref,
-          )
-        }) {
+      if allowed {
         Ok(())
       } else {
         Err(DelegationUnavailable)

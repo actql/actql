@@ -60,7 +60,7 @@ test "preflight inventories one read per tuple and binds the exact original subm
     first.matches_checkpoint(artifact, gate, { ..reviewer, key_id: "changed", }),
   )
   assert_eq(
-    client_effect_target_checkpoint_review_body(artifact, first.wire, 65536, _ => {
+    client_effect_read_checkpoint_review_body(artifact, first.wire, 65536, _ => {
       true
     }),
     Ok(@utf8.encode(first.checkpoint_id + "\n" + first.wire)),
@@ -75,11 +75,11 @@ test "preflight inventories one read per tuple and binds the exact original subm
       (submission, binding, "another"),
     ] {
     let current = prepare_client_effect_read_inventory(
-      inventory.request,
+      inventory.owner.request,
       intent,
       "owner",
-      inventory.allowed,
-      inventory.definition,
+      inventory.owner.allowed,
+      inventory.owner.definition,
       [
         {
           connection,
@@ -104,11 +104,11 @@ test "preflight inventories one read per tuple and binds the exact original subm
   )
   assert_true(
     prepare_client_effect_read_inventory(
-      inventory.request,
+      inventory.owner.request,
       submission,
       "owner",
-      inventory.allowed,
-      inventory.definition,
+      inventory.owner.allowed,
+      inventory.owner.definition,
       [],
     )
     is Err(InvalidMaterial),
@@ -180,7 +180,7 @@ fn target_read_answer(
     .seal(account, reviewer, dates.created_at, dates.expires_at)
     .unwrap()
   let (record, _) = stage_client_waiting_checkpoint_record(
-    inventory.definition,
+    inventory.owner.definition,
     artifact,
     ["published"],
     [],
@@ -192,7 +192,7 @@ fn target_read_answer(
   let signed_scope = approval_scope.unwrap_or(review.scope_cid)
   let (verified, wire, evidence, signature) = checked_preflight_answer(
     artifact,
-    inventory.prepared_invocation_cid,
+    inventory.owner.prepared_invocation_cid,
     review.context_cid,
     account.configuration_cid(),
     reviewer,
@@ -232,7 +232,7 @@ fn target_read_answer(
       },
       id => {
         if id == review.checkpoint_id {
-          Ok(ClosedEffectResolutionRecord(inventory.request, committed))
+          Ok(ClosedEffectResolutionRecord(inventory.owner.request, committed))
         } else {
           Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
         }
@@ -269,7 +269,7 @@ test "stored target decision is single-subject, current and bound to the earlier
     (approved, approval_scope) in [
       (true, first.scope_cid),
       (false, first.scope_cid),
-      (true, inventory.prepared_invocation_cid),
+      (true, inventory.owner.prepared_invocation_cid),
       (true, second.scope_cid),
       (true, "sha256:" + "9".repeat(64)),
     ] {
@@ -283,17 +283,21 @@ test "stored target decision is single-subject, current and bound to the earlier
       approval_scope~,
     )
     assert_true(
-      record.target_review_matches(inventory.request, first.wire, limits),
+      record.target_review_matches(inventory.owner.request, first.wire, limits),
     )
     assert_false(
-      record.target_review_matches(inventory.request, second.wire, limits),
+      record.target_review_matches(inventory.owner.request, second.wire, limits),
     )
     assert_false(
-      record.target_review_matches(inventory.request, first.wire + " ", limits),
+      record.target_review_matches(
+        inventory.owner.request,
+        first.wire + " ",
+        limits,
+      ),
     )
     assert_false(
       ({ ..record, effect_authorization: None, } : ClientCheckpointJournalRecord).target_review_matches(
-        inventory.request,
+        inventory.owner.request,
         first.wire,
         limits,
       ),
@@ -305,8 +309,8 @@ test "stored target decision is single-subject, current and bound to the earlier
     assert_eq(
       subject,
       @credential.ReadAccessSigningSubject(
-        prepared_invocation_cid=inventory.prepared_invocation_cid,
-        unit_definition_cid=inventory.unit_definition_cid,
+        prepared_invocation_cid=inventory.owner.prepared_invocation_cid,
+        unit_definition_cid=inventory.owner.unit_definition_cid,
         read_scope_cid=first.scope_cid,
       ),
     )
@@ -338,7 +342,7 @@ test "stored target decision is single-subject, current and bound to the earlier
     }
     let restored = decode_client_checkpoint_journal_row(
       client_checkpoint_journal_row_body(saved).unwrap(),
-      inventory.definition,
+      inventory.owner.definition,
       limits,
     ).unwrap()
     assert_true(decide(restored, false) is Ok(RetainCheckpointAnswer))
@@ -414,10 +418,10 @@ test "claimed read atomically archives the signed original before another target
   }
   let prior = client_checkpoint_journal_row_body(claimed).unwrap()
   let binding = "original-store"
-  let request = inventory.request
+  let request = inventory.owner.request
   let run : ClientRunJournalEncoding = {
     request,
-    definition: inventory.definition,
+    definition: inventory.owner.definition,
     dispatch_reserved: true,
     physical_start_claimed: true,
     cancellation_head: None,
@@ -472,7 +476,7 @@ test "claimed read atomically archives the signed original before another target
   }
   let reopened = decode_client_checkpoint_journal_row(
     client_checkpoint_journal_row_body(entered).unwrap(),
-    inventory.definition,
+    inventory.owner.definition,
     limits,
   ).unwrap()
   assert_eq(reopened.source_read_entered_generation, Some(claim.generation))
@@ -640,7 +644,7 @@ test "cancelled target and unclaimed approval never reopen or consume a ledger" 
     }
     let closed = decode_client_checkpoint_journal_row(
       client_checkpoint_journal_row_body(exited).unwrap(),
-      inventory.definition,
+      inventory.owner.definition,
       limits,
     ).unwrap()
     assert_eq(closed.state.status, @publication.Cancelled)
@@ -656,8 +660,8 @@ test "cancelled target and unclaimed approval never reopen or consume a ledger" 
     if before.resolution_cid is None {
       for present in [true, false] {
         let checked = confirm_client_unsent_effect_ledger_witness(
-          inventory.request,
-          inventory.definition,
+          inventory.owner.request,
+          inventory.owner.definition,
           closed,
           (table, key) => {
             if table != "client_effect_custody" {
@@ -700,11 +704,11 @@ test "a signed target rejection projects only its own stopped waiting producer" 
   }
   let checkpoint = decode_client_checkpoint_journal_row(
     client_checkpoint_journal_row_body(rejected).unwrap(),
-    inventory.definition,
+    inventory.owner.definition,
     limits,
   ).unwrap()
   let waiting_revision = 7L
-  let request = inventory.request
+  let request = inventory.owner.request
   let scope = client_request_authority_scope_cid(request)
   fn locator(artifact : @checkpoint.SealedCheckpoint, revision : Int64) {
     decode_client_checkpoint_locator({
@@ -749,11 +753,11 @@ test "a signed target rejection projects only its own stopped waiting producer" 
       control=Some(control),
     ).unwrap()
     let original = prepare_client_unpublished_run_state_original(
-      inventory.definition,
+      inventory.owner.definition,
       observation.wire(8L).unwrap(),
     ).unwrap()
     let retained = admit_client_retained_run_state_original(
-      inventory.definition,
+      inventory.owner.definition,
       original.wire(),
       8L,
       observation.key(),
@@ -762,7 +766,7 @@ test "a signed target rejection projects only its own stopped waiting producer" 
       ClientSavedRunState?,
       ClientSavedRunStateRestoreIssue[Unit],
     ] = restore_client_saved_run_state(
-      inventory.definition,
+      inventory.owner.definition,
       8L,
       Some(suspended),
       Some(original.wire()),

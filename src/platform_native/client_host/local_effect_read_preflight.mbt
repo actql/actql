@@ -90,14 +90,25 @@ fn NativeLocalEffectReadPermits::current_for_set(
 }
 
 ///|
+priv enum NativeLocalPreflightReviewerSubject {
+  EffectTargetReviewer
+  EffectSourceReviewer(String)
+  RunPreparationReviewer
+}
+
+///|
 /// Resolve only the registered public identity. The operation that answers
 /// will independently require current resolve authority and private custody.
 fn NativeLocalJournalCapture::preflight_reviewer(
   self : Self,
   principal : String,
   connection : String,
-  kind~ : @checkpoint.CheckpointKind = @checkpoint.ReadAccess,
+  subject : NativeLocalPreflightReviewerSubject,
 ) -> @checkpoint.ReviewerAuthority? {
+  let kind = match subject {
+    EffectTargetReviewer | EffectSourceReviewer(_) => @checkpoint.ReadAccess
+    RunPreparationReviewer => @checkpoint.RunScope
+  }
   guard self.original_host() is Some(host) &&
     self.retained_operator_settings() is Some((settings, _, _)) else {
     return None
@@ -117,7 +128,17 @@ fn NativeLocalJournalCapture::preflight_reviewer(
       reviewer_id: installed.reviewer.reviewer_id,
     })
   }
-  guard self.effect_decision_answerer(principal) == Some(principal) &&
+  let current = match subject {
+    EffectSourceReviewer(reference) =>
+      self.installed_source_answering_authorities(
+        principal, connection, reference,
+      )
+      is Some(allowed) &&
+      allowed.contains(principal)
+    EffectTargetReviewer | RunPreparationReviewer =>
+      self.effect_decision_answerer(principal) == Some(principal)
+  }
+  guard current &&
     host.restore_initial_signing_original(capture=Some(self)) is Ok(original) &&
     original.require_current() is Ok(_) else {
     return None
@@ -126,7 +147,7 @@ fn NativeLocalJournalCapture::preflight_reviewer(
 }
 
 ///|
-fn NativeLocalFileEffectWork::wait_for_target_read(
+fn NativeLocalFileEffectWork::save_waiting_read_review(
   self : Self,
   capture : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
@@ -135,17 +156,21 @@ fn NativeLocalFileEffectWork::wait_for_target_read(
   namespace_id : String,
   review : @host.ClientEffectReadReview,
   account : @authorization.AdmittedAccountConfiguration,
-  authority : String,
+  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
   current : () -> Bool,
   clock : () -> String,
 ) -> Unit raise NativeLocalDirectFileEffectIssue {
   let (principal, connection) = policy.subjects()
   let definition = self.first.definition
   let at = clock()
+  let subject = match review.source_reference() {
+    Some(reference) => EffectSourceReviewer(reference)
+    None => EffectTargetReviewer
+  }
   guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
     current() &&
-    capture.preflight_reviewer(principal, connection) is Some(reviewer) &&
-    reviewer.reviewer_id == authority &&
+    capture.preflight_reviewer(principal, connection, subject) is Some(reviewer) &&
+    capture.read_review_answerer_current(connection, review, reviewer) &&
     review.seal(account, reviewer, at, until) is Ok(waiting) else {
     raise Authority(AuthorizationDenied)
   }
@@ -164,8 +189,9 @@ fn NativeLocalFileEffectWork::wait_for_target_read(
     policy.effect_commit_account_in_original_read(capture, start.request)
     is Some(fresh) &&
     fresh.configuration_cid() == review.configuration_cid &&
-    capture.effect_decision_answerer(principal) == Some(authority) &&
-    review.decision(fresh, authority) is Ok(_)
+    capture.read_review_answerer_current(connection, review, reviewer) &&
+    capture.preflight_reviewer(principal, connection, subject) == Some(reviewer) &&
+    review.decision(fresh, reviewer.reviewer_id) is Ok(_)
   }
   match
     capture.save_effect_review_original_in_scope(
@@ -178,7 +204,7 @@ fn NativeLocalFileEffectWork::wait_for_target_read(
       saved => self.source_review = Some(saved),
       store,
       self.first.allowed,
-      BeforeRead(waiting),
+      BeforeRead(waiting, source_captures),
       waiting.artifact,
       continuation,
       review.resume_binding(),
@@ -294,22 +320,46 @@ fn NativeLocalFileEffectWork::claim_file_effect_start(
   let request = self.first.request
   let start = match recovery {
     Some(original) => {
-      guard plan is Some(active) &&
-        original.selected.request == request &&
+      guard original.selected.request == request &&
         native_client_submission_reference_wire(original.selected.reference) ==
         native_client_submission_reference_wire(submission.reference) &&
         original.selected.run_definition_cid ==
         @publication.publication_contract_identity(self.first.definition) else {
         raise Authority(NeedsOriginalReconciliation)
       }
-      capture.claim_target_start(
+      capture.claim_preflight_start(
         policy,
         original.selected,
         request,
         store,
         namespace_id,
-        active.inventory,
-        active.account,
+        (record, continuation, _, account) => {
+          if @host.client_effect_source_read_checkpoint(record.artifact) {
+            guard self.prepare_source_read_occurrences(policy)
+              is Ok(occurrences) &&
+              @host.restore_client_effect_source_read_continuation(
+                occurrences,
+                submission.preparation.intent_cid,
+                record.artifact,
+                continuation,
+              )
+              is Ok(prefix) else {
+              return None
+            }
+            return occurrences
+              .get(prefix.captures().length())
+              .bind(occurrence => {
+                occurrence
+                .review(account.configuration_cid(), prefix)
+                .to_option()
+              })
+          }
+          plan.bind(active => {
+            active.inventory
+            .select(original.selected.checkpoint_id, account)
+            .to_option()
+          })
+        },
         current,
         retain,
         original.current_account,
@@ -426,20 +476,26 @@ async fn NativeLocalFileEffectWork::require_target_reads(
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
   let request = self.first.request
   guard current() && start.request == request else { raise denied }
+  let target_claim = start
+    .target_claim()
+    .filter(claim => claim.review.source_reference() is None)
   guard plan is Some({ inventory, account, authority, }) else {
-    if recovery is Some(_) || start.target_claim() is Some(_) {
+    if target_claim is Some(_) {
       raise denied
     }
     return true
   }
-  let mut active_seen = start.target_claim() is None
+  let mut active_seen = target_claim is None
+  let resuming_source = start
+    .target_claim()
+    .map_or(false, active => active.review.source_reference() is Some(_))
   let permits = []
   for index in 0..<inventory.length() {
     guard inventory.review(index, account) is Ok(review) else { raise denied }
     if @authorization.evaluate_account(account, review.tuple) is Allow(_) {
       continue
     }
-    if !active_seen && start.target_claim() is Some(claim) {
+    if !active_seen && target_claim is Some(claim) {
       if claim.review.checkpoint_id == review.checkpoint_id {
         guard claim.permit.current(inventory, account, review.tuple, clock()) else {
           raise denied
@@ -448,8 +504,11 @@ async fn NativeLocalFileEffectWork::require_target_reads(
         active_seen = true
         continue
       }
-      // Only prior targets can have an archived approval. Missing rows can
-      // represent an immediate Host permit and must be reauthorized below.
+    }
+    // A Source wait can follow the previously completed target reads. Their
+    // own archived answers still authorize only their original target tuples.
+    if !active_seen || resuming_source {
+      // Missing rows can represent an immediate Host permit.
       match
         capture.archived_target_permit(
           store,
@@ -499,8 +558,16 @@ async fn NativeLocalFileEffectWork::require_target_reads(
     if !active_seen {
       raise denied
     }
-    self.wait_for_target_read(
-      capture, policy, start, store, namespace_id, review, account, authority, current,
+    self.save_waiting_read_review(
+      capture,
+      policy,
+      start,
+      store,
+      namespace_id,
+      review,
+      account,
+      [],
+      current,
       clock,
     )
     return false
@@ -515,7 +582,7 @@ async fn NativeLocalFileEffectWork::require_target_reads(
   }
   self.target_reads = Some({ request, inventory, authority, permits, clock, })
   start.target_reads = self.target_reads
-  if start.target_claim() is Some(claim) {
+  if target_claim is Some(claim) {
     let authorized = () => {
       current() &&
       permits.all(item => (item.1)()) &&
@@ -524,7 +591,8 @@ async fn NativeLocalFileEffectWork::require_target_reads(
       live.configuration_cid() == account.configuration_cid() &&
       permits.all(item => item.0.current_for_original(inventory, live, clock()))
     }
-    match capture.enter_target_acquisition(policy, start, claim, authorized) {
+    match
+      capture.enter_approved_read_acquisition(policy, start, claim, authorized) {
       Ok(_) => ()
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
     }

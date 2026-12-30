@@ -953,7 +953,21 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
+  _sources : ArrayView[NativeModelWaitingSourceCapture],
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_effect_waiting_source_capture(
+  _self : Self,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _review : @run_host.ClientEffectReadReview,
+  _occurrence : Int32,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -1102,4 +1116,17 @@ pub fn NativePublicationRead::read_captured_model_source(
 /// The admitted physical record boundary of this selected Store.
 pub fn Store::publication_record_byte_limit(_self : Store) -> Int32? {
   None
+}
+
+///|
+pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _artifact : @checkpoint.SealedCheckpoint,
+  _review : @run_host.ClientEffectReadReview,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
 }

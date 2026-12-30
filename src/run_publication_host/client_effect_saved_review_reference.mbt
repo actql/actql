@@ -67,9 +67,9 @@ pub fn client_checkpoint_review_parts(
 }
 
 ///|
-/// Target Review evidence has the existing raw-wire SHA, unlike the sealed
-/// Effect preview Review. The private Checkpoint locator prefix is identical.
-pub fn client_effect_target_checkpoint_review_body(
+/// Authenticate the original ReadAccess Review and frame it for the same
+/// private Checkpoint custody used by an Effect preview.
+pub fn client_effect_read_checkpoint_review_body(
   artifact : @checkpoint.SealedCheckpoint,
   wire : String,
   maximum : Int32,
@@ -138,9 +138,18 @@ pub fn ClientEffectCheckpointOriginal::confirm_review_original(
       PendingEffect(value) => value.checkpoint
       ClosedEffect(value) => value.checkpoint
     }
-    guard checkpoint.target_review_matches(request, wire, limits) else {
-      return Err(InvalidMaterial)
+    let confirmed = if source_read_identity_matches(artifact) {
+      checkpoint.effect_authorization is Some(authorization) &&
+      checkpoint.binding.authorization_context_cid ==
+      client_request_authority_scope_cid(request) &&
+      admit_client_effect_source_read_scope(
+        request, artifact, authorization, wire, limits,
+      )
+      is Some(_)
+    } else {
+      checkpoint.target_review_matches(request, wire, limits)
     }
+    guard confirmed else { return Err(InvalidMaterial) }
     return Ok(artifact.checkpoint.review_projection_cid)
   }
   admit_effect_checkpoint_review(artifact, request, wire, limits).map(

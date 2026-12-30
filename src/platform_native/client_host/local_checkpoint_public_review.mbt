@@ -97,7 +97,9 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
         @host.ClosedModelReview(closed) if model_limit is Some(_) &&
           closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid =>
           Err(CustodyLost)
-        @host.EffectReview(effect) | @host.TargetReadReview(effect) if effect_reader =>
+        @host.EffectReview(effect)
+        | @host.TargetReadReview(effect)
+        | @host.SourceReadReview(effect) if effect_reader =>
           self.read_effect_review_in_snapshot(
             authority,
             checkpoint_cid,
@@ -164,7 +166,8 @@ fn NativeLocalJournalCapture::read_expired_public_review_in_snapshot(
       Some(@host.ClosedModelReview(closed)) if model_allowed =>
         (closed.request, closed.checkpoint)
       Some(@host.EffectReview(@host.ClosedEffect(closed)))
-      | Some(@host.TargetReadReview(@host.ClosedEffect(closed))) if effect_allowed =>
+      | Some(@host.TargetReadReview(@host.ClosedEffect(closed)))
+      | Some(@host.SourceReadReview(@host.ClosedEffect(closed))) if effect_allowed =>
         (closed.request, closed.checkpoint)
       _ => return Err(AuthorizationDenied)
     }

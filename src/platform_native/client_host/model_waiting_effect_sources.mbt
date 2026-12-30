@@ -52,81 +52,28 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
       ) else {
       return Err(ForeignOriginal)
     }
-    let binding = domain + "/" + index.to_string()
-    let requirement = match originals[index] {
-      BorrowedQueryEffectInput(_, requirement) => {
-        guard @rows.row_captured_query_matches(
-            rows[index],
-            ledger,
-            task,
-            requirement,
-          ) &&
-          @local.installed_effect_managed_registered_query_capture(
-            run, prepared, request, index,
-          )
-          is Ok((selected, _)) &&
-          physical_equal(selected, requirement) else {
-          return Err(ForeignOriginal)
-        }
-        requirement
-      }
-      _ => {
-        if @local.prepared_installed_effect_managed_whole_source(plan, index)
-          is Ok((_, _, capacity)) {
-          match
-            prepare_whole_model_waiting_source_capture(
-              source,
-              capacity,
-              binding,
-              held.observations[index],
-              held.logicals[index],
-              started,
-              completed,
-              bytes => journal.fund_saved_result_read_metadata(0L, bytes),
-              bytes => {
-                journal.fund_saved_result_read_metadata(
-                  bytes,
-                  bytes,
-                  retain_output=true,
-                )
-              },
-            ) {
-            Ok(capture) => captures.push(capture)
-            Err(issue) => return Err(issue)
-          }
-          continue
-        }
-        guard @local.prepared_installed_effect_managed_source(plan, index)
-          is Ok((_, requirement, _, _)) else {
-          return Err(ForeignOriginal)
-        }
-        requirement
-      }
-    }
-    let capture = match
-      prepare_query_model_waiting_source_capture(
+    match
+      prepare_effect_waiting_source_capture(
+        journal,
+        run,
+        prepared,
+        request,
+        plan,
+        ledger,
+        index,
+        task,
+        rows[index],
+        originals[index],
         source,
-        requirement,
-        binding,
+        domain + "/" + index.to_string(),
         held.observations[index],
         held.logicals[index],
         started,
         completed,
-        fund_export=(retained, working) => {
-          journal.fund_saved_result_read_metadata(
-            retained,
-            working,
-            retain_output=retained > 0L,
-          )
-        },
-        fund_wire=(retained, working) => {
-          journal.fund_saved_result_read_metadata(retained, working)
-        },
       ) {
-      Ok(value) => value
+      Ok(capture) => captures.push(capture)
       Err(issue) => return Err(issue)
     }
-    captures.push(capture)
   }
   let mut previous = 0
   for offset, item in self.model_lookups {
@@ -157,6 +104,94 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
     previous = end
   }
   Ok(captures)
+}
+
+///|
+/// Persist the actual acquired Source before waiting. Model approval and
+/// Source approval use the same original receipt and capacity-backed codec.
+fn prepare_effect_waiting_source_capture(
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  ledger : @resources.Ledger,
+  index : Int32,
+  task : Int32,
+  row : @rows.RowCapturedInput,
+  original : NativeLocalFileEffectSourceOriginal,
+  source : @execution_query.CapturedInputSource,
+  binding : String,
+  observation : @publication.RunEvidenceValue,
+  logical : @publication.RunEvidenceValue,
+  started : String,
+  completed : String,
+) -> Result[
+  @publication_store.NativeModelWaitingSourceCapture,
+  NativeClientMockModelIssue,
+] {
+  let requirement = match original {
+    BorrowedQueryEffectInput(_, requirement) => {
+      guard @rows.row_captured_query_matches(row, ledger, task, requirement) &&
+        @local.installed_effect_managed_registered_query_capture(
+          run, prepared, request, index,
+        )
+        is Ok((selected, _)) &&
+        physical_equal(selected, requirement) else {
+        return Err(ForeignOriginal)
+      }
+      requirement
+    }
+    WholeEffectInput(_, _) => {
+      guard @local.prepared_installed_effect_managed_whole_source(plan, index)
+        is Ok((_, _, capacity)) else {
+        return Err(ForeignOriginal)
+      }
+      return prepare_whole_model_waiting_source_capture(
+        source,
+        capacity,
+        binding,
+        observation,
+        logical,
+        started,
+        completed,
+        bytes => journal.fund_saved_result_read_metadata(0L, bytes),
+        bytes => {
+          journal.fund_saved_result_read_metadata(
+            bytes,
+            bytes,
+            retain_output=true,
+          )
+        },
+      )
+    }
+    QueryEffectInput(_, _) => {
+      guard @local.prepared_installed_effect_managed_source(plan, index)
+        is Ok((_, requirement, _, _)) else {
+        return Err(ForeignOriginal)
+      }
+      requirement
+    }
+  }
+  prepare_query_model_waiting_source_capture(
+    source,
+    requirement,
+    binding,
+    observation,
+    logical,
+    started,
+    completed,
+    fund_export=(retained, working) => {
+      journal.fund_saved_result_read_metadata(
+        retained,
+        working,
+        retain_output=retained > 0L,
+      )
+    },
+    fund_wire=(retained, working) => {
+      journal.fund_saved_result_read_metadata(retained, working)
+    },
+  )
 }
 
 ///|

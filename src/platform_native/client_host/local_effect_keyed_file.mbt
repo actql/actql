@@ -125,6 +125,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         self.acquisition.input_originals,
         listing_completed,
         evidence => self.direct_sources = Some(evidence),
+        self.acquisition.input_originals.length(),
+        restored=[],
+        restored_limits=_ => None,
       ) {
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)

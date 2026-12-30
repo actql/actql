@@ -602,7 +602,7 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
       connection,
       request,
       configured_https,
-      source_delegation: None,
+      source_read_grant: NoSourceReadGrant,
       primary: None,
     },
     source,

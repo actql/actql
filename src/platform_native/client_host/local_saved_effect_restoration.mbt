@@ -170,14 +170,10 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
   }
   let target = persisted.artifact.checkpoint.kind == @checkpoint.ReadAccess
   let fields = if target {
+    // The Source and Target owners authenticate their own complete wire before
+    // signing. Here the constructor only borrows the bounded submission view.
     guard @host.client_effect_run_checkpoint(persisted.artifact) &&
-      @decode.closed_object(cursor, [
-        "version", "inventory_cid", "submission", "targets", "run_definition_cid",
-        "prepared_invocation_cid", "unit_definition_cid", "unit_id",
-      ])
-      is Ok(fields) &&
-      epoch_text(fields, "version") ==
-      Some("actql-effect-target-read-binding/0.1") else {
+      @decode.open_object(cursor) is Ok(fields) else {
       return Err(Journal(CustodyLost))
     }
     fields

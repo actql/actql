@@ -479,7 +479,7 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
 }
 
 ///|
-pub fn Store::retire_terminal_target_checkpoint_in_journal_write(
+pub fn Store::retire_terminal_read_checkpoint_in_journal_write(
   _self : Store,
   _write : @sqlite.NativeStoreWrite,
   _checkpoint : @checkpoint.SealedCheckpoint,

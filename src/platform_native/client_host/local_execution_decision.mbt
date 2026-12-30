@@ -20,7 +20,7 @@ fn NativeLocalStoreOperation::registered_effect_original_access(
     connection: policy.connection,
     request: start.request,
     configured_https: policy.https_write.map(write => write.authority),
-    source_delegation: None,
+    source_read_grant: NoSourceReadGrant,
     primary: None,
   })
 }

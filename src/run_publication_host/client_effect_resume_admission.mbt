@@ -81,6 +81,37 @@ pub fn ClientEffectClosedOriginal::owns_resume_claim(
 }
 
 ///|
+/// Record entry of the exact live ReadAccess claim. The original Write still
+/// owns cancellation, account, physical row CAS and COMMIT acknowledgement.
+pub fn ClientCheckpointJournalRecord::enter_approved_read(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  binding : @checkpoint.ResumeBinding,
+  approval : @checkpoint.ResumedApproval,
+  now_ms : Int64,
+) -> Self? {
+  let checkpoint = self.artifact.checkpoint
+  guard client_effect_run_checkpoint(self.artifact) &&
+    checkpoint.kind == @checkpoint.ReadAccess &&
+    self.state.status == @publication.Resuming &&
+    !self.settlement_only &&
+    self.source_read_entered_generation is None &&
+    self.binding == binding &&
+    self.verified_wire is Some(_) &&
+    self.resolution_cid == Some(approval.resolution_cid) &&
+    approval.prepared_invocation_cid == Some(checkpoint.required_artifact_cid) &&
+    self.read_resume_intent(intent_id, claim) is Some(lease) &&
+    @checkpoint.decide_resume_fence(lease, claim, now_ms) ==
+    @checkpoint.FenceCurrent &&
+    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) &&
+    @checkpoint.resumed_approval_current(approval, at) else {
+    return None
+  }
+  Some({ ..self, source_read_entered_generation: Some(claim.generation), })
+}
+
+///|
 fn ClientCheckpointJournalRecord::read_resume_intent(
   self : Self,
   intent_id : String,

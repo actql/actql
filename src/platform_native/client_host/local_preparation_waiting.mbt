@@ -34,7 +34,7 @@ fn NativeLocalJournalCapture::hold_run_preparation(
       true,
     )
     is Some(account) &&
-    self.preflight_reviewer(principal, connection, kind=@checkpoint.RunScope) ==
+    self.preflight_reviewer(principal, connection, RunPreparationReviewer) ==
     Some(reviewer) else {
     return Err(Journal(AuthorizationDenied))
   }

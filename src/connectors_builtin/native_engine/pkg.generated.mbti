@@ -105,6 +105,7 @@ pub(all) enum RegisteredNativeQueryIssue {
 
 pub struct RegisteredNativeQueryPlanning {
   original : @host.InstalledDuckDBPlanning
+  review : @json.Json
 }
 
 pub struct RegisteredNativeQueryReceive {
@@ -117,6 +118,7 @@ pub struct RegisteredNativeSourceEngine {
   registration : String
   connector_id : String
   binding_cid : (@remote_resident_host.ResidentSourceConfiguration) -> String?
+  read_review_binding : (@remote_resident_host.ResidentSourceConfiguration, RegisteredNativeQueryReceive, RegisteredNativeQueryPlanning?) -> (String, String, @json.Json, @json.Json)
   query_receive : (RegisteredNativeComputeSettings) -> RegisteredNativeQueryReceive
   load : (String) -> @remote_resident_host.ResidentSourcePhysical?
   admit_query_planning : (@json.Json) -> RegisteredNativeQueryPlanning?
