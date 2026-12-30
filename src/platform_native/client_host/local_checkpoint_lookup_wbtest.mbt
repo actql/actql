@@ -661,6 +661,7 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
     test_restore_native_saved_run_state(
       { ..submitted, run_state_observation: Some((1L, None)), },
       run,
+      standalone_journal_access(host.database).reads,
     ).unwrap()
     is None,
   )
@@ -668,6 +669,7 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
     test_restore_native_saved_run_state(
       { ..submitted, run_state_original: Some("missing original metadata"), },
       run,
+      standalone_journal_access(host.database).reads,
     ).unwrap()
     is None,
   )

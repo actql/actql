@@ -295,21 +295,6 @@ test "cancelling a stopped Effect keeps physical stop without resolving unknown 
     false,
   )
   verify(waiting, 10, true, false)
-  let cancelled = {
-    ..waiting,
-    state: @checkpoint.issue_lifecycle_run_state(
-      run_id,
-      Cancelled,
-      waiting.updated_at,
-      waiting.declared_results,
-      limits,
-    )
-    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-    .unwrap(),
-  }
-  verify(cancelled, 10, true, true)
-  verify(cancelled, 11, true, false)
-  verify({ ..cancelled, resume_intent: Some(claim), }, 10, true, false)
 }
 
 ///|
@@ -1035,15 +1020,20 @@ fn checkpoint_journal_test_model(
 }
 
 ///|
-test "Model expiry keeps only the matching original waiting producer stop" {
-  let (effect, definition) = checkpoint_journal_test_original()
-  let waiting = checkpoint_journal_test_model(effect)
-  let limits = @checkpoint.installed_checkpoint_wire_limits()
+fn verify_stopped_waiting_exits(
+  waiting : ClientCheckpointJournalRecord,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  signed : @checkpoint.VerifiedResolution,
+  after_resume : ClientCheckpointJournalRecord?,
+) -> Unit raise {
+  let limits = client_checkpoint_journal_limits()
   let run_id = waiting.state.run_id
+  let at = waiting.updated_at
   let producer = @checkpoint.issue_lifecycle_run_state(
     run_id,
     Running,
-    waiting.updated_at,
+    at,
     waiting.declared_results,
     limits,
   ).unwrap()
@@ -1054,65 +1044,56 @@ test "Model expiry keeps only the matching original waiting producer stop" {
     pre_dispatch_failure_confirmed: false,
     physical_close_confirmed: true,
   }
-  let observation = @publication.prepare_run_state_observation(
-    producer,
-    run_id,
-    5L,
-    65536,
-    8192,
-    64,
-    control=Some(stop),
-  ).unwrap()
-  let original = prepare_client_unpublished_run_state_original(
-    definition,
-    observation.wire(5L).unwrap(),
-  ).unwrap()
-  let retained = admit_client_retained_run_state_original(
-    definition,
-    original.wire(),
-    5L,
-    observation.key(),
-  ).unwrap()
-  let request = journal_encoding_original().request
-  let checkpoint = waiting.artifact.checkpoint
   let locator = decode_client_checkpoint_locator({
     key: client_checkpoint_locator_key(
       client_request_authority_scope_cid(request),
-      checkpoint.checkpoint_id,
+      waiting.artifact.checkpoint.checkpoint_id,
     ),
     revision: 0L,
     body: client_checkpoint_locator_body(request, waiting.artifact, 5L).unwrap(),
   }).unwrap()
-  fn close(at) {
-    let state = @checkpoint.issue_waiting_exit_run_state(
-        run_id,
-        at,
-        waiting.declared_results,
-        [],
-        limits,
-      )
-      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
-      .unwrap()
-    let authorization : ClientEffectCheckpointAuthorization = {
-      authorities: [{ key_id: "model-key", reviewer_id: "model-reviewer", }],
-      decision_subject_cid: checkpoint.required_artifact_cid,
-      requested_claims: [@checkpoint.InvocationScopeApproved],
-      configuration_cid: Some("sha256:" + "c".repeat(64)),
-    }
-    let candidate = {
-      ..waiting,
-      state,
-      updated_at: at,
-      effect_authorization: Some(authorization),
-    }
+  fn admit(candidate, cancelled_review, expired_review_marker) {
     decode_client_checkpoint_journal_row(
       client_checkpoint_journal_row_body(candidate).unwrap(),
       definition,
       limits,
+      cancelled_review~,
+      expired_review_marker~,
     ).unwrap()
   }
-  fn verify(current, revision, locator, expected_stop) raise {
-    let control = { ..stop, revision, physical_close_confirmed: false, }
+  fn verify(
+    current,
+    revision,
+    location,
+    confirmed,
+    producer_stopped,
+    cancelled,
+  ) raise {
+    let observation = @publication.prepare_run_state_observation(
+      producer,
+      run_id,
+      5L,
+      65536,
+      8192,
+      64,
+      control=Some({ ..stop, physical_close_confirmed: producer_stopped, }),
+    ).unwrap()
+    let original = prepare_client_unpublished_run_state_original(
+      definition,
+      observation.wire(5L).unwrap(),
+    ).unwrap()
+    let retained = admit_client_retained_run_state_original(
+      definition,
+      original.wire(),
+      5L,
+      observation.key(),
+    ).unwrap()
+    let control = {
+      ..stop,
+      revision,
+      cancellation_requested: cancelled,
+      physical_close_confirmed: false,
+    }
     let restored : Result[
       ClientSavedRunState?,
       ClientSavedRunStateRestoreIssue[Unit],
@@ -1124,31 +1105,197 @@ test "Model expiry keeps only the matching original waiting producer stop" {
       Some((5L, Some(observation.key()))),
       Some(retained),
       checkpoint_control=Some(control),
-      checkpoint_locator=locator,
+      checkpoint_locator=location,
     )
     let state = restored.unwrap().unwrap()
     assert_eq(state.control_revision, revision.to_int64())
-    assert_eq(
-      state.state_wire,
-      checkpoint_journal_status_wire(
-        current.state,
-        revision.to_int64(),
-        control=Some({ ..control, physical_close_confirmed: expected_stop, }),
-      ).unwrap(),
-    )
+    assert_eq(state.owner_observation.physical_stop_confirmed, confirmed)
+    if producer_stopped {
+      assert_eq(state.owner_observation.status, current.state.status)
+      assert_eq(
+        state.state_wire,
+        checkpoint_journal_status_wire(
+          current.state,
+          revision.to_int64(),
+          control=Some({ ..control, physical_close_confirmed: confirmed, }),
+        ).unwrap(),
+      )
+    }
   }
-  let expired = close(checkpoint.expires_at)
-  verify(expired, 6, Some(locator), true)
-  verify(expired, 6, None, false)
-  verify(expired, 6, Some({ ..locator, waiting_revision: 4L, }), false)
-  verify(
-    expired,
-    6,
-    Some({ ..locator, checkpoint_cid: effect.artifact.checkpoint_cid, }),
+  guard waiting.prepare_verified_answer(
+      signed,
+      at,
+      limits,
+      check_commit_deadline=true,
+      cancellation_requested=false,
+    )
+    is Ok(WriteCheckpointAnswer(rejected)) else {
+    fail("missing committed rejection")
+  }
+  let rejected = admit(rejected, None, None)
+  assert_eq(rejected.resolution_cid, Some(signed.resolution_cid))
+  let foreign_proof = client_checkpoint_journal_row_body({
+    ..rejected,
+    resolution_cid: Some("sha256:" + "d".repeat(64)),
+  }).unwrap()
+  assert_true(
+    decode_client_checkpoint_journal_row(foreign_proof, definition, limits)
+    is Err(_),
+  )
+  let expired_at = waiting.artifact.checkpoint.expires_at
+  let expired_state = @checkpoint.issue_waiting_exit_run_state(
+      run_id,
+      expired_at,
+      waiting.declared_results,
+      [],
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let expired = admit(
+    { ..waiting, state: expired_state, updated_at: expired_at, },
+    None,
+    Some(artifact => artifact.checkpoint_cid == waiting.artifact.checkpoint_cid),
+  )
+  let cancelled = client_cancel_paused_checkpoint_record(
+      waiting,
+      () => "sha256:" + "e".repeat(64),
+      () => at,
+      () => true,
+    )
+    .unwrap()
+    .unwrap()
+  let cancelled = admit(cancelled, Some(() => true), None)
+  for
+    (exit, cancel_requested) in [
+      (rejected, false),
+      (expired, false),
+      (cancelled, true),
+    ] {
+    assert_eq(exit.state.status, @publication.Cancelled)
+    assert_true(exit.resume_intent is None)
+    verify(exit, 6, Some(locator), true, true, cancel_requested)
+    verify(exit, 6, Some(locator), false, false, cancel_requested)
+    verify(exit, 6, None, false, true, cancel_requested)
+    verify(
+      exit,
+      6,
+      Some({ ..locator, waiting_revision: 4L, }),
+      false,
+      true,
+      cancel_requested,
+    )
+    verify(
+      exit,
+      6,
+      Some({ ..locator, checkpoint_cid: "sha256:" + "f".repeat(64), }),
+      false,
+      true,
+      cancel_requested,
+    )
+    verify(exit, 7, Some(locator), false, true, cancel_requested)
+  }
+  if after_resume is Some(row) {
+    let row = admit(row, None, None)
+    assert_eq(row.state.status, @publication.Cancelled)
+    assert_true(row.resume_intent is Some(_))
+    verify(row, 6, Some(locator), false, true, true)
+  }
+}
+
+///|
+test "Model waiting exits retain only the same stopped producer at the next revision" {
+  let (effect, definition) = checkpoint_journal_test_original()
+  let model = checkpoint_journal_test_model(effect)
+  let authorization : ClientEffectCheckpointAuthorization = {
+    authorities: [
+      { key_id: "fixture-reviewer-key", reviewer_id: "fixture-reviewer", },
+    ],
+    decision_subject_cid: model.artifact.checkpoint.required_artifact_cid,
+    requested_claims: [@checkpoint.InvocationScopeApproved],
+    configuration_cid: Some("sha256:" + "c".repeat(64)),
+  }
+  let request = journal_encoding_original().request
+  let signed = reject_checkpoint_fixture(
+    model.artifact,
+    client_request_authority_scope_cid(request),
+    model.updated_at,
+    client_checkpoint_journal_limits(),
+  )
+  verify_stopped_waiting_exits(
+    { ..model, effect_authorization: Some(authorization), },
+    definition,
+    request,
+    signed,
+    None,
+  )
+}
+
+///|
+test "EffectSet waiting exits retain only the same stopped producer at the next revision" {
+  let (waiting, definition) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let signed = reject_checkpoint_fixture(
+    waiting.artifact,
+    client_request_authority_scope_cid(request),
+    waiting.updated_at,
+    client_checkpoint_journal_limits(),
+  )
+  verify_stopped_waiting_exits(waiting, definition, request, signed, None)
+}
+
+///|
+test "ReadAccess waiting exits inherit the producer stop only before a resume intent" {
+  let (inventory, account, reviewer, dates) = target_read_fixture([
+    "metadata", "row",
+  ])
+  let review = inventory.review(0, account).unwrap()
+  let (waiting, signed) = target_read_answer(
+    inventory, review, account, reviewer, dates, false,
+  )
+  let (_, approval) = target_read_answer(
+    inventory, review, account, reviewer, dates, true,
+  )
+  let limits = client_checkpoint_journal_limits()
+  guard waiting.prepare_verified_answer(
+      approval,
+      waiting.updated_at,
+      limits,
+      check_commit_deadline=true,
+      cancellation_requested=false,
+    )
+    is Ok(WriteCheckpointAnswer(approved)) else {
+    fail("missing admitted resume intent")
+  }
+  let now = @values.timestamp_epoch_milliseconds(waiting.updated_at).unwrap()
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: "original-reader",
+    generation: 1L,
+  }
+  let claimed = effect_resume_claimed_checkpoint(
+    approved,
+    claim,
+    now + 1000L,
     false,
   )
-  verify(expired, 7, Some(locator), false)
-  verify(close(waiting.updated_at), 6, Some(locator), false)
+  guard client_effect_unsent_checkpoint_successor(
+      claimed,
+      approved.resume_intent_id.unwrap(),
+      claim,
+      now,
+      true,
+      false,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(cancelled_after_claim))) else {
+    fail("missing terminal successor for the original resume claim")
+  }
+  verify_stopped_waiting_exits(
+    waiting,
+    inventory.owner.definition,
+    inventory.owner.request,
+    signed,
+    Some(cancelled_after_claim),
+  )
 }
 
 ///|

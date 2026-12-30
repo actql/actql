@@ -351,26 +351,32 @@ pub fn ClientRetainedRunStateOriginal::checkpoint_producer_stopped_revision(
 }
 
 ///|
-/// A terminal answer can still refer to the stopped waiting producer. The
-/// original locator and the exact successor revision are checked separately.
-pub fn ClientCheckpointJournalRecord::waiting_exit_retains_producer_stop(
+/// An admitted Checkpoint can inherit its waiting producer's stop only
+/// on the direct terminal transition, before any resume has entered.
+/// The caller must also match the original locator on the same Read.
+pub fn ClientRetainedRunStateOriginal::stopped_waiting_exit_revision(
   self : Self,
-) -> Bool {
-  match self.artifact.checkpoint.kind {
-    @checkpoint.ModelInvocation =>
-      self.state.status == @publication.Cancelled &&
-      self.resolution_cid is None &&
-      self.verified_wire is None &&
-      self.resume_intent_id is None &&
-      self.resume_intent is None &&
-      @checkpoint.checkpoint_expired_at(self.artifact, self.updated_at) ==
-      Ok(true)
-    @checkpoint.ReadAccess =>
-      self.is_unsent_cancelled_effect() &&
-      self.resolution_cid is Some(_) &&
-      self.verified_wire is Some(_)
-    _ => false
+  checkpoint : ClientCheckpointJournalRecord,
+  control_revision : Int64,
+) -> Int64? {
+  guard @checkpoint.run_outcome_terminal(checkpoint.state.status) &&
+    @checkpoint.run_transition_allowed(
+      WaitingCheckpoint,
+      checkpoint.state.status,
+    ) &&
+    checkpoint.resume_intent_id is None &&
+    checkpoint.resume_intent is None &&
+    checkpoint.source_read_entered_generation is None &&
+    !checkpoint.settlement_only &&
+    checkpoint.has_only_unsent_effect_rows() &&
+    self.original.original_manifest() is None &&
+    self.checkpoint_producer_stopped_revision(checkpoint)
+    is Some(waiting_revision) &&
+    waiting_revision < control_revision &&
+    waiting_revision + 1L == control_revision else {
+    return None
   }
+  Some(waiting_revision)
 }
 
 ///|
@@ -425,12 +431,6 @@ pub fn[E] restore_client_saved_run_state(
     }
     let stopped = match current.state.status {
       @publication.WaitingCheckpoint => current.resolution_cid is None
-      @publication.Cancelled =>
-        current.resolution_cid is None &&
-        (
-          current.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-          current.is_unsent_cancelled_effect()
-        )
       @publication.Failed | @publication.NeedsReconciliation =>
         current.artifact.checkpoint.kind == @checkpoint.EffectSet &&
         current.resume_intent
@@ -438,25 +438,20 @@ pub fn[E] restore_client_saved_run_state(
       _ => false
     }
     let control = checkpoint_control.map(facts => {
-      // Cancellation may advance control once while the physical producer
-      // stays stopped. Preserve that evidence across the terminal transition.
+      // A returned Effect can retain its own stop when cancellation advances
+      // its completed revision once.
       let cancelled_after_stop = facts.cancellation_requested &&
-        (
-          current.state.status is @publication.NeedsReconciliation ||
-          current.state.status is @publication.Cancelled
-        ) &&
+        current.state.status is @publication.NeedsReconciliation &&
         stopped_revision + 1L == control_revision
-      // A signed Target rejection or a Model expiry can close a stopped
-      // wait in one successor without requesting cancellation.
-      let exited_after_stop = !facts.cancellation_requested &&
-        current.waiting_exit_retains_producer_stop() &&
-        selected.original.original_manifest() is None &&
+      let exited_after_stop = selected.stopped_waiting_exit_revision(
+          current, control_revision,
+        )
+        is Some(waiting_revision) &&
         checkpoint_locator is Some(locator) &&
         locator.state is ActiveCheckpointLocator &&
         locator.checkpoint_id == current.artifact.checkpoint.checkpoint_id &&
         locator.checkpoint_cid == current.artifact.checkpoint_cid &&
-        locator.waiting_revision == stopped_revision &&
-        stopped_revision + 1L == control_revision
+        locator.waiting_revision == waiting_revision
       {
         ..facts,
         physical_close_confirmed: exited_after_stop ||

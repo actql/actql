@@ -313,21 +313,25 @@ fn NativeClientRunJournal::retain_returned_waiting_model_cancellation(
       ) {
       Ok(Some(exited)) =>
         self
-        .retain_checkpoint_producer_stop_locked(
-          submitted, run, checkpoint, at, current, operations,
+        .save_observed_run(
+          { ..run, checkpoint: Some(exited), },
+          run,
+          operations,
         )
-        .bind(_ => {
-          self.save_observed_run(
-            { ..run, checkpoint: Some(exited), },
-            run,
-            operations,
+        .bind(saved => {
+          self.retain_run_state_locked(
+            submitted,
+            saved,
+            exited.state.wire,
+            None,
+            current,
+            operations~,
+            control=saved.work_control(true),
+            advance_stop_revision=false,
+            returned_source_credentials~,
           )
         })
-        .bind(_ => {
-          self.retire_returned_source_credentials_in_write(
-            returned_source_credentials, operations,
-          )
-        })
+        .map(_ => ())
       Ok(None) =>
         self.retire_returned_source_credentials_in_write(
           returned_source_credentials, operations,
@@ -559,7 +563,8 @@ fn NativeClientRunJournal::retain_registered_effect_stop(
         run.revision >= expected.control_revision else {
         return Err(CustodyLost)
       }
-      let state = match restore_native_saved_run_state(submitted, run) {
+      let state = match
+        restore_native_saved_run_state(submitted, run, operations.reads) {
         Ok((Some(value), _)) => value
         Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
@@ -611,7 +616,9 @@ fn NativeClientRunJournal::retain_registered_effect_stop(
       .bind(_ => {
         self
         .saved_run_state_locked(selected.reference, selected.request, reads~)
-        .bind(pair => restore_native_saved_run_state(pair.0, pair.1))
+        .bind(pair => {
+          restore_native_saved_run_state(pair.0, pair.1, operations.reads)
+        })
         .bind(restored => {
           match restored.0 {
             Some(state) => Ok(state)

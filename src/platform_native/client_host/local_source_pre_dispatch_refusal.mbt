@@ -289,7 +289,7 @@ fn NativeClientRunJournal::has_pre_dispatch_refusal_locked(
     self
     .saved_run_state_locked(reference, run.request, reads=Some(reads))
     .bind(pair => {
-      restore_native_saved_run_state(pair.0, pair.1).map(result => {
+      restore_native_saved_run_state(pair.0, pair.1, reads).map(result => {
         result.0 is Some(state) && state.is_unpublished_terminal()
       })
     })

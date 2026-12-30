@@ -495,16 +495,10 @@ test "signed Target rejection observes the stopped producer in a Journal read sn
     is Err(CustodyLost),
   )
   assert_true(calls.is_empty())
-  let location = submitted.stopped_waiting_exit_locator(run, reads).unwrap()
-  assert_true(
-    location is Some(locator) && locator.waiting_revision == waiting.revision,
-  )
-  assert_eq(calls.length(), 1)
   let (restored, needs_model) = restore_native_saved_run_state(
-    submitted,
-    run,
-    checkpoint_locator=location,
+    submitted, run, reads,
   ).unwrap()
+  assert_eq(calls.length(), 1)
   assert_false(needs_model)
   let restored = restored.unwrap()
   assert_eq(restored.control_revision(), waiting.revision + 1L)

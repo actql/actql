@@ -4,7 +4,7 @@
 fn restore_native_saved_run_state(
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
-  checkpoint_locator~ : @host.ClientCheckpointLocator? = None,
+  reads : NativeClientJournalReadAccess,
   model~ : (
     (String, String) -> Result[
       @publication.BoundModelHttpFailure,
@@ -13,6 +13,11 @@ fn restore_native_saved_run_state(
     (String, String) -> Result[Unit, NativeClientRunJournalIssue],
   )? = None,
 ) -> Result[(NativeClientSavedRunState?, Bool), NativeClientRunJournalIssue] {
+  let checkpoint_locator = match
+    submitted.stopped_waiting_exit_locator(run, reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let checkpoint_control : @publication.RunControlFacts? = if run.revision >= 0L &&
     run.revision <= 2147483647L &&
     run.checkpoint is Some(_) {
@@ -69,12 +74,9 @@ fn NativeClientSubmittedIntentRecord::stopped_waiting_exit_locator(
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[@host.ClientCheckpointLocator?, NativeClientRunJournalIssue] {
-  guard !run.cancellation_requested() &&
-    run.checkpoint is Some(checkpoint) &&
-    checkpoint.waiting_exit_retains_producer_stop() &&
+  guard run.checkpoint is Some(checkpoint) &&
     self.restored_state_original is Some(saved) &&
-    saved.checkpoint_producer_stopped_revision(checkpoint) ==
-    Some(run.revision - 1L) else {
+    saved.stopped_waiting_exit_revision(checkpoint, run.revision) is Some(_) else {
     return Ok(None)
   }
   match self.waiting_producer_stop_row(run, reads) {

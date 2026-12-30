@@ -221,7 +221,11 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
     run.checkpoint.unwrap().state.wire,
     waiting.checkpoint.unwrap().state.wire,
   )
-  let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  let restored = restore_native_saved_run_state(
+    submitted,
+    run,
+    standalone_journal_access(reopened).reads,
+  ).unwrap().0.unwrap()
   for reply in [first, repeated] {
     assert_true(reply is Some(WaitingRun(wire)) && wire == restored.wire())
   }
@@ -462,7 +466,11 @@ fn check_waiting_model_cancellation(
     },
   )
   assert_eq(accepted.cancellation_head is Some(_), committed)
-  let active = restore_native_saved_run_state(submitted, accepted).unwrap().0.unwrap()
+  let active = restore_native_saved_run_state(
+    submitted,
+    accepted,
+    operations.reads,
+  ).unwrap().0.unwrap()
   assert_eq(active.cancellation_requested, committed)
   assert_true(
     database.read(pending.target.namespace_name, pending.target.key) is Ok(_),
@@ -529,7 +537,11 @@ fn check_waiting_model_cancellation(
       b"2",
     )
   }
-  let stopped = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  let stopped = restore_native_saved_run_state(
+    submitted,
+    run,
+    standalone_journal_access(reopened).reads,
+  ).unwrap().0.unwrap()
   assert_true(
     reopened.scan_after("client_model_call_originals", "")
     is Err(@sqlite.NotFound),

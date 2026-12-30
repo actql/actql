@@ -745,7 +745,8 @@ fn NativeLocalSavedEffectAnswer::prepare_claimed_application_capacity_refusal(
         guard physical_equal(host.journal, journal) else {
           return Err(CustodyLost)
         }
-        let reads = Some(queries.operation_access().reads)
+        let operations = queries.operation_access()
+        let reads = Some(operations.reads)
         journal
         .transaction_with_reads(
           () => {
@@ -780,10 +781,11 @@ fn NativeLocalSavedEffectAnswer::prepare_claimed_application_capacity_refusal(
                 @checkpoint.FenceCurrent else {
                 return Ok(None)
               }
-              restore_native_saved_run_state(submitted, run).bind(pair => {
-                guard pair.0 is Some(state) else { return Err(CustodyLost) }
-                Ok(Some(state))
-              })
+              restore_native_saved_run_state(submitted, run, operations.reads).bind(pair => {
+                  guard pair.0 is Some(state) else { return Err(CustodyLost) }
+                  Ok(Some(state))
+                },
+              )
             })
           },
           reads~,

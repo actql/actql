@@ -4579,7 +4579,6 @@ pub fn ClientCheckpointJournalRecord::prepare_verified_answer(Self, @checkpoint_
 pub fn ClientCheckpointJournalRecord::recoverable_model_resume(Self) -> (String, Int64)?
 pub fn ClientCheckpointJournalRecord::reserve_effect_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, Bool) -> Result[ClientEffectResumeReservation, @checkpoint_runtime.ResumeIssue]
 pub fn ClientCheckpointJournalRecord::stopped_target_read(Self, String, Bool) -> Self?
-pub fn ClientCheckpointJournalRecord::waiting_exit_retains_producer_stop(Self) -> Bool
 
 pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
@@ -8721,6 +8720,7 @@ pub fn ClientRetainedRunStateOriginal::matches(Self, @run_publication.Publicatio
 pub fn[E] ClientRetainedRunStateOriginal::model_terminal_for_cancellation(Self, (String, String) -> Result[Unit, E], (String, String) -> Result[Unit, E]) -> Result[Bool, ClientSavedRunStateRestoreIssue[E]]
 pub fn ClientRetainedRunStateOriginal::owner_observation(Self) -> @run_publication.RunOwnerObservation?
 pub fn ClientRetainedRunStateOriginal::resolve(Self, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?, resolve_dependent_model_unknown? : ((String, String) -> Bool)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
+pub fn ClientRetainedRunStateOriginal::stopped_waiting_exit_revision(Self, ClientCheckpointJournalRecord, Int64) -> Int64?
 
 pub struct ClientRetainedSourceCleanup {
   binding : @remote_site_protocol.RemoteInputBinding

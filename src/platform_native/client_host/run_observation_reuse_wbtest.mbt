@@ -265,7 +265,7 @@ fn verify_original_cancelled_return(fail_values : Bool) -> Unit raise {
       reads=Some(other_reads),
     )
     .unwrap()
-  let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  let restored = restore_native_saved_run_state(submitted, run, other_reads).unwrap().0.unwrap()
   assert_eq(restored.wire(), saved.wire())
   assert_false(journal.claim_physical_start(request, true).unwrap())
   other.close_checked().unwrap()
@@ -431,7 +431,9 @@ test "Source failure waits for the same physical close before retrying its termi
       reads=Some(cold_reads),
     )
     .unwrap()
-  let cold = restore_native_saved_run_state(stored_reference, stored_run).unwrap().0.unwrap()
+  let cold = restore_native_saved_run_state(
+    stored_reference, stored_run, cold_reads,
+  ).unwrap().0.unwrap()
   assert_eq(cold.wire(), saved.wire())
   assert_eq(cold.control_revision(), saved.control_revision())
   assert_false(cold_journal.claim_physical_start(request, true).unwrap())

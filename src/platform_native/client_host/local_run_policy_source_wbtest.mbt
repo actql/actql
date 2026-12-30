@@ -1175,7 +1175,14 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
     )
     assert_eq(run.physical_start_claimed, name == "claimed")
     if name == "reserved" {
-      let (saved, _) = restore_native_saved_run_state(record, run).unwrap()
+      guard capture.opening is JournalAcquired(host) else {
+        fail("missing original Journal")
+      }
+      let (saved, _) = restore_native_saved_run_state(
+        record,
+        run,
+        standalone_journal_access(host.database).reads,
+      ).unwrap()
       let wire = saved.unwrap().wire()
       guard @json.parse(wire) is Object(fields) &&
         fields.get("control") is Some(Object(control)) else {

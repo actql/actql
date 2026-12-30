@@ -896,8 +896,8 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
     stop_effect(cancelled_uncertain, stop_binding, current, 1999L)
     is Ok((EffectAlreadyEntered, None)),
   )
-  let proof = first_effect_fixture_rejection_proof(
-    partial_review, definition_cid, "reviewer", at, cp_limits,
+  let proof = checkpoint_fixture_rejection_proof(
+    partial_review, "reviewer", at, cp_limits,
   )
   let signature = "A".repeat(86) + "=="
   for key in ["review-key", "other-installed-key"] {
@@ -1303,8 +1303,8 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
     next_revision,
   )
   let decided_at = @values.epoch_milliseconds_timestamp((now + 1).to_int64()).unwrap()
-  let resolution = reject_first_effect_fixture(
-    artifact, definition_cid, scope, decided_at, cp_limits,
+  let resolution = reject_checkpoint_fixture(
+    artifact, scope, decided_at, cp_limits,
   )
   let cancelled = @checkpoint.issue_waiting_exit_run_state(
     "first-effect-run",
@@ -1732,9 +1732,8 @@ fn verify_model_effect_checkpoint_replacement(
 }
 
 ///|
-fn reject_first_effect_fixture(
+fn reject_checkpoint_fixture(
   artifact : @checkpoint.SealedCheckpoint,
-  definition_cid : String,
   scope : String,
   at : String,
   limits : @checkpoint.WireLimits,
@@ -1742,9 +1741,7 @@ fn reject_first_effect_fixture(
   let actor = "fixture-reviewer"
   let key = "fixture-reviewer-key"
   let signature = "A".repeat(86) + "=="
-  let proof = first_effect_fixture_rejection_proof(
-    artifact, definition_cid, actor, at, limits,
-  )
+  let proof = checkpoint_fixture_rejection_proof(artifact, actor, at, limits)
   let signed = @checkpoint.seal_prepared_resolution_proof(proof, key, signature).unwrap()
   let admitted = @checkpoint.admit_checkpoint_resolution(
     artifact,
@@ -1768,13 +1765,14 @@ fn reject_first_effect_fixture(
 }
 
 ///|
-fn first_effect_fixture_rejection_proof(
+fn checkpoint_fixture_rejection_proof(
   artifact : @checkpoint.SealedCheckpoint,
-  definition_cid : String,
   actor : String,
   at : String,
   limits : @checkpoint.WireLimits,
 ) -> @checkpoint.PreparedResolutionProof {
+  let run_id = artifact.checkpoint.run_id().unwrap()
+  let definition_cid = artifact.checkpoint.run_definition_cid().unwrap()
   let unsigned = try {
     let writer = @encode.writer(4096, 64, 8)
     @encode.begin_object(writer)
@@ -1790,7 +1788,7 @@ fn first_effect_fixture_rejection_proof(
         ("review_projection_cid", artifact.checkpoint.review_projection_cid),
         ("resolution_id", "fixture-resolution"),
         ("run_definition_cid", definition_cid),
-        ("run_id", "first-effect-run"),
+        ("run_id", run_id),
       ] {
       @encode.key(writer, field)
       @encode.string_value(writer, item)

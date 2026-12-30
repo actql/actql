@@ -336,7 +336,7 @@ fn NativeClientRunJournal::retained_terminal_for_cancellation_locked(
   max_snapshot_bytes : Int64,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  restore_native_saved_run_state(submission, run).bind(state => {
+  restore_native_saved_run_state(submission, run, reads).bind(state => {
     match state {
       (Some(original), _) => Ok(original.is_unpublished_terminal())
       (None, false) => Ok(false)

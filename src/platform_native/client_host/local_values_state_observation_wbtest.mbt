@@ -2,8 +2,9 @@
 fn test_restore_native_saved_run_state(
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
-  restore_native_saved_run_state(submitted, run).bind(result => {
+  restore_native_saved_run_state(submitted, run, reads).bind(result => {
     if result.1 {
       Err(CustodyLost)
     } else {
@@ -836,7 +837,10 @@ fn observed_state_publication_case(
     .unwrap()
     .resolve()
     .unwrap()
-  let reused = test_restore_native_saved_run_state(submitted_after, run_before)
+  let reads = standalone_journal_access(host.database).reads
+  let reused = test_restore_native_saved_run_state(
+      submitted_after, run_before, reads,
+    )
     .unwrap()
     .unwrap()
   assert_true(physical_equal(reused.original.unwrap(), retained_state))
@@ -860,6 +864,7 @@ fn observed_state_publication_case(
     test_restore_native_saved_run_state(
       { ..submitted_after, run_state_original: Some("changed state"), },
       run_before,
+      reads,
     )
     is Err(CustodyLost),
   )
@@ -867,6 +872,7 @@ fn observed_state_publication_case(
     test_restore_native_saved_run_state(
       { ..submitted_after, restored_state_original: None, },
       run_before,
+      reads,
     )
     is Err(CustodyLost),
   )
@@ -877,6 +883,7 @@ fn observed_state_publication_case(
         run_state_observation: Some((0L, Some("foreign observation"))),
       },
       run_before,
+      reads,
     )
     is Err(CustodyLost),
   )
@@ -884,16 +891,18 @@ fn observed_state_publication_case(
     "foreign-state-definition", "foreign-state-definition",
   )
   assert_true(
-    test_restore_native_saved_run_state(submitted_after, {
-      ..run_before,
-      definition: foreign_definition,
-    })
+    test_restore_native_saved_run_state(
+      submitted_after,
+      { ..run_before, definition: foreign_definition, },
+      reads,
+    )
     is Err(CustodyLost),
   )
   assert_true(
     test_restore_native_saved_run_state(
       { ..submitted_after, run_state_original: None, },
       run_before,
+      reads,
     )
     is Ok(None),
   )

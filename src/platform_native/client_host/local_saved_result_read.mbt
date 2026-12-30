@@ -161,7 +161,9 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
               run.request,
               reads=Some(operations.reads),
             )
-            .bind(pair => restore_native_saved_run_state(pair.0, pair.1))
+            .bind(pair => {
+              restore_native_saved_run_state(pair.0, pair.1, operations.reads)
+            })
             .map(pair => {
               pair.0 is Some(state) &&
               state.is_unpublished_terminal() &&

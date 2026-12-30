@@ -864,13 +864,8 @@ fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
       )
     _ => None
   }
-  let checkpoint_locator = match
-    submitted.stopped_waiting_exit_locator(run, operations.reads) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   match
-    restore_native_saved_run_state(submitted, run, checkpoint_locator~, model~) {
+    restore_native_saved_run_state(submitted, run, operations.reads, model~) {
     Ok((None, false)) =>
       authority.host.journal
       .observe_unpublished_accepted_run(

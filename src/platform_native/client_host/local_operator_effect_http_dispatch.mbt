@@ -1573,10 +1573,11 @@ fn NativeLocalEffectResumeOriginal::retain_saved_effect_terminal_in_original_rea
             @checkpoint.FenceCurrent {
             return Err(Checkpoint(StaleRevision))
           }
-          restore_native_saved_run_state(submitted, saved).bind(value => {
-            guard value.0 is Some(state) else { return Err(CustodyLost) }
-            Ok(state)
-          })
+          restore_native_saved_run_state(submitted, saved, operations.reads).bind(value => {
+              guard value.0 is Some(state) else { return Err(CustodyLost) }
+              Ok(state)
+            },
+          )
         })
       },
       reads~,

@@ -1313,7 +1313,8 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
     // Every captured Result delivery requires the terminal in the same
     // Submission snapshot, regardless of the destination.
     if require_published_result {
-      match restore_native_saved_run_state(submission, record) {
+      match
+        restore_native_saved_run_state(submission, record, operations.reads) {
         Ok((Some(saved), _)) if saved.has_published_manifest() => ()
         Ok(_) => return Err(PublicationObservation(RecoveryRequired))
         Err(issue) => return Err(issue)

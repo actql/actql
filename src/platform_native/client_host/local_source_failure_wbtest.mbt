@@ -1111,7 +1111,7 @@ fn check_saved_work_diagnostic(
         let (original, run) = journal
           .saved_run_state_locked(reference, request, reads~)
           .unwrap()
-        test_restore_native_saved_run_state(original, run)
+        test_restore_native_saved_run_state(original, run, operations.reads)
       },
       reads~,
     )

@@ -271,7 +271,11 @@ test "unpublished observation is restored from the same submission without chang
       match journal.saved_run_state_locked(reference, request) {
         Err(issue) => Err(issue)
         Ok((original, run)) =>
-          test_restore_native_saved_run_state(original, run)
+          test_restore_native_saved_run_state(
+            original,
+            run,
+            standalone_journal_access(database).reads,
+          )
       }
     })
     .unwrap()
