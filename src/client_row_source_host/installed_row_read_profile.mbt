@@ -59,7 +59,10 @@ pub fn bind_installed_row_read_profile(
 /// rows or a codec policy maximum. The installing Source material funds it.
 pub fn installed_row_read_profile_construction_inventory(
   declaration : RowDeclaration,
-) -> @execution.PreparationRepresentationUnits? {
+) -> (
+  @execution.PreparationRepresentationUnits,
+  @execution.PreparationRepresentationUnits,
+)? {
   let mut units = 0L
   for wires in [declaration.contracts, declaration.view_bodies] {
     for wire in wires {
@@ -106,18 +109,26 @@ pub fn installed_row_read_profile_construction_inventory(
     is Some(controls) else {
     return None
   }
-  @execution.compose_preparation_representation([
-    parsed,
-    writer,
-    exported,
-    {
-      record_headers: hash.record_headers,
-      reference_slots: hash.reference_slots,
-      scalar_words: hash.scalar_words,
-      owned_utf16_units: hash.owned_utf16_units,
-      owned_wire_bytes: hash.owned_wire_bytes,
-    },
-    @execution.preparation_collection_units(tree),
-    @execution.preparation_collection_units(controls),
-  ])
+  // The declaration owns its View bytes. Schema lookup borrows them and
+  // returns only the CIDs used to seal the fixed descriptor. Its JSON parse
+  // tree cannot escape in InstalledRowRead. Keep the full descriptor quote.
+  guard @execution.compose_preparation_representation([
+      parsed,
+      writer,
+      {
+        record_headers: hash.record_headers,
+        reference_slots: hash.reference_slots,
+        scalar_words: hash.scalar_words,
+        owned_utf16_units: hash.owned_utf16_units,
+        owned_wire_bytes: hash.owned_wire_bytes,
+      },
+      @execution.preparation_collection_units(tree),
+      @execution.preparation_collection_units(controls),
+    ])
+    is Some(retained) &&
+    @execution.compose_preparation_representation([retained, exported])
+    is Some(peak) else {
+    return None
+  }
+  Some((peak, retained))
 }

@@ -388,18 +388,29 @@ test "Project contents lends the admitted listing and response profile only to i
   }
   let original = issue()
   let mut requested = 0L
+  let mut retained = 0L
   assert_true(
-    original.bind_content_profile(bytes => {
+    original.bind_content_profile((bytes, held) => {
       requested = bytes
+      retained = held
       false
     })
     is None,
   )
-  assert_true(requested > 0L)
+  assert_true(requested > retained && retained > 0L)
+  assert_true(
+    original.bind_content_profile((bytes, _) => bytes <= requested - 1L) is None,
+  )
   let catalog = original
-    .bind_content_profile(bytes => bytes == requested)
+    .bind_content_profile((bytes, held) => {
+      bytes == requested && held == retained
+    })
     .unwrap()
-  let other = issue().bind_content_profile(bytes => bytes == requested).unwrap()
+  let other = issue()
+    .bind_content_profile((bytes, held) => {
+      bytes == requested && held == retained
+    })
+    .unwrap()
   let declaration = catalog.declaration
   let listing = declaration.views
     .iter()

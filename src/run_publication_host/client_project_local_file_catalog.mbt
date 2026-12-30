@@ -154,7 +154,7 @@ pub fn ClientProjectPreparedLocalFileCatalog::issue(
 /// funding the descriptor in the Read that installed the local collection.
 pub fn ClientProjectLocalFileCatalog::bind_content_profile(
   self : Self,
-  reserve : (Int64) -> Bool,
+  reserve : (Int64, Int64) -> Bool,
 ) -> ClientProjectLocalFileCatalog? {
   let declaration = self.declaration
   guard declaration.views.iter().find_first(view => view.resource == "contents")
@@ -162,9 +162,10 @@ pub fn ClientProjectLocalFileCatalog::bind_content_profile(
     return Some(self)
   }
   guard @row_host.installed_row_read_profile_construction_inventory(declaration)
-    is Some(inventory) &&
-    @execution.preparation_representation_cost(inventory) is Some(bytes) &&
-    reserve(bytes) &&
+    is Some((peak, retained)) &&
+    @execution.preparation_representation_cost(peak) is Some(bytes) &&
+    @execution.preparation_representation_cost(retained) is Some(held) &&
+    reserve(bytes, held) &&
     @row_host.bind_installed_row_read_profile(declaration, view.source_ref)
     is Ok(bound) else {
     return None

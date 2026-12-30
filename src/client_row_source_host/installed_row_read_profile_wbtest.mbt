@@ -6,8 +6,14 @@ test "installed identity row codec binds only the same original response declara
     .iter()
     .find_first(view => view.resource == "contents")
     .unwrap()
-  let quote = installed_row_read_profile_construction_inventory(original).unwrap()
-  assert_true(@execution.preparation_representation_cost(quote).unwrap() > 0L)
+  let (quote, retained) = installed_row_read_profile_construction_inventory(
+    original,
+  ).unwrap()
+  let held = @execution.preparation_representation_cost(retained).unwrap()
+  assert_true(
+    held > 0L &&
+    @execution.preparation_representation_cost(quote).unwrap() > held,
+  )
   let bound = bind_installed_row_read_profile(original, view.source_ref).unwrap()
   assert_true(physical_equal(bound.views[0], original.views[0]))
   assert_eq(bound.catalog, original.catalog)

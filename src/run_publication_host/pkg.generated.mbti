@@ -7959,7 +7959,7 @@ pub struct ClientProjectLocalFileCatalog {
   version_cid : String
   // private fields
 }
-pub fn ClientProjectLocalFileCatalog::bind_content_profile(Self, (Int64) -> Bool) -> Self?
+pub fn ClientProjectLocalFileCatalog::bind_content_profile(Self, (Int64, Int64) -> Bool) -> Self?
 pub fn ClientProjectLocalFileCatalog::csv_transport(Self, String, ClientProjectLocalCsvSourceLimits) -> @client_row_source_host.LocalCsvPageTransport?
 pub fn ClientProjectLocalFileCatalog::directory(Self) -> String
 pub fn ClientProjectLocalFileCatalog::select_store_target(Self, @execution_authorization.AdmittedAccountConfiguration, String, String, String) -> ClientProjectLocalFileStoreTarget?
