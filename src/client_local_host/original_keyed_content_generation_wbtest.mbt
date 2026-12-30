@@ -98,9 +98,9 @@ fn original_keyed_version_content(
           is Some(
             @local_driver.ExecutionCapacityRefusal(
               ExecutionLimit,
-              65568L,
-              65567L,
-              147747441L,
+              125472L,
+              125471L,
+              147807345L,
             ),
           ),
         )

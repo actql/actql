@@ -307,9 +307,9 @@ fn original_keyed_version_history(
     // Nominal API-only read7 + handoff10, not a physical Model profile.
     (if same_ledger_consumer { 17L } else { 0L }),
     // The existing Content fixture keeps 147,681,874 B at the first
-    // actual 65,568 B growth request. Test 1 B below that cut only.
+    // actual 125,472 B growth request. Test 1 B below that cut only.
     execution_bytes: if workspace_one_short {
-      147747441L
+      147807345L
     } else {
       @row_source_host.row_acquisition_execution_capacity(acquisition) +
       4096L +
