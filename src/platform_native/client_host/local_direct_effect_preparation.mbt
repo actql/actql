@@ -1442,35 +1442,36 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
       raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(CustodyLost))
     }
     match
-      selected.preflight_http(
-        registered.rows,
-        first,
-        async fn(ordinal, row, check, occurrence) noraise {
-          self
-          .check_direct_registered_target(
-            operation,
-            policy,
-            run,
-            delivery,
-            prepared,
-            member_index,
-            ordinal,
-            physical.member_checks.length(),
-            row,
-            check,
-            occurrence,
-            record_current,
-            stop,
-            primitives,
-          )
-          .map(current => if current { None } else { Some(()) })
-        },
-        issue => DirectRowRequest(issue),
-      ) {
+      selected.preflight_http(registered.rows, first, async fn(
+        ordinal,
+        row,
+        check,
+        occurrence,
+      ) noraise {
+        self
+        .check_direct_registered_target(
+          operation,
+          policy,
+          run,
+          delivery,
+          prepared,
+          member_index,
+          ordinal,
+          physical.member_checks.length(),
+          row,
+          check,
+          occurrence,
+          record_current,
+          stop,
+          primitives,
+        )
+        .map(current => if current { None } else { Some(()) })
+        .map_err(issue => issue.application_issue())
+      }) {
       Ok(None) => ()
       Ok(Some(_)) =>
         return { ..prepared, refusal: DirectApplyPreflightRefused, }
-      Err(issue) => raise DirectRegisteredApplication(issue.application_issue())
+      Err(issue) => raise DirectRegisteredApplication(issue)
     }
   }
   let mut ledger = prepared.ledger

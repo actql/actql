@@ -1093,7 +1093,7 @@ fn settle_registered_row(
 /// Revalidate the original member and row checks for the entire ready suffix
 /// before its caller admits any dispatch. Each caller lends its current
 /// authority and the physical owner of the same declared check occurrence.
-async fn[Cause, Stop, Issue] NativeRegisteredMemberApplication::preflight_http(
+async fn[Cause, Stop] NativeRegisteredMemberApplication::preflight_http(
   self : Self[Cause],
   rows : Array[NativeRegisteredEffectRow],
   first : Int32,
@@ -1102,13 +1102,12 @@ async fn[Cause, Stop, Issue] NativeRegisteredMemberApplication::preflight_http(
     NativeRegisteredEffectHttpRow,
     NativeRegisteredEffectRead[Bool, Cause],
     NativeRegisteredEffectCheckOccurrence,
-  ) -> Result[Stop?, Issue] noraise,
-  prepare_issue : (NativeLocalInitialHostAttestationIssue) -> Issue,
-) -> Result[Stop?, Issue] noraise {
-  let unavailable = () => prepare_issue(HostAttestationUnavailable)
+  ) -> Result[Stop?, NativeLocalSavedEffectAnswerIssue] noraise,
+) -> Result[Stop?, NativeLocalSavedEffectAnswerIssue] noraise {
+  let unavailable = SavedEffectAnswerResume(HostAttestationUnavailable)
   guard self.physical is RegisteredHttp(physical) &&
     rows.get(self.offset + first) is Some(RegisteredHttpRow(first_row)) else {
-    return Err(unavailable())
+    return Err(unavailable)
   }
   for index, member_check in physical.member_checks {
     match check(first, first_row, member_check, MemberCheck(index)) {
@@ -1118,12 +1117,12 @@ async fn[Cause, Stop, Issue] NativeRegisteredMemberApplication::preflight_http(
   }
   for ordinal in first..<self.count {
     guard rows.get(self.offset + ordinal) is Some(RegisteredHttpRow(row)) else {
-      return Err(unavailable())
+      return Err(unavailable)
     }
     for index, slot in physical.row_checks {
       let read = match (slot.prepare)(ordinal, row) {
         Ok(value) => value
-        Err(issue) => return Err(prepare_issue(issue))
+        Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
       match
         check(
@@ -1179,28 +1178,28 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         Err(issue) => Err(SavedEffectAnswerResume(issue))
       }
   }
-  selected.preflight_http(
-    rows,
-    first,
-    async fn(ordinal, _, check, occurrence) noraise {
-      self.check_registered_effect(
-        continuation,
-        policy,
-        operation,
-        ledger,
-        run_id,
-        member_index,
-        selected.offset,
-        ordinal,
-        rows,
-        check,
-        physical,
-        occurrence,
-        untouched~,
-      )
-    },
-    issue => SavedEffectAnswerResume(issue),
-  )
+  selected.preflight_http(rows, first, async fn(
+    ordinal,
+    _,
+    check,
+    occurrence,
+  ) noraise {
+    self.check_registered_effect(
+      continuation,
+      policy,
+      operation,
+      ledger,
+      run_id,
+      member_index,
+      selected.offset,
+      ordinal,
+      rows,
+      check,
+      physical,
+      occurrence,
+      untouched~,
+    )
+  })
 }
 
 ///|
