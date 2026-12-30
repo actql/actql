@@ -117,27 +117,7 @@ pub fn NativeLocalHostConnection::lookup_submitted_run_state_by_id(
   run_id : String,
   now : Double,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
-  self.lookup_submitted_run_state_by_id_with_operations(
-    crypto,
-    principal,
-    connection,
-    run_id,
-    now,
-    operations=standalone_journal_access(self.database),
-  )
-}
-
-///|
-fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  run_id : String,
-  now : Double,
-  operations~ : NativeClientJournalOperationAccess,
-  capture~ : NativeLocalJournalCapture? = None,
-) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
+  let operations = standalone_journal_access(self.database)
   let selected = match
     self.select_original_run_id(
       crypto,
@@ -145,7 +125,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
       connection,
       run_id,
       operations~,
-      capture~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -159,7 +138,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
       principal,
       connection,
       selected.scope,
-      capture~,
     )
   }
   let state = match
@@ -171,7 +149,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
       request,
       now,
       operations~,
-      capture~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

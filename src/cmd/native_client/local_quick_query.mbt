@@ -429,8 +429,7 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
     FreshSubmissionInput
   }
   let (preflight, publication) = self.prepare_initial_business_submission(
-    host, capture, configuration, runtime, crypto, input_root, operation, child,
-    preflight,
+    host, capture, configuration, runtime, input_root, operation, child, preflight,
   )
   let original = match preflight {
     RetainedPreparation(wire) => return PresentedCommand(wire)

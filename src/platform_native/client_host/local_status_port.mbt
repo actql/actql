@@ -805,12 +805,12 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
   Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  guard authority.belongs_to_original_run_read(self) &&
-    original.scope == authority.scope else {
-    return Err(CustodyLost)
-  }
   self.with_original_journal_queries((host, queries) => {
     if model_store is Some(_) {
+      if self.check_saved_run_observation_authority(authority, original)
+        is Err(issue) {
+        return Err(issue)
+      }
       return Ok(
         host.lookup_submitted_run_state_with_authority(
           original.reference,
@@ -826,13 +826,16 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
     self.with_saved_run_start_observation(
       authority,
       (reconcile, candidate) => {
-        host
+        let start = if reconcile_unobserved_start {
+          SavedStartAlreadyReconciled
+        } else if reconcile {
+          ConfirmUnownedStart
+        } else {
+          ObserveSavedStart
+        }
+        self
         .read_saved_run_observation_snapshot(
-          queries,
-          authority,
-          original,
-          reconcile_start=reconcile,
-          explicitly_reconciled=reconcile_unobserved_start,
+          queries, authority, original, start,
         )
         .map(pair => {
           let (state, unobserved) = pair
@@ -846,20 +849,45 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
 }
 
 ///|
+priv enum NativeSavedRunStartAuthority {
+  ObserveSavedStart
+  ConfirmUnownedStart
+  SavedStartAlreadyReconciled
+}
+
+///|
+fn NativeLocalJournalCapture::check_saved_run_observation_authority(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  original : NativeClientOriginalRunSelection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if authority.belongs_to_original_run_read(self) &&
+    original.scope == authority.scope {
+    Ok(())
+  } else {
+    Err(CustodyLost)
+  }
+}
+
+///|
 // Restore by the authenticated original under one deferred SQLite snapshot.
 // The caller decides whether it already has proof of an unowned start.
 // Observation does not acquire publication custody or create a start claim.
-fn NativeLocalHostConnection::read_saved_run_observation_snapshot(
-  host : Self,
+fn NativeLocalJournalCapture::read_saved_run_observation_snapshot(
+  self : Self,
   queries : NativeLocalJournalReadQueries,
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
-  reconcile_start~ : Bool,
-  explicitly_reconciled~ : Bool,
+  start : NativeSavedRunStartAuthority,
 ) -> Result[
   (Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], Bool),
   NativeLocalAdoptionIssue,
 ] {
+  if self.check_saved_run_observation_authority(authority, original)
+    is Err(issue) {
+    return Err(issue)
+  }
+  let host = authority.host
   let operations = queries.operation_access()
   let reads = operations.reads
   queries.with_original_journal_snapshot(reads, () => {
@@ -874,8 +902,11 @@ fn NativeLocalHostConnection::read_saved_run_observation_snapshot(
           run,
           operations,
           None,
-          reconcile_unobserved_start=reconcile_start &&
-            (explicitly_reconciled || unobserved),
+          reconcile_unobserved_start=match start {
+            ObserveSavedStart => false
+            ConfirmUnownedStart => unobserved
+            SavedStartAlreadyReconciled => true
+          },
         )
       })
     Ok(

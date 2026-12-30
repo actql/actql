@@ -369,7 +369,6 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
     host,
     capture,
     configuration,
-    crypto,
     selection,
     intent,
     scope,
@@ -386,7 +385,6 @@ fn LocalCommandPreparationOriginal::select_explicit_submission(
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  crypto : @local_crypto.Library,
   selection : LocalRunSubmission,
   intent : @run_host.ClientSubmittedIntent,
   scope : String,
@@ -441,7 +439,7 @@ fn LocalCommandPreparationOriginal::select_explicit_submission(
           ExplicitSubmissionInput(selection, original_intent, scope)
         HeldPreparation | AlreadyAdmitted(_) =>
           self.observe_retained_submission_record(
-            host, capture, settings, crypto, record,
+            host, capture, settings, record,
           )
       }
     }
@@ -454,7 +452,6 @@ fn LocalCommandPreparationOriginal::observe_retained_submission_record(
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
   settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
   record : @local_host.NativeClientSubmittedIntentRecord,
 ) -> LocalRunSubmissionPreflight raise ClientStop {
   match @local_host.native_local_submission_record_phase(record) {
@@ -468,13 +465,7 @@ fn LocalCommandPreparationOriginal::observe_retained_submission_record(
         capture.has_initial_model_recovery_in_original_read(admission, retained),
       )
       RetainedSubmissionRun(
-        local_public_run_state_selection(
-          host,
-          settings,
-          crypto,
-          retained,
-          capture=Some(capture),
-        ),
+        local_public_run_state_selection(capture, settings, retained),
         if model_recovery {
           Some({
             admission,
@@ -496,7 +487,6 @@ fn LocalCommandPreparationOriginal::prepare_initial_business_submission(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
-  crypto : @local_crypto.Library,
   input_root : String,
   operation : String,
   child : @argparse.Matches,
@@ -526,7 +516,6 @@ fn LocalCommandPreparationOriginal::prepare_initial_business_submission(
           host,
           capture,
           configuration.settings,
-          crypto,
           record,
         ),
         None,

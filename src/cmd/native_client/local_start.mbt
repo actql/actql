@@ -136,13 +136,7 @@ async fn local_submission_start(
       is HeldPreparation {
       return business.original.local_held_request_reply(host, record)
     }
-    let saved = local_public_run_state_selection(
-      host,
-      settings,
-      crypto,
-      reference,
-      capture=Some(capture),
-    )
+    let saved = local_public_run_state_selection(capture, settings, reference)
     local_saved_run_reply(saved.state())
   }
   let name = optional(child, "request-name")

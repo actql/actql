@@ -2,30 +2,17 @@
 // Retain the actual selected original along with its State for same-call
 // receipt/Result observation. This is not another Run lookup or issuer.
 fn local_public_run_state_selection(
-  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
   settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
   reference : @local_host.NativeClientSubmissionReference,
-  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop {
-  let result = match capture {
-    Some(original) =>
-      local_host_result(
-        original.lookup_submitted_run_state_by_id_in_original_read(
-          settings.principal,
-          settings.connection,
-          @local_host.native_client_submission_request_id(reference),
-        ),
-      )
-    None =>
-      host.lookup_submitted_run_state_by_id(
-        crypto,
-        settings.principal,
-        settings.connection,
-        @local_host.native_client_submission_request_id(reference),
-        @env.now().to_double(),
-      )
-  }
+  let result = local_host_result(
+    capture.lookup_submitted_run_state_by_id_in_original_read(
+      settings.principal,
+      settings.connection,
+      @local_host.native_client_submission_request_id(reference),
+    ),
+  )
   let selected = match result {
     Ok(value) => value
     Err(issue) => stop(local_saved_state_issue(issue))

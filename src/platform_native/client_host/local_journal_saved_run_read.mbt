@@ -491,15 +491,13 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
     Ok(Err(issue)) => return Ok(Err(issue))
     Err(issue) => return Err(issue)
   }
-  let result = self.with_original_journal_queries((host, queries) => {
-    // A retained reply does not take the status recovery writer.
-    host
+  let result = self.with_original_journal_queries((_, queries) => {
+    self
     .read_saved_run_observation_snapshot(
       queries,
       authority,
       original,
-      reconcile_start=false,
-      explicitly_reconciled=false,
+      ObserveSavedStart,
     )
     .map(pair => pair.0)
   })

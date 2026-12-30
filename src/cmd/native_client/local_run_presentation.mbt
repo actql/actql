@@ -443,7 +443,6 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
         host,
         capture,
         configuration,
-        crypto,
         selection,
         intent,
         scope,
@@ -469,8 +468,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     _ => preflight
   }
   let (preflight, selection) = self.prepare_initial_business_submission(
-    host, capture, configuration, runtime, crypto, input_root, operation, child,
-    preflight,
+    host, capture, configuration, runtime, input_root, operation, child, preflight,
   )
   let json = child.flags.get("json").unwrap_or(false)
   if preflight is RetainedPreparation(wire) {
@@ -490,13 +488,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
         child,
       )
       |> ignore
-      local_public_run_state_selection(
-        host,
-        settings,
-        crypto,
-        original.reference(),
-        capture=Some(capture),
-      )
+      local_public_run_state_selection(capture, settings, original.reference())
     } else {
       reply
     }
