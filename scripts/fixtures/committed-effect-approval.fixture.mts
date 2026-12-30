@@ -100,7 +100,11 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
 }
 
 export function readModelApprovalSourceReservations(directory: string, checkpointCid: string) {
-  return observeJournal(directory, db => db.prepare(`
+  return observeJournal(directory, db => modelApprovalSourceReservations(db, checkpointCid));
+}
+
+function modelApprovalSourceReservations(db: DatabaseSync, checkpointCid: string) {
+  return db.prepare(`
     SELECT original.record_key AS key, length(original.body) AS heldBytes,
       capacity.reserved_bytes AS reservedBytes, capacity.reserved_objects AS reservedObjects
     FROM actql_records AS original
@@ -116,7 +120,56 @@ export function readModelApprovalSourceReservations(directory: string, checkpoin
         WHERE original.namespace = 'model_evidence_custody'
           AND capacity.reservation_key = 'model-checkpoint:' || original.record_key)
     ORDER BY key
-  `).all(checkpointCid + '/source/*', 'model-checkpoint:' + checkpointCid + '/source/*'));
+  `).all(checkpointCid + '/source/*', 'model-checkpoint:' + checkpointCid + '/source/*');
+}
+
+export function assertModelApprovalSourceReservations(directory: string, checkpointCid: string, count: number) {
+  const reservations = readModelApprovalSourceReservations(directory, checkpointCid);
+  assert.deepEqual(reservations.map(row => row.key),
+    Array.from({length: count}, (_, index) => checkpointCid + '/source/' + index));
+  for (const {heldBytes, reservedBytes, reservedObjects} of reservations) {
+    assert.equal(reservedObjects, 1);
+    assert(typeof heldBytes === 'number' && heldBytes > 0);
+    assert.equal(reservedBytes, heldBytes);
+  }
+  return reservations;
+}
+
+export function observeModelApprovalSourceRetirement(directory: string, checkpointCid: string,
+  runDefinitionCid: string, phase: 'cli-cold' | 'sdk-resumed' | 'sdk-cold') {
+  return observeJournal(directory, db => {
+    db.exec('BEGIN');
+    try {
+      const rows = modelApprovalSourceReservations(db, checkpointCid);
+      const run = db.prepare(`SELECT revision, json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+        FROM actql_records WHERE namespace = 'client_runs'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+        .get(runDefinitionCid);
+      const submission = db.prepare(`SELECT
+          json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS state
+        FROM actql_records WHERE namespace = 'client_submitted_intents'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?`)
+        .get(runDefinitionCid);
+      const checkpoint = typeof run?.checkpoint === 'string' ? JSON.parse(run.checkpoint) : undefined;
+      const artifact = typeof checkpoint?.checkpoint === 'string' ? JSON.parse(checkpoint.checkpoint) : undefined;
+      const match = artifact?.checkpoint_cid === checkpointCid;
+      const intent = match && typeof checkpoint?.resume_intent === 'string' ? JSON.parse(checkpoint.resume_intent) : undefined;
+      const checkpointState = match && typeof checkpoint?.state === 'string' ? JSON.parse(checkpoint.state) : undefined;
+      const saved = typeof submission?.state === 'string' ? JSON.parse(submission.state) : undefined;
+      console.log('packed mixed Model Source retirement ' + JSON.stringify({phase, checkpointCid,
+        runRowRevision: run?.revision, exactActiveCheckpoint: match, signed: match && typeof checkpoint?.verified_wire === 'string',
+        checkpointStatus: checkpointState?.status, resumeIntent: intent?.state, savedStatus: saved?.status,
+        savedControlRevision: saved?.control?.revision, physicalStop: saved?.control?.physical_stop,
+        entries: rows.map(({key, heldBytes, reservedBytes, reservedObjects}) => {
+          assert(typeof key === 'string');
+          return {slot: key.slice(checkpointCid.length + '/source/'.length), heldBytes, reservedBytes, reservedObjects};
+        }),
+      }));
+      return rows;
+    } finally {
+      db.exec('ROLLBACK');
+    }
+  });
 }
 
 const custodyKinds = ['capture', 'preview', 'checkpoint', 'continuation'] as const;
