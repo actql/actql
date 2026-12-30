@@ -2371,12 +2371,18 @@ export function registerSalesforceRecoveryTests() {
       const state = await saved.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.equal(state.run_id, held.run_id);
+      assert.equal(state.control?.physical_stop, 'confirmed');
       assert.deepEqual(await saved.result('answer').all(), rows);
       assert.deepEqual((await resumed.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
       await resumed.close();
       const complete = journal();
       assert.equal(complete.receipts.length, 2);
-      assert.deepEqual(complete, {...approved, receipts: complete.receipts});
+      // Closing an acknowledged successful application can retire the exact
+      // Preview. If maintenance is deferred, only the original may remain
+      // until the cold observation below.
+      if (complete.preview.length === 0) fixture.assertRetired!('succeeded');
+      else assert.deepEqual(complete.preview, approved.preview);
+      assert.deepEqual(complete, {...approved, receipts: complete.receipts, preview: complete.preview});
       assert.ok(complete.receipts.some(item => item.receipt_cid === partial.receipts[0].receipt_cid));
       assert.deepEqual(complete.receipts.map(item => item.effect_preview_cid),
         [projection.effect_preview_cid, projection.effect_preview_cid]);
