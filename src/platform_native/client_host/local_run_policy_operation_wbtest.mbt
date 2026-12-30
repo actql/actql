@@ -160,6 +160,7 @@ test "finite Policy original routing retains its first issuance without resampli
             1002.0,
             current_read,
             current_submission,
+            current_submission,
             operations~,
           )
           .unwrap()
@@ -227,6 +228,7 @@ test "finite Policy original routing retains its first issuance without resampli
             "not-a-new-time",
             1004.0,
             current_read,
+            current_submission,
             current_submission,
             operations~,
           )
@@ -300,6 +302,7 @@ test "finite Policy original routing refuses changed current before Run admissio
             1002.0,
             authorized,
             authorized,
+            authorized,
             operations~,
           )
           .unwrap()
@@ -353,5 +356,141 @@ test "finite Policy original routing refuses changed current before Run admissio
         )
       })
     })
+  })
+}
+
+///|
+test "Local Source preparation saves the original refusal without granting RunRead" {
+  with_canonical_saved_policy_resources(fixture => {
+    let name = "local-source-preparation-write"
+    let originals = canonical_finite_policy_files(name).map(file => {
+      if file.0 != @host.client_local_product_sdk_settings().account {
+        return file
+      }
+      let wire = @utf8.decode(file.1) catch {
+        _ => abort("Expected original Account UTF-8")
+      }
+      let restricted = wire.replace(
+        old="\"cancel\",\"publish\",\"read\",\"submit\"",
+        new="\"cancel\",\"publish\",\"submit\"",
+      )
+      guard restricted != wire else { abort("Expected original RunRead grant") }
+      (file.0, @utf8.encode(restricted))
+    })
+    canonical_saved_policy_read(
+      fixture,
+      name,
+      false,
+      capture => {
+        let (principal, connection) = @host.client_local_product_default_control()
+        assert_true(
+          capture.bind_run_policy_profile_in_original_read(
+            principal, connection, "profile.json", "read.json", "run.json",
+          )
+          is Err(Journal(AuthorizationDenied)),
+        )
+        let policy = capture
+          .bind_run_policy_profile_for_submission_in_original_read(
+            principal, connection, "profile.json", "read.json", "run.json",
+          )
+          .unwrap()
+        let sdk = capture
+          .bind_adopted_sdk_run_policy_for_submission_in_original_read(
+            local_source_answer=None,
+          )
+          .unwrap()
+        assert_eq(sdk.scope, policy.scope)
+        assert_true(sdk.sdk_publication_store() is Some(_))
+        let (intent, preparation, prepared) = source_policy_preparation()
+        let epoch = capture
+          .issue_epoch_in_original_read(
+            principal,
+            connection,
+            policy.scope,
+            1000.0,
+          )
+          .unwrap()
+        let reference = prepare_native_client_submission_reference(epoch, name).unwrap()
+        let original = capture
+          .record_submitted_intent_in_original_read(
+            principal,
+            connection,
+            policy.scope,
+            reference,
+            intent,
+            1001.0,
+            preparing_attempt=Some(("local", "original-selection")),
+          )
+          .unwrap()
+        let request = prepare_native_local_values_submission_identity(
+          prepared,
+          policy.scope,
+          reference,
+        ).unwrap()
+        let selection : NativeLocalCompiledRunSelection = {
+          original,
+          preparation,
+          request,
+          namespace_id: "local",
+          result_policy: Source,
+        }
+        let compilation = source_policy_compilation(prepared, policy.scope)
+        let problem = NativeLocalFilePreparationIssue::AcquisitionDeferred
+          .submission_refusal()
+          .unwrap()
+        let ports : NativeLocalCompiledRunPorts[NativeLocalCompiledRunIssue] = {
+          issue_time: "2026-10-13T00:00:00.001Z",
+          clock: () => 1002.0,
+          compile: _ => Ok(compilation.compilation),
+          adopt: _ => Ok(None),
+          selection_current: None,
+          refuse: issue => issue,
+        }
+        assert_true(
+          capture.prepare_original_compiled_admission(
+            policy,
+            prepared,
+            selection,
+            ports,
+            (_, _, _, _) => abort("unexpected hold"),
+            false,
+          )
+          is Err(Acceptance(Journal(AuthorizationDenied))),
+        )
+        assert_eq(
+          finite_policy_submission_row(capture, reference).revision,
+          original.revision,
+        )
+        let refused = capture.prepare_original_compiled_admission(
+          policy,
+          prepared,
+          selection,
+          { ..ports, adopt: _ => Err(AcquisitionRefused(problem)), },
+          (_, _, _, _) => abort("unexpected hold"),
+          false,
+        )
+        guard refused is Err(SourcePreparationRefused(saved)) else {
+          fail("Expected confirmed original Source refusal")
+        }
+        assert_eq(saved.revision, original.revision + 1L)
+        assert_eq(saved.reference.wire, reference.wire)
+        assert_eq(saved.preparation_problem, Some(problem))
+        assert_eq(
+          @host.client_submitted_intent_wire(saved.intent),
+          @host.client_submitted_intent_wire(intent),
+        )
+        assert_true(saved.run_admission is None)
+        assert_true(finite_policy_saved_row(capture, request) is None)
+        assert_true(
+          capture.read_policy_preparation_refusal_in_original_read(
+            sdk,
+            policy.scope,
+            saved,
+          )
+          is Err(Journal(AuthorizationDenied)),
+        )
+      },
+      effect_files=Some(originals),
+    )
   })
 }

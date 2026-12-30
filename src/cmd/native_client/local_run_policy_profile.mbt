@@ -19,7 +19,7 @@ fn local_run_policy_binding(
     return Some(
       local_business_policy_result(
         original,
-        original.capture.bind_run_policy_profile_in_original_read(
+        original.capture.bind_run_policy_profile_for_submission_in_original_read(
           settings.principal,
           settings.connection,
           profile,

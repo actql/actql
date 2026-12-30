@@ -200,8 +200,15 @@ pub fn NativeLocalHostConnection::bind_run_policy_profile(
   store_file : String,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
   self.bind_run_policy_profile_with_capture(
-    crypto, principal, connection, profile_file, read_file, run_file, retention_file,
+    crypto,
+    principal,
+    connection,
+    profile_file,
+    read_file,
+    run_file,
+    retention_file,
     store_file,
+    ReadRunPolicy,
   )
 }
 
@@ -216,6 +223,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   run_file : String,
   retention_file : String,
   store_file : String,
+  access : NativeRunPolicyAccess,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
   sdk_roles~ : @host.ClientLocalProductSDKSettings? = None,
@@ -429,7 +437,11 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   let current = match (capture, https_authority) {
     (Some(_), Some(_)) => true
     (Some(original), None) =>
-      binding.current_in_original_read(original, None, false)
+      binding.current_run_policy_authority(original, None, ReadRunPolicy) ||
+      (
+        access is PrepareRunPolicy &&
+        binding.current_run_policy_authority(original, None, PrepareRunPolicy)
+      )
     (None, _) => binding.current_for(self.journal, None, false)
   }
   if !current {
@@ -767,6 +779,7 @@ pub fn NativeLocalRunPolicyBinding::prepare_submission_policy(
     now,
     () => self.current_for(self.host.journal, Some(request), false),
     () => self.current_for(self.host.journal, Some(request), true),
+    () => self.current_for(self.host.journal, Some(request), true),
     operations=standalone_journal_access(self.host.database),
   )
 }
@@ -833,20 +846,30 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   observed_at : String,
   now : Double,
   current_read : () -> Bool,
+  current_preparation : () -> Bool,
   current_submission : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
   replay_unstarted~ : Bool = false,
   target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
+  let before_run : () -> Result[Unit, NativeClientRunJournalIssue] = () => {
+    if current_read() {
+      Ok(())
+    } else {
+      Err(AuthorizationDenied)
+    }
+  }
+  let current_intent = () => current_read() || current_preparation()
   let recovery_offered = match
     self.host.journal.lookup_submitted_intent_with_operations(
       self.host.epoch,
       reference,
       self.scope,
-      current_read(),
+      current_intent(),
       now,
       operations~,
+      before_run=Some(before_run),
     ) {
     Ok(Submitted(original)) => original.unstarted_run_replay
     Ok(UnresolvedSubmissionHistory) => return Err(CustodyLost)
@@ -865,11 +888,15 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   }
   self.host.journal.transaction_with_reads(
     () => {
-      if !current_read() {
+      if !current_intent() {
         return Err(AuthorizationDenied)
       }
       let original = match
-        self.host.journal.retained_submission(reference, reads~) {
+        self.host.journal.retained_submission(
+          reference,
+          reads~,
+          before_run=Some(before_run),
+        ) {
         Ok(Some(value)) => value
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
@@ -936,7 +963,12 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
         Ok(Some(_)) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
-      if !current_submission() {
+      let current_pending = if original.preparation_checkpoint is Some(_) {
+        current_submission
+      } else {
+        current_preparation
+      }
+      if !current_pending() {
         return Err(AuthorizationDenied)
       }
       let issued_at = match
@@ -954,7 +986,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
         Ok(value) => value
         Err(_) => return Err(CustodyLost)
       }
-      if !current_submission() {
+      if !current_pending() {
         return Err(AuthorizationDenied)
       }
       if self.preparation_claim is Some(claim) &&

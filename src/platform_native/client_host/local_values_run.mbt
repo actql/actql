@@ -346,6 +346,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       )
     }
   } else if waiting is Some(reviewer) {
+    if !policy.current_in_original_read(self, Some(selection.request), true) {
+      return Err((ports.refuse)(Acceptance(Journal(AuthorizationDenied))))
+    }
     return hold(compiled, retention, issued_at, reviewer).map(_ => None)
   }
   let definition = match reopened {
@@ -451,6 +454,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       is Err(issue) {
       return Err(issue)
     }
+  }
+  if !policy.current_in_original_read(self, Some(selection.request), true) {
+    return Err((ports.refuse)(Acceptance(Journal(AuthorizationDenied))))
   }
   Ok(Some({ run, managed, issued_at, reopened: reopened.map(pair => pair.1), }))
 }

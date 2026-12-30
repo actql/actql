@@ -164,7 +164,11 @@ fn NativeLocalHostConnection::validate_read_evidence(
       }
       guard reads is Some(current_reads) else { return Err(CustodyLost) }
       let policy = match
-        self.bind_adopted_sdk_run_policy(original_capture, current_reads) {
+        self.bind_adopted_sdk_run_policy(
+          original_capture,
+          current_reads,
+          ReadRunPolicy,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -378,6 +382,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
             roles.run_file,
             roles.retention_file,
             roles.store_file,
+            ReadRunPolicy,
             capture~,
           )
         }

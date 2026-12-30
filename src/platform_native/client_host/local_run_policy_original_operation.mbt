@@ -1,4 +1,11 @@
 ///|
+priv enum NativeRunPolicyAccess {
+  ReadRunPolicy
+  PrepareRunPolicy
+  AcceptRunPolicy
+}
+
+///|
 // Current Policy authority is observed from this same captured adoption and
 // entered Read. The original profile remains DATA, not an issuer or grant.
 fn NativeLocalRunPolicyBinding::current_in_original_read(
@@ -7,7 +14,18 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
   request : @host.ClientRequestIdentity?,
   new_submission : Bool,
 ) -> Bool {
-  if self.https_write is Some(write) && new_submission {
+  let access = if new_submission { AcceptRunPolicy } else { ReadRunPolicy }
+  self.current_run_policy_authority(capture, request, access)
+}
+
+///|
+fn NativeLocalRunPolicyBinding::current_run_policy_authority(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity?,
+  access : NativeRunPolicyAccess,
+) -> Bool {
+  if self.https_write is Some(write) && !(access is ReadRunPolicy) {
     return (
         request is None ||
         (
@@ -17,8 +35,7 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
       ) &&
       write.current(capture, self.principal, self.connection, self.scope)
   }
-  self.current_local_account_in_original_read(capture, request, new_submission)
-  is Some(_)
+  self.local_run_policy_account(capture, request, access) is Some(_)
 }
 
 ///|
@@ -27,6 +44,17 @@ fn NativeLocalRunPolicyBinding::current_local_account_in_original_read(
   capture : NativeLocalJournalCapture,
   request : @host.ClientRequestIdentity?,
   new_submission : Bool,
+) -> @authorization.AdmittedAccountConfiguration? {
+  let access = if new_submission { AcceptRunPolicy } else { ReadRunPolicy }
+  self.local_run_policy_account(capture, request, access)
+}
+
+///|
+fn NativeLocalRunPolicyBinding::local_run_policy_account(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity?,
+  access : NativeRunPolicyAccess,
 ) -> @authorization.AdmittedAccountConfiguration? {
   capture
   .with_current_adoption_material_in_original_read((host, material, _operations) => {
@@ -63,7 +91,7 @@ fn NativeLocalRunPolicyBinding::current_local_account_in_original_read(
         return Err(CustodyLost)
       }
     }
-    if !new_submission && capture.read_transfer is Some(read) {
+    if access is ReadRunPolicy && capture.read_transfer is Some(read) {
       return capture
         .observed_run_allowed(
           host,
@@ -81,10 +109,10 @@ fn NativeLocalRunPolicyBinding::current_local_account_in_original_read(
           }
         })
     }
-    let operations = if new_submission {
-      ["submit", "publish", "read"]
-    } else {
-      ["read"]
+    let operations = match access {
+      ReadRunPolicy => ["read"]
+      PrepareRunPolicy => ["submit", "publish"]
+      AcceptRunPolicy => ["submit", "publish", "read"]
     }
     for operation in operations {
       match
@@ -123,6 +151,50 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
   run_file : String,
   https_authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.bind_selected_run_policy(
+    principal,
+    connection,
+    profile_file,
+    read_file,
+    run_file,
+    ReadRunPolicy,
+    https_authority~,
+  )
+}
+
+///|
+/// Select the retained Policy for private preparation under the current submit
+/// and publish permissions. Run admission and disclosure authorize separately.
+pub fn NativeLocalJournalCapture::bind_run_policy_profile_for_submission_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  profile_file : String,
+  read_file : String,
+  run_file : String,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.bind_selected_run_policy(
+    principal,
+    connection,
+    profile_file,
+    read_file,
+    run_file,
+    PrepareRunPolicy,
+    https_authority=None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::bind_selected_run_policy(
+  self : Self,
+  principal : String,
+  connection : String,
+  profile_file : String,
+  read_file : String,
+  run_file : String,
+  access : NativeRunPolicyAccess,
+  https_authority~ : NativeLocalPolicyAuthority?,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   match self.check_current_in_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -160,6 +232,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
     roles.run_file,
     roles.retention_file,
     roles.store_file,
+    access,
     capture=Some(self),
     https_authority~,
   )
@@ -175,6 +248,28 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
   https_authority~ : NativeLocalPolicyAuthority? = None,
   local_source_answer~ : NativeLocalSourceHostAnswer? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.bind_adopted_sdk_policy(
+    ReadRunPolicy,
+    https_authority,
+    local_source_answer,
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_for_submission_in_original_read(
+  self : Self,
+  local_source_answer~ : NativeLocalSourceHostAnswer?,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.bind_adopted_sdk_policy(PrepareRunPolicy, None, local_source_answer)
+}
+
+///|
+fn NativeLocalJournalCapture::bind_adopted_sdk_policy(
+  self : Self,
+  access : NativeRunPolicyAccess,
+  https_authority : NativeLocalPolicyAuthority?,
+  local_source_answer : NativeLocalSourceHostAnswer?,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   if self.retained_operator_settings() is Some((settings, _, _)) {
     guard settings.run_policy_profile_file is Some(profile) &&
       settings.read_file is Some(read) &&
@@ -182,12 +277,13 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
       return Err(CustodyLost)
     }
     return self
-      .bind_run_policy_profile_in_original_read(
+      .bind_selected_run_policy(
         settings.principal,
         settings.connection,
         profile,
         read,
         run,
+        access,
         https_authority~,
       )
       .bind(policy => {
@@ -204,7 +300,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
     operations,
   ) => {
     host
-    .bind_adopted_sdk_run_policy(self, operations.reads)
+    .bind_adopted_sdk_run_policy(self, operations.reads, access)
     .map_err(issue => Journal(issue))
   })
 }
@@ -316,6 +412,7 @@ fn NativeLocalJournalCapture::bind_configured_https_policy_in_original_read(
       roles.compute,
       roles.retention,
       roles.store,
+      ReadRunPolicy,
       capture=Some(self),
       reads=Some(operations.reads),
       sdk_roles=Some(roles),
@@ -330,6 +427,7 @@ fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
   reads : NativeClientJournalReadAccess,
+  access : NativeRunPolicyAccess,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
   let roles = @host.client_local_product_sdk_settings()
   let (principal, connection) = @host.client_local_product_default_control()
@@ -354,6 +452,7 @@ fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
     roles.compute,
     roles.retention,
     roles.store,
+    access,
     capture=Some(capture),
     reads=Some(reads),
     sdk_roles=Some(roles),
@@ -382,8 +481,8 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
     if !physical_equal(host, binding.host) {
       return Err(CustodyLost)
     }
-    // The original named write can observe its own submission during
-    // preparation. This predicate cannot be used by a public Run lookup.
+    // The same write may inspect its pending intent before a Run exists.
+    // Reading an admitted Run and accepting work use their own checks.
     let current_submission = () => {
       binding.current_in_original_read(self, Some(request), true)
     }
@@ -398,6 +497,13 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
         current_submission
       } else {
         () => binding.current_in_original_read(self, Some(request), false)
+      },
+      () => {
+        binding.current_run_policy_authority(
+          self,
+          Some(request),
+          PrepareRunPolicy,
+        )
       },
       current_submission,
       operations~,

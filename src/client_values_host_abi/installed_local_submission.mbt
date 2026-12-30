@@ -1107,6 +1107,11 @@ fn installed_local_observe_accepted_reply(
       now,
       https_write=policy.configured_https_write().map(pair => pair.1),
       namespace_id=Some(namespace_id),
+      run_read_policy=if policy.configured_https_write() is None {
+        Some(policy)
+      } else {
+        None
+      },
     ) {
     Ok(Submitted(record)) => {
       let history = submitted.restart.map(restart => {
@@ -2247,7 +2252,16 @@ async fn run_installed_local_submission(
           }
         }
         let policy = require_installed_local_submission(
-          installed_local_submit_policy(journal, authority, source_answer~),
+          match (entry, authority) {
+            (SubmitOriginal(_), AdoptedLocal) =>
+              journal
+              .bind_adopted_sdk_run_policy_for_submission_in_original_read(
+                local_source_answer=source_answer,
+              )
+              .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+            _ =>
+              installed_local_submit_policy(journal, authority, source_answer~)
+          },
         )
         let (principal, connection) = policy.subjects()
         let scope = match policy.configured_https_write() {
