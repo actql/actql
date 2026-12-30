@@ -160,6 +160,7 @@ fn LocalCommandPreparationOriginal::restore_waiting_effect_preview(
       settings.connection,
       installation.namespace_id,
       () => @env.now().to_double(),
+      @local_host.AdoptedLocalCheckpointAnswer,
       review => observation.saved_effect_review = Some(review),
     ),
   )

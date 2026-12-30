@@ -346,7 +346,7 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
   self : Self,
   capture : NativeLocalJournalCapture,
   selected : NativeLocalCheckpointSelection,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
   let unsent = self.registered_unsent_stop
   let terminal = self.registered_terminal
@@ -359,10 +359,16 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
     capture
     .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
     .bind(_ => {
-      let subject = match configured_reviewer {
-        None => None
-        Some((principal, account)) => {
-          guard account() is Some(wire) else {
+      let subject = match answer_origin {
+        AdoptedLocalCheckpointAnswer => None
+        ConfiguredHttpsCheckpointAnswer(_, account, _) => {
+          let policy = match
+            capture.bind_adopted_sdk_run_policy_in_original_read() {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          let (principal, _) = policy.subjects()
+          guard account(principal) is Some(wire) else {
             return Err(Journal(AuthorizationDenied))
           }
           Some((principal, wire))

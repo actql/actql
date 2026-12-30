@@ -15,7 +15,7 @@ struct NativeLocalSavedEffectReview {
   mut approval_original : NativeLocalSavedEffectApprovalOriginal?
   mut target_inputs : (NativeLocalSavedEffectOriginal, NativeLocalFileRun)?
   mut operator_signer : String?
-  mut target_account : ((String) -> Bytes?)?
+  answer_origin : NativeLocalCheckpointAnswerOrigin
   mut target_reads : NativeLocalEffectReadPermits?
   mut target_original : NativeLocalSavedTargetRead?
   mut retained_persisted : @checkpoint.PersistedCheckpoint?
@@ -56,6 +56,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
   principal : String,
   connection : String,
   namespace_id : String,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[NativeLocalSavedEffectReview, NativeLocalAdoptionIssue] {
   match
     self.prepare_model_entry_construction(
@@ -90,7 +91,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
     approval_original: None,
     target_inputs: None,
     operator_signer: None,
-    target_account: None,
+    answer_origin,
     target_reads: None,
     target_original: None,
     retained_persisted: None,
@@ -117,6 +118,7 @@ pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(
   connection : String,
   namespace_id : String,
   now : () -> Double,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
   retain : (NativeLocalSavedEffectReview) -> Unit,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   native_timing_begin(38)
@@ -130,7 +132,7 @@ pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(
   )
   .bind(_ => {
     self.prepare_saved_effect_review(
-      store, selected, principal, connection, namespace_id,
+      store, selected, principal, connection, namespace_id, answer_origin,
     )
   })
   .bind(review => {
@@ -456,7 +458,6 @@ pub fn NativeLocalSavedEffectReview::retire_read_aliases(
   self.retained_persisted = None
   self.approval_original = None
   self.target_inputs = None
-  self.target_account = None
   self.target_reads = None
   self.target_original = None
   if self._retained_restoration is Some(restoration) &&

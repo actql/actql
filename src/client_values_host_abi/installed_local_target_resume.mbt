@@ -304,18 +304,15 @@ async fn InstalledLocalSdkLease::drive_target_read(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
-  https_target : (String, (String) -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   observe : (InstalledLocalAnswerObservation) -> Unit,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   self.drive_resumed_submission(
-    ReopenTargetRead({
-      selected,
-      current_account: https_target.map(pair => pair.1),
-    }),
+    ReopenTargetRead({ selected, answer_origin, }),
     now,
     yield_turn,
     ports,
-    https_target.map(pair => pair.0),
+    None,
     observe,
   )
 }

@@ -448,7 +448,7 @@ fn NativeLocalJournalCapture::authenticate_target_answer(
   account : @authorization.AdmittedAccountConfiguration,
   at : String,
   current : () -> Bool,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   (
     @host.ClientEffectClosedOriginal,
@@ -482,7 +482,7 @@ fn NativeLocalJournalCapture::authenticate_target_answer(
     read_scope_cid,
     at,
     current,
-    effect_current_account~,
+    answer_origin~,
   )
   .map(pair => Some((closed, pair.0, pair.1)))
 }
@@ -501,7 +501,7 @@ fn NativeLocalJournalCapture::archived_target_permit(
   account : @authorization.AdmittedAccountConfiguration,
   clock : () -> String,
   current : () -> Bool,
-  effect_current_account~ : ((String) -> Bytes?)?,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[NativeTargetReadPermit?, NativeLocalAdoptionIssue] {
   let (closed, verified, permit) = match
     self.authenticate_target_answer(
@@ -513,7 +513,7 @@ fn NativeLocalJournalCapture::archived_target_permit(
       account,
       clock(),
       current,
-      effect_current_account~,
+      answer_origin~,
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
@@ -543,7 +543,7 @@ fn NativeLocalJournalCapture::claim_preflight_start(
   ) -> @host.ClientEffectReadReview?,
   owner_current : () -> Bool,
   retain : (NativeClientWorkFirstStart) -> Unit,
-  effect_current_account : ((String) -> Bytes?)?,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue],
   NativeLocalAdoptionIssue,
@@ -593,7 +593,7 @@ fn NativeLocalJournalCapture::claim_preflight_start(
       read_scope_cid,
       at,
       current,
-      effect_current_account~,
+      answer_origin~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

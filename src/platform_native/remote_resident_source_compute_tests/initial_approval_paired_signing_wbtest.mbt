@@ -196,7 +196,12 @@ fn paired_initial_approved_proof_probe(
   assert_true(verified.contains("\"approval_evidence\":"))
   assert_true(verified.contains("\"decision\":\"approved\""))
   assert_true(host_signing.sign_once() is Err(_))
-  assert_true(host_signing.prepare_effect_resume_original() is Err(_))
+  assert_true(
+    host_signing.prepare_effect_resume_original(
+      @client.AdoptedLocalCheckpointAnswer,
+    )
+    is Err(_),
+  )
   let applied = host_signing.admit_original_resolution()
     |> paired_approval_require(step=21)
   assert_eq(
@@ -206,7 +211,9 @@ fn paired_initial_approved_proof_probe(
   fixture.host_applied = true
   let continuation = if fixture.probe_resume {
     Some(
-      host_signing.prepare_effect_resume_original()
+      host_signing.prepare_effect_resume_original(
+        @client.AdoptedLocalCheckpointAnswer,
+      )
       |> paired_approval_require(step=28),
     )
   } else {

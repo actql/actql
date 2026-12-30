@@ -142,7 +142,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
   approval_wire : String?,
   namespace_id : String,
   now : Double,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
   control~ : NativeLocalStoreOperation? = None,
 ) -> Result[NativeLocalSignedCheckpointSelection?, NativeLocalAdoptionIssue] {
   let limits = native_checkpoint_limits()
@@ -181,9 +181,9 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let subject = match configured_reviewer {
-        Some((authenticated, _)) => authenticated
-        None => principal
+      let subject = match answer_origin {
+        ConfiguredHttpsCheckpointAnswer(authenticated, _, _) => authenticated
+        AdoptedLocalCheckpointAnswer => principal
       }
       if !reviewers.any(entry => {
           entry.principal_id == subject &&
@@ -194,7 +194,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
       }
     }
   }
-  if configured_reviewer is None && control is None {
+  if answer_origin is AdoptedLocalCheckpointAnswer && control is None {
     match
       self.lookup_preparation_by_id_in_original_read(
         principal, connection, namespace_id, id,
@@ -215,7 +215,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
       resolution_wire,
       approval_wire,
       now,
-      configured_reviewer~,
+      answer_origin~,
       control~,
     )
     .map(value => {

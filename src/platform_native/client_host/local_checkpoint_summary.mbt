@@ -1,4 +1,13 @@
 ///|
+/// The authenticated origin is chosen at the command or transport boundary.
+/// The HTTPS port observes the current Account of a named principal, including
+/// the retained Run owner when that owner is distinct from the reviewer.
+pub(all) enum NativeLocalCheckpointAnswerOrigin {
+  AdoptedLocalCheckpointAnswer
+  ConfiguredHttpsCheckpointAnswer(String, (String) -> Bytes?, String)
+}
+
+///|
 /// Select the current RunRead authority and the adopted Store in the same Read.
 pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(
   self : Self,

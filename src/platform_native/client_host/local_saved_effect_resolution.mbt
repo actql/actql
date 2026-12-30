@@ -643,7 +643,6 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   resolution_wire : String,
   approval_evidence_wire : String?,
   host_configuration_file : String,
-  configured_reviewer : (String, () -> Bytes?)?,
   signed_attempt : Ref[Bool]?,
 ) -> Result[
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
@@ -665,10 +664,15 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   }
   let scope = @host.client_request_authority_scope_cid(self.selected.request)
   let now = () => @env.now().to_double()
-  let (binding, key) = if configured_reviewer is Some((principal, account)) &&
+  let (binding, key) = if self.answer_origin
+    is ConfiguredHttpsCheckpointAnswer(principal, account, _) &&
     principal != self.principal {
     let installed = match
-      self.capture.configured_effect_answer_reviewer(principal, account, scope) {
+      self.capture.configured_effect_answer_reviewer(
+        principal,
+        () => account(principal),
+        scope,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionOriginal(issue))
     }
@@ -796,9 +800,9 @@ fn NativeLocalSavedEffectReview::saved_effect_answer_owner_current(
   guard self.capture.configuration_in_original_read() is Ok(original) else {
     return false
   }
-  let current = match self.target_account {
-    None => Some(original)
-    Some(observe) =>
+  let current = match self.answer_origin {
+    AdoptedLocalCheckpointAnswer => Some(original)
+    ConfiguredHttpsCheckpointAnswer(_, observe, _) =>
       observe(self.principal).bind(wire => {
         self.capture
         .configured_effect_original_account(host, self.principal, scope, wire)
@@ -862,7 +866,7 @@ fn NativeLocalSavedEffectReview::commit_saved_effect_reviewer_resolution(
   }
   let continuation = if retain_resume &&
     materials.original.artifact.checkpoint.kind == @checkpoint.EffectSet {
-    match signing.prepare_effect_resume_original() {
+    match signing.prepare_effect_resume_original(self.answer_origin) {
       Ok(value) => Some(value)
       Err(issue) => return Err(SavedResolutionHost(issue))
     }
@@ -878,7 +882,7 @@ fn NativeLocalSavedEffectReview::commit_saved_effect_reviewer_resolution(
 }
 
 ///|
-pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(
+fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(
   self : NativeLocalSavedEffectReview,
   action : String,
   host_configuration_file : String,
@@ -891,7 +895,7 @@ pub fn NativeLocalSavedEffectReview::resolve_initial_in_original_read(
 ///|
 /// Sign an open Checkpoint, or continue its already recorded first pending
 /// approval. The existing Read retains the original before any claim.
-pub fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(
+fn NativeLocalSavedEffectReview::resolve_initial_resume_in_original_read(
   self : NativeLocalSavedEffectReview,
   host_configuration_file : String,
 ) -> Result[
@@ -939,9 +943,20 @@ pub(all) enum NativeLocalEffectCheckpointActionIssue {
 }
 
 ///|
+fn checkpoint_answer_action_allowed(
+  origin : NativeLocalCheckpointAnswerOrigin,
+  action : NativeLocalEffectCheckpointAction,
+) -> Bool {
+  match (origin, action) {
+    (ConfiguredHttpsCheckpointAnswer(_, _, _), Approve | Reject) => false
+    _ => true
+  }
+}
+
+///|
 /// Resolve or recover the same restored checkpoint under its original Read.
 /// Preserve the acknowledged continuation before returning the Journal flight.
-pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
+fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   self : Self,
   journal : NativeLocalStoreOperation,
   action : NativeLocalEffectCheckpointAction,
@@ -952,8 +967,6 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   project_file_store_only~ : Bool,
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
   signed_attempt~ : Ref[Bool]?,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
@@ -970,8 +983,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
     let record = match action {
       Reconcile | Approve if self.target_original is Some(original) &&
         original.record.state.status == @publication.Resuming =>
-        match
-          self.reopen_target_answer(original, now(), effect_current_account) {
+        match self.reopen_target_answer(original, now()) {
           Ok(record) => record
           Err(issue) => return Err(Resolution(issue))
         }
@@ -988,8 +1000,6 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
           self.restore_effect_resume_in_original_read(
             host_configuration_file,
             settlement_only=if resume_pending { None } else { Some(true) },
-            configured_reviewer~,
-            effect_current_account~,
           ) {
           Ok(continuation) => {
             retain_resume(continuation)
@@ -1009,7 +1019,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
       SignedResolution(resolution, approval) =>
         match
           self.resolve_signed_original_in_original_read(
-            resolution, approval, host_configuration_file, configured_reviewer, signed_attempt,
+            resolution, approval, host_configuration_file, signed_attempt,
           ) {
           Ok((record, continuation)) => {
             if continuation is Some(original) {
@@ -1077,7 +1087,7 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
   resolution_wire : String,
   approval_wire : String?,
   now : Double,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
   control~ : NativeLocalStoreOperation?,
 ) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, material, access) => {
@@ -1136,12 +1146,14 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
       @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
       return Err(Journal(AuthorizationDenied))
     }
-    let reviewer = if configured_reviewer
-      is Some((authenticated, current_account)) &&
+    let reviewer = if answer_origin
+      is ConfiguredHttpsCheckpointAnswer(authenticated, current_account, _) &&
       authenticated != principal {
       match
         self.configured_effect_answer_reviewer(
-          authenticated, current_account, scope,
+          authenticated,
+          () => current_account(authenticated),
+          scope,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

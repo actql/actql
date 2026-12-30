@@ -157,8 +157,7 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
-  configured_reviewer~ : (String, () -> Bytes?)?,
-  effect_current_account~ : ((String) -> Bytes?)?,
+  answer_origin~ : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
   self.with_saved_effect_answer(original, journal, runtime, installation, (
     saved,
@@ -179,8 +178,7 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
         approval_wire,
         now,
         may_have_answered,
-        configured_reviewer~,
-        effect_current_account~,
+        answer_origin~,
       ) {
       Ok(result) =>
         Ok(installed_saved_effect_reply(result, selected.checkpoint_cid()))

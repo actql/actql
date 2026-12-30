@@ -659,7 +659,9 @@ pub fn client_installed_configured_https_reconcile(
       now,
       yield_turn,
       ports,
-      https_target=Some((realization, current_account)),
+      @installed_host.ConfiguredHttpsCheckpointAnswer(
+        authenticated_principal, current_account, realization,
+      ),
     )
     .map_err(installed_reconcile_public_issue)
   })

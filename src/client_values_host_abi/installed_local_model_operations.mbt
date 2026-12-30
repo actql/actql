@@ -18,8 +18,11 @@ pub fn client_installed_local_resolve(
   ports : InstalledLocalCheckpointPorts,
 ) -> Result[String, String] {
   lease.with_local_work(lease => {
-    resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-      lease.original.start_checkpoint_work(targets, now, yield_turn, ports)
+    let answer_origin = @installed_host.AdoptedLocalCheckpointAnswer
+    resolve_installed_local_checkpoint_batch(lease, items, now, answer_origin, targets => {
+      lease.original.start_checkpoint_work(
+        targets, now, yield_turn, ports, answer_origin,
+      )
     })
   })
 }
@@ -33,8 +36,7 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  https_target~ : (String, (String) -> Bytes?)? = None,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard !targets.is_empty() else { return Ok(()) }
   guard original.connections.connect() is Some(connection) else {
@@ -43,12 +45,7 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   let lease = { original, connection, owns_runtime: false, }
   let release = () => original.return_checkpoint_work_connection(connection)
   let started = lease.start_original_checkpoint_targets(
-    targets,
-    now,
-    yield_turn,
-    ports,
-    configured_reviewer~,
-    https_target~,
+    targets, now, yield_turn, ports, answer_origin,
   )
   if started is Ok(Some(work)) {
     @js_async.Promise::from_async(() => {
@@ -81,15 +78,14 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  https_target~ : (String, (String) -> Bytes?)? = None,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
   start_acknowledged_checkpoint_targets(
     targets,
     selected => {
       let target = match selected {
         AnsweredPreparation(held) => {
-          guard configured_reviewer is None && https_target is None else {
+          guard answer_origin is @installed_host.AdoptedLocalCheckpointAnswer else {
             return Err(Adoption(Journal(AuthorizationDenied)))
           }
           return Ok(Some(PreparationAnswerWork(held)))
@@ -106,7 +102,7 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
         now,
         ports,
         _ => Ok(()),
-        configured_reviewer~,
+        answer_origin,
       )
       .map(work => {
         work.map(submission => {
@@ -139,17 +135,12 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
         RegisteredEffectAnswerWork(target) if target.checkpoint_kind() ==
           @checkpoint.ReadAccess =>
           self.drive_target_read(
-            target, now, yield_turn, ports, https_target, observe,
+            target, now, yield_turn, ports, answer_origin, observe,
           )
         RegisteredEffectAnswerWork(target) =>
           self
           .drive_original_effect_target(
-            target,
-            now,
-            ports,
-            configured_reviewer,
-            observe,
-            effect_current_account=https_target.map(pair => pair.1),
+            target, now, ports, answer_origin, observe,
           )
           .map(_ => ())
       }
@@ -213,6 +204,7 @@ pub fn client_installed_local_reconcile(
       now,
       yield_turn,
       ports,
+      @installed_host.AdoptedLocalCheckpointAnswer,
     )
     .map_err(installed_reconcile_public_issue)
   })
@@ -226,18 +218,13 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
-  https_target~ : (String, (String) -> Bytes?)? = None,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
   }
   guard installed_local_run_ref(parsed) is Some(reference) else {
     return Err(Adoption(InvalidInput))
-  }
-  let configured_reviewer = match owner {
-    ConfiguredHttpsStatus(_, principal, account, _) =>
-      Some((principal, account))
-    LocalStatus(_, _) => None
   }
   async fn status(
     reconcile_unobserved_start : Bool,
@@ -252,7 +239,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Ok(ReadModelTerminalStatus) =>
         refresh_original_publication_status(
           self.original,
-          if configured_reviewer is None {
+          if answer_origin is @installed_host.AdoptedLocalCheckpointAnswer {
             Some(self.connection)
           } else {
             None
@@ -280,29 +267,29 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         self,
         reference,
         now(),
-        configured_reviewer,
+        answer_origin,
       ) {
       Ok(RecoveredEffectStop(saved)) =>
         return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
         @checkpoint.ReadAccess =>
         match
-          self.drive_target_read(target, now, yield_turn, ports, https_target, _ => {
-            ()
-          }) {
+          self.drive_target_read(
+            target,
+            now,
+            yield_turn,
+            ports,
+            answer_origin,
+            _ => (),
+          ) {
           Ok(_) => return status(false)
           Err(issue) => return Err(issue)
         }
       Ok(ResumeEffect(target)) =>
         return self
-          .drive_original_effect_target(
-            target,
-            now,
-            ports,
-            configured_reviewer,
-            _ => (),
-            effect_current_account=https_target.map(pair => pair.1),
-          )
+          .drive_original_effect_target(target, now, ports, answer_origin, _ => {
+            ()
+          })
           .bind(installed_local_project_saved_status)
       Ok(ResumeModel(target)) => {
         let observed = Ref(None)
@@ -318,7 +305,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
               journal,
               reference,
               now(),
-              configured_reviewer,
+              answer_origin,
               model_store=Some(
                 (
                   original.store,
@@ -328,7 +315,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
               ),
             ).map(state => observed.val = Some(state))
           },
-          configured_reviewer~,
+          answer_origin,
         )
         match result {
           Ok(Some(submission)) => {
@@ -364,15 +351,11 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     Unit,
     InstalledLocalRuntimeIssue,
   ],
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[InstalledLocalSubmission?, InstalledLocalRuntimeIssue] {
   match
     self.handoff_retained_original_model(
-      selected,
-      now,
-      ports,
-      observe_reconciliation,
-      configured_reviewer~,
+      selected, now, ports, observe_reconciliation, answer_origin,
     ) {
     Ok(
       @installed_host.OriginalModelResumeReady(_)
@@ -477,16 +460,16 @@ fn installed_local_model_status_in_original_read(
   journal : @installed_host.NativeLocalJournalCapture,
   reference : InstalledLocalRunRef,
   now : Double,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   model_store~ : (
     @local_store.Store,
     String,
     @installed_host.NativeLocalStoreOperation,
   )? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let selected = match configured_reviewer {
-    Some((principal, account)) => {
-      guard account() is Some(wire) else {
+  let selected = match answer_origin {
+    @installed_host.ConfiguredHttpsCheckpointAnswer(principal, account, _) => {
+      guard account(principal) is Some(wire) else {
         return Err(Adoption(Journal(AuthorizationDenied)))
       }
       journal
@@ -500,7 +483,7 @@ fn installed_local_model_status_in_original_read(
       .map_err(issue => Adoption(issue))
       .map(value => (value.0, value.1))
     }
-    None =>
+    @installed_host.AdoptedLocalCheckpointAnswer =>
       installed_local_adopted_run(journal, reference).bind(value => {
         let (policy, _, selected, _) = value
         let (principal, connection) = policy.subjects()

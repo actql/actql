@@ -154,6 +154,7 @@ fn NativeLocalSavedEffectAnswer::restore(
   selected : NativeLocalCheckpointSelection,
   action : NativeLocalEffectCheckpointAction,
   now : Double,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Unit raise {
   let (principal, connection) = original.subjects
   let installation = original.installation
@@ -172,6 +173,7 @@ fn NativeLocalSavedEffectAnswer::restore(
       connection,
       installation.namespace_id,
       () => now,
+      answer_origin,
       review => self.review = Some(review),
     )
     .map_err(issue => SavedEffectAnswerAdoption(issue)),
@@ -933,9 +935,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   now : Double,
   signer~ : String? = None,
   project_file_store_only~ : Bool,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  configured_effect_owner~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[Reply, NativeLocalSavedEffectAnswerIssue] {
   let action : NativeLocalEffectCheckpointAction = match answer {
     ConfiguredAnswer(Approve, _) => Approve
@@ -945,19 +945,22 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       SignedResolution(resolution, approval)
     Settlement(_, _) | ResumeApplication(_) => Reconcile
   }
+  guard checkpoint_answer_action_allowed(answer_origin, action) else {
+    return Err(SavedEffectAnswerAdoption(Journal(AuthorizationDenied)))
+  }
   try {
     self.restore(
       limits, journal, operation, store, original, runtime, selected, action, now,
+      answer_origin,
     )
-    if configured_reviewer is Some((principal, account)) {
+    if answer_origin is ConfiguredHttpsCheckpointAnswer(principal, account, _) {
       let scope = @host.client_request_authority_scope_cid(selected.request())
-      guard account() is Some(wire) &&
+      guard account(principal) is Some(wire) &&
         journal.configured_checkpoint_resolution_current(principal, scope, wire) else {
         return Err(SavedEffectAnswerAdoption(Journal(AuthorizationDenied)))
       }
     }
     self.review.unwrap().operator_signer = signer
-    self.review.unwrap().target_account = effect_current_account
     let signed = Ref(None)
     let read_resume = Ref(false)
     let signed_attempt = match answer {
@@ -997,8 +1000,6 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         },
         project_file_store_only~,
         resume_pending=true,
-        configured_reviewer~,
-        effect_current_account~,
         signed_attempt~,
       ) {
       Ok(value) => value
@@ -1024,7 +1025,6 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
-        continuation.configured_effect_account = configured_effect_owner
         Ok(emit(continuation))
       }
       Settlement(emit, continue_registered) => {
@@ -1098,9 +1098,7 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
   installation : @local.ClientLocalRunInstallationData,
   selected : NativeLocalCheckpointSelection,
   now : Double,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  configured_effect_owner~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
   self.perform_action(
     limits,
@@ -1113,9 +1111,7 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
     ResumeApplication(_ => ()),
     now,
     project_file_store_only=false,
-    configured_reviewer~,
-    configured_effect_owner~,
-    effect_current_account~,
+    answer_origin~,
   )
 }
 
@@ -1244,6 +1240,7 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
     now,
     signer~,
     project_file_store_only~,
+    answer_origin=AdoptedLocalCheckpointAnswer,
   )
 }
 
@@ -1262,8 +1259,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)?,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -1280,8 +1276,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
       result),
     now,
     project_file_store_only=false,
-    configured_reviewer~,
-    effect_current_account~,
+    answer_origin~,
   )
 }
 
@@ -1316,6 +1311,7 @@ pub fn NativeLocalSavedEffectAnswer::sign(
       selected,
       action,
       now,
+      AdoptedLocalCheckpointAnswer,
     )
     self.review
     .unwrap()

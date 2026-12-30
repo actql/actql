@@ -990,7 +990,11 @@ fn LocalCommandPreparationOriginal::finish_registered_effect_stop(
   }
   self.cleanup_stage = "registered-effect-stop"
   answer
-  .observe_returned_registered_effect_stop(journal, selected, None)
+  .observe_returned_registered_effect_stop(
+    journal,
+    selected,
+    @local_host.AdoptedLocalCheckpointAnswer,
+  )
   .map_err(issue => CommandAdoption(issue))
   .map(stopped => {
     self.registered_effect_stop = None

@@ -241,7 +241,6 @@ fn NativeLocalSavedEffectReview::reopen_target_answer(
   self : Self,
   target : NativeLocalSavedTargetRead,
   now : Double,
-  effect_current_account : ((String) -> Bytes?)?,
 ) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue] {
   let record = target.record
   guard target.subject
@@ -282,7 +281,7 @@ fn NativeLocalSavedEffectReview::reopen_target_answer(
       wire,
       target.reviewer,
       current,
-      effect_current_account~,
+      answer_origin=self.answer_origin,
     )
     .bind(value => value.verify_approval(record.resume_intent_id))
   match verified {
@@ -386,7 +385,7 @@ fn NativeLocalSavedEffectReview::restore_target_read_permits(
         account,
         clock,
         current,
-        effect_current_account=self.target_account,
+        answer_origin=self.answer_origin,
       ) {
       Ok(Some(permit)) => permits.push(permit)
       Ok(None) => missing.push(review)
@@ -450,10 +449,12 @@ async fn NativeLocalEffectResumeOriginal::decide_saved_target_reads(
     answer,
     current_account: () => {
       guard self.same_saved_effect_application_record(read) else { return None }
-      match self.configured_effect_account {
-        Some((actor, observe)) =>
-          self.configured_effect_target_account(actor, observe).to_option()
-        None => review.read_target_account()
+      match self.answer_origin {
+        ConfiguredHttpsCheckpointAnswer(_, observe, _) =>
+          self
+          .configured_effect_target_account(self.principal, observe)
+          .to_option()
+        AdoptedLocalCheckpointAnswer => review.read_target_account()
       }
     },
   }

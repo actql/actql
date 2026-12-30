@@ -250,7 +250,7 @@ fn NativeLocalFileEffectWork::save_waiting_read_review(
 /// bytes, signing key or claim can be supplied by this selector.
 pub(all) struct NativeLocalTargetReadRecovery {
   selected : NativeLocalCheckpointSelection
-  current_account : ((String) -> Bytes?)?
+  answer_origin : NativeLocalCheckpointAnswerOrigin
 }
 
 ///|
@@ -390,7 +390,7 @@ fn NativeLocalFileEffectWork::claim_file_effect_start(
         },
         current,
         retain,
-        original.current_account,
+        original.answer_origin,
       )
     }
     None =>
@@ -536,6 +536,7 @@ async fn NativeLocalFileEffectWork::require_target_reads(
     // A Source wait can follow the previously completed target reads. Their
     // own archived answers still authorize only their original target tuples.
     if !active_seen || resuming_source {
+      guard recovery is Some(original) else { raise denied }
       // Missing rows can represent an immediate Host permit.
       match
         capture.archived_target_permit(
@@ -553,7 +554,7 @@ async fn NativeLocalFileEffectWork::require_target_reads(
             is Some(actual) &&
             actual.configuration_cid() == review.configuration_cid
           },
-          effect_current_account=recovery.bind(item => item.current_account),
+          answer_origin=original.answer_origin,
         ) {
         Ok(Some(permit)) => {
           permits.push(permit)

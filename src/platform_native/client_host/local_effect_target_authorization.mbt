@@ -162,14 +162,14 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
 fn NativeLocalEffectResumeOriginal::configured_effect_target_account(
   self : Self,
   principal : String,
-  observe : () -> Bytes?,
+  observe : (String) -> Bytes?,
 ) -> Result[
   @authorization.AdmittedAccountConfiguration,
   NativeLocalInitialHostAttestationIssue,
 ] {
   guard principal == self.principal &&
     self.saved_effect_application_subject() is Some(read) &&
-    observe() is Some(wire) else {
+    observe(principal) is Some(wire) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
   read.owner.capture.configured_effect_original_account(
@@ -209,9 +209,10 @@ fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
   tuple : @authorization.AccessTuple,
   read_resource~ : String? = None,
 ) -> Result[Bool, NativeLocalInitialHostAttestationIssue] {
-  guard self.configured_effect_account is Some((principal, observe)) else {
+  guard self.answer_origin is ConfiguredHttpsCheckpointAnswer(_, observe, _) else {
     return Ok(true)
   }
+  let principal = self.principal
   guard tuple.principal == principal &&
     (tuple.operation == "effect" || tuple.operation == "read") &&
     self.saved_effect_application_subject() is Some(read) else {

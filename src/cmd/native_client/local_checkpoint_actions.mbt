@@ -750,7 +750,10 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
         business.run_installation,
         business.scope,
         business~,
-        target_recovery=Some({ selected, current_account: None, }),
+        target_recovery=Some({
+          selected,
+          answer_origin: @local_host.AdoptedLocalCheckpointAnswer,
+        }),
       )
       is AlreadyAccepted else {
       stop("LocalEffectAuthoritySupplierUnavailable")

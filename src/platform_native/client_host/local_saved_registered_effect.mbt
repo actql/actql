@@ -785,7 +785,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   }
   // Check current commit and target-read authority before provider I/O,
   // including when the original Set already owns receipts or an unknown row.
-  if continuation.configured_effect_account is Some(_) {
+  if continuation.answer_origin is ConfiguredHttpsCheckpointAnswer(_, _, _) {
     match
       continuation.with_approved_effect_read(
         () => {

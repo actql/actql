@@ -298,6 +298,7 @@ fn NativeLocalPreparationSigningOriginal::verified_answer(
     wire,
     record.reviewer,
     () => self.current(policy, starting),
+    answer_origin=AdoptedLocalCheckpointAnswer,
   )
   .bind(approval => approval.verified_resolution())
 }

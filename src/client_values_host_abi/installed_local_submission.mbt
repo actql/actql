@@ -2250,20 +2250,32 @@ async fn run_installed_local_submission(
                 None,
               )
             } else {
-              match
+              match (original.configured_https_scope, selected) {
+                (None, ReopenPreparation(_) | ReopenDebugEntry(_))
+                | (
+                  None,
+                  ReopenTargetRead(
+                    {
+                      answer_origin: @installed_host.AdoptedLocalCheckpointAnswer,
+                      ..
+                    },
+                  ),
+                ) => (InstalledLocalSubmitAuthority::AdoptedLocal, None)
                 (
-                  original.configured_https_scope,
-                  match selected {
-                    ReopenTargetRead(target) => target.current_account
-                    ReopenPreparation(_) | ReopenDebugEntry(_) => None
-                  },
-                  realization,
-                ) {
-                (None, None, None) =>
-                  (InstalledLocalSubmitAuthority::AdoptedLocal, None)
-                (Some(_), Some(account), Some(realization)) => {
-                  // Only the retained operator may supply the original submission
-                  // authority. The reviewer is checked on the separate proof path.
+                  Some(_),
+                  ReopenTargetRead(
+                    {
+                      answer_origin: @installed_host.ConfiguredHttpsCheckpointAnswer(
+                        _,
+                        account,
+                        realization,
+                      ),
+                      ..
+                    },
+                  ),
+                ) => {
+                  // Resume with the adopted Run owner. The proof retains
+                  // the account of the authenticated reviewer separately.
                   let adopted = require_installed_local_submission(
                     journal
                     .bind_adopted_sdk_run_policy_in_original_read()

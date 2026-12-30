@@ -505,8 +505,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
       ),
     )
   }
-  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if self.configured_effect_account
-    is Some(_) ||
+  let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if self.answer_origin
+    is ConfiguredHttpsCheckpointAnswer(_, _, _) ||
     prepared.tuple.operation == "read" {
     async fn(request, live) noraise {
       // The credential owner projects the admitted operation and frozen body

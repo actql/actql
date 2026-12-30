@@ -27,7 +27,7 @@ fn NativeLocalJournalCapture::authenticate_read_approval(
   read_scope_cid : String,
   at : String,
   current : () -> Bool,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   (NativeLocalPreflightVerification, @host.ClientEffectReadPermit),
   NativeLocalAdoptionIssue,
@@ -52,7 +52,7 @@ fn NativeLocalJournalCapture::authenticate_read_approval(
     wire,
     reviewer,
     current,
-    effect_current_account~,
+    answer_origin~,
   )
   .map(verification => (verification, permit))
 }
@@ -71,7 +71,7 @@ fn NativeLocalJournalCapture::preflight_verification(
   wire : String,
   reviewer : @checkpoint.ReviewerAuthority,
   current : () -> Bool,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_origin~ : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[NativeLocalPreflightVerification, NativeLocalAdoptionIssue] {
   let limits = native_checkpoint_limits()
   guard current() &&
@@ -114,8 +114,8 @@ fn NativeLocalJournalCapture::preflight_verification(
       is Ok(value) else {
       return Err(Journal(AuthorizationDenied))
     }
-    match effect_current_account {
-      Some(account) => {
+    match answer_origin {
+      ConfiguredHttpsCheckpointAnswer(_, account, _) => {
         let actor = value.reviewer.principal
         guard self.configured_effect_answer_reviewer(
             actor,
@@ -128,7 +128,7 @@ fn NativeLocalJournalCapture::preflight_verification(
         }
         current
       }
-      None => value
+      AdoptedLocalCheckpointAnswer => value
     }
   } else {
     guard host.install_initial_effect_reviewer(

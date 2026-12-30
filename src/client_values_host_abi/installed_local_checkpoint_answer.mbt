@@ -120,6 +120,7 @@ fn resolve_installed_local_checkpoint_batch(
   lease : InstalledLocalSdkLease,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   enter_work : (Array[InstalledLocalCheckpointTarget]) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
@@ -131,7 +132,7 @@ fn resolve_installed_local_checkpoint_batch(
       client_resolve_installed_checkpoint(
         lease.original,
         Some(lease.connection),
-        None,
+        answer_origin,
         item,
         now(),
       ).map(answer => (answer.wire, answer.target))
@@ -293,7 +294,7 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
 fn client_resolve_installed_checkpoint(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
-  configured_account : (String, (String) -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   item : InstalledLocalSignedCheckpointItem,
   now : Double,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
@@ -322,7 +323,7 @@ fn client_resolve_installed_checkpoint(
       approval,
       now,
       may_have_answered,
-      configured_account,
+      answer_origin,
     ).bind(plan => plan.complete())
   }).map_err(issue => {
     installed_checkpoint_answer_failure(issue, may_have_answered.val)
@@ -345,24 +346,16 @@ pub fn client_installed_configured_https_resolve(
     guard original.configured_https_scope is Some(_) else {
       return Err("CheckpointAnswerDenied")
     }
-    let reviewer = Some((principal, () => current_account(principal)))
+    let answer_origin = @installed_host.ConfiguredHttpsCheckpointAnswer(
+      principal, current_account, realization,
+    )
     let enter_work = targets => {
       original.start_checkpoint_work(
-        targets,
-        now,
-        yield_turn,
-        ports,
-        configured_reviewer=reviewer,
-        https_target=Some((realization, current_account)),
+        targets, now, yield_turn, ports, answer_origin,
       )
     }
     resolve_configured_checkpoint_batch(
-      original,
-      (principal, current_account),
-      items,
-      now,
-      yield_turn,
-      enter_work,
+      original, answer_origin, items, now, yield_turn, enter_work,
     ).map_err(installed_checkpoint_resolution_failure_code)
   })
 }
@@ -370,7 +363,7 @@ pub fn client_installed_configured_https_resolve(
 ///|
 async fn resolve_configured_checkpoint_batch(
   original : InstalledLocalRuntime,
-  configured_account : (String, (String) -> Bytes?),
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -385,7 +378,7 @@ async fn resolve_configured_checkpoint_batch(
   }
   for item in items {
     let answer = answer_configured_checkpoint(
-      original, configured_account, item, now, yield_turn,
+      original, answer_origin, item, now, yield_turn,
     ).map(answer => (answer.wire, answer.target))
     if batch.append(answer) is Err(issue) {
       return Err(issue)
@@ -397,18 +390,26 @@ async fn resolve_configured_checkpoint_batch(
 ///|
 async fn answer_configured_checkpoint(
   original : InstalledLocalRuntime,
-  configured_account : (String, (String) -> Bytes?),
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   item : InstalledLocalSignedCheckpointItem,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] noraise {
+  guard answer_origin
+    is @installed_host.ConfiguredHttpsCheckpointAnswer(
+      principal,
+      current_account,
+      _,
+    ) else {
+    return Err(Adoption(Journal(AuthorizationDenied)))
+  }
   if original.active_run_control_store() is Some(_) {
     // A foreground Effect control Read only lends its current target during
     // the synchronous operation. It cannot be kept across a turn.
     return client_resolve_installed_checkpoint(
       original,
       None,
-      Some(configured_account),
+      answer_origin,
       item,
       now(),
     )
@@ -443,7 +444,7 @@ async fn answer_configured_checkpoint(
             approval,
             now(),
             may_have_answered,
-            Some(configured_account),
+            answer_origin,
           ) {
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
@@ -460,7 +461,6 @@ async fn answer_configured_checkpoint(
                 if !await_installed_local_turn(yield_turn) {
                   return Err(@installed_host.OriginalResourceScopePending)
                 }
-                let (principal, current_account) = configured_account
                 let original_scope = @host.client_request_authority_scope_cid(
                   model.selected.request(),
                 )
@@ -806,19 +806,34 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
 fn installed_checkpoint_run_policy(
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   @installed_host.NativeLocalRunPolicyBinding,
   InstalledLocalRuntimeIssue,
 ] {
-  let policy = match configured_reviewer {
-    Some((principal, account)) =>
+  let policy = match answer_origin {
+    @installed_host.ConfiguredHttpsCheckpointAnswer(principal, account, _) =>
       journal.bind_configured_checkpoint_resolution_in_original_read(
-        runtime, principal, account,
+        runtime,
+        principal,
+        () => account(principal),
       )
-    None => journal.bind_adopted_sdk_run_policy_in_original_read()
+    @installed_host.AdoptedLocalCheckpointAnswer =>
+      journal.bind_adopted_sdk_run_policy_in_original_read()
   }
   policy.map_err(issue => Adoption(issue))
+}
+
+///|
+fn installed_model_answer_principal_matches(
+  origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
+  principal : String,
+) -> Bool {
+  match origin {
+    @installed_host.AdoptedLocalCheckpointAnswer => true
+    @installed_host.ConfiguredHttpsCheckpointAnswer(authenticated, _, _) =>
+      authenticated == principal
+  }
 }
 
 ///|
@@ -832,14 +847,10 @@ fn resolve_installed_checkpoint_in_original_read(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
-  configured_account : (String, (String) -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[InstalledLocalCheckpointAnswerPlan, InstalledLocalRuntimeIssue] {
-  let configured_reviewer = configured_account.map(pair => {
-    let (principal, current_account) = pair
-    (principal, () => current_account(principal))
-  })
   let policy = match
-    installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+    installed_checkpoint_run_policy(journal, runtime, answer_origin) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -856,7 +867,7 @@ fn resolve_installed_checkpoint_in_original_read(
       approval_wire,
       installation.namespace_id,
       now,
-      configured_reviewer~,
+      answer_origin~,
       control=match access {
         ActiveRunRead(_, operation) => Some(operation)
         AnswerWork(_) => None
@@ -910,8 +921,7 @@ fn resolve_installed_checkpoint_in_original_read(
       guard access is AnswerWork(_) else {
         return Err(Adoption(OriginalResourceScopePending))
       }
-      if configured_reviewer is Some((authenticated, _)) &&
-        authenticated != principal {
+      guard installed_model_answer_principal_matches(answer_origin, principal) else {
         return Err(Adoption(Journal(AuthorizationDenied)))
       }
       let authorization = match
@@ -965,13 +975,11 @@ fn resolve_installed_checkpoint_in_original_read(
         approval_wire,
         now,
         may_have_answered,
-        configured_reviewer~,
-        effect_current_account=configured_account.map(pair => pair.1),
+        answer_origin~,
       )
       .map(answer => CheckpointReply(answer))
   }
-  if configured_reviewer is Some((authenticated, _)) &&
-    authenticated != principal {
+  guard installed_model_answer_principal_matches(answer_origin, principal) else {
     return Err(Adoption(Journal(AuthorizationDenied)))
   }
   select_installed_model_answer(

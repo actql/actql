@@ -1833,7 +1833,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
   ],
   issue : (NativeLocalAdoptionIssue) -> Issue,
   lease_ms~ : Int64 = 60000L,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  account_source~ : NativeOriginalModelAccount,
 ) -> Result[(Work, NativeOriginalModelContinuation), Issue] {
   let (fund, fund_body) = self.original_model_resume_read_funding()
   self
@@ -1858,7 +1858,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
       clock,
       fund,
       fund_body,
-      configured_reviewer~,
+      account_source~,
     )
     .bind(transition => {
       transition.commit_in_original_read(self, principal, connection, clock)
@@ -2003,7 +2003,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
   clock : () -> String,
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  account_source~ : NativeOriginalModelAccount,
 ) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue] {
   self.with_model_checkpoint_original_in_original_read(
     selected,
@@ -2051,14 +2051,16 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
         is OriginalConstruction(encode) else {
         return Err(CapacityExceeded)
       }
-      let current_account = match configured_reviewer {
-        None => None
-        Some(reviewer) => {
+      let current_account = match account_source {
+        LocalModelAccount => None
+        SubmittedHttpsModelAccount(_) => return Err(AuthorizationDenied)
+        ResumedHttpsModelAccount(principal, observe) => {
           let scope = @host.client_request_authority_scope_cid(
             selected.request(),
           )
           guard self.configured_model_resume_account_in_original_read(
-              reviewer, scope,
+              (principal, observe),
+              scope,
             )
             is Some(account) else {
             return Err(AuthorizationDenied)

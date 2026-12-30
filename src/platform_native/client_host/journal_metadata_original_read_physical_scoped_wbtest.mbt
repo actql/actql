@@ -1544,7 +1544,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     target_original: None,
     target_inputs: None,
     operator_signer: None,
-    target_account: None,
+    answer_origin: AdoptedLocalCheckpointAnswer,
     target_reads: None,
     retained_persisted: None,
     _retained_checkpoint: None,
@@ -1773,7 +1773,12 @@ test "Saved Capture keeps the typed Store failure for its exact retained identit
   let review = original
     .stage(@arena.HostRead, fn() {
       capture.prepare_saved_effect_review(
-        store, selected, "operator", "cli", "saved-capture-store-current",
+        store,
+        selected,
+        "operator",
+        "cli",
+        "saved-capture-store-current",
+        AdoptedLocalCheckpointAnswer,
       )
     })
     .unwrap()

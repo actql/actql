@@ -12,11 +12,11 @@ fn select_installed_local_reconciliation(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
   now : Double,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[InstalledLocalReconciliation, InstalledLocalRuntimeIssue] {
-  let attached = match configured_reviewer {
-    Some(_) => None
-    None => Some(lease.connection)
+  let attached = match answer_origin {
+    @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) => None
+    @installed_host.AdoptedLocalCheckpointAnswer => Some(lease.connection)
   }
   with_installed_checkpoint_store(lease.original, attached, (
     original,
@@ -25,12 +25,13 @@ fn select_installed_local_reconciliation(
     runtime,
   ) => {
     let policy = match
-      installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+      installed_checkpoint_run_policy(journal, runtime, answer_origin) {
       Ok(policy) => policy
       // Reconciliation without current mutation authority retains the public
       // read-only observation. That Read admits its own current authority.
-      Err(Adoption(Journal(AuthorizationDenied))) if configured_reviewer
-        is Some(_) => return Err(Adoption(Journal(ForeignRun)))
+      Err(Adoption(Journal(AuthorizationDenied))) if answer_origin
+        is @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) =>
+        return Err(Adoption(Journal(ForeignRun)))
       Err(issue) => return Err(issue)
     }
     guard policy.sdk_publication_store() is Some(installation) &&
@@ -141,7 +142,7 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
   journal : @installed_host.NativeLocalJournalCapture,
   selected : @installed_host.NativeLocalCheckpointSelection,
   retain : (InstalledLocalSubmission) -> Unit,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalRuntimeIssue] {
   let original = self.original
   guard self.connection.is_open() &&
@@ -151,7 +152,7 @@ fn InstalledLocalSdkLease::open_original_model_resume_request(
     original.checkpoint_answer is None else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  installed_checkpoint_run_policy(journal, runtime, configured_reviewer).bind(policy => {
+  installed_checkpoint_run_policy(journal, runtime, answer_origin).bind(policy => {
     guard policy.sdk_publication_store() is Some(installation) else {
       return Err(Adoption(CustodyLost))
     }
@@ -253,7 +254,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     Unit,
     InstalledLocalRuntimeIssue,
   ],
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   @installed_host.NativeOriginalModelResumeStart,
   InstalledLocalRuntimeIssue,
@@ -295,7 +296,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             submission.read_metadata = Some((journal, metadata))
             owner.val = Some(submission)
           },
-          configured_reviewer,
+          answer_origin,
         )
         .bind(original => {
           let submission = original.submission
@@ -312,10 +313,17 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               operation: original.operation,
               store: original.store,
               subjects: original.policy.subjects(),
-              account_source: match configured_reviewer {
-                Some((principal, account)) =>
-                  @installed_host.ResumedHttpsModelAccount(principal, account)
-                None => @installed_host.LocalModelAccount
+              account_source: match answer_origin {
+                @installed_host.ConfiguredHttpsCheckpointAnswer(
+                  principal,
+                  account,
+                  _,
+                ) =>
+                  @installed_host.ResumedHttpsModelAccount(principal, () => {
+                    account(principal)
+                  })
+                @installed_host.AdoptedLocalCheckpointAnswer =>
+                  @installed_host.LocalModelAccount
               },
               namespace_id: original.installation.namespace_id,
               store_record_bytes: original.installation.store_record_bytes,

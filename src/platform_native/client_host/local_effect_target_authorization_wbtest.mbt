@@ -153,3 +153,29 @@ test "saved target binds delegated Effect to the original reviewer claims and ex
     is Err(@authorization.Denied),
   )
 }
+
+///|
+test "configured HTTPS checkpoints reject unsigned approvals and rejections before any account lookup" {
+  let lookups = Ref(0)
+  let https = ConfiguredHttpsCheckpointAnswer(
+    "reviewer",
+    _ => {
+      lookups.val += 1
+      None
+    },
+    "configured-site",
+  )
+  assert_false(checkpoint_answer_action_allowed(https, Approve))
+  assert_false(checkpoint_answer_action_allowed(https, Reject))
+  assert_true(
+    checkpoint_answer_action_allowed(https, SignedResolution("proof", None)),
+  )
+  assert_true(checkpoint_answer_action_allowed(https, Reconcile))
+  assert_true(
+    checkpoint_answer_action_allowed(AdoptedLocalCheckpointAnswer, Approve),
+  )
+  assert_true(
+    checkpoint_answer_action_allowed(AdoptedLocalCheckpointAnswer, Reject),
+  )
+  assert_eq(lookups.val, 0)
+}

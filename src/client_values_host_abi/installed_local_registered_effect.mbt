@@ -256,9 +256,8 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
   ports : InstalledLocalCheckpointPorts,
-  configured_reviewer : (String, () -> Bytes?)?,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   observe : (InstalledLocalAnswerObservation) -> Unit,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
   @installed_host.NativeClientSavedRunState,
   InstalledLocalRuntimeIssue,
@@ -270,22 +269,17 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let effect_owner = Ref(configured_reviewer)
   let observed_failure : Ref[(InstalledLocalRunRef, Int64, Int64)?] = Ref(None)
   let result = journal
     .with_original_read_async(
       async fn(_) noraise {
         let policy = match
-          installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
+          installed_checkpoint_run_policy(journal, runtime, answer_origin) {
           Ok(policy) => policy
           Err(issue) => return Err(issue)
         }
         guard policy.sdk_publication_store() is Some(installation) else {
           return Err(Adoption(CustodyLost))
-        }
-        if effect_current_account is Some(current_account) {
-          let (principal, _) = policy.subjects()
-          effect_owner.val = Some((principal, () => current_account(principal)))
         }
         // Earlier answers in the batch may have occupied the original worker
         // while this approved Run was cancelled. Settle that exact pending
@@ -336,9 +330,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
             installation,
             selected,
             now(),
-            configured_reviewer~,
-            configured_effect_owner=effect_owner.val,
-            effect_current_account~,
+            answer_origin~,
           ) {
           Ok(_) => ()
           Err(issue) => {
@@ -384,9 +376,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   if returned is Ok(_) && work.effect is Some(answer) {
     match
       answer.observe_returned_registered_effect_stop(
-        journal,
-        selected,
-        effect_owner.val,
+        journal, selected, answer_origin,
       ) {
       Ok(Some(stopped)) => {
         if !answer.has_returned_registered_unsent_refusal(stopped) {
@@ -398,24 +388,23 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           original,
           Some(self.connection),
           (original, work, journal, runtime) => {
-            installed_checkpoint_run_policy(
-              journal, runtime, configured_reviewer,
-            ).bind(policy => {
-              guard policy.sdk_publication_store() is Some(installation) else {
-                return Err(Adoption(CustodyLost))
-              }
-              work.with_store(original, runtime, journal, installation, store => {
-                answer
-                .retire_returned_registered_unsent_refusal_in_original_read(
-                  journal,
-                  store,
-                  installation.namespace_id,
-                  selected,
-                  stopped,
-                )
-                .map_err(issue => Adoption(issue))
-              })
-            })
+            installed_checkpoint_run_policy(journal, runtime, answer_origin).bind(policy => {
+                guard policy.sdk_publication_store() is Some(installation) else {
+                  return Err(Adoption(CustodyLost))
+                }
+                work.with_store(original, runtime, journal, installation, store => {
+                  answer
+                  .retire_returned_registered_unsent_refusal_in_original_read(
+                    journal,
+                    store,
+                    installation.namespace_id,
+                    selected,
+                    stopped,
+                  )
+                  .map_err(issue => Adoption(issue))
+                })
+              },
+            )
           },
         )
         return Ok(stopped)

@@ -68,7 +68,7 @@ struct NativeLocalEffectResumeOriginal {
   mode : NativeLocalEffectResumeMode
   store_publication_over_capacity : Bool
   mut subject : NativeLocalOriginalEffectSigningSubjectRead?
-  mut configured_effect_account : (String, () -> Bytes?)?
+  answer_origin : NativeLocalCheckpointAnswerOrigin
   mut host_key : NativeLocalInitialHostSigningOriginal?
   mut attempted : Bool
   mut prepared : Bool
@@ -88,6 +88,7 @@ fn NativeLocalEffectResumeOriginal::settlement_only(self : Self) -> Bool {
 /// changes, re-sign, issue a key, or accept caller-supplied authority arrays.
 pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
   self : NativeLocalInitialHostAttestationSigning,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalInitialHostAttestationIssue,
@@ -183,7 +184,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     },
     store_publication_over_capacity,
     registered_grant_accounting_open: false,
-    configured_effect_account: None,
+    answer_origin,
     subject: Some(preparation.reviewer_current.subject),
     host_key: Some(preparation.account.original),
     attempted: false,
@@ -197,23 +198,6 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
   }
   original.prepared = true
   Ok(original)
-}
-
-///|
-/// Recover the same signed approval and adopted verification authorities.
-/// Recover the saved intent in the ordinary settlement path.
-pub fn NativeLocalSavedEffectReview::restore_effect_settlement_in_original_read(
-  self : Self,
-  host_configuration_file : String,
-  resume_pending~ : Bool = false,
-) -> Result[
-  NativeLocalEffectResumeOriginal,
-  NativeLocalSavedEffectResolutionIssue,
-] {
-  self.restore_effect_resume_in_original_read(
-    host_configuration_file,
-    settlement_only=if resume_pending { None } else { Some(true) },
-  )
 }
 
 ///|
@@ -271,8 +255,6 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   self : Self,
   host_configuration_file : String,
   settlement_only~ : Bool?,
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
   NativeLocalEffectResumeOriginal,
   NativeLocalSavedEffectResolutionIssue,
@@ -428,8 +410,8 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       proof.actor == original.reviewer.reviewer_id else {
       return Err(SavedResolutionUnavailable)
     }
-    let installed = match (effect_current_account, configured_reviewer) {
-      (Some(current), _) =>
+    let installed = match self.answer_origin {
+      ConfiguredHttpsCheckpointAnswer(_, current, _) =>
         match
           self.capture.configured_effect_answer_reviewer(
             principal,
@@ -439,17 +421,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
           Ok(value) => value
           Err(issue) => return Err(SavedResolutionOriginal(issue))
         }
-      (None, Some((authenticated, current))) if principal == authenticated =>
-        match
-          self.capture.configured_effect_answer_reviewer(
-            principal, current, scope,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(SavedResolutionOriginal(issue))
-        }
-      (None, Some(_)) =>
-        return Err(SavedResolutionOriginal(Journal(AuthorizationDenied)))
-      (None, None) => original
+      AdoptedLocalCheckpointAnswer => original
     }
     match self.bind_configured_effect_answer_reviewer(installed, now) {
       Ok(binding) => (binding, installed)
@@ -488,7 +460,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     },
     store_publication_over_capacity,
     registered_grant_accounting_open: false,
-    configured_effect_account: None,
+    answer_origin: self.answer_origin,
     subject: Some(SavedSigningSubject({ owner: self, original: approval, })),
     host_key: Some(host_key),
     attempted: false,
@@ -976,7 +948,6 @@ pub fn NativeLocalEffectResumeOriginal::retire_read_aliases(
 ) -> Unit {
   self.retired = true
   self.subject = None
-  self.configured_effect_account = None
   self.host_key = None
   self.action = None
 }

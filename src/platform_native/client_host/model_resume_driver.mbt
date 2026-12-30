@@ -287,10 +287,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       )
     },
     cause => issue(ResumeJournal(cause)),
-    configured_reviewer=match request.account_source {
-      ResumedHttpsModelAccount(principal, account) => Some((principal, account))
-      _ => None
-    },
+    account_source=request.account_source,
   )
   .bind(pair => {
     let (recovery, continuation) = pair
