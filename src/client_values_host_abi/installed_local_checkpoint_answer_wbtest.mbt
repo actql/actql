@@ -198,6 +198,37 @@ test "a definite refusal before the first answer keeps its failure class" {
 }
 
 ///|
+test "the changed Local Account returns a definite refusal before entering checkpoint Work" {
+  let mut entered = 0
+  let answer = (item : String) => {
+    if item == "approved original" {
+      Ok(("original acknowledgement", Some("original Run")))
+    } else {
+      Err(Adoption(AccountChangedInPlace))
+    }
+  }
+  let enter_work = fn(_ : Array[String]) {
+    entered += 1
+    Ok(())
+  }
+  assert_eq(
+    run_checkpoint_answer_batch(["changed Account"], answer, enter_work).map_err(
+      installed_checkpoint_resolution_failure_code,
+    ),
+    Err("CheckpointAnswerDenied"),
+  )
+  assert_eq(
+    run_checkpoint_answer_batch(
+      ["approved original", "changed Account"],
+      answer,
+      enter_work,
+    ).map_err(installed_checkpoint_resolution_failure_code),
+    Err("ClientTransportUnknown"),
+  )
+  assert_eq(entered, 0)
+}
+
+///|
 test "a later unreturned answer preserves an earlier decision for signed replay" {
   let mut saved = false
   let mut writes = 0
@@ -358,19 +389,24 @@ test "missing and cancelled Model targets have no unconfirmed answer acknowledge
 }
 
 ///|
-test "configured Model denial cannot override an earlier or unconfirmed answer" {
+test "a checkpoint denial cannot override an earlier or unconfirmed answer" {
   let later : InstalledLocalRuntimeIssue = CheckpointAnswer(
     @installed_host.RegisteredModelAnswerOriginal(Journal(AuthorizationDenied)),
   )
-  for issue in [Adoption(Journal(AuthorizationDenied)), later] {
+  for
+    issue in [
+      Adoption(AccountChangedInPlace),
+      Adoption(Journal(AuthorizationDenied)),
+      later,
+    ] {
     assert_eq(
-      configured_checkpoint_batch_failure(
+      installed_checkpoint_resolution_failure_code(
         installed_checkpoint_answer_failure(issue, false),
       ),
       "CheckpointAnswerDenied",
     )
     assert_eq(
-      configured_checkpoint_batch_failure(
+      installed_checkpoint_resolution_failure_code(
         installed_checkpoint_answer_failure(issue, true),
       ),
       "ClientTransportUnknown",
@@ -390,13 +426,13 @@ test "configured Model denial cannot override an earlier or unconfirmed answer" 
   }
   assert_true(acknowledged.val)
   assert_eq(
-    configured_checkpoint_batch_failure(
+    installed_checkpoint_resolution_failure_code(
       installed_checkpoint_answer_failure(issue, acknowledged.val),
     ),
     "ClientTransportUnknown",
   )
   assert_eq(
-    configured_checkpoint_batch_failure(
+    installed_checkpoint_resolution_failure_code(
       CheckpointAnswer(
         @installed_host.RegisteredModelAnswerOriginal(CustodyLost),
       ),

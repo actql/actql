@@ -143,31 +143,20 @@ fn resolve_installed_local_checkpoint_batch(
 }
 
 ///|
-fn configured_checkpoint_batch_failure(
+// Only definite pre-commit refusals get an authorization reply. An earlier
+// answer or an unknown commit already carries CheckpointAnswerUnconfirmed.
+fn installed_checkpoint_resolution_failure_code(
   issue : InstalledLocalRuntimeIssue,
 ) -> String {
-  // Only definite pre-commit refusals. An earlier answer or an unknown
-  // commit has already wrapped the issue in CheckpointAnswerUnconfirmed.
   match issue {
-    Adoption(Journal(AuthorizationDenied))
+    CheckpointAnswerUnconfirmed(_) => "ClientTransportUnknown"
+    Adoption(AccountChangedInPlace | Journal(AuthorizationDenied))
     | CheckpointAnswer(
       @installed_host.RegisteredModelAnswerOriginal(
         Journal(AuthorizationDenied),
       ),
     ) => "CheckpointAnswerDenied"
-    _ => installed_checkpoint_resolution_failure_code(issue)
-  }
-}
-
-///|
-// The SDK attaches the original signed items to ResolutionUnknown.
-fn installed_checkpoint_resolution_failure_code(
-  issue : InstalledLocalRuntimeIssue,
-) -> String {
-  if issue is CheckpointAnswerUnconfirmed(_) {
-    "ClientTransportUnknown"
-  } else {
-    "ClientHostFailure"
+    _ => "ClientHostFailure"
   }
 }
 
@@ -369,7 +358,7 @@ pub fn client_installed_configured_https_resolve(
     }
     resolve_configured_checkpoint_batch(
       original, reviewer, items, now, yield_turn, enter_work,
-    ).map_err(configured_checkpoint_batch_failure)
+    ).map_err(installed_checkpoint_resolution_failure_code)
   })
 }
 
