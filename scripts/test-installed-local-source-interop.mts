@@ -5464,6 +5464,27 @@ const valuesModelJsonResult = {
   results: {answer: {from: {stage: 'main', result: 'answer'}}},
 };
 
+const valuesModelTwoStageResult = {
+  ...valuesModelJsonResult,
+  id: 'values-two-stage-model-result',
+  stages: [{
+    id: 'seed', inputs: {},
+    steps: [{values: {
+      schema: {
+        id: {type: 'string', nullable: false},
+        text: {type: 'string', nullable: false},
+        original: {type: 'string', nullable: false},
+      },
+      rows: [{id: 'original-text', text: 'first', original: 'first'}],
+    }, as: 'values'}],
+    results: {rows: {from: 'values', fields: ['id', 'text', 'original']}},
+  }, ...valuesModelJsonResult.stages.map(stage => ({
+    ...stage,
+    inputs: {seed: {result: {stage: 'seed', result: 'rows'}}},
+    steps: [{from: 'seed', filter: 'original = text', as: 'input'}, ...stage.steps.slice(1)],
+  }))],
+};
+
 const valuesModelStoreJsonProgram = {
   ...valuesModelJsonResult,
   stages: valuesModelJsonResult.stages.map(stage => ({
@@ -5604,7 +5625,8 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
 }
 
 const csvApprovalSelections = ['csv-cli', 'csv-sdk'] as const;
-const valuesResultSelections = ['values-result-cli', 'values-result-sdk'] as const;
+const valuesResultSelections = ['values-result-cli', 'values-result-sdk',
+  'values-result-two-stage-cli', 'values-result-two-stage-sdk'] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number] | 'csv-int64' | 'read-only-effect';
 
@@ -5615,7 +5637,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
-  const valuesResultEntry = cases === 'values-result-cli' ? 'cli' : cases === 'values-result-sdk' ? 'sdk' : undefined;
+  const valuesResultEntry = cases.startsWith('values-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
+  const twoStageValuesResult = cases.startsWith('values-result-two-stage-');
   const readOnlyEffect = cases === 'read-only-effect';
   const valuesStoreOnly = cases === 'values-store' || readOnlyEffect;
   const scenario = readOnlyEffect ? 'direct-project-https' : 'direct-project';
@@ -5697,7 +5720,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         modelInput = variant === 'values-file-store' ? 'alpha' : 'first';
         const csvSuffix = typeof csvVariant === 'number' ? `-text-${csvVariant}x`
           : csvVariant === 'structure' ? '-structure' : '';
-        const name = `${entry}-${variant}${csvSuffix}`;
+        const name = `${entry}-${variant}${csvSuffix}${twoStageValuesResult ? '-two-stage' : ''}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
@@ -5780,7 +5803,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : literal === undefined ? undefined : csvModelInput + ` AND name < '${literal}'`;
         const csvProgram = csvSelect === undefined ? csvModelProgram
           : [csvSelect, ...fileModelSteps, '|> RESULT answer'].join('\n');
-        const source = variant === 'csv' ? csvProgram : valuesResult ? canonicalText(valuesModelJsonResult)
+        const source = variant === 'csv' ? csvProgram
+          : valuesResult ? canonicalText(twoStageValuesResult ? valuesModelTwoStageResult : valuesModelJsonResult)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
@@ -5823,7 +5847,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let originals: ReturnType<typeof lookupOriginals> | undefined;
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async () => {
-          if (csvModelEntry !== undefined) {
+          if (csvModelEntry !== undefined || twoStageValuesResult) {
             const db = new DatabaseSync(journal, {readOnly: true});
             try {
               const material = db.prepare(`SELECT sum(length(CAST(body AS BLOB))) AS bytes FROM actql_records
