@@ -3,20 +3,17 @@
 // and physical-start ports are explicit component fixtures, not public Host,
 // durable Debug admission or whole-process backing for the new hook metadata.
 fn boundary_test_start(
-  host : LocalComputeHost,
+  host : PackagedFixture,
 ) -> @managed.LocalManagedDispatchOperations[Int32] {
   let current = account(Allow)
-  start_local_compute_task(
+  start_packaged_memory_task(
     host,
-    compute_start(host),
+    @strategy.next_captured_task(fixture_dag(host)).unwrap(),
     [],
     permit(host.plan.input, current),
+    Ref(None),
     current,
-    tuple(),
-    context_cid(),
-  )
-  .unwrap()
-  .unwrap()
+  ).unwrap()
 }
 
 ///|
@@ -52,13 +49,13 @@ fn boundary_test_finish(
 
 ///|
 fn boundary_test_close(
-  host : LocalComputeHost,
+  host : PackagedFixture,
   operations : @managed.LocalManagedDispatchOperations[Int32],
   available : Ref[Bool],
   settle_stopped~ : Bool = false,
   boundary_reads~ : Array[@strategy.CapturedTaskBoundary] = [],
 ) -> Unit raise {
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   available.val = false
   (operations.close)()
   if settle_stopped {
@@ -94,7 +91,7 @@ test "Normal task path emits no boundary metadata or Samples by default" {
   let host = compute_host(
     plan(prepared(@input.Aql("SELECT 1 AS n")), "normal-boundary-off"),
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   assert_true(@strategy.captured_task_boundary_hooks(run) is None)
   let operations = boundary_test_start(host)
   let available = Ref(true)
@@ -118,7 +115,7 @@ test "same task hook observes original grant then successful settled output and 
     "explicit-task-boundary",
   )
   let host = compute_host(original)
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let hooks = @strategy.prepare_captured_task_boundary_hooks(
     run,
     @strategy.captured_dag_graph(run),
@@ -202,7 +199,7 @@ test "failed original completion cannot emit a settled or output boundary" {
       "boundary-original-completion-refusal",
     ),
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let hooks = @strategy.prepare_captured_task_boundary_hooks(
     run,
     @strategy.captured_dag_graph(run),
@@ -236,8 +233,8 @@ test "boundary holders cannot cross Run owners or reconstruct after stop" {
   let second = compute_host(
     plan(prepared(@input.Aql("SELECT 1 AS n")), "second-boundary-owner"),
   )
-  let run = local_compute_run(first)
-  let foreign = local_compute_run(second)
+  let run = fixture_dag(first)
+  let foreign = fixture_dag(second)
   let hooks = @strategy.prepare_captured_task_boundary_hooks(
     run,
     @strategy.captured_dag_graph(run),
@@ -288,7 +285,7 @@ test "actual task boundary binds only the same original logical key and expires 
     "logical-boundary-foreign",
   )
   let host = compute_host(original)
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let facts_original = @host.capture_client_structural_explanation_original(
     original.compiled,
     original.prepared,
@@ -466,7 +463,7 @@ test "fused physical task cannot manufacture a boundary for its internal logical
     "fused-logical-boundary",
   )
   let host = compute_host(original)
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let facts_original = @host.capture_client_structural_explanation_original(
     original.compiled,
     original.prepared,

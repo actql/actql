@@ -3,10 +3,6 @@ let environment_wire : String =
   #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
 
 ///|
-let program : String =
-  #|{"version":"actql/0.1","id":"python.local.structured","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"data"}],"results":{"rows":{"from":"data","fields":["n"]}}},{"id":"compute","inputs":{"seed":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"derive":{"value":"n + 1"},"as":"derived"},{"select":["value"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["value"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
-
-///|
 fn environment() -> @checked.CheckEnvironment {
   @host.admit_client_check_environment(
     environment_wire,
@@ -83,282 +79,223 @@ fn permit(
 }
 
 ///|
-fn plan(input : @input.LocalPreparedInput, id : String) -> LocalRunPlan {
-  let current = account(Allow)
-  prepare_source_free_local_run(
-    input,
-    "sha256:" + "b".repeat(64),
-    "original-submission",
-    permit(input, current),
-    current,
-    tuple(),
+// Independent normative policy preimage: no contributing Source and unknown
+// provenance. The CID is fixed from the contract, never from product output.
+let source_free_original_policy : String =
+  #|{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}
+
+///|
+let source_free_original_policy_cid : String = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
+
+///|
+priv struct TaskFixture {
+  input : @input.LocalPreparedInput
+  prepared : @host.PreparedClientProgram
+  compilation : @host.ClientTaskCompilation
+  compiled : @host.ClientCompiledRun
+  request : @host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+}
+
+///|
+fn plan(
+  input : @input.LocalPreparedInput,
+  id : String,
+  created~ : String = "2026-10-12T00:00:00.000Z",
+  expiry~ : String = "2099-01-01T00:00:00.000Z",
+  original~ : (
+    @input.LocalSubmittedPreparation,
+    @host.ClientSubmissionReferenceRecord,
+  )? = None,
+) -> TaskFixture {
+  let prepared = @input.local_prepared_program(input)
+  let request = match original {
+    None =>
+      @host.prepare_source_free_client_request_identity(
+        prepared,
+        "sha256:" + "b".repeat(64),
+        @host.client_submission_reference_record_request_id(
+          @host.admit_client_submission_reference_record(
+            submitted_rows_reference_wire,
+          ).unwrap(),
+        ),
+      ).unwrap()
+    Some((submitted, reference)) =>
+      @input.local_submitted_preparation_request(
+        submitted,
+        @host.client_submission_epoch_token_authority_scope_cid(
+          @host.client_submission_reference_record_epoch(reference),
+        ),
+        @host.client_submission_reference_record_request_id(reference),
+      ).unwrap()
+  }
+  let manifests = @host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let compilation = @host.issue_prepared_client_task_compilation(
+    prepared,
+    manifests,
+    @host.prepared_client_values_sequence_limits(prepared),
+    32,
+    64,
+    1000000,
+    100000,
+    64,
+  ).unwrap()
+  let base = @host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
     context_cid(),
     "sha256:" + "c".repeat(64),
-    "local",
-    id,
-    "2026-10-10T00:00:00.000Z",
-    "2099-01-01T00:00:00.000Z",
+    expiry,
   ).unwrap()
+  let compiled = @host.with_client_source_free_result_policy(
+    base, source_free_original_policy_cid, source_free_original_policy, 1000000,
+    100000, 64,
+  ).unwrap()
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled, "local", id, created, expiry,
+  ).unwrap()
+  { input, prepared, compilation, compiled, request, definition, }
 }
 
 ///|
-test "Local and Native admissions share original compiled request binding" {
-  let original = plan(prepared(@input.Aql("SELECT 1 AS n")), "binding-original")
-  let other = plan(prepared(@input.Aql("SELECT 2 AS n")), "binding-foreign")
-  @host.validate_client_run_binding(
-    original.request,
-    original.prepared,
-    original.compiled,
-    original.definition,
-  ).unwrap()
-  assert_eq(
-    @host.validate_client_run_binding(
-      other.request,
-      original.prepared,
-      original.compiled,
-      original.definition,
-    ),
-    Err(@host.ChangedIntent),
-  )
-  assert_eq(
-    @host.validate_client_run_binding(
-      original.request,
-      other.prepared,
-      original.compiled,
-      original.definition,
-    ),
-    Err(@host.ChangedIntent),
-  )
-  assert_eq(
-    @host.validate_client_run_binding(
-      original.request,
-      original.prepared,
-      original.compiled,
-      other.definition,
-    ),
-    Err(@host.ForeignRun),
-  )
+priv struct PackagedFixture {
+  plan : TaskFixture
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue]
 }
 
 ///|
-test "structured and AQL materials restore the original admitted Run and request" {
-  let text = "/*😀*/\r\nWITH seed AS (SELECT 1 AS n) FROM seed |> EXTEND n + 1 AS value |> SELECT value |> RESULT answer"
-  for
-    (original, id) in [
-      (@input.Program(program), "structured-run"),
-      (@input.Aql(text), "aql-run"),
-    ] {
-    let input = prepared(original)
-    let plan = plan(input, id)
-    let definition_cid = @publication.publication_contract_identity(
-      plan.definition,
+priv enum FixtureStartIssue {
+  UnsupportedCapability
+  Configuration
+  Dispatch(@builtin.ConfiguredDispatchIssue[@strategy.RunIssue])
+  Managed(@managed.LocalDispatchIssue)
+}
+
+///|
+fn fixture_dag(host : PackagedFixture) -> @strategy.CapturedDAG {
+  @driver.dispatch_driver_run(@builtin.configured_host_driver(host.setup))
+}
+
+///|
+fn open_packaged_fixture(
+  plan : TaskFixture,
+  root : @resources.Ledger,
+  contracts : @local.ClientInstalledSequenceContracts,
+  values : String,
+  fragment : String?,
+  ordered : String?,
+) -> Result[PackagedFixture, FixtureStartIssue] {
+  let requirements = @local.prepare_source_free_runtime_requirements_result(
+    plan.prepared,
+    contracts,
+    values,
+    fragment,
+    ordered,
+  ).unwrap()
+  guard @local.open_source_free_local_retained_host_on_ledger(
+      plan.prepared,
+      root,
+      contracts,
+      values,
+      fragment,
+      ordered,
+      requirements=Some(requirements),
     )
-    let wire = export_local_run_materials(
-      plan,
-      environment(),
-      environment_wire,
-      None,
-    ).unwrap()
-    let restored = restore_local_run_materials(wire, definition_cid).unwrap()
-    assert_eq(
-      @publication.publication_contract_identity(restored.run_definition),
-      definition_cid,
-    )
-    assert_eq(
-      @host.prepared_client_identity(restored.prepared),
-      @host.prepared_client_identity(@input.local_prepared_program(input)),
-    )
-    assert_eq(
-      @host.client_task_compilation_result_names(restored.compilation),
-      ["answer"],
-    )
-    let request_wire = @host.client_request_identity_record_wire(plan.request).unwrap()
-    let retained = @host.admit_client_request_identity_record_wire(request_wire).unwrap()
-    assert_eq(
-      @host.client_request_identity_relation(plan.request, retained),
-      @host.SameRequest,
-    )
-    let current = account(Allow)
-    assert_true(
-      prepare_local_run_start(
-        plan,
-        retained,
-        definition_cid,
-        false,
-        permit(input, current),
-        current,
-        tuple(),
-        context_cid(),
-      )
-      is Ok(@host.ReserveDispatch),
-    )
-    assert_true(
-      prepare_local_run_start(
-        plan,
-        retained,
-        definition_cid,
-        true,
-        permit(input, current),
-        current,
-        tuple(),
-        context_cid(),
-      )
-      is Ok(@host.ReconcileReservedDispatch),
-    )
-    match @input.local_prepared_original(input) {
-      Aql(original) => assert_eq(original, text)
-      Program(original) => assert_eq(original, program)
-    }
+    is Some(setup) else {
+    return Err(Configuration)
   }
+  let host = { plan, setup, }
+  @strategy.require_captured_task_activation(fixture_dag(host))
+  Ok(host)
 }
 
 ///|
-test "saved materials cannot substitute another Run or checked Program" {
-  let input = prepared(@input.Program(program))
-  let original = plan(input, "original-run")
-  let foreign = plan(input, "other-run")
-  let wire = export_local_run_materials(
-    original,
-    environment(),
-    environment_wire,
-    None,
-  ).unwrap()
-  assert_true(
-    restore_local_run_materials(
-      wire,
-      @publication.publication_contract_identity(foreign.definition),
-    )
-    is Err(Materials(_)),
-  )
-  let changed = wire.replace(old="original-run", new="changed-run")
-  assert_true(
-    restore_local_run_materials(
-      changed,
-      @publication.publication_contract_identity(original.definition),
-    )
-    is Err(Materials(_)),
-  )
+fn source_free_root() -> @resources.Ledger {
+  @resources.create_ledger({
+    planning_work: 1000,
+    attempts: 10,
+    holdings: 10,
+    transfer_bytes: 10000000L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
 }
 
 ///|
-test "current authorization cannot migrate from another subject or retained configuration" {
-  let input = prepared(@input.Program(program))
-  let original = plan(input, "original-run")
-  let current = account(Allow)
-  let allowed = permit(input, current)
-  let definition_cid = @publication.publication_contract_identity(
-    original.definition,
-  )
-  assert_true(
-    prepare_local_run_start(
-      original,
-      original.request,
-      definition_cid,
-      false,
-      allowed,
-      account(Deny),
-      tuple(),
-      context_cid(),
-    )
-    is Err(Start(AuthorizationDenied)),
-  )
-  let foreign_subject = @authorization.bind_dispatch_authorization(
-    current,
-    tuple(),
-    Activation,
-    "sha256:" + "d".repeat(64),
-    context_cid(),
-  ).unwrap()
-  assert_true(
-    prepare_source_free_local_run(
-      input,
-      "sha256:" + "b".repeat(64),
-      "original-submission",
-      foreign_subject,
-      current,
-      tuple(),
-      context_cid(),
-      "sha256:" + "c".repeat(64),
-      "local",
-      "run",
-      "2026-10-10T00:00:00.000Z",
-      "2099-01-01T00:00:00.000Z",
-    )
-    is Err(AuthorizationMismatch),
-  )
-  let changed_context = "sha256:" + "e".repeat(64)
-  let changed_permit = @authorization.bind_dispatch_authorization(
-    current,
-    tuple(),
-    Activation,
-    @host.prepared_client_identity(@input.local_prepared_program(input)).program_definition_cid,
-    changed_context,
-  ).unwrap()
-  assert_true(
-    prepare_local_run_start(
-      original,
-      original.request,
-      definition_cid,
-      false,
-      changed_permit,
-      current,
-      tuple(),
-      changed_context,
-    )
-    is Err(Start(AuthorizationDenied)),
+fn source_free_shared_host(
+  plan : TaskFixture,
+  root : @resources.Ledger,
+) -> Result[PackagedFixture, FixtureStartIssue] raise {
+  open_packaged_fixture(
+    plan,
+    root,
+    registered_installed_contracts(),
+    @identity.stringify_value(registered_values(), 100000, 10000, 100),
+    Some(@identity.stringify_value(registered_fragment(), 100000, 10000, 100)),
+    Some(@identity.stringify_value(registered_ordered(), 100000, 10000, 100)),
   )
 }
 
 ///|
-test "physical start needs durable unstarted proof and cannot override cancellation" {
-  let input = prepared(@input.Program(program))
-  let original = plan(input, "original-run")
-  let current = account(Allow)
-  let allowed = permit(input, current)
-  let definition_cid = @publication.publication_contract_identity(
-    original.definition,
+// The installed estimator snapshots one output fraction per physical task and
+// one closed Local registration. This is actual setup planning, not a future
+// offer, task attempt or physical reservation. Every other Ledger dimension
+// must remain identical to the caller's original held budget.
+fn source_free_setup_usage(
+  root : @resources.Ledger,
+  run : @strategy.CapturedDAG,
+  before : @resources.LedgerUsage,
+) -> @resources.LedgerUsage raise {
+  let configured = @resources.ledger_usage(root)
+  let fractions = @strategy.graph_task_count(@strategy.captured_dag_graph(run)) -
+    @strategy.captured_compute_first_task(run)
+  assert_eq(configured.planning_work, before.planning_work + fractions + 1)
+  assert_eq({ ..configured, planning_work: before.planning_work, }, before)
+  configured
+}
+
+///|
+fn compute_host(plan : TaskFixture) -> PackagedFixture raise {
+  source_free_shared_host(plan, source_free_root()).unwrap()
+}
+
+///|
+fn boundary_hooks(
+  host : PackagedFixture,
+) -> Result[
+  @strategy.CapturedTaskBoundaryHooks,
+  @strategy.CapturedTaskBoundaryIssue,
+] {
+  let run = fixture_dag(host)
+  @strategy.prepare_captured_task_boundary_hooks(
+    run,
+    @host.prepared_client_graph(host.plan.prepared),
+    @strategy.captured_dag_strategy_revision(run),
   )
-  for
-    (reserved, unstarted, cancelled, failed, expected) in [
-      (false, true, false, false, false),
-      (true, false, false, false, false),
-      (true, true, true, false, false),
-      (true, true, false, true, false),
-      (true, true, false, false, true),
-    ] {
-    assert_eq(
-      prepare_local_run_physical_start(
-        original,
-        original.request,
-        definition_cid,
-        reserved,
-        unstarted,
-        cancelled,
-        failed,
-        allowed,
-        current,
-        tuple(),
-        context_cid(),
-      ).unwrap(),
-      expected,
-    )
-    let token = confirm_local_run_physical_start(
-      original,
-      original.request,
-      definition_cid,
-      reserved,
-      unstarted,
-      cancelled,
-      failed,
-      allowed,
-      current,
-      tuple(),
-      context_cid(),
-    )
-    if expected {
-      assert_true(token is Ok(_))
-    } else {
-      assert_true(token is Err(StartNotPermitted))
-    }
-  }
+}
+
+///|
+fn boundary_projection(
+  host : PackagedFixture,
+  facts : @host.ClientStructuralExplanationOriginal,
+  phase : @strategy.CapturedTaskBoundaryPhase,
+  bound : Int32,
+) -> Result[
+  @host.ClientLogicalTaskBoundaryProjection,
+  @host.ClientLogicalTaskBoundaryIssue,
+] {
+  @host.read_client_logical_task_boundary(
+    facts,
+    host.plan.compiled,
+    host.plan.prepared,
+    fixture_dag(host),
+    phase,
+    bound,
+  )
 }

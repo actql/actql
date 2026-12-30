@@ -26,7 +26,7 @@ test "Debug setup refuses before constructing a holder when its SAME Run has no 
     execution_bytes: 0L,
   }).unwrap()
   let host = source_free_shared_host(original, root).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   assert_true(capacity_boundary_setup(run) is Err(_))
   assert_true(@strategy.captured_task_boundary_hooks(run) is None)
   let usage = @resources.ledger_usage(root)
@@ -56,14 +56,14 @@ fn capacity_boundary_root(
 fn capacity_boundary_host(
   id : String,
   root : @resources.Ledger,
-) -> LocalComputeHost raise {
+) -> PackagedFixture raise {
   source_free_shared_host(plan(prepared(@input.Aql("SELECT 1 AS n")), id), root).unwrap()
 }
 
 ///|
 test "Debug same-owner setup enforces exact and one-short original Ledger capacity" {
   let witness_root = capacity_boundary_root(100000L, 100000L)
-  let witness = local_compute_run(
+  let witness = fixture_dag(
     capacity_boundary_host("debug-witness", witness_root),
   )
   let hooks = capacity_boundary_setup(witness).unwrap()
@@ -86,9 +86,7 @@ test "Debug same-owner setup enforces exact and one-short original Ledger capaci
       (debit, debit - 1L, false),
     ] {
     let root = capacity_boundary_root(retained, execution)
-    let run = local_compute_run(
-      capacity_boundary_host("debug-capacity-cut", root),
-    )
+    let run = fixture_dag(capacity_boundary_host("debug-capacity-cut", root))
     let result = capacity_boundary_setup(run)
     assert_eq(result is Ok(_), succeeds)
     if retained < debit {
@@ -115,9 +113,7 @@ test "Debug same-owner setup enforces exact and one-short original Ledger capaci
 ///|
 test "Debug read loans debit simultaneous overlap and stop cannot acknowledge their return" {
   let root = capacity_boundary_root(100000L, 100000L)
-  let run = local_compute_run(
-    capacity_boundary_host("debug-loan-overlap", root),
-  )
+  let run = fixture_dag(capacity_boundary_host("debug-loan-overlap", root))
   let hooks = capacity_boundary_setup(run).unwrap()
   let base = @resources.ledger_usage(root).reserved_retention_bytes
   @strategy.authorize_captured_task_activation(
@@ -195,9 +191,7 @@ test "Debug read loans debit simultaneous overlap and stop cannot acknowledge th
 ///|
 test "Debug read refusal leaves original grant and ledger custody unchanged" {
   let root = capacity_boundary_root(100000L, 100000L)
-  let run = local_compute_run(
-    capacity_boundary_host("debug-read-refusal", root),
-  )
+  let run = fixture_dag(capacity_boundary_host("debug-read-refusal", root))
   let hooks = capacity_boundary_setup(run).unwrap()
   let base = @resources.ledger_usage(root).reserved_retention_bytes
   @strategy.authorize_captured_task_activation(
@@ -235,8 +229,8 @@ test "Debug setup rejects foreign graph and strategy before reserving or install
   let second = compute_host(
     plan(prepared(@input.Aql("SELECT 1 AS n")), "debug-graph-b"),
   )
-  let run = local_compute_run(first)
-  let other = local_compute_run(second)
+  let run = fixture_dag(first)
+  let other = fixture_dag(second)
   let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   assert_true(
     @strategy.prepare_captured_task_boundary_hooks(

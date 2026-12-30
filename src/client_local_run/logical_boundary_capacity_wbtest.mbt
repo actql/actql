@@ -6,14 +6,14 @@ fn logical_capacity_fixture(
   id : String,
   program~ : String = boundary_single_operation_program,
 ) -> (
-  LocalRunPlan,
-  LocalComputeHost,
+  TaskFixture,
+  PackagedFixture,
   @host.ClientStructuralExplanationOriginal,
   @strategy.CapturedTaskBoundary,
 ) raise {
   let original = plan(prepared(@input.Program(program)), id)
   let host = source_free_shared_host(original, root).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let facts = @host.capture_client_structural_explanation_original(
     original.compiled,
     original.prepared,
@@ -39,7 +39,7 @@ test "logical boundary cannot construct a higher wrapper without same-Run capaci
   let (original, host, facts, observed) = logical_capacity_fixture(
     root, "logical-no-bytes",
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let used = @resources.ledger_usage(root)
   let occupied = @resources.reserve_capacity(
     root,
@@ -68,8 +68,8 @@ test "logical boundary cannot construct a higher wrapper without same-Run capaci
 
 ///|
 fn logical_capacity_bind(
-  original : LocalRunPlan,
-  host : LocalComputeHost,
+  original : TaskFixture,
+  host : PackagedFixture,
   facts : @host.ClientStructuralExplanationOriginal,
   observed : @strategy.CapturedTaskBoundary,
 ) -> @host.ClientLogicalTaskBoundary raise {
@@ -77,7 +77,7 @@ fn logical_capacity_bind(
       facts,
       original.compiled,
       original.prepared,
-      local_compute_run(host),
+      fixture_dag(host),
       observed,
       1000,
     ).unwrap()
@@ -93,7 +93,7 @@ test "logical forks retain individual SAME Run debt after source return and stop
   let (original, host, facts, source) = logical_capacity_fixture(
     root, "logical-independent",
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let before = @resources.ledger_usage(root)
   let first = logical_capacity_bind(original, host, facts, source)
   let one = @resources.ledger_usage(root).reserved_retention_bytes -
@@ -177,7 +177,7 @@ test "logical construction admits exact fixed peak and rejects one-short retenti
     let (original, host, facts, source) = logical_capacity_fixture(
       root, "logical-exact",
     )
-    let run = local_compute_run(host)
+    let run = fixture_dag(host)
     let before = @resources.ledger_usage(root)
     let occupied = @resources.reserve_capacity(
       root,
@@ -240,7 +240,7 @@ test "logical regrant invalidates owned forks without consuming the caller obser
   let (original, host, facts, source) = logical_capacity_fixture(
     root, "logical-failed-lookup",
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let value = logical_capacity_bind(original, host, facts, source)
   @strategy.authorize_captured_task_activation(
     run,
@@ -282,7 +282,7 @@ test "failed logical map bound returns only its own unused construction fork" {
     "logical-map-bound",
     program~,
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let before = @resources.ledger_usage(root)
   // This actual compiler map has three original operations, so max_nodes=1
   // fails AFTER the complete construction fork is acquired, before fusion.
@@ -398,7 +398,7 @@ test "logical admission callback cannot return its pinned source or reenter fork
   let (original, host, facts, source) = logical_capacity_fixture(
     root, "logical-admission-reentry",
   )
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let before = @resources.ledger_usage(root)
   let calls = Ref(0)
   let source_return : Ref[Result[Unit, @strategy.CapturedTaskBoundaryIssue]?] = Ref(
@@ -460,8 +460,8 @@ test "logical fork rejects foreign Run and returned source before acquiring anot
   let (_, other, _, other_source) = logical_capacity_fixture(
     other_root, "logical-owner-b",
   )
-  let run = local_compute_run(host)
-  let other_run = local_compute_run(other)
+  let run = fixture_dag(host)
+  let other_run = fixture_dag(other)
   let before = @resources.ledger_usage(root)
   let other_before = @resources.ledger_usage(other_root)
   assert_true(

@@ -6,7 +6,7 @@ fn sdk_state_snapshot(
   body : Bytes,
   revision : Int64,
 ) -> @host.ClientSavedSubmissionSnapshot {
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let reference = @host.admit_client_submission_reference_record(
     submitted_rows_reference_wire,
   ).unwrap()
@@ -67,7 +67,7 @@ fn sdk_state_initial_body(
   fixture : SDKReadFixture,
   issued~ : Bool = true,
 ) -> Bytes {
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let intent = @host.prepare_client_submitted_intent(
     "{\"kind\":\"aql\",\"input\":{\"format\":\"aql\",\"text\":\"SELECT 1 AS n\"},\"parameters\":null}",
     65536, 8192, 64,
@@ -75,7 +75,13 @@ fn sdk_state_initial_body(
   @host.client_submitted_intent_journal_row_body(
     submitted_rows_reference_wire,
     intent,
-    run_admission=Some((plan.request, local_run_definition_cid(plan), 0L)),
+    run_admission=Some(
+      (
+        plan.request,
+        @publication.publication_contract_identity(plan.definition),
+        0L,
+      ),
+    ),
     run_state_observation=if issued { Some((0L, None)) } else { None },
   ).unwrap()
 }
@@ -93,14 +99,18 @@ fn sdk_state_materials(
 test "SDK state first acceptance issues its zero marker in the original ready row" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let record = @host.decode_client_submitted_journal_row(
     sdk_state_initial_body(fixture, issued=false),
   ).unwrap()
   let ready = @host.prepare_client_first_run_ready_mutation(
     record.reference,
     record.intent,
-    (plan.request, local_run_definition_cid(plan), 0L),
+    (
+      plan.request,
+      @publication.publication_contract_identity(plan.definition),
+      0L,
+    ),
     0L,
     InitializeSavedObservation,
   ).unwrap()
@@ -120,7 +130,7 @@ test "SDK state first acceptance issues its zero marker in the original ready ro
 ///|
 test "SDK state uses explicitly issued original counter and exact committed row" {
   let fixture = sdk_read_fixture()
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let materials = sdk_state_materials(fixture)
   let raw = fixture.owner
     .observed_run_state_wire(
@@ -188,7 +198,7 @@ test "SDK state uses explicitly issued original counter and exact committed row"
 ///|
 test "SDK state clock-only observation preserves original wire without another write" {
   let fixture = sdk_read_fixture()
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let materials = sdk_state_materials(fixture)
   let raw = fixture.owner
     .observed_run_state_wire(
@@ -238,7 +248,7 @@ test "SDK state clock-only observation preserves original wire without another w
 ///|
 test "SDK state refuses historical counter absence and foreign Run without repair" {
   let fixture = sdk_read_fixture()
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let materials = sdk_state_materials(fixture)
   let raw = fixture.owner
     .observed_run_state_wire(
@@ -281,7 +291,7 @@ test "SDK state refuses historical counter absence and foreign Run without repai
 ///|
 test "SDK state semantic change advances only the same observation counter" {
   let fixture = sdk_read_fixture()
-  let plan = fixture.preflight.intent.plan
+  let plan = fixture.plan
   let materials = sdk_state_materials(fixture)
   let raw = fixture.owner
     .observed_run_state_wire(

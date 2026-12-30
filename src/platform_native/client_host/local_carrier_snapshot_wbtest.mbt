@@ -100,16 +100,15 @@ fn node_graph_snapshot_run(
   namespace_id : String,
   name : String,
 ) -> (@host.ClientCompiledRun, @publication.PublicationContract) {
-  let limits = @local_run.local_run_material_limits()
   let compilation = @host.issue_prepared_client_task_compilation(
     prepared,
     native_local_request_compilation_manifests(),
     @host.prepared_client_values_sequence_limits(prepared),
-    limits.max_sequence_steps,
-    limits.max_sequence_work,
-    limits.max_evidence_bytes,
-    limits.max_evidence_nodes,
-    limits.max_evidence_depth,
+    32,
+    64,
+    1000000,
+    100000,
+    64,
   ).unwrap()
   let until = "2099-01-01T00:00:00.000Z"
   let compiled = @host.issue_client_task_compiled_run(

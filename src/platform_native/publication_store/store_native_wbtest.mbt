@@ -5479,20 +5479,8 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
     }
   }
   let current = () => Ok(())
-  let prepare = (
-    db : @sqlite.Database,
-    selected_key : String,
-    step : @delivery.LocalSDKDeliveryDeletionWrite,
-  ) => {
-    @delivery.prepare_local_sdk_delivery_deletion_write(
-      "local",
-      authority,
-      run,
-      selected_key,
-      step,
-      (target, limit) => point(db, target, limit),
-      current,
-    )
+  let observe = (db : @sqlite.Database) => {
+    selected.observe((target, limit) => point(db, target, limit), current)
   }
   let available = (
     original : @run_host.LocalSDKDeliveryDeletionFence,
@@ -5517,12 +5505,12 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
     assert_eq(sibling.body, other.body(false))
   }
   assert_true(available(selected, store.database) is Ok(_))
+  assert_true(observe(store.database) is Ok(Absent))
   assert_true(
-    prepare(store.database, other.target().key, @delivery.BeginDeletion)
-    is Err(ChangedOriginal),
-  )
-  assert_true(
-    prepare(store.database, key.key, @delivery.FinishDeletion)
+    selected.observe(
+      (_, _) => Ok(Some({ key: unrelated.key, revision: 0L, body: pending, })),
+      current,
+    )
     is Err(ChangedOriginal),
   )
   store.database.begin_journal_write().unwrap()
@@ -5532,19 +5520,7 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
     .unwrap()
     |> ignore
   }
-  let start = prepare(store.database, key.key, @delivery.BeginDeletion)
-    .unwrap()
-    .unwrap()
-  assert_eq(start.counts(), (0, 1))
-  let begin = start.mutation_at(0).unwrap()
-  assert_eq(begin.target.namespace_name, key.namespace_name)
-  assert_eq(begin.target.key, key.key)
-  assert_eq(begin.expected_revision, None)
-  assert_eq(begin.body, pending)
-  store.database
-  .insert(begin.target.namespace_name, begin.target.key, begin.body)
-  .unwrap()
-  |> ignore
+  store.database.insert(key.namespace_name, key.key, pending).unwrap() |> ignore
   store.database.commit_journal_write().unwrap()
   assert_true(store.close().unwrap())
 
@@ -5552,25 +5528,11 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
   let original = cold.database.read(key.namespace_name, key.key).unwrap()
   assert_eq(original.revision, 0L)
   assert_eq(original.body, pending)
-  assert_true(
-    prepare(cold.database, key.key, @delivery.BeginDeletion) is Ok(None),
-  )
+  assert_true(observe(cold.database) is Ok(Started))
   assert_true(available(selected, cold.database) is Err(@sqlite.Busy))
   assert_unrelated(cold.database)
   cold.database.begin_journal_write().unwrap()
-  let finish = prepare(cold.database, key.key, @delivery.FinishDeletion)
-    .unwrap()
-    .unwrap()
-  assert_eq(finish.counts(), (1, 1))
-  let guard_row = finish.guard_at(0).unwrap()
-  assert_eq(guard_row.namespace_name, key.namespace_name)
-  assert_eq(guard_row.row.key, key.key)
-  assert_eq(guard_row.row.revision, original.revision)
-  assert_eq(guard_row.row.body, original.body)
-  let completion = finish.mutation_at(0).unwrap()
-  assert_eq(completion.target.key, key.key)
-  assert_eq(completion.expected_revision, Some(original.revision))
-  assert_eq(completion.body, retired)
+  assert_true(observe(cold.database) is Ok(Started))
   cold.database
   .compare_exchange(key.namespace_name, key.key, original.revision, retired)
   .unwrap()
@@ -5599,11 +5561,7 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
   if fault is Some(false) {
     assert_eq(original.revision, 0L)
     assert_eq(original.body, pending)
-    let retry = prepare(reopened.database, key.key, @delivery.FinishDeletion)
-      .unwrap()
-      .unwrap()
-    assert_eq(retry.guard_at(0).unwrap().row.body, pending)
-    assert_eq(retry.mutation_at(0).unwrap().expected_revision, Some(0L))
+    assert_true(observe(reopened.database) is Ok(Started))
     assert_true(available(selected, reopened.database) is Err(@sqlite.Busy))
     assert_unrelated(reopened.database)
     assert_true(reopened.close().unwrap())
@@ -5613,9 +5571,7 @@ fn assert_native_publication_deletion_marker_close(fault : Bool?) -> Unit raise 
   assert_eq(original.body, retired)
   assert_true(available(selected, reopened.database) is Err(@sqlite.Busy))
   assert_unrelated(reopened.database)
-  assert_true(
-    prepare(reopened.database, key.key, @delivery.FinishDeletion) is Ok(None),
-  )
+  assert_true(observe(reopened.database) is Ok(Retired))
   assert_true(reopened.close().unwrap())
 }
 

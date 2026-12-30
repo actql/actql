@@ -37,12 +37,7 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
   }
   let contract = (namespace_name, key) => read(namespace_name, key, 65536)
   let attempt = match
-    sdk_delivery_stored_contract(
-      "delivery_attempt",
-      attempt_cid,
-      contract,
-      require_original=true,
-    ) {
+    sdk_delivery_stored_contract("delivery_attempt", attempt_cid, contract) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -51,12 +46,7 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
     Ok(value) => value
   }
   let grant = match
-    sdk_delivery_stored_contract(
-      "result_read_grant",
-      grant_cid,
-      contract,
-      require_original=true,
-    ) {
+    sdk_delivery_stored_contract("result_read_grant", grant_cid, contract) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -111,14 +101,9 @@ fn[E] observe_local_node_values_sdk_delivery_attempt(
       ()
     Ok(Some(_)) => return Err(Store(ChangedEvidence))
   }
-  observe_sdk_delivery_continuation(
-    attempt,
-    grant,
-    read,
-    require_streaming_original=true,
-  ).map(observed => {
-    let (record, receipt, action) = observed
-    Some({ grant, attempt, record, receipt, action, })
+  observe_sdk_delivery_continuation(attempt, grant, read).map(observed => {
+    let (record, receipt) = observed
+    Some({ grant, attempt, record, receipt, })
   })
 }
 

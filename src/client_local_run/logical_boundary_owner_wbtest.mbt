@@ -9,7 +9,7 @@ test "Compute boundary owner returns an independent original fork after real wor
   )
   let root = source_free_root()
   let host = source_free_shared_host(original, root).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let facts = @host.capture_client_structural_explanation_original(
     original.compiled,
     original.prepared,
@@ -19,26 +19,23 @@ test "Compute boundary owner returns an independent original fork after real wor
   ).unwrap()
   let unarmed = @resources.ledger_usage(root)
   assert_true(
-    read_local_compute_logical_boundary(host, facts, Before, 1000)
-    is Err(NoCurrentBoundary),
+    boundary_projection(host, facts, Before, 1000) is Err(NoCurrentBoundary),
   )
   assert_eq(@resources.ledger_usage(root), unarmed)
-  prepare_local_compute_task_boundaries(host).unwrap() |> ignore
+  boundary_hooks(host).unwrap() |> ignore
   assert_true(
-    read_local_compute_logical_boundary(host, facts, Before, 1000)
-    is Err(NoCurrentBoundary),
+    boundary_projection(host, facts, Before, 1000) is Err(NoCurrentBoundary),
   )
   let operations = boundary_test_start(host)
   // The synchronous managed start consumed its activation grant. This caller
   // cannot invent a Before boundary after work has already entered.
   assert_true(
-    read_local_compute_logical_boundary(host, facts, Before, 1000)
-    is Err(NoCurrentBoundary),
+    boundary_projection(host, facts, Before, 1000) is Err(NoCurrentBoundary),
   )
   let available = Ref(true)
   boundary_test_finish(operations, available)
   let before_read = @resources.ledger_usage(root).live_reservations
-  guard read_local_compute_logical_boundary(host, facts, Settled, 1000).unwrap()
+  guard boundary_projection(host, facts, Settled, 1000).unwrap()
     is Projected(before) else {
     fail("missing actual Compute boundary")
   }
@@ -67,7 +64,7 @@ test "Compute boundary owner returns an independent original fork after real wor
     plan_id,
     @publication.publication_contract_identity(original.compiled.plan),
   )
-  guard read_local_compute_logical_boundary(host, facts, Settled, 1000).unwrap()
+  guard boundary_projection(host, facts, Settled, 1000).unwrap()
     is Projected(settled) else {
     fail("missing actual settled Compute boundary")
   }
@@ -118,13 +115,13 @@ test "Compute boundary owner refuses foreign originals and unfunded read without
     100000,
     100,
   ).unwrap()
-  prepare_local_compute_task_boundaries(host).unwrap() |> ignore
+  boundary_hooks(host).unwrap() |> ignore
   let operations = boundary_test_start(host)
   let available = Ref(true)
   boundary_test_finish(operations, available)
   let usage = @resources.ledger_usage(root)
   assert_true(
-    read_local_compute_logical_boundary(host, foreign_facts, Settled, 1000)
+    boundary_projection(host, foreign_facts, Settled, 1000)
     is Err(ForeignOriginal),
   )
   assert_eq(@resources.ledger_usage(root), usage)
@@ -135,15 +132,13 @@ test "Compute boundary owner refuses foreign originals and unfunded read without
     limits.execution_bytes - usage.reserved_execution_bytes,
   ).unwrap()
   let full = @resources.ledger_usage(root)
-  assert_true(
-    read_local_compute_logical_boundary(host, facts, Settled, 1000) is Err(_),
-  )
+  assert_true(boundary_projection(host, facts, Settled, 1000) is Err(_))
   assert_eq(
     @resources.ledger_usage(root).live_reservations,
     full.live_reservations,
   )
   @resources.settle_capacity(root, occupied).unwrap()
-  guard read_local_compute_logical_boundary(host, facts, Settled, 1000).unwrap()
+  guard boundary_projection(host, facts, Settled, 1000).unwrap()
     is Projected(boundary) else {
     fail("original boundary was consumed by a refused read")
   }

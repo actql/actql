@@ -1,12 +1,15 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/client_local_preparation" @input,
   "actql/actql/run_publication_host" @host,
   "actql/actql/sha256" @sha,
   "actql/actql/encode_core" @encode,
   "actql/actql/run_publication" @publication,
-  "actql/actql/publication_payload" @payload,
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "actql/actql/client_local_preparation" @input,
   "actql/actql/check_environment" @environment,
   "actql/actql/program_check" @checked,
   "actql/actql/execution_authorization" @authorization,
@@ -16,12 +19,7 @@ import {
   "actql/actql/physical_host_dispatch" @driver,
   "actql/actql/connectors/local/driver" @managed,
   "actql/actql/execution_relation" @execution,
-  "actql/actql/execution_query" @query,
   "actql/actql/physical_resources" @resources,
-  "moonbitlang/core/encoding/utf8",
-}
-
-import {
   "actql/actql/frontend_source_map" @origin,
   "actql/actql/s7_memory_test_bridge" @memory_test,
   "actql/actql/client_local_host/installed_families",

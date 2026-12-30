@@ -17,8 +17,8 @@ fn check_installed_carrier_capacity(
     ),
     @host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let plan = source_free_policy_plan(input).unwrap()
-  let prepared = local_run_prepared(plan)
+  let plan = plan(input, "original-policy-run")
+  let prepared = plan.prepared
   let contracts = @local.prepare_installed_sequence_contracts(
     assets.registry,
     assets.values,
@@ -46,8 +46,8 @@ fn check_installed_carrier_capacity(
     ordered_body=assets.ordered,
     provider_factory=@installed_families.providers,
   ).unwrap()
-  let host : LocalComputeHost = { plan, setup, publication: requirements, }
-  let run = local_compute_run(host)
+  let host : PackagedFixture = { plan, setup, }
+  let run = fixture_dag(host)
   @strategy.require_captured_task_activation(run)
   let ledger = @strategy.captured_dag_ledger(run)
   let limits = @resources.ledger_admission_limits(ledger)

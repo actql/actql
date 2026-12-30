@@ -1,4 +1,35 @@
 ///|
+pub(all) enum LocalSDKReadOriginalsIssue {
+  Codec(@host.ClientLocalReadPreimageIssue)
+  InvalidOriginal
+  InvalidSelection
+  Expired
+}
+
+///|
+pub(all) enum LocalSDKReadStoreIssue {
+  Preparation(LocalSDKReadOriginalsIssue)
+  MissingEvidence
+  ChangedEvidence
+}
+
+///|
+fn encode_local_sdk_read_evidence_packet(
+  request : @host.ClientRequestIdentity,
+  authorization : String,
+  ceiling : String,
+  egress : String,
+) -> Result[Bytes, LocalSDKReadOriginalsIssue] {
+  let request = match @host.client_request_identity_record_wire(request) {
+    Ok(wire) => wire
+    Err(_) => return Err(InvalidOriginal)
+  }
+  @host.encode_client_local_read_evidence_body(
+    request, authorization, ceiling, egress,
+  ).map_err(issue => Codec(issue))
+}
+
+///|
 /// The Node read profile retains its original authorization preimage order
 /// and independent named-read clock. Store custody and latest Account
 /// evaluation still come from this authorized public operation.

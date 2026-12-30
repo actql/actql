@@ -1,5 +1,5 @@
 ///|
-test "S7 original compat-40 publishes and reads its named Result through Common memory" {
+test "S7 original compat-40 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT n FROM UNNEST(GENERATE_ARRAY(1,7,2)) n ORDER BY n
   let storage =
@@ -16,7 +16,7 @@ test "S7 original compat-40 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-41 publishes and reads its named Result through Common memory" {
+test "S7 original compat-41 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT DATE_DIFF(DATE '2026-01-03',DATE '2026-01-01',DAY) AS n
   let storage =
@@ -34,7 +34,7 @@ test "S7 original compat-41 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-42 publishes and reads its named Result through Common memory" {
+test "S7 original compat-42 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT REGEXP_EXTRACT('review-123','[0-9]+') AS m
   let storage =
@@ -52,7 +52,7 @@ test "S7 original compat-42 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-44 publishes and reads its named Result through Common memory" {
+test "S7 original compat-44 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH records AS (SELECT 1 AS id, 10 AS occurred_ms, 1 AS kind UNION ALL SELECT 2, 20, 2) FROM records AS e |> sequence(by: [], id: e.id, time: e.occurred_ms, pattern: [{as: first, where: e.kind = 1}, {as: second, where: e.kind = 2}], within: 20, max_output_rows: 100) |> SELECT first_id, second_id
   let storage =
@@ -70,7 +70,7 @@ test "S7 original compat-44 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-50 publishes and reads its named Result through Common memory" {
+test "S7 original compat-50 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.p AS value
   let storage =
@@ -88,7 +88,7 @@ test "S7 original compat-50 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-51 publishes and reads its named Result through Common memory" {
+test "S7 original compat-51 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM g |> node_rows() |> SELECT p,node_key
   let storage =
@@ -106,7 +106,7 @@ test "S7 original compat-51 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-52 publishes and reads its named Result through Common memory" {
+test "S7 original compat-52 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, 10 AS clock) FROM r |> to_events(id:id,time:clock) |> events() |> SELECT id,clock
   let storage =
@@ -124,7 +124,7 @@ test "S7 original compat-52 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-53 publishes and reads its named Result through Common memory" {
+test "S7 original compat-53 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT JSON_VALUE('{"a":"ok"}', '$.a') AS v
   let storage =
@@ -142,7 +142,7 @@ test "S7 original compat-53 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-54 publishes and reads its named Result through Common memory" {
+test "S7 original compat-54 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH p AS (SELECT 'x' AS id, 10 AS east, 20 AS west) FROM p |> UNPIVOT(v FOR side IN (east,west)) |> SELECT id,side,v |> ORDER BY side
   let storage =
@@ -161,7 +161,7 @@ test "S7 original compat-54 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-55 publishes and reads its named Result through Common memory" {
+test "S7 original compat-55 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT DATE_ADD(DATE '2026-02-28', INTERVAL 1 DAY) AS d
   let storage =
@@ -179,7 +179,7 @@ test "S7 original compat-55 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-56 publishes and reads its named Result through Common memory" {
+test "S7 original compat-56 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT FORMAT_TIMESTAMP('yyyy/MM/dd HH:mm:ss.SSS', TIMESTAMP '2026-01-02 03:04:05.123456+00') AS t
   let storage =
@@ -197,7 +197,7 @@ test "S7 original compat-56 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-57 publishes and reads its named Result through Common memory" {
+test "S7 original compat-57 exports its named Result with the original schema and rows" {
   let source_text =
     #|SELECT quantize(CAST('0.456' AS DECIMAL(8,3)),2) AS d
   let storage =
@@ -215,7 +215,7 @@ test "S7 original compat-57 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-58 publishes and reads its named Result through Common memory" {
+test "S7 original compat-58 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, 10 AS v UNION ALL SELECT 2, 20 UNION ALL SELECT 3, 20) FROM r |> ASSERT UNIQUE BY (id) |> AGGREGATE STRING_AGG(CAST(id AS STRING), ',' ORDER BY id DESC) AS ids
   let storage =
@@ -233,7 +233,7 @@ test "S7 original compat-58 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-59 publishes and reads its named Result through Common memory" {
+test "S7 original compat-59 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH n AS (SELECT 1 AS id, 'Alice' AS name UNION ALL SELECT 2, 'Bob'), e AS (SELECT 1 AS id, 1 AS src, 2 AS dst), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Person PROPERTIES (name)) EDGE TABLES (e AS E KEY (id) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL Knows NO PROPERTIES))) FROM GRAPH g |> MATCH WALK (a:Person)-[:Knows]->(b:Person) |> SELECT a.name AS source,b.name AS reached
   let storage =
@@ -251,7 +251,7 @@ test "S7 original compat-59 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-60 publishes and reads its named Result through Common memory" {
+test "S7 original compat-60 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH n AS (SELECT 1 AS id, 'Alice' AS name UNION ALL SELECT 2, 'Bob'), e AS (SELECT 1 AS id, 1 AS src, 2 AS dst), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Person PROPERTIES (name)) EDGE TABLES (e AS E KEY (id) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL Knows NO PROPERTIES))) FROM GRAPH g |> MATCH (a:Person)-[:Knows]->(b:Person) |> SELECT a.name AS source,b.name AS reached
   let storage =
@@ -269,7 +269,7 @@ test "S7 original compat-60 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-61 publishes and reads its named Result through Common memory" {
+test "S7 original compat-61 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS n, 'a' AS s UNION ALL SELECT 2, 'b' UNION ALL SELECT 3, 'c') SELECT STRING_AGG(s, ',' ORDER BY n DESC) AS letters FROM r
   let storage =
@@ -287,7 +287,7 @@ test "S7 original compat-61 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-62 publishes and reads its named Result through Common memory" {
+test "S7 original compat-62 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS n, 'a' AS s UNION ALL SELECT 2, 'b' UNION ALL SELECT 3, 'c') FROM r |> ASSERT UNIQUE BY (n) |> AGGREGATE STRING_AGG(s, ',' ORDER BY n DESC) AS letters
   let storage =
@@ -305,7 +305,7 @@ test "S7 original compat-62 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-63 publishes and reads its named Result through Common memory" {
+test "S7 original compat-63 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, 10 AS v UNION ALL SELECT 2, 20 UNION ALL SELECT 3, 20) FROM r |> EXTEND CAST(id AS STRING) AS s |> ASSERT UNIQUE BY (id) |> AGGREGATE STRING_AGG(s, ',' ORDER BY id DESC) AS ids
   let storage =
@@ -323,7 +323,7 @@ test "S7 original compat-63 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-65 publishes and reads its named Result through Common memory" {
+test "S7 original compat-65 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, CAST('2026-01-02T00:00:00.000Z' AS TIMESTAMP) AS clock UNION ALL SELECT 2, CAST('2026-01-02T00:00:07.000Z' AS TIMESTAMP)) FROM r |> row_window(time:clock,kind:'fixed',size:'5s') |> SELECT id,window_start,window_end |> ORDER BY id
   let storage =
@@ -342,7 +342,7 @@ test "S7 original compat-65 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-66 publishes and reads its named Result through Common memory" {
+test "S7 original compat-66 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, CAST('2026-01-02T00:00:00.000Z' AS TIMESTAMP) AS clock UNION ALL SELECT 2, CAST('2026-01-02T00:00:07.000Z' AS TIMESTAMP)) FROM r AS a |> to_events(id:a.id,time:a.clock) |> watermark_events(watermark_ms:1767312001000,policy:'drop') |> events() |> SELECT id
   let storage =
@@ -360,7 +360,7 @@ test "S7 original compat-66 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-67 publishes and reads its named Result through Common memory" {
+test "S7 original compat-67 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH nodes AS (SELECT 1 AS node_key, 7 AS p UNION ALL SELECT 2, 8), edges AS (SELECT 1 AS edge_key, 1 AS from_key, 2 AS to_key), g AS (GRAPH (NODE TABLES (nodes AS N KEY (node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (edges AS E KEY (edge_key) SOURCE KEY (from_key) REFERENCES N DESTINATION KEY (to_key) REFERENCES N LABEL Knows NO PROPERTIES))) FROM GRAPH g |> MATCH WALK (a:Person)-[:Knows]->(b:Person) |> SELECT a.p AS source,b.p AS reached
   let storage =
@@ -378,7 +378,7 @@ test "S7 original compat-67 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-68 publishes and reads its named Result through Common memory" {
+test "S7 original compat-68 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH nodes AS (SELECT 1 AS node_key, 7 AS p UNION ALL SELECT 2, 8), edges AS (SELECT 1 AS edge_key, 1 AS from_key, 2 AS to_key), g AS (GRAPH (NODE TABLES (nodes AS N KEY (node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (edges AS E KEY (edge_key) SOURCE KEY (from_key) REFERENCES N DESTINATION KEY (to_key) REFERENCES N LABEL Knows NO PROPERTIES))) FROM GRAPH g |> MATCH x = ACYCLIC (:Person)-[:Knows]->(:Person) |> SELECT PATH_LENGTH(x) AS depth
   let storage =
@@ -396,7 +396,7 @@ test "S7 original compat-68 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-69 publishes and reads its named Result through Common memory" {
+test "S7 original compat-69 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH nodes AS (SELECT 1 AS node_key, 7 AS p UNION ALL SELECT 2, 8), edges AS (SELECT 1 AS edge_key, 1 AS from_key, 2 AS to_key), g AS (GRAPH (NODE TABLES (nodes AS N KEY (node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (edges AS E KEY (edge_key) SOURCE KEY (from_key) REFERENCES N DESTINATION KEY (to_key) REFERENCES N LABEL Knows NO PROPERTIES))) FROM GRAPH g |> MATCH WALK (a:Person) |> SELECT a.p AS v |> ORDER BY v
   let storage =
@@ -413,7 +413,7 @@ test "S7 original compat-69 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-70 publishes and reads its named Result through Common memory" {
+test "S7 original compat-70 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, CAST('2026-01-02T00:00:00.000Z' AS TIMESTAMP) AS clock UNION ALL SELECT 2, CAST('2026-01-02T00:00:07.000Z' AS TIMESTAMP)) FROM r |> row_window(time:clock,kind:'fixed',size:'5s') |> SELECT id,window_start,window_end |> ORDER BY id
   let storage =
@@ -432,7 +432,7 @@ test "S7 original compat-70 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-71 publishes and reads its named Result through Common memory" {
+test "S7 original compat-71 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH r AS (SELECT 1 AS id, CAST('2026-01-02T00:00:00.000Z' AS TIMESTAMP) AS clock UNION ALL SELECT 2, CAST('2026-01-02T00:00:07.000Z' AS TIMESTAMP)) FROM r |> row_window(time:clock,kind:'sliding',size:'5s',step:'2s') |> WHERE id=2 |> SELECT window_start |> ORDER BY window_start
   let storage =
@@ -449,7 +449,7 @@ test "S7 original compat-71 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-24 publishes and reads its named Result through Common memory" {
+test "S7 original compat-24 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH accounts AS (SELECT 'a' AS id,'Alice' AS name UNION ALL SELECT 'b','Bob'), refs AS (SELECT 'r1' AS id, 'a' AS from_id,'b' AS to_id), g AS (GRAPH (NODE TABLES (accounts AS Account KEY (id) LABEL Account PROPERTIES (name)) EDGE TABLES (refs AS Referred KEY (id) SOURCE KEY (from_id) REFERENCES Account DESTINATION KEY (to_id) REFERENCES Account LABEL Referred NO PROPERTIES))) FROM g |> MATCH (a:Account)-[:Referred]->(b:Account) |> SELECT a.name,b.name AS referred
   let storage =
@@ -467,7 +467,7 @@ test "S7 original compat-24 publishes and reads its named Result through Common 
 }
 
 ///|
-test "S7 original compat-49 publishes and reads its named Result through Common memory" {
+test "S7 original compat-49 exports its named Result with the original schema and rows" {
   let source_text =
     #|WITH times AS (time_series(start:'2026-01-01T00:00:00.000Z',end:'2026-01-01T00:00:02.000Z',step:1000)) FROM times |> SELECT time
   let storage =

@@ -53,128 +53,116 @@ test "Local captured Run keeps its original pre-Source start and checked produce
     @publication_host.prepared_client_identity(prepared).program_definition_cid,
     context,
   ).unwrap()
-  let plan = @local_run.prepare_captured_source_local_run(
-    input,
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
     "sha256:" + "b".repeat(64),
     "original-source-submission",
-    permit,
-    account,
-    tuple,
+  ).unwrap()
+  let manifests = @publication_host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
+    prepared,
+    manifests,
+    @publication_host.prepared_client_values_sequence_limits(prepared),
+    32,
+    64,
+    1000000,
+    100000,
+    64,
+  ).unwrap()
+  let until = "2099-01-01T00:00:00.000Z"
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
     context,
     "sha256:" + "c".repeat(64),
-    "local",
-    "original-source-run",
-    "2026-10-10T00:00:00.000Z",
-    "2099-01-01T00:00:00.000Z",
+    until,
   ).unwrap()
-  let request = @local_run.local_run_request(plan)
-  let definition = @local_run.local_run_definition_cid(plan)
+  let issue = id => {
+    @publication_host.issue_client_compiled_run_definition(
+      compiled, "local", id, "2026-10-10T00:00:00.000Z", until,
+    ).unwrap()
+  }
+  let original = issue("original-source-run")
+  let definition = @publication.publication_contract_identity(original)
+  let other = @publication.publication_contract_identity(
+    issue("other-source-run"),
+  )
   let writer = @encode.writer(1000000, 100000, 64)
   @environment.emit(wire_environment, writer)
-  let saved = @local_run.export_local_run_materials(
-    plan,
+  let saved = @publication_host.issue_client_task_run_materials(
+    prepared,
+    compilation,
+    @publication_host.client_compiled_run_admission(compiled),
+    original,
     environment,
     @encode.finish(writer),
+    @local_input.local_prepared_document(input),
     Some("{\"minimum\":2}"),
   ).unwrap()
-  let decoded = @local_run.restore_local_run_materials(saved, definition).unwrap()
-  let restored = @local_run.restore_captured_source_local_run_from_materials(
-    input,
-    decoded,
-    definition,
-    request,
-    "sha256:" + "b".repeat(64),
-    permit,
-    account,
-    tuple,
-    context,
-    "sha256:" + "c".repeat(64),
-  ).unwrap()
-  assert_eq(@local_run.local_run_definition_cid(restored), definition)
+  let restore = cid => {
+    @publication_host.admit_client_task_run_materials(
+      saved,
+      cid,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      {
+        preparation: @publication_host.client_standard_program_preparation_limits(),
+        sequence: @publication_host.client_standard_values_sequence_limits(),
+        max_sequence_steps: 32,
+        max_sequence_work: 64,
+        max_evidence_bytes: 1000000,
+        max_evidence_nodes: 100000,
+        max_evidence_depth: 64,
+      },
+    )
+  }
+  assert_true(restore(other) is Err(_))
+  let decoded = restore(definition).unwrap()
   assert_eq(
-    @publication_host.client_request_identity_relation(
-      @local_run.local_run_request(restored),
-      request,
-    ),
-    @publication_host.SameRequest,
+    @publication.publication_contract_identity(decoded.run_definition),
+    definition,
   )
-  // Fresh authored provenance cannot replace the codec-retained execution
-  // Owner, even when the checked identities are equivalent.
-  assert_true(
-    !physical_equal(@local_run.local_run_prepared(restored), prepared),
-  )
+  assert_true(!physical_equal(decoded.prepared, prepared))
   assert_true(
     @publication_host.bind_client_task_run(
       prepared,
-      @local_run.local_run_compilation(restored),
-      @local_run.local_run_admission(restored),
+      decoded.compilation,
+      decoded.admission,
       decoded.run_definition,
     )
     is Err(@publication_host.ForeignRun),
   )
-  assert_true(
-    @local_run.restore_source_free_local_run_from_materials(
-      input,
-      decoded,
-      definition,
-      request,
-      "sha256:" + "b".repeat(64),
+  let authorized = () => {
+    @authorization.dispatch_authorization_matches(
       permit,
       account,
       tuple,
+      Activation,
+      @publication_host.prepared_client_identity(prepared).program_definition_cid,
       context,
-      "sha256:" + "c".repeat(64),
-    )
-    is Err(UnsupportedCapability),
-  )
-  for
-    (retained_definition, authority, policy) in [
-      (
-        "sha256:" + "f".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "sha256:" + "c".repeat(64),
-      ),
-      (definition, "sha256:" + "e".repeat(64), "sha256:" + "c".repeat(64)),
-      (definition, "sha256:" + "b".repeat(64), "sha256:" + "d".repeat(64)),
-    ] {
-    assert_true(
-      @local_run.restore_captured_source_local_run_from_materials(
-        input, decoded, retained_definition, request, authority, permit, account,
-        tuple, context, policy,
-      )
-      is Err(_),
     )
   }
-  // These are fixed Owner facts, not a physical durable journal receipt.
-  // Obtain the common start decision before the acquisition fixture executes.
-  let start = @local_run.confirm_local_run_physical_start(
-    plan, request, definition, true, true, false, false, permit, account, tuple,
-    context,
-  ).unwrap()
-  assert_true(
-    @local_run.confirm_local_run_physical_start(
-      plan, request, definition, true, false, false, false, permit, account, tuple,
-      context,
+  let start = (cid, unstarted) => {
+    @publication_host.prepare_client_run_physical_start(
+      request,
+      request,
+      original,
+      cid,
+      true,
+      unstarted,
+      authorized(),
     )
-    is Err(_),
-  )
-  assert_true(
-    @local_run.prepare_source_free_local_run(
-      input,
-      "sha256:" + "b".repeat(64),
-      "original-source-submission",
-      permit,
-      account,
-      tuple,
-      context,
-      "sha256:" + "c".repeat(64),
-      "local",
-      "original-source-run",
-      "2026-10-10T00:00:00.000Z",
-      "2099-01-01T00:00:00.000Z",
-    )
-    is Err(UnsupportedCapability),
-  )
+  }
+  assert_true(start(other, true) is Err(_))
+  assert_true(start(definition, false) is Err(_))
+  assert_true(start(definition, true).unwrap())
   let registry = @identity.stringify_value(
     registered_body(),
     100000,
@@ -261,75 +249,85 @@ test "Local captured Run keeps its original pre-Source start and checked produce
     () => physical_stopped.val,
     () => physical_cleaned.val,
   ).unwrap()
-  let host = @local_run.configure_captured_source_local_compute_on_ledger(
-    plan,
+  let requirements = @client_local_host.prepare_captured_local_requirements(
+    prepared,
+    registry,
+    values,
+    fragment,
+    None,
+  ).unwrap()
+  let setup = @client_local_host.open_captured_local_retained_host_on_ledger(
+    prepared,
     source,
     root,
     registry,
     values,
     fragment,
     None,
+    requirements=Some(requirements),
   ).unwrap()
-  assert_true(
-    @local_run.configure_captured_source_local_compute(
-      plan,
-      @query.restrict_captured_source(source, () => false),
+  let open = (program, captured) => {
+    @client_local_host.open_captured_local_retained_host(
+      program,
+      captured,
       registry,
       values,
-      fragment,
-      None,
+      1L,
+      0L,
+      0L,
+      0L,
+      fragment_body=fragment,
     )
-    is Err(_),
+  }
+  assert_true(
+    open(prepared, @query.restrict_captured_source(source, () => false)) is None,
   )
-  let other_plan = @local_run.prepare_captured_source_local_run(
-    input,
-    "sha256:" + "b".repeat(64),
-    "different-source-submission",
-    permit,
-    account,
-    tuple,
-    context,
-    "sha256:" + "c".repeat(64),
-    "local",
-    "different-source-run",
-    "2026-10-10T00:00:00.000Z",
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let other_start = @local_run.confirm_local_run_physical_start(
-    other_plan,
-    @local_run.local_run_request(other_plan),
-    @local_run.local_run_definition_cid(other_plan),
-    true,
-    true,
-    false,
-    false,
-    permit,
-    account,
-    tuple,
-    context,
-  ).unwrap()
-  assert_true(@local_run.bind_local_compute_start(host, other_start) is Err(_))
-  let compute_start = @local_run.bind_local_compute_start(host, start).unwrap()
-  let run = @local_run.local_compute_run(host)
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  @strategy.require_captured_task_activation(run)
   assert_true(physical_equal(@strategy.captured_dag_ledger(run), root))
   assert_true(@strategy.captured_task_activation_required(run))
   assert_true(@strategy.captured_task_retirement_pending(run))
-  let operations = @local_run.start_local_compute_task(
-      host,
-      compute_start,
-      [],
-      permit,
-      account,
-      tuple,
-      context,
-    )
-    .unwrap()
-    .unwrap()
+  let installed = @builtin.configured_local_module(
+    @builtin.configured_host_modules(setup),
+  ).unwrap()
+  let dispatch = (producer, relation) => {
+    assert_true(@strategy.captured_next_managed_producers(run) == [producer])
+    assert_true(authorized())
+    let obligations = @strategy.captured_next_managed_obligations(
+      run,
+      @host_driver.compute_host_max_entries(
+        @builtin.configured_host_runtime(setup),
+      ),
+    ).unwrap()
+    let config = @local_driver.prepare_local_managed_dispatch_with_outputs(
+        installed,
+        [relation],
+        obligations,
+        0L,
+      )
+      .unwrap()
+      .unwrap()
+    let grant = @strategy.task_activation_authorized(
+      @authorization.dispatch_authorization_action(permit),
+    ).unwrap()
+    @strategy.authorize_captured_task_activation(
+      run,
+      @strategy.next_captured_task(run).unwrap(),
+      grant,
+    ).unwrap()
+    @local_driver.start_local_managed_dispatch_node(config).unwrap()
+  }
+  let operations = dispatch(
+    0,
+    @local_driver.local_managed_captured_relation_input(),
+  )
   let projection = @client_local_host.export_client_source_capture(
     source, requirement, definition,
   ).unwrap()
   let restored_requirement = @client_local_host.prepare_local_query_requirement(
-    @local_run.local_run_prepared(restored),
+    decoded.prepared,
     0,
     0,
     registry,
@@ -363,19 +361,12 @@ test "Local captured Run keeps its original pre-Source start and checked produce
     restored_capture,
   ).unwrap()
   assert_true(!physical_equal(restored_source, source))
-  let receiving_host = @local_run.configure_captured_source_local_compute(
-    restored,
-    restored_source,
-    registry,
-    values,
-    fragment,
-    None,
-  ).unwrap()
+  let receiving_host = open(decoded.prepared, restored_source).unwrap()
   assert_true(
     @client_local_host.restore_client_source_capture(
       restored_requirement,
       saved_requirement,
-      @local_run.local_run_definition_cid(other_plan),
+      other,
       saved_binding,
       saved_descriptor,
       saved_rows,
@@ -392,7 +383,9 @@ test "Local captured Run keeps its original pre-Source start and checked produce
   assert_true(@query.captured_source_available(source))
   assert_true(@client_local_host.close_client_source_capture(restored_capture))
   assert_true(!@client_local_host.close_client_source_capture(restored_capture))
-  let receiving_run = @local_run.local_compute_run(receiving_host)
+  let receiving_run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(receiving_host),
+  )
   @strategy.stop_captured_dag(receiving_run)
   @strategy.refresh_captured_retention(receiving_run)
   assert_eq(
@@ -437,22 +430,13 @@ test "Local captured Run keeps its original pre-Source start and checked produce
   assert_eq((operations.output_rows)(), 1)
   assert_eq((operations.output_row)(0).unwrap(), "{\"value\":4}")
   assert_eq(
-    @publication_host.client_task_compilation_result_names(
-      @local_run.local_run_compilation(plan),
-    ),
+    @publication_host.client_task_compilation_result_names(compilation),
     ["answer"],
   )
-  let second = @local_run.start_local_compute_task(
-      host,
-      compute_start,
-      [first_output],
-      permit,
-      account,
-      tuple,
-      context,
-    )
-    .unwrap()
-    .unwrap()
+  let second = dispatch(
+    1,
+    @local_driver.local_managed_relation_output(first_output),
+  )
   for transfer in second.inputs {
     (transfer.append)((operations.output_row)(0).unwrap()).unwrap()
     (transfer.finish)().unwrap()
@@ -588,15 +572,5 @@ test "Local captured Run keeps its original pre-Source start and checked produce
   assert_eq(@resources.ledger_usage(root).reserved_execution_bytes, 0L)
   assert_true(@mock.mock_captured_source(issuer, attempt, observation) is Ok(_))
   @mock.close_mock_query_issuer(issuer)
-  assert_true(
-    @local_run.configure_captured_source_local_compute(
-      plan,
-      source,
-      registry,
-      values,
-      fragment,
-      None,
-    )
-    is Err(_),
-  )
+  assert_true(open(prepared, source) is None)
 }

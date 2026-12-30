@@ -5,10 +5,11 @@ async test "prepublication output keeps its original Run and hold until return i
     text,
     None,
   )
-  let plan = source_free_policy_plan(
+  let plan = plan(
     @input.local_submitted_preparation_input(submitted),
+    "original-policy-run",
     original=Some((submitted, reference)),
-  ).unwrap()
+  )
   s7_memory_stage_run(journal, reference, intent, plan)
   let port = @memory_test.funded_memory_port()
   let key = @host.client_request_scope_cid(plan.request)
@@ -17,7 +18,17 @@ async test "prepublication output keeps its original Run and hold until return i
     key,
   }
   let current = account(Allow)
-  let permit = compute_plan_permit(plan, current)
+  let grant = permit(plan.input, current)
+  let authorized = () => {
+    @authorization.dispatch_authorization_matches(
+      grant,
+      current,
+      tuple(),
+      Activation,
+      @host.prepared_client_identity(plan.prepared).program_definition_cid,
+      context_cid(),
+    )
+  }
   for physical_start_claimed in [false, true] {
     assert_true(
       @memory_test.memory_step_disposition(journal, port, BeginImmediate)
@@ -29,32 +40,26 @@ async test "prepublication output keeps its original Run and hold until return i
     ).unwrap()
     if physical_start_claimed {
       assert_true(
-        prepare_local_run_physical_start(
-          plan,
+        @host.prepare_client_run_physical_start(
+          plan.request,
           record.request,
-          local_run_definition_cid(plan),
+          plan.definition,
+          @publication.publication_contract_identity(plan.definition),
           record.dispatch_reserved,
           !record.physical_start_claimed,
-          false,
-          false,
-          permit,
-          current,
-          plan.tuple,
-          plan.execution_context_cid,
+          authorized(),
         )
         is Ok(true),
       )
     } else {
       assert_true(
-        prepare_local_run_start(
-          plan,
+        @host.prepare_client_run_start(
+          plan.request,
           record.request,
-          local_run_definition_cid(plan),
+          plan.definition,
+          @publication.publication_contract_identity(plan.definition),
           record.dispatch_reserved,
-          permit,
-          current,
-          plan.tuple,
-          plan.execution_context_cid,
+          authorized(),
         )
         is Ok(ReserveDispatch),
       )
@@ -76,7 +81,7 @@ async test "prepublication output keeps its original Run and hold until return i
   let journal_counts = @memory_test.memory_write_counts(journal)
   let ledger = source_free_root()
   let host = source_free_shared_host(plan, ledger).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   let graph = @strategy.captured_dag_graph(run)
   let result_task = @strategy.graph_result_task(graph, 0).unwrap()
   let occurrence = @strategy.graph_result_occurrence(graph, 0).unwrap()
@@ -146,14 +151,13 @@ async test "prepublication output keeps its original Run and hold until return i
   assert_false(@local.retry_local_values_execution_failure_cleanup(failure))
   assert_eq(@resources.ledger_usage(ledger), held)
 
-  let other = exercise_original_s7_memory_saved(
+  check_original_s7_named_publication(
     "SELECT 3 AS n",
     ["{\"n\":3}"],
     "[{\"n\":3}]",
     ["n"],
     "{\"n\":{\"nullable\":false,\"type\":\"number\"}}",
   )
-  assert_eq(other, "{\"n\":3}\n")
   assert_eq(@resources.ledger_usage(ledger), held)
   assert_eq(@memory_test.memory_write_counts(journal), journal_counts)
   assert_eq(returns.val, 2)
@@ -193,18 +197,14 @@ async test "prepublication output keeps its original Run and hold until return i
   let record = @host.decode_client_run_journal_row(row.body).unwrap()
   assert_true(record.dispatch_reserved && record.physical_start_claimed)
   assert_true(
-    prepare_local_run_physical_start(
-      plan,
+    @host.prepare_client_run_physical_start(
+      plan.request,
       record.request,
-      local_run_definition_cid(plan),
+      plan.definition,
+      @publication.publication_contract_identity(plan.definition),
       record.dispatch_reserved,
       !record.physical_start_claimed,
-      false,
-      false,
-      permit,
-      current,
-      plan.tuple,
-      plan.execution_context_cid,
+      authorized(),
     )
     is Ok(false),
   )

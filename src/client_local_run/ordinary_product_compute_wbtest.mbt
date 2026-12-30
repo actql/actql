@@ -43,7 +43,7 @@ test "ordinary Python source-free configuration uses the packaged assets and ori
   let transfers = @resources.reserve_shared_capacity(root, 12582912L).unwrap()
   let setup = @resources.reserve_shared_capacity(root, 8388608L).unwrap()
   let host = match
-    configure_source_free_local_compute_on_ledger(
+    open_packaged_fixture(
       original,
       root,
       installed,
@@ -55,7 +55,7 @@ test "ordinary Python source-free configuration uses the packaged assets and ori
     Err(Configuration) => fail("ordinary original-root configuration refused")
     Err(_) => fail("ordinary original-root compute binding refused")
   }
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   assert_true(physical_equal(@strategy.captured_dag_ledger(run), root))
   assert_true(@strategy.captured_task_activation_required(run))
   @strategy.stop_captured_dag(run)
@@ -94,7 +94,7 @@ test "ordinary Python insufficient original root refuses without a replacement o
   }).unwrap()
   let wasm = @resources.reserve_shared_capacity(root, 16777216L).unwrap()
   let before = @resources.ledger_usage(root)
-  let host = configure_source_free_local_compute_on_ledger(
+  let host = open_packaged_fixture(
     original,
     root,
     installed,
@@ -102,21 +102,20 @@ test "ordinary Python insufficient original root refuses without a replacement o
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   assert_true(physical_equal(@strategy.captured_dag_ledger(run), root))
   let configured = source_free_setup_usage(root, run, before)
   // Binding the packaged module starts no attempt and reserves no future
   // task. The actual authorized start must refuse the exhausted original.
   let current = account(Allow)
   assert_true(
-    start_local_compute_task(
+    start_packaged_memory_task(
       host,
-      compute_start(host),
+      @strategy.next_captured_task(fixture_dag(host)).unwrap(),
       [],
       permit(original.input, current),
+      Ref(None),
       current,
-      tuple(),
-      context_cid(),
     )
     is Err(
       Managed(@managed.Execution(@strategy.Physical(@resources.ExecutionLimit))),
@@ -161,7 +160,7 @@ test "packaged Local task activation retains the completed producer through a qu
   let wasm = @resources.reserve_shared_capacity(root, 16777216L).unwrap()
   let transfers = @resources.reserve_shared_capacity(root, 12582912L).unwrap()
   let setup = @resources.reserve_shared_capacity(root, 8388608L).unwrap()
-  let host = configure_source_free_local_compute_on_ledger(
+  let host = open_packaged_fixture(
     original,
     root,
     installed,
@@ -183,21 +182,24 @@ test "packaged Local task activation retains the completed producer through a qu
 
 ///|
 fn start_packaged_memory_task(
-  host : LocalComputeHost,
+  host : PackagedFixture,
   task : Int32,
   inputs : Array[@managed.LocalManagedAvailableOutput[Int32]],
   allowed : @authorization.DispatchAuthorization,
   start_capacity : Ref[(Int64, Int64)?],
   current : @authorization.AdmittedAccountConfiguration,
-) -> Result[@managed.LocalManagedDispatchOperations[Int32], LocalComputeIssue] {
-  authorize_local_compute_configuration(
-    host.plan,
+) -> Result[@managed.LocalManagedDispatchOperations[Int32], FixtureStartIssue] {
+  guard @authorization.dispatch_authorization_matches(
     allowed,
     current,
-    host.plan.tuple,
-    host.plan.execution_context_cid,
-  ).unwrap()
-  let run = local_compute_run(host)
+    tuple(),
+    Activation,
+    @host.prepared_client_identity(host.plan.prepared).program_definition_cid,
+    context_cid(),
+  ) else {
+    return Err(UnsupportedCapability)
+  }
+  let run = fixture_dag(host)
   let obligations = @strategy.captured_next_managed_obligations(
     run,
     @driver.compute_host_max_entries(
@@ -422,8 +424,8 @@ fn open_packaged_graph_scope(
     ),
     @host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let plan = source_free_policy_plan(input).unwrap()
-  let prepared = local_run_prepared(plan)
+  let plan = plan(input, "original-policy-run")
+  let prepared = plan.prepared
   let contracts = @local.prepare_installed_sequence_contracts(
     assets.registry,
     assets.values,
@@ -589,8 +591,8 @@ fn assert_packaged_memory_rows(
 
 ///|
 fn exercise_packaged_compute(
-  host : LocalComputeHost,
-  original : LocalRunPlan,
+  host : PackagedFixture,
+  original : TaskFixture,
   expected_rows : Array[String],
   max_tasks : Int32,
   minimum_tasks~ : Int32 = 2,
@@ -604,8 +606,8 @@ fn exercise_packaged_compute(
     @managed.LocalManagedDispatchOperations[Int32],
   ) -> Unit raise = (_, _) => (),
 ) -> Unit raise {
-  let run = local_compute_run(host)
-  let allowed = compute_plan_permit(original, current)
+  let run = fixture_dag(host)
+  let allowed = permit(original.input, current)
   let outputs : Map[Int32, @managed.LocalManagedAvailableOutput[Int32]] = Map([])
   let retained : Map[Int32, @managed.LocalManagedDispatchOperations[Int32]] = Map([],
   )
@@ -614,7 +616,7 @@ fn exercise_packaged_compute(
   let mut refused = false
   while @strategy.next_captured_task(run) is Some(task) {
     assert_true(tasks.length() < max_tasks)
-    let producers = local_compute_producers(host)
+    let producers = @strategy.captured_next_managed_producers(run)
     let inputs = producers.map(index => outputs.get(index).unwrap())
     let ledger = @strategy.captured_dag_ledger(run)
     let usage_before = @resources.ledger_usage(ledger)
@@ -691,10 +693,6 @@ fn exercise_packaged_compute(
         )
       Err(Managed(_)) =>
         fail("packaged task " + task.to_string() + " failed managed start")
-      Err(Task(_)) =>
-        fail("packaged task " + task.to_string() + " failed activation")
-      Err(Obligations(_)) =>
-        fail("packaged task " + task.to_string() + " failed obligations")
       Err(UnsupportedCapability) =>
         fail(
           "packaged task " +
@@ -983,7 +981,7 @@ test "ordinary Python numeric PIVOT completes on the finite original root" {
   }).unwrap()
   let wasm = @resources.reserve_shared_capacity(root, 16777216L).unwrap()
   let before = @resources.ledger_usage(root)
-  let host = configure_source_free_local_compute_on_ledger(
+  let host = open_packaged_fixture(
     original,
     root,
     installed,
@@ -991,7 +989,7 @@ test "ordinary Python numeric PIVOT completes on the finite original root" {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let run = local_compute_run(host)
+  let run = fixture_dag(host)
   assert_true(physical_equal(@strategy.captured_dag_ledger(run), root))
   assert_true(@strategy.captured_task_activation_required(run))
   let setup = @resources.ledger_usage(root)
