@@ -291,6 +291,24 @@
       "source": "SELECT e.name AS id, l.name AS text FROM local.events AS e\nJOIN local.labels AS l ON e.id = l.id WHERE e.id = 1\n|> SELECT text AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
     },
     {
+      "name": "query2-store",
+      "shape": "d",
+      "model": false,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": true,
+      "program": "query2-store.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "WITH left_rows AS (SELECT id, name FROM local.events WHERE id >= 0),\n     right_rows AS (SELECT id, name FROM local.labels WHERE id >= 0)\nSELECT l.name AS id, r.name AS outcome\nFROM left_rows AS l JOIN right_rows AS r ON l.id = r.id MAX_OUTPUT_ROWS 4\nWHERE l.id = 1\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
       "name": "d-m1-w0",
       "shape": "d",
       "model": true,
