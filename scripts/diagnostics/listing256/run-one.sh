@@ -3,6 +3,7 @@ set -euo pipefail
 
 root=$1
 observer=$(realpath scripts/diagnostics/listing256/observe-listing-guards.mts)
+summarizer=$(realpath scripts/diagnostics/listing256/summarize-run.mjs)
 base=ab6dbd09c85d5be9c6ee73a21d4a617515aedc0a
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 && $(node -v) == v22.22.0 ]]
 git merge-base --is-ancestor "$base" HEAD
@@ -141,45 +142,5 @@ timeout 360s node --test --test-reporter=./scripts/test-execution-reporter.mts \
   --test-name-pattern='^public Source and Model local: signed INFER resumes from 256 LIST_FILES reports in another process$' \
   adapters/host-node/model-resume-public.test.mjs > "$root/private-result.log" 2>&1 || result=$?
 # Only bounded proof fields leave the runner. The TAP can contain private harness values.
-NODE_OPTIONS='' node --input-type=module - "$root" "$result" <<'NODE'
-import assert from 'node:assert/strict';
-import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-const [root, exitText] = process.argv.slice(2);
-const status = Number(exitText);
-const log = readFileSync(join(root, 'private-result.log'), 'utf8');
-const titles = Array.from(log.matchAll(/^(?:ok|not ok) \d+ - (.*)$/gmu), ([, title]) => title);
-const required = 'public Source and Model local: signed INFER resumes from 256 LIST_FILES reports in another process';
-const counts = Object.fromEntries(Array.from(log.matchAll(/^# (tests|pass|fail|skipped|todo|cancelled) (\d+)$/gmu),
-  ([, field, count]) => [field, Number(count)]));
-const traces = Array.from(log.matchAll(/^    LISTING256_GUARDS (\{[^\r\n]*\})$/gmu), ([, text]) => JSON.parse(text));
-const namePattern = /^[a-z][a-z-]{0,63}$/u;
-const tag = value => value === null || Number.isSafeInteger(value) && value >= 0 && value <= 65535;
-const safeTraces = status === 0 ? [] : traces.map(({attached, observations}) => {
-  assert(Array.isArray(attached) && attached.length <= 16 && attached.every(name => namePattern.test(name)));
-  assert(Array.isArray(observations) && observations.length <= 24);
-  return {attached, observations: observations.map(({name, fact}) => {
-    assert(namePattern.test(name));
-    assert(typeof fact === 'boolean' || Array.isArray(fact) && fact.length <= 2 && fact.every(tag));
-    return {name, fact};
-  })};
-});
-const phases = readdirSync('scratch').filter(name => name.startsWith('actql-public-model-resume-')).flatMap(directory =>
-  ['project-listing-policy', 'wait', 'approve', 'resume'].flatMap(phase => {
-    const report = join('scratch', directory, phase + '-result.json');
-    if (!existsSync(report)) return [];
-    const value = JSON.parse(readFileSync(report, 'utf8'));
-    return [{phase, error: typeof value.error?.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,95}$/u.test(value.error.code)
-      ? value.error.code : undefined, revision: value.state?.revision,
-      physicalStop: value.state?.control?.physical_stop, calls: value.calls, sourceReadSessions: value.source?.sourceReadSessions}];
-  }));
-const selected = titles.length === 1 && titles[0] === required;
-const failureType = /^  failureType: '([a-zA-Z]+)'$/mu.exec(log)?.[1];
-const failureCode = /^  code: '([A-Z_0-9]+)'$/mu.exec(log)?.[1];
-const evidence = {status, selected, counts, traces: safeTraces, phases,
-  failure: status === 0 ? undefined : {failureType, failureCode}};
-writeFileSync(join(root, 'evidence', 'summary.json'), JSON.stringify(evidence, null, 2) + '\n');
-console.log(JSON.stringify(evidence));
-if (status === 0) assert(selected && counts.tests === 1 && counts.pass === 1 && counts.skipped === 0);
-NODE
+NODE_OPTIONS='' node "$summarizer" "$root" "$result"
 exit "$result"
