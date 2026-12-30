@@ -3587,7 +3587,7 @@ async function checkPureProjectMockInfer() {
   const root = join(scratch.path, 'pure-project-mock-infer');
   const original = terminalMockScenario('terminal-infer');
   await mkdir(root, {mode: 0o700});
-  for (const entry of ['cli', 'sdk'] as const) {
+  const check = async (entry: 'cli' | 'sdk') => {
     const project = join(root, entry);
     const home = join(root, entry + '-home');
     await mkdir(home, {mode: 0o700});
@@ -3637,7 +3637,8 @@ async function checkPureProjectMockInfer() {
       modelRecords = writeCount();
       await withdraw();
       cold = native('cold', 'read', '--ref-file', 'ref.json', ...input,
-        '--result-name', original.result, '--purpose', 'inspection', '--format', 'jsonl');
+        '--result-name', original.result, '--purpose', 'inspection', '--format', 'jsonl',
+        '--attempt-id', 'pure-project-mock-cold');
       checkTerminalMockRows('terminal-infer', cold.stdout.trim().split('\n').map(row => JSON.parse(row)));
       const observed = JSON.parse(native('status', 'status', completed.run_id, '--json').stdout);
       assert.equal(observed.run_id, completed.run_id);
@@ -3660,7 +3661,17 @@ async function checkPureProjectMockInfer() {
     assert.deepEqual(await readFile(data), contents);
     report.push({case: 'pure-project-mock-infer', entry, submitPid: submitted.pid, coldPid: cold.pid,
       modelStarts: original.modelStarts, coldModelStarts: 0, writes: 0});
+  };
+  const failures: Error[] = [];
+  for (const entry of ['cli', 'sdk'] as const) {
+    try {
+      await check(entry);
+    } catch (cause) {
+      report.push({case: 'pure-project-mock-infer', entry, outcome: 'failed'});
+      failures.push(new Error(`Pure Project Mock INFER (${entry})`, {cause}));
+    }
   }
+  if (failures.length) throw new AggregateError(failures, 'Installed Pure Project Mock INFER');
 }
 
 async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
