@@ -2574,7 +2574,14 @@ test('Native CLI submits an Account-allowed GitHub comment without Review and re
   assert.equal(first.status, 'succeeded', JSON.stringify(first));
   assert.equal(first.checkpoint, undefined);
   assert.equal(first.control?.physical_stop, 'confirmed');
-  assert.equal(subjectChecks(setup.api).length, 1);
+  const targetOperations = setup.api.seen()
+    .filter(entry => entry.pathname === '/graphql')
+    .map(entry => JSON.parse(entry.body) as Recorded)
+    .filter(({query}) => /^(?:query ActqlCommentSubject|mutation ActqlAddComment)\(/u.test(query));
+  assert.deepEqual(targetOperations.map(({query, variables}) =>
+    query.startsWith('query ') ? ['read', variables.id] : ['write', variables.subjectId]),
+  [['read', 'I_7'], ['read', 'I_7'], ['write', 'I_7']],
+  'Preview and immediate preflight both check the original subject before the single write');
   assert.deepEqual(commentSends(setup.api).map(({variables}) =>
     [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
   assert.deepEqual(setup.state.comments.map(({subjectId, body}) =>
