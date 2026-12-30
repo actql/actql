@@ -174,6 +174,19 @@ test "one submitted Model Program selects the adopted route before dispatch and 
   let profile = @environment.install_model_mock_profile(
     @host.client_local_model_task_limits(),
   ).unwrap()
+  let unregistered = native_local_model_registrations(
+    None : (@environment.ModelMockProfile?, Array[String])?,
+    [],
+  )
+  assert_true(
+    unregistered.pure_route(
+      http_available=true, registered_available=false, mock_available=true,
+    ) is None,
+  )
+  assert_true(
+    unregistered.effect_route(Some(1), http_available=true)
+    is Err(ModelWorkUnavailable),
+  )
   for
     (kind, count) in [
       (@local.Pure, 1),
@@ -254,7 +267,10 @@ test "one submitted Model Program selects the adopted route before dispatch and 
       let current = native_local_model_registrations(tasks, live[:])
       assert_eq(current.select(start), expected)
       if start == @local.Effect {
-        let selection = current.effect_route(Some(positions.length()))
+        let selection = current.effect_route(
+          Some(positions.length()),
+          http_available=true,
+        )
         if expected is ConflictingRegistrations {
           guard selection is Err(ModelRegistrationConflict as issue) else {
             fail("expected a registration conflict")
@@ -266,8 +282,13 @@ test "one submitted Model Program selects the adopted route before dispatch and 
         } else {
           assert_eq(selection.unwrap(), Some(expected))
         }
-        assert_true(current.effect_route(Some(0)) is Ok(None))
-        assert_true(current.effect_route(None) is Err(PreparationRequired))
+        assert_true(
+          current.effect_route(Some(0), http_available=false) is Ok(None),
+        )
+        assert_true(
+          current.effect_route(None, http_available=true)
+          is Err(PreparationRequired),
+        )
       }
       let recover = native_local_model_registrations(tasks, reopened[:])
       assert_eq(recover.select(restored), expected)
@@ -336,7 +357,7 @@ test "no approval loan cannot bypass conflicting HTTP and Mock Effect registrati
     assert_true(loan is Ok(None))
     let count = @host.prepared_client_effect_infer_count(inputs.prepared)
     assert_eq(count, Some(2))
-    guard registrations.effect_route(count)
+    guard registrations.effect_route(count, http_available=true)
       is Err(ModelRegistrationConflict as refusal) else {
       fail("expected the original registration conflict")
     }

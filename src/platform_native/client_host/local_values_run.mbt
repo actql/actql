@@ -994,7 +994,7 @@ pub enum NativeLocalInstalledPureInputs {
     @host.ClientLocalNormalization,
     NativeLocalResidentSourceSettingsOriginal?,
   )
-  Model(NativeLocalModelSource?)
+  Model(NativeLocalModelRoute, NativeLocalModelSource?)
   TerminalContent(@host.ClientLocalNormalization)
 }
 
@@ -1024,7 +1024,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
 ) -> NativeLocalSubmissionProfile {
   match self {
     Values(_) => { source_free: true, special: false, }
-    Model(file) => { source_free: file is None, special: true, }
+    Model(_, file) => { source_free: file is None, special: true, }
     TerminalContent(_) => { source_free: true, special: true, }
     Sources(_, _) => { source_free: false, special: false, }
   }
@@ -1034,7 +1034,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
 pub enum NativeLocalInstalledPureInputsIssue {
   SourceUnavailable
   ModelUnavailable
-  ModelSourceUnavailable
+  ModelSourceUnavailable(NativeLocalModelRoute)
   ValuesProfile
   InitialRefusal(
     @local.ClientLocalRequirementsIssue,
@@ -1152,17 +1152,25 @@ fn select_native_local_source_inputs(
   installed : NativeLocalInstalledSources?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
-  model : Bool,
+  model : NativeLocalModelRoute?,
   site : NativeLocalSiteInventory?,
   project : NativeLocalFileRun,
 ) -> NativeLocalInstalledPureInputs? {
   let catalog = project.input_catalog(file, site, installed)
-  let resident = if model { None } else { catalog.direct_engine(prepared) }
+  let resident = if model is Some(_) {
+    None
+  } else {
+    catalog.direct_engine(prepared)
+  }
   if (
       file is Some(_) ||
       site is Some(_) ||
       project.has_project_source_inputs() ||
-      (model && installed is Some(sources) && sources.resident() is Some(_))
+      (
+        model is Some(_) &&
+        installed is Some(sources) &&
+        sources.resident() is Some(_)
+      )
     ) &&
     normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
@@ -1171,7 +1179,7 @@ fn select_native_local_source_inputs(
       !@host.prepared_client_uses_graph_carrier(prepared) &&
       (
         @host.prepared_client_serialization_occurrences(prepared).is_empty() ||
-        (if model {
+        (if model is Some(_) {
           @host.prepared_client_composed_infer_occurrences(prepared)
           is Some([occurrence]) &&
           @host.client_terminal_model_content_coordinates(occurrence) is Some(_)
@@ -1179,13 +1187,16 @@ fn select_native_local_source_inputs(
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         })
       ) {
-      if !model {
-        return Some(Sources(normalization, resident))
+      return match model {
+        None => Some(Sources(normalization, resident))
+        Some(route) =>
+          catalog
+          .model_inputs(prepared)
+          .map(inputs => Model(route, Some(inputs)))
       }
-      return catalog.model_inputs(prepared).map(inputs => Model(Some(inputs)))
     }
   }
-  if !model &&
+  if model is None &&
     resident is Some(original) &&
     (
       @resident.resident_source_compute_shape_supported(prepared) ||
@@ -1212,7 +1223,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
   limits : @resources.LedgerLimits,
-  model_installed~ : Bool,
+  model_route~ : NativeLocalModelRoute?,
   use_supplied_runtime_budget~ : Bool,
   source_free_max_work~ : Int32? = None,
   site~ : NativeLocalSiteInventory?,
@@ -1224,7 +1235,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     .unwrap_or(false)
   if !@host.client_program_model_runtime_available(
       @strategy.graph_program(@host.prepared_client_graph(prepared)),
-      model_installed,
+      model_route is Some(_),
     ) {
     return Err(ModelUnavailable)
   }
@@ -1234,7 +1245,11 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       source,
       file,
       normalization,
-      model,
+      if model {
+        model_route
+      } else {
+        None
+      },
       site.filter(_ => {
         project.project_source_selection is Some(_) ||
         source.bind(original => original.https_site()) is Some(_)
@@ -1243,12 +1258,15 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     )
     return match selected {
       Some(original) => Ok(original)
-      None if model => Err(ModelSourceUnavailable)
-      None => Err(SourceUnavailable)
+      None =>
+        match model_route {
+          Some(route) if model => Err(ModelSourceUnavailable(route))
+          _ => Err(SourceUnavailable)
+        }
     }
   }
-  if model {
-    return Ok(Model(None))
+  if model && model_route is Some(route) {
+    return Ok(Model(route, None))
   }
   let graph_storage = self.graph_snapshot_store_selected()
   guard native_client_local_values_profile_supported(prepared, graph_storage~) else {

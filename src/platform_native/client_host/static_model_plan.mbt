@@ -58,11 +58,27 @@ pub fn NativeLocalModelRegistrations::select(
 }
 
 ///|
+pub fn NativeLocalModelRegistrations::pure_route(
+  self : Self,
+  http_available~ : Bool,
+  registered_available~ : Bool,
+  mock_available~ : Bool,
+) -> NativeLocalModelRoute? {
+  match self.select(@local.Pure) {
+    MockRoute if mock_available => Some(MockRoute)
+    OperatorRoute if (!self.http.is_empty() && http_available) ||
+      registered_available => Some(OperatorRoute)
+    MockRoute | OperatorRoute | ConflictingRegistrations => None
+  }
+}
+
+///|
 /// No Model is selected for an Effect that has no INFER. An absent count
 /// cannot establish a conflict in a checked Program.
 pub fn NativeLocalModelRegistrations::effect_route(
   self : Self,
   count : Int32?,
+  http_available~ : Bool,
 ) -> Result[NativeLocalModelRoute?, NativeLocalEffectCompilationIssue] {
   guard count is Some(size) && size >= 0 else {
     return Err(PreparationRequired)
@@ -72,6 +88,8 @@ pub fn NativeLocalModelRegistrations::effect_route(
   }
   match self.select(@local.Effect) {
     ConflictingRegistrations => Err(ModelRegistrationConflict)
+    OperatorRoute if self.http.is_empty() || !http_available =>
+      Err(ModelWorkUnavailable)
     route => Ok(Some(route))
   }
 }

@@ -465,23 +465,20 @@ fn InstalledLocalCheckWork::check_static_model_tasks(
 }
 
 ///|
-fn InstalledLocalRuntime::has_selected_pure_model(
+fn InstalledLocalRuntime::selected_pure_model_route(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
-) -> Bool {
-  if self.model_registrations(journal).select(@client.Pure) is MockRoute {
-    return true
-  }
-  // The Operator opening holds the settings selected for this original Read.
-  // A physical HTTP port can also be installed on an Operator with no Model.
-  guard self.retained is Some(adopted) else { return false }
-  let http_installed = adopted.operator_model_http_installations() is Some(_) &&
-    self.runtime is Some(runtime) &&
-    runtime.has_model_http_transport()
-  let registered_installed = adopted.operator_registered_model_installations()
-    is Some(_) &&
-    self.registered_sdk is Some(_)
-  http_installed || registered_installed
+) -> @installed_host.NativeLocalModelRoute? {
+  self
+  .model_registrations(journal)
+  .pure_route(
+    http_available=self.runtime is Some(runtime) &&
+      runtime.has_model_http_transport(),
+    registered_available=self.retained is Some(adopted) &&
+      adopted.operator_registered_model_installations() is Some(_) &&
+      self.registered_sdk is Some(_),
+    mock_available=true,
+  )
 }
 
 ///|

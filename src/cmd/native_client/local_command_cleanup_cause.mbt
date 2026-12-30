@@ -20,6 +20,16 @@ fn command_preparation_cleanup_cause(
       }
     CommandUnavailable => "CommandUnavailable"
     CommandBusinessCapacity => "BusinessCapacityExceeded"
+    CommandBusinessPureInputs(cause) =>
+      match cause {
+        SourceUnavailable => "SourceUnavailable"
+        ModelUnavailable => "ModelUnavailable"
+        ModelSourceUnavailable(_) => "ModelSourceUnavailable"
+        ValuesProfile => "ValuesProfile"
+        InitialRefusal(_, _) => "InitialRefusal"
+        Capacity(_) => "Capacity"
+        Unavailable => "Unavailable"
+      }
     CommandRequestPreparation(cause) =>
       match cause {
         ForeignOriginal => "ForeignOriginal"

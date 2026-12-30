@@ -148,9 +148,12 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
     require_installed_local_submission(
       returned.map_err(issue => Journal(issue)),
     )
-    let (preparation, authoring, inputs, problem) = require_installed_local_submission(
+    let (preparation, authoring, inputs, input_issue, problem) = require_installed_local_submission(
       compiled,
     )
+    if input_issue is Some(issue) {
+      return Err(PureInputs(issue))
+    }
     if problem is Some((cause, refusal)) {
       raise InstalledLocalSubmissionStop(
         if held is Some(_) {
@@ -191,6 +194,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
         inputs,
         environment,
         configured,
+        None,
         physical,
         yield_turn,
         scope,

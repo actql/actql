@@ -16,6 +16,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   runtime : @installed_host.NativeLocalPackagedRuntime,
   owner : InstalledLocalRuntime,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  route : @installed_host.NativeLocalModelRoute,
   environment : @checked.CheckEnvironment,
   input : InstalledLocalSubmissionInput,
   prepared : @host.PreparedClientProgram,
@@ -29,12 +30,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   } else {
     None
   }
-  guard self.parent is Some(parent) && self.body is Some(body) else {
-    return Err(UnsupportedProfile)
-  }
-  let mock = journal.model_registrations(configured).select(@client.Pure)
-    is MockRoute
-  let approval = if mock {
+  let approval = if route is MockRoute {
     Ok(None)
   } else {
     journal
@@ -47,112 +43,132 @@ fn InstalledLocalSubmission::prepare_original_model_request(
     .map_err(issue => ModelApproval(issue))
   }
   approval.bind(approval => {
-    let selected = self.with_request_preparation(journal, () => {
-      @installed_host.borrow_original_local_model_plan(
-        parent,
-        input,
-        body,
-        prepared,
-        original => self.body = original,
-      ).map_err(issue => {
-        match issue {
-          @installed_host.ModelPlanBodyReturn(issue) => RequestBody(issue)
-          @installed_host.ModelPlanRequest(issue) => Request(issue)
-          @installed_host.ModelPlanUnavailable => UnsupportedProfile
+    self
+    .prepare_original_model_plan(
+      journal, runtime, owner, configured, route, input, prepared, contracts,
+    )
+    .map(plan => { plan, approval, source, readers, query_contracts, })
+  })
+}
+
+///|
+fn InstalledLocalSubmission::prepare_original_model_plan(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  owner : InstalledLocalRuntime,
+  configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  route : @installed_host.NativeLocalModelRoute,
+  input : InstalledLocalSubmissionInput,
+  prepared : @host.PreparedClientProgram,
+  contracts : @client.ClientInstalledSequenceContracts,
+) -> Result[
+  @installed_host.NativeLocalModelCompilationPlan,
+  InstalledLocalSubmissionIssue,
+] {
+  guard self.parent is Some(parent) && self.body is Some(body) else {
+    return Err(UnsupportedProfile)
+  }
+  let selected = self.with_request_preparation(journal, () => {
+    @installed_host.borrow_original_local_model_plan(
+      parent,
+      input,
+      body,
+      prepared,
+      original => self.body = original,
+    ).map_err(issue => {
+      match issue {
+        @installed_host.ModelPlanBodyReturn(issue) => RequestBody(issue)
+        @installed_host.ModelPlanRequest(issue) => Request(issue)
+        @installed_host.ModelPlanUnavailable => UnsupportedProfile
+      }
+    })
+  })
+  selected.bind(occurrences => {
+    let limits = @host.client_local_model_task_limits()
+    let mut configurations = None
+    journal.prepare_original_model_compilation_plan(
+      parent,
+      input,
+      occurrences,
+      contracts,
+      @host.prepared_client_has_checked_sources(prepared),
+      step => self.with_request_preparation(journal, step),
+      occurrence => {
+        if route is MockRoute {
+          return journal
+            .prepare_sdk_mock_model_occurrence(occurrence, limits)
+            .map_err(issue => ModelWork(issue))
         }
-      })
-    })
-    selected.bind(occurrences => {
-      let limits = @host.client_local_model_task_limits()
-      let mut configurations = None
-      journal
-      .prepare_original_model_compilation_plan(
-        parent,
-        input,
-        occurrences,
-        contracts,
-        source is Some(_),
-        step => self.with_request_preparation(journal, step),
-        occurrence => {
-          if mock {
-            return journal
-              .prepare_sdk_mock_model_occurrence(occurrence, limits)
-              .map_err(issue => ModelWork(issue))
-          }
-          owner
-          .prepare_registered_model_materials(
-            occurrence,
-            limits,
-            lend_transport=true,
-          )
-          .map_err(issue => ModelWork(Transport(issue)))
-          .bind(registered => {
-            match registered {
-              Some((contract, recovery)) =>
-                journal
-                .admit_registered_sdk_model_in_original_read(
-                  runtime,
-                  occurrence,
-                  contract,
-                  recovery.dependencies,
-                  recovery.original,
-                  limits.bodies,
-                  recovery.port,
-                )
-                .map_err(issue => ModelWork(Transport(issue)))
-                .map(installation => {
-                  (contract, @installed_host.HttpModel(installation))
-                })
-              None => {
-                let originals = match configurations {
-                  Some(originals) => originals
-                  None =>
-                    match
-                      journal.read_original_model_http_configurations(
-                        configured, limits,
-                      ) {
-                      Ok(originals) => {
-                        configurations = Some(originals)
-                        originals
-                      }
-                      Err(issue) => return Err(ModelWork(Transport(issue)))
+        owner
+        .prepare_registered_model_materials(
+          occurrence,
+          limits,
+          lend_transport=true,
+        )
+        .map_err(issue => ModelWork(Transport(issue)))
+        .bind(registered => {
+          match registered {
+            Some((contract, recovery)) =>
+              journal
+              .admit_registered_sdk_model_in_original_read(
+                runtime,
+                occurrence,
+                contract,
+                recovery.dependencies,
+                recovery.original,
+                limits.bodies,
+                recovery.port,
+              )
+              .map_err(issue => ModelWork(Transport(issue)))
+              .map(installation => {
+                (contract, @installed_host.HttpModel(installation))
+              })
+            None => {
+              let originals = match configurations {
+                Some(originals) => originals
+                None =>
+                  match
+                    journal.read_original_model_http_configurations(
+                      configured, limits,
+                    ) {
+                    Ok(originals) => {
+                      configurations = Some(originals)
+                      originals
                     }
-                }
-                journal
-                .prepare_native_model_occurrence_in_original_read(
-                  runtime, originals, occurrence, limits,
-                )
-                .map_err(issue => {
-                  let cause : @installed_host.NativeClientModelHttpIssue = match
-                    issue {
-                    ModelHttpOccurrence | ModelHttpSelection => ForeignOriginal
-                    ModelHttpBinding(cause) | ModelHttpInstallation(cause) =>
-                      cause
+                    Err(issue) => return Err(ModelWork(Transport(issue)))
                   }
-                  ModelWork(Transport(cause))
-                })
-                .map(pair => {
-                  (
-                    pair.0.execution_contract(),
-                    @installed_host.HttpModel(pair.1),
-                  )
-                })
               }
+              journal
+              .prepare_native_model_occurrence_in_original_read(
+                runtime, originals, occurrence, limits,
+              )
+              .map_err(issue => {
+                let cause : @installed_host.NativeClientModelHttpIssue = match
+                  issue {
+                  ModelHttpOccurrence | ModelHttpSelection => ForeignOriginal
+                  ModelHttpBinding(cause) | ModelHttpInstallation(cause) =>
+                    cause
+                }
+                ModelWork(Transport(cause))
+              })
+              .map(pair => {
+                (pair.0.execution_contract(), @installed_host.HttpModel(pair.1))
+              })
             }
-          })
-        },
-        issue => {
-          match issue {
-            @installed_host.GraphPlan(cause) => Compilation(cause)
-            @installed_host.GraphBounds(cause) => ModelWork(Model(cause))
-            @installed_host.GraphCapacity => PublicationUnavailable
           }
-        },
-        issue => ModelWork(Transport(issue)),
-        issue => Compilation(issue),
-      )
-      .map(plan => { plan, approval, source, readers, query_contracts, })
-    })
+        })
+      },
+      issue => {
+        match issue {
+          @installed_host.GraphPlan(cause) => Compilation(cause)
+          @installed_host.GraphBounds(cause) => ModelWork(Model(cause))
+          @installed_host.GraphCapacity => PublicationUnavailable
+        }
+      },
+      issue => ModelWork(Transport(issue)),
+      issue => Compilation(issue),
+    )
   })
 }
 

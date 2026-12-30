@@ -953,6 +953,13 @@ pub fn NativeLocalPackagedRuntime::has_model_http_transport(
 }
 
 ///|
+pub fn NativeLocalPackagedRuntime::has_native_model_http_transport(
+  self : Self,
+) -> Bool {
+  self.command_model_http_member is Some(_)
+}
+
+///|
 /// Admit the same Provider and codec to read retained Model evidence. A
 /// selected Native resume may borrow its transport when preparing a new Entry.
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(

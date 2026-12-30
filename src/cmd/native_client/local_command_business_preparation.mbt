@@ -247,11 +247,19 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     local_host_result(original.confirm_effect_preparation(preparation))
   }
   let submitted = @local_host.native_client_submitted_preparation(preparation)
+  let model_registrations = self.model_registrations(
+    settings.model_http_installations
+    .map(installation => installation[:])
+    .unwrap_or([][:]),
+  )
+  let model_route = model_registrations.pure_route(
+    http_available=runtime.physical.has_native_model_http_transport(),
+    registered_available=false,
+    mock_available=false,
+  )
   let model_compilation = match (settings.model_http_installations, submitted) {
-    (Some(installation), Computation(prepared)) if self
-      .model_registrations(installation[:])
-      .select(@local_values.Pure)
-      is OperatorRoute =>
+    (Some(installation), Computation(prepared)) if model_route
+      is Some(OperatorRoute) =>
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => Ok(None)
   }
@@ -283,7 +291,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.installed_contracts,
             runtime.assets,
             supplied,
-            model_installed=model is Some(_),
+            model_route~,
             use_supplied_runtime_budget=true,
             source_free_max_work=run_installation.source_free.bind(values => {
               values.max_work
@@ -292,20 +300,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             project=self.file,
           ) {
           Ok(value) => (Some(value), None)
-          Err(ModelSourceUnavailable) =>
-            stop("LocalModelHttpSourcePlanUnavailable")
-          Err(ModelUnavailable | ValuesProfile) =>
-            stop("LocalValuesExecutionProfileNotSupported")
-          Err(SourceUnavailable) => stop("LocalBusinessProgramUnavailable")
-          Err(Unavailable) =>
-            command_preparation_result(
-              Err(CommandBusinessCapacity),
-              stage=Some("business-program"),
-            )
           Err(InitialRefusal(_, refusal)) if resumed_input is None =>
             (None, Some(refusal))
-          Err(InitialRefusal(issue, _) | Capacity(issue)) =>
-            local_stop_runtime_requirements(issue)
+          Err(issue) => self.stop_original_pure_inputs(issue)
         }
       })
       if selected is Some(Values(requirements)) {
@@ -328,7 +325,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     Some(Values(requirements)) => (Some(requirements), None, None)
     Some(Sources(_, Some(source))) => (None, None, Some(source))
     Some(Sources(_, None)) => (None, self.business_file_declarations(), None)
-    Some(Model(Some(source))) => (None, source.declarations, source.resident)
+    Some(Model(_, Some(source))) => (None, source.declarations, source.resident)
     _ => (None, None, None)
   }
   let selection : LocalCommandBusinessPreparation = {
@@ -361,7 +358,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       None
     },
     resident_source,
-    model_source: if inputs is Some(Model(source)) {
+    model_source: if inputs is Some(Model(_, source)) {
       source
     } else {
       None
@@ -565,5 +562,26 @@ fn LocalCommandPreparationOriginal::command_source_context(
     ) {
     Ok(result) => result
     Err(issue) => local_command_file_preparation_failure(self, issue)
+  }
+}
+
+///|
+fn[T] LocalCommandPreparationOriginal::stop_original_pure_inputs(
+  self : Self,
+  issue : @local_host.NativeLocalInstalledPureInputsIssue,
+) -> T raise ClientStop {
+  self.retain_primary(CommandBusinessPureInputs(issue))
+  match issue {
+    ModelSourceUnavailable(_) => stop("LocalModelHttpSourcePlanUnavailable")
+    ModelUnavailable | ValuesProfile =>
+      stop("LocalValuesExecutionProfileNotSupported")
+    SourceUnavailable => stop("LocalBusinessProgramUnavailable")
+    Unavailable =>
+      command_preparation_result(
+        Err(CommandBusinessCapacity),
+        stage=Some("business-program"),
+      )
+    InitialRefusal(cause, _) | Capacity(cause) =>
+      local_stop_runtime_requirements(cause)
   }
 }

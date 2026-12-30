@@ -38,6 +38,7 @@ fn command_preparation_cleanup_kind(
     CommandInvalidProfile => "profile"
     CommandUnavailable => "original-unavailable"
     CommandBusinessCapacity => "business-capacity"
+    CommandBusinessPureInputs(_) => "business-inputs"
     CommandRequestPreparation(_) => "request-preparation"
     CommandNativeStorage(_) => "native-storage"
     CommandHost(_) => "host"

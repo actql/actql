@@ -230,7 +230,10 @@ async fn InstalledLocalSubmission::run_file_effect(
     let route = match
       journal
       .model_registrations(configured)
-      .effect_route(@host.prepared_client_effect_infer_count(prepared)) {
+      .effect_route(
+        @host.prepared_client_effect_infer_count(prepared),
+        http_available=runtime.has_model_http_transport(),
+      ) {
       Ok(route) => route
       Err(issue) if origin is SubmittedEffect(submitted, original) &&
         issue.submission_refusal() is Some(problem) =>
@@ -249,9 +252,6 @@ async fn InstalledLocalSubmission::run_file_effect(
     let models = if route is None {
       []
     } else if !mock {
-      guard route is Some(OperatorRoute) && runtime.has_model_http_transport() else {
-        return Err(UnsupportedProfile)
-      }
       require_installed_local_submission(
         journal.prepare_file_effect_http_models(
           runtime,

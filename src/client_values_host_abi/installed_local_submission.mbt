@@ -96,6 +96,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Preparation(@installed_host.NativeClientSubmittedPreparationIssue)
   Compilation(@client.ClientRequestProgramPlanIssue)
   UnsupportedProfile
+  PureInputs(@installed_host.NativeLocalInstalledPureInputsIssue)
   Journal(@installed_host.NativeLocalAdoptionIssue)
   DebugControl(@host.ClientCombinedDebugResumeIssue)
   Reference(@installed_host.NativeClientRunJournalIssue)
@@ -584,6 +585,7 @@ async fn InstalledLocalSubmission::prepare(
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation?,
     @installed_host.NativeLocalInstalledPureInputs?,
+    @installed_host.NativeLocalInstalledPureInputsIssue?,
     (
       @client.ClientLocalRequirementsIssue,
       @client.ClientLocalInitialRequirementsRefusal,
@@ -665,43 +667,19 @@ async fn InstalledLocalSubmission::prepare(
     )
     self.body = Some(body)
     if @installed_host.native_client_submitted_preparation(prepared)
-      is EffectComputation(effect) {
-      let model_http = owner.runtime is Some(runtime) &&
-        runtime.has_model_http_transport()
-      let count = @host.prepared_client_effect_infer_count(effect)
-      // Leave the actual choice to the checked Effect after the original
-      // submission and its selected write have been validated.
-      let selected_models = count is Some(size) &&
-        (
-          size == 0 ||
-          model_http ||
-          owner.model_registrations(journal).select(@client.Effect) is MockRoute
-        )
-      let selected_write = @host.prepared_client_effect_published_store_selected(
-          effect,
-        ) ||
-        owner.retained
-        .map(original => original.has_operator_http_effect())
-        .unwrap_or(false) ||
-        file_sources
-        .map(files => !files.effect_writes.is_empty())
-        .unwrap_or(false)
-      let installed = selected_models && selected_write
-      if !installed {
-        return Err(UnsupportedProfile)
-      }
+      is EffectComputation(_) {
       require_installed_local_submission(
         self.scope.leave().map_err(issue => RequestScope(issue)),
       )
       self.entered = false
-      return Ok((prepared, None, None, None))
+      return Ok((prepared, None, None, None, None))
     }
     guard @installed_host.native_client_submitted_preparation(prepared)
       is Computation(program) &&
       authoring is Some((normalization, authoring)) else {
       return Err(UnsupportedProfile)
     }
-    let (selected, problem) = match
+    let (selected, unavailable_model_inputs, problem) = match
       journal.select_original_submission_inputs(
         program,
         source,
@@ -710,7 +688,7 @@ async fn InstalledLocalSubmission::prepare(
         contracts,
         assets,
         installation.request_limits,
-        model_installed=owner.has_selected_pure_model(journal),
+        model_route=owner.selected_pure_model_route(journal),
         use_supplied_runtime_budget=true,
         source_free_max_work=installation.source_free.bind(values => {
           values.max_work
@@ -718,22 +696,17 @@ async fn InstalledLocalSubmission::prepare(
         site~,
         project=self.file,
       ) {
-      Ok(value) => (Some(value), None)
-      Err(
-        SourceUnavailable
-        | ModelUnavailable
-        | ModelSourceUnavailable
-        | ValuesProfile,
-      ) => return Err(UnsupportedProfile)
-      Err(Unavailable) => return Err(PublicationUnavailable)
-      Err(InitialRefusal(issue, refusal)) => (None, Some((issue, refusal)))
-      Err(Capacity(issue)) => return Err(Capacity(issue))
+      Ok(value) => (Some(value), None, None)
+      Err(ModelSourceUnavailable(_) as issue) => (None, Some(issue), None)
+      Err(InitialRefusal(issue, refusal)) =>
+        (None, None, Some((issue, refusal)))
+      Err(issue) => return Err(PureInputs(issue))
     }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
     self.entered = false
-    Ok((prepared, Some(authoring), selected, problem))
+    Ok((prepared, Some(authoring), selected, unavailable_model_inputs, problem))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -1272,6 +1245,7 @@ async fn InstalledLocalSubmission::run_computation(
   selected : @installed_host.NativeLocalInstalledPureInputs?,
   environment : @checked.CheckEnvironment,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings]?,
+  unavailable_model_inputs : @installed_host.NativeLocalInstalledPureInputsIssue?,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
   scope : String,
@@ -1286,6 +1260,35 @@ async fn InstalledLocalSubmission::run_computation(
   }
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
+  let preparation_refusal = if unavailable_model_inputs
+    is Some(ModelSourceUnavailable(route) as original_issue) {
+    guard @installed_host.native_client_submitted_preparation(preparation)
+      is Computation(prepared) else {
+      return Err(Configuration)
+    }
+    // A checked Model occurrence can establish a refusal before a physical
+    // Source is selected. Retain the Source issue if Model preparation succeeds.
+    match
+      self.prepare_original_model_plan(
+        journal,
+        runtime,
+        owner,
+        configured.unwrap_or([][:]),
+        route,
+        input,
+        prepared,
+        runtime_assets.1,
+      ) {
+      Err(ModelWork(Transport(cause))) if cause.preparation_refusal_problem()
+        is Some(problem) => Some(@installed_host.PreparedInput(policy, problem))
+      Err(issue) => return Err(issue)
+      Ok(_) => return Err(PureInputs(original_issue))
+    }
+  } else {
+    input_refusal.map(refusal => {
+      @installed_host.InitialInput(policy, refusal.problem())
+    })
+  }
   try {
     let outcome = journal.begin_prepared_local_submission(
       {
@@ -1333,9 +1336,7 @@ async fn InstalledLocalSubmission::run_computation(
         save_error: issue => Journal(issue),
       },
       approved_preparation~,
-      preparation_refusal=input_refusal.map(refusal => {
-        @installed_host.InitialInput(policy, refusal.problem())
-      }),
+      preparation_refusal~,
     )
     let name_reply = selected => {
       installed_local_named_existing_reply(
@@ -1454,7 +1455,7 @@ async fn InstalledLocalSubmission::run_computation(
     let cooperative_read = registration => {
       @engine.installed_engine_read(physical.engine, registration)
     }
-    let model = if selected is Some(Model(source)) {
+    let model = if selected is Some(Model(route, source)) {
       guard self.file.model_request_readers(
           source,
           adopted_sources,
@@ -1471,6 +1472,7 @@ async fn InstalledLocalSubmission::run_computation(
           runtime,
           owner,
           configured.unwrap_or([][:]),
+          route,
           environment,
           input,
           prepared,
@@ -1573,7 +1575,7 @@ async fn InstalledLocalSubmission::run_computation(
       ])?,
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
-      Some(Model(_) | TerminalContent(_)) =>
+      Some(Model(_, _) | TerminalContent(_)) =>
         (
           runtime_assets.1,
           None,
@@ -1821,7 +1823,7 @@ async fn InstalledLocalSubmission::run_computation(
       inputs,
       special~,
       resident_model_source=selected
-        is Some(Model(Some({ resident: Some(_), .. }))),
+        is Some(Model(_, Some({ resident: Some(_), .. }))),
       values_yield_turn=Some(yield_turn),
       observe_values_failure=owner.run_observer.bind(observer => {
         observer.values_failure()
@@ -2627,7 +2629,7 @@ async fn run_installed_local_submission(
         } else {
           (refusal, None)
         }
-        if prepared is Err(_) || prepared is Ok((_, _, _, Some(_))) {
+        if prepared is Err(_) || prepared is Ok((_, _, _, _, Some(_))) {
           require_installed_local_submission(submission.close_request())
         }
         let resumed = journal
@@ -2666,7 +2668,13 @@ async fn run_installed_local_submission(
           }
           return record_preparation_refusal(problem, refusal_report)
         }
-        let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
+        let (
+          preparation,
+          authoring,
+          selected,
+          unavailable_model_inputs,
+          input_problem,
+        ) = require_installed_local_submission(
           prepared.bind(value => resumed.map(_ => value)),
         )
         match
@@ -2686,6 +2694,7 @@ async fn run_installed_local_submission(
             selected,
             environment,
             configured,
+            unavailable_model_inputs,
             physical,
             yield_turn,
             scope,

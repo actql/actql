@@ -2181,6 +2181,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Preparation(@client_host.NativeClientSubmittedPreparationIssue)
   Compilation(@client_local_host.ClientRequestProgramPlanIssue)
   UnsupportedProfile
+  PureInputs(@client_host.NativeLocalInstalledPureInputsIssue)
   Journal(@client_host.NativeLocalAdoptionIssue)
   DebugControl(@run_publication_host.ClientCombinedDebugResumeIssue)
   Reference(@client_host.NativeClientRunJournalIssue)

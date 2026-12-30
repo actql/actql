@@ -27,6 +27,7 @@ priv enum LocalCommandPreparationIssue {
   CommandNativeStorage(LocalCommandNativeStorageIssue)
   CommandUnavailable
   CommandBusinessCapacity
+  CommandBusinessPureInputs(@local_host.NativeLocalInstalledPureInputsIssue)
   CommandRequestPreparation(@local_values.ClientRequestPreparationIssue)
   CommandHost(@initial_bootstrap.NativeBootstrapIssue)
   CommandDomain(@initial_bootstrap.NativeBackedExecutionIssue)

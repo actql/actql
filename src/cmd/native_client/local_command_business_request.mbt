@@ -461,11 +461,13 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   let route = match
     registrations.effect_route(
       @run_host.prepared_client_effect_infer_count(prepared),
+      http_available=self.original.runtime is Some(runtime) &&
+        runtime.has_native_model_http_transport(),
     ) {
     Ok(route) => route
     Err(issue) => return Err(issue)
   }
-  let http = if route is Some(OperatorRoute) && !registrations.http.is_empty() {
+  let http = if route is Some(OperatorRoute) {
     let declared = self.original.project.bind(project => {
       project.mock_declarations
     })
