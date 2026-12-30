@@ -230,6 +230,11 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
         checkpoint, String(anotherModel), String(deadline)], consumer));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
+  const lookupPhase = (saved: Lookup) => {
+    if (entry === 'sdk') return saved.kind;
+    assert.equal(saved.kind, 'local_submission_lookup');
+    return saved.phase;
+  };
   const nativeRows = async (phase: string, runId: string) => (await child(phase,
     [...nativeArgs, 'result', runId, '--result', 'answer', '--format', 'jsonl'], project))
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -287,7 +292,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
       assert.ifError(peerError);
       assert(Object.values(beforeCold).every(count => count === 0), JSON.stringify(beforeCold));
       const saved = await lookup('cold-lookup');
-      assert.equal(saved.kind ?? saved.phase, 'preparation_failed');
+      assert.equal(lookupPhase(saved), 'preparation_failed');
       assert.deepEqual(saved.submissionRef, issued);
       assert.deepEqual(saved.problem, {code: expectedRefusal, classification: 'operation_failed'});
       assert.equal(saved.ref ?? saved.admission, undefined);
@@ -312,7 +317,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     let ref: Ref;
     if (entry === 'cli') {
       const saved = await lookup('submitted-lookup');
-      assert.equal(saved.phase, 'ready');
+      assert.equal(lookupPhase(saved), 'ready');
       assert(saved.ref);
       ref = saved.ref;
     } else {
@@ -356,7 +361,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     const cold = entry === 'cli' ? {state: await native('cold', 'status', state.run_id, '--json'),
       rows: await nativeRows('cold-result', state.run_id)} : await sdk('cold');
     const saved = await lookup('cold-lookup');
-    assert.equal(saved.kind ?? saved.phase, 'ready');
+    assert.equal(lookupPhase(saved), 'ready');
     assert.deepEqual(saved.admission?.ref ?? saved.ref, ref);
     if (entry === 'sdk') assert.deepEqual(cold.ref, ref);
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
@@ -393,7 +398,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     if ('submit' in report.pids) {
       try {
         const saved = await lookup('failure-lookup');
-        const phase = saved.kind ?? saved.phase;
+        const phase = lookupPhase(saved);
         if (phase === 'ready') {
           const runId = report.runId ?? saved.requestId;
           const state = entry === 'sdk' ? (await sdk('cold', 'failure-status')).state
