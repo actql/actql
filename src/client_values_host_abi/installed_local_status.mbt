@@ -528,44 +528,59 @@ async fn observe_installed_original_status(
   } else {
     first
   }
-  let observed_owner = Ref(None)
-  let status = match observation {
-    Ok(@installed_host.ReadPublishedStatus(_)) =>
-      refresh_original_publication_status(
+  let observation = match observation {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  project_installed_status_observation(
+    original, connection, owner, reference, now, observation,
+  ).map(reply => {
+    let (wire, observed_owner) = reply
+    if observed_owner is Some(fact) {
+      observe_installed_owner_fact(
         original,
-        connection,
-        owner,
         reference,
-        now,
-        true,
-        observe_owner=owner => observed_owner.val = Some(owner),
+        fact,
+        selected.val.bind(run => run.selected_rows()),
       )
-    Ok(@installed_host.ReadModelTerminalStatus) =>
-      refresh_original_publication_status(
-        original,
-        connection,
-        owner,
-        reference,
-        now,
-        false,
-        observe_owner=owner => observed_owner.val = Some(owner),
-      )
-    Ok(@installed_host.RetainedStatus(state)) =>
+    }
+    wire
+  })
+}
+
+///|
+/// Only a fresh observation of the original Store can confirm Result
+/// availability. Status and the reconciliation reply use the same Read.
+async fn project_installed_status_observation(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+  observation : @installed_host.NativeSavedRunStatusObservation,
+) -> Result[
+  (String, @publication.RunOwnerObservation?),
+  InstalledLocalRuntimeIssue,
+] noraise {
+  match observation {
+    @installed_host.RetainedStatus(state) =>
       installed_local_project_saved_status(state).map(wire => {
-        observed_owner.val = state.owner_observation()
-        wire
+        (wire, state.owner_observation())
       })
-    Err(issue) => Err(issue)
+    @installed_host.ReadPublishedStatus(_)
+    | @installed_host.ReadModelTerminalStatus => {
+      let observed_owner = Ref(None)
+      refresh_original_publication_status(
+        original,
+        connection,
+        owner,
+        reference,
+        now,
+        observation is @installed_host.ReadPublishedStatus(_),
+        observe_owner=fact => observed_owner.val = Some(fact),
+      ).map(wire => (wire, observed_owner.val))
+    }
   }
-  if status is Ok(_) && observed_owner.val is Some(observation) {
-    observe_installed_owner_fact(
-      original,
-      reference,
-      observation,
-      selected.val.bind(run => run.selected_rows()),
-    )
-  }
-  status
 }
 
 ///|

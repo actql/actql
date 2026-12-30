@@ -219,33 +219,35 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   guard installed_local_run_ref(parsed) is Some(reference) else {
     return Err(Adoption(InvalidInput))
   }
-  async fn status(
-    reconcile_unobserved_start : Bool,
+  let connection = match answer_origin {
+    @installed_host.AdoptedLocalCheckpointAnswer => Some(self.connection)
+    @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) => None
+  }
+  async fn reply(
+    saved : Result[
+      @installed_host.NativeClientSavedRunState,
+      @installed_host.NativeClientSavedRunStateIssue,
+    ],
   ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-    let saved = match
-      owner.saved_status(reference, now(), reconcile_unobserved_start~) {
-      Ok(saved) => saved
-      Err(issue) => return Err(issue)
-    }
     match @installed_host.native_saved_run_status_observation(saved) {
-      // The journal locator alone cannot attest a stopped dependent Entry.
-      Ok(ReadModelTerminalStatus) =>
-        refresh_original_publication_status(
+      Ok(observation) =>
+        project_installed_status_observation(
           self.original,
-          if answer_origin is @installed_host.AdoptedLocalCheckpointAnswer {
-            Some(self.connection)
-          } else {
-            None
-          },
+          connection,
           owner,
           reference,
           now,
-          false,
-          observe_owner=_ => (),
-        )
-      Ok(ReadPublishedStatus(state)) | Ok(RetainedStatus(state)) =>
-        installed_local_project_saved_status(state)
+          observation,
+        ).map(value => value.0)
       Err(issue) => Err(SavedState(issue))
+    }
+  }
+  async fn status(
+    reconcile_unobserved_start : Bool,
+  ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+    match owner.saved_status(reference, now(), reconcile_unobserved_start~) {
+      Ok(saved) => reply(saved)
+      Err(issue) => Err(issue)
     }
   }
   // A committed checkpoint can already own an active registered transfer.
@@ -260,7 +262,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   let continuations : @installed_host.NativeLocalRunReconciliationPorts[
     async () -> Result[String, InstalledLocalRuntimeIssue] noraise,
   ] = {
-    stopped: saved => () => installed_local_project_saved_status(saved),
+    stopped: saved => () => reply(Ok(saved)),
     observe: () => async fn() noraise { status(true) },
     read_access: target => {
       async fn() noraise {
@@ -280,9 +282,13 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     },
     effect: target => {
       async fn() noraise {
-        self
-        .drive_original_effect_target(target, now, ports, answer_origin, _ => ())
-        .bind(installed_local_project_saved_status)
+        match
+          self.drive_original_effect_target(target, now, ports, answer_origin, _ => {
+            ()
+          }) {
+          Ok(saved) => reply(Ok(saved))
+          Err(issue) => Err(issue)
+        }
       }
     },
     model: target => {
@@ -298,8 +304,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             }
             status(false)
           }
-          Ok(OriginalModelHandoffObserved(saved)) =>
-            installed_local_project_saved_status(saved)
+          Ok(OriginalModelHandoffObserved(saved)) => reply(Ok(saved))
           Ok(OriginalModelHandoffIdle) => status(true)
           Err(issue) => Err(issue)
         }
