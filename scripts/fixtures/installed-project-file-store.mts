@@ -19,7 +19,8 @@ import {
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
-  observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
+  observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreGeneratedContent,
+  observeProjectFileStoreLedger,
   observeProjectFileStoreSealedPayloadBytes, projectFileStoreAttemptDelta,
 } from './project-file-store-ledger-observation.mjs';
 import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
@@ -619,6 +620,10 @@ export async function checkInstalledProjectFileStore(
   const attempts = observeProjectFileStoreAttempts(directory, ref);
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     ('capturedContents' in authored ? authored.capturedContents : authored.inputs).map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
+  if ('derivedContents' in authored) {
+    assert.deepEqual(observeProjectFileStoreGeneratedContent(directory, ref),
+      authored.derivedContents.map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
+  }
   const beforeApproval = await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
   if (capacityBoundary === 'exact') {
     const [privateBytes, ...otherPayloads] = observeProjectFileStoreSealedPayloadBytes(directory);

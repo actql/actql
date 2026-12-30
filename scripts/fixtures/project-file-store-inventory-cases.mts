@@ -135,7 +135,8 @@ export function projectFileStoreWideEnvironmentCases() {
   return [
     {...values, name: 'project-file-store-wide-values', wideEnvironment: true},
     {...values, name: 'project-file-store-wide-csv', wideEnvironment: true,
-      format: 'sql' as const, inputs: [original],
+      format: 'sql' as const, inputs: [original], capturedContents: Object.freeze([]),
+      derivedContents: values.expectedFiles,
       source: "SELECT id, note FROM source.events " +
         "|> SERIALIZE FORMAT CSV ORDER BY id OPTIONS (name = 'probe.csv', max_rows = 2, " +
         "max_bytes = 512, header = TRUE, null_marker = '') " +

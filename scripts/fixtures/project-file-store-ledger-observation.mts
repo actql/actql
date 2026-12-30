@@ -172,21 +172,8 @@ export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalR
   // A fresh fixture has one Run and one private Store. Count the sealed
   // provider Content it actually retained. Generated Content is produced
   // inside that Run and is not a Source acquisition.
-  const sources = combined.content.flatMap(row => {
-    const [version, holding, wire, state] = JSON.parse(row.body.toString('utf8'));
-    assert.equal(version, 'actql-native-captured-content-custody/0.1');
-    assert.equal(holding, row.key);
-    const reference = JSON.parse(wire);
-    if (reference.metadata?.issuer_evidence?.issuer_kind !== 'connector_capture') return [];
-    assert.equal(reference.version, 'actql-content-ref/0.1');
-    assert.equal(reference.$actql_ref, 'content');
-    assert.equal(state, 'sealed');
-    assert.equal(row.revision, 1);
-    const contentCid: unknown = reference.metadata.content_cid;
-    assert(typeof contentCid === 'string');
-    assert.match(contentCid, /^sha256:[0-9a-f]{64}$/u);
-    return [{holding: row.key, contentCid}];
-  });
+  const sources = observeProjectFileStoreContent(combined.content, 'connector_capture')
+    .map(({holding, contentCid}) => ({holding, contentCid}));
   const execution = combined.execution.map(row => {
     assert(row.key.startsWith(key + ':'), 'An execution decision must belong to the original Run');
     return {key: row.key, revision: row.revision, digest: createHash('sha256').update(row.body).digest('hex')};
@@ -194,6 +181,39 @@ export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalR
   return {request: {key, ...request, run_definition_cid: ref.runDefinitionCid, materialCid},
     sources, execution, physicalStarts: Number(physicalStartClaimed),
     model: {resume_model_scopes: 0, resume_model_slots: 0, resume_model_attempts: 0}};
+}
+
+function observeProjectFileStoreContent(rows: ProjectStoreRecord[], issuerKind: 'connector_capture' | 'content_derivation') {
+  return rows.flatMap(row => {
+    const [version, holding, wire, state] = JSON.parse(row.body.toString('utf8'));
+    assert.equal(version, 'actql-native-captured-content-custody/0.1');
+    assert.equal(holding, row.key);
+    const reference = JSON.parse(wire);
+    const issuer = reference.metadata?.issuer_evidence;
+    if (issuer?.issuer_kind !== issuerKind) return [];
+    assert.equal(reference.version, 'actql-content-ref/0.1');
+    assert.equal(reference.$actql_ref, 'content');
+    assert.equal(state, 'sealed');
+    assert.equal(row.revision, 1);
+    const contentCid: unknown = reference.metadata.content_cid;
+    assert(typeof contentCid === 'string');
+    assert.match(contentCid, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(issuer.content_cid, contentCid);
+    return [{holding: row.key, contentCid, scope: issuer.workspace_scope_cid}];
+  });
+}
+
+export function observeProjectFileStoreGeneratedContent(stateDir: string, ref: OriginalReference) {
+  const combined = observeCombinedProjectStore(stateDir);
+  assert.equal(combined.owners.length, 1);
+  const [{request, definition}] = combined.owners;
+  assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
+  assert.equal(definition.scope_id, ref.namespaceId);
+  assert.equal(request.authority_scope_cid, ref.authorityScopeCid);
+  return observeProjectFileStoreContent(combined.content, 'content_derivation').map(({scope, contentCid}) => {
+    assert.equal(scope, ref.authorityScopeCid);
+    return contentCid;
+  }).sort();
 }
 
 type StoreAttempts = ReturnType<typeof observeProjectFileStoreAttempts>;
