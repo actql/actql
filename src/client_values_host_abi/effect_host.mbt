@@ -102,6 +102,7 @@ pub fn client_values_host_compile_effect(
     100000,
     100,
     normalization~,
+    source_free_policy=None,
   ).map_err(issue => Compilation(issue))
 }
 

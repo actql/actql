@@ -54,6 +54,7 @@ test "compiled Effect progress retains exact keys and unchanged cancellation mea
     normalization=Some(
       issue_prepared_client_effect_local_update_normalization(prepared).unwrap(),
     ),
+    source_free_policy=None,
   ).unwrap()
   let keys = compilation.compiled.standard_progress_keys.unwrap()
   let exported = client_effect_compilation_task_keys(compilation).unwrap()

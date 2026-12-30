@@ -99,6 +99,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     infer=Some(receiver),
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,

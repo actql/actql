@@ -62,6 +62,7 @@ fn native_client_effect_fixture_run(
     100000,
     10000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @host.issue_client_effect_allowed_run(
     compilation,

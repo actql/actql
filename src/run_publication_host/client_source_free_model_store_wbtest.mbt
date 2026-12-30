@@ -148,9 +148,13 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       ),
     )
     assert_true(
-      compile_selected_client_effect(original, manifests, normalization, [
-        inference,
-      ])
+      compile_selected_client_effect(
+        original,
+        manifests,
+        normalization,
+        [inference],
+        source_free_policy=None,
+      )
       is Err(Graph(Serialization(UnsupportedGraph))),
     )
     let compiled = match

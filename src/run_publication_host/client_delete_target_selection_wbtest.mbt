@@ -399,6 +399,7 @@ test "file mutation normalization retains the checked mixed mapping set and rest
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     normalization=Some(proof),
+    source_free_policy=None,
   ).unwrap()
   let scope = "sha256:" + "a".repeat(64)
   let allowed = issue_client_effect_allowed_run(

@@ -314,6 +314,7 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
     65536,
     8192,
     64,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compilation,
@@ -1001,6 +1002,7 @@ test "static Effect Context measures and emits on the original working Request" 
     65536,
     8192,
     64,
+    source_free_policy=None,
   ).unwrap()
   let (original, _) = @publication_host.capture_client_static_effect_explanation_original(
     prepared, compiled, 65536, 8192, 64,
@@ -1070,6 +1072,7 @@ test "static Effect Explanation pairs Facts and Context with one Plan and final 
     65536,
     8192,
     64,
+    source_free_policy=None,
   ).unwrap()
   let (original, plan) = @publication_host.capture_client_static_effect_explanation_original(
     prepared, compiled, 65536, 8192, 64,
@@ -1146,6 +1149,7 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
     65536,
     8192,
     64,
+    source_free_policy=None,
   ).unwrap()
   let issued = (context : String) => {
     @publication_host.issue_client_effect_allowed_run(

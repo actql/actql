@@ -439,6 +439,7 @@ fn single_keyed_effect_original_fixture(
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     infer=Some(graph),
+    source_free_policy=None,
   ).unwrap()
 }
 

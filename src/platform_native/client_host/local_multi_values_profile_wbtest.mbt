@@ -121,6 +121,7 @@ test "installed CREATE policy accepts both original Values tasks only for one se
       manifests,
       normalization,
       [],
+      source_free_policy=None,
     ).unwrap()
     let allowed = @host.issue_client_effect_allowed_run(
       compiled,

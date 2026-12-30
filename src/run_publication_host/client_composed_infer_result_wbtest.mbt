@@ -234,6 +234,7 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
       10000,
       100,
       infer=Some(component),
+      source_free_policy=None,
     ) {
     Ok(value) => value
     Err(Graph(Fragment(_))) => fail("original intermediate Result fragment")
@@ -299,6 +300,7 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
       10000,
       100,
       infer=Some(component),
+      source_free_policy=None,
     )
     is Err(ForeignInferOwner),
   )

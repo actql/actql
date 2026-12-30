@@ -55,6 +55,7 @@ fn original_effect_materials_fixture(
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     normalization~,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -599,6 +600,7 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(normalization),
+    source_free_policy=None,
   ).unwrap()
   let scope = client_submission_epoch_token_authority_scope_cid(reference.epoch)
   let request = prepare_client_original_effect_request_identity(
@@ -734,7 +736,13 @@ test "installed Effect measurement and issuance honor both original compiler pro
       owner,
       allow_source_completion=true,
     ).unwrap()
-    let issued = compile_selected_client_effect(owner, manifests, proof, [])
+    let issued = compile_selected_client_effect(
+      owner,
+      manifests,
+      proof,
+      [],
+      source_free_policy=None,
+    )
     if bytes == 1 {
       assert_true(issued is Err(_))
     } else {

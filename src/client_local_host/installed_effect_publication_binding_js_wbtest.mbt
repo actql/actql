@@ -187,6 +187,7 @@ fn effect_publication_binding_materials(
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compilation,

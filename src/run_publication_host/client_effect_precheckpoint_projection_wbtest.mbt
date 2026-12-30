@@ -39,6 +39,7 @@ fn effect_projection_fixture() -> ClientRemoteEffectTaskProgress {
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(original),
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,

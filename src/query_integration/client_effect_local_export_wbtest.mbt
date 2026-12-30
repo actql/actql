@@ -130,6 +130,7 @@ test "private Table and Result Effect ports compile through one checked Plan own
       1000000,
       100000,
       100,
+      source_free_policy=None,
     ).unwrap()
     assert_true(
       physical_equal(

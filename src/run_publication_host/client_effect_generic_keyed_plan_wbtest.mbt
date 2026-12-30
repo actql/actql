@@ -436,6 +436,7 @@ test "split Source-only Effect defers only its original keyed port" {
     capacity.max_evidence_bytes,
     capacity.max_evidence_nodes,
     capacity.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   |> ignore
   let measured = measure_client_effect_generic_keyed_plan_construction(
@@ -481,6 +482,7 @@ test "split keyed Effect gives its Named Result and Writer their original produc
     capacity.max_evidence_bytes,
     capacity.max_evidence_nodes,
     capacity.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let transformed = client_effect_compilation_result_transformation(
       compilation, owner, 0,

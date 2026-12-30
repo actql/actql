@@ -404,6 +404,7 @@ fn effect_parent_bound_compilation(
     100000,
     100,
     normalization~,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compiled,

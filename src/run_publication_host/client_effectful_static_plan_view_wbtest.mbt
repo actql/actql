@@ -352,6 +352,7 @@ test "Effectful static envelope shares one declaration work allowance across bot
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let wire = client_effectful_static_plan_view(
     original,

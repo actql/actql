@@ -67,6 +67,7 @@ fn effect_original_restorable_host_fixture(
     10000,
     100,
     normalization=Some(normalization),
+    source_free_policy=None,
   ).unwrap()
   let allowed = @host.issue_client_effect_allowed_run(
     compilation,

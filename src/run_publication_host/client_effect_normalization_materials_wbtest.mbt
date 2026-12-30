@@ -186,6 +186,7 @@ test "actual completion cannot supply an empty normalization material projection
       bounds.max_evidence_bytes,
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
+      source_free_policy=None,
     )
     is Err(_),
   )

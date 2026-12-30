@@ -116,7 +116,7 @@ pub fn issue_prepared_client_effect_compilation(
   infer~ : ClientInferPlanGraph? = None,
   infers~ : Array[ClientInferPlanGraph] = [],
   normalization~ : ClientEffectNormalization? = None,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   match normalization {
     Some(original) =>
@@ -170,7 +170,7 @@ pub fn compile_selected_client_effect(
   manifests : ClientCompilationManifests,
   normalization : ClientEffectNormalization,
   infers : Array[ClientInferPlanGraph],
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   let bounds = prepared_client_effect_compilation_limits(owner)
   issue_prepared_client_effect_compilation(
@@ -205,7 +205,7 @@ fn issue_client_effect_compilation_internal(
   normalization_profile : ClientEffectNormalizationInventory?,
   infer~ : ClientInferPlanGraph? = None,
   infers~ : Array[ClientInferPlanGraph] = [],
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   if (infer is Some(_) && !infers.is_empty()) ||
     (
@@ -508,7 +508,7 @@ pub fn admit_prepared_client_effect_compilation(
   max_nodes : Int32,
   max_depth : Int32,
   infer~ : ClientInferPlanGraph? = None,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationAdmissionIssue] {
   let issued = match
     issue_prepared_client_effect_compilation(

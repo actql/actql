@@ -24,6 +24,7 @@ test "source-free Relation producer compiles through the original terminal Effec
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(client_effect_compilation_owner(compilation), owner),

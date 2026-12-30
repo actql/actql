@@ -44,6 +44,7 @@ fn effect_static_computation_fixture(
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   (original, compiled)
 }

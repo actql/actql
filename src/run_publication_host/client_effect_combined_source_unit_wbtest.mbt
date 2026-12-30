@@ -229,6 +229,7 @@ fn combined_unit_model_compilation(
     bounds.max_evidence_depth,
     infer=if infers.length() == 1 { Some(infers[0]) } else { None },
     infers=if infers.length() == 1 { [] } else { infers },
+    source_free_policy=None,
   )
   let compilation = match compilation {
     Ok(value) => value

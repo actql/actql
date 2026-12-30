@@ -461,6 +461,7 @@ fn original_composed_keyed_consumer(
         100000,
         100,
         infers=graphs,
+        source_free_policy=None,
       ) {
       Ok(compilation) =>
         assert_eq(
@@ -492,6 +493,7 @@ fn original_composed_keyed_consumer(
           100000,
           100,
           infers=invalid,
+          source_free_policy=None,
         )
         is Err(@publication_host.ForeignInferOwner),
       )

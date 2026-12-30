@@ -252,6 +252,7 @@ test "live original Effect materials refuse replacement compilation and corrupte
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(issued.original),
+    source_free_policy=None,
   ).unwrap()
   let changed = issue_client_effect_allowed_run(
     compilation,

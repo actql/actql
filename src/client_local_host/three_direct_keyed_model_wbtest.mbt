@@ -85,6 +85,7 @@ test "three original Direct Sources prepare the complete keyed Model graph under
       100000,
       100,
       infer=Some(component),
+      source_free_policy=None,
     ) {
     Ok(value) => value
     Err(@publication_host.UnsupportedProgram) =>

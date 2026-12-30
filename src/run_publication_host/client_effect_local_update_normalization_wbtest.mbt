@@ -354,6 +354,7 @@ test "the Common ordered UPDATE profile binds one original compilation" {
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(proof),
+    source_free_policy=None,
   ).unwrap()
   assert_true(physical_equal(compiled.owner, owner))
   assert_true(compiled.normalization_profile is Some(CommonUpdate(_)))
@@ -476,6 +477,7 @@ test "update journal selects its own typed compiler profile instead of mapped-cr
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(proof),
+    source_free_policy=None,
   )
   let compiled = compiled.unwrap()
   assert_true(compiled.normalization_profile is Some(LocalUpdate(_)))

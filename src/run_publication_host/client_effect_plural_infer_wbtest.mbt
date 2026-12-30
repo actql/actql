@@ -82,6 +82,7 @@ fn plural_effect_infer_fixture(
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     infers=graphs,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -228,6 +229,7 @@ test "plural Effect refuses missing duplicate swapped foreign and corrupt origin
         bounds.max_evidence_nodes,
         bounds.max_evidence_depth,
         infers=changed,
+        source_free_policy=None,
       )
       is Err(ForeignInferOwner),
     )

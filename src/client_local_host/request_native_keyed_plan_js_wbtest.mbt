@@ -90,6 +90,7 @@ test "same Request funds actual keyed first Plan and first Effect compiler consu
         10000,
         100,
         infer=Some(graph),
+        source_free_policy=None,
       ).unwrap()
       assert_true(
         physical_equal(

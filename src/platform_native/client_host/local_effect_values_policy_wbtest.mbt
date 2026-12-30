@@ -201,6 +201,7 @@ fn effect_values_policy_original_test_input(
       10000,
       100,
       normalization=Some(normalization),
+      source_free_policy=None,
     ),
     "compilation",
   )

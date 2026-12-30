@@ -53,6 +53,7 @@ fn effect_consumer_context_fixture(
     100000,
     100,
     normalization=Some(normalization),
+    source_free_policy=None,
   ).unwrap()
   let allowed = @host.issue_client_effect_allowed_run(
     compilation,

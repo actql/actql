@@ -246,6 +246,7 @@ test "ordered File mutations use their original tuple journal and require File p
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
       normalization=Some(proof),
+      source_free_policy=None,
     ).unwrap()
     let scope = "sha256:" + "a".repeat(64)
     let allowed = issue_client_effect_allowed_run(

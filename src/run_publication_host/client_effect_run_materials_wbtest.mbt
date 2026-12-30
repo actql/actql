@@ -21,6 +21,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -263,6 +264,7 @@ test "acquired Effect run materials retain the original two-task graph" {
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -333,6 +335,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
     manifests,
     normalization,
     [],
+    source_free_policy=None,
   ).unwrap()
   let scope = "sha256:" + "a".repeat(64)
   let at = "2026-10-09T00:00:00.000Z"

@@ -17,6 +17,7 @@ fn resident_effect_bound_run_fixture() -> @host.PreparedClientEffectRun {
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @host.issue_client_effect_allowed_run(
     compilation,

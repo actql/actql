@@ -682,6 +682,7 @@ fn effect_operation_time_run(
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let time = @publication_host.prepare_client_effect_query_time(
     prepared, request, created,

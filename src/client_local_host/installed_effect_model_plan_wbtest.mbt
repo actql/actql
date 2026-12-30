@@ -265,6 +265,7 @@ fn effect_model_plan_for_graph(
     100,
     infer=if infers.is_empty() { Some(graph) } else { None },
     infers~,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compilation,
@@ -655,6 +656,7 @@ fn effect_models_plan_for_prepared(
     100000,
     100,
     infers=graphs,
+    source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compilation,

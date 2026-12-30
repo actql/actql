@@ -174,6 +174,7 @@ fn native_effect_request_consume(
       8192,
       64,
       normalization=Some(normalization),
+      source_free_policy=None,
     ).native_request_stage("Effect first sequence compiler")
     assert_true(
       physical_equal(

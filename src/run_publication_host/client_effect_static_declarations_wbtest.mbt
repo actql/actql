@@ -79,6 +79,7 @@ test "static Effect set preserves both original members and one total work allow
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     client_effect_static_declarations(original, compiled, 1, 100)

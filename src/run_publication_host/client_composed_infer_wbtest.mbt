@@ -1551,6 +1551,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       100000,
       10000,
       100,
+      source_free_policy=None,
     )
     is Err(
       Graph(
@@ -1621,6 +1622,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     10000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(client_effect_compilation_owner(compilation), owner),
@@ -1702,6 +1704,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     10000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_false(
     client_compiled_run_matches_effect(model_run, owner, other_compilation),
@@ -1770,6 +1773,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     10000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_true(physical_equal(client_effect_compilation_owner(saved), owner))
   assert_true(
@@ -1786,6 +1790,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       100000,
       10000,
       100,
+      source_free_policy=None,
     )
     is Err(Issue(Graph(_))),
   )
@@ -1809,6 +1814,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       10000,
       100,
       infer=Some(component),
+      source_free_policy=None,
     )
     is Err(ForeignInferOwner),
   )
@@ -1888,6 +1894,7 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
       100000,
       10000,
       100,
+      source_free_policy=None,
     )
     is Err(
       Graph(
@@ -1922,6 +1929,7 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
     10000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(client_effect_compilation_owner(compilation), owner),

@@ -849,6 +849,7 @@ fn check_sheets_command_normalization(
       manifests,
       proof,
       [],
+      source_free_policy=None,
     ).unwrap(),
   )
   let other = prepare(document).unwrap()
@@ -859,7 +860,13 @@ fn check_sheets_command_normalization(
     is Err(ForeignPreparation),
   )
   assert_true(
-    @publication_host.compile_selected_client_effect(other, manifests, proof, [])
+    @publication_host.compile_selected_client_effect(
+      other,
+      manifests,
+      proof,
+      [],
+      source_free_policy=None,
+    )
     is Err(_),
   )
   // The selected Catalog and original stage are unchanged. No alternative

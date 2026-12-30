@@ -980,7 +980,15 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     },
   }
   let compiled = @run_publication_host.issue_prepared_client_effect_compilation(
-    owner, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
+    owner,
+    manifests,
+    sequence,
+    1000,
+    10000,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -1055,8 +1063,19 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     ),
   )
   let restored = @run_publication_host.admit_prepared_client_effect_compilation(
-    owner, wire, facts, template, envelope, manifests, sequence, 1000, 10000, 1000000,
-    100000, 100,
+    owner,
+    wire,
+    facts,
+    template,
+    envelope,
+    manifests,
+    sequence,
+    1000,
+    10000,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -1075,8 +1094,19 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   ).unwrap()
   assert_true(
     @run_publication_host.admit_prepared_client_effect_compilation(
-      changed, wire, facts, template, envelope, manifests, sequence, 1000, 10000,
-      1000000, 100000, 100,
+      changed,
+      wire,
+      facts,
+      template,
+      envelope,
+      manifests,
+      sequence,
+      1000,
+      10000,
+      1000000,
+      100000,
+      100,
+      source_free_policy=None,
     )
     is Err(
       @run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation,
@@ -1084,8 +1114,19 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   )
   assert_true(
     @run_publication_host.admit_prepared_client_effect_compilation(
-      owner, wire, facts, "{}", envelope, manifests, sequence, 1000, 10000, 1000000,
-      100000, 100,
+      owner,
+      wire,
+      facts,
+      "{}",
+      envelope,
+      manifests,
+      sequence,
+      1000,
+      10000,
+      1000000,
+      100000,
+      100,
+      source_free_policy=None,
     )
     is Err(
       @run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation,
@@ -1093,7 +1134,15 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   )
   assert_true(
     @run_publication_host.issue_prepared_client_effect_compilation(
-      owner, manifests, sequence, 1000, 10000, 1, 100000, 100,
+      owner,
+      manifests,
+      sequence,
+      1000,
+      10000,
+      1,
+      100000,
+      100,
+      source_free_policy=None,
     )
     is Err(_),
   )
@@ -1155,7 +1204,15 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     ).unwrap(),
   )
   let foreign_compilation = @run_publication_host.issue_prepared_client_effect_compilation(
-    changed, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
+    changed,
+    manifests,
+    sequence,
+    1000,
+    10000,
+    1000000,
+    100000,
+    100,
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     @run_publication_host.admit_client_effect_allowed_run(
@@ -1342,7 +1399,15 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       },
     }
     let compiled = @run_publication_host.issue_prepared_client_effect_compilation(
-      prepared, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
+      prepared,
+      manifests,
+      sequence,
+      1000,
+      10000,
+      1000000,
+      100000,
+      100,
+      source_free_policy=None,
     ).unwrap()
     assert_true(
       physical_equal(

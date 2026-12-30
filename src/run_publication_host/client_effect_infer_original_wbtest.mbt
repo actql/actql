@@ -85,6 +85,7 @@ fn selected_infer_original_fixture() -> (
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -189,6 +190,7 @@ test "selected Model originals restore the exact compilation graph and nominal o
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
       infer=compilation.compiled.infer,
+      source_free_policy=None,
     )
     is Err(ForeignInferOwner),
   )
@@ -481,6 +483,7 @@ test "serialized Model original reconstruction retains the Content component" {
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,

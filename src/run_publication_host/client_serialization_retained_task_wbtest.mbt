@@ -56,6 +56,7 @@ test "intermediate SERIALIZE Result owns an exact retained task without repeatin
     1000000,
     100000,
     100,
+    source_free_policy=None,
   ).unwrap()
   let wire = client_task_executable_plan_wire(
     client_effect_compilation_plan(plan),

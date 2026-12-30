@@ -30,7 +30,7 @@ fn issue_client_serialization_effect_plan(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientSerializationPlanGraph?, ClientSerializationEffectPlanIssue] {
   let occurrences = prepared_client_serialization_occurrences(owner)
   if occurrences.is_empty() {
@@ -135,7 +135,7 @@ fn issue_client_serialization_effect_component(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody?,
 ) -> Result[
   ClientSerializationTaskComponent?,
   ClientSerializationEffectPlanIssue,

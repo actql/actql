@@ -61,6 +61,7 @@ fn local_static_plan_view(
         65536,
         8192,
         64,
+        source_free_policy=None,
       ).unwrap_or_else(() => stop("LocalStaticCompilationUnavailable"))
       @run_host.client_effectful_static_plan_view(
         prepared, compiled, max_bytes, max_nodes, max_depth,

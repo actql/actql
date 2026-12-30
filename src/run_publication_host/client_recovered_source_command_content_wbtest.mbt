@@ -24,6 +24,7 @@ fn recovered_source_original_fixture() -> ClientEffectKeyedOriginal raise {
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,

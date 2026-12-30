@@ -30,6 +30,7 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
       1000000,
       100000,
       100,
+      source_free_policy=None,
     )
     .unwrap()
     .unwrap()
@@ -48,6 +49,7 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
     1000000,
     100000,
     100,
+    source_free_policy=None,
   )
   let plan = match plan {
     Ok(value) => value

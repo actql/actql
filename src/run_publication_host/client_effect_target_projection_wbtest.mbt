@@ -231,6 +231,7 @@ test "reidentified compilation and Run projections cannot substitute original se
         bounds.max_evidence_bytes,
         bounds.max_evidence_nodes,
         bounds.max_evidence_depth,
+        source_free_policy=None,
       )
       is Err(MismatchedCompilation),
     )
@@ -340,6 +341,7 @@ test "executable Plan selection removal and substitution cannot be admitted with
         bounds.max_evidence_bytes,
         bounds.max_evidence_nodes,
         bounds.max_evidence_depth,
+        source_free_policy=None,
       )
       is Err(MismatchedCompilation),
     )

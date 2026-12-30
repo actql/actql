@@ -44,6 +44,7 @@ fn original_local_update_materials_fixture(
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
     normalization=Some(proof),
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -135,6 +136,7 @@ test "update live custody refuses foreign Run request and replacement physical c
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
     normalization=Some(issued.original),
+    source_free_policy=None,
   ).unwrap()
   let another_allowed = issue_client_effect_allowed_run(
     another_compilation,
@@ -305,6 +307,7 @@ test "an update journal cannot bind an unprofiled Template or a foreign original
     bounds.max_evidence_bytes,
     bounds.max_evidence_nodes,
     bounds.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     unprofiled,
@@ -346,6 +349,7 @@ test "an update journal cannot bind an unprofiled Template or a foreign original
       bounds.max_evidence_nodes,
       bounds.max_evidence_depth,
       Some(issued.original.inventory),
+      source_free_policy=None,
     )
     is Err(Normalization(ForeignPreparation)),
   )

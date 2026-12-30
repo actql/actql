@@ -141,6 +141,7 @@ test "original Effect Infer KEEP retains the authentic Content producer edge" {
     100000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -188,6 +189,7 @@ test "original Effect compilation retains Content and Model components and their
     100000,
     100,
     infer=Some(component),
+    source_free_policy=None,
   ).unwrap()
   assert_true(physical_equal(compilation.owner, owner))
   assert_true(physical_equal(compilation.compiled.infer.unwrap(), component))
@@ -291,6 +293,7 @@ test "mixed Effect components reject equal Programs with foreign checked owners"
       100000,
       100,
       infer=Some(component),
+      source_free_policy=None,
     )
     is Err(ForeignInferOwner),
   )
@@ -300,6 +303,7 @@ test "mixed Effect components reject equal Programs with foreign checked owners"
       1000000,
       100000,
       100,
+      source_free_policy=None,
     )
     .unwrap()
     .unwrap()
@@ -386,6 +390,7 @@ test "Effect compilation and restoration keep the checked Model output leading t
     100000,
     100,
     infer=Some(initial),
+    source_free_policy=None,
   ).unwrap()
   let content = client_task_compilation_terminal_model_content(
     compilation.compiled,

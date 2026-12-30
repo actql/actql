@@ -205,6 +205,7 @@ test "common update normalization retains actual zero-completion closure and dis
     10000,
     100,
     normalization=Some(proof),
+    source_free_policy=None,
   ).unwrap()
   assert_true(compilation.normalization_profile is Some(CommonUpdate(_)))
 }
@@ -277,6 +278,7 @@ test "a single common mapped CREATE restores only its original catalog" {
     run_materials_manifests(),
     proof,
     [],
+    source_free_policy=None,
   ).unwrap()
   guard proof.inventory is CommonMappedCreate(candidate, _) else {
     fail("single common mapped CREATE inventory")
@@ -328,6 +330,7 @@ test "ordered mapped CREATE uses its own original catalog and journal across com
     run_materials_manifests(),
     proof,
     [],
+    source_free_policy=None,
   ).unwrap()
   guard proof.inventory is CommonMappedCreate(candidate, _) else {
     fail("ordered mapped CREATE inventory")

@@ -321,6 +321,7 @@ pub fn issue_installed_client_composed_infer_plan_graph(
         max_wire_bytes,
         max_nodes,
         max_depth,
+        source_free_policy=None,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Serialization(issue))

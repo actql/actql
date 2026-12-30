@@ -101,6 +101,7 @@ test "Source-only original binds the same compiled Effect Request and census onc
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,
@@ -336,6 +337,7 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
     limits.max_evidence_bytes,
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
+    source_free_policy=None,
   ).unwrap()
   let allowed = issue_client_effect_allowed_run(
     compilation,

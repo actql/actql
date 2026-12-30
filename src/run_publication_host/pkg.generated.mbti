@@ -274,7 +274,7 @@ pub fn admit_measured_prepared_client_local_normalization(ClientLocalNormalizati
 
 pub fn admit_prepared_client_direct_values_result_root(PreparedClientProgram, Int32, String, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientDirectResultRoot, ClientDirectResultRootAdmissionIssue]
 
-pub fn admit_prepared_client_effect_compilation(PreparedClientEffectComputation, String, String, String, String, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, infer? : ClientInferPlanGraph?, source_free_policy? : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationAdmissionIssue]
+pub fn admit_prepared_client_effect_compilation(PreparedClientEffectComputation, String, String, String, String, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, infer? : ClientInferPlanGraph?, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationAdmissionIssue]
 
 pub fn admit_prepared_client_effect_run_publication(PreparedClientEffectComputation, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[@run_publication.RunPublicationAdmission, @run_publication.RunPublicationAdmissionIssue]
 
@@ -2520,7 +2520,7 @@ pub fn client_whole_model_terminal_output_matches(ClientInferCallScope, @executi
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
-pub fn compile_selected_client_effect(PreparedClientEffectComputation, ClientCompilationManifests, ClientEffectNormalization, Array[ClientInferPlanGraph], source_free_policy? : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
+pub fn compile_selected_client_effect(PreparedClientEffectComputation, ClientCompilationManifests, ClientEffectNormalization, Array[ClientInferPlanGraph], source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
 
 pub fn complete_client_keyed_lookup_dag_input(ClientKeyedLookupInput, @physical_strategy_host.CapturedDAG) -> Result[Unit, ClientKeyedRequestIssue]
 
@@ -2906,7 +2906,7 @@ pub fn issue_prepared_client_composed_task_plan_graph(PreparedClientProgram, Cli
 
 pub fn issue_prepared_client_direct_values_result_root(PreparedClientProgram, Int32, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientDirectResultRoot, ClientDirectResultRootIssue]
 
-pub fn issue_prepared_client_effect_compilation(PreparedClientEffectComputation, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, infer? : ClientInferPlanGraph?, infers? : Array[ClientInferPlanGraph], normalization? : ClientEffectNormalization?, source_free_policy? : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
+pub fn issue_prepared_client_effect_compilation(PreparedClientEffectComputation, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, infer? : ClientInferPlanGraph?, infers? : Array[ClientInferPlanGraph], normalization? : ClientEffectNormalization?, source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
 
 pub fn issue_prepared_client_effect_local_update_normalization(PreparedClientEffectComputation) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 
