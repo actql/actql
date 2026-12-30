@@ -2819,6 +2819,7 @@ pub(all) enum NativeLocalFileModelPreparationIssue {
   ModelFileInstallationCapacity(@physical_resources.LedgerIssue)
   ModelFileModule(@client_local_host.ClientRequestProgramPlanIssue)
 }
+pub fn NativeLocalFileModelPreparationIssue::submission_refusal(Self) -> (String, String)?
 
 pub enum NativeLocalFilePreparationIssue {
   OriginalUnavailable

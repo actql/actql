@@ -37,6 +37,9 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       query_contracts=original.query_contracts,
     )
     .map_err(issue => {
+      if issue.submission_refusal() is Some(problem) {
+        return AdoptionRefusal(problem)
+      }
       match issue {
         ModelFileSourceSelection(issue) | ModelFileModule(issue) =>
           InstalledLocalSubmissionIssue::Compilation(issue)

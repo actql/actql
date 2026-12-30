@@ -10,6 +10,10 @@ test "compiled preparation shares confirmed source refusals before acquisition a
     Some(("ClientProgramRejected", "operation_failed")),
   )
   assert_eq(check(AcquisitionUnsupported), unsupported)
+  let model : NativeLocalFileModelPreparationIssue = ModelFileSource(
+    AcquisitionUnsupported,
+  )
+  assert_eq(model.submission_refusal(), unsupported)
   assert_eq(check(WholeCapacity(Unsupported)), unsupported)
   assert_eq(
     check(WholeCapacity(SourceRoute(QueryShape(UnsupportedShape)))),
@@ -46,6 +50,16 @@ test "compiled preparation never records an unverified original, return or resou
   for issue in issues {
     assert_eq(issue.submission_refusal(), None)
   }
+  let model_issues : Array[NativeLocalFileModelPreparationIssue] = [
+    ModelFileSource(Authority(ForeignAccount)),
+    ModelFileSource(Selection),
+    ModelFileSource(AcquisitionDeferred),
+    ModelFileSource(MissingQueryContracts),
+    ModelFileInstallationCapacity(AttemptLimit),
+  ]
+  for issue in model_issues {
+    assert_eq(issue.submission_refusal(), None)
+  }
   let terminal : NativeLocalComputationRequestIssue = ComputationTerminalRequest(
     TerminalRequestBodyReturn(ForeignOriginal),
   )
@@ -55,14 +69,23 @@ test "compiled preparation never records an unverified original, return or resou
 ///|
 #cfg(target="js")
 test "compiled refusal is retained independently of RunRead before any Run" {
-  for deny_run_read in [false, true] {
-    check_compiled_preparation_refusal(deny_run_read)
+  let file = NativeLocalFilePreparationIssue::WholeCapacity(Unsupported)
+  let model = NativeLocalFileModelPreparationIssue::ModelFileSource(
+    AcquisitionUnsupported,
+  )
+  for refusal in [file.submission_refusal(), model.submission_refusal()] {
+    for deny_run_read in [false, true] {
+      check_compiled_preparation_refusal(refusal.unwrap(), deny_run_read)
+    }
   }
 }
 
 ///|
 #cfg(target="js")
-fn check_compiled_preparation_refusal(deny_run_read : Bool) -> Unit raise {
+fn check_compiled_preparation_refusal(
+  problem : (String, String),
+  deny_run_read : Bool,
+) -> Unit raise {
   let (intent, preparation, prepared) = source_policy_preparation()
   let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
   defer close()
@@ -84,9 +107,6 @@ fn check_compiled_preparation_refusal(deny_run_read : Bool) -> Unit raise {
     .unwrap()
   }
   let compilation = source_policy_compilation(prepared, scope)
-  let problem = NativeLocalFilePreparationIssue::WholeCapacity(Unsupported)
-    .submission_refusal()
-    .unwrap()
   let decision_record : Ref[
     (
       Int64,

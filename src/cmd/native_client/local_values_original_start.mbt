@@ -430,9 +430,11 @@ fn LocalCommandBusinessPreparation::special_run_execution(
     adopt: run => {
       try {
         if model is Some(value) {
-          materials.val = Some(
-            self.prepare_model_run(value, request, run.compiled, run.definition),
-          )
+          match
+            self.prepare_model_run(value, request, run.compiled, run.definition) {
+            Ok(original) => materials.val = Some(original)
+            Err(issue) => return Err(issue)
+          }
         } else if self.adopt_request_run(request, run) is Err(issue) {
           return Err(issue)
         }

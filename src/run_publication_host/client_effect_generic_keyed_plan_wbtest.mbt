@@ -319,15 +319,19 @@ fn generic_file_effect_fixture(
 }
 
 ///|
-test "read-only listing UNION with a content key retains the original deferred compiler input" {
+fn keyed_listing_read_fixture() -> (
+  Map[String, Json],
+  Map[String, Json],
+  Array[Json],
+  @checked.CheckEnvironment,
+) raise {
   let (document, environment, _) = generic_file_keyed_fixture_source(
     lookup_decoded_bytes=None,
     split=true,
     split_whole=true,
     named_result=true,
   )
-  let pure = @json.parse(document)
-  guard pure is Object(fields) &&
+  guard @json.parse(document) is Object(fields) &&
     fields["stages"] is Array([_, _, Object(join)]) &&
     join["steps"] is Array(steps) &&
     steps.length() == 3 &&
@@ -340,8 +344,14 @@ test "read-only listing UNION with a content key retains the original deferred c
   // derive suffix: it exercises the separate intermediate-Result splitter.
   steps.pop() |> ignore
   results.remove("out")
+  (fields, results, steps, environment)
+}
+
+///|
+test "read-only listing UNION with a content key retains the original deferred compiler input" {
+  let (fields, _, _, environment) = keyed_listing_read_fixture()
   let prepared = prepare_effect_free_client_program(
-    pure.stringify(),
+    Json::object(fields).stringify(),
     Json,
     environment,
     None,
@@ -462,6 +472,133 @@ test "read-only listing UNION with a content key retains the original deferred c
   assert_false(@strategy.captured_task_completed(pending, consumer))
   @strategy.stop_captured_dag(pending)
   assert_true(@strategy.retire_captured_task_consumers(pending))
+}
+
+///|
+test "terminal SERIALIZE refuses an undelivered listing UNION content input before Run" {
+  let (fields, results, steps, environment) = keyed_listing_read_fixture()
+  steps.push(
+    @json.parse(
+      (
+        #|{"from":"joined","assert_rows":{"unique_by":["path"]},"as":"ordered"}
+      ),
+    ),
+  )
+  steps.push(
+    @json.parse(
+      (
+        #|{"from":"ordered","serialize":{"format":"jsonl","fields":["path"],"order_by":[{"path":"asc"}],"name":"listing.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}
+      ),
+    ),
+  )
+  results["answer"] = @json.parse(
+    (
+      #|{"from":"attachment","fields":["name","content"]}
+    ),
+  )
+  let prepared = match
+    prepare_effect_free_client_program(
+      Json::object(fields).stringify(),
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ) {
+    Ok(value) => value
+    Err(Check(issue)) => raise @checked.diagnostic_cause(issue)
+    Err(Graph(issue)) => fail("checked graph: " + @debug.to_string(issue))
+    Err(_) => fail("terminal SERIALIZE must check")
+  }
+  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  guard prepared_client_serialization_occurrences(prepared) is [(task, step)] else {
+    fail("the original terminal Content occurrence")
+  }
+  let limits = client_standard_pure_compilation_limits()
+  assert_true(
+    issue_prepared_client_acquired_serialization_plan_graph(
+      prepared,
+      task,
+      step,
+      2,
+      128,
+      10000,
+      prepared_client_values_sequence_limits(prepared),
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Err(UnsupportedGraph),
+  )
+}
+
+///|
+test "INFER over a listing UNION still needs the checked keyed input after Plan issuance" {
+  let (fields, results, steps, environment) = keyed_listing_read_fixture()
+  steps.push(
+    @json.parse(
+      (
+        #|{"from":"joined","assert_rows":{"unique_by":["path"]},"as":"unique"}
+      ),
+    ),
+  )
+  steps.push(
+    @json.parse(
+      (
+        #|{"from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"path","input":{"text":{"field":"path"}}},"as":"scored"}
+      ),
+    ),
+  )
+  results["answer"] = @json.parse(
+    (
+      #|{"from":"scored","fields":["path","outcome","value"]}
+    ),
+  )
+  let prepared = match
+    prepare_effect_free_client_program(
+      Json::object(fields).stringify(),
+      Json,
+      client_composed_effect_test_environment(environment),
+      None,
+      client_standard_program_preparation_limits(),
+    ) {
+    Ok(value) => value
+    Err(Check(issue)) => raise @checked.diagnostic_cause(issue)
+    Err(Graph(issue)) => fail("checked graph: " + @debug.to_string(issue))
+    Err(_) => fail("INFER must check")
+  }
+  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let limits = client_standard_pure_compilation_limits()
+  let component = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+    prepared_client_values_sequence_limits(prepared),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  assert_true(client_infer_plan_native_keyed_read_profile(component) is None)
+  assert_true(
+    issue_prepared_client_multi_infer_compilation(
+      prepared,
+      [component],
+      run_materials_manifests(),
+      prepared_client_values_sequence_limits(prepared),
+      limits.max_facts,
+      limits.max_witnesses,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      source_free_policy=None,
+    )
+    is Ok(_),
+  )
+  let keyed = select_client_installed_keyed_source(prepared).unwrap().unwrap()
+  assert_true(client_keyed_acquisition_matches_program(keyed, prepared))
+  assert_true(
+    client_keyed_installed_dag_input(prepared, keyed)
+    is Some(CompletedLeftPrefix(_)),
+  )
 }
 
 ///|

@@ -26,7 +26,10 @@ fn[I] prepare_local_native_model_file_request_module(
   ) -> @local_compute.ManagedProvider)?,
   readers~ : @local_host.NativeLocalRequestSourceReaders?,
   query_contracts~ : (String, String)?,
-) -> @local_values.ClientInstalledManagedCapturePlan raise ClientStop {
+) -> Result[
+  @local_values.ClientInstalledManagedCapturePlan,
+  @local_host.NativeLocalRunAdoptionIssue[ClientStop],
+] raise ClientStop {
   match
     file.prepare_original_local_file_model_module(
       parent,
@@ -44,7 +47,9 @@ fn[I] prepare_local_native_model_file_request_module(
       readers~,
       query_contracts~,
     ) {
-    Ok(selected) => selected
+    Ok(selected) => Ok(selected)
+    Err(issue) if issue.submission_refusal() is Some(problem) =>
+      Err(AcquisitionRefused(problem))
     Err(ModelFileSourceSelection(issue)) => {
       control.retain_primary(CommandBusinessQueryPlan(issue))
       stop("LocalSourceInputSelectionUnavailable")

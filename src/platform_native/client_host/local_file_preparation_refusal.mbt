@@ -40,6 +40,19 @@ pub fn NativeLocalFilePreparationIssue::submission_refusal(
 }
 
 ///|
+/// Keep Model preparation's established retry and diagnostic decisions. A
+/// checked input that this capture path cannot supply is a final refusal.
+pub fn NativeLocalFileModelPreparationIssue::submission_refusal(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    ModelFileSource(AcquisitionUnsupported as issue) =>
+      issue.submission_refusal()
+    _ => None
+  }
+}
+
+///|
 /// The Request can also refuse the plan during its final handoff. A failed
 /// body return does not certify the handoff, even if the plan was rejected.
 pub fn NativeLocalComputationRequestIssue::submission_refusal(

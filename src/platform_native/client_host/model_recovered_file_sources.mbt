@@ -539,7 +539,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     .map(value => {
       let (sources, whole, _, _) = value
       (
-        WholeSet(sources, None),
+        sources,
         @local.ClientInstalledCapturePlanSources::{ queries: [], whole, },
       )
     })

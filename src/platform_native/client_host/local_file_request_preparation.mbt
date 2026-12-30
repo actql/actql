@@ -1329,6 +1329,42 @@ fn[Route] native_local_whole_file_inputs(
 }
 
 ///|
+/// Captured Whole consumers own the direct inputs only. Use the installed
+/// selection before binding them, so a required Keyed port cannot vanish.
+fn[Route] native_local_captured_whole_file_inputs(
+  prepared : @host.PreparedClientProgram,
+  readers : NativeLocalRequestSourceReaders,
+  contracts : @local.ClientInstalledSequenceContracts,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  originals : Array[Route],
+  whole~ : (Route) -> @sourceviews.SourceAcquisition?,
+  serialization~ : @host.ClientSerializationPlanGraph?,
+  input_only~ : Bool,
+) -> (
+  NativeLocalManagedFileSources,
+  Array[@local.ClientInstalledWholeSourceCapacity],
+  Array[Int64],
+  Array[Int64],
+) raise LocalFilePreparationStop {
+  match @host.select_client_installed_keyed_source(prepared) {
+    Ok(None) => ()
+    Ok(Some(_)) => raise FilePreparationStop(AcquisitionUnsupported)
+    Err(_) => raise FilePreparationStop(Selection)
+  }
+  let (sources, capacities, transport, executing) = native_local_whole_file_inputs(
+    prepared,
+    readers,
+    contracts,
+    direct,
+    originals,
+    whole~,
+    serialization~,
+    input_only~,
+  )
+  (WholeSet(sources, None), capacities, transport, executing)
+}
+
+///|
 /// Task order can differ from declaration order. Borrow the checked subject
 /// itself, never the first equal reference of a different occurrence.
 fn NativeLocalModelSource::input(
@@ -1382,7 +1418,7 @@ fn collect_native_local_whole_model_inputs(
   originals : Array[@sourceviews.SourceAcquisitionRoute],
 ) -> Result[
   (
-    Array[NativeRelationFileWholeSource],
+    NativeLocalManagedFileSources,
     Array[@local.ClientInstalledWholeSourceCapacity],
     Array[Int64],
     Array[Int64],
@@ -1390,7 +1426,7 @@ fn collect_native_local_whole_model_inputs(
   NativeLocalFilePreparationIssue,
 ] {
   Ok(
-    native_local_whole_file_inputs(
+    native_local_captured_whole_file_inputs(
       prepared,
       readers,
       contracts,
@@ -1402,6 +1438,7 @@ fn collect_native_local_whole_model_inputs(
           _ => None
         }
       },
+      serialization=None,
       input_only=true,
     ),
   ) catch {
@@ -1511,7 +1548,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
       prepared, readers, contracts, occurrences, originals,
     ).map(value => {
       let (sources, whole, transport, executing) = value
-      (WholeSet(sources, None), { queries: [], whole, }, transport, executing)
+      (sources, { queries: [], whole, }, transport, executing)
     })
   }
   material
@@ -1591,14 +1628,15 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
     let (sources, capacities, transport, executing) = native_capture_inputs_result(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         Ok(
-          native_local_whole_file_inputs(
+          native_local_captured_whole_file_inputs(
             prepared,
             readers,
             contracts,
             direct,
             originals,
-            serialization=Some(component),
             whole=source => Some(source),
+            serialization=Some(component),
+            input_only=false,
           ),
         ) catch {
           FilePreparationStop(issue) => Err(issue)
@@ -1609,7 +1647,7 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
       prepared, request, component, capacities, transport, executing, contracts,
     )
     .map(value => {
-      self.sources = Some(WholeSet(sources, None))
+      self.sources = Some(sources)
       value
     })
     .map_err(issue => WholeCapacity(issue))

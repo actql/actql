@@ -517,6 +517,8 @@ fn InstalledLocalSubmission::original_model_execution(
             @installed_host.NativeLocalRunAdoptionIssue::InstallationCapacity(
               original,
             )
+          AdoptionRefusal(problem) =>
+            @installed_host.AcquisitionRefused(problem)
           _ => @installed_host.CallbackFailed(issue)
         }
       })

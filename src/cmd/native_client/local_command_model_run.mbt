@@ -34,15 +34,18 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   definition : @publication.PublicationContract,
   readers : @local_host.NativeLocalRequestSourceReaders?,
   query_contracts : (String, String)?,
-) -> @local_host.NativeLocalModelModule raise ClientStop {
+) -> Result[
+  @local_host.NativeLocalModelModule,
+  @local_host.NativeLocalRunAdoptionIssue[ClientStop],
+] raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
     () => business.model_run.map(model => model.owner),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
   )
   match self.model_source {
-    Some(sources) => {
-      let selected = prepare_local_native_model_file_request_module(
+    Some(sources) =>
+      prepare_local_native_model_file_request_module(
         self.original,
         business.file,
         parent,
@@ -59,9 +62,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         components_factory,
         readers~,
         query_contracts~,
-      )
-      FileModelModule(selected)
-    }
+      ).map(selected => FileModelModule(selected))
     None => {
       let prepared = Ok(
         @local_values.prepare_request_model_source_free_module(
@@ -86,7 +87,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         prepared,
         "LocalOriginalModelModuleUnavailable",
       )
-      SourceFreeModelModule(selected)
+      Ok(SourceFreeModelModule(selected))
     }
   }
 }
@@ -98,7 +99,10 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> @run_host.ClientLocalNodeInferFirstWriteMaterials raise ClientStop {
+) -> Result[
+  @run_host.ClientLocalNodeInferFirstWriteMaterials,
+  @local_host.NativeLocalRunAdoptionIssue[ClientStop],
+] raise ClientStop {
   guard self.original.business is Some(business) &&
     self.original.host is Some(host) &&
     business.execution is Some(execution) &&
@@ -125,9 +129,13 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
   }
   self.original.with_business_request(self.capture, () => {
     let count = model.plan.graphs.length()
-    let selected = self.prepare_model_module(
-      business, parent, input, model, request, compiled, definition, readers, query_contracts,
-    )
+    let selected = match
+      self.prepare_model_module(
+        business, parent, input, model, request, compiled, definition, readers, query_contracts,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     let requirements = match selected {
       SourceFreeModelModule(original) =>
         Some(
@@ -144,7 +152,7 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
         parent, input, selected, request, compiled, definition,
       ),
     )
-    model.plan.accept_prepared_request(
+    let materials = model.plan.accept_prepared_request(
       parent,
       input,
       body,
@@ -187,5 +195,6 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       ModelJournalMaterial(_) =>
         stop("LocalOriginalModelPreparationUnavailable")
     }
+    Ok(materials)
   })
 }
