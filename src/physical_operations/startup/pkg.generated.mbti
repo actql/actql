@@ -36,9 +36,30 @@ pub fn valid_abi_version(String) -> Bool
 
 pub fn validate_startup_registered_sdk_routes(String, FixedArray[StartupRegisteredSdkRoute]) -> Bool
 
+pub fn validate_startup_sdk_lock(Int32, Int32, (Int32) -> StartupLockedPackage, (String) -> Bool, (String) -> StartupLockSlot) -> Bool
+
 // Errors
 
 // Types and methods
+pub(all) struct StartupLockSlot {
+  name : String?
+  version : () -> String
+}
+
+pub(all) struct StartupLockedDependency {
+  name : String
+  target : Int32
+}
+
+pub(all) struct StartupLockedPackage {
+  name : String
+  version : String
+  required : FixedArray[String]
+  optional : (String) -> Bool
+  optional_peer : (String) -> Bool
+  dependencies : FixedArray[StartupLockedDependency]
+}
+
 pub(all) struct StartupRegisteredSdkRoute {
   selector : String
   operation : String

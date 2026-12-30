@@ -68,6 +68,8 @@ pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
 
 pub fn validate_startup_registered_sdk_routes(String, FixedArray[@startup.StartupRegisteredSdkRoute]) -> Bool
 
+pub fn validate_startup_sdk_lock(Int32, Int32, (Int32) -> @startup.StartupLockedPackage, (String) -> Bool, (String) -> @startup.StartupLockSlot) -> Bool
+
 // Errors
 
 // Types and methods

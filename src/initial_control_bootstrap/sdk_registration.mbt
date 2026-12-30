@@ -30,3 +30,17 @@ pub fn admit_startup_sdk_installation(
     count, bundled, read, routes, same_images, inspect_images,
   )
 }
+
+///|
+#export_name("validate_startup_sdk_lock")
+pub fn validate_startup_sdk_lock(
+  lock_version : Int32,
+  package_count : Int32,
+  package_facts : (Int32) -> @startup.StartupLockedPackage,
+  has_slot : (String) -> Bool,
+  read_slot : (String) -> @startup.StartupLockSlot,
+) -> Bool {
+  @startup.validate_startup_sdk_lock(
+    lock_version, package_count, package_facts, has_slot, read_slot,
+  )
+}

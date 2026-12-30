@@ -374,45 +374,27 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
         original === undefined || lock.path !== original.path || lock.cid !== 'sha256:' + original.captured.sha256) fail(invalidSdkRegistration);
     const body: unknown = parse(original.captured.source), records = own(body, 'packages');
     const declared = own(records, '');
-    if (own(body, 'lockfileVersion') !== 3 || own(declared, 'name') !== graph[0].name ||
-        own(declared, 'version') !== graph[0].version) fail(invalidSdkRegistration);
-    const checked = new NativeMap<string, number>();
-    function verify(index: number, slot: string) {
-      const previous = apply(mapGet, checked, [slot]);
-      if (previous !== undefined) {
-        if (previous !== index) fail(invalidSdkRegistration);
-        return;
-      }
-      if (checked.size >= graph.length) fail(invalidSdkRegistration);
-      apply(mapSet, checked, [slot, index]);
-      const selected = graph[index];
-      const manifest = apply(mapGet, manifests, [actual[index]]);
-      const required = {...optionalField(manifest, 'dependencies') as object,
-        ...optionalField(manifest, 'peerDependencies') as object};
-      const optional = (optionalField(manifest, 'optionalDependencies') ?? {}) as object;
-      const optionalPeer = optionalField(manifest, 'peerDependenciesMeta') as Record<string, {optional?: boolean}> | undefined;
-      const record = own(records, slot), name = optionalField(record, 'name');
-      if (name !== undefined && name !== selected.name || own(record, 'version') !== selected.version ||
-          Object.keys(required).some(name => !hasOwn(optional, name) && optionalPeer?.[name]?.optional !== true &&
-            !selected.dependencies.some(edge => edge.name === name))) fail(invalidSdkRegistration);
-      const names = new NativeSet<string>();
-      for (const edge of selected.dependencies) {
-        if ((!hasOwn(required, edge.name) && !hasOwn(optional, edge.name)) || apply(setHas, names, [edge.name])) fail(invalidSdkRegistration);
-        apply(setAdd, names, [edge.name]);
-        let parent = slot;
-        for (;;) {
-          const target = parent ? parent + '/node_modules/' + edge.name : 'node_modules/' + edge.name;
-          if (hasOwn(records as object, target)) {
-            verify(edge.package, target);
-            break;
-          }
-          if (parent === '') fail(invalidSdkRegistration);
-          const cut = parent.lastIndexOf('/node_modules/');
-          parent = cut < 0 ? '' : parent.slice(0, cut);
-        }
-      }
-    }
-    verify(0, '');
+    const lockVersion = own(body, 'lockfileVersion');
+    const valid = initialControlImagePolicy().validate_startup_sdk_lock(
+      lockVersion === 3 ? lockVersion : 0, graph.length, index => {
+        const selected = graph[index];
+        const manifest = apply(mapGet, manifests, [actual[index]]);
+        const required = {...optionalField(manifest, 'dependencies') as object,
+          ...optionalField(manifest, 'peerDependencies') as object};
+        const optional = (optionalField(manifest, 'optionalDependencies') ?? {}) as object;
+        const optionalPeer = optionalField(manifest, 'peerDependenciesMeta') as Record<string, {optional?: boolean}> | undefined;
+        return {name: selected.name, version: selected.version, required: Object.keys(required),
+          optional: name => hasOwn(optional, name), optional_peer: name => optionalPeer?.[name]?.optional === true,
+          dependencies: selected.dependencies.map(edge => ({name: edge.name, target: edge.package}))};
+      }, slot => hasOwn(records as object, slot), slot => {
+        const record = slot === '' ? declared : own(records, slot);
+        const name = slot === '' ? own(record, 'name') : optionalField(record, 'name');
+        return {name: name === undefined || typeof name === 'string' ? name : '', version: () => {
+          const version = own(record, 'version');
+          return typeof version === 'string' ? version : '';
+        }};
+      });
+    if (!valid) fail(invalidSdkRegistration);
   }
   function selectSdkImages(registration: SdkImageRegistration, refusal?: string) {
     const {adapter, sdk, lock} = registration;

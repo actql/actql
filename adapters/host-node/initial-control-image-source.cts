@@ -37,6 +37,13 @@ type ImagePolicy = Readonly<{
   validate_startup_registered_sdk_routes(defaultSelector: string, routes: ReadonlyArray<Readonly<{
     selector: string; operation: string; adapter: string; model: string;
   }>>): boolean;
+  validate_startup_sdk_lock(version: number, count: number, packageFacts: (index: number) => {
+    name: string; version: string; required: readonly string[];
+    optional: (name: string) => boolean; optional_peer: (name: string) => boolean;
+    dependencies: readonly Readonly<{name: string; target: number}>[];
+  }, hasSlot: (slot: string) => boolean, readSlot: (slot: string) => {
+    name: string | undefined; version: () => string;
+  }): boolean;
   concrete_startup_image_path(path: string): boolean;
   startup_image_dependency_name(specifier: string): string;
   startup_image_file_specifier(specifier: string): boolean;
