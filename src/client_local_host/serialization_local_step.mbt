@@ -423,21 +423,17 @@ fn advance_client_content_measurement(
         work,
       )
   }
-  guard measure_client_serialization_workspace(
+  guard client_serialization_measured_charge(
       active.barrier,
       output,
       active.workspace,
       geometry,
+      active.startup_workspace,
     )
-    is Some(workspace) &&
-    client_serialization_workspace_capacity(workspace) is Some(required) &&
+    is Some((workspace, additional)) &&
     @execution.fund_generated_serialization_workspace(
       active.sequence,
-      Int64::max(
-        0L,
-        @execution.execution_capacity_execution_bytes(required) -
-        @execution.execution_capacity_execution_bytes(active.startup_workspace),
-      ),
+      additional,
       () => @execution.completed_output_available(output),
     ) else {
     return fail_client_content_step(active, @connector.InvalidLimits, work)

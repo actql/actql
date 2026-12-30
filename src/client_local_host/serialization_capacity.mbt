@@ -673,6 +673,27 @@ fn measure_client_serialization_workspace(
 }
 
 ///|
+/// Reserve only the measured construction beyond the already-paid startup.
+fn client_serialization_measured_charge(
+  barrier : @lower.PreparedSerialization,
+  original : @execution.CompletedOutput,
+  profile : ClientSerializationWorkspaceLimits,
+  geometry : @execution.CompletedSerializationGeometry,
+  startup : @execution.ExecutionCapacity,
+) -> (ClientSerializationWorkspaceLimits, Int64)? {
+  guard measure_client_serialization_workspace(
+      barrier, original, profile, geometry,
+    )
+    is Some(limits) &&
+    client_serialization_workspace_capacity(limits) is Some(required) else {
+    return None
+  }
+  Some(
+    (limits, Int64::max(0L, required.execution_bytes - startup.execution_bytes)),
+  )
+}
+
+///|
 /// SERIALIZE produces one checked row with at most these five fields. Its
 /// canonical ContentRef is a bounded object, even when the source Relation
 /// contains one Number column. Reuse the installed byte, text, work and depth

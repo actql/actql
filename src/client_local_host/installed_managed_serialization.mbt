@@ -1209,18 +1209,18 @@ pub fn fund_terminal_serialization_input(
     return Err(ForeignOriginal)
   }
   let original = prefix.upstream_capacity.unwrap_or(plan.capacity)
-  guard measure_client_serialization_workspace(
+  guard client_serialization_start_capacity(demand.limits) is Some(start) &&
+    client_serialization_measured_charge(
       component.barrier,
       output,
       demand.limits,
       geometry,
+      start,
     )
-    is Some(limits) &&
-    client_serialization_start_capacity(demand.limits) is Some(start) &&
-    client_serialization_workspace_capacity(limits) is Some(required) &&
+    is Some((limits, additional)) &&
     @execution.checked_preparation_add_product(
       original.execution_bytes,
-      Int64::max(0L, required.execution_bytes - start.execution_bytes),
+      additional,
       1L,
     )
     is Some(execution) &&
