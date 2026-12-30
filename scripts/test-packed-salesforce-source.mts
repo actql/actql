@@ -7,7 +7,7 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from '../adapters
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile, stat} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -45,7 +45,7 @@ import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApproval
   fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
-import {assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectApprovalExit, readApprovalWork,
+import {observeModelApprovalSourceRetirement, assertModelApprovalSourceReservations, assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectApprovalExit, readApprovalWork,
   readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
@@ -106,6 +106,9 @@ const unclassifiedSiteModelApproval = process.argv.includes('--model-approval-cl
 const classifiedSiteModelApproval = process.argv.includes('--model-approval-cli-site-only');
 const siteModelApprovalCliOnly = classifiedSiteModelApproval || unclassifiedSiteModelApproval;
 const fileHttpQueryWholeCliOnly = process.argv.includes('--model-approval-cli-file-http-query-whole');
+const fileHttpQueryWholeSdkOnly = process.argv.includes('--model-approval-sdk-file-http-query-whole');
+assert(!fileHttpQueryWholeSdkOnly || process.argv.filter(flag => flag.startsWith('--model-approval')).length === 1);
+const fileHttpQueryWhole = fileHttpQueryWholeCliOnly || fileHttpQueryWholeSdkOnly;
 const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || process.argv.includes('--model-approval-cli-file-http-pure');
 const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
@@ -125,7 +128,7 @@ assert(!siteModelWriteRevoked || (siteModelApprovalSdkOnly && !twice));
 assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
 const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly || modelRouteMatrixCliOnly ||
   process.argv.includes('--model-approval-cli-only');
-const modelApprovalOnly = modelApprovalCliOnly || siteModelApprovalSdkOnly || process.argv.includes('--model-approval-only');
+const modelApprovalOnly = modelApprovalCliOnly || siteModelApprovalSdkOnly || fileHttpQueryWholeSdkOnly || process.argv.includes('--model-approval-only');
 assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
 const modelEntryUnknownOnly = process.argv.includes('--model-approval-entry-unknown');
 const modelResponseTimeout = process.argv.includes('--model-approval-response-timeout');
@@ -385,9 +388,9 @@ acceptance: try {
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}), {mode: 0o600});
   // Publish the same classified Site for every positive Model input, including
-  // the HTTP member of the mixed CLI cases. Keep the negative Site unclassified.
+  // the HTTP member of the mixed cases. Keep the negative Site unclassified.
   const classifiesModelSource = !unclassifiedSiteModelApproval &&
-    (siteModelApprovalOnly || (modelApprovalCliOnly && !modelApprovalCliInitialOnly));
+    (siteModelApprovalOnly || fileHttpQueryWholeSdkOnly || (modelApprovalCliOnly && !modelApprovalCliInitialOnly));
   await writeFile(join(root, 'site.json'), JSON.stringify({
     version: 'actql-installed-salesforce-site/0.1', apiVersion: 'v62.0',
     cliAlias: 'actql-packed', cliUsername: 'packed@example.test',
@@ -755,7 +758,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     await writeFile(join(root, 'source-calls.jsonl'), '');
     await writeFile(join(root, 'composition-custody.jsonl'), '');
   }
-  if (composed && !siteModelApprovalOnly && !modelRouteMatrixCliOnly) {
+  if (composed && !siteModelApprovalOnly && !modelRouteMatrixCliOnly && !fileHttpQueryWholeSdkOnly) {
     const fixture = await loadTwoSourceFixtures(join(repository,
       'adapters/host-node/fixtures/two-source'));
     fixture.rows = {...databaseRows, equal_content: databaseRows.left};
@@ -901,6 +904,7 @@ if (expiredTargetRecovery || expiredEffectRecovery) {
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
+const fileHttpModel = process.env.PACKED_FILE_HTTP_MODEL === '1';
 const twoApprovals = process.env.PACKED_MODEL_APPROVAL_TWICE === '1';
 const modelEntryUnknown = process.env.PACKED_MODEL_ENTRY_UNKNOWN === '1';
 const terminalProgram = process.env.PACKED_MODEL_RESPONSE_TERMINAL;
@@ -964,6 +968,11 @@ authorization.observe = (name, detail) => {
   // no Error, Run reference, input or current/acceptance decision is exported.
   inferFailureObserver(name,detail);
   if (name === 'physical_start_reserved') physicalStarts++;
+  if (fileHttpModel && name === 'dispatch_cleanup_completed') {
+    appendFileSync('composition-custody.jsonl', JSON.stringify({
+      name, pid: process.pid, ref: detail.ref, resourceUsage: detail.resourceUsage,
+    }) + '\\n');
+  }
   if (composed && name === 'physical_start_reserved') {
     appendFileSync('composition-custody.jsonl', JSON.stringify({name}) + '\\n');
   }
@@ -1229,6 +1238,21 @@ async function reconcileModelApproval(execution) {
   assert.equal(resumed.run_id, approved.modelCheckpoint.subject.runId);
   return approved;
 }
+async function observeFileHttpModelResult(execution, checkpoint) {
+  targetOperation = 'status-file-http-model';
+  const state = await waitFor(async () => {
+    const current = await execution.status();
+    assert.equal(current.run_id, checkpoint.subject.runId);
+    assert(!['failed', 'cancelled', 'needs_reconciliation'].includes(current.status), JSON.stringify(current));
+    return current.status === 'succeeded' && current.control?.physical_stop === 'confirmed' ? current : undefined;
+  });
+  assert.equal(state.result_available, true);
+  assert.deepEqual((await client.checkpoints()).items, []);
+  const result = execution.result('classified');
+  console.log(JSON.stringify({ref: execution.ref, runId: state.run_id, revision: state.revision,
+    status: state.status, physicalStop: state.control.physical_stop,
+    rows: await result.all(), artifactCid: (await result.describe()).resultArtifactCid, pid: process.pid}));
+}
 async function observeModelEntryState(execution, ref) {
   targetOperation = 'status-confirm-terminal';
   const state = await execution.status();
@@ -1241,7 +1265,7 @@ async function observeModelEntryState(execution, ref) {
 }
 async function terminate(boundary, ref) {
   if ((composed && boundary === 'capture-waiting') ||
-      (immediateAfterModel && boundary === 'model-waiting')) {
+      ((immediateAfterModel || fileHttpModel) && boundary === 'model-waiting')) {
     const original = await client.attach(ref);
     const stopped = await waitFor(async () => {
       const state = await original.status();
@@ -1788,31 +1812,35 @@ try {
       await observeModelEntryState(execution, ref);
     } else {
       const {modelCheckpoint, answer} = await reconcileModelApproval(execution);
-      await waitFor(async () => {
-        targetOperation = 'status-after-reconcile';
-        const state = await execution.status();
-        if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
-          throw new Error('PackedModelEffectResumeFailed: ' + JSON.stringify({state, resumeFailures}));
-        }
-        targetOperation = 'checkpoints-after-reconcile';
-        return (await client.checkpoints()).items.some(item => item.kind === 'effect_set');
-      });
-      const [checkpoint] = (await client.checkpoints()).items;
-      assert.equal(checkpoint.kind, 'effect_set');
-      assert.equal(checkpoint.subject.runId, modelCheckpoint.subject.runId);
-      assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
-      assert.notEqual(checkpoint.checkpointCid, modelCheckpoint.checkpointCid);
-      assert.notEqual(checkpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
-      assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
-      assert.ok(checkpoint.requirements.includes('effect_scope_approved'));
-      const archived = await client.resolveCheckpoints(answer.signed);
-      assert.deepEqual(archived.results.map(item => [item.status, item.resolutionCid]),
-        [['duplicate', answer.resolutionCid]]);
-      assert.deepEqual((await client.checkpoints()).items, [checkpoint],
-        'repeating Model approval must not approve the separate Effect');
-      writeFileSync('model-effect-checkpoint.json', JSON.stringify(checkpoint));
-      await assert.rejects(execution.result('updates').all());
-      await terminate('capture-waiting', ref);
+      if (fileHttpModel) {
+        await observeFileHttpModelResult(execution, modelCheckpoint);
+      } else {
+        await waitFor(async () => {
+          targetOperation = 'status-after-reconcile';
+          const state = await execution.status();
+          if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
+            throw new Error('PackedModelEffectResumeFailed: ' + JSON.stringify({state, resumeFailures}));
+          }
+          targetOperation = 'checkpoints-after-reconcile';
+          return (await client.checkpoints()).items.some(item => item.kind === 'effect_set');
+        });
+        const [checkpoint] = (await client.checkpoints()).items;
+        assert.equal(checkpoint.kind, 'effect_set');
+        assert.equal(checkpoint.subject.runId, modelCheckpoint.subject.runId);
+        assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+        assert.notEqual(checkpoint.checkpointCid, modelCheckpoint.checkpointCid);
+        assert.notEqual(checkpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
+        assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
+        assert.ok(checkpoint.requirements.includes('effect_scope_approved'));
+        const archived = await client.resolveCheckpoints(answer.signed);
+        assert.deepEqual(archived.results.map(item => [item.status, item.resolutionCid]),
+          [['duplicate', answer.resolutionCid]]);
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint],
+          'repeating Model approval must not approve the separate Effect');
+        writeFileSync('model-effect-checkpoint.json', JSON.stringify(checkpoint));
+        await assert.rejects(execution.result('updates').all());
+        await terminate('capture-waiting', ref);
+      }
     }
   } else if (step === 'application-capacity-answer' || step === 'application-capacity-reopen') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -2052,7 +2080,8 @@ try {
       'utf8'));
     const mapping = generation.mappings.find(entry =>
       entry.write.resource === 'Test_Record__c');
-    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref, twoApprovals, process.env.PACKED_MODEL_INLINE_SOURCE === '1') : immediateAfterModel ? modelEffectProgram({
+    const program = fileHttpModel ? JSON.parse(readFileSync('file-http-model-program.json', 'utf8'))
+      : siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref, twoApprovals, process.env.PACKED_MODEL_INLINE_SOURCE === '1') : immediateAfterModel ? modelEffectProgram({
       target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
     }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
@@ -2223,6 +2252,12 @@ try {
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
     await observeModelEntryState(execution, ref);
+  } else if (fileHttpModel && step === 'rce-resume') {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const checkpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    await observeFileHttpModelResult(execution, checkpoint);
   } else if (step === 'rce-resume' || step === 'finish-immediate-after-approval') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     if (process.argv[3] === 'expired-on-connect') {
@@ -2835,7 +2870,7 @@ try {
     passed = true;
     break acceptance;
   }
-  if (!ordinaryLocalOnly && !modelEntryUnknownOnly && !modelResponseTimeout && !immediateAfterApprovalOnly && !modelApprovalCliOnly) {
+  if (!ordinaryLocalOnly && !modelEntryUnknownOnly && !modelResponseTimeout && !immediateAfterApprovalOnly && !modelApprovalCliOnly && !fileHttpQueryWholeSdkOnly) {
   await writeFile(join(root, 'effect-original-identity.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -3276,7 +3311,7 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of ordinaryLocalOnly || graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
+  for (const transport of ordinaryLocalOnly || graphRawCapacityOnly || modelApprovalCliOnly || fileHttpQueryWholeSdkOnly ? ['local']
     : admissionHttpsOnly || siteModelWriteRevoked ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
@@ -3310,12 +3345,12 @@ try {
         model: inferEnabled, delegateSource: sourceReadApproval, filenames, configuredHttps,
       });
     }
-    if (modelRouteMatrixCliOnly) {
+    if (modelRouteMatrixCliOnly || fileHttpQueryWholeSdkOnly) {
       const original = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
       const sitePublication = join(root, 'effect-publication.json');
       const originalMapping = JSON.parse(await readFile(sitePublication, 'utf8')).mappings.find(
         (entry: {write: {resource: string}}) => entry.write.resource === 'Test_Record__c');
-      const cases = fileHttpPureCliOnly ? [
+      const cases = fileHttpPureCliOnly || fileHttpQueryWholeSdkOnly ? [
         {input: 'file-http', completion: 'pure'},
       ] as const : [
         {input: 'literal', completion: 'review'},
@@ -3327,7 +3362,7 @@ try {
       ] as const;
       const caseName = (testCase: typeof cases[number]) => 'cli-model-' + testCase.input + '-' + testCase.completion +
         ('content' in testCase && testCase.content ? '-jsonl' : '') +
-        (fileHttpQueryWholeCliOnly ? '-query-whole' : '');
+        (fileHttpQueryWhole ? '-query-whole' : '');
       const observeCase = async (testCase: typeof cases[number]) => {
         const name = caseName(testCase);
         childBoundary = {source: name, protocol: transport};
@@ -3336,7 +3371,8 @@ try {
         const content = 'content' in testCase && testCase.content;
         let publication = sitePublication, mapping = originalMapping, profile = coinstalledProfile;
         let account = original.accountConfiguration;
-        const environment = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, name)};
+        const environment = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, name),
+          ...(fileHttpQueryWholeSdkOnly ? {PACKED_MODEL_SITE_ONLY: '1', PACKED_FILE_HTTP_MODEL: '1'} : {})};
         if (testCase.completion === 'allow') {
           const authored = JSON.parse(account);
           account = canonicalJson({...authored, entries: authored.entries.map((entry: {entry_id: string}) =>
@@ -3359,7 +3395,7 @@ try {
           [{name: 'answer', rows: modelEffectRows}];
         let document: object;
         if (fileHttp) {
-          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name, fileHttpQueryWholeCliOnly);
+          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name, fileHttpQueryWhole);
         } else if (!site) {
           document = modelEffectProgram({target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref});
         } else {
@@ -3381,8 +3417,93 @@ try {
         const adopted = await adoptPackedEffect(environment, profile, publication, account, compositionStoreObjects,
           undefined, site ? siteModelPolicy(fileHttp) : undefined, undefined,
           {input: testCase.input, resultNames: results.map(result => result.name)});
-        assert(cliModelAdoption);
         const provider = observeCliProvider();
+        if (fileHttpQueryWholeSdkOnly) {
+          assert(fileHttp && pure);
+          const directory = environment.ACTQL_LOCAL_STATE_DIR;
+          const input = join(directory, 'rows.json');
+          const programWire = JSON.stringify(document);
+          await writeFile(join(root, 'file-http-model-program.json'), programWire, {flag: 'wx'});
+          const modelRequestCount = provider.modelRequests();
+          const sampleCount = (await readFile(join(root, 'model-calls.jsonl'), 'utf8')).split('\n').filter(Boolean).length;
+          const modelScores = async () => (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
+            .split('\n').filter(Boolean).slice(sampleCount).map(line => JSON.parse(line).score);
+          const custodyEvents = async () => (await readFile(join(root, 'composition-custody.jsonl'), 'utf8'))
+            .split('\n').filter(Boolean).map(line => JSON.parse(line));
+          const phase = (name: string, args: string[] = [], exit = 0) =>
+            runChild('effect-run.mjs', adopted, [name, ...args], exit);
+          assert.equal((await phase('rce-submit', ['model-approval'], 77)).trim(), 'held');
+          const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
+          const originalRef = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+          const held = assertModelApprovalSourceReservations(directory, checkpoint.checkpointCid, 2);
+          assertSalesforceSourceRead(provider.providerCalls());
+          const requests = server.seen.length;
+          assert.deepEqual(await modelScores(), []);
+          assert.equal(provider.modelRequests(), modelRequestCount);
+          assert.equal((await phase('model-answer', [], 77)).trim(), 'approved');
+          assert.deepEqual(assertModelApprovalSourceReservations(directory, checkpoint.checkpointCid, 2), held);
+          assert.deepEqual(await modelScores(), []);
+          assert.equal(provider.modelRequests(), modelRequestCount);
+          assert.equal(server.seen.length, requests);
+          await rename(input, input + '.held');
+          try {
+            const resumed = JSON.parse((await phase('model-resume')).trim());
+            assert.deepEqual(resumed.ref, originalRef);
+            assert.equal(resumed.runId, checkpoint.subject.runId);
+            assert.deepEqual(resumed.rows, expectations.classified);
+            assert.match(resumed.artifactCid, /^sha256:[a-f0-9]{64}$/u);
+            assert.deepEqual(await modelScores(), expectedModelInputs);
+            assert.equal(provider.modelRequests(), modelRequestCount + expectedModelInputs.length);
+            assertSalesforceSourceRead(provider.providerCalls());
+            assert.deepEqual(provider.writes(), []);
+            const afterResume = observeModelApprovalSourceRetirement(directory, checkpoint.checkpointCid, originalRef.runDefinitionCid, 'sdk-resumed');
+            const signed = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
+              .split('\n').filter(Boolean).map(line => JSON.parse(line))
+              .find(boundary => boundary.boundary === 'model-approval-committed');
+            assert(signed);
+            assert.deepEqual(signed.ref, originalRef);
+            assert.notEqual(signed.pid, resumed.pid);
+            const events = await custodyEvents();
+            const returns = events.filter(event =>
+              event.name === 'dispatch_cleanup_completed' && event.pid === resumed.pid);
+            const beforeCold = server.seen.length;
+            const cold = JSON.parse((await phase('rce-resume')).trim());
+            assert.notEqual(cold.pid, resumed.pid);
+            assert.notEqual(cold.pid, signed.pid);
+            assert.deepEqual(cold, {...resumed, pid: cold.pid});
+            assert.equal(server.seen.length, beforeCold, 'cold read makes no provider request');
+            assert.equal(provider.modelRequests(), modelRequestCount + expectedModelInputs.length);
+            assert.deepEqual(await modelScores(), expectedModelInputs);
+            assert.deepEqual(await custodyEvents(), events, 'cold read starts no new Model work');
+            const afterCold = observeModelApprovalSourceRetirement(directory, checkpoint.checkpointCid, originalRef.runDefinitionCid, 'sdk-cold');
+            console.log('packed SDK mixed Model cold observation ' + JSON.stringify({
+              runId: cold.runId, signaturePid: signed.pid, resumePid: resumed.pid, coldPid: cold.pid,
+              modelSends: provider.modelRequests() - modelRequestCount, coldAdditionalRequests: server.seen.length - beforeCold,
+              returnedResources: returns.map(event => event.resourceUsage),
+            }));
+            assert(returns.length > 0, 'The resumed Run must report its resource return');
+            for (const {ref, resourceUsage} of returns) {
+              assert.deepEqual(ref, originalRef);
+              for (const field of ['holdings', 'heldBytes', 'liveReservations', 'liveDelegations',
+                'reservedRetentionBytes', 'reservedExecutionBytes', 'reservedTransferBytes', 'reservedAttempts']) {
+                assert.equal(resourceUsage[field], '0', field);
+              }
+            }
+            assert.deepEqual(afterResume, []);
+            assert.deepEqual(afterCold, []);
+            console.log('packed SDK mixed Model recovery ' + JSON.stringify({
+              sourceRevision, programSha256: createHash('sha256').update(programWire).digest('hex'),
+              runId: cold.runId, signaturePid: signed.pid, recoveryPid: resumed.pid, coldPid: cold.pid,
+              sourceCaptures: held.length, remainingSourceReservations: 0,
+              returnedResources: returns.map(event => event.resourceUsage),
+              modelSends: expectedModelInputs.length, coldAdditionalRequests: 0,
+            }));
+          } finally {
+            await rename(input + '.held', input);
+          }
+          return;
+        }
+        assert(cliModelAdoption);
         const caseWrites = pure ? [] : site ? expectedWrites : modelEffectWrites.map(write => ({
           id: write.path.split('/').at(-1)!, body: write.body,
         }));
