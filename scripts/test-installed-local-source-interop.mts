@@ -88,6 +88,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-model-approval-csv-int64' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
+    selection === '--interop-with-installed-run-shapes' ||
     selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
     selection === '--project-listing-union-content'),
@@ -5564,10 +5565,14 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly}: ModelU
   }, {...terminal, effects}], results: {answer: {from: {stage: 'write', result: 'answer'}}}};
 }
 
-async function checkModelUnitImportMatrix() {
+async function checkModelUnitImportMatrix(suite: 'standalone' | 'with-installed-run-shapes') {
+  const sharedCoverage = suite === 'with-installed-run-shapes';
   const failures = [];
   for (const input of ['csv', 'values'] as const) {
     for (const intermediates of [1, 3] as const) {
+      // Existing two-stage Result checks cover VALUES/1 without STORE.
+      // Installed Run shapes a-m1-w1 covers VALUES/1 with STORE.
+      if (sharedCoverage && input === 'values' && intermediates === 1) continue;
       for (const store of [false, true]) {
         for (const entry of ['cli', 'sdk'] as const) {
           try {
@@ -5580,6 +5585,8 @@ async function checkModelUnitImportMatrix() {
     }
   }
   for (const checkOnly of ['two-models', 'postposed'] as const) {
+    // Installed Run shapes b-m1-w1 checks and executes postposed Content.
+    if (sharedCoverage && checkOnly === 'postposed') continue;
     for (const entry of ['cli', 'sdk'] as const) {
       try {
         await checkProjectModelApproval('all', [], undefined, {
@@ -6787,6 +6794,9 @@ async function checkInstalledSourceInterop() {
     checkFilteredCsvModelApprovals(),
     checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-item-limit', 'csv-store-model-item-limit']),
   ]));
+  if (selection === '--interop-with-installed-run-shapes') {
+    checks.push(...await Promise.allSettled([checkModelUnitImportMatrix('with-installed-run-shapes')]));
+  }
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -6930,7 +6940,7 @@ try {
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
   } else if (selection === '--model-unit-imports') {
-    await checkModelUnitImportMatrix();
+    await checkModelUnitImportMatrix('standalone');
   } else if (selection === '--values-model-result') {
     const cases = await Promise.allSettled(valuesResultSelections.map(entry => checkProjectModelApproval(entry)));
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
