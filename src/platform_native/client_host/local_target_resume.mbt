@@ -584,7 +584,8 @@ fn NativeLocalJournalCapture::claim_target_start(
     connection,
     current,
     None,
-    (journal, operations, authorized) => {
+    (journal, queries, authorized) => {
+      let operations = queries.operation_access()
       let action = journal.claim_effect_resume_with_operations(
         request,
         verified.crypto,
@@ -661,7 +662,8 @@ fn NativeLocalJournalCapture::enter_target_acquisition(
     connection,
     current,
     None,
-    (journal, operations, authorized) => {
+    (journal, queries, authorized) => {
+      let operations = queries.operation_access()
       guard physical_equal(start.journal, journal) &&
         !claim.entered &&
         physical_equal(claim.lease.journal, journal) else {

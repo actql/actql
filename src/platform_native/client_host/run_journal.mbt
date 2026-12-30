@@ -1764,6 +1764,11 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
         Err(issue) => return Err(Start(issue))
       }
       if action == @host.ReserveDispatch {
+        match self.has_pre_dispatch_refusal_locked(record, operations.reads) {
+          Ok(false) => ()
+          Ok(true) => return Ok(@host.ReconcileReservedDispatch)
+          Err(issue) => return Err(issue)
+        }
         let reserved = { ..record, dispatch_reserved: true, }
         let next = match debug_entry {
           None => reserved
@@ -1903,8 +1908,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
       if record.checkpoint is Some(_) {
         return Err(Checkpoint(NeedsOriginalContinuation))
       }
-      match
-        self.has_pre_dispatch_source_refusal_locked(record, operations.reads) {
+      match self.has_pre_dispatch_refusal_locked(record, operations.reads) {
         Ok(false) => ()
         Ok(true) if debug_start is Some(_) => return Err(CustodyLost)
         Ok(true) => return Ok(PhysicalStartUnavailable)

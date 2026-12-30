@@ -262,8 +262,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
     )
   }
-  let pure_file = keyed_plan is None &&
-    model_graphs is None &&
+  let local_file = keyed_plan is None &&
     (match access.source {
       ManagedRelationFiles(_, inputs, _) =>
         inputs.all(input => {
@@ -290,19 +289,32 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     placed : Bool,
     retain_failure : Bool,
   ) => {
-    guard start is FirstValuesStart(original) else { return None }
     // A failed current read proves neither cancellation nor a failed Run.
     // Keep only the original start for a cancellation check after return.
-    let cancel_only = if pure_file &&
-      issue is OriginalOperation(Start(Journal(cause))) {
-      guard cause is Physical(Busy | Collision) else { return None }
-      true
-    } else {
-      false
+    let cancel_only = match issue {
+      OriginalOperation(Start(NeedsOriginalReconciliation)) => true
+      OriginalOperation(Start(Journal(cause))) if local_file => {
+        guard cause is Physical(Busy | Collision) else { return None }
+        true
+      }
+      _ =>
+        !retain_failure &&
+        operation.receiver.source_control is Some({ stop_requested: true, .. })
     }
     guard cancel_only || retain_failure else { return None }
+    // A resumed owner can attest only the determined failure of the work
+    // it received. Cancellation and unknown provider outcomes have their
+    // own original proof and remain outside this terminal path.
+    if !(start is FirstValuesStart(_)) &&
+      (
+        cancel_only ||
+        failure is None ||
+        failure is Some(HttpAsyncQueryUnresolved)
+      ) {
+      return None
+    }
     Some(NativeLocalFailedSourceWork::{
-      start: original,
+      start,
       managed,
       failure,
       placed,
@@ -931,7 +943,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
   })
   let cancellation_requested = () => {
-    model_graphs is None &&
     operation.receiver.source_control is Some({ stop_requested: true, .. })
   }
   let failed_source = (
@@ -945,16 +956,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       owner.placed_execution,
       acquisition_failure is Some(_) ||
       owner.placed_execution ||
-      deterministic_compute ||
-      (
-        access.base.primary is None &&
-        model_failure_holder.bind(value => value.val) is Some(_)
-      ) ||
-      cancellation_requested() ||
-      (
-        model_graphs is None &&
-        issue is OriginalOperation(Start(NeedsOriginalReconciliation))
-      ),
+      deterministic_compute,
     )
   }
   let selected_compute = owner.compute.map(compute => {
@@ -1039,11 +1041,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = if model_graphs is None {
-        original_source_compute_refusal(issue)
-      } else {
-        None
-      }
+      let compute_refusal = original_source_compute_refusal(issue)
       return Err(
         relation_file_work_failure(
           issue,
@@ -1056,12 +1054,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               None => compute_refusal
             },
             compute_refusal is Some(_) ||
-            (
-              model_graphs is None &&
-              original_source_compute_failed(
-                issue,
-                @strategy.captured_dag_failure(run),
-              )
+            original_source_compute_failed(
+              issue,
+              @strategy.captured_dag_failure(run),
             ),
           ),
           model_start=model_results.map(_ => start),

@@ -466,7 +466,7 @@ async fn[E] NativePurePublication::stage_values(
           self.journal
           .with_original_read(_ => {
             self.journal.finish_returned_run_in_original_read(
-              start,
+              FirstValuesStart(start),
               publisher,
               reference,
               compiled,
@@ -616,7 +616,7 @@ async fn[E] NativePurePublication::stage_acquired(
         }
         if managed is Some(managed) {
           let source : NativeLocalFailedSourceWork = {
-            start,
+            start: FirstValuesStart(start),
             managed,
             failure: None,
             placed: work.placed_execution,
@@ -877,6 +877,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
     WaitingOriginalModel(_)
     | CompletedOriginalEffectModel(_)
     | DeferredOriginalFileModelRefusal => Err(refuse(TerminalMissing))
+    DeferredOriginalFileSourceRefusal(issue) => Err(refuse(SourceWork(issue)))
     CompletedOriginalModelValues(values, policy) =>
       self.publish_completed_original_model_values(
         operation, publisher, reference, run, values, models, graphs, policy, result_payload_bytes,

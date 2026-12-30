@@ -413,16 +413,17 @@ fn[T] NativeLocalJournalCapture::with_local_effect_start_authority(
   source : (String, String)?,
   operation : (
     NativeClientRunJournal,
-    NativeClientJournalOperationAccess,
+    NativeLocalJournalReadQueries,
     () -> Bool,
   ) -> Result[T, NativeLocalAdoptionIssue],
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    material,
-    operations,
-  ) => {
+  self.with_original_journal_queries((host, queries) => {
+    let material = match
+      self.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     let scope = @host.client_request_authority_scope_cid(request)
     let tuple : @authorization.AccessTuple? = source.map(pair => {
       principal,
@@ -453,7 +454,7 @@ fn[T] NativeLocalJournalCapture::with_local_effect_start_authority(
           is Ok(@authorization.Allow(_))
       })
     }
-    operation(host.journal, operations, current)
+    operation(host.journal, queries, current)
   })
 }
 
@@ -478,7 +479,8 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
     connection,
     owner_current,
     None,
-    (journal, operations, current) => {
+    (journal, queries, current) => {
+      let operations = queries.operation_access()
       let original = claim_native_client_retained_work_first_start_with_operations(
         journal,
         request,
@@ -513,7 +515,8 @@ pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(
     connection,
     owner_current,
     None,
-    (journal, operations, current) => {
+    (journal, queries, current) => {
+      let operations = queries.operation_access()
       Ok(
         first.require_current(
           journal,
@@ -546,7 +549,8 @@ pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(
     control_connection,
     owner_current,
     Some((source_connection, resource)),
-    (journal, operations, current) => {
+    (journal, queries, current) => {
+      let operations = queries.operation_access()
       Ok(
         first.require_current(
           journal,
@@ -580,7 +584,8 @@ fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
     control_connection,
     owner_current,
     Some((source_connection, resource)),
-    (journal, operations, current) => {
+    (journal, queries, current) => {
+      let operations = queries.operation_access()
       guard current() else { return Err(Journal(AuthorizationDenied)) }
       require_resumed_effect_model_progress(
         journal,

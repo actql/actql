@@ -54,6 +54,7 @@ pub fn NativeClientModelHttpIssue::preparation_refusal_problem(
   }
   let code = match self {
     ExecutionNotSelected => Some("ClientProgramUnsupported")
+    RawPolicy(ForeignPolicy) => Some("ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE")
     RegisteredModelUnsupported =>
       Some("InstalledModelStructuredModelUnsupported")
     _ => self.egress_refusal_code()

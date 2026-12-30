@@ -1055,13 +1055,18 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           })
       }
       if settlement_terminal is Some((publisher, reference)) &&
-        failure.failed_acquisition is Some(_) &&
+        failure.failed_acquisition is Some(stopped) &&
+        works.length() == reads.graphs().length() &&
         works
         .iter()
         .all(work => {
-          !work.has_new_model_entry &&
-          !work.entry_recording &&
-          work.entry_issue is None
+          physical_equal(work.capture, operation.receiver.capture) &&
+          @host.client_request_identity_relation(
+            work.request,
+            stopped.start.request(),
+          )
+          is SameRequest &&
+          work.has_no_new_dispatch()
         }) {
         self.retain_source_failure(
           operation,
@@ -1071,7 +1076,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           reads.compiled,
           clock,
         )
-        return Err(failure.issue())
+        return if stopped.cancel_only {
+          Err(failure.issue())
+        } else {
+          Ok(DeferredOriginalFileSourceRefusal(failure.issue()))
+        }
       }
       if failure.issue() is LocalExecution(Fenced) &&
         failure.model_start is Some(start) &&

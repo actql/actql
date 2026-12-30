@@ -1621,6 +1621,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
+  DeferredOriginalFileSourceRefusal(NativeClientSourceWorkIssue)
   UnresolvedOriginalModel
   ObservedOriginalModelRefusal(NativeClientSavedRunState)
 }
@@ -4773,6 +4774,7 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
   compile : (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.ClientRunCompilation, Failure]
   adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, NativeLocalRunAdoptionIssue[Failure]]
   infer_materials : (() -> @run_publication_host.ClientLocalNodeInferFirstWriteMaterials?)?
+  model_http_installations : ArrayView[NativeModelHttpInstallation]
   model_project_source : String?
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise, Failure]
 }

@@ -336,7 +336,7 @@ pub fn admit_native_local_source_read_failure(
 
 ///|
 priv struct NativeLocalFailedSourceWork {
-  start : NativeClientWorkFirstStart
+  start : NativeValuesWorkStart
   managed : @local.ClientInstalledManagedRun
   failure : NativeLocalSourceReadFailure?
   placed : Bool
@@ -501,8 +501,9 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
           )
           .map(value => (value, None))
       }
+      guard source.start is FirstValuesStart(first) else { return Err(primary) }
       (
-        source.start,
+        first,
         unknown,
         None,
         source.failure,
@@ -581,7 +582,7 @@ priv enum NativeReturnedRun {
 /// have committed while the original Work was returning custody.
 fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
@@ -593,9 +594,12 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let observation = self.observe_returned_run_in_original_read(
-    start, publisher, reference,
-  )
+  let observation = match start {
+    FirstValuesStart(first) =>
+      self.observe_returned_run_in_original_read(first, publisher, reference)
+    ResumedModelValuesStart(_) => Ok(Failed)
+    ResumedTargetReadValuesStart(_) => Err(Journal(CustodyLost))
+  }
   match observation {
     Ok(AlreadyTerminal) => Ok(())
     Ok(Cancelled) if !(source_failure is Some(HttpAsyncQueryUnresolved)) =>
@@ -610,7 +614,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
     Ok(Failed | Cancelled) =>
       self
       .retain_original_work_failure_in_original_read(
-        FirstValuesStart(start),
+        start,
         publisher,
         reference,
         @host.client_compiled_run_result_names(compiled),
@@ -639,8 +643,11 @@ fn NativeLocalJournalCapture::finish_returned_source_cancellation(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
+  guard source.start is FirstValuesStart(first) else {
+    return Err(Journal(CustodyLost))
+  }
   self
-  .observe_returned_run_in_original_read(source.start, publisher, reference)
+  .observe_returned_run_in_original_read(first, publisher, reference)
   .bind(observation => {
     match observation {
       Cancelled =>
@@ -1033,27 +1040,28 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               ResumedTargetReadValuesStart(start) =>
                 stopped_target = Some((start, observed_at))
               ResumedModelValuesStart(start) => {
-                let terminal_proved = match
-                  (
-                    values_failure, effect_failure, stopped_effect, model_failure,
-                  ) {
-                  (None, None, None, Some(_)) => true
-                  (
-                    Some(
-                      ValuesCapacityExceeded(_)
-                      | ResultStoreCapacityExceeded,
-                    ),
-                    None,
-                    None,
-                    None,
-                  ) => true
-                  (Some(ResultStoreCapacityExceeded), None, Some(_), None) =>
-                    model_settlement_refusal is Some(refusal) &&
-                    refusal.values_failure()
-                    is Some(ResultStoreCapacityExceeded)
-                  (None, Some(_), Some(_), None) => true
-                  _ => false
-                }
+                let terminal_proved = source_failure is Some(_) ||
+                  (match
+                    (
+                      values_failure, effect_failure, stopped_effect, model_failure,
+                    ) {
+                    (None, None, None, Some(_)) => true
+                    (
+                      Some(
+                        ValuesCapacityExceeded(_)
+                        | ResultStoreCapacityExceeded,
+                      ),
+                      None,
+                      None,
+                      None,
+                    ) => true
+                    (Some(ResultStoreCapacityExceeded), None, Some(_), None) =>
+                      model_settlement_refusal is Some(refusal) &&
+                      refusal.values_failure()
+                      is Some(ResultStoreCapacityExceeded)
+                    (None, Some(_), Some(_), None) => true
+                    _ => false
+                  })
                 guard terminal_proved &&
                   !execution_unknown &&
                   !run.cancellation_requested() &&
@@ -1299,6 +1307,10 @@ fn file_effect_terminal_failure(
   resumed~ : Bool = false,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
+    NativeLocalDirectFileEffectIssue::Execution(issue) =>
+      original_source_compute_refusal(LocalExecution(issue)).map(value => {
+        SourceRefused(value)
+      })
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
@@ -1666,7 +1678,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     }) catch {
       _ => false
     })
-  let execution_unknown = unsettled_call || !returned
+  let source_compute_unproved = effect_failure
+    is Some(
+      SourceRefused(
+        ComputeRowLimit
+        | ComputeCapacity(_)
+        | ComputeSigned64SumOutOfRange
+        | ComputeSearchLimit(_)
+        | ComputeUnsupported,
+      ),
+    ) &&
+    !models.iter().all(work => work.has_no_new_dispatch())
+  let execution_unknown = unsettled_call || !returned || source_compute_unproved
   if !returned && start is ResumedModelValuesStart(_) {
     return Err(Journal(CustodyLost))
   }

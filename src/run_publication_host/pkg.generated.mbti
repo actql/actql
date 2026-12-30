@@ -3180,8 +3180,6 @@ pub fn prepare_claimed_client_model_read(ClientModelReadScope, ClientCompiledRun
 
 pub fn prepare_client_acquisition_task_input(PreparedClientProgram, Int32) -> Result[ClientAcquisitionTaskInput, ClientTaskDispatchIssue]
 
-pub fn prepare_client_adopted_source_pre_dispatch_refusal(ClientSavedSubmissionSnapshot, PreparedClientProgram, String, (Int64, Int64) -> Bool) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue]
-
 pub fn prepare_client_authoring_context(PreparedClientProgram, Int32, Int32, Int32) -> Result[ClientAuthoringContextPreparation, ClientAuthoringContextIssue]
 
 pub fn prepare_client_cancellation_identity(String, String, String, @run_publication.PublicationContract, Int32) -> Result[ClientCancellationIdentity, ClientCancellationIdentityIssue]
@@ -3373,6 +3371,8 @@ pub fn prepare_client_original_effect_request_identity(PreparedClientEffectCompu
 pub fn prepare_client_placed_retained_input_cleanup(ClientRetainedTaskRoute, @remote_site_protocol.DispatchRecord) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
 
 pub fn prepare_client_placed_retained_input_producer(ClientRetainedTaskRoute, () -> ClientRetainedConsumerCurrent?) -> ClientRetainedInputProducer
+
+pub fn prepare_client_pre_dispatch_refusal(ClientSavedSubmissionSnapshot, PreparedClientProgram, String, (String, String)?, (Int64, Int64) -> Bool) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue]
 
 pub fn[E] prepare_client_publication_read_evidence_reservation(String, ClientJournalPhysicalCapacity, Int64, (String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]) -> Result[ClientPublicationReadEvidenceReservation?, E]
 

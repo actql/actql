@@ -138,6 +138,7 @@ fn check_compiled_preparation_refusal(deny_run_read : Bool) -> Unit raise {
               Err(AcquisitionRefused(problem))
             }
           },
+          model_http_installations: [][:],
           selection_current: Some(() => mode == 2),
           refuse: issue => issue,
         }

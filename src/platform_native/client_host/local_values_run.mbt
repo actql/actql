@@ -71,6 +71,7 @@ priv struct NativeLocalCompiledRunPorts[Failure] {
     @local.ClientInstalledManagedRun?,
     NativeLocalRunAdoptionIssue[Failure],
   ]
+  model_http_installations : ArrayView[NativeModelHttpInstallation]
   selection_current : (() -> Bool)?
   refuse : (NativeLocalCompiledRunIssue) -> Failure
 }
@@ -394,6 +395,20 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     }
   }
   if reopened is None &&
+    policy.preparation_claim is None &&
+    !ports.model_http_installations.is_empty() &&
+    native_model_initial_policy_refusal(
+      compiled,
+      ports.model_http_installations.iter(),
+    ).bind(NativeClientModelHttpIssue::preparation_refusal_problem)
+    is Some(problem) {
+    return Err(
+      self.record_compiled_preparation_refusal(
+        policy, selection, ports, problem,
+      ),
+    )
+  }
+  if reopened is None &&
     file is Some(original) &&
     selection.result_policy is Source &&
     self.file_site_placement is Some(placement) {
@@ -636,6 +651,9 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
         Ok(if result_policy is Source { managed } else { None })
       })
     },
+    model_http_installations: special
+    .map(original => original.model_http_installations)
+    .unwrap_or([][:]),
     selection_current: if special is Some(_) {
       ports.selection_current
     } else {
@@ -971,6 +989,7 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
     NativeLocalRunAdoptionIssue[Failure],
   ]
   infer_materials : (() -> @host.ClientLocalNodeInferFirstWriteMaterials?)?
+  model_http_installations : ArrayView[NativeModelHttpInstallation]
   model_project_source : String?
   prepare : (
     NativeLocalValuesRunDefinition,

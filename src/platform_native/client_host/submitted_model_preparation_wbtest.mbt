@@ -145,6 +145,7 @@ test "Model preparation refuses the same proven egress failure with or without S
       NativeClientModelHttpIssue::Egress(UnknownClassification),
       Egress(ClassificationDenied),
       Egress(MissingObservation),
+      RawPolicy(ForeignPolicy),
       ForeignOriginal,
     ] {
     let pure : Result[
@@ -175,7 +176,35 @@ test "Model preparation refuses the same proven egress failure with or without S
           problem,
           Some(("ACTQL_E_EGRESS_POLICY_DENIED", "operation_failed")),
         )
+      RawPolicy(ForeignPolicy) =>
+        assert_eq(
+          problem,
+          Some(("ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE", "operation_failed")),
+        )
       _ => assert_eq(problem, None)
     }
+  }
+}
+
+///|
+test "Work preparation settles only definite capacity refusals" {
+  let definite : Array[NativeClientMockModelIssue] = [
+    Original(ConfigurationLimit),
+    Transport(Original(OriginalResources(Read(Read(Resource(ExecutionLimit)))))),
+  ]
+  for issue in definite {
+    assert_true(
+      issue.unstarted_work_refusal() is Some(("ACTQL_E_EXECUTION_LIMIT", _)),
+    )
+  }
+  let unresolved : Array[NativeClientMockModelIssue] = [
+    ForeignOriginal,
+    Original(TransactionUnknown),
+    Original(Journal(AuthorizationDenied)),
+    Transport(Original(OriginalResourceScopePending)),
+    Transport(Original(OriginalResources(Read(Read(Resource(InvalidCharge)))))),
+  ]
+  for issue in unresolved {
+    assert_true(issue.unstarted_work_refusal() is None)
   }
 }

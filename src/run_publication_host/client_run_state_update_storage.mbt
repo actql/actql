@@ -207,12 +207,13 @@ pub fn client_run_state_storage_update_retained_wire(
 }
 
 ///|
-/// The adopted Source owner has already verified the retained decision and
-/// checked the exact reservation in its existing Journal Write.
-pub fn prepare_client_adopted_source_pre_dispatch_refusal(
+/// The owner has verified the equivalent unstarted Run and its claim fence
+/// in the same Journal Write.
+pub fn prepare_client_pre_dispatch_refusal(
   snapshot : ClientSavedSubmissionSnapshot,
   prepared : PreparedClientProgram,
   at : String,
+  diagnostic : (String, String)?,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
   guard client_saved_submission_run_identity(snapshot)
@@ -247,7 +248,19 @@ pub fn prepare_client_adopted_source_pre_dispatch_refusal(
     names.push(name)
   }
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
-    issue_client_computation_pre_dispatch_failure(run_id, at, names) is Ok(wire) else {
+    @publication.issue_effect_free_unpublished_run_state_wire(
+      run_id,
+      at,
+      names,
+      true,
+      true,
+      65536,
+      8192,
+      64,
+      failure_code=diagnostic.map(problem => problem.0),
+      failure_message=diagnostic.map(problem => problem.1),
+    )
+    is Ok(wire) else {
     return Err(OriginalUnavailable)
   }
   prepare_client_unstarted_run_failure_state(
@@ -259,17 +272,6 @@ pub fn prepare_client_adopted_source_pre_dispatch_refusal(
     row.revision + 1L,
     false,
     fund,
-  )
-}
-
-///|
-fn issue_client_computation_pre_dispatch_failure(
-  run_id : String,
-  at : String,
-  names : Array[String],
-) -> Result[String, @publication.RunStateIssue] {
-  @publication.issue_effect_free_unpublished_run_state_wire(
-    run_id, at, names, true, true, 65536, 8192, 64,
   )
 }
 

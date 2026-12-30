@@ -661,6 +661,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
+  DeferredOriginalFileSourceRefusal(NativeClientSourceWorkIssue)
   UnresolvedOriginalModel
   ObservedOriginalModelRefusal(NativeClientSavedRunState)
 }

@@ -365,14 +365,6 @@ pub fn compile_native_local_effect(
         Err(issue) => return Err(issue)
       }
   }
-  let (definition, bound, issued) = match
-    @host.issue_bound_client_effect_run_originals(
-      allowed, namespace_id, request_id, now, until, normalization, request,
-    ) {
-    Ok(value) => value
-    Err(Definition(_)) => return Err(DefinitionUnavailable)
-    Err(Materials(_)) => return Err(MaterialsUnavailable)
-  }
   let model_compiled = if infers.is_empty() {
     None
   } else {
@@ -396,6 +388,29 @@ pub fn compile_native_local_effect(
     }
     guard compiled is Ok(original) else { return Err(ModelWorkUnavailable) }
     Some(original)
+  }
+  if model_compiled is Some(compiled) &&
+    native_model_initial_policy_refusal(
+      compiled,
+      models
+      .iter()
+      .filter_map(model => {
+        match model.provider {
+          HttpModel(installation) => Some(installation)
+          MockModel(_, _) => None
+        }
+      }),
+    )
+    is Some(issue) {
+    return Err(EffectModelPreparation(Configuration(issue)))
+  }
+  let (definition, bound, issued) = match
+    @host.issue_bound_client_effect_run_originals(
+      allowed, namespace_id, request_id, now, until, normalization, request,
+    ) {
+    Ok(value) => value
+    Err(Definition(_)) => return Err(DefinitionUnavailable)
+    Err(Materials(_)) => return Err(MaterialsUnavailable)
   }
   guard @host.bind_prepared_client_effect_original_materials(
       allowed,

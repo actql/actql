@@ -526,6 +526,7 @@ fn InstalledLocalSubmission::original_model_execution(
       })
     },
     infer_materials: Some(() => adopted.val.map(value => value.1)),
+    model_http_installations: original.plan.installations[:],
     model_project_source: self.file.selected_project_model_source(
       original.source,
     ),

@@ -2935,6 +2935,7 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
       .map_err(issue => CallbackFailed(issue))
     },
     infer_materials: None,
+    model_http_installations: [][:],
     model_project_source: None,
     prepare: (_, _, _) => {
       guard self.managed is Some(managed) else { return Err(Configuration) }

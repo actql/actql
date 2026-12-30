@@ -85,7 +85,7 @@ pub fn prepare_native_client_model_http_work(
       account_source~,
     )
   }
-  prepare_owned_native_client_model_http_work(
+  let prepared = prepare_owned_native_client_model_http_work(
     operation,
     request,
     compiled,
@@ -103,6 +103,75 @@ pub fn prepare_native_client_model_http_work(
     account_source,
     target_recovery~,
   )
+  if target_recovery is None &&
+    prepared is Err(issue) &&
+    issue.unstarted_work_refusal() is Some(diagnostic) {
+    operation.defer_unstarted_work_refusal(
+      request, compiled, definition, store, principal, connection, namespace_id,
+      current_time, diagnostic, https_write,
+    )
+  }
+  prepared
+}
+
+///|
+// A closed reservation refusal is evidence about Work preparation only.
+// Authority, Store identity, partial Read return and transaction errors
+// retain their existing unresolved paths.
+fn NativeClientMockModelIssue::unstarted_work_refusal(
+  self : Self,
+) -> (String, String)? {
+  let cause = match self {
+    Original(issue) | Transport(Original(issue)) => issue
+    _ => return None
+  }
+  match cause {
+    ConfigurationLimit
+    | OriginalResources(
+      Read(Read(Resource(ExecutionLimit | RetentionLimit | PlanningLimit))),
+    ) =>
+      Some(
+        (
+          "ACTQL_E_EXECUTION_LIMIT", "Preparing the Run's Work exceeded its capacity",
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
+/// Compare the installed Raw policy with the original compiled Run. This
+/// neither selects a replacement policy nor authorizes reading or dispatch.
+fn check_native_model_raw_policy_original(
+  installed : @publication.CapturedEffectDependencyBody,
+  selected : String?,
+) -> Result[Unit, NativeClientModelHttpIssue] {
+  guard selected is Some(cid) else { return Err(ForeignOriginal) }
+  if @publication.captured_effect_dependency_body_cid(installed) != cid {
+    Err(RawPolicy(ForeignPolicy))
+  } else {
+    Ok(())
+  }
+}
+
+///|
+// A missing compiled policy still needs the original custody checks. Only
+// the definite mismatch of two selected policy originals is a refusal.
+fn native_model_initial_policy_refusal(
+  compiled : @host.ClientCompiledRun,
+  installations : Iter[NativeModelHttpInstallation],
+) -> NativeClientModelHttpIssue? {
+  let selected = @host.client_compiled_run_infer_observation_policy(compiled)
+  for installation in installations {
+    if check_native_model_raw_policy_original(
+        installation.run_policy.raw.data,
+        selected,
+      )
+      is Err(RawPolicy(ForeignPolicy) as issue) {
+      return Some(issue)
+    }
+  }
+  None
 }
 
 ///|
@@ -245,14 +314,14 @@ fn prepare_owned_native_client_model_http_work(
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
-  let policy = installation.run_policy
   guard physical_equal(installation.capture, capture) &&
     installation.originals_for(execution) is Some((provider, _, _)) &&
     limits.model.max_items > 0 &&
-    @host.client_compiled_run_infer_observation_policy(compiled)
-    is Some(data_cid) &&
-    @publication.captured_effect_dependency_body_cid(policy.raw.data) ==
-    data_cid &&
+    check_native_model_raw_policy_original(
+      installation.run_policy.raw.data,
+      @host.client_compiled_run_infer_observation_policy(compiled),
+    )
+    is Ok(_) &&
     @infer.check_original_composed_preparation(
       compiled,
       definition,
@@ -318,7 +387,8 @@ fn prepare_owned_native_client_model_http_work(
         connection,
         () => true,
         None,
-        (journal, operations, current) => {
+        (journal, queries, current) => {
+          let operations = queries.operation_access()
           journal
           .require_unstarted_model_work_run(
             request,

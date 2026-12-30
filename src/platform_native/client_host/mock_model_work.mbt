@@ -1343,6 +1343,13 @@ fn NativeClientMockModelWork::persist_entry_in_original_read(
 }
 
 ///|
+// Entry persistence precedes the physical send gate. An entered transaction
+// without acknowledgement is not evidence that no Entry exists.
+fn NativeClientMockModelWork::has_no_new_dispatch(self : Self) -> Bool {
+  !self.has_new_model_entry && !self.entry_recording && self.entry_issue is None
+}
+
+///|
 pub fn NativeClientMockModelWork::needs_entry_persistence(self : Self) -> Bool {
   !self.closing &&
   !self.closed &&

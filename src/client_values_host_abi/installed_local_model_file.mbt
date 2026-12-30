@@ -178,8 +178,14 @@ async fn InstalledLocalSubmission::run_original_file_model(
     yield_turn~,
   )
   match (failure(), self.model.issue, opened) {
-    (_, _, Ok(@installed_host.DeferredOriginalFileModelRefusal as completed)) =>
-      Ok(completed)
+    (
+      _,
+      _,
+      Ok(
+        @installed_host.DeferredOriginalFileModelRefusal
+        | @installed_host.DeferredOriginalFileSourceRefusal(_) as completed,
+      ),
+    ) => Ok(completed)
     (Some(issue), _, _) => Err(issue)
     (None, Some(issue), Err(_)) => Err(ModelWork(issue))
     (None, None, Err(issue)) => Err(SourceWork(issue))

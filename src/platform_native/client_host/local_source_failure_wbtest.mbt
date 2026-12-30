@@ -1077,3 +1077,30 @@ test "Whole and registered acquisition agree on declined transport and confirmed
     |> ignore
   }
 }
+
+///|
+test "Effect and Source-only Work retain the same determined input row limit" {
+  for
+    row in (
+      [
+        LogicalRows(InputRowLimit),
+        LogicalRows(InvalidLogicalLimits),
+        OwnerMismatch,
+      ] : Array[@execution.RowIssue]) {
+    let issue : @local.LocalValuesExecutionIssue = Driver(
+      Configuration(Execution(Rows(0, row))),
+    )
+    let source = original_source_compute_refusal(LocalExecution(issue))
+    let effect = file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Execution(issue),
+    )
+    assert_eq(
+      source.map(value => value.diagnostic()),
+      effect.map(value => value.diagnostic()),
+    )
+    assert_eq(
+      source is Some(ComputeRowLimit),
+      row is LogicalRows(InputRowLimit),
+    )
+  }
+}

@@ -505,6 +505,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
               issue_time: expired_at,
               compile: _ => abort("Expired Run must not compile"),
               adopt: _ => abort("Expired Run must not acquire a new Request"),
+              model_http_installations: [][:],
               selection_current: None,
               refuse: issue => issue,
             },

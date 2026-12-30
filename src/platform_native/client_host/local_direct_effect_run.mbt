@@ -417,7 +417,14 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
       // refusal. Preserve the original diagnostic for unconfirmed failures.
       let pending = if failure
         is NativeLocalDirectFileEffectIssue::Execution(issue) &&
-        confirmed_model_dispatch_refusal(issue, saved) is Some(_) {
+        (
+          confirmed_model_dispatch_refusal(issue, saved) is Some(_) ||
+          (
+            original_source_compute_refusal(LocalExecution(issue)) is Some(_) &&
+            saved is Some(state) &&
+            state.is_unpublished_terminal()
+          )
+        ) {
         None
       } else {
         Some(failure)

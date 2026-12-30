@@ -442,6 +442,9 @@ fn LocalCommandBusinessPreparation::special_run_execution(
       }
     },
     infer_materials: model.map(_ => () => materials.val),
+    model_http_installations: model
+    .map(original => original.plan.installations[:])
+    .unwrap_or([][:]),
     model_project_source: model.bind(_ => {
       owner.file.selected_project_model_source(self.model_source)
     }),
@@ -614,6 +617,8 @@ async fn local_publish_original_model_execution(
             ),
           ),
         ) {
+        Ok(DeferredOriginalFileSourceRefusal(issue)) =>
+          stop(local_file_open_failure_message(issue))
         Ok(work) => work
         Err(issue) => stop(local_file_open_failure_message(issue))
       }
