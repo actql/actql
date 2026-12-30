@@ -2042,6 +2042,15 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(deadline.status, 0, deadline.stderr);
   assert.deepEqual(deadline.calls.map(call => [call.command, ...call.argv]),
     [['node', 'scripts/test-packed-salesforce-source.mjs', '--model-approval-only', '--model-approval-response-timeout']]);
+  const chains = composition.steps.filter(step => step.run?.includes('--source-approval-chain'));
+  assert.equal(chains.length, 1);
+  assert(composition.steps.indexOf(chains[0]!) > nativeStage);
+  assert.equal(chains[0]!.if, pure[0]!.if);
+  assert.equal(chains[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  const chain = shell.run(chains[0]!.run!);
+  assert.equal(chain.status, 0, chain.stderr);
+  assert.deepEqual(chain.calls.map(call => [call.command, ...call.argv]),
+    [['node', 'scripts/test-packed-salesforce-source.mjs', '--source-approval-chain']]);
   const consecutive = composition.steps.filter(step => step.run?.includes('--model-approval-twice'));
   assert.deepEqual(consecutive.flatMap(step => {
     assert(composition.steps.indexOf(step) > nativeStage);

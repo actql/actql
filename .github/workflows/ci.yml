@@ -3035,6 +3035,11 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-response-timeout
+      - name: Test consecutive Source read approvals on CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --source-approval-chain
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
