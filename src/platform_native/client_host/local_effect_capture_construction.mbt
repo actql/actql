@@ -34,6 +34,7 @@ pub(all) enum NativeLocalEffectProposalIssue {
   ImportObservation(@host.ClientEffectResultImportIssue)
   Imports(@host.ClientEffectImportedEvidenceIssue)
   PolicyDependency(@checked.LocalDependencyBodyIssue)
+  Preview(NativeLocalEffectPreviewIssue)
 }
 
 ///|

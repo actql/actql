@@ -73,10 +73,8 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     (None, Some(installations)) => installations
     (None, None) => stop("LocalOriginalEffectContinuationUnavailable")
   }
-  let project : (Error) -> Unit raise ClientStop = if state.first._retained_models.is_empty() {
-    issue => self.original.stop_mock_file_effect(issue)
-  } else {
-    issue => self.original.stop_mock_model_effect_review(issue)
+  let project : (Error) -> Unit raise ClientStop = issue => {
+    self.original.stop_file_effect(issue)
   }
   let approval = self.capture
     .submitted_effect_model_approval_in_original_read(
@@ -94,15 +92,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     run,
     installations,
     native_mock_effect_record_bytes(installation),
-    self.file_effect_ports(
-      state,
-      run,
-      installation,
-      business,
-      arena,
-      execution,
-      project_body_error=project,
-    ),
+    self.file_effect_ports(state, run, installation, business, arena, execution),
     model={
       files: mock.bind(mock => mock.file_sources),
       adoption_cid: self.host.adoption_cid(),

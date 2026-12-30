@@ -17,6 +17,35 @@ pub(all) suberror NativeLocalEffectPreviewIssue {
 }
 
 ///|
+fn native_local_effect_preview_issue_code(
+  issue : NativeLocalEffectPreviewIssue,
+) -> String {
+  match issue {
+    Stage(_, _) => "LocalOriginalEffectPreviewUnavailable"
+    ProposalUnavailable => "LocalOriginalEffectProposalsUnavailable"
+    EncodingUnavailable => "LocalOriginalEffectPreviewEncodingUnavailable"
+    InstallationUnavailable =>
+      "LocalOriginalEffectPreviewInstallationUnavailable"
+    LookupUnavailable => "LocalOriginalEffectPreviewLookupUnavailable"
+    ModelProvenanceUnavailable =>
+      "LocalOriginalEffectPreviewModelProvenanceUnavailable"
+    PlanUnavailable => "LocalOriginalEffectPreviewPlanUnavailable"
+    SnapshotUnavailable => "LocalOriginalEffectPreviewSnapshotUnavailable"
+    TargetUnavailable => "LocalOriginalEffectPreviewTargetUnavailable"
+    DependencyInventoryUnavailable =>
+      "LocalOriginalEffectDependencyInventoryUnavailable"
+    DependencyInventoryPreparation(cause) =>
+      native_local_effect_dependency_inventory_detail(cause)
+    DependencyReservationUnavailable =>
+      "LocalOriginalEffectDependencyReservationUnavailable"
+    DependencyWorkspaceUnavailable =>
+      "LocalOriginalEffectDependencyWorkspaceUnavailable"
+    SourceDependenciesUnavailable =>
+      "LocalOriginalEffectSourceDependenciesUnavailable"
+  }
+}
+
+///|
 /// Project the final inventory preparation error using only closed labels.
 /// Other preview failures do not borrow this diagnostic.
 pub fn native_local_effect_dependency_inventory_detail(

@@ -440,6 +440,28 @@ test "Model Effect submission keeps the typed cause and the failed recording" {
 }
 
 ///|
+test "Effect submission retains the original typed Preview refusal" {
+  let original = @installed_host.NativeLocalEffectPreviewIssue::Stage(
+    Growth,
+    Some(Managed(Ledger(RetentionLimit))),
+  )
+  assert_true(
+    installed_local_file_effect_issue(original, None, None)
+    is EffectProposal(
+      Preview(Stage(Growth, Some(Managed(Ledger(RetentionLimit))))),
+    ),
+  )
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalEffectPreviewIssue::EncodingUnavailable,
+      None,
+      None,
+    )
+    is EffectProposal(Preview(EncodingUnavailable)),
+  )
+}
+
+///|
 test "Effect submission preserves retention and result causes before falling back to proposal evidence" {
   assert_true(
     installed_local_file_effect_issue(

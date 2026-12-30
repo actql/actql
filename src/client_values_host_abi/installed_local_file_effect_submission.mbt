@@ -564,6 +564,7 @@ fn installed_local_file_effect_issue(
           execution=issue => EffectProposal(HostExecution(issue)),
           store=issue => StoreOperation(issue),
           model=issue => ModelWork(issue),
+          proposal=issue => EffectProposal(issue),
           computation=(_, issue) => EffectComputationFailure(issue),
         )
         is Some((_, issue)) {

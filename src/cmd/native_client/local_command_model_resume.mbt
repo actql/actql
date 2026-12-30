@@ -735,7 +735,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
     ) catch {
       issue =>
         project_file_effect_failure(issue, failure => {
-          self.stop_mock_model_effect_review(failure)
+          self.stop_file_effect(failure)
         })
     }
   }

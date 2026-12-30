@@ -261,6 +261,7 @@ fn command_preparation_cleanup_cause(
             MissingDependency => "EffectInventoryMissingDependency"
             _ => "EffectInventory"
           }
+        Preview(_) => "EffectPreview"
         PreviewSource(original) =>
           match original {
             ForeignRun => "EffectPreviewSourceRun"

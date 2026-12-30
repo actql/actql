@@ -4479,6 +4479,21 @@ test "Native target reads finish both A rows before taking one decision to deny 
 }
 
 ///|
+fn[T] require_scoped_file_effect_preview(
+  work : () -> T raise Error,
+) -> T raise ClientStop {
+  work() catch {
+    ClientStop(message) => stop(message)
+    issue =>
+      if local_file_effect_failure(issue) is Some((code, _)) {
+        stop(code)
+      } else {
+        stop("LocalOriginalEffectPreviewUnavailable")
+      }
+  }
+}
+
+///|
 fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   state : Self,
   run : @local_values.ClientInstalledManagedRun,
@@ -4488,7 +4503,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
   values_installation~ : LocalValuesInstallation? = None,
 ) -> Unit raise ClientStop {
-  project_local_file_effect_preview(() => {
+  require_scoped_file_effect_preview(() => {
     state.bind_direct_dependencies(
       run,
       state.direct_sources.unwrap(),
@@ -4620,7 +4635,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   @run_host.ClientEffectRunMaterials,
   @local_host.NativeLocalEffectPreview,
 ) raise ClientStop {
-  project_local_file_effect_preview(() => {
+  require_scoped_file_effect_preview(() => {
     guard state.effect_capture is Some(captured) &&
       state.proposals is Some(proposals) &&
       proposals.materials is Some(materials) &&

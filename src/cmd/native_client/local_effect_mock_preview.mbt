@@ -1,8 +1,8 @@
 ///|
-fn[T] stop_native_effect_preview(
+fn observe_native_effect_preview(
   stage : @local_host.NativeLocalEffectPreviewStage,
-  managed_reason~ : Int32 = 0,
-) -> T raise ClientStop {
+  managed_reason : Int32,
+) -> Unit {
   let stage = match stage {
     Selection => 1
     DirectOwner => 2
@@ -19,7 +19,6 @@ fn[T] stop_native_effect_preview(
     TargetMapping => 13
   }
   native_model_preview_failure(stage, managed_reason)
-  stop("LocalOriginalEffectPreviewUnavailable")
 }
 
 ///|
@@ -39,50 +38,5 @@ fn native_effect_preview_managed_reason(
     Managed(Unsupported) => 10
     Managed(_) => 11
     _ => 12
-  }
-}
-
-///|
-fn[T] project_local_file_effect_preview(
-  work : () -> T raise Error,
-) -> T raise ClientStop {
-  work() catch {
-    ClientStop(message) => stop(message)
-    @local_host.NativeLocalEffectPreviewIssue::Stage(stage, cause) =>
-      stop_native_effect_preview(
-        stage,
-        managed_reason=cause
-          .map(native_effect_preview_managed_reason)
-          .unwrap_or(0),
-      )
-    @local_host.NativeLocalEffectPreviewIssue::ProposalUnavailable =>
-      stop("LocalOriginalEffectProposalsUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::EncodingUnavailable =>
-      stop("LocalOriginalEffectPreviewEncodingUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::InstallationUnavailable =>
-      stop("LocalOriginalEffectPreviewInstallationUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::LookupUnavailable =>
-      stop("LocalOriginalEffectPreviewLookupUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::ModelProvenanceUnavailable =>
-      stop("LocalOriginalEffectPreviewModelProvenanceUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::PlanUnavailable =>
-      stop("LocalOriginalEffectPreviewPlanUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::SnapshotUnavailable =>
-      stop("LocalOriginalEffectPreviewSnapshotUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::TargetUnavailable =>
-      stop("LocalOriginalEffectPreviewTargetUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable =>
-      stop("LocalOriginalEffectDependencyInventoryUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
-      issue,
-    ) =>
-      stop(@local_host.native_local_effect_dependency_inventory_detail(issue))
-    @local_host.NativeLocalEffectPreviewIssue::DependencyReservationUnavailable =>
-      stop("LocalOriginalEffectDependencyReservationUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::DependencyWorkspaceUnavailable =>
-      stop("LocalOriginalEffectDependencyWorkspaceUnavailable")
-    @local_host.NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable =>
-      stop("LocalOriginalEffectSourceDependenciesUnavailable")
-    _ => stop("LocalOriginalEffectPreviewUnavailable")
   }
 }

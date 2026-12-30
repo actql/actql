@@ -914,28 +914,61 @@ test "Effect proposal stderr distinguishes only the retained execution cause" {
 }
 
 ///|
-test "Effect preview distinguishes a final inventory report from the earlier guard" {
-  let cases : Array[(@local_host.NativeLocalEffectPreviewIssue, String)] = [
-    (
-      DependencyInventoryUnavailable,
-      "LocalOriginalEffectDependencyInventoryUnavailable",
+test "Effect refusal preserves its typed Preview cause and closed diagnostic" {
+  let encoding = @local_host.NativeLocalEffectPreviewIssue::EncodingUnavailable
+  assert_true(
+    local_file_effect_failure(encoding)
+    is Some(
+      (
+        "LocalOriginalEffectPreviewEncodingUnavailable",
+        CommandBusinessEffectProposals(Preview(EncodingUnavailable)),
+      ),
     ),
-    (
-      DependencyInventoryPreparation(DependencyInventory(UnusedDependency)),
-      "LocalOriginalEffectDependencyInventoryUnavailable:Managed(DependencyInventory(UnusedDependency))",
+  )
+  let stage = @local_host.NativeLocalEffectPreviewIssue::Stage(
+    Growth,
+    Some(Managed(Ledger(RetentionLimit))),
+  )
+  assert_true(
+    local_file_effect_failure(stage)
+    is Some(
+      (
+        "LocalOriginalEffectPreviewUnavailable",
+        CommandBusinessEffectProposals(
+          Preview(Stage(Growth, Some(Managed(Ledger(RetentionLimit))))),
+        ),
+      ),
     ),
-  ]
-  for (issue, message) in cases {
-    let answer : Result[Unit, Error] = Ok(
-      project_local_file_effect_preview(() => raise issue),
-    ) catch {
-      err => Err(err)
-    }
-    guard answer is Err(ClientStop(original)) else {
-      fail("expected the original preview refusal")
-    }
-    assert_eq(original, message)
-  }
+  )
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable,
+    )
+    is Some(
+      (
+        "LocalOriginalEffectDependencyInventoryUnavailable",
+        CommandBusinessEffectProposals(Preview(DependencyInventoryUnavailable)),
+      ),
+    ),
+  )
+  let prepared = @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
+    DependencyInventory(UnusedDependency),
+  )
+  assert_true(
+    local_file_effect_failure(prepared)
+    is Some(
+      (
+        "LocalOriginalEffectDependencyInventoryUnavailable:Managed(DependencyInventory(UnusedDependency))",
+        CommandBusinessEffectProposals(
+          Preview(
+            DependencyInventoryPreparation(
+              DependencyInventory(UnusedDependency),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
 }
 
 ///|

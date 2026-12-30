@@ -7,7 +7,6 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
   business : LocalCommandBusinessOriginal,
   arena : @initial_arena.InstalledArenaHost,
   execution : @initial_arena.InstalledArenaRetainedExecution,
-  project_body_error~ : (Error) -> Unit raise ClientStop,
 ) -> @local_host.NativeLocalFileEffectPorts[
   @initial_arena.InstalledArenaRetainedExecutionIssue,
 ] {
@@ -22,7 +21,7 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
       let store = self.open_mock_effect_store(installation)
       (business.operation.unwrap(), store)
     },
-    project_body_error,
+    issue => self.original.stop_file_effect(issue),
   )
 }
 
@@ -113,17 +112,24 @@ fn local_file_effect_failure(
     execution=cause => CommandBusinessEffectProposals(HostExecution(cause)),
     store=cause => CommandStoreOperation(cause),
     model=cause => CommandBusinessModel(cause),
+    proposal=cause => CommandBusinessEffectProposals(cause),
     computation=(code, _) => CommandApplication(code),
   )
 }
 
 ///|
-fn[T] LocalCommandPreparationOriginal::stop_mock_file_effect(
+fn[T] LocalCommandPreparationOriginal::stop_file_effect(
   self : Self,
   issue : Error,
 ) -> T raise ClientStop {
   if local_file_effect_failure(issue) is Some((code, cause)) {
     self.retain_primary(cause)
+    if cause is CommandBusinessEffectProposals(Preview(Stage(stage, managed))) {
+      observe_native_effect_preview(
+        stage,
+        managed.map(native_effect_preview_managed_reason).unwrap_or(0),
+      )
+    }
     stop(code)
   }
   match issue {
@@ -159,21 +165,6 @@ fn[T] LocalCommandPreparationOriginal::stop_mock_file_effect(
       with_local_effect_target(() => raise issue, cause => {
         self.retain_primary(cause)
       })
-    @local_host.NativeLocalEffectPreviewIssue::Stage(stage, cause) =>
-      stop_native_effect_preview(
-        stage,
-        managed_reason=cause
-          .map(native_effect_preview_managed_reason)
-          .unwrap_or(0),
-      )
-    @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
-      issue,
-    ) =>
-      stop(
-        "LocalOriginalEffectProposalsUnavailable [" +
-        @local_host.native_local_effect_dependency_inventory_detail(issue) +
-        "]",
-      )
     @local_host.NativeLocalEffectComputationIssue::Unavailable =>
       stop("LocalOriginalEffectComputationUnavailable")
     @local_host.NativeLocalEffectProposalStop::ResultUnavailable =>

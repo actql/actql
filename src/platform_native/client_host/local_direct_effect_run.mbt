@@ -52,6 +52,7 @@ pub fn[T] classify_file_effect_failure(
   execution~ : (@local.LocalValuesExecutionIssue) -> T,
   store~ : (NativeLocalStoreOperationIssue) -> T,
   model~ : (NativeClientMockModelIssue) -> T,
+  proposal~ : (NativeLocalEffectProposalIssue) -> T,
   computation~ : (String, NativeLocalEffectComputationIssue) -> T,
 ) -> (String, T)? {
   match original {
@@ -78,6 +79,13 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalBusinessScopeUnavailable", store(issue)))
     NativeLocalDirectFileEffectIssue::Review(Persistence(issue)) =>
       Some(("LocalOriginalEffectReviewPersistenceUnavailable", model(issue)))
+    NativeLocalEffectPreviewIssue::_ as issue =>
+      Some(
+        (
+          native_local_effect_preview_issue_code(issue),
+          proposal(Preview(issue)),
+        ),
+      )
     NativeLocalFileEffectModelIssue::Retention(issue) =>
       Some((local_host_issue(issue), journal(issue)))
     NativeLocalEffectComputationIssue::ResultUnavailable as issue => {

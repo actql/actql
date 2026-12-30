@@ -69,11 +69,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
         stop("LocalOriginalEffectPlanUnavailable")
       HttpSourceUnavailable => stop("LocalOriginalModelHttpEffectUnavailable")
       Managed(issue) => {
-        if first._retained_models.is_empty() {
-          self.original.retain_primary(
-            CommandBusinessEffectProposals(Managed(issue)),
-          )
-        }
+        self.original.retain_primary(
+          CommandBusinessEffectProposals(Managed(issue)),
+        )
         stop("LocalOriginalEffectPlanUnavailable")
       }
     }
