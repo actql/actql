@@ -466,10 +466,21 @@ pub fn ordered_query_dag_matches(
   task : Int32,
   source : @query.CapturedInputSource,
 ) -> Bool {
-  run.ordered_source_attempt is Some((selected, original)) &&
-  selected == task &&
-  physical_equal(original, source) &&
-  @query.captured_ordered_query_input(source) is Some(_)
+  ordered_query_dag_input(run, task, source) is Some(_)
+}
+
+///|
+fn ordered_query_dag_input(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+) -> Int32? {
+  guard run.ordered_source_attempt is Some((selected, original)) &&
+    selected == task &&
+    physical_equal(original, source) else {
+    return None
+  }
+  @query.captured_ordered_query_input(source)
 }
 
 ///|
@@ -3635,6 +3646,13 @@ pub fn captured_source_input_original_matches(
   source : @query.CapturedInputSource,
   after_completion~ : Bool = false,
 ) -> Bool {
+  // A verified Take can finish its task directly. Publication compares the
+  // exact ordered receipt and original input in place of a supplied Read.
+  if after_completion &&
+    !run.stopped &&
+    ordered_query_dag_input(run, task, source) == Some(input) {
+    return !run.stopped && captured_task_completed(run, task)
+  }
   guard !run.stopped &&
     task >= 0 &&
     task < run.supplied_reads.length() &&

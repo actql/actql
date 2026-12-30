@@ -656,7 +656,7 @@ pub fn installed_source_captures_match_run(
           is @pipeline.Input(port) else {
           return false
         }
-        if !@query.captured_source_matches_input_acquisition(
+        if !@query.captured_source_matches_selected_acquisition(
             source,
             capacity.original,
           ) ||

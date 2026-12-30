@@ -912,6 +912,17 @@ async fn check_whole_source_publication_fixture(
   }
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
+  let capture_plan = installed_managed_capture_plan(owner, prepared, request).unwrap()
+  if pushed {
+    assert_false(
+      installed_source_captures_match_run(
+        capture_plan,
+        dag,
+        [captured],
+        after_completion=true,
+      ),
+    )
+  }
   let executed = if pending {
     let acquired : Array[(Int32, Int32, Int32, Int32)] = []
     let tasks = prepare_installed_pending_source_scope(
@@ -946,6 +957,14 @@ async fn check_whole_source_publication_fixture(
       () => true,
     ).unwrap()
     assert_eq(acquired, [(0, 0, 0, 0)])
+    assert_true(
+      installed_source_captures_match_run(
+        capture_plan,
+        dag,
+        [captured],
+        after_completion=true,
+      ),
+    )
     if ordered {
       assert_eq(observed, [if pushed { "ordered" } else { "residual" }])
     }
@@ -983,6 +1002,18 @@ async fn check_whole_source_publication_fixture(
       assert_eq(exported.stream.row_count().unwrap(), expected_rows)
       exported.close()
       assert_true(@strategy.ordered_query_dag_matches(dag, 0, captured))
+      assert_false(
+        installed_source_captures_match_run(capture_plan, dag, [captured]),
+      )
+      assert_false(
+        @strategy.captured_source_input_original_matches(
+          dag,
+          0,
+          1,
+          captured,
+          after_completion=true,
+        ),
+      )
     } else if host_only {
       let expected = if expected_rows == 0 { [] } else { [expected_row] }
       assert_eq(executed.rows().unwrap(), expected)
@@ -1013,6 +1044,16 @@ async fn check_whole_source_publication_fixture(
     }
   }
   assert_true(retired)
+  if pushed {
+    assert_false(
+      installed_source_captures_match_run(
+        capture_plan,
+        dag,
+        [captured],
+        after_completion=true,
+      ),
+    )
+  }
   if executed is Some(value) {
     assert_true(value.close())
   }
