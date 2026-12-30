@@ -1930,7 +1930,10 @@ pub fn provider(
       let mut union_accumulator = false
       let mut union_selected = false
       let prepared = @execution.generated_prepared_sequence(sequence)
-      for position in 0..<@execution.generated_sequence_step_count(sequence) {
+      // The prepared sequence also contains other tasks' steps. Only the
+      // selected steps can construct generations against this reservation.
+      let generations = @execution.generated_sequence_step_count(sequence)
+      for position in 0..<generations {
         guard @execution.generated_sequence_step_index_at(sequence, position)
           is Some(step) else {
           return None
@@ -1995,7 +1998,6 @@ pub fn provider(
       if union_workspace > 9223372036854775807L - private_workspace {
         return None
       }
-      let generations = @lower.sequence_count(prepared)
       if union_accumulator && generations == 2147483647 {
         return None
       }

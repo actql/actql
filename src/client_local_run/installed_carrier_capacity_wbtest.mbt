@@ -2,6 +2,7 @@
 fn check_installed_carrier_capacity(
   source : @input.LocalInput,
   expected : Array[String],
+  shared_execution~ : Int64 = 0L,
 ) -> Unit raise {
   let assets = @host.client_local_product_assets()
   let environment = ordinary_product_test_environment(
@@ -52,6 +53,11 @@ fn check_installed_carrier_capacity(
   let limits = @resources.ledger_admission_limits(ledger)
   assert_eq(limits.retained_bytes, 536870912L)
   assert_eq(limits.execution_bytes, 536870912L)
+  let sibling = if shared_execution > 0L {
+    Some(@resources.reserve_shared_capacity(ledger, shared_execution).unwrap())
+  } else {
+    None
+  }
   exercise_packaged_compute(
     host,
     plan,
@@ -61,6 +67,11 @@ fn check_installed_carrier_capacity(
     // Use the driver's ordinary work quantum for wide intermediate rows.
     finalization_quantum=256,
   )
+  if sibling is Some(reservation) {
+    assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, shared_execution)
+    @resources.close_shared_capacity(reservation).unwrap()
+    @resources.settle_shared_capacity(reservation).unwrap()
+  }
   let usage = @resources.ledger_usage(ledger)
   assert_eq(usage.reserved_execution_bytes, 0L)
   assert_eq(usage.reserved_retention_bytes, 0L)
@@ -115,4 +126,21 @@ test "installed Vectors provider prepares and returns received vectors within th
   let steps =
     #|{"from":"r","to_vectors":{"id":"id","vector":"v"}},{"vectors":true}
   check_carrier_steps("id", steps, vector=true)
+}
+
+///|
+test "installed Graph: graph-subtraction-nonempty-subset-and-endpoint-closure-nodes" {
+  let source =
+    #|WITH n AS (SELECT 7 AS part, 1 AS node_key, 7 AS p UNION ALL SELECT 7 AS part, 2 AS node_key, 9 AS p) , e AS (SELECT 7 AS part, 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 5 AS w UNION ALL SELECT 7 AS part, 10 AS edge_key, 2 AS src_key, 2 AS dst_key, 2 AS w) , g AS (GRAPH (NODE TABLES (n AS N KEY (part, node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (e AS E KEY (part, edge_key) SOURCE KEY (part, src_key) REFERENCES N DESTINATION KEY (part, dst_key) REFERENCES N LABEL R PROPERTIES (w)))) , selected AS (FROM g |> node_rows() |> WHERE node_key = 1 |> SELECT id) , peer AS (FROM g |> subgraph(nodes: {from: selected, id: `id`})) FROM g |> subtract_graphs(with: peer) |> node_rows() |> SELECT p, part, node_key, labels |> ORDER BY node_key |> RESULT nodes
+  check_installed_carrier_capacity(Aql(source), [
+    "{\"p\":9,\"part\":7,\"node_key\":2,\"labels\":[\"Person\"]}",
+  ])
+}
+
+///|
+test "installed Graph: subgraph-match-label-after-selection" {
+  let source =
+    #|WITH n AS (SELECT 2 AS node_key, 20 AS p UNION ALL SELECT 1 AS node_key, IF(TRUE, 10, CAST(NULL AS FLOAT64)) AS p) , e AS (SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS w UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS w UNION ALL SELECT 13 AS edge_key, 2 AS src_key, 2 AS dst_key, 30 AS w) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (w)))) , selected AS (FROM g |> node_rows() |> WHERE node_key <= 2 |> SELECT id) FROM GRAPH g |> subgraph(nodes: {from: selected, id: `id`}) |> MATCH WALK (a:Node) |> SELECT a.p AS p |> ORDER BY p |> RESULT answer
+  // Keep the ordinary 16 MiB sibling allocation live across every task.
+  check_installed_carrier_capacity(Aql(source), ["{\"p\":10}", "{\"p\":20}"], shared_execution=16777216L)
 }
