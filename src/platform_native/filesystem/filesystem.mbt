@@ -22,6 +22,13 @@ pub(all) enum NativeFilesystemIssue {
 }
 
 ///|
+// The current mode comes from the same, previously admitted private directory.
+#cfg(any(target="js", target="native"))
+fn private_directory_write_refused(mode : UInt32) -> Bool {
+  (mode & 0o777U) == 0o500U
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct NativeFileGeneration {
   device : UInt64

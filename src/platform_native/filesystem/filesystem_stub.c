@@ -96,6 +96,7 @@ typedef struct {
   bool namespace_cleanup_unconfirmed;
   char *namespace_cleanup_error;
   int32_t test_namespace_close_failures;
+  bool private_admitted;
 } actql_native_filesystem_root;
 
 typedef struct {
@@ -871,7 +872,7 @@ static bool actql_private_root_namespace(
   bool matches = fstat(descriptor, &current) == 0 &&
     current.st_dev == original->st_dev && current.st_ino == original->st_ino &&
     current.st_nlink > 0 && current.st_uid == geteuid() &&
-    (current.st_mode & 0777) == 0700;
+    (current.st_mode & 0777) == (original->st_mode & 0777);
   return actql_package_namespace_close(root, descriptor) && matches;
 }
 
@@ -1109,6 +1110,11 @@ int32_t actql_native_filesystem_bootstrap_parent_identity(
   return 1;
 }
 
+static bool actql_private_root_owner(const struct stat *status) {
+  return S_ISDIR(status->st_mode) && status->st_nlink > 0 &&
+    status->st_uid == geteuid();
+}
+
 int32_t actql_native_filesystem_private_root_identity(
   actql_native_filesystem_root *root
 ) {
@@ -1125,7 +1131,7 @@ int32_t actql_native_filesystem_private_root_identity(
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "inspect private Host root", errno);
     return 0;
   }
-  if (!S_ISDIR(status.st_mode) || status.st_nlink == 0 || status.st_uid != geteuid() ||
+  if (!actql_private_root_owner(&status) ||
       (status.st_mode & 0777) != 0700 || !actql_private_root_acl(root->fd)) {
     actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "Host root is not user-owned and private");
     return 0;
@@ -1138,7 +1144,22 @@ int32_t actql_native_filesystem_private_root_identity(
   }
   root->result_device = (uint64_t)status.st_dev;
   root->result_inode = (uint64_t)status.st_ino;
+  root->private_admitted = true;
   return 1;
+}
+
+// Physical observation only after a denied mkdirat on this already admitted
+// descriptor. A replaced namespace or unconfirmed return supplies no mode.
+int32_t actql_native_filesystem_current_private_root_mode(
+  actql_native_filesystem_root *root
+) {
+  struct stat status;
+  if (root == NULL || root->fd < 0 || !root->private_admitted ||
+      root->namespace_cleanup_unconfirmed ||
+      fstat(root->fd, &status) != 0 || !actql_private_root_owner(&status) ||
+      !actql_private_root_acl(root->fd) ||
+      !actql_private_root_namespace(root, &status)) return -1;
+  return (int32_t)(status.st_mode & 0777);
 }
 
 
@@ -2896,7 +2917,7 @@ int32_t actql_native_filesystem_test_reader_consumed_unknown(
 
 // Creates one directory exclusively below the root and reports its identity.
 // 0 with the identity in the root's result fields, 1 when the name exists,
-// -1 otherwise.
+// 2 for access refusal before allocation, -1 otherwise.
 int32_t actql_native_filesystem_create_directory(
   actql_native_filesystem_root *root,
   moonbit_bytes_t name,
@@ -2924,6 +2945,7 @@ int32_t actql_native_filesystem_create_directory(
     free(name_text);
     if (create_error == EEXIST) return 1;
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "create directory", create_error);
+    if (create_error == EACCES) return 2;
     return -1;
   }
   root->result_directory_acquired = 1;

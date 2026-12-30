@@ -183,7 +183,7 @@ fn Root::observe_ownership(
       Ok(observed)
     } else if access is PrivateDirectory &&
       info.owner == effective_user &&
-      (info.mode & 0o777U) == 0o500U {
+      private_directory_write_refused(info.mode) {
       Err(PrivateDirectoryReadOnly)
     } else {
       Err(GenerationMismatch)
