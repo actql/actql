@@ -220,10 +220,8 @@ pub fn native_runtime_manifest_members(
   let library_roles : Array[String] = []
   let used_licenses : Array[String] = []
   let dependencies : Array[String] = []
-  let remote_http_path = "lib/" +
-    runtime_http_library_name(platform, false)
-  let model_http_path = "lib/" +
-    runtime_http_library_name(platform, true)
+  let remote_http_path = "lib/" + runtime_http_library_name(platform, false)
+  let model_http_path = "lib/" + runtime_http_library_name(platform, true)
   for item in runtime_elements(root, "libraries", 2, 8) {
     let object = runtime_object(item, [
       "role", "path", "bytes", "sha256", "license", "dependencies", "abi",
@@ -280,7 +278,10 @@ pub fn native_runtime_manifest_members(
       }
     }
     let key = library_abi_key(platform)
-    let abi = runtime_object(@decode.lookup_original_field(object, "abi").unwrap(), [key])
+    let abi = runtime_object(
+      @decode.lookup_original_field(object, "abi").unwrap(),
+      [key],
+    )
     if !valid_abi_version(runtime_text(abi, key)) {
       runtime_refuse(InvalidManifest)
     }
