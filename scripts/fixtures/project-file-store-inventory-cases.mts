@@ -137,6 +137,17 @@ export function projectFileStoreWideEnvironmentCases() {
   ];
 }
 
+export function projectCsvStoreInitialRefusal(boundary: 'rows' | 'bytes') {
+  const [rowLimit, byteLimit] = boundary === 'rows' ? [1, 512] : [2, 1];
+  return {...projectFileStoreSerializedValuesCsv(), name: 'project-csv-store-initial-' + boundary,
+    wideEnvironment: true, format: 'sql' as const,
+    inputs: [{path: 'events.csv', body: 'id,note\n42,alpha\n43,beta\n'}],
+    source: "SELECT id, note FROM source.events " +
+      "|> SERIALIZE FORMAT CSV ORDER BY id OPTIONS (name = 'probe.csv', max_rows = " + rowLimit +
+      ", max_bytes = " + byteLimit + ", header = TRUE, null_marker = '') " +
+      "|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)"};
+}
+
 export function projectFileStoreOrdinaryCases() {
   const one = projectFileStoreMember1();
   return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),

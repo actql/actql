@@ -13,7 +13,7 @@ import {
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore}
   from './native-local-adoption.mjs';
 import {
-  projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
+  projectCsvStoreInitialRefusal, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
   projectFileStoreOrdinaryCases, projectFileStoreRows101, projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -363,6 +363,7 @@ async function observeFile(root: string, name: string) {
 }
 
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
+  {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
@@ -391,7 +392,9 @@ export async function checkInstalledProjectFileStore(
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = listingCapacityRefusal ? 64 * 1024
     : capacityBoundary !== undefined ? (capacityRefusal ? 1625 : 1626) : undefined;
-  const authored = selected.kind === 'ordinary' ? selected.authored
+  const initialRefusal = selected.kind === 'initial-refusal' ? selected.boundary : undefined;
+  const authored = initialRefusal ? projectCsvStoreInitialRefusal(initialRefusal)
+    : selected.kind === 'ordinary' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
     : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
@@ -457,12 +460,26 @@ export async function checkInstalledProjectFileStore(
     const reference = join(root, 'submission.json');
     await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
       'project-file-store').stdout, {flag: 'wx'});
-    const started = cli('run', 'run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
-      '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store');
+    const argumentsForRun = ['run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
+      '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store'];
+    const started = initialRefusal
+      ? run('run', cliArguments(...argumentsForRun, '--json'), root, true)
+      : cli('run', ...argumentsForRun);
     startPid = started.pid;
-    const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
-    assert(line);
-    const runId: string = JSON.parse(line.slice(5));
+    let runId: string;
+    if (initialRefusal) {
+      assert.equal(started.status, 1);
+      const state = JSON.parse(started.stdout);
+      assert.equal(state.status, 'failed');
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+      runId = state.run_id;
+    } else {
+      const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
+      assert(line);
+      runId = JSON.parse(line.slice(5));
+    }
     const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
       basename(reference)).stdout);
     assert.equal(lookup.phase, 'ready');
@@ -486,6 +503,43 @@ export async function checkInstalledProjectFileStore(
     }
   }
   const {ref, state: waiting} = submitted;
+  if (initialRefusal) {
+    assert.equal(waiting.status, 'failed');
+    assert.equal(waiting.control?.physical_stop, 'confirmed');
+    assert.equal(waiting.result_available, false);
+    assert.equal(waiting.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+    const records = () => {
+      const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        return db.prepare("SELECT namespace, record_key, revision, body FROM actql_records WHERE " +
+          "namespace IN ('client_runs', 'client_run_execution_decisions', 'client_effect_row_receipt', " +
+          "'client_model_call_originals', 'client_model_call_settlements', 'committed_result', 'public_index') " +
+          "ORDER BY namespace, record_key").all();
+      } finally { db.close(); }
+    };
+    const pending = observeProjectFileStoreClaim(directory, ref);
+    assert.equal(pending.runId, waiting.run_id);
+    assert.deepEqual([pending.dispatched, pending.applied, pending.receipts, pending.publications], [0, 0, 0, 0]);
+    const before = records();
+    assert.equal(before.filter(record => record.namespace === 'client_runs').length, 1);
+    assert(before.every(record => record.namespace === 'client_runs' || record.namespace === 'client_run_execution_decisions'));
+    await rename(input, input + '.withheld');
+    await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, capacityRefusal: true}), {flag: 'wx'});
+    const cold = entry === 'cli'
+      ? cli('cold', 'status', waiting.run_id, '--json')
+      : sdk('cold');
+    assert.notEqual(cold.pid, startPid);
+    const observation = JSON.parse(cold.stdout);
+    compareSavedStoreState(entry === 'cli' ? observation : observation.state, waiting);
+    if (entry === 'sdk') assert.equal(observation.starts, 0);
+    assert.deepEqual(records(), before);
+    assert.deepEqual(observeProjectFileStoreClaim(directory, ref), pending);
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+    options.report.push({case: authored.name, entry, runId: waiting.run_id, boundary: initialRefusal,
+      physicalStop: 'confirmed', coldAddedStarts: 0, writes: 0});
+    return;
+  }
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert(waiting.checkpoint);
   assert.equal(waiting.checkpoint.kind, 'effect_set');

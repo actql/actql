@@ -67,7 +67,7 @@ const storeCase = selection === '--project-file-store' && extra.length === 1 &&
     extra[0] === 'sdk-101' || extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
     extra[0] === 'sdk-listing-publication-capacity' || extra[0] === 'wide-environment' ||
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
-    extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery')
+    extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery' || extra[0] === 'initial-refusal')
   ? extra[0] : undefined;
 const largeModelApprovalEntry = selection === '--project-model-approval-large-file' &&
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
@@ -6899,6 +6899,13 @@ try {
       for (const count of [82, 101] as const) {
         const name = `${entry}-${count}-publication-capacity`;
         await check({kind: 'single-listing', entry, count, publicationLimit: '64-kib'}, name, name);
+      }
+    }
+    if (storeCase === undefined || storeCase === 'initial-refusal') {
+      for (const entry of entries) {
+        for (const boundary of ['rows', 'bytes'] as const) {
+          await check({kind: 'initial-refusal', entry, boundary}, 'initial-' + boundary, boundary);
+        }
       }
     }
     if (storeCase === undefined || storeCase === 'publication-capacity') {
