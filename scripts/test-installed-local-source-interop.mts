@@ -68,7 +68,9 @@ const storeCase = selection === '--project-file-store' && extra.length === 1 &&
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
     extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery')
   ? extra[0] : undefined;
-assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
+const largeModelApprovalEntry = selection === '--project-model-approval-large-file' &&
+  extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
+assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -81,7 +83,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal' || selection === '--joined-https-model-lease' ||
+    selection === '--project-model-approval' || largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal' || selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
@@ -5182,7 +5184,10 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
-async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCase) {
+type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk';
+
+async function checkProjectModelApproval(cases: ProjectModelApprovalSelection, refusalCase?: ModelPreparationRefusalCase) {
+  const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const scenario = 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
@@ -5218,6 +5223,7 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
       return;
     }
     for (const entry of ['cli', 'sdk'] as const) {
+      if (largeFileOnly && entry !== cases) continue;
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
@@ -5226,6 +5232,7 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
         'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
         'resident-first-lookup-file-store', 'resident-last-lookup-file-store'] as const) {
+        if (largeFileOnly ? variant !== 'large-file' : cases === 'without-large-file' && variant === 'large-file') continue;
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
         const resident = variant.startsWith('resident-');
@@ -5512,6 +5519,7 @@ async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCa
         report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
       }
     }
+    if (largeFileOnly) return;
     const project = join(root, 'unselected-execution');
     const home = join(root, 'home-unselected-execution');
     const providerBefore = {modelSends, restGets};
@@ -6023,7 +6031,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
   checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
-  checks.push(...await Promise.allSettled([checkProjectModelApproval()]));
+  checks.push(...await Promise.allSettled([checkProjectModelApproval('without-large-file')]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -6149,9 +6157,11 @@ try {
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
   } else if (selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal') {
-    await checkProjectModelApproval(selection === '--lookup-model-egress' ? 'lookup-model-egress' : 'model-store-graph-refusal');
+    await checkProjectModelApproval('all', selection === '--lookup-model-egress' ? 'lookup-model-egress' : 'model-store-graph-refusal');
+  } else if (largeModelApprovalEntry !== undefined) {
+    await checkProjectModelApproval(largeModelApprovalEntry);
   } else if (selection === '--project-model-approval') {
-    await checkProjectModelApproval();
+    await checkProjectModelApproval('all');
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
   } else if (selection === '--local-file-predicates') {

@@ -1456,8 +1456,15 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   }) as string[]);
   const artifact = job.steps.find(step => step.name === 'Preserve the ordered warehouse contrasts')!;
   const firstAcceptance = job.steps.findIndex(step => step.run === 'node scripts/check-connector-addition.mjs --public-rest');
-  assert(firstAcceptance >= 0);
-  const cases = job.steps.slice(firstAcceptance);
+  const install = job.steps.findIndex(step => step.id === 'install');
+  assert(firstAcceptance > install && install >= 0);
+  const largeModel = job.steps.filter(step => / --project-model-approval-large-file (cli|sdk)$/u.test(step.run?.trimEnd() ?? ''));
+  const largeModelReports = job.steps.filter(step => step.with?.name?.startsWith('phase2-source-large-model-approval-'));
+  assert.deepEqual([largeModel.length, largeModelReports.length], [2, 1]);
+  const largeApproval = [...largeModel, ...largeModelReports];
+  assert.deepEqual(job.steps.filter(step => largeApproval.includes(step)), largeApproval);
+  assert(largeApproval.every(step => job.steps.indexOf(step) > install && job.steps.indexOf(step) < firstAcceptance));
+  const cases = [...largeApproval, ...job.steps.slice(firstAcceptance)];
   const boundary = cases.findIndex(step => step.name?.startsWith('Exercise installed BigQuery Job custody'));
   const selected = (steps: WorkflowStep[], scope: string, diagnostic_job = '',
     outcome = 'success', isCancelled = false) => steps.filter(step => evaluate(step.if!, {
@@ -1478,7 +1485,16 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const unusedModel = cases.filter(step => step.run?.trimEnd().endsWith(' --file-effect-with-unused-model'));
   const pureMock = interopCases.filter(step => step.run?.trimEnd().endsWith(' --pure-project-mock-infer'));
   assert.deepEqual([geometry.length, unusedModel.length, pureMock.length], [1, 1, 1]);
-  const addedInterop = [...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
+  const previousFailure = {
+    matrix: {scope: interop}, inputs: {diagnostic_job: ''}, cancelled: () => false, success: () => false,
+    steps: {install: {outcome: 'success'}, earlierCase: {outcome: 'failure'}},
+  };
+  for (const step of largeApproval) assert(evaluate(step.if!, previousFailure));
+  assert.deepEqual(largeModel.map(step => step.env.TMPDIR), ['cli', 'sdk'].map(entry =>
+    `\${{ runner.temp }}/large-project-model-approval/${entry}`));
+  assert.equal(largeModelReports[0]!.with.path,
+    '${{ runner.temp }}/large-project-model-approval/*/actql-installed-source-interop-*/report.json');
+  const addedInterop = [...largeApproval, ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
   assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
   assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
@@ -1486,7 +1502,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.deepEqual([originalInterop.length, cases.length - boundary], [11, 20]);
   assert.deepEqual(selected(cases, interop!), interopCases);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary));
-  assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...listing, ...lease, ...reports]);
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
   const warehouse = cases.filter(step => /^Exercise (ordered|original) (BigQuery|Snowflake)/u.test(step.name!));
@@ -1946,10 +1962,14 @@ test('Source distribution and external REST acceptance use the prepared packages
       : rest[0]!.if, step.name);
     return invocation;
   });
-  assert(!interopCalls[0].includes('--ordered-file-model-effect'));
-  assert(!interopCalls[0].includes(orderedFileCli));
-  assert(!interopCalls[0].includes(orderedFileModelReplyLoss));
-  assert.deepEqual(interopCalls.slice(1), [
+  const defaultInterop = interopCalls[2]!;
+  assert(!defaultInterop.includes('--ordered-file-model-effect'));
+  assert(!defaultInterop.includes(orderedFileCli));
+  assert(!defaultInterop.includes(orderedFileModelReplyLoss));
+  assert(!defaultInterop.includes('--project-model-approval-large-file'));
+  assert.deepEqual(interopCalls.slice(0, 2), ['cli', 'sdk'].map(entry =>
+    [...defaultInterop, '--project-model-approval-large-file', entry]));
+  assert.deepEqual(interopCalls.slice(3), [
     ['--terminal-serialization-capacity'],
     [savedGeometry],
     ['--project-file-store'],
@@ -1962,7 +1982,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     [pureProjectMock],
     ['--ordered-mock-model-effect'],
     ['--ordered-mock-model-effect-three-stage'],
-  ].map(caseSelection => [...interopCalls[0], ...caseSelection]));
+  ].map(caseSelection => [...defaultInterop, ...caseSelection]));
   const composition = jobs['client-packed-composition'];
   const pure = composition.steps.filter(step => step.run?.includes('--model-approval-cli-file-http-pure'));
   assert.equal(pure.length, 1);

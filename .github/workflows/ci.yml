@@ -1275,6 +1275,36 @@ jobs:
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Exercise approval of a 256-entry Project listing through the installed CLI
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/large-project-model-approval/cli
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          mkdir -p "$TMPDIR"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-model-approval-large-file cli
+      - name: Exercise approval of a 256-entry Project listing through the installed SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/large-project-model-approval/sdk
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          mkdir -p "$TMPDIR"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-model-approval-large-file sdk
+      - name: Retain both large Project listing approval reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-source-large-model-approval-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/large-project-model-approval/*/actql-installed-source-interop-*/report.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Download the accepted Linux SDK wheel for the REST read
         if: ${{ !inputs.diagnostic_job && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
