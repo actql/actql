@@ -438,32 +438,20 @@ fn prepare_client_submitted_intent_value(
   ) catch {
     _ => return Err(Limit)
   }
-  let writer = @encode.hashing_writer(
-    max_bytes + 128,
-    max_nodes + 4,
-    max_depth + 1,
+  let cid = @publication.submitted_intent_cid(
+    value, max_bytes, max_nodes, max_depth,
   ) catch {
     _ => return Err(Encoding)
   }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "intent")
-    @canonical.emit_value(value, writer)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-submitted-intent/0.1")
-    @encode.end_object(writer)
-    Ok({
-      wire,
-      wire_bytes: bytes,
-      cid: "sha256:" + @encode.finish_hash(writer),
-      choices: (if stop_before_commit { 1 } else { 0 }) +
-      (if read_only { 2 } else { 0 }) +
-      (if debug { 4 } else { 0 }) +
-      8 * breakpoint_count,
-    })
-  } catch {
-    _ => Err(Encoding)
-  }
+  Ok({
+    wire,
+    wire_bytes: bytes,
+    cid,
+    choices: (if stop_before_commit { 1 } else { 0 }) +
+    (if read_only { 2 } else { 0 }) +
+    (if debug { 4 } else { 0 }) +
+    8 * breakpoint_count,
+  })
 }
 
 ///|

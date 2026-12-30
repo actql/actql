@@ -51,3 +51,12 @@ export function prepareRunResumeCommand(ref: RunReference, operationId: unknown,
 export function resolveRunCancellationRevision(expectedRevision: unknown, validateReference: (revision: number) => boolean,
   observeControl: () => Promise<RunState['control']>):
   Promise<number | 'InvalidCancellationReference' | 'CancellationRevisionUnavailable'>;
+
+export function canonicalJsonText(value: unknown, dataKeys: boolean): string;
+export function canonicalContentCid(value: unknown, dataKeys: boolean): string;
+export function canonicalBytesCid(value: Uint8Array): string;
+export function submittedIntentCid(body: unknown, prepared?: string): string;
+export function resultDescriptionCidsMatch(answer: unknown, name: string): boolean;
+export function selfCidMatches(value: unknown): boolean;
+export function planIdentityMatches(value: unknown): boolean;
+export function explanationFactsMatch(value: unknown): boolean;

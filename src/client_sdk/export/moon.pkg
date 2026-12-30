@@ -4,6 +4,10 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/client_sdk" @client,
+  "actql/actql/run_publication" @publication,
+  "actql/actql/canonical_json" @canonical,
+  "actql/actql/sha256" @sha,
+  "moonbitlang/core/int",
   "actql/actql/checkpoint_document" @checkpoint,
   "moonbitlang/core/async/js_async",
 }

@@ -12,7 +12,7 @@ interface StaticPreparation {
     snapshot: (value: unknown, observe?: Parameters<typeof snapshotClientRequest>[1]) => unknown): unknown;
   bindSourceSnapshot(receipt: unknown, body: unknown): unknown;
 }
-import {contentCid} from '../checkpoints.mjs';
+import {planIdentityMatches} from './client-observation.generated.mjs';
 import {captureResponse, freezeInput} from './data.mjs';
 import {fail} from './errors.mjs';
 import {snapshotClientRequest, validClientBody, validWireEffectfulStaticPlanViewShape,
@@ -74,12 +74,7 @@ export function createPlan(connection: WireConnection,
       const plan = staticRead ? (view as WireStaticExplanationView).plan : view;
       const effectful = validWireEffectfulStaticPlanViewShape(plan);
       if (!effectful && !validWirePlanViewShape(plan)) fail('InvalidClientHostPlanView');
-      const component = effectful ? plan.computation.plan_view : plan;
-      const map = component.logical_map;
-      const {self_cid: observed, ...preimage} = map;
-      if (map.compiled_plan_cid !== component.compiled_plan_cid ||
-          effectful && map.program_definition_cid !== plan.program_definition_cid ||
-          await contentCid(preimage) !== observed) fail('InvalidClientHostPlanView');
+      if (!planIdentityMatches(plan)) fail('InvalidClientHostPlanView');
       if (staticRead && !validStaticExplanationBinding(view as WireStaticExplanationView)) {
         fail('InvalidClientHostStaticExplanationView');
       }

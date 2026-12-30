@@ -2,7 +2,8 @@
 // Opening or stopping a reader neither cancels nor resubmits its Run.
 import {projectDeliveryExplanation, projectDeliveryLookupFailure, projectReadExplanation,
   localizeOperation} from '../operation-presentation.mjs';
-import {canonicalJson, contentCid} from '../checkpoints.mjs';
+import {canonicalJson} from '../checkpoints.mjs';
+import {resultDescriptionCidsMatch} from './client-observation.generated.mjs';
 import {resultSerializationContractCids} from '../json-value-wire.generated.mjs';
 import {awaitValidation, captureReadOptions, captureResultRead, validationOutcome} from '../result-schema.mjs';
 import {captureResponse, freezeInput, positive} from './data.mjs';
@@ -602,14 +603,8 @@ export function createResultFactory({ref, limits, lookupContext, redactErrors, t
         catch { fail('InvalidHostResultDescription'); }
         if (!validResultDescription(answer, {ref, resultName: name, format},
           limits as typeof resultDescriptionLimits)) fail('InvalidHostResultDescription');
-        const schema = Object.fromEntries(answer.columns.map(column =>
-          [column.name, column.contract]));
-        if (await contentCid(schema) !== answer.resultSchemaCid ||
-            resultSerializationContractCids[answer.serialization.version] !==
-              answer.serialization.contractCid ||
-            await contentCid({version: 'actql-result-definition/0.1',
-              program_definition_cid: answer.programDefinitionCid,
-              result_name: name}) !== answer.resultDefinitionCid) {
+        if (!resultDescriptionCidsMatch(answer, name) ||
+            resultSerializationContractCids[answer.serialization.version] !== answer.serialization.contractCid) {
           fail('InvalidHostResultDescription');
         }
         return freezeInput(answer);

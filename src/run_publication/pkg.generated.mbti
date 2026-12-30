@@ -1712,6 +1712,8 @@ pub fn stored_generated_content_reference_storage(StoredGeneratedContentReferenc
 
 pub fn stored_generated_content_reference_wire(StoredGeneratedContentReference) -> String
 
+pub fn submitted_intent_cid(@canonical_json.CanonicalValue, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
+
 pub fn trusted_clock_not_before(String?, String) -> Bool
 
 pub fn unpublished_run_diagnostic() -> (String, String)

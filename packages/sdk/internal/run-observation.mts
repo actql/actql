@@ -3,30 +3,20 @@
 import {projectCancellationAttemptExplanation, projectCancellationExplanation,
   projectEffectUncertainty, projectOwnerObservations, projectRejectedRunObservation,
   projectUnavailableRunObservation, localizeOperation} from '../operation-presentation.mjs';
-import {bytesCid, canonicalJson, contentCid} from '../checkpoints.mjs';
 import {captureResponse, freezeInput, structuralKey} from './data.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
-import {createRunObservation, prepareRunResumeCommand, resolveRunCancellationRevision}
+import {canonicalContentCid, selfCidMatches, planIdentityMatches, explanationFactsMatch,
+  createRunObservation, prepareRunResumeCommand, resolveRunCancellationRevision}
   from './client-observation.generated.mjs';
-import {defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
+import {validStaticExplanationBinding, defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
   validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
   validWireRunSampleShape, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
 
-async function validateExplanationFacts(facts: WireExplanationFacts) {
-  const {self_cid: observed, ...body} = facts;
-  if (await contentCid(body) !== observed) fail('InvalidClientHostRunExplanationView');
-  for (const step of facts.steps) {
-    const {self_cid: keyCid, ...key} = step.key;
-    if (step.step_id !== keyCid || key.compiled_plan_cid !== facts.compiled_plan_cid ||
-        await contentCid(key) !== keyCid) fail('InvalidClientHostRunExplanationView');
-  }
-}
-
 import type {ClientHostOperation, WireClientAdmission, WireClientBodyByOperation, WireControlOperationRef,
-  WireExplanationFacts, WireOwnerObservations, WireOwnerCursor} from '@actql/client-wire';
+  WireOwnerObservations, WireOwnerCursor} from '@actql/client-wire';
 import type {CancellationExplanation, ConfirmedProfile, EffectUncertaintyExplanation,
   Execution, OperationExplanationOptions, OwnerObservationsExplanation, RunObservationFailureExplanation,
   CancellationReference, RunReference, RunState} from '../index.mjs';
@@ -167,10 +157,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
       if (!withinResultDescriptionLimits(lookup, input) || !validControlOperationLookup(lookup, operationRef)) {
         fail('InvalidClientHostControlOperationLookup');
       }
-      if (lookup.state === 'found') {
-        const {self_cid: receiptCid, ...receipt} = lookup.receipt;
-        if (await contentCid(receipt) !== receiptCid) fail('InvalidClientHostControlOperationLookup');
-      }
+      if (lookup.state === 'found' && !selfCidMatches(lookup.receipt)) fail('InvalidClientHostControlOperationLookup');
       signal?.throwIfAborted();
       return freezeInput(lookup);
     }
@@ -187,7 +174,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         catch {fail('InvalidHostOwnerObservations');}
         if (!validOwnerObservations(answer,ref,input)) fail('InvalidHostOwnerObservations');
         for (const {claim, expected} of ownerSnapshotChecks(answer, ref)) {
-          const computed = await bytesCid(new TextEncoder().encode(canonicalJson(claim,{dataKeys:true})));
+          const computed = canonicalContentCid(claim, true);
           if (!ownerSnapshotMatches(computed, expected)) fail('InvalidHostOwnerObservations');
         }
         freezeInput(answer);
@@ -208,10 +195,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
             !validWireRunPlanViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref)) {
           fail('InvalidClientHostRunPlanView');
         }
-        const plan = view.plan_view, map = plan.logical_map;
-        const {self_cid: observed, ...preimage} = map;
-        if (map.compiled_plan_cid !== plan.compiled_plan_cid ||
-            await contentCid(preimage) !== observed) fail('InvalidClientHostRunPlanView');
+        if (!planIdentityMatches(view.plan_view)) fail('InvalidClientHostRunPlanView');
         return freezeInput(view);
       },
       explain: async ({signal, maxWireBytes = 65536, maxNodes = 10000, maxDepth = 64} = {}) => {
@@ -227,7 +211,9 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
             !validWireRunExplanationViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref)) {
           fail('InvalidClientHostRunExplanationView');
         }
-        if (view.explanation.state === 'projected') await validateExplanationFacts(view.explanation.facts);
+        if (view.explanation.state === 'projected' && !explanationFactsMatch(view.explanation.facts)) {
+          fail('InvalidClientHostRunExplanationView');
+        }
         signal?.throwIfAborted();
         return freezeInput(view);
       },
@@ -243,17 +229,9 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
           fail('InvalidClientHostRunExplanationView');
         }
         if (view.explanation.state === 'projected') {
-          const {plan, facts, context: {binding}} = view.explanation.view;
-          const {self_cid: mapCid, ...map} = plan.logical_map;
-          if (plan.compiled_plan_cid !== map.compiled_plan_cid ||
-              facts.compiled_plan_cid !== map.compiled_plan_cid ||
-              binding.compiled_plan_cid !== map.compiled_plan_cid ||
-              facts.logical_map_cid !== mapCid || binding.logical_map_cid !== mapCid ||
-              facts.program_definition_cid !== map.program_definition_cid ||
-              binding.program_definition_cid !== map.program_definition_cid ||
-              binding.parameter_values_cid !== facts.parameter_values_cid ||
-              await contentCid(map) !== mapCid) fail('InvalidClientHostRunExplanationView');
-          await validateExplanationFacts(facts);
+          const {plan, facts} = view.explanation.view;
+          if (!planIdentityMatches(plan) || !explanationFactsMatch(facts) ||
+              !validStaticExplanationBinding(view.explanation.view)) fail('InvalidClientHostRunExplanationView');
         }
         signal?.throwIfAborted();
         return freezeInput(view);
@@ -286,8 +264,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         const input = freezeInput(snapshotClientRequest({ref, command, maxWireBytes, maxNodes, maxDepth}) as
           SnapshotReadInput<'resume-run'>);
         if (!validClientBody('resume-run', {connection: selected.wire, ...input})) fail('InvalidRunControlCommand');
-        const {self_cid: commandCid, ...commandBody} = input.command;
-        if (await contentCid(commandBody) !== commandCid) fail('InvalidRunControlCommand');
+        if (!selfCidMatches(input.command)) fail('InvalidRunControlCommand');
         signal?.throwIfAborted();
         const response = await runRequest('resume-run', input, signal);
         const answer = await admitControlOperationReply(response, resumeControlOperationRef(input.command), input, signal);

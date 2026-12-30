@@ -4,7 +4,7 @@ import {projectRequestCancellationExplanation, projectRequestLookupExplanation,
   projectRequestLookupFailure, projectSubmissionAttemptExplanation, projectSubmissionExplanation,
   projectSubmissionLookupFailure, projectSubmissionNotSent, submissionLookupExplanation,
   localizeOperation} from '../operation-presentation.mjs';
-import {bytesCid, canonicalJson} from '../checkpoints.mjs';
+import {submittedIntentCid} from './client-observation.generated.mjs';
 import {sourceQuery} from '../source-query.mjs';
 import {bindCheckObservation} from './check-observation.mjs';
 import {captureResponse, freezeInput} from './data.mjs';
@@ -371,13 +371,10 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
         throw submissionNotSent(context, new ClientError('ClientExecutionProfileUnsupported'));
       }
       let intentCid;
-      try {intentCid = sourceProducer === undefined ? await bytesCid(new TextEncoder().encode(canonicalJson({
-        intent: {kind, input: body.input, parameters: body.parameters,
-          ...(Object.hasOwn(body, 'stopBefore') ? {stopBefore: body.stopBefore} : {}),
-          ...(Object.hasOwn(body, 'readOnly') ? {readOnly: body.readOnly} : {}),
-          ...(Object.hasOwn(body, 'executionProfile') ? {executionProfile: body.executionProfile} : {})},
-        version: 'actql-submitted-intent/0.1'}, {dataKeys: true}))) :
-        await sourcePreparation!.intentCid(sourceProducer.receipt, body);}
+      try {
+        intentCid = await submittedIntentCid(body, sourceProducer === undefined ? undefined
+          : sourcePreparation!.intentCid(sourceProducer.receipt, body));
+      }
       catch (cause) {throw submissionNotSent(context, cause);}
       let outcome: (SubmissionOutcome & {checkObservation?: CheckOutcome}) | undefined;
       let attempt: SubmissionAttempt;

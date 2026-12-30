@@ -8,15 +8,25 @@ import {
 // Values
 pub fn bind_run_observation(JsonData, NodeObservationTransport, NodeObservationProjection) -> NodeRunObservationMethods
 
+pub fn canonical_bytes_cid(Bytes) -> String
+
+pub fn canonical_content_cid(JsonData, Bool) -> String
+
+pub fn canonical_json_text(JsonData, Bool) -> String
+
 pub fn classify_host_http_failure(String, Int32, JsonData) -> HostHttpFailureReply
 
 pub fn control_response_wire_limit() -> Int32
 
 pub fn count_control_response_bytes(Double, Double, Double) -> Double
 
+pub fn explanation_facts_match(JsonData) -> Bool
+
 pub fn host_http_response_succeeded(Int32) -> Bool
 
 pub fn host_operation_is_submission(String) -> Bool
+
+pub fn plan_identity_matches(JsonData) -> Bool
 
 pub fn prepare_run_resume_command(JsonData, JsonData, JsonData, JsonData) -> JsonData
 
@@ -26,9 +36,15 @@ pub fn resolve_run_cancellation_revision(JsonData, (Double) -> Bool, () -> @js_a
 
 pub fn resource_response_wire_limit(Int32) -> Int32
 
+pub fn result_description_cids_match(JsonData, String) -> Bool
+
 pub fn review_content_matches_cid(Bytes, String) -> Bool
 
 pub fn review_response_wire_limit(Int32) -> Int32
+
+pub fn self_cid_matches(JsonData) -> Bool
+
+pub fn submitted_intent_cid(JsonData, JsonData) -> String
 
 pub fn valid_http_connection_credential(JsonData, Bool) -> Bool
 

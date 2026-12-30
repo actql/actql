@@ -4,7 +4,7 @@
 // never evaluates accounts or holds a key.
 import {checkpointCandidateLimits as candidateLimits} from '@actql/client-wire';
 import {createCheckpointAnswerCodec} from './internal/checkpoint-answer-construction.generated.mjs';
-import {reviewContentMatchesCid} from './internal/client-observation.generated.mjs';
+import {canonicalJsonText, canonicalContentCid, canonicalBytesCid, reviewContentMatchesCid} from './internal/client-observation.generated.mjs';
 import {validAnswerEvidence, validAnswerResolution} from './internal/checkpoint-answer-contract.generated.mjs';
 import type {SignedCheckpointAnswer} from './index.mjs';
 import type {AnswerEvidence} from './internal/checkpoint-answer-contract.generated.mjs';
@@ -22,69 +22,17 @@ interface CheckedSigner {
 
 const encoder = new TextEncoder();
 
-function wellFormed(value: string) {
-  for (let i = 0; i < value.length; i++) {
-    const unit = value.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(++i);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) return false;
-  }
-  return true;
-}
-
-function normalized(value: string) {
-  if (!wellFormed(value)) {
-    throw new TypeError('InvalidCanonicalText');
-  }
-  return value.normalize('NFC').replace(/\r\n?/gu, '\n');
-}
-
-// Canonical JSON of the pinned Checkpoint artifacts: sorted keys, no
-// whitespace, NFC/LF object member names, preserved data strings, finite numbers.
-// Opaque JSON data opts into exact member names, like Core data_keys admission.
-// The default artifact/identifier domain and its identities remain unchanged.
 export function canonicalJson(value: unknown, {dataKeys = false}: {dataKeys?: boolean} = {}): string {
-  if (value === null || typeof value === 'boolean') return JSON.stringify(value);
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || Object.is(value, -0)) {
-      throw new TypeError('InvalidCanonicalNumber');
-    }
-    return JSON.stringify(value);
-  }
-  if (typeof value === 'string') {
-    if (!wellFormed(value)) throw new TypeError('InvalidCanonicalText');
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(item =>
-    canonicalJson(item, {dataKeys})).join(',')}]`;
-  if (typeof value !== 'object' ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
-    throw new TypeError('InvalidCanonicalValue');
-  }
-  const entries = Object.entries(value)
-    .filter(([, item]) => item !== undefined)
-    .map(([key, item]) => {
-      if (!wellFormed(key)) throw new TypeError('InvalidCanonicalText');
-      return [dataKeys ? key : normalized(key), item] as const;
-    });
-  if (new Set(entries.map(([key]) => key)).size !== entries.length) {
-    throw new TypeError('CanonicalKeyCollision');
-  }
-  entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
-  return `{${entries.map(([key, item]) =>
-    `${JSON.stringify(key)}:${canonicalJson(item, {dataKeys})}`).join(',')}}`;
+  return canonicalJsonText(value, dataKeys);
 }
-
-const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)]
-  .map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 export async function bytesCid(bytes: BufferSource) {
-  return `sha256:${hex(await crypto.subtle.digest('SHA-256', bytes))}`;
+  const view = ArrayBuffer.isView(bytes)
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  return canonicalBytesCid(view);
 }
 
-export const contentCid = (value: unknown) =>
-  bytesCid(encoder.encode(canonicalJson(value)));
+export const contentCid = (value: unknown) => Promise.resolve(canonicalContentCid(value, false));
 
 const answerCodec = createCheckpointAnswerCodec({canonicalJson, bytesCid});
 
