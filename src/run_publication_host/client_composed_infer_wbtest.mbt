@@ -2384,3 +2384,73 @@ test "the second Model retains its checked receiving edge in the same Unit" {
   assert_true(plan.wire.contains("task_2_infer_4"))
   assert_true(compile([components[0], components[0]]) is Err(UnsupportedGraph))
 }
+
+///|
+test "two AQL Model occurrences retain the original KEEP input and compile" {
+  let authored =
+    #|SELECT 'key-a' AS id, 'first' AS text
+    #||> ASSERT UNIQUE BY (id)
+    #||> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment
+    #||> SELECT id, assessment.outcome AS text
+    #||> ASSERT UNIQUE BY (id)
+    #||> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (text = text) AS assessment
+    #||> SELECT assessment.outcome AS outcome
+    #||> RESULT answer
+  let (_, environment) = client_infer_prefix_test_environment()
+  let context = @source_frontend.bind_query_context(
+    [],
+    @checked.checking_environment_cid(environment),
+    model_tasks=@checked.checking_environment_model_tasks(environment),
+  ).unwrap()
+  let lowered = @source_frontend.lower(
+    authored,
+    Text,
+    Some(context),
+    public_primary=true,
+  ).unwrap()
+  let prepared = prepare_parsed_effect_free_client_program(
+    lowered.program.unwrap(),
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let graph = prepared_client_graph(prepared)
+  let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
+    (5, 0, 5),
+    (13, 0, 13),
+  ])
+  let keep_producers = []
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == 6 {
+      keep_producers.push(@strategy.data_edge_producer(edge))
+    }
+  }
+  assert_eq(keep_producers, [5, 4])
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+  let bounds = run_materials_limits()
+  let sequence = client_standard_values_sequence_limits()
+  let components = occurrences.map(occurrence => {
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+      sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+    ).unwrap()
+  })
+  assert_true(
+    issue_prepared_client_multi_infer_task_plan_graph(
+      prepared,
+      components,
+      sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+      source_free_policy=None,
+    )
+    is Ok(_),
+  )
+}

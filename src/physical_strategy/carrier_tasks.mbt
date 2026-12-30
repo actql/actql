@@ -449,7 +449,6 @@ fn infer_graph_prefix_end(
   }
   let mut needs_boundary = false
   let mut uses_prefix = false
-  let mut split_prefix = false
   for step in (infer + 1)..<count {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) else { return None }
@@ -483,9 +482,8 @@ fn infer_graph_prefix_end(
       // The fused Model already retains its input for a downstream KEEP.
       // A different checked producer needs a separately retained output.
       uses_prefix = uses_prefix || parent < infer
-      split_prefix = split_prefix ||
+      needs_boundary = needs_boundary ||
         (parent < infer && @pipeline.Step(parent) != model_input)
-      needs_boundary = needs_boundary || split_prefix
       match @carrier.kind(carrier) {
         @carrier.RelationKind =>
           if @lower.preparation_schema_at(prepared, @pipeline.Step(parent))
@@ -501,7 +499,7 @@ fn infer_graph_prefix_end(
       }
     }
   }
-  if !needs_boundary || (uses_prefix && !split_prefix) {
+  if !needs_boundary {
     return None
   }
   for result in graph.results {
@@ -511,12 +509,14 @@ fn infer_graph_prefix_end(
           @execution.managed_result_occurrence_port(result.occurrence),
         )
         is @pipeline.Step(step) &&
-        (step >= infer || split_prefix) else {
+        (step >= infer || uses_prefix) else {
         return None
       }
     }
   }
-  if split_prefix {
+  // Once later operations need their own tasks, their reads of the original
+  // Model input also need a producer task, including the original KEEP input.
+  if uses_prefix {
     for step in 0..<=infer {
       carrier_work(work)
       guard @lower.node_at(prepared, step) is Some(node) &&
