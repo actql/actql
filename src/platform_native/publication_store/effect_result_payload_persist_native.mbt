@@ -80,9 +80,9 @@ fn persist_private_result_payload(
     Err(issue) => return Err(issue)
   }
   let envelope = match
-    crypto.seal_private_evidence(key, "effect_capture", generation, plain) {
+    store.seal_record_evidence(crypto, key, "effect_capture", generation, plain) {
     Ok(value) => value
-    Err(issue) => return Err(PrivateEvidence(issue))
+    Err(issue) => return Err(issue)
   }
   if envelope.length().to_int64() !=
     @payload.publication_payload_request_max_bytes(request) {

@@ -18,7 +18,7 @@ pub fn Store::prepare_direct_effect_continuation(
   wire : String,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
 ) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue] {
-  guard private_evidence_custody_wire_construction(wire) is Some(layout) &&
+  guard self.private_evidence_custody_construction(wire) is Some(layout) &&
     fund(layout) else {
     return Err(InvalidConfiguration)
   }
@@ -45,28 +45,35 @@ pub(all) struct PrivateEvidenceCustodyConstruction {
 #warnings("-unused_value")
 fn private_evidence_custody_wire_construction(
   wire : String,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> PrivateEvidenceCustodyConstruction? {
-  guard @scalar.admit_utf8_length(wire, 1048576) is Ok(bytes) else {
+  guard @scalar.admit_utf8_length(wire, extent.limit()) is Ok(bytes) else {
     return None
   }
-  private_evidence_custody_construction(bytes)
+  private_evidence_custody_construction(bytes, extent)
 }
 
 ///|
-// The observed SQLite Blob is an encrypted/Base64 envelope, not plaintext.
-// Its own extent bounds malformed JSON; a legal envelope may exceed the
-// existing 1MiB plaintext limit. Clamp only the plaintext upper bound, while
-// the original envelope law and caller's Store limit still bound the copy.
+// An observed envelope can exceed the plaintext extent. The locator or row
+// bound still applies before a reader is acquired. Quote readback against
+// the same admitted plaintext extent used on the save path.
 #warnings("-unused_value")
 fn private_evidence_envelope_construction(
   envelope_bytes : Int64,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> PrivateEvidenceCustodyConstruction? {
-  if envelope_bytes < 1L || envelope_bytes > raw_cipher_envelope_bytes(1048576L) {
+  guard envelope_bytes >= 1L &&
+    @publication.private_evidence_record_bytes(extent.limit(), extent~)
+    is Some(maximum) &&
+    envelope_bytes <= maximum.to_int64() &&
+    private_evidence_custody_construction(
+      envelope_bytes.to_int().min(extent.limit()),
+      extent,
+    )
+    is Some(layout) else {
     return None
   }
-  private_evidence_custody_construction(
-    Int64::min(envelope_bytes, 1048576L).to_int(),
-  )
+  Some({ ..layout, envelope_bytes: envelope_bytes.to_int(), })
 }
 
 ///|
@@ -86,7 +93,7 @@ fn private_evidence_envelope_construction(
 fn private_evidence_json_construction_extent(
   bytes : Int64,
 ) -> @shape.CollectionConstructionExtent? {
-  if bytes < 1L || bytes > 1398272L {
+  if bytes < 1L || bytes > 2147483647L {
     return None
   }
   let units = (bytes + Int64::min(bytes, 1024L) + 8L) / 3L
@@ -107,12 +114,14 @@ fn private_evidence_json_construction_extent(
 #warnings("-unused_value")
 fn private_evidence_custody_construction(
   plaintext_bytes : Int32,
+  extent : @publication.PrivateEvidenceExtent,
 ) -> PrivateEvidenceCustodyConstruction? {
-  if plaintext_bytes < 1 || plaintext_bytes > 1048576 {
+  guard @publication.private_evidence_record_bytes(plaintext_bytes, extent~)
+    is Some(envelope_bytes) else {
     return None
   }
   let p = plaintext_bytes.to_int64()
-  let e = raw_cipher_envelope_bytes(p)
+  let e = envelope_bytes.to_int64()
   guard private_evidence_json_construction_extent(e) is Some(json) else {
     return None
   }
@@ -144,6 +153,6 @@ fn private_evidence_custody_construction(
       // encrypted envelope in retained is not counted again as a new owner.
       owned_wire_bytes: 8L * p + 4L * e + 512L,
     },
-    envelope_bytes: e.to_int(),
+    envelope_bytes,
   })
 }

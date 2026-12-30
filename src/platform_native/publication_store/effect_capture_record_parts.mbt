@@ -6,11 +6,6 @@ let effect_capture_parts_reference_bytes : Int32 = @run_host.CLIENT_MODEL_EVIDEN
   4
 
 ///|
-fn effect_capture_max_envelope_bytes() -> Int32 {
-  @publication.private_evidence_record_bytes(@publication.EvidenceLeaf.limit()).unwrap()
-}
-
-///|
 /// Physical extent of the existing ciphertext. The root row keeps the same
 /// holding key, with the exact extent, digest and part width selected at save.
 priv struct EffectCaptureRecordParts {
@@ -63,9 +58,9 @@ fn EffectCaptureRecordParts::encode(self : Self) -> Bytes {
 }
 
 ///|
-fn EffectCaptureRecordParts::decode(
+fn Store::decode_effect_capture_parts(
+  self : Store,
   body : Bytes,
-  max_record_bytes : Int32,
 ) -> Result[EffectCaptureRecordParts?, NativePublicationStoreIssue] {
   if body.length() != effect_capture_parts_reference_bytes {
     return Ok(None)
@@ -75,13 +70,16 @@ fn EffectCaptureRecordParts::decode(
     (body[width_offset + 1].to_int() << 8) |
     (body[width_offset + 2].to_int() << 16) |
     (body[width_offset + 3].to_int() << 24)
-  guard @run_host.ClientModelEvidenceFileReference::decode(
+  let extent = self.private_record_evidence_extent()
+  guard @publication.private_evidence_record_bytes(extent.limit(), extent~)
+    is Some(maximum) &&
+    @run_host.ClientModelEvidenceFileReference::decode(
       body[:width_offset].to_owned(),
-      effect_capture_max_envelope_bytes(),
+      maximum,
     )
     is Some(reference) &&
     part_bytes >= effect_capture_parts_reference_bytes &&
-    part_bytes <= max_record_bytes &&
+    part_bytes <= self.max_record_bytes &&
     part_bytes < reference.bytes else {
     return Err(StateCollision)
   }

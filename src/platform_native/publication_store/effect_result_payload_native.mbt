@@ -24,8 +24,9 @@ fn effect_result_payload_request(
   let (definition, logical, schema, count, bytes) = @publication.captured_result_snapshot_payload_identity(
     snapshot,
   )
+  let extent = store.private_record_evidence_extent()
   guard bytes >= 2 &&
-    bytes <= 1048576 &&
+    @publication.private_evidence_record_bytes(bytes, extent~) is Some(maximum) &&
     @publication.captured_run_snapshot_reference_matches(captured, snapshot) else {
     return Err(StateCollision)
   }
@@ -43,7 +44,7 @@ fn effect_result_payload_request(
     schema,
     @publication.publication_contract_identity(ordering),
     codec,
-    raw_cipher_envelope_bytes(bytes.to_int64()),
+    maximum.to_int64(),
     count.to_int64(),
   ).map_err(issue => Protocol(issue))
 }
@@ -70,7 +71,8 @@ fn read_effect_result_payload_bytes(
     Err(issue) => return Err(issue)
   }
   let extent = info.generation.size
-  if extent < 1L || extent > 1398272L {
+  if extent < 1L ||
+    extent > @payload.publication_payload_request_max_bytes(request) {
     return Err(StateCollision)
   }
   let reader = match
@@ -103,14 +105,13 @@ fn read_effect_result_payload_bytes(
     reader
     .finish_in_scope()
     .bind(_ => {
-      crypto
-      .open_private_evidence(
+      store.open_record_evidence(
+        crypto,
         key,
         "effect_capture",
         generation,
         bytes.unsafe_reinterpret_as_bytes(),
       )
-      .map_err(issue => NativePublicationStoreIssue::PrivateEvidence(issue))
     })
   })()
   result.map_err(issue => reader.return_failed_effect_result_read(issue))
@@ -183,8 +184,12 @@ pub fn Store::effect_result_payload_construction(
   guard !self.closed &&
     !self.retiring &&
     @publication.captured_result_snapshot_reference(snapshot) is Some(reference) &&
-    reference.byte_length <= 1048576L else {
+    reference.byte_length <=
+    self.private_record_evidence_extent().limit().to_int64() else {
     return None
   }
-  private_evidence_custody_construction(reference.byte_length.to_int())
+  private_evidence_custody_construction(
+    reference.byte_length.to_int(),
+    self.private_record_evidence_extent(),
+  )
 }

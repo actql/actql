@@ -245,7 +245,11 @@ fn Store::retire_terminal_effect_holdings(
     }
     guard header.revision == 0L &&
       header.body_bytes <= self.max_record_bytes.to_int64() &&
-      private_evidence_envelope_construction(header.body_bytes) is Some(layout) &&
+      private_evidence_envelope_construction(
+        header.body_bytes,
+        self.private_record_evidence_extent(),
+      )
+      is Some(layout) &&
       fund(layout) else {
       return Err(RecoveryRequired)
     }
@@ -254,9 +258,9 @@ fn Store::retire_terminal_effect_holdings(
       Err(issue) => return Err(Database(issue))
     }
     let plain = match
-      crypto.open_private_evidence(key, role, semantic, row.body) {
+      self.open_record_evidence(crypto, key, role, semantic, row.body) {
       Ok(value) => value
-      Err(issue) => return Err(PrivateEvidence(issue))
+      Err(issue) => return Err(issue)
     }
     guard @sha.hex(plain) == digest else { return Err(StateCollision) }
     if role == "continuation_record" &&
@@ -316,9 +320,11 @@ fn Store::retire_terminal_effect_capture_parts(
     Err(issue) => return Err(Database(issue))
   }
   guard row.revision == 0L &&
-    EffectCaptureRecordParts::decode(row.body, self.max_record_bytes)
-    is Ok(Some(parts)) &&
-    private_evidence_envelope_construction(parts.reference.bytes.to_int64())
+    self.decode_effect_capture_parts(row.body) is Ok(Some(parts)) &&
+    private_evidence_envelope_construction(
+      parts.reference.bytes.to_int64(),
+      self.private_record_evidence_extent(),
+    )
     is Some(layout) &&
     fund(effect_capture_parts_construction(layout, parts.reference.bytes)) else {
     return Err(RecoveryRequired)
@@ -327,11 +333,13 @@ fn Store::retire_terminal_effect_capture_parts(
   .read(read, holding)
   .bind(envelope => {
     match
-      crypto.open_private_evidence(key, "effect_capture", semantic, envelope) {
+      self.open_record_evidence(
+        crypto, key, "effect_capture", semantic, envelope,
+      ) {
       Ok(plaintext) if @sha.hex(plaintext) == digest =>
         parts.retire_in_transaction(write, holding, row, envelope, None)
       Ok(_) => Err(StateCollision)
-      Err(issue) => Err(PrivateEvidence(issue))
+      Err(issue) => Err(issue)
     }
   })
 }

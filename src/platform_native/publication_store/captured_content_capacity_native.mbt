@@ -74,7 +74,11 @@ pub fn Store::lookup_raw_custody_construction_inventory(
 ) -> @execution.PreparationRepresentationUnits? {
   guard @publication.lookup_raw_response_content(original) is Some((_, count)) &&
     lookup_raw_extent(original, count) is Some(extent) &&
-    private_evidence_custody_construction(extent.descriptor) is Some(cipher) &&
+    private_evidence_custody_construction(
+      extent.descriptor,
+      @publication.EvidenceLeaf,
+    )
+    is Some(cipher) &&
     cipher.envelope_bytes == extent.envelope &&
     self.captured_payload_construction_inventory(
       chunk_bytes,

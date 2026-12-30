@@ -3057,6 +3057,7 @@ pub(all) enum PrivateEvidenceExtent {
   ModelInput
   OriginalModelState
   SourceCapture
+  StoreRecord(Int32)
 }
 pub fn PrivateEvidenceExtent::limit(Self) -> Int32
 

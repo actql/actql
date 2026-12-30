@@ -2148,7 +2148,7 @@ test "saved Effect Capture withholds authenticated material until the original R
     initialize=true,
     payload_bytes=envelope_bytes + 72L,
     max_objects=3L,
-    record_bytes=envelope_bytes - 1L,
+    record_bytes=maximum.to_int64(),
     store => {
       assert_true(store.effect_capture_custody_construction(wire) is Some(_))
       assert_true(store.effect_capture_custody_construction(wire + " ") is None)
@@ -2171,7 +2171,7 @@ test "saved Effect Capture withholds authenticated material until the original R
     initialize=false,
     payload_bytes=envelope_bytes + 72L,
     max_objects=3L,
-    record_bytes=envelope_bytes - 1L,
+    record_bytes=maximum.to_int64(),
     pending=() => pending.val,
     route=tag => {
       match tag {
@@ -2336,6 +2336,118 @@ test "saved Effect Capture withholds authenticated material until the original R
       let remaining = store.capacity_usage().unwrap()
       assert_eq(remaining.reserved_bytes, usage.reserved_bytes)
       assert_eq(remaining.reserved_objects, usage.reserved_objects)
+      assert_true(store.close().unwrap())
+    },
+  )
+}
+
+///|
+#cfg(target="js")
+test "configured private Capture extent governs save and cold reopen at the UTF-8 byte boundary" {
+  let authority = captured_recovery_cid("configured-capture-extent")
+  let holding = captured_recovery_cid("configured-capture-holding")
+  let wire = "日".repeat(351256)
+  let bytes = @utf8.encode(wire)
+  let identity = "sha256:" + @sha.hex(bytes)
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let directory = writer_loan_test_directory()
+  let record_bytes = 1053768L
+  assert_eq(bytes.length().to_int64(), record_bytes)
+  fn prepare(store : Store) {
+    prepare_private_effect_custody(
+      store, holding, "effect_capture", identity, wire, "effect_capture_custody",
+      "effect-capture", "{\"cleanup_complete\":true}", crypto, key,
+    )
+  }
+  for maximum in [1048576L, record_bytes - 1L] {
+    captured_recovery_store(
+      writer_loan_test_directory(),
+      authority,
+      initialize=true,
+      record_bytes=maximum,
+      payload_bytes=2097152L,
+      store => {
+        assert_true(store.effect_capture_custody_construction(wire) is None)
+        assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
+        assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
+        assert_true(
+          store.with_read(read => {
+            database(
+              read.observe_body_extent("effect_capture_custody", holding),
+            )
+          })
+          is Err(Database(@sqlite.NotFound)),
+        )
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+  let original_row = Ref(b"")
+  captured_recovery_store(
+    directory,
+    authority,
+    initialize=true,
+    record_bytes~,
+    payload_bytes=2097152L,
+    store => {
+      let quote = store.effect_capture_custody_construction(wire).unwrap()
+      let capture = prepare(store).unwrap()
+      assert_eq(capture.envelope.length(), 1405152)
+      assert_eq(quote.envelope_bytes, 1405152)
+      store.with_write(write => capture.persist(write)).unwrap()
+      original_row.val = store
+        .with_read(read => {
+          database(read.read("effect_capture_custody", holding)).map(row => {
+            row.body
+          })
+        })
+        .unwrap()
+      assert_eq(original_row.val.length(), effect_capture_parts_reference_bytes)
+      assert_true(store.close().unwrap())
+    },
+  )
+  captured_recovery_store(
+    directory,
+    authority,
+    initialize=false,
+    record_bytes~,
+    payload_bytes=2097152L,
+    store => {
+      let before = store.capacity_usage().unwrap()
+      let (row_body, envelope_bytes, restored) = store
+        .with_read(read => {
+          let row = database(read.read("effect_capture_custody", holding)).unwrap()
+          let header = database(
+            read.observe_body_extent("effect_capture_custody", holding),
+          ).unwrap()
+          let parts = store
+            .decode_effect_capture_parts(row.body)
+            .unwrap()
+            .unwrap()
+          let quote = private_evidence_envelope_construction(
+            parts.reference.bytes.to_int64(),
+            store.private_record_evidence_extent(),
+          ).unwrap()
+          store
+          .read_private_evidence_wire_at_extent(
+            "effect_capture_custody", holding, header, "effect_capture", identity,
+            crypto, key, read,
+          )
+          .map(restored => (row.body, quote.envelope_bytes, restored))
+        })
+        .unwrap()
+      assert_eq(row_body, original_row.val)
+      assert_eq(envelope_bytes, 1405152)
+      assert_true(restored == wire)
+      let after = store.capacity_usage().unwrap()
+      assert_eq(
+        (after.reserved_bytes, after.reserved_objects),
+        (before.reserved_bytes, before.reserved_objects),
+      )
       assert_true(store.close().unwrap())
     },
   )

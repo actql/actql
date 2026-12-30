@@ -24,7 +24,11 @@ pub fn Store::private_evidence_custody_construction(
   if self.closed || self.retiring {
     return None
   }
-  guard private_evidence_custody_wire_construction(wire) is Some(layout) &&
+  guard private_evidence_custody_wire_construction(
+      wire,
+      self.private_record_evidence_extent(),
+    )
+    is Some(layout) &&
     layout.envelope_bytes <= self.max_record_bytes else {
     return None
   }
@@ -63,14 +67,17 @@ pub fn Store::model_raw_evidence_custody_construction(
   let (_, _, descriptor, _, count) = @publication.model_raw_response_store_binding(
     original,
   )
-  guard @scalar.admit_utf8_length(descriptor, 1048576) is Ok(descriptor_bytes) else {
+  guard @scalar.admit_utf8_length(descriptor, model_raw_descriptor_max_wire)
+    is Ok(descriptor_bytes) else {
     return None
   }
   let encoded = raw_base64_bytes(count.to_int64())
   let plaintext = descriptor_bytes.to_int64() + 1L + encoded
+  let extent = self.private_record_evidence_extent()
   guard count >= 0 &&
-    plaintext <= 1048576L &&
-    private_evidence_custody_construction(plaintext.to_int()) is Some(layout) &&
+    plaintext <= extent.limit().to_int64() &&
+    private_evidence_custody_construction(plaintext.to_int(), extent)
+    is Some(layout) &&
     layout.envelope_bytes <= self.max_record_bytes else {
     return None
   }
@@ -231,13 +238,17 @@ fn Store::observe_entered_model_raw_extent(
   }
   let encoded = raw_base64_bytes(count.to_int64())
   let plaintext = descriptor_bytes.to_int64() + 1L + encoded
-  guard plaintext <= 1048576L else { return Err(InvalidConfiguration) }
+  let extent = self.private_record_evidence_extent()
+  guard plaintext <= extent.limit().to_int64() &&
+    private_evidence_custody_construction(plaintext.to_int(), extent)
+    is Some(layout) else {
+    return Err(InvalidConfiguration)
+  }
   let header = match
     store_read.observe_body_extent("model_evidence_custody", holding) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  let expected = raw_cipher_envelope_bytes(plaintext)
   let reference = match
     read_model_evidence_file_reference(
       store_read,
@@ -252,9 +263,8 @@ fn Store::observe_entered_model_raw_extent(
     .map(value => value.bytes.to_int64())
     .unwrap_or(header.body_bytes)
   guard header.revision == 0L &&
-    size == expected &&
-    size <= self.max_record_bytes.to_int64() &&
-    private_evidence_custody_construction(plaintext.to_int()) is Some(layout) else {
+    size == layout.envelope_bytes.to_int64() &&
+    size <= self.max_record_bytes.to_int64() else {
     return Err(RecoveryRequired)
   }
   let workspace = layout.workspace
@@ -521,7 +531,11 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
   let (aad_role, max_wire) = match role {
     RawDescriptor =>
       (model_raw_descriptor_aad_role, model_raw_descriptor_max_wire)
-    CaptureBundle(maximum) => (semantic_role, Int32::min(maximum, 1048576))
+    CaptureBundle(maximum) =>
+      (
+        semantic_role,
+        Int32::min(maximum, self.private_record_evidence_extent().limit()),
+      )
     _ => (semantic_role, 16384)
   }
   if max_wire <= 0 {
@@ -563,7 +577,11 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     .unwrap_or(header.body_bytes)
   guard header.revision == 0L &&
     size <= maximum &&
-    private_evidence_envelope_construction(size) is Some(layout) else {
+    private_evidence_envelope_construction(
+      size,
+      self.private_record_evidence_extent(),
+    )
+    is Some(layout) else {
     return Err(RecoveryRequired)
   }
   let retained = {
@@ -644,11 +662,7 @@ fn Store::read_original_model_evidence_wire(
   }
   self
   .open_private_model_file(holding, reference)
-  .bind(envelope => {
-    crypto
-    .open_private_evidence(key, role, cid, envelope)
-    .map_err(issue => PrivateEvidence(issue))
-  })
+  .bind(envelope => self.open_record_evidence(crypto, key, role, cid, envelope))
   .bind(body => {
     let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
     Ok(wire)

@@ -46,6 +46,55 @@ struct Store {
 }
 
 ///|
+fn Store::private_record_evidence_extent(
+  self : Store,
+) -> @publication.PrivateEvidenceExtent {
+  @publication.StoreRecord(self.max_record_bytes)
+}
+
+///|
+fn Store::seal_record_evidence(
+  self : Store,
+  crypto : @signature.Library,
+  key : Bytes,
+  role : String,
+  identity : String,
+  plain : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
+    return Err(PrivateEvidence(InvalidInput))
+  }
+  seal_original_private_evidence(
+    crypto,
+    key,
+    aad,
+    plain,
+    self.private_record_evidence_extent(),
+  )
+}
+
+///|
+fn Store::open_record_evidence(
+  self : Store,
+  crypto : @signature.Library,
+  key : Bytes,
+  role : String,
+  identity : String,
+  envelope : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  guard @publication.private_evidence_aad(role, identity) is Some(aad) else {
+    return Err(PrivateEvidence(InvalidInput))
+  }
+  open_original_private_evidence(
+    crypto,
+    key,
+    aad,
+    envelope,
+    self.private_record_evidence_extent(),
+  )
+}
+
+///|
 /// Recovery needs the original cross-process writer without a live lender.
 pub fn Store::owns_exclusive_advisory_writer(self : Store) -> Bool {
   !self.closed &&
