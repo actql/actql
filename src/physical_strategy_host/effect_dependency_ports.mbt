@@ -433,9 +433,9 @@ pub fn captured_effect_local_result_export_matches_computed_unit(
 ///|
 /// Bind a serial post-Model Result to the original Model input actually read
 /// by this captured Run. The completed Result is intentionally not the Model
-/// boundary itself. This reads the checked same-Unit edges and the existing
-/// sealed completed input binding; it never compares rows/CIDs, executes a task or issues
-/// an input, permission, current proof or cleanup acknowledgement.
+/// boundary itself. This follows the original DAG's committed input edges,
+/// including both JOIN ports. It issues no input, permission, current proof
+/// or cleanup acknowledgement.
 pub fn captured_effect_local_result_export_matches_model_suffix(
   value : CapturedEffectLocalResultExport,
   inputs : CapturedEffectInputs,
@@ -504,67 +504,49 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
   }
   let graph = run.graph
   let result = value.result
-  if graph.is_capture_task(model_task) ||
-    model_task >= result.task ||
-    graph_task_unit_index(graph, model_task) != Some(unit) ||
-    !run.done[model_task] {
+  guard !graph.is_capture_task(model_task) &&
+    model_task < result.task &&
+    graph_task_unit_index(graph, model_task) == Some(unit) &&
+    run.done[model_task] &&
+    run.done[result.task] else {
     return false
   }
-  let mut consumer = result.task
-  // Checked edges are ordered; a strictly decreasing cursor bounds this
-  // metadata-only walk without another stack, Array, graph or work owner.
-  while consumer > model_task {
-    if graph_task_unit_index(graph, consumer) != Some(unit) ||
-      graph_task_input_count(graph, consumer) != Some(1) ||
-      !run.done[consumer] {
-      return false
-    }
-    let mut producer = -1
-    for index in 0..<@graph.graph_data_count(graph) {
-      let edge = @graph.graph_data_at(graph, index).unwrap()
-      if edge.consumer == consumer {
-        if producer >= 0 ||
-          edge.input != 0 ||
-          edge.producer < model_task ||
-          captured_completed_edge_matches(run, index) is None {
-          return false
-        }
-        producer = edge.producer
-      }
-    }
-    if producer < model_task {
-      return false
-    }
-    if producer == model_task {
-      guard captured_recorded_output_matches(run, model_task, original) &&
-        @execution.completed_output_available(original) &&
-        @execution.completed_result_export_preparation_matches_receipt(
-          value.preparation,
-          receipt,
-        ) else {
-        return false
-      }
-      // Original availability can call out. Keep only callback-free exact
-      // alias/lifetime fences afterwards; revocation cannot leave a live path.
-      return (match value.owner {
-          EffectInputs(inputs) => inputs.live
-          LocalUnit(inputs) => inputs.live
-        }) &&
-        !run.stopped &&
-        run.lifetimes[model_task].live &&
-        run.lifetimes[result.task].live &&
-        captured_recorded_output_matches(run, model_task, original) &&
-        captured_effect_local_result_export_derived_retained(value) &&
-        (match value.owner {
-          EffectInputs(inputs) =>
-            captured_effect_local_result_export_retained(inputs, value)
-          LocalUnit(inputs) =>
-            captured_effect_local_unit_result_export_retained(inputs, value)
-        })
-    }
-    consumer = producer
+  // The installed graph bounds this proof: visit at most its existing edges
+  // once, and the strictly decreasing task order bounds path depth.
+  let edges = @graph.graph_data_count(graph)
+  guard captured_completion_derives_from(
+      run,
+      result.task,
+      model_task,
+      original,
+      edges - 1,
+      result.task - model_task,
+      edges,
+    ) &&
+    @execution.completed_output_available(original) &&
+    @execution.completed_result_export_preparation_matches_receipt(
+      value.preparation,
+      receipt,
+    ) else {
+    return false
   }
-  false
+  // Original availability can call out. Keep only callback-free exact
+  // alias/lifetime fences afterwards; revocation cannot leave a live path.
+  (match value.owner {
+    EffectInputs(inputs) => inputs.live
+    LocalUnit(inputs) => inputs.live
+  }) &&
+  !run.stopped &&
+  run.lifetimes[model_task].live &&
+  run.lifetimes[result.task].live &&
+  captured_recorded_output_matches(run, model_task, original) &&
+  captured_effect_local_result_export_derived_retained(value) &&
+  (match value.owner {
+    EffectInputs(inputs) =>
+      captured_effect_local_result_export_retained(inputs, value)
+    LocalUnit(inputs) =>
+      captured_effect_local_unit_result_export_retained(inputs, value)
+  })
 }
 
 ///|
