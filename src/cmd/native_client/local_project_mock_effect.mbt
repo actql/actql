@@ -38,8 +38,12 @@ fn LocalProjectMockDeclarations::select_request_mock_model_task(
     return Err("LocalOriginalModelUnavailable")
   }
   guard @compiler_environment.select_public_mock_model_task(
-      task, profile, self.models, entry => (entry.declaration, entry.normalized),
-    ) is Some(original) &&
+      task,
+      profile,
+      self.models,
+      entry => (entry.declaration, entry.normalized),
+    )
+    is Some(original) &&
     original.execution is Some(execution) &&
     original.normalized is Some(normalized) &&
     original.installation is Some(_) &&
