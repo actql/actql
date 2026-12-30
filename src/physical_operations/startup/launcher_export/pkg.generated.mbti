@@ -10,9 +10,15 @@ pub fn native_launcher_platform(String, String, JsValue) -> String
 
 pub fn native_library_abi_key(String) -> String
 
+pub fn native_project_init_named_template(JsValue) -> Bool
+
+pub fn native_project_init_support_wire(JsValue, JsValue, JsValue, JsValue, JsValue) -> String
+
 pub fn native_runtime_http_library_name(String, Bool) -> String
 
 pub fn native_runtime_system_dependency(String, String, Bool) -> Bool
+
+pub fn native_select_project_init_template(String, Bool, String, Bool, Bool, Bool, Bool) -> String?
 
 pub fn valid_native_abi_version(JsValue) -> Bool
 

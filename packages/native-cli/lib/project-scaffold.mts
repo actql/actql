@@ -6,6 +6,7 @@ import {constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
 import {basename, dirname, join, resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {checkProjectTemplateName, projectTemplateFiles, type ProjectTemplateName} from './project-template.mjs';
+import {nativeProjectInitSupportWire, nativeSelectProjectInitTemplate} from './startup-platform.generated.mjs';
 
 import type {Stats} from 'node:fs';
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';
@@ -261,18 +262,10 @@ export function parseProjectInitSupport(text: string): Support | undefined {
   if (Buffer.byteLength(text) > 4096) return undefined;
   let decoded: Partial<Support>;
   try { decoded = JSON.parse(text); } catch { return undefined; }
-  if (!decoded || decoded.version !== 'actql-project-init-support/0.1' || !decoded.templates) return undefined;
-  const {templates} = decoded;
-  if (typeof templates.default !== 'boolean' || typeof templates['source-free'] !== 'boolean' ||
-      typeof templates['churn-risk-mock'] !== 'boolean' || typeof templates['deal-review-mock'] !== 'boolean') return undefined;
-  const explicitHostDefault = decoded.explicitHostDefault;
-  if (explicitHostDefault !== 'source-free' && explicitHostDefault !== 'churn-risk-mock' &&
-      explicitHostDefault !== 'deal-review-mock') return undefined;
-  const support = {version: decoded.version, explicitHostDefault, templates: {default: templates.default,
-    'source-free': templates['source-free'], 'churn-risk-mock': templates['churn-risk-mock'],
-    'deal-review-mock': templates['deal-review-mock']}} as const;
-  const wire = JSON.stringify(support);
-  return text === wire || text === wire + '\n' ? support : undefined;
+  const templates = decoded?.templates;
+  const wire = nativeProjectInitSupportWire(decoded?.explicitHostDefault, templates?.default,
+    templates?.['source-free'], templates?.['churn-risk-mock'], templates?.['deal-review-mock']);
+  return wire !== '' && (text === wire || text === wire + '\n') ? decoded as Support : undefined;
 }
 
 // Implementation availability only, observed from the same admitted executable.
@@ -302,12 +295,14 @@ function supportedProjectTemplate(executable: string, environment: NodeJS.Proces
   // Forward the exact admitted metadata stream in order. Failed diagnostic
   // output remains missing to acceptance; it supplies no successful authority.
   if (observing) { try { writeSync(2, child.stderr); } catch {} }
-  const selected = name ?? (explicitHost ? support.explicitHostDefault : undefined);
-  if (!support.templates[selected ?? 'default']) {
+  const templates = support.templates;
+  const selected = nativeSelectProjectInitTemplate(name ?? '', explicitHost, support.explicitHostDefault,
+    templates.default, templates['source-free'], templates['churn-risk-mock'], templates['deal-review-mock']);
+  if (selected === undefined) {
     throw Object.assign(new Error(
       'The installed Native runtime does not implement the selected project bindings; no project files were created.'), {exitCode: 69});
   }
-  return selected;
+  return selected === '' ? undefined : selected;
 }
 
 export function requireProjectInitSupport(executable: string, environment: NodeJS.ProcessEnv, template?: string, query?: Query) {

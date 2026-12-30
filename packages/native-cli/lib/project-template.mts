@@ -1,3 +1,5 @@
+import {nativeProjectInitNamedTemplate} from './startup-platform.generated.mjs';
+
 // Project inputs from the public examples. These files select no Host
 // authority, signers, credential grants or runtime implementation.
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
@@ -5,15 +7,8 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 export type ProjectTemplateName = 'source-free' | 'churn-risk-mock' | 'deal-review-mock';
 
 export function checkProjectTemplateName(template?: string): ProjectTemplateName | undefined {
-  switch (template) {
-    case undefined:
-    case 'source-free':
-    case 'churn-risk-mock':
-    case 'deal-review-mock':
-      return template;
-    default:
-      throw Object.assign(new Error('Unknown project template.'), {code: 'ACTQL_E_TEMPLATE', exitCode: 2});
-  }
+  if (template === undefined || nativeProjectInitNamedTemplate(template)) return template;
+  throw Object.assign(new Error('Unknown project template.'), {code: 'ACTQL_E_TEMPLATE', exitCode: 2});
 }
 
 export function projectTemplateFiles(name?: string): Readonly<Record<string, string>> {

@@ -24,11 +24,17 @@ pub fn node_files_platform_name(String, String) -> String?
 
 pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
 
+pub fn project_init_named_template(String) -> Bool
+
+pub fn project_init_support_wire(ProjectInitSupport) -> String?
+
 pub fn registered_sdk_name_valid(String) -> Bool
 
 pub fn runtime_http_library_name(String, Bool) -> String
 
 pub fn runtime_system_dependency(String, String, Bool) -> Bool
+
+pub fn select_project_init_template(ProjectInitSupport, String, Bool) -> String?
 
 pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
 
@@ -41,6 +47,14 @@ pub fn validate_startup_sdk_lock(Int32, Int32, (Int32) -> StartupLockedPackage, 
 // Errors
 
 // Types and methods
+pub(all) struct ProjectInitSupport {
+  explicit_host_default : String
+  default_template : Bool
+  source_free : Bool
+  churn_risk : Bool
+  deal_review : Bool
+}
+
 pub(all) struct StartupLockSlot {
   name : String?
   version : () -> String

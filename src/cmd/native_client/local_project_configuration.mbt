@@ -280,8 +280,13 @@ fn local_project_binding_implementation(
 fn local_project_init_support() -> String {
   let plain = local_project_binding_implementation(None, false)
   let mock = local_project_binding_implementation(Some("mock"), true)
-  "{\"version\":\"actql-project-init-support/0.1\",\"explicitHostDefault\":\"source-free\",\"templates\":{" +
-  "\"default\":\{mock},\"source-free\":\{plain},\"churn-risk-mock\":\{mock},\"deal-review-mock\":\{mock}}}"
+  @startup.project_init_support_wire({
+    explicit_host_default: "source-free",
+    default_template: mock,
+    source_free: plain,
+    churn_risk: mock,
+    deal_review: mock,
+  }).unwrap()
 }
 
 ///|
