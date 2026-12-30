@@ -292,34 +292,18 @@ async fn InstalledLocalSubmission::run_original_model(
     @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
   }
   guard self.model.reads is Some(reads) else { return Err(Configuration) }
-  let prepared_works = match original.plan.mock_providers {
-    Some(providers) =>
-      reads.prepare_mock_model_works(
-        operation,
-        store,
-        request,
-        providers,
-        original.plan.bounds,
-        principal,
-        namespace_id,
-        clock,
-        work => self.model.retain_model_work(work),
-      )
-    None =>
-      reads.prepare_model_works(
-        operation,
-        request,
-        original.plan.installations,
-        original.plan.bounds,
-        store,
-        principal,
-        connection,
-        namespace_id,
-        clock,
-        work => self.model.retain_model_work(work),
-        https_write=policy.configured_https_write().map(pair => pair.1),
-      )
-  }
+  let prepared_works = original.plan.prepare_works(
+    reads,
+    operation,
+    request,
+    store,
+    principal,
+    connection,
+    namespace_id,
+    clock,
+    work => self.model.retain_model_work(work),
+    https_write=policy.configured_https_write().map(pair => pair.1),
+  )
   match prepared_works {
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))

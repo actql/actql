@@ -485,7 +485,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
         guard owner.model_run is Some(model) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        self.prepare_configured_model_works(owner, request, run, store)
+        self.prepare_selected_model_works(owner, request, run, store)
         let values_publication = if profile.source_free {
           values.map(values => {
             local_values_publication_payload_limit(run) |> ignore
@@ -554,7 +554,7 @@ async fn local_publish_original_model_execution(
     }
   }
   errdefer (if inputs is Files(_, _) { business.file.cancel_unclaimed_entry() })
-  let model_wait_driver = selection.original.configured_model_wait_driver(
+  let model_wait_driver = selection.original.select_scheduled_model_driver(
     selection,
     business,
     operation,

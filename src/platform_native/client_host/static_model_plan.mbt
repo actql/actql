@@ -62,13 +62,12 @@ pub fn NativeLocalModelRegistrations::pure_route(
   self : Self,
   http_available~ : Bool,
   registered_available~ : Bool,
-  mock_available~ : Bool,
 ) -> NativeLocalModelRoute? {
   match self.select(@local.Pure) {
-    MockRoute if mock_available => Some(MockRoute)
+    MockRoute => Some(MockRoute)
     OperatorRoute if (!self.http.is_empty() && http_available) ||
       registered_available => Some(OperatorRoute)
-    MockRoute | OperatorRoute | ConflictingRegistrations => None
+    OperatorRoute | ConflictingRegistrations => None
   }
 }
 

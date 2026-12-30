@@ -80,16 +80,15 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   prepared : @run_host.PreparedClientProgram,
   installations : Array[LocalModelHttpInstallationSettings],
   runtime : LocalPackagedRuntime,
+  route : @local_host.NativeLocalModelRoute,
+  environment : @checked.CheckEnvironment,
 ) -> Result[
-  LocalCommandModelCompilation?,
+  LocalCommandModelCompilation,
   (@local_host.NativeClientModelHttpIssue, String),
 ] raise ClientStop {
-  let count = @run_host.prepared_client_composed_infer_count(prepared).unwrap_or_else(() => {
-      stop("LocalOriginalModelUnavailable")
-    },
-  )
-  if count == 0 {
-    return Ok(None)
+  guard @run_host.prepared_client_composed_infer_count(prepared) is Some(count) &&
+    count > 0 else {
+    stop("LocalOriginalModelUnavailable")
   }
   guard self.business is Some(business) &&
     business.request_parent is Some(parent) &&
@@ -125,27 +124,25 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   })
   let contracts = runtime.installed_contracts
   let limits = @run_host.client_local_model_task_limits()
-  let configurations = match
-    self.project.bind(project => project.portable_model) {
-    Some(model) =>
-      model.configurations.unwrap_or_else(() => {
-        stop("LocalProjectBindingsUnavailable")
-      })
-    None => self.read_model_http_configurations(capture, installations, limits)
+  let select = match route {
+    MockRoute => {
+      guard self.project.bind(project => project.mock_declarations)
+        is Some(mock) else {
+        stop("LocalOriginalModelUnavailable")
+      }
+      occurrence => {
+        mock
+        .select_request_mock_model(occurrence, environment)
+        .map_err(message => ModelPreparationStop(message))
+      }
+    }
+    OperatorRoute =>
+      self.original_http_model_preparation(
+        capture, installations, runtime, limits,
+      )
+    ConflictingRegistrations => stop("LocalOriginalModelUnavailable")
   }
   let has_source = @run_host.prepared_client_has_checked_sources(prepared)
-  // Keep one first execution original per selected configuration. A
-  // repeated occurrence can borrow only through that configuration's exact
-  // same-Program and execution-contract check.
-  let slots = configurations.length().to_int64()
-  let retained = local_host_metadata_price(
-    local_host_metadata_units(2L + slots, 2L * slots + 2L, 2L, 0L),
-  )
-  local_host_metadata_prepare(retained, retained)
-  let original_executions : Array[@local_host.NativeModelHttpExecution?] = Array::make(
-    configurations.length(),
-    None,
-  )
   let plan = capture.prepare_original_model_compilation_plan(
     parent,
     input,
@@ -157,27 +154,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         ClientStop(message) => Err(ModelPreparationStop(message))
       }
     },
-    occurrence => {
-      capture
-      .prepare_native_model_occurrence_in_original_read(
-        runtime.physical,
-        configurations,
-        occurrence,
-        limits,
-        originals=Some(original_executions),
-        diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
-      )
-      .map_err(issue => {
-        if issue
-          is (ModelHttpBinding(original) | ModelHttpInstallation(original)) &&
-          original.preparation_refusal_problem() is Some((code, _)) {
-          ModelPreparationRefusal(original, code)
-        } else {
-          ModelPreparationStop(self.model_occurrence_issue(issue))
-        }
-      })
-      .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))
-    },
+    select,
     issue => {
       ModelPreparationStop(
         match issue {
@@ -204,7 +181,62 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   match plan {
     Err(ModelPreparationStop(message)) => stop(message)
     Err(ModelPreparationRefusal(issue, code)) => Err((issue, code))
-    Ok(plan) => Ok(Some({ program: prepared, plan, }))
+    Ok(plan) => Ok({ program: prepared, plan, })
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::original_http_model_preparation(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  installations : Array[LocalModelHttpInstallationSettings],
+  runtime : LocalPackagedRuntime,
+  limits : @compiler_environment.ModelTaskLimits,
+) -> ((@run_host.ClientInferOccurrence) -> Result[
+  (
+    @compiler_environment.ModelExecutionContract,
+    @local_host.NativeLocalEffectModelProvider,
+  ),
+  LocalCommandModelPreparationIssue,
+]) raise ClientStop {
+  let configurations = match
+    self.project.bind(project => project.portable_model) {
+    Some(model) =>
+      model.configurations.unwrap_or_else(() => {
+        stop("LocalProjectBindingsUnavailable")
+      })
+    None => self.read_model_http_configurations(capture, installations, limits)
+  }
+  // A repeated checked occurrence can borrow only the execution selected
+  // from its exact configuration and by the same Program.
+  let slots = configurations.length().to_int64()
+  let retained = local_host_metadata_price(
+    local_host_metadata_units(2L + slots, 2L * slots + 2L, 2L, 0L),
+  )
+  local_host_metadata_prepare(retained, retained)
+  let original_executions : Array[@local_host.NativeModelHttpExecution?] = Array::make(
+    configurations.length(),
+    None,
+  )
+  occurrence => {
+    capture
+    .prepare_native_model_occurrence_in_original_read(
+      runtime.physical,
+      configurations,
+      occurrence,
+      limits,
+      originals=Some(original_executions),
+      diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
+    )
+    .map_err(issue => {
+      if issue is (ModelHttpBinding(original) | ModelHttpInstallation(original)) &&
+        original.preparation_refusal_problem() is Some((code, _)) {
+        ModelPreparationRefusal(original, code)
+      } else {
+        ModelPreparationStop(self.model_occurrence_issue(issue))
+      }
+    })
+    .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))
   }
 }
 

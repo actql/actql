@@ -73,6 +73,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
+    selection === '--pure-project-mock-infer' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' ||
@@ -3570,6 +3571,97 @@ async function checkTerminalContent() {
   }
 }
 
+const pureProjectMockSdk = String.raw`
+import {connect} from '@actql/node';
+const [fixture, project, phase, handoff] = process.argv.slice(1);
+const {runTerminalMockWorkflow} = await import(fixture);
+process.chdir(project);
+await runTerminalMockWorkflow({
+  phase, variant: 'terminal-infer', handoffPath: handoff, connect, directory: project,
+});
+`;
+
+async function checkPureProjectMockInfer() {
+  const fixture = new URL('../adapters/host-node/fixtures/mock-project-terminal-public.mjs', import.meta.url).href;
+  const root = join(scratch.path, 'pure-project-mock-infer');
+  const original = terminalMockScenario('terminal-infer');
+  await mkdir(root, {mode: 0o700});
+  for (const entry of ['cli', 'sdk'] as const) {
+    const project = join(root, entry);
+    const home = join(root, entry + '-home');
+    await mkdir(home, {mode: 0o700});
+    const env: NodeJS.ProcessEnv = {...process.env, HOME: home};
+    delete env.OPENAI_API_KEY;
+    child([cli, 'init', '--template', 'churn-risk-mock', project], root, env, 'pure-mock-init-' + entry);
+    const data = join(project, 'mock/data.json');
+    const contents = await readFile(data);
+    const program = join(project, original.path);
+    await writeFile(program, original.source, {flag: 'wx'});
+    const state = join(project, '.actql');
+    const journal = join(state, localSqliteFormat.storeLocation.stateDirectory,
+      localSqliteFormat.storeLocation.journalDatabaseFile);
+    const writeCount = () => {
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        return database.prepare(`SELECT namespace, count(*) AS total FROM actql_records
+          WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements', 'client_effect_row_receipt')
+          GROUP BY namespace ORDER BY namespace`).all();
+      } finally {database.close();}
+    };
+    const withdraw = async () => {
+      await rename(program, program + '.withheld');
+      const answers = join(project, 'mock/churn-risk.v1.answers.yaml');
+      await rename(answers, answers + '.withheld');
+    };
+    let submitted, cold, modelRecords;
+    if (entry === 'cli') {
+      const configuration = join(project, 'actql.config.json');
+      child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: state})],
+        project, env, 'pure-mock-cli-adopt');
+      const native = (label: string, ...args: string[]) =>
+        child([cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args],
+          project, env, 'pure-mock-cli-' + label);
+      const issued = native('new', 'new-submission', '--request-id', 'pure-project-mock');
+      await writeFile(join(project, 'submission.json'), issued.stdout, {flag: 'wx'});
+      const input = ['--submission-ref-file', 'submission.json'];
+      submitted = native('submit', 'run', original.path, '--format', original.format,
+        '--operation-attempt-id', 'pure-project-mock', '--json', ...input);
+      const completed = JSON.parse(submitted.stdout);
+      assert.equal(completed.status, 'succeeded');
+      assert.equal(completed.control.physical_stop, 'confirmed');
+      const saved = JSON.parse(native('lookup', 'lookup-submission', ...input).stdout);
+      assert.equal(saved.phase, 'ready');
+      assert.deepEqual(saved.submissionRef, JSON.parse(issued.stdout));
+      await writeFile(join(project, 'ref.json'), JSON.stringify(saved.ref), {flag: 'wx'});
+      modelRecords = writeCount();
+      await withdraw();
+      cold = native('cold', 'read', '--ref-file', 'ref.json', ...input,
+        '--result-name', original.result, '--purpose', 'inspection', '--format', 'jsonl');
+      checkTerminalMockRows('terminal-infer', cold.stdout.trim().split('\n').map(row => JSON.parse(row)));
+      const observed = JSON.parse(native('status', 'status', completed.run_id, '--json').stdout);
+      assert.equal(observed.run_id, completed.run_id);
+      assert.equal(observed.status, 'succeeded');
+    } else {
+      const handoff = join(project, 'terminal-infer-receipt.json');
+      const sdk = (phase: 'capture' | 'recover') => child(['--input-type=module', '-e',
+        pureProjectMockSdk, fixture, project, phase, handoff], consumer, env, 'pure-mock-sdk-' + phase);
+      submitted = sdk('capture');
+      modelRecords = writeCount();
+      await withdraw();
+      cold = sdk('recover');
+    }
+    assert.deepEqual(modelRecords, [
+      {namespace: 'client_model_call_originals', total: original.modelStarts},
+      {namespace: 'client_model_call_settlements', total: original.modelStarts},
+    ]);
+    assert.notEqual(submitted.pid, cold.pid);
+    assert.deepEqual(writeCount(), modelRecords);
+    assert.deepEqual(await readFile(data), contents);
+    report.push({case: 'pure-project-mock-infer', entry, submitPid: submitted.pid, coldPid: cold.pid,
+      modelStarts: original.modelStarts, coldModelStarts: 0, writes: 0});
+  }
+}
+
 async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
   const fixture = nativeOrderedMockModelDeleteFixture(modelCount);
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -5920,6 +6012,8 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Installed File Effect with an unused Model');
   } else if (selection === '--ordered-file-model-reply-loss') {
     await checkOrderedFileModelReplyLoss(modelContext);
+  } else if (selection === '--pure-project-mock-infer') {
+    await checkPureProjectMockInfer();
   } else if (selection === '--ordered-mock-model-effect') {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {

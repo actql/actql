@@ -255,7 +255,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let model_route = model_registrations.pure_route(
     http_available=runtime.physical.has_native_model_http_transport(),
     registered_available=false,
-    mock_available=false,
   )
   let (inputs, input_refusal, model_compilation) = match submitted {
     Computation(prepared) => {
@@ -291,16 +290,16 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       })
       let (selected, refusal, model) = match
         @local_host.prepare_native_local_pure_submission(inputs, (route, _) => {
-          guard route is OperatorRoute &&
-            settings.model_http_installations is Some(installation) else {
-            stop("LocalOriginalModelUnavailable")
-          }
           self.prepare_model_compilation(
-            capture, prepared, installation, runtime,
+            capture,
+            prepared,
+            settings.model_http_installations.unwrap_or([]),
+            runtime,
+            route,
+            environment,
           )
         }) {
-        Ok((selected, model)) =>
-          (Some(selected), None, Ok(model.bind(value => value)))
+        Ok((selected, model)) => (Some(selected), None, Ok(model))
         Err(InputsRefused(InitialRefusal(_, refusal))) if resumed_input is None =>
           (None, Some(refusal), Ok(None))
         Err(InputsRefused(issue)) => self.stop_original_pure_inputs(issue)

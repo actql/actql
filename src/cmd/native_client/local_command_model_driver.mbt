@@ -1,7 +1,7 @@
 ///|
 // Build only from the already selected installation, Run and Store. Each
 // retained work slot is published to command cleanup before the next slot.
-fn LocalCommandBusinessPreparation::prepare_configured_model_works(
+fn LocalCommandBusinessPreparation::prepare_selected_model_works(
   self : Self,
   business : LocalCommandBusinessOriginal,
   request : @run_host.ClientRequestIdentity,
@@ -18,11 +18,10 @@ fn LocalCommandBusinessPreparation::prepare_configured_model_works(
     stop("LocalOriginalModelWorkUnavailable")
   }
   match
-    model.owner.prepare_model_works(
+    selection.plan.prepare_works(
+      model.owner,
       operation,
       request,
-      selection.plan.installations,
-      selection.plan.bounds,
       store,
       self.principal,
       self.connection,
@@ -189,7 +188,7 @@ fn LocalCommandBusinessPreparation::observe_configured_model_terminal(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::configured_model_wait_driver(
+fn LocalCommandPreparationOriginal::select_scheduled_model_driver(
   self : Self,
   selection : LocalCommandBusinessPreparation,
   business : LocalCommandBusinessOriginal,
@@ -198,20 +197,39 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   accepted : @local_host.NativeClientSubmittedIntentRecord,
   store_record_bytes : Int64,
 ) -> @local_values.LocalScheduledModelDriver? raise ClientStop {
-  guard selection.configuration.model_authorization is Some(_) else {
-    return None
-  }
-  guard business.model_run is Some(model) else {
+  guard business.model_run is Some(model) &&
+    selection.model_compilation is Ok(Some(selected)) else {
     stop("LocalOriginalModelDecisionUnavailable")
   }
-  let approval = selection.capture
-    .adopted_sdk_model_submission_approval_in_original_read(
-      business.file,
-      selection.model_source,
-      selection.environment,
+  let model_issue = issue => {
+    self.retain_primary(CommandBusinessModel(issue))
+    @local_values.Fenced
+  }
+  let operation_issue = issue => {
+    self.retain_primary(CommandStoreOperation(issue))
+    @local_values.Fenced
+  }
+  let driver = if selected.plan.mock_providers is Some(_) {
+    model.owner.original_mock_model_group_driver(
+      business.model_work,
+      operation,
+      publisher,
+      store_record_bytes,
+      accepted,
+      model_issue,
+      operation_issue,
     )
-    .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
-  match
+  } else {
+    guard selection.configuration.model_authorization is Some(_) else {
+      return None
+    }
+    let approval = selection.capture
+      .adopted_sdk_model_submission_approval_in_original_read(
+        business.file,
+        selection.model_source,
+        selection.environment,
+      )
+      .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
     model.owner.original_model_group_wait_driver(
       business.model_work,
       operation,
@@ -220,20 +238,16 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
       accepted,
       selection.connection,
       approval,
-      issue => {
-        self.retain_primary(CommandBusinessModel(issue))
-        @local_values.Fenced
-      },
-      issue => {
-        self.retain_primary(CommandStoreOperation(issue))
-        @local_values.Fenced
-      },
+      model_issue,
+      operation_issue,
       issue => {
         self.retain_primary(CommandAdoption(issue))
         @local_values.Fenced
       },
-    ) {
-    Ok(driver) => Some(driver)
+    )
+  }
+  match driver {
+    Ok(value) => Some(value)
     Err(issue) => {
       self.retain_primary(CommandBusinessModel(issue))
       stop("LocalOriginalModelDecisionUnavailable")

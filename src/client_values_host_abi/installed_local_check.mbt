@@ -477,7 +477,6 @@ fn InstalledLocalRuntime::selected_pure_model_route(
     registered_available=self.retained is Some(adopted) &&
       adopted.operator_registered_model_installations() is Some(_) &&
       self.registered_sdk is Some(_),
-    mock_available=true,
   )
 }
 

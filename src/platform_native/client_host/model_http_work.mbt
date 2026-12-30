@@ -706,3 +706,49 @@ pub fn NativeLocalModelReadOwnership::prepare_mock_model_works(
   }
   Ok(())
 }
+
+///|
+/// The selected compilation supplies the exact physical work for either kind
+/// of installed Model. Both callers retain the same work before proceeding.
+pub fn NativeLocalModelCompilationPlan::prepare_works(
+  self : Self,
+  reads : NativeLocalModelReadOwnership,
+  operation : NativeLocalStoreOperation,
+  request : @host.ClientRequestIdentity,
+  store : @publication_store.Store,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  clock : () -> String,
+  retain : (NativeClientMockModelWork) -> Unit,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  match self.mock_providers {
+    Some(providers) =>
+      reads.prepare_mock_model_works(
+        operation,
+        store,
+        request,
+        providers,
+        self.bounds,
+        principal,
+        namespace_id,
+        clock,
+        retain,
+      )
+    None =>
+      reads.prepare_model_works(
+        operation,
+        request,
+        self.installations,
+        self.bounds,
+        store,
+        principal,
+        connection,
+        namespace_id,
+        clock,
+        retain,
+        https_write~,
+      )
+  }
+}
