@@ -55,18 +55,17 @@ test "bounded binary Relation branch remains one checked physical task" {
   // Two discovery visits + the outer Result visit = 3. The branch helper
   // adds one Result visit, four bitmap slots reserved before allocation,
   // four Steps, six input ports and three reachability visits = 18 more.
-  // The Content-fusion probe visits the four compute Steps before this
-  // branch decision. No Serialize occurs, so the complete total is 21 + 4
-  // = 25; task ceiling zero stays valid because nothing is expanded.
-  // Retain the former low-budget refusals; 24 now stops before the last
-  // reachability visit after the independently charged fusion probe.
-  for work in [0, 2, 3, 4, 7, 8, 18, 20, 21, 24] {
+  // The Content-fusion probe visits the four compute Steps. The checked
+  // private Result scan visits both DataEdges, whose producer remains the
+  // same capture task. Total: 21 + 4 + 2 = 27. The original graph and its
+  // acquisition still fit task ceiling zero because nothing is expanded.
+  for work in [0, 2, 3, 4, 7, 8, 18, 20, 21, 24, 25, 26] {
     assert_true(
       @strategy.expand_internal_carrier_tasks(graph, 0, work) is Err(WorkLimit),
     )
   }
   let same = checkpoint_graph_issue(
-    @strategy.expand_internal_carrier_tasks(graph, 0, 25),
+    @strategy.expand_internal_carrier_tasks(graph, 0, 27),
   )
   assert_true(physical_equal(same, graph))
   assert_true(physical_equal(@strategy.graph_program(same), checked))

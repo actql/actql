@@ -201,7 +201,7 @@ test "external Relation-selected subgraph keeps both checked input ports" {
 }
 
 ///|
-test "retained external Relation selector splits only its Carrier consumer" {
+test "retained external Relation selector keeps its fused task and original producer ports" {
   let (_, environment, limits) = local_effect_export_fixture(graph=true)
   let document =
     #|{"version":"actql/0.1","id":"external-constructor-subgraph","stages":[
@@ -234,47 +234,23 @@ test "retained external Relation selector splits only its Carrier consumer" {
   }
   let prepared = preparation.unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 5)
-  // Retained constructor inputs alone keep the established fused MATCH task.
-  assert_eq(@strategy.graph_task_selected_step(graph, 1), None)
-  assert_eq(@strategy.graph_task_selected_step(graph, 2), Some(0))
-  assert_eq(@strategy.graph_task_selected_step(graph, 3), Some(1))
-  assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
-  assert_eq(@strategy.graph_task_selected_step(graph, 4), Some(2))
+  assert_eq(@strategy.graph_task_count(graph), 6)
   let program = @strategy.graph_program(graph)
   let owners = [
     @strategy.graph_task_owner(graph, 0).unwrap(),
-    @strategy.graph_task_owner(graph, 1).unwrap(),
     @strategy.graph_task_owner(graph, 2).unwrap(),
+    @strategy.graph_task_owner(graph, 3).unwrap(),
   ]
   let requirement_inventory = @context.stage_requirement_operations(
     @program_check.requirements(program),
   )
   assert_eq(@context.operation_closure_count(requirement_inventory), 55)
-  // Two Values requirements; five each for both constructors and MATCHes;
-  // eleven for the typed Subgraph operation. Three stage remap visits.
-  for task, expected in [2, 10, 5, 11, 5] {
-    assert_eq(@strategy.graph_task_operation_count(graph, task), Some(expected))
-    assert_eq(
-      @strategy.graph_task_numeric_observation_count(graph, task),
-      Some(0),
-    )
-  }
-  // Original DAG admission: former 43 + 55 contextual obligation visits
-  // + one root Result binding = 99. Repeated imported producer occurrences
-  // are distinct visits: rows 2; selections 10 + 2 * 2 = 14;
-  // query 21 + 2 * 2 + 14 = 39; total 2 + 14 + 39 = 55.
-  // classification 30 (including the five retained-selector edge visits);
-  // task mapping 8; edge mapping 33; controls 2; operations 36; Result 1.
-  // The full retained-selector scan costs five even when its match is last.
-  // Preserve previous low limits, including the former 153-unit success.
-  // Preserve the original pre-fusion-scan 122/126 cutpoints as refusals.
-  // With that former accounting, 208 was one short of
-  // the former complete graph. The adopted Content-fusion probe scans
-  // two rows Steps, two selections Steps and three query Steps: seven
-  // additional visits. No intermediate root Result and no Serialize occurs.
-  // 216 succeeds; retain 209 and the new one-short 215 as refusals.
-  for work in [0, 43, 66, 70, 99, 122, 126, 152, 153, 208, 209, 215] {
+  // Initial DAG admission still costs 99, including 55 contextual obligations
+  // and the root Result. Private Result classification visits the producer
+  // edges, then remaps each Values requirement to its own task. The earlier
+  // 216-work plan did not map both private Results to exact task outputs.
+  // Keep all earlier refusal cutpoints and check the new one-work boundary.
+  for work in [0, 43, 66, 70, 99, 122, 126, 152, 153, 208, 209, 215, 216, 226] {
     assert_true(
       @strategy.prepare_checked_dag(
         program,
@@ -286,29 +262,82 @@ test "retained external Relation selector splits only its Carrier consumer" {
       is Err(WorkLimit),
     )
   }
+  assert_true(
+    @strategy.prepare_checked_dag(
+      program,
+      owners,
+      5,
+      227,
+      source_free_root=true,
+    )
+    is Err(TaskLimit),
+  )
   let bounded = checkpoint_graph_issue(
     @strategy.prepare_checked_dag(
       program,
       owners,
-      20,
-      216,
+      6,
+      227,
       source_free_root=true,
     ),
   )
-  assert_true(physical_equal(@strategy.graph_program(bounded), program))
-  assert_eq(@strategy.graph_task_count(bounded), 5)
-  for task, expected in [None, None, Some(0), Some(1), Some(2)] {
-    assert_eq(@strategy.graph_task_selected_step(bounded, task), expected)
-    assert_true(
-      physical_equal(
-        @strategy.graph_task_owner(bounded, task).unwrap(),
-        owners[if task < 2 { task } else { 2 }],
-      ),
+  // Both plans bind separate Values producers, keep the selector fused and
+  // give each step of the subsequent Carrier consumer its own task.
+  let task_steps = [Some(0), Some(1), None, Some(0), Some(1), Some(2)]
+  let task_stages = [0, 0, 1, 2, 2, 2]
+  let task_operations = [1, 1, 10, 5, 11, 5]
+  let ports = [
+    (1, 2, 1, 1),
+    (0, 2, 0, 0),
+    (0, 3, 0, 0),
+    (1, 3, 1, 1),
+    (3, 4, 0, 0),
+    (2, 4, 1, 1),
+    (4, 5, 0, 1),
+  ]
+  for selected in [graph, bounded] {
+    assert_true(physical_equal(@strategy.graph_program(selected), program))
+    assert_eq(@strategy.graph_task_count(selected), 6)
+    for task, step in task_steps {
+      assert_eq(@strategy.graph_task_selected_step(selected, task), step)
+      assert_eq(
+        @strategy.graph_task_unit_index(selected, task),
+        Some(task_stages[task]),
+      )
+      assert_true(
+        physical_equal(
+          @strategy.graph_task_owner(selected, task).unwrap(),
+          owners[task_stages[task]],
+        ),
+      )
+      assert_eq(
+        @strategy.graph_task_operation_count(selected, task),
+        Some(task_operations[task]),
+      )
+      assert_eq(
+        @strategy.graph_task_numeric_observation_count(selected, task),
+        Some(0),
+      )
+    }
+    assert_eq(
+      @strategy.graph_stage_target_task(selected, 0, @pipeline.Step(0)),
+      Some(0),
     )
+    assert_eq(
+      @strategy.graph_stage_target_task(selected, 0, @pipeline.Step(1)),
+      Some(1),
+    )
+    assert_eq(@strategy.graph_task_input_count(selected, 4), Some(2))
+    assert_eq(@strategy.graph_data_count(selected), ports.length())
+    for index, (producer, consumer, input, step) in ports {
+      let edge = @strategy.graph_data_at(selected, index).unwrap()
+      assert_eq(
+        (edge.producer, edge.consumer, edge.input, edge.target),
+        (producer, consumer, input, @pipeline.Step(step)),
+      )
+    }
+    assert_eq(@strategy.graph_control_count(selected), 2)
+    assert_eq(@strategy.graph_result_count(selected), 1)
+    assert_eq(@strategy.graph_result_task(selected, 0), Some(5))
   }
-  assert_eq(@strategy.graph_task_input_count(bounded, 3), Some(2))
-  assert_eq(@strategy.graph_data_count(bounded), 7)
-  assert_eq(@strategy.graph_control_count(bounded), 2)
-  assert_eq(@strategy.graph_result_count(bounded), 1)
-  assert_eq(@strategy.graph_result_task(bounded, 0), Some(4))
 }

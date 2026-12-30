@@ -39,16 +39,16 @@ test "Carrier work bounds no-expansion classification and predecessor scans" {
   ).unwrap()
   // Two stage visits, one Result, two Steps and two ports, one predecessor
   // edge, the source Stage and its two Steps, its missing predecessor scan,
-  // then one suffix Step: 13 entries. The adopted Content fusion probe
-  // visits both compute Steps before classification: 13 + 2 = 15.
-  // No Serialize occurs, so neither visit returns early.
-  for work in [0, 3, 8, 10, 11, 12, 13, 14] {
+  // then one suffix Step: 13 entries. The Content fusion probe visits both
+  // compute Steps. Classifying private outputs also visits the one checked
+  // DataEdge: 13 + 2 + 1 = 16.
+  for work in [0, 3, 8, 10, 11, 12, 13, 14, 15] {
     assert_true(
       @strategy.expand_internal_carrier_tasks(graph, 0, work) is Err(WorkLimit),
     )
   }
   let same = checkpoint_graph_issue(
-    @strategy.expand_internal_carrier_tasks(graph, 0, 15),
+    @strategy.expand_internal_carrier_tasks(graph, 0, 16),
   )
   assert_true(physical_equal(same, graph))
 }
@@ -89,18 +89,20 @@ test "Carrier work bounds Result remapping and preserves the exact task shape" {
   // These are 11 entries; the former 8 omitted the obligation and bindings.
   // Classification costs 9: two stages, two Results, two Steps and one
   // port, plus the intermediate-Result Infer-prefix probe visiting exactly
-  // Values and Select before finding no Infer. Cache the classification once.
+  // Values and Select before finding no Infer. The shared Result selection
+  // verifies both Steps and the Select port, adding three more entries.
   // Mapping costs 5 (two stages and three tasks), edge reconstruction 5
   // (two stages, two selected Steps and one port), control remapping 1,
   // operation remapping 3 (two stages and the Values requirement), Results 2.
-  // Total: 36. Keep former 31/34-unit success budgets as refusals; 35
-  // stops before the second Result remap, and 36 preserves the same graph.
-  for work in [29, 30, 31, 32, 33, 34, 35] {
+  // Total: 39. At 38 the second Result still cannot be remapped.
+  for work in [29, 30, 31, 32, 33, 34, 35, 36, 38] {
     assert_true(
       @strategy.prepare_checked_dag(program, owners, 3, work) is Err(WorkLimit),
     )
   }
-  let graph = @strategy.prepare_checked_dag(program, owners, 3, 36).unwrap()
+  let graph = checkpoint_graph_issue(
+    @strategy.prepare_checked_dag(program, owners, 3, 39),
+  )
   assert_true(physical_equal(@strategy.graph_program(graph), program))
   assert_eq(@strategy.graph_task_count(graph), 3)
   assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
