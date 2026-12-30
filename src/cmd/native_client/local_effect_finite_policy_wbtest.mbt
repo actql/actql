@@ -178,7 +178,7 @@ fn effect_finite_cli_submission(
 }
 
 ///|
-async test "CLI Effect preflight requires its original Request while Policy remains fresh and unaccepted" {
+async test "CLI Effect Policy remains fresh and unaccepted before the original Request is compiled" {
   let (host, settings, crypto, installed) = effect_finite_cli_host(
     "cli-effect-finite-fresh",
   )
@@ -193,24 +193,6 @@ async test "CLI Effect preflight requires its original Request while Policy rema
     ),
     Ok("delete_due"),
   )
-  let refusal = try {
-    local_effect_prepare_start_with_clocks(
-      host,
-      settings,
-      crypto,
-      preparation,
-      reference,
-      installed,
-      scope,
-      () => "2026-10-12T00:00:00.000Z",
-      () => 1791763200002.0,
-    )
-    |> ignore
-    None
-  } catch {
-    ClientStop(reason) => Some(reason)
-  }
-  assert_eq(refusal, Some("LocalBusinessOriginalUnavailable"))
   let policy_preparation = preparation
   let request = local_effect_request_identity(
     policy_preparation,
@@ -319,18 +301,14 @@ async test "CLI Effect finite prefix selects an accepted original before an inva
     .lookup_submitted_run_policy(reference, original.request, 1791763200004.0)
     .unwrap()
   assert_true(
-    local_effect_prepare_start_with_clocks(
-      host,
-      settings,
-      crypto,
-      preparation,
+    binding.prepare_submission_policy(
       reference,
-      installed,
-      scope,
-      () => "not-a-time",
-      () => 1791763200005.0,
+      preparation,
+      original.request,
+      "not-a-time",
+      1791763200005.0,
     )
-    is AlreadyAccepted,
+    is Ok(Accepted(_)),
   )
   let after = binding
     .lookup_submitted_run_policy(reference, original.request, 1791763200006.0)
@@ -394,24 +372,16 @@ async test "CLI Effect finite prefix refuses an accepted legacy missing Policy i
     "legacy.accept",
   )
   |> ignore
-  let refused = try {
-    local_effect_prepare_start_with_clocks(
-      host,
-      settings,
-      crypto,
-      preparation,
+  assert_true(
+    binding.prepare_submission_policy(
       reference,
-      installed,
-      scope,
-      () => "2026-10-12T00:00:00.000Z",
-      () => 1791763200004.0,
+      preparation,
+      original.request,
+      "2026-10-12T00:00:00.000Z",
+      1791763200004.0,
     )
-    |> ignore
-    None
-  } catch {
-    ClientStop(reason) => Some(reason)
-  }
-  assert_eq(refused, Some("LocalRunPolicyPreparationUnavailable"))
+    is Err(CustodyLost),
+  )
   effect_finite_cli_ok(host.close(), "host.close")
 }
 

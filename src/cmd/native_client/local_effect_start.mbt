@@ -74,7 +74,7 @@ async fn local_effect_prepare_start(
   submitted : @local_host.NativeClientSubmittedIntentRecord,
   run : LocalRunInstallation,
   scope : String,
-  business~ : LocalCommandBusinessPreparation? = None,
+  business~ : LocalCommandBusinessPreparation,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   let submitted_cid = @run_host.client_submitted_intent_cid(
@@ -91,13 +91,10 @@ async fn local_effect_prepare_start(
   }
   // Verify the selected Request before choosing its Effect material identity.
   // Direct setup has its own preparation from the same Submission.
-  let submitted_input_cid = business.map(original => {
-    if !physical_equal(original.preparation, preparation) ||
-      @run_host.client_submitted_intent_cid(original.intent) != submitted_cid {
-      stop("LocalEffectRequestIdentityUnavailable")
-    }
-    submitted_cid
-  })
+  if !physical_equal(business.preparation, preparation) ||
+    @run_host.client_submitted_intent_cid(business.intent) != submitted_cid {
+    stop("LocalEffectRequestIdentityUnavailable")
+  }
   local_effect_prepare_start_with_clocks(
     host,
     settings,
@@ -109,8 +106,8 @@ async fn local_effect_prepare_start(
     local_utc_now,
     () => @env.now().to_double(),
     business~,
-    submitted_input_cid~,
-    submitted=Some(submitted),
+    submitted_input_cid=submitted_cid,
+    submitted~,
     target_recovery~,
   )
 }
@@ -128,12 +125,15 @@ async fn local_effect_prepare_start_with_clocks(
   scope : String,
   utc_now : () -> String,
   epoch_now : () -> Double,
-  business~ : LocalCommandBusinessPreparation? = None,
+  business~ : LocalCommandBusinessPreparation,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
-  submitted_input_cid~ : String? = None,
-  submitted~ : @local_host.NativeClientSubmittedIntentRecord? = None,
+  submitted_input_cid~ : String,
+  submitted~ : @local_host.NativeClientSubmittedIntentRecord,
 ) -> LocalEffectPreflightStatus raise ClientStop {
-  if !local_submit_allowed(host, settings, crypto, scope, business~) {
+  let submit_allowed = () => {
+    local_submit_allowed(host, settings, crypto, scope, business=Some(business))
+  }
+  if !submit_allowed() {
     stop("LocalSubmissionAuthorizationDenied")
   }
   let request_id = @local_host.native_client_submission_request_id(reference)
@@ -141,34 +141,29 @@ async fn local_effect_prepare_start_with_clocks(
     preparation,
     scope,
     request_id,
-    submitted_input_cid~,
+    submitted_input_cid=Some(submitted_input_cid),
   )
   let observed_at = utc_now()
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
-  let policy = local_run_policy_binding(host, settings, crypto, business~)
-  let selected = match (policy, business) {
-    (None, _) =>
+  let policy = local_run_policy_binding(
+    host,
+    settings,
+    crypto,
+    business=Some(business),
+  )
+  let selected = match policy {
+    None =>
       Ok(
         @local_host.NativeLocalRunPolicyPreparation::Pending(
           installed.retention,
           observed_at,
         ).compiled_run_preparation(),
       )
-    (Some(binding), None) =>
-      binding
-      .prepare_submission_policy(
-        reference,
-        preparation,
-        request,
-        observed_at,
-        epoch_now(),
-      )
-      .map(candidate => candidate.compiled_run_preparation())
-    (Some(binding), Some(original)) =>
+    Some(binding) =>
       local_business_policy_result(
-        original,
-        original.capture.prepare_local_compiled_run_in_original_read(
+        business,
+        business.capture.prepare_local_compiled_run_in_original_read(
           binding,
           reference,
           preparation,
@@ -181,7 +176,7 @@ async fn local_effect_prepare_start_with_clocks(
   }
   let (run, now, until) = match selected {
     Ok(ObserveAcceptedRun) => {
-      if !local_submit_allowed(host, settings, crypto, scope, business~) {
+      if !submit_allowed() {
         stop("LocalSubmissionAuthorizationDenied")
       }
       return AlreadyAccepted
@@ -192,16 +187,15 @@ async fn local_effect_prepare_start_with_clocks(
     Err(_) => stop("LocalRunPolicyPreparationUnavailable")
   }
   let configuration_cid = local_host_result(
-    match business {
-      None => host.configuration()
-      Some(original) => original.capture.configuration_in_original_read()
-    },
+    business.capture.configuration_in_original_read(),
   ).configuration_cid()
-  let registered_effect = match
-    (business, @local_host.native_client_submitted_preparation(preparation)) {
-    (Some(selected), EffectComputation(prepared)) =>
+  let submitted_preparation = @local_host.native_client_submitted_preparation(
+    preparation,
+  )
+  let registered_effect = match submitted_preparation {
+    EffectComputation(prepared) =>
       local_host_result(
-        selected.capture.prepare_registered_effect_in_original_read(
+        business.capture.prepare_registered_effect_in_original_read(
           prepared,
           Some(native_registered_create_sizing()),
           store_principal=Some(settings.principal),
@@ -209,80 +203,69 @@ async fn local_effect_prepare_start_with_clocks(
       )
     _ => None
   }
-  let registered_inputs = match
-    (
-      business,
-      registered_effect,
-      @local_host.native_client_submitted_preparation(preparation),
-    ) {
-    (Some(selected), Some(_), EffectComputation(prepared)) =>
-      Some(selected.select_registered_effect_inputs(prepared))
+  let registered_inputs = match (registered_effect, submitted_preparation) {
+    (Some(_), EffectComputation(prepared)) =>
+      Some(business.select_registered_effect_inputs(prepared))
     _ => None
   }
-  let original = match business {
-    None => stop("LocalBusinessOriginalUnavailable")
-    Some(original) =>
-      match
-        original.compile_effect_first(
-          scope,
-          configuration_cid,
-          run.namespace_id,
-          request_id,
-          now,
-          until,
-          request,
-          utc_now,
-          settings.model_http_installations,
-          registered_effect~,
-          registered_inputs~,
-          values=run.source_free,
-        ) {
-        Err(issue) if target_recovery is None &&
-          submitted is Some(record) &&
-          policy is Some(binding) &&
-          issue.submission_refusal() is Some(problem) => {
-          // Compilation has returned the Request loan. Now persist the
-          // refusal against the exact preparing Submission.
-          let failure = original.capture.compiled_preparation_refusal_in_original_read(
-            binding, record, problem, epoch_now,
-          )
-          raise local_compiled_run_failure(
-            original,
-            binding,
-            failure,
-            ordinary_values=false,
-          )
-        }
-        Err(EffectModelPreparation(issue)) =>
-          stop(original.original.effect_model_plan_stop(issue))
-        outcome => local_effect_compilation_result(outcome)
-      }
+  let original = match
+    business.compile_effect_first(
+      scope,
+      configuration_cid,
+      run.namespace_id,
+      request_id,
+      now,
+      until,
+      request,
+      utc_now,
+      settings.model_http_installations,
+      registered_effect~,
+      registered_inputs~,
+      values=run.source_free,
+    ) {
+    Err(issue) if target_recovery is None &&
+      policy is Some(binding) &&
+      issue.submission_refusal() is Some(problem) => {
+      // Compilation has returned the Request loan. Now persist the
+      // refusal against the exact preparing Submission.
+      let failure = business.capture.compiled_preparation_refusal_in_original_read(
+        binding, submitted, problem, epoch_now,
+      )
+      raise local_compiled_run_failure(
+        business,
+        binding,
+        failure,
+        ordinary_values=false,
+      )
+    }
+    Err(EffectModelPreparation(issue)) =>
+      stop(business.original.effect_model_plan_stop(issue))
+    outcome => local_effect_compilation_result(outcome)
   }
   if original.request != request {
     stop("LocalEffectSourceExecutionProfileNotSupported")
   }
-  let native_effect = match business {
-    Some(selected) if registered_effect is Some(plan) &&
-      registered_inputs is Some(sources) =>
-      selected.prepare_registered_effect_plan(original, plan, sources)
-    Some(selected) if selected.original.project is Some(project) &&
+  let native_effect = match (registered_effect, registered_inputs) {
+    (Some(plan), Some(sources)) =>
+      business.prepare_registered_effect_plan(original, plan, sources)
+    _ if business.original.project is Some(project) &&
       project.mock_declarations is Some(_) => {
-      selected.prepare_mock_effect_plan(original, run)
+      business.prepare_mock_effect_plan(original, run)
       true
     }
     _ => false
   }
-  if !local_submit_allowed(host, settings, crypto, scope, business~) {
+  if !submit_allowed() {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  if native_effect && business is Some(selected) && policy is Some(binding) {
+  if native_effect && policy is Some(binding) {
     let submission : @local_host.NativeLocalFileEffectSubmission = {
       reference,
       preparation,
       issued_at: now,
       now: epoch_now(),
     }
-    selected.run_file_effect(
+    business.run_file_effect(
       run,
       binding,
       submission,
