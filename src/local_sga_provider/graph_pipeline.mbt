@@ -1989,10 +1989,9 @@ pub fn provider(
     eligible,
     sequence => capacity_for(sequence),
     fn(sequence, inputs, max_rows, max_value_bytes, execution) {
-      let limits = {
-        ..limits,
-        max_work: Int32::min(limits.max_work, execution.max_work),
-      }
+      let value_work_limit = limits.max_work
+      let control_work_limit = Int32::min(value_work_limit, execution.max_work)
+      let limits = { ..limits, max_work: control_work_limit, }
       if !eligible(sequence) ||
         storage_bytes < 0L ||
         (
@@ -2277,9 +2276,7 @@ pub fn provider(
             limits,
             storage_bytes,
             () => true,
-            control_work_limit=Some(
-              Int32::min(limits.max_work, execution.max_work),
-            ),
+            control_work_limit=Some(control_work_limit),
           ) {
           Ok(active) => Some(active)
           Err(cause) => return Err(delta_apply_failure(cause))
@@ -2302,12 +2299,14 @@ pub fn provider(
               max_nodes: limits.max_value_nodes,
               max_depth: limits.max_value_depth,
               max_text_bytes: max_value_bytes,
-              max_work: limits.max_work,
+              // Value admission charges nodes and UTF-8 bytes. The separate
+              // control ceiling below charges the kernel and bounded polls.
+              max_work: value_work_limit,
             },
             policy.limits,
             limits.max_value_bytes,
             limits.max_value_bytes,
-            Int32::min(limits.max_work, execution.max_work),
+            control_work_limit,
           ) {
           Ok(active) => active
           Err(_) => return Err(issue())
