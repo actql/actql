@@ -20,6 +20,7 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
       selected,
       actual_execution,
       actual_measurement,
+      _,
     ) => {
       same_profile.val = physical_equal(selected, sequence) &&
         physical_equal(actual_execution, execution) &&
@@ -125,7 +126,7 @@ test "bounded family unsupported and oversized recipe keeps full conservative ca
       _ => true,
       _ => @execution.execution_capacity(1000L, 2000L),
       (_, _, _, _, _) => Err(@connector.InvalidLimits),
-      bounded_relation_capacity=Some((_, _, _) => quoted),
+      bounded_relation_capacity=Some((_, _, _, _) => quoted),
     )
     assert_true(
       managed_provider_bounded_relation_capacity(

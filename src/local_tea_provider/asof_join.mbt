@@ -207,7 +207,9 @@ pub fn asof_join_provider(
     // The prepaid Relation path binds both original inputs before repricing.
     // Keep the complete constructor inventory, including search workspace.
     bounded_relation_capacity=if bounded_constructor {
-      Some(@execution.generated_sequence_capacity)
+      Some((sequence, execution, measurement, _) => {
+        @execution.generated_sequence_capacity(sequence, execution, measurement)
+      })
     } else {
       None
     },

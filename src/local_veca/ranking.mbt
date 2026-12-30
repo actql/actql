@@ -305,7 +305,7 @@ fn ranking_checked_multiply(left : Int32, right : Int32) -> Int32? {
 }
 
 ///|
-fn ranking_workspace(
+pub fn ranking_workspace(
   rows : Int32,
   by : Int32,
   tie : Int32,

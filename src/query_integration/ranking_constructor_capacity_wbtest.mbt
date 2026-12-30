@@ -200,7 +200,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
     100,
   ).unwrap()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
-  let prepare_module = fn(observed) {
+  let prepare_module = fn(observed, workspace) {
     @local_connector.prepare_local_compute_module(
       registry,
       registration,
@@ -211,7 +211,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
       1,
       managed_providers=[
         @local_veca_provider.provider(
-          storage,
+          { ..storage, max_workspace_slots: workspace, },
           100000L,
           full,
           bounded_constructor=observed,
@@ -219,7 +219,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
       ],
     ).unwrap()
   }
-  let installed = prepare_module(true)
+  let installed = prepare_module(true, storage.max_workspace_slots)
   let capacity = @local_connector.local_module_managed_capacity(installed)
   let inputs = [
     ranking_name_output(source, "id", "rank", false),
@@ -232,6 +232,25 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   assert_true(full.retained_bytes > 536870912L)
   assert_true(quote.retained_bytes < 10000000L)
   assert_true(quote.retained_bytes + quote.execution_bytes < 536870912L)
+  // The installed carrier ceiling can span the entire execution budget.
+  // Its two actual receiving occurrences still need the same workspace.
+  let wide = prepare_module(
+    true,
+    (full.execution_bytes / @execution.execution_capacity_node_bytes()).to_int(),
+  )
+  let observed = @local_connector.local_module_prepaid_capacity(
+    wide,
+    0,
+    sequence,
+    prepaid_capacity_request(
+      owner,
+      source,
+      inputs,
+      @local_connector.local_module_managed_capacity(wide),
+    ),
+  ).unwrap()
+  assert_eq(observed.retained_bytes, quote.retained_bytes)
+  assert_eq(observed.execution_bytes, quote.execution_bytes)
   let uncaptured = prepaid_capacity_request(
     ranking_name_owner(source, ["bucket"], "id", "rank"),
     source,
@@ -246,7 +265,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   ).unwrap()
   assert_eq(fallback.retained_bytes, original.retained_bytes)
   assert_eq(fallback.execution_bytes, original.execution_bytes)
-  let prepaid_only = prepare_module(false)
+  let prepaid_only = prepare_module(false, storage.max_workspace_slots)
   let legacy = @local_connector.local_module_prepaid_capacity(
     prepaid_only, 0, sequence, request,
   ).unwrap()

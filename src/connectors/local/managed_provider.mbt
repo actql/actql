@@ -53,6 +53,7 @@ struct ManagedProvider {
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
+    Int32?,
   ) -> @execution.ExecutionCapacity?)?
   start : (
     @execution.GeneratedSequence,
@@ -233,6 +234,7 @@ pub fn managed_provider(
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
+    Int32?,
   ) -> @execution.ExecutionCapacity?)? = None,
 ) -> ManagedProvider {
   managed_provider_with_inputs(
@@ -270,6 +272,7 @@ pub fn managed_provider_with_inputs(
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
+    Int32?,
   ) -> @execution.ExecutionCapacity?)? = None,
 ) -> ManagedProvider {
   {
@@ -440,11 +443,12 @@ fn managed_provider_relation_quote(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   observed_output~ : Bool,
+  received_rows~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   guard provider.bounded_relation_capacity is Some(quote) &&
     managed_provider_accepts(provider, sequence) &&
     (provider.capacity)(sequence) is Some(original) &&
-    quote(sequence, execution, measurement) is Some(selected) &&
+    quote(sequence, execution, measurement, received_rows) is Some(selected) &&
     selected.retained_bytes <= original.retained_bytes else {
     return None
   }

@@ -162,7 +162,7 @@ pub fn sequence_match_provider(
     // A scalar capture only; the selected module supplies its SAME actual
     // execution/measurement profile when this pure recipe is invoked.
     let workspace_slots = limits.max_workspace_slots
-    Some((sequence, execution, measurement) => {
+    Some((sequence, execution, measurement, _) => {
       @execution.generated_bounded_sequence_match_capacity(
         sequence, execution, measurement, workspace_slots,
       )

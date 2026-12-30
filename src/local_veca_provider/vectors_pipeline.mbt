@@ -1542,9 +1542,32 @@ pub fn provider(
       )
     },
     bounded_relation_capacity=if bounded_constructor {
-      Some((sequence, execution, measurement) => {
+      Some((sequence, execution, measurement, received_rows) => {
+        // Count every authored occurrence, including repeated input ports.
+        // Their count also bounds the number of distinct physical ports.
+        let workspace = received_rows
+          .bind(rows => {
+            guard @execution.generated_sequence_step_at(sequence, 0)
+              is Some(@lower.VectorStep(prepared)) &&
+              @lower.vector_ranking_input_count(prepared) is Some(inputs) &&
+              @lower.vector_ranking_by_count(prepared) is Some(by) else {
+              return None
+            }
+            @veca.ranking_workspace(
+              rows,
+              by,
+              @lower.vector_ranking_tie_break_count(prepared).unwrap_or(0),
+              inputs,
+              inputs,
+              max_value_depth=limits.max_value_depth,
+            )
+          })
+          .unwrap_or(max_workspace_slots)
         @execution.generated_bounded_ranking_capacity(
-          sequence, execution, measurement, max_workspace_slots,
+          sequence,
+          execution,
+          measurement,
+          Int32::min(max_workspace_slots, workspace),
         )
       })
     } else {

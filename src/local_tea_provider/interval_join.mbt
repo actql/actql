@@ -173,7 +173,7 @@ pub fn interval_join_provider(
       )
     },
     bounded_relation_capacity=if bounded_constructor {
-      Some(fn(sequence, execution, measurement) {
+      Some(fn(sequence, execution, measurement, _) {
         @execution.generated_bounded_interval_capacity(
           sequence, execution, measurement, workspace_slots,
         )

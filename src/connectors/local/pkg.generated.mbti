@@ -185,7 +185,7 @@ pub fn local_sequence_has_carrier_input(@execution_relation.GeneratedSequence) -
 
 pub fn local_sequence_outputs_carrier(@execution_relation.GeneratedSequence) -> Bool
 
-pub fn managed_provider((@execution_relation.GeneratedSequence) -> Bool, (@execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?, (@execution_relation.GeneratedSequence, Array[@execution_relation.ProducerRead], Int32, Int32, @execution_relation.SequenceExecutionLimits) -> Result[ManagedProviderExecution, @connector_sdk.FixedComputeIssue], bounded_relation_capacity? : ((@execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?)?) -> ManagedProvider
+pub fn managed_provider((@execution_relation.GeneratedSequence) -> Bool, (@execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?, (@execution_relation.GeneratedSequence, Array[@execution_relation.ProducerRead], Int32, Int32, @execution_relation.SequenceExecutionLimits) -> Result[ManagedProviderExecution, @connector_sdk.FixedComputeIssue], bounded_relation_capacity? : ((@execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32?) -> @execution_relation.ExecutionCapacity?)?) -> ManagedProvider
 
 pub fn managed_provider_accepts(ManagedProvider, @execution_relation.GeneratedSequence) -> Bool
 
@@ -237,7 +237,7 @@ pub fn managed_provider_waiting(Int64, Int64) -> ManagedProviderPoll
 
 pub fn managed_provider_with_infer_relation_prefix(ManagedProvider, @execution_relation.GeneratedSequence, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, metered_output_start? : @execution_relation.ExecutionCapacity?) -> ManagedProvider
 
-pub fn managed_provider_with_inputs((@execution_relation.GeneratedSequence) -> Bool, (@execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?, (@execution_relation.GeneratedSequence, Array[ManagedProviderInput], Int32, Int32, @execution_relation.SequenceExecutionLimits) -> Result[ManagedProviderExecution, @connector_sdk.FixedComputeIssue], bounded_relation_capacity? : ((@execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?)?) -> ManagedProvider
+pub fn managed_provider_with_inputs((@execution_relation.GeneratedSequence) -> Bool, (@execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?, (@execution_relation.GeneratedSequence, Array[ManagedProviderInput], Int32, Int32, @execution_relation.SequenceExecutionLimits) -> Result[ManagedProviderExecution, @connector_sdk.FixedComputeIssue], bounded_relation_capacity? : ((@execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int32?) -> @execution_relation.ExecutionCapacity?)?) -> ManagedProvider
 
 pub fn managed_provider_with_numeric((@execution_relation.GeneratedSequence) -> Bool, (@execution_relation.GeneratedSequence) -> @execution_relation.ExecutionCapacity?, (@execution_relation.GeneratedSequence, Array[ManagedProviderInput], Int32, Int32, @execution_relation.SequenceExecutionLimits, @execution_relation.NumericAggregateExecution?) -> Result[ManagedProviderExecution, @connector_sdk.FixedComputeIssue]) -> ManagedProvider
 

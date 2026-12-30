@@ -1114,7 +1114,7 @@ pub fn provider(
       )
     },
     bounded_relation_capacity=if bounded_constructor {
-      Some((sequence, execution, measurement) => {
+      Some((sequence, execution, measurement, _) => {
         guard @execution.generated_bounded_events_projection_capacity(
             sequence, execution, measurement,
           )

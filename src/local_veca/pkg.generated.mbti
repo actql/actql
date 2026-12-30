@@ -88,6 +88,8 @@ pub fn ranking_stopped(RankingExecution) -> Bool
 
 pub fn ranking_supplied_input(@execution_relation.SuppliedRelationRead) -> RankingInput
 
+pub fn ranking_workspace(Int32, Int32, Int32, Int32, Int32, max_value_depth? : Int32) -> Int32?
+
 pub fn score_cleanup_pending(ScoreExecution) -> Bool
 
 pub fn score_max_noninterruptible_value_bytes(ScoreExecution) -> Int32

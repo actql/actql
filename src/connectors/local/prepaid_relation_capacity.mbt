@@ -79,6 +79,7 @@ pub fn[T] local_module_prepaid_capacity(
         priced,
         priced_measurement,
         observed_output=true,
+        received_rows=demand.input_rows,
       )
     None =>
       bounded_relation_chain_capacity(
@@ -101,6 +102,7 @@ pub fn[T] local_module_prepaid_capacity(
 priv struct LocalPrepaidRelationDemand {
   nodes : Int64
   input_nodes : Int64?
+  input_rows : Int32?
   text_bytes : Int32
 }
 
@@ -123,6 +125,9 @@ fn local_prepaid_relation_demand(
   let prior_rows : Map[Int32, Int32] = Map([])
   let proof_work = Ref(limits.max_work)
   let mut nodes = 1L
+  // Only a single constructor consumes these exact receiving occurrences.
+  // Multi-step sequences may also borrow intermediate outputs.
+  let mut input_rows = if count == 1 { Some(0) } else { None }
   let mut input_nodes : Int64? = Some(0L)
   let mut text = 0L
   let mut cell_text : Int32? = None
@@ -153,6 +158,12 @@ fn local_prepaid_relation_demand(
       if rows is Some(value) {
         inputs.push(value)
       }
+      input_rows = input_rows.bind(total => {
+        guard rows is Some(value) && value >= 0 && value <= 2147483647 - total else {
+          return None
+        }
+        Some(total + value)
+      })
       input_nodes = input_nodes.bind(total => {
         guard rows is Some(value) &&
           @lower.preparation_schema_at(prepared, target) is Some(schema) &&
@@ -225,6 +236,7 @@ fn local_prepaid_relation_demand(
     // Include every positional input occurrence and a receiving row forest.
     // Intermediate Results may coexist with original material or be measured
     // again by their consumer. An unproved input keeps the standing quote.
+    input_rows,
     input_nodes: input_nodes.bind(total => {
       @execution.checked_preparation_add_product(total, nodes, 1L)
     }),
