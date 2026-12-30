@@ -337,6 +337,7 @@ const terminalCases = [
 type TerminalCase = typeof terminalCases[number];
 type CrossCheck = TerminalCase | {cause: 'saved-response'; recoverWith: 'cli' | 'sdk'}
   | {cause: 'preparation'; code: string}
+  | {cause: 'undeclared-source'}
   | {cause: 'public-run-naming'};
 type State = {run_id: string; revision: number; status: string;
   control?: {revision: number; physical_stop: string};
@@ -438,7 +439,9 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
   const lateRefusal = crossCheck?.cause === 'preparation';
   const naming = crossCheck?.cause === 'public-run-naming';
+  const undeclaredSource = crossCheck?.cause === 'undeclared-source';
   const expectedRefusal = lateRefusal ? crossCheck.code
+    : undeclaredSource ? 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN'
     : 'expectedPreparationRefusal' in testCase ? testCase.expectedPreparationRefusal : undefined;
   const expectedContent = 'expectedContentBody' in testCase && typeof testCase.expectedContentBody === 'string'
     ? testCase.expectedContentBody : undefined;
@@ -449,8 +452,9 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   if (finish?.cause === 'item-limit') assert.notEqual(source, testCase.source);
   report.programSha256 = createHash('sha256').update(source).digest('hex');
   const fixture = {
-    modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
-    ...(crossCheck ? {terminalParity: modelRefusal} : {}),
+    modelItems: testCase.expectedPosts.length === 2 || (expectedRefusal && !undeclaredSource) ? 2 : 1,
+    ...(undeclaredSource ? {omitResourceClassifications: true} : {}),
+    ...(crossCheck && !undeclaredSource ? {terminalParity: modelRefusal} : {}),
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
     ...(testCase.csv ? {
@@ -1141,6 +1145,14 @@ if (selection !== '--terminal-parity' && selection !== '--public-run-naming') {
     for (const testCase of cases) await observeCase(entry, testCase);
   }));
   assert.equal(reports.length, cases.length * 2);
+}
+if (selection === '--additional-model-imports') {
+  for (const name of ['effect-import-values-and-file-model', 'effect-import-values-and-file-model-store']) {
+    const testCase = matrix.modelImports.find(candidate => candidate.name === name);
+    assert(testCase);
+    await Promise.all((['cli', 'sdk'] as const).map(entry =>
+      observeCase(entry, testCase, {cause: 'undeclared-source'})));
+  }
 }
 if (selection === '--additional-model-imports' || selection === '--terminal-parity') {
   const programs = ['c-m1-w0', 'c-m1-w1'].map(name => {

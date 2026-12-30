@@ -66,7 +66,7 @@ fn model_input_policy_at_fixture_result(
     result_dependencies: [],
     seen_result_dependencies: Map([]),
     receiving_import: None,
-    closed_local: false,
+    local_evidence: NotClosed,
     has_models: false,
   }
   prepare_target_source_policy(

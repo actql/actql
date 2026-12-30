@@ -894,6 +894,121 @@ test "composed Model input sees the literal-filtered Source policy behind an unc
 }
 
 ///|
+test "composed Model egress checks declared Source and authored VALUES on their own Result ports" {
+  let authored =
+    #|{"version":"actql/0.1","id":"mixed-import-egress","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":1,"text":"from-values"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id","text"]}}},{"id":"capture","inputs":{"remote":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"remote","filter":"id = 1","as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"main","inputs":{"left":{"result":{"stage":"seed","result":"rows"}},"right":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"cardinality":"one_to_one","select":{"id":"right.id","text":"left.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let parameter = authored
+    .replace(
+      old="\"stages\":",
+      new="\"params\":{\"label\":{\"type\":\"string\",\"default\":\"from-values\"}},\"stages\":",
+    )
+    .replace(
+      old="\"text\":\"from-values\"",
+      new="\"text\":{\"$param\":\"label\"}",
+    )
+  for
+    (document, unknown_source, refused) in [
+      (authored, false, false),
+      (authored, true, true),
+      (parameter, false, true),
+    ] {
+    let prepared = client_composed_whole_sibling_test_program(
+      unknown=unknown_source,
+      authored=Some(document),
+    )
+    let program = @strategy.graph_program(prepared_client_graph(prepared))
+    for stage in [0, 1] {
+      let original = @checked.unit_publication_at(program, stage, 0).unwrap()
+      let ordinary = @checked.publication_source_policy(original).unwrap()
+      assert_eq(
+        @checked.publication_policy_classification(ordinary),
+        @environment.Unknown,
+      )
+    }
+    guard prepared_client_composed_infer_occurrences(prepared)
+      is Some([occurrence]) else {
+      fail("one Model consuming both original ports")
+    }
+    let policy = @checked.prepare_infer_input_policy(
+      program,
+      occurrence.stage,
+      occurrence.step,
+      1000000,
+      1000000,
+      100000,
+      100,
+    )
+    assert_true(
+      policy is Some(@checked.CheckedSources(classification)) &&
+      classification ==
+      (if refused { @environment.Unknown } else { @environment.Internal }),
+    )
+    let execution = client_infer_graph_test_execution(
+      prepared,
+      occurrence=Some(occurrence),
+    )
+    let admission = prepare_client_infer_occurrence_egress(
+      occurrence,
+      execution,
+      () => {
+        Some({
+          classification: @environment.Public,
+          region: "fixture-region",
+          provider_retention: false,
+          training_use: false,
+        })
+      },
+    )
+    if refused {
+      assert_true(admission is Err(UnknownClassification))
+    } else {
+      assert_true(admission is Ok(EgressAdmitted(_)))
+    }
+  }
+}
+
+///|
+test "a Model consuming an imported VALUES Parameter alone keeps closed local egress" {
+  let document =
+    #|{"version":"actql/0.1","id":"local-parameter-egress","params":{"label":{"type":"string","default":"from-values"}},"stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":1,"text":{"$param":"label"}}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id","text"]}}},{"id":"main","inputs":{"rows":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let prepared = client_composed_whole_sibling_test_program(
+    authored=Some(document),
+  )
+  let program = @strategy.graph_program(prepared_client_graph(prepared))
+  guard prepared_client_composed_infer_occurrences(prepared)
+    is Some([occurrence]) else {
+    fail("one Model consuming only the VALUES Parameter")
+  }
+  assert_true(
+    @checked.prepare_infer_input_policy(
+      program,
+      occurrence.stage,
+      occurrence.step,
+      1000000,
+      1000000,
+      100000,
+      100,
+    )
+    is Some(@checked.ClosedLocal),
+  )
+  let execution = client_infer_graph_test_execution(
+    prepared,
+    occurrence=Some(occurrence),
+  )
+  assert_true(
+    prepare_client_infer_occurrence_egress(occurrence, execution, () => {
+      Some({
+        classification: @environment.Public,
+        region: "fixture-region",
+        provider_retention: false,
+        training_use: false,
+      })
+    })
+    is Ok(EgressAdmitted(_)),
+  )
+}
+
+///|
 test "composed egress refuses a Confidential contributing Whole View for either sibling" {
   let prepared = client_composed_whole_sibling_test_program(confidential=true)
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()

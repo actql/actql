@@ -665,13 +665,20 @@ pub fn checked_infer_model_result_dependency_matches(
 }
 
 ///|
+priv enum InferInputLocalEvidence {
+  NotClosed
+  ClosedProven
+  ClosedUnproven
+}
+
+///|
 priv struct InferInputWalk {
   producers : Array[(Int32, Int32)]
   seen : Map[(Int32, Int32), Bool]
   result_dependencies : Array[(BuiltResultInterface, Int32, Int32)]
   seen_result_dependencies : Map[(Int32, Int32, Int32), Bool]
   receiving_import : (Int32, BuiltResultInterface)?
-  mut closed_local : Bool
+  mut local_evidence : InferInputLocalEvidence
   mut has_models : Bool
 }
 
@@ -703,7 +710,7 @@ pub fn prepare_infer_input_policy(
     result_dependencies: [],
     seen_result_dependencies: Map([]),
     receiving_import: None,
-    closed_local: false,
+    local_evidence: NotClosed,
     has_models: false,
   }
   let policy = prepare_target_source_policy(
@@ -715,7 +722,7 @@ pub fn prepare_infer_input_policy(
     infer_input=Some(walk),
     import_depth=max_depth,
   )
-  if walk.closed_local {
+  if walk.local_evidence is (ClosedProven | ClosedUnproven) {
     return Some(ClosedLocal)
   }
   guard policy is Some(value) else { return None }
@@ -1627,7 +1634,7 @@ fn prepare_target_source_policy(
                     Some(original) => Some(original)
                     None => Some((index, interface))
                   },
-                  closed_local: false,
+                  local_evidence: NotClosed,
                   has_models: false,
                 }
                 let analyzed = prepare_target_source_policy(
@@ -1639,20 +1646,17 @@ fn prepare_target_source_policy(
                   infer_input=Some(child),
                   import_depth=import_depth - 1,
                 )
-                if child.has_models {
-                  walk.has_models = true
-                  analyzed
-                } else if child.closed_local {
-                  local_import = true
-                  unknown = unknown ||
-                    (
-                      output.source_policy is Some(policy) &&
-                      policy.unknown_provenance
-                    )
-                  found = true
-                  break
-                } else {
-                  analyzed
+                walk.has_models = walk.has_models || child.has_models
+                match child.local_evidence {
+                  NotClosed => analyzed
+                  ClosedProven | ClosedUnproven => {
+                    // The Model walk already checked this producer. Ordinary
+                    // Result publication can still be Unknown for literals.
+                    local_import = true
+                    unknown = unknown || child.local_evidence is ClosedUnproven
+                    found = true
+                    break
+                  }
                 }
               } else {
                 output.source_policy
@@ -1697,12 +1701,13 @@ fn prepare_target_source_policy(
       }
     }
   }
+  let unproven = unknown || unknown_predicates_or_labels || imported_unknown
   if infer_input is Some(walk) &&
     sources.is_empty() &&
     locals.is_empty() &&
     !walk.has_models &&
     (!generators.is_empty() || local_import) {
-    walk.closed_local = true
+    walk.local_evidence = if unproven { ClosedUnproven } else { ClosedProven }
     return None
   }
   let occurrences : Array[SourcePolicyOccurrence] = []
@@ -1717,13 +1722,11 @@ fn prepare_target_source_policy(
   }
   let effective = prepare_effective_policy(
     occurrences,
-    unknown ||
+    unproven ||
     (
       checked_authored_literals &&
       publication_authored_value_unknown(model_egress, true)
-    ) ||
-    unknown_predicates_or_labels ||
-    imported_unknown,
+    ),
     budget,
     model_egress~,
   )

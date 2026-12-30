@@ -27,7 +27,7 @@ const principal = 'numeric-operator', connection = 'cli';
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
     dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
-    terminalParity?: 'activation' | 'raw' | 'ordinary'}};
+    terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -65,6 +65,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     [name, await readFile(join(runtime, 'data', name + '.json'), 'utf8')]))) as Record<typeof names[number], string>;
   const eightRows = selection === '--eight-row-source';
   const fixture = modelProgram?.fixture;
+  const declareResources = selection !== '--omit-resource-classifications' && !fixture?.omitResourceClassifications;
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
     runtimeWire, maxRows: 32,
     maxArtifactRows: 32, additionalResultNames: ['answer'], resultPayloadBytes: fixture?.resultPayloadBytes});
@@ -189,7 +190,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       : sources === 'lookup-file-store' || resident
         ? {files: 'internal', contents: 'internal'}
         : sources === 'file-store' ? {files: 'internal'} : {};
-    if (selection !== '--omit-resource-classifications') {
+    if (declareResources) {
       for (const [resource, classification] of Object.entries(resourceClassifications)) {
         addDeclaredPolicy('local', resource, 'local/0.1', classification);
       }
@@ -207,7 +208,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       account.entries.push(permit('ph1-file-labels', 'labels', ['read'], 'local'));
     }
     const connections = {local: {connector: 'local', root: '../data',
-      ...(declaredPolicies.size > 0 && selection !== '--omit-resource-classifications' ? {resourceClassifications} : {}), tables},
+      ...(declareResources && declaredPolicies.size > 0 ? {resourceClassifications} : {}), tables},
       ...(withStore ? {destination: {connector: 'local', root: '../destination'}} : {}),
       ...(sources === 'file-rest' ? {unused_calendar: {
       connector: 'calendar', api_origin: endpoint.origin, ca_path: certPath,
