@@ -729,10 +729,9 @@ fn infer_scope_expected_sources(
 ] {
   let owner = occurrence.owner
   let graph = owner.graph
-  match infer_scope_expected_whole_sources(occurrence) {
-    Ok(Some(expected)) => return Ok(expected)
-    Ok(None) => ()
-    Err(issue) => return Err(issue)
+  let direct = select_client_direct_acquisition_occurrences(owner, 1000000).to_option()
+  if direct is Some(direct) && direct.scope_requires_source_observations() {
+    return infer_scope_expected_direct_sources(occurrence, direct)
   }
 
   if plan is Some(selected) && selected.serialization is Some(component) {
@@ -829,108 +828,53 @@ fn infer_scope_expected_sources(
   if count < 1 || occurrence.task < count {
     return Err(UnsupportedBindings)
   }
-  guard client_infer_composed_source_origin(occurrence) is Some(original) else {
+  guard direct is Some(direct) &&
+    client_direct_acquisition_occurrence_count(direct) == count else {
     return Err(ForeignInput)
   }
-  if client_infer_occurrence_coordinates(original) !=
-    client_infer_occurrence_coordinates(occurrence) {
-    return infer_scope_expected_sources(original)
-  }
-  let pipeline = @lower.pipeline(
-    @lower.bound_preparation(occurrence.preparation),
-  )
-  let incoming : Array[(Int32, Int32)] = []
-  for index in 0..<@strategy.graph_data_count(graph) {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return Err(ForeignInput)
-    }
-    if @strategy.data_edge_consumer(edge) == occurrence.task {
-      incoming.push(
-        (@strategy.data_edge_producer(edge), @strategy.data_edge_input(edge)),
-      )
-    }
-  }
-  if incoming.length() != count {
-    return Err(ForeignInput)
-  }
-  let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
-  for task in 0..<count {
-    let ports = incoming.filter(edge => edge.0 == task)
-    guard ports.length() == 1 &&
-      @pipeline.input_at(pipeline, ports[0].1) is Some((name, _)) &&
-      @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
-      prepare_client_query_acquisition(owner, stage, 0) is Ok(acquisition) &&
-      @planning.query_acquisition_source_evidence_facts(acquisition)
-      is Some(facts) else {
-      return Err(ForeignInput)
-    }
-    if expected.any(item => item.0 == name) {
-      return Err(ForeignInput)
-    }
-    expected.push((name, facts))
-  }
-  match checked_keyed_source_coordinates(owner, Some(occurrence)) {
-    Ok(None) => ()
-    Ok(Some((stage, input, join))) => {
-      guard stage == occurrence.stage &&
-        join < occurrence.step &&
-        prepare_client_keyed_acquisition(
-          owner,
-          stage,
-          input,
-          1000000,
-          join_step=Some(join),
-        )
-        is Ok(keyed) &&
-        client_keyed_acquisition_coordinates(keyed) is Some((_, task, _)) &&
-        task == occurrence.task &&
-        @planning.keyed_source_evidence_facts(keyed.facts) is Some(facts) else {
-        return Err(ForeignInput)
-      }
-      // Source declaration ordinals and lowered input slots are distinct. Use
-      // the same original declared name as the live composed lookup projection.
-      let subject = @checked.source_execution_subject(keyed.check)
-      let name = @acquisition.declaration(subject.source).input_name
-      guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) &&
-        !expected.any(item => item.0 == name) else {
-        return Err(ForeignInput)
-      }
-      expected.push((name, facts))
-    }
-    Err(_) => return Err(ForeignInput)
-  }
-  Ok(expected)
+  infer_scope_expected_direct_sources(occurrence, direct)
 }
 
 ///|
-// Current checked Source selections for the same saved provenance reader.
-// This is immutable original metadata, never a query, capture or fresh read.
-fn infer_scope_expected_whole_sources(
+// A supplied physical port keeps its Source observation even when Result
+// manifests already account for every input port.
+fn ClientDirectAcquisitionOccurrences::scope_requires_source_observations(
+  self : Self,
+) -> Bool {
+  self.bindings.any(binding => binding is SupplyPort(_, _))
+}
+
+///|
+// Resolve the same checked receiving port as live binding. A Result can
+// carry its Source ancestry through intervening Units without adding a read.
+fn infer_scope_expected_direct_sources(
   occurrence : ClientInferOccurrence,
+  direct : ClientDirectAcquisitionOccurrences,
 ) -> Result[
-  Array[(String, @planning.QuerySourceEvidenceFacts)]?,
+  Array[(String, @planning.QuerySourceEvidenceFacts)],
   ClientInferCallScopeIssue,
 ] {
   let owner = occurrence.owner
-  guard select_client_direct_acquisition_occurrences(owner, 1000000)
-    is Ok(direct) else {
-    return Ok(None)
-  }
   let original = client_infer_composed_source_origin(occurrence)
   if original is Some(first) &&
     client_infer_occurrence_coordinates(first) !=
     client_infer_occurrence_coordinates(occurrence) {
-    return infer_scope_expected_whole_sources(first)
+    return infer_scope_expected_direct_sources(first, direct)
   }
+  if direct.scope_requires_source_observations() && original is None {
+    return Err(ForeignInput)
+  }
+  let program = @strategy.graph_program(owner.graph)
+  let pipeline = @lower.pipeline(
+    @lower.bound_preparation(occurrence.preparation),
+  )
   let expected : Array[(String, @planning.QuerySourceEvidenceFacts)] = []
   let expected_checks : Array[(String, @checked.SourceExecution)] = []
-  let mut invalid_port = false
-  let mut whole = 0
   for slot in 0..<client_direct_acquisition_occurrence_count(direct) {
     guard client_direct_acquisition_occurrence_at(direct, slot)
       is Some((stage, input, _)) &&
       @context.program_identity_stage_requests(
-        @checked.source_identity(@strategy.graph_program(owner.graph)),
+        @checked.source_identity(program),
         stage,
       )
       is Some(requests) else {
@@ -946,23 +890,22 @@ fn infer_scope_expected_whole_sources(
       ).0 {
       Ok(@acquisition.QueryRoute(acquisition)) =>
         @planning.query_acquisition_source_evidence_facts(acquisition)
-      Ok(@acquisition.WholeInputRoute(acquisition)) => {
-        whole += 1
+      Ok(@acquisition.WholeInputRoute(acquisition)) =>
         @planning.source_acquisition_evidence_facts(acquisition)
-      }
       Err(_) => return Err(ForeignInput)
     }
     let name = model_effect_checked_source_port_name(
-      @strategy.graph_program(owner.graph),
+      program,
       occurrence.stage,
       direct.checks[slot],
     )
     if name is Some(name) &&
+      @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) &&
       facts is Some(facts) &&
       !expected_checks.any(entry => {
         entry.0 == name &&
         !model_effect_checks_share_result_port(
-          @strategy.graph_program(owner.graph),
+          program,
           occurrence.stage,
           name,
           entry.1,
@@ -972,14 +915,8 @@ fn infer_scope_expected_whole_sources(
       expected.push((name, facts))
       expected_checks.push((name, direct.checks[slot]))
     } else {
-      invalid_port = true
+      return Err(ForeignInput)
     }
-  }
-  if whole == 0 {
-    return Ok(None)
-  }
-  if invalid_port || original is None {
-    return Err(ForeignInput)
   }
 
   match checked_keyed_source_coordinates(owner, Some(occurrence)) {
@@ -1003,14 +940,15 @@ fn infer_scope_expected_whole_sources(
       let name = @acquisition.declaration(
           @checked.source_execution_subject(keyed.check).source,
         ).input_name
-      if expected.any(entry => entry.0 == name) {
+      if !(@pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_))) ||
+        expected.any(entry => entry.0 == name) {
         return Err(ForeignInput)
       }
       expected.push((name, facts))
     }
     Err(_) => return Err(ForeignInput)
   }
-  Ok(Some(expected))
+  Ok(expected)
 }
 
 ///|
@@ -1125,10 +1063,14 @@ pub fn read_client_infer_saved_call_scope(
       @publication.publication_contract_identity(definition) {
       []
     } else {
-      match infer_scope_expected_whole_sources(occurrence) {
-        Ok(Some(value)) => value
-        Ok(None) => []
-        Err(issue) => return Err(issue)
+      match
+        select_client_direct_acquisition_occurrences(occurrence.owner, 1000000) {
+        Ok(direct) if direct.scope_requires_source_observations() =>
+          match infer_scope_expected_direct_sources(occurrence, direct) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+        _ => []
       }
     }
   } else {

@@ -425,6 +425,61 @@ test "historical independent INFER scopes resolve the same checked Source by its
 }
 
 ///|
+test "historical INFER source scope follows the original checked Result through intermediate Units" {
+  let base = admit_client_check_environment(
+    local_normalization_environment_wire,
+    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let seed =
+    #|{"id":"seed","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
+  let intermediate =
+    #|{"id":"NEXT","inputs":{"prior":{"result":{"stage":"PREVIOUS","result":"rows"}}},"steps":[{"from":"prior","select":["id","amount"],"as":"projected"}],"results":{"rows":{"from":"projected","fields":["id","amount"]}}}
+  let model =
+    #|{"id":"model","inputs":{"items":{"result":{"stage":"PREVIOUS","result":"rows"}}},"steps":[{"derive":{"text":{"literal":"input"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessed"}],"results":{"rows":{"from":"assessed","fields":["id","outcome","value"]}}}
+  for depth in [0, 1, 3] {
+    let stages = [seed]
+    let mut previous = "seed"
+    for index in 0..<depth {
+      let next = "projection_\{index}"
+      stages.push(
+        intermediate
+        .replace_all(old="NEXT", new=next)
+        .replace_all(old="PREVIOUS", new=previous),
+      )
+      previous = next
+    }
+    stages.push(model.replace_all(old="PREVIOUS", new=previous))
+    let document =
+      #|{"version":"actql/0.1","id":"original-source-through-result","stages":[
+    let ending =
+      #|],"results":{"answer":{"from":{"stage":"model","result":"rows"}}}}
+    let prepared = prepare_effect_free_client_program(
+      document + stages.join(",") + ending,
+      Json,
+      client_composed_effect_test_environment(base),
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+    let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+    assert_eq(@strategy.graph_captured_prefix(prepared.graph), 1)
+    let original = @planning.query_acquisition_source_evidence_facts(
+      prepare_client_query_acquisition(prepared, 0, 0).unwrap(),
+    ).unwrap()
+    let resolved = infer_scope_expected_sources(occurrence).unwrap()
+    assert_eq(resolved.length(), 1)
+    assert_eq(resolved[0].0, "items")
+    assert_eq(resolved[0].1.source_ref, original.source_ref)
+    assert_eq(resolved[0].1.source_contract_cid, original.source_contract_cid)
+    assert_eq(
+      resolved[0].1.source_data_policy_cid,
+      original.source_data_policy_cid,
+    )
+  }
+}
+
+///|
 test "common graph retains both independent Model barriers and rejects incomplete or substituted inventories" {
   let prepared = client_two_independent_infer_test_program()
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()

@@ -166,10 +166,7 @@ test "one original Result import and one inline Source retain both Model source 
     )
   }
   assert_eq(
-    infer_scope_expected_whole_sources(occurrence)
-    .unwrap()
-    .unwrap()
-    .map(value => value.0),
+    infer_scope_expected_sources(occurrence).unwrap().map(value => value.0),
     ["rows", "inline"],
   )
   let accepted = admit(originals)
@@ -238,10 +235,7 @@ test "inline Source and original import closure survives the following Model bou
   )
   assert_true(client_infer_composed_sources_matches(accepted, second))
   assert_eq(
-    infer_scope_expected_whole_sources(second)
-    .unwrap()
-    .unwrap()
-    .map(value => value.0),
+    infer_scope_expected_sources(second).unwrap().map(value => value.0),
     ["rows", "inline"],
   )
 }
