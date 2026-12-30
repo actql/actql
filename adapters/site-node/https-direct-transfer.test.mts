@@ -11,7 +11,7 @@ import type {TLSSocket} from 'node:tls';
 import type {OutgoingHttpHeaders} from 'node:http';
 import test, {type TestContext} from 'node:test';
 import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
-import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
+import {openRetainedFileFixture, type RetainedFileFixture} from './fixtures/retained-file.fixture.mjs';
 import {bindDirectTransferHttps} from './https-direct-transfer.mjs';
 import {sendHttpsDirectTransfer, startHttpsDirectTransferReceiver} from './https-direct-transfer.fixture.mjs';
 import {openSqliteTransferJournal} from './sqlite-transfer-journal.fixture.mjs';
@@ -97,7 +97,7 @@ type FixtureOptions = {
   sourceSiteGeneration?: number;
 };
 
-async function body(store: LocalRetainedStore, value: string) {
+async function body(store: RetainedFileFixture, value: string) {
   const bytes = Buffer.from(value, 'utf8');
   const writer = store.reserve(bytes.byteLength);
   await writer.start();
@@ -150,7 +150,7 @@ async function postCancel(setup: Parameters<typeof receiverRequest>[0], requestC
 
 async function startReceiver(
   material: Material,
-  destinationStore: LocalRetainedStore,
+  destinationStore: RetainedFileFixture,
   journal: Journal,
   authorize?: ReceiverOptions['authorize'],
   sourceSiteGeneration = 1,
@@ -187,14 +187,14 @@ async function fixture(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'actql-direct-transfer-'));
   const material = await certificates(root);
-  const sourceStore = await createLocalRetainedStore({
+  const sourceStore = await openRetainedFileFixture({
     parentDirectory: root,
     capacityBytes: 1024,
     maxFrameBytes: 4,
     maxEntries: 8,
     maxReadersPerBody: 2,
   });
-  const destinationStore = await createLocalRetainedStore({
+  const destinationStore = await openRetainedFileFixture({
     parentDirectory: root,
     capacityBytes: 1024,
     maxFrameBytes: 4,

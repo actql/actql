@@ -47,7 +47,7 @@ import {startHttpsDirectTransferReceiver} from
   '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {openSqliteTransferJournal} from
   '../adapters/site-node/sqlite-transfer-journal.fixture.mjs';
-import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
+import {openRetainedFileFixture} from '../adapters/site-node/fixtures/retained-file.fixture.mjs';
 
 type Coordinator = typeof import('./fixtures/resident-host.mjs')['residentHost'];
 type RunHost = ReturnType<typeof residentProgramIssuer> & ReturnType<typeof residentRetainedIssuer>;
@@ -204,7 +204,7 @@ const openssl = (...args: string[]) =>
 
 let gateway!: Gateway;
 let receiver!: Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
-let receiverStore!: Awaited<ReturnType<typeof createLocalRetainedStore>>;
+let receiverStore!: Awaited<ReturnType<typeof openRetainedFileFixture>>;
 let receiverJournal!: ReturnType<typeof openSqliteTransferJournal>;
 let currentSite: ResidentSite | undefined;
 let ackLossProxy: Awaited<ReturnType<typeof observationAckLossProxy>> | undefined;
@@ -385,7 +385,7 @@ try {
 
   // The Cloud's Result ingress: a direct Transfer destination.
   const transferControl = bindTransferFixture(moonModule);
-  receiverStore = await createLocalRetainedStore({parentDirectory: root,
+  receiverStore = await openRetainedFileFixture({parentDirectory: root,
     // The receiver keeps every Result it gets during the whole test.
     capacityBytes: 1048576, maxFrameBytes: 65536, maxEntries: 64,
     maxReadersPerBody: 2});

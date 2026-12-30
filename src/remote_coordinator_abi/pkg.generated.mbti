@@ -2,6 +2,7 @@
 package "actql/actql/remote_coordinator_abi"
 
 import {
+  "actql/actql/platform_native/filesystem",
   "actql/actql/publication_payload",
   "actql/actql/remote_bundle",
   "actql/actql/remote_site_protocol",
@@ -291,6 +292,38 @@ pub fn coordinator_restore_durable(@remote_site_protocol.CoordinatorDispatchJour
 
 pub fn coordinator_restore_durable_output(@remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DurableCoordinatorOutputRecord) -> Result[@remote_site_protocol.CoordinatorOutputRecord, @remote_site_protocol.DispatchIssue]
 
+pub fn coordinator_retained_fixture_append(RetainedFixtureFile, Bytes) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_close(RetainedFixtureRoot) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_finish_reader(RetainedFixtureReader) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_next(RetainedFixtureReader, Int32) -> Result[@filesystem.NativeFileChunk, String]
+
+pub fn coordinator_retained_fixture_open(String, Int64, Int64) -> Result[RetainedFixtureRoot, String]
+
+pub fn coordinator_retained_fixture_open_reader(RetainedFixtureFile, Int64) -> Result[RetainedFixtureReader, String]
+
+pub fn coordinator_retained_fixture_read_reserved(RetainedFixtureRoot) -> Int64
+
+pub fn coordinator_retained_fixture_release(RetainedFixtureFile) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_reserve(RetainedFixtureRoot, Int64) -> Result[RetainedFixtureReservation, String]
+
+pub fn coordinator_retained_fixture_reserved(RetainedFixtureRoot) -> Int64
+
+pub fn coordinator_retained_fixture_return(RetainedFixtureReservation) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_return_opening(@filesystem.NativeWriterOpenFailure) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_return_reader(RetainedFixtureReader) -> Result[Unit, String]
+
+pub fn coordinator_retained_fixture_seal(RetainedFixtureFile, Int32, String) -> Result[String, String]
+
+pub fn coordinator_retained_fixture_start(RetainedFixtureReservation, String) -> Result[RetainedFixtureFileOpen, String]
+
+pub fn coordinator_retained_fixture_stop(RetainedFixtureFile) -> Unit
+
 pub fn coordinator_select_site_candidate(FixedArray[Int64], FixedArray[String]) -> Int32
 
 pub fn coordinator_transfer_custody_facts(String, Int32, Int32, Int64) -> Result[FixedArray[String], @remote_transfer.RemoteTransferIssue]
@@ -311,6 +344,19 @@ pub(all) struct CoordinatorBundleFixture {
 }
 
 type CoordinatorCheckedOutputPlan
+
+type RetainedFixtureFile
+
+pub(all) struct RetainedFixtureFileOpen {
+  file : RetainedFixtureFile?
+  failure : @filesystem.NativeWriterOpenFailure?
+}
+
+type RetainedFixtureReader
+
+type RetainedFixtureReservation
+
+type RetainedFixtureRoot
 
 // Type aliases
 

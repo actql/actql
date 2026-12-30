@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 // A clean checkout cannot identify build outputs that Git ignores.
 const modules = Object.freeze([
   'benchmark_obligations/benchmark_obligations.js',
+  'remote_coordinator_abi/remote_coordinator_abi.js',
   'connectors/duckdb/host_node/host_node.js',
   'client_values_host_abi/client_values_host_abi.js',
   'physical_strategy_example/physical_strategy_example.js',

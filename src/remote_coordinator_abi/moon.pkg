@@ -9,5 +9,10 @@ import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/checkpoint_runtime" @checkpoint,
+  "actql/actql/physical_resources" @resources,
+  "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/retained_task_file" @retained,
+  "actql/actql/platform_node/local_filesystem" @node,
+  "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
 }

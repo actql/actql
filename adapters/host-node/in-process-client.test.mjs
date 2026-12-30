@@ -4,14 +4,14 @@ import './deferred-ingress-original-snapshot.test.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdtemp, rmdir} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {mkdtemp, open, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {setImmediate} from 'node:timers/promises';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {authorizedLocalResultFrames} from './in-process-result.mjs';
-import {createLocalRetainedStore} from '../store-local/files.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
@@ -79,20 +79,33 @@ test('Checkpoint listing does not grant review access', async t => {
 async function localDelivery(t, {signal, maxRowBytes = 1024,
   readFailure, terminalFailure} = {}) {
   const parentDirectory = await mkdtemp(join(tmpdir(), 'actql-local-read-'));
-  const physical = await createLocalRetainedStore({parentDirectory,
-    capacityBytes: 1024, maxFrameBytes: 1024});
+  const path = join(parentDirectory, 'original-result.jsonl');
+  const rows = [7, 8, 9, 10].map(value => JSON.stringify({value}));
+  const payload = Buffer.from(rows.join('\n'));
+  await writeFile(path, payload, {flag: 'wx', mode: 0o600});
   let iterator;
+  let activeReaders = 0;
+  const physical = {status: () => ({
+    activeReaders, reservedReadBufferBytes: activeReaders * payload.byteLength,
+  })};
+  const body = {
+    available: () => existsSync(path),
+    async consume(accept) {
+      const descriptor = await open(path, 'r');
+      activeReaders++;
+      try { await accept(await descriptor.readFile()); }
+      finally {
+        await descriptor.close();
+        activeReaders--;
+      }
+    },
+  };
   t.after(async () => {
     await iterator?.return();
-    physical.close();
-    assert.equal(await physical.cleanup(), true);
+    assert.equal(activeReaders, 0);
+    await unlink(path);
     await rmdir(parentDirectory);
   });
-  const rows = [7, 8, 9, 10].map(value => JSON.stringify({value}));
-  const writer = physical.reserve(1024);
-  await writer.start();
-  await writer.append(rows.join('\n'));
-  const body = await writer.sealPhysical();
   let reached;
   const backpressured = new Promise(resolve => { reached = resolve; });
   let terminal;
@@ -209,8 +222,8 @@ for (const kind of ['rows', 'batches']) {
     assert.equal(reader.rowsYielded(), 1);
     assert.deepEqual(await iterator.next(), {done: true, value: undefined});
     assert.equal(f.body.available(), true);
-    // This bounded Store fixture owns one delivery attempt; it deliberately
-    // cannot admit a second read. Packed Local acceptance covers sibling rows.
+    // This fixture owns one delivery attempt. Packed Local acceptance
+    // checks the second client's independent delivery admission.
     assert.deepEqual((await second.attach(boundRef)).ref, boundRef);
     await f.body.consume(async () => {});
   });

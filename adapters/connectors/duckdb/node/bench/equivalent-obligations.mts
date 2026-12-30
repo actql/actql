@@ -6,14 +6,14 @@ import {retainedCase, workloads} from '../../../../../benchmarks/retained-result
 import {physicalType, exportPhysicalValue} from '../physical-values.mjs';
 import {assertBoundedVectorRuntime, boundedVectorItem} from '../bounded-vector.mjs';
 import {checked} from '../runtime-result.mjs';
-import {createLocalRetainedStore} from '../../../../store-local/files.mjs';
+import {openRetainedFileFixture} from '../../../../site-node/fixtures/retained-file.fixture.mjs';
 import {settleObligationRun} from './obligation-settlement.mjs';
 import {equivalentExecutionCapacity} from './equivalent-capacity.mjs';
 import {equivalentAcquisitionMetadata} from
   './equivalent-acquisition-metadata.mjs';
 
 import type {DuckDBConnection} from '@duckdb/node-api';
-import type {LocalRetainedStore} from '../../../../store-local/files.mjs';
+import type {RetainedFileFixture} from '../../../../site-node/fixtures/retained-file.fixture.mjs';
 type PhysicalResultLimits = Readonly<{max_rows: number; max_cells: number; max_nodes: number; max_text_bytes: number}>;
 type RowWireLimits = Readonly<{max_columns: number; max_order_work: number; max_bytes: number; max_nodes: number; max_depth: number}>;
 type TransportColumnLimits = Readonly<{max_bytes: number; max_nodes: number; max_columns: number; max_rows: number; max_text_bytes: number}>;
@@ -70,7 +70,7 @@ type Report = {
   caseId: string; status: 'diagnostic-completed'; acceptanceEligible: false; comparator: 'independent-obligation-assembly';
   executionMs: number; warmMs: number;
   stages: StageReport[]; acquisitionEvidenceMetadata: ReturnType<typeof equivalentAcquisitionMetadata>;
-  holding: ReturnType<LocalRetainedStore['status']>; retentionLedger: LedgerReport; executionLedger: LedgerReport;
+  holding: ReturnType<RetainedFileFixture['status']>; retentionLedger: LedgerReport; executionLedger: LedgerReport;
   accounting: Readonly<Accounting & {
     logicalGuardWork: number; logicalGuardBytes: number; logicalGuardNodes: number; domains: Readonly<Record<string, string>>;
   }>;
@@ -127,7 +127,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
   assertBoundedVectorRuntime();
   const signal = suppliedSignal ? AbortSignal.any([suppliedSignal, AbortSignal.timeout(l.timeoutMs)])
     : AbortSignal.timeout(l.timeoutMs);
-  let store: LocalRetainedStore | undefined, instance: DuckDBInstance | undefined, connection: DuckDBConnection | undefined, transaction = false, primary: unknown, report: Report | undefined;
+  let store: RetainedFileFixture | undefined, instance: DuckDBInstance | undefined, connection: DuckDBConnection | undefined, transaction = false, primary: unknown, report: Report | undefined;
   let activeResult: Awaited<ReturnType<DuckDBConnection['stream']>> | undefined;
   let acquisitionEvidenceMetadata;
   type Scan = Awaited<ReturnType<typeof scan>>;
@@ -314,7 +314,7 @@ export async function runEquivalentObligations(fixture: FixtureSelection, databa
   }
   try {
     check();
-    store = await createLocalRetainedStore({parentDirectory: directory,
+    store = await openRetainedFileFixture({parentDirectory: directory,
       capacityBytes: 1073741824, maxFrameBytes: l.batchBytes,
       maxEntries: 16});
     instance = await DuckDBInstance.create(database, {access_mode: 'READ_ONLY', threads: '1',

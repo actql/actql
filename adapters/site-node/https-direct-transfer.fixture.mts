@@ -6,13 +6,13 @@ import {randomUUID} from 'node:crypto';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {bindTransferFixture} from './fixtures/transfer.fixture.mjs';
-import type {LocalRetainedStore} from '../store-local/files.mjs';
+import type {RetainedFileFixture} from './fixtures/retained-file.fixture.mjs';
 import type {openSqliteTransferJournal} from './sqlite-transfer-journal.fixture.mjs';
 import {defaultDirectResponseBytes, exchangeDirectTransferHttps} from './https-direct-transfer.mjs';
 
 type TransferControl = ReturnType<typeof bindTransferFixture>;
 type TransferTls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
-type Writer = ReturnType<LocalRetainedStore['reserve']>;
+type Writer = ReturnType<RetainedFileFixture['reserve']>;
 type SealedBody = Awaited<ReturnType<Writer['sealPhysical']>>;
 type TransferPeer = Readonly<{sourceSite: string; sourceSiteGeneration: number}>;
 type TransferAuthorization = Readonly<{
@@ -36,7 +36,7 @@ type ReceiverOptions = TransferTls & {
   destinationSiteGeneration: number;
   control: TransferControl;
   journal: ReturnType<typeof openSqliteTransferJournal>;
-  store: LocalRetainedStore;
+  store: RetainedFileFixture;
   authorize: (operation: TransferAuthorization) => boolean | Promise<boolean>;
   clock?: () => number;
   maxControlBytes?: number;

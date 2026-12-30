@@ -1,12 +1,12 @@
-import type {createLocalRetainedStore, LocalRetainedStore} from '../../adapters/store-local/files.mjs';
+import type {openRetainedFileFixture, RetainedFileFixture} from '../../adapters/site-node/fixtures/retained-file.fixture.mjs';
 
-type Writer = ReturnType<LocalRetainedStore['reserve']>;
+type Writer = ReturnType<RetainedFileFixture['reserve']>;
 type Sealed = Awaited<ReturnType<Writer['seal']>>;
-type StoreOptions = Parameters<typeof createLocalRetainedStore>[0];
+type StoreOptions = Parameters<typeof openRetainedFileFixture>[0];
 type FixtureOptions = {
-  createStore: typeof createLocalRetainedStore; targetKey: string; failure: 'append' | 'seal';
+  createStore: typeof openRetainedFileFixture; targetKey: string; failure: 'append' | 'seal';
 };
-type Lease = {key: string; physical: LocalRetainedStore; writers: Writer[]; sealed: Sealed[]};
+type Lease = {key: string; physical: RetainedFileFixture; writers: Writer[]; sealed: Sealed[]};
 
 // Controlled physical failures of an actual retained Store. No completion,
 // publication, accounting, or Run evidence is manufactured by this fixture.
@@ -32,7 +32,7 @@ export function graphSnapshotFailureStore({createStore, targetKey, failure}: Fix
       if (!targeted) return physical;
       return Object.freeze({
         status: () => physical.status(),
-        reserve(maximum: Parameters<LocalRetainedStore['reserve']>[0]) {
+        reserve(maximum: Parameters<RetainedFileFixture['reserve']>[0]) {
           const writer = physical.reserve(maximum);
           record.writers.push(writer);
           if (!targeted) return writer;

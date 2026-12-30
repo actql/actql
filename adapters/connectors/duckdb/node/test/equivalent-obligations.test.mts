@@ -20,7 +20,7 @@ import {runEquivalentObligations} from '../bench/equivalent-obligations.mjs';
 
 test('independent assembly validates hashes and holds every named boundary without product Host', async () => {
   const root = new URL('../../../../../', import.meta.url);
-  await promisify(execFile)('moon', ['build', 'src/benchmark_obligations', '--target', 'js', '--release'], {cwd: root});
+  await promisify(execFile)('moon', ['build', 'src/benchmark_obligations', 'src/remote_coordinator_abi', '--target', 'js', '--release'], {cwd: root});
   const directory = await mkdtemp(join(tmpdir(), 'actql-equivalent-'));
   try {
     for (const [i, workload] of workloads.entries()) for (const layout of ['narrow', 'numeric-64', 'text-1024']) {
@@ -126,7 +126,7 @@ test('independent assembly validates hashes and holds every named boundary witho
           if (error.code === 'ENOENT') return [];
           throw error;
         });
-        if (files.includes('body-1')) {
+        if (files.includes('stage-1') || files.includes('output-1')) {
           observedWriter = true;
           controller.abort(Error('cancel during second output'));
           break;
@@ -147,7 +147,7 @@ test('Store construction failure enters the common settlement boundary',
     const root = new URL('../../../../../', import.meta.url);
     await promisify(execFile)('moon', [
       'build',
-      'src/benchmark_obligations',
+      'src/benchmark_obligations', 'src/remote_coordinator_abi',
       '--target',
       'js',
       '--release',
@@ -184,7 +184,7 @@ test('filesystem replacement prevents a successful sample and stays pending',
     const root = new URL('../../../../../', import.meta.url);
     await promisify(execFile)('moon', [
       'build',
-      'src/benchmark_obligations',
+      'src/benchmark_obligations', 'src/remote_coordinator_abi',
       '--target',
       'js',
       '--release',
@@ -221,12 +221,12 @@ test('filesystem replacement prevents a successful sample and stays pending',
             if (error.code === 'ENOENT') return [];
             throw error;
           });
-          if (!files.includes('body-0')) continue;
+          if (!files.includes('output-0')) continue;
           await rename(
-            join(storeDirectory, 'body-0'),
-            join(storeDirectory, 'body-0-original'),
+            join(storeDirectory, 'output-0'),
+            join(storeDirectory, 'output-0-original'),
           );
-          await writeFile(join(storeDirectory, 'body-0'), 'replacement');
+          await writeFile(join(storeDirectory, 'output-0'), 'replacement');
           replacedStore = storeDirectory;
           break;
         }

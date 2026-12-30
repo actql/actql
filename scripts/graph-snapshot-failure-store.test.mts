@@ -4,13 +4,13 @@ import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
-import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
+import {openRetainedFileFixture} from '../adapters/site-node/fixtures/retained-file.fixture.mjs';
 import {graphSnapshotFailureStore} from './fixtures/graph-snapshot-failure-store.mjs';
 
 for (const failure of ['append', 'seal'] as const) {
   test(`Graph ${failure} fault retains real Store reservation until cleanup retry`, async t => {
     const directory = await mkdtemp(join(tmpdir(), 'actql-graph-store-fault-'));
-    const fixture = graphSnapshotFailureStore({createStore:createLocalRetainedStore,
+    const fixture = graphSnapshotFailureStore({createStore:openRetainedFileFixture,
       targetKey:'task-3', failure});
     t.after(async () => {
       await fixture.reclaim();
@@ -52,7 +52,7 @@ for (const failure of ['append', 'seal'] as const) {
 
 test('Graph Store faults do not affect an untargeted physical lease', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-graph-store-fault-scope-'));
-  const fixture = graphSnapshotFailureStore({createStore:createLocalRetainedStore,
+  const fixture = graphSnapshotFailureStore({createStore:openRetainedFileFixture,
     targetKey:'task-3',failure:'append'});
   t.after(async () => { await fixture.reclaim(); await rm(directory,{recursive:true,force:true}); });
   const lease = await fixture.factory({key:'task-2',bytes:128,frame:64,parentDirectory:directory});

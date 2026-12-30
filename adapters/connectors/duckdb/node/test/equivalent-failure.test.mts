@@ -19,7 +19,7 @@ type Refusal = (error: Failure) => boolean;
 const root = new URL('../../../../../', import.meta.url);
 const run = promisify(execFile);
 test.before(async () => {
-  await run('moon', ['build', '--target', 'js', '--release', 'src/benchmark_obligations'], {
+  await run('moon', ['build', '--target', 'js', '--release', 'src/benchmark_obligations', 'src/remote_coordinator_abi'], {
     cwd: fileURLToPath(root),
   });
 });
