@@ -462,19 +462,14 @@ test "stored attempt leaves replay without a provider and reject proof substitut
       assert_true(
         @relation.completed_cell(result, 0, 2) is Some(@relation.Null),
       )
-      let ledger = issuance_ledger(65664L)
-      let issued = start_observation_issuance(
-        replay,
-        ledger,
-        issuance_limits(work=3),
-      ).unwrap()
-      issuance_finish(issued)
-      let (issued_observation, _) = observation_issuance_value(issued).unwrap()
+      let capture = acquire_capture(replay).unwrap()
       assert_eq(
-        @publication.model_observation_slot_at(issued_observation, 0),
-        Some(@publication.run_evidence_value_identity(slot)),
+        @publication.run_evidence_value_identity(
+          @model.verified_model_capture_owned_slot(capture, 0).unwrap(),
+        ),
+        @publication.run_evidence_value_identity(slot),
       )
-      assert_eq(observation_issuance_owner_slot_offset(issued, replay), Some(0))
+      assert_true(@model.release_verified_model_capture(capture))
       let held = acquire_output(replay).unwrap()
       assert_true(
         @relation.completed_cell(output(held).unwrap(), 0, 1)
@@ -482,7 +477,6 @@ test "stored attempt leaves replay without a provider and reject proof substitut
       )
       assert_false(cleanup(replay).unwrap())
       assert_true(release_output(held))
-      assert_true(cleanup_observation_issuance(issued).unwrap())
     }
     assert_true(cleanup(replay).unwrap())
     assert_eq(calls.val, 1)

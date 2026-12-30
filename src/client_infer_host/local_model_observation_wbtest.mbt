@@ -59,6 +59,7 @@ test "local Model semantic projection preserves non-success outcomes across dist
       source~,
       provider~,
       run_id~,
+      spare_publication_slot=true,
     )
     assert_true(fixture_finish(active) is Complete(_, ..))
     assert_eq(calls.val, 2)
@@ -103,13 +104,12 @@ test "local Model semantic projection preserves non-success outcomes across dist
       )
       is None,
     )
-    // This independent semantic case uses the existing explicit metadata
-    // fixture grant. Two physical outcomes already consume the original test
-    // Model's retention allowance. The separate test below exercises actual
-    // same-parent publication borrowing; this is not its capacity evidence.
-    let issued = start_observation_issuance(
-      active,
-      issuance_ledger(65792L),
+    let capacity = reserve_original_infer_publication_capacity(
+      active, 65792L, 0L,
+    ).unwrap()
+    let issued = start_complete_original_observation_issuance(
+      [active],
+      capacity,
       issuance_limits(),
     ).unwrap()
     issuance_finish(issued)
@@ -148,6 +148,7 @@ test "local Model semantic projection preserves non-success outcomes across dist
     @relation.cancel_completed_relation_export_receipt(input_receipt)
     @relation.cancel_completed_relation_export_receipt(outcome_receipt)
     assert_true(cleanup_observation_issuance(issued).unwrap())
+    assert_true(release_original_infer_publication_capacity(capacity).unwrap())
     assert_true(cleanup(active).unwrap())
   }
   assert_eq(local_cids[0], local_cids[1])

@@ -1,7 +1,6 @@
 ///|
 /// Installed bounds for flat publication metadata, not INFER language limits.
 /// A whole inventory is emitted one adopted slot per bounded step.
-/// The compatibility metadata issuer retains its separate finite envelope.
 pub(all) struct ObservationIssuanceLimits {
   max_slots : Int32
   max_wire_bytes : Int32
@@ -9,8 +8,8 @@ pub(all) struct ObservationIssuanceLimits {
 }
 
 ///|
-// The unchanged metadata component shared by its issuer and original Native
-// caller. This is not a whole-platform constructor/Store envelope or a grant.
+// The metadata component shared by the issuer and its Native caller. The
+// caller also accounts for any simultaneously held publication resources.
 fn observation_issuance_metadata_bytes(
   wire_bytes : Int32,
   slots : Int32,
@@ -219,15 +218,6 @@ priv enum ObservationIssuancePhase {
 }
 
 ///|
-// Existing issuer funding, not another Owner. The mode/control representation
-// and additional constructor frames belong in the installed simultaneous
-// inventory for both routes; this refactor adopts no new byte coefficients.
-priv enum ObservationIssuanceFunding {
-  Metadata(@resources.Ledger, @resources.Reservation)
-  Original(@model.OriginalModelPublicationCapacity)
-}
-
-///|
 struct ObservationIssuanceState {
   owners : Array[Execution]
   output_uses : Array[OutputUse]
@@ -241,7 +231,7 @@ struct ObservationIssuanceState {
   policy_cid : String
   sources : Array[@publication.ModelSourceObservation]
   source_interval : (String, String)?
-  mut funding : ObservationIssuanceFunding?
+  mut capacity : @model.OriginalModelPublicationCapacity?
   writer : @encode.Writer
   limits : ObservationIssuanceLimits
   max_nodes : Int32
@@ -269,24 +259,12 @@ pub struct ObservationIssuance {
 }
 
 ///|
-// Compiler order is independent of which original finishes first and retains
-// the ONE whole-Run publication borrow. Find that actual nominal receiver
-// without reordering members; a non-owner comparison runs no current callback.
-fn original_observation_inventory_valid(owners : Array[Execution]) -> Bool {
-  // Original callers retain the exact compiler inventory on one same-parent
-  // byte reservation. The legacy metadata entrance keeps its own128 envelope.
-  !owners.is_empty()
-}
-
-///|
 fn complete_original_observation_backing_current(
   owners : Array[Execution],
   capacity : @model.OriginalModelPublicationCapacity,
   returning~ : Bool = false,
 ) -> Bool {
-  if !original_observation_inventory_valid(owners) {
-    return false
-  }
+  // Find the actual borrower without reordering the compiler inventory.
   let found = owners.any(active => {
     active.model is Some(model) &&
     active.call_scope is Some(scope) &&
@@ -321,7 +299,7 @@ fn complete_original_observation_funding_current(
   owners : Array[Execution],
   capacity : @model.OriginalModelPublicationCapacity,
 ) -> Bool {
-  original_observation_inventory_valid(owners) &&
+  !owners.is_empty() &&
   owners.all(original_infer_publication_owner_current) &&
   complete_original_observation_backing_current(owners, capacity)
 }
@@ -331,92 +309,33 @@ fn observation_issuance_backing_current(
   state : ObservationIssuanceState,
   returning~ : Bool = false,
 ) -> Bool {
-  match state.funding {
-    Some(Metadata(ledger, reservation)) =>
-      @resources.reservation_open(reservation) &&
-      @resources.check_original_resources_mutable(ledger) is Ok(_)
-    Some(Original(capacity)) =>
-      complete_original_observation_backing_current(
-        state.owners,
-        capacity,
-        returning~,
-      )
-    None => false
-  }
+  state.capacity is Some(capacity) &&
+  complete_original_observation_backing_current(
+    state.owners,
+    capacity,
+    returning~,
+  )
 }
 
 ///|
 fn observation_issuance_funding_current(
   state : ObservationIssuanceState,
 ) -> Bool {
-  match state.funding {
-    Some(Original(capacity)) =>
-      complete_original_observation_funding_current(state.owners, capacity)
-    _ => observation_issuance_backing_current(state)
-  }
+  state.capacity is Some(capacity) &&
+  complete_original_observation_funding_current(state.owners, capacity)
 }
 
 ///|
 fn charge_observation_issuance_step(
   state : ObservationIssuanceState,
 ) -> Result[Unit, Issue] {
-  if !observation_issuance_funding_current(state) {
+  guard state.capacity is Some(capacity) &&
+    complete_original_observation_funding_current(state.owners, capacity) else {
     return Err(Model(@model.OutputIdentity))
   }
-  match state.funding.unwrap() {
-    Metadata(ledger, _) =>
-      @resources.charge_planning(ledger, 1).map_err(issue => {
-        Model(@model.Ledger(issue))
-      })
-    Original(capacity) =>
-      @model.charge_original_model_observation_step(capacity).map_err(issue => {
-        Model(issue)
-      })
-  }
-}
-
-///|
-fn retire_observation_issuance_metadata(
-  funding : ObservationIssuanceFunding,
-) -> Result[Unit, Issue] {
-  match funding {
-    Metadata(ledger, reservation) =>
-      @resources.settle_reservation(ledger, reservation).map_err(issue => {
-        Model(@model.Ledger(issue))
-      })
-    // The full original publication envelope is still borrowed by its caller.
-    // Writer completion/issuer cleanup is not its Store/alias retirement ACK.
-    Original(_) => Ok(())
-  }
-}
-
-///|
-pub fn start_observation_issuance(
-  active : Execution,
-  ledger : @resources.Ledger,
-  limits : ObservationIssuanceLimits,
-  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
-) -> Result[ObservationIssuance, Issue] {
-  start_complete_observation_issuance([active], ledger, limits, generations~)
-}
-
-///|
-/// All compiler-retained Model components must have adopted their original
-/// evidence under the same Run. A partial component list cannot issue a Run
-/// Invocation, even when every supplied component finished successfully.
-pub fn start_complete_observation_issuance(
-  owners : Array[Execution],
-  ledger : @resources.Ledger,
-  limits : ObservationIssuanceLimits,
-  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
-) -> Result[ObservationIssuance, Issue] {
-  start_observation_issuance_owned(
-    owners,
-    Some(ledger),
-    None,
-    limits,
-    generations,
-  )
+  @model.charge_original_model_observation_step(capacity).map_err(issue => {
+    Model(issue)
+  })
 }
 
 ///|
@@ -433,33 +352,10 @@ pub fn start_complete_original_observation_issuance(
   if !complete_original_observation_funding_current(owners, capacity) {
     return Err(Model(@model.OutputIdentity))
   }
-  start_observation_issuance_owned(
-    owners,
-    None,
-    Some(capacity),
-    limits,
-    generations,
-  )
-}
-
-///|
-fn start_observation_issuance_owned(
-  owners : Array[Execution],
-  metadata_ledger : @resources.Ledger?,
-  original_capacity : @model.OriginalModelPublicationCapacity?,
-  limits : ObservationIssuanceLimits,
-  generations : Array[@publication_host.ClientSerializationGeneration],
-) -> Result[ObservationIssuance, Issue] {
-  if limits.max_slots < 0 ||
-    (original_capacity is None && limits.max_slots > 128) ||
-    limits.max_wire_bytes < 1 ||
-    (original_capacity is None && limits.max_wire_bytes > 16384) ||
-    limits.max_work < 1 {
+  if limits.max_slots < 0 || limits.max_wire_bytes < 1 || limits.max_work < 1 {
     return Err(InvalidAdvance)
   }
-  guard owners.length() > 0 &&
-    (original_capacity is Some(_) || owners.length() <= 128) &&
-    owners[0].run_binding is Some(bound) else {
+  guard owners.get(0) is Some(first) && first.run_binding is Some(bound) else {
     return Err(Model(@model.OutputIdentity))
   }
   let plans = @publication_host.client_compiled_run_infers(bound.compiled)
@@ -545,22 +441,16 @@ fn start_observation_issuance_owned(
     return Err(Model(@model.OutputIdentity))
   }
   let template = @publication_host.client_compiled_run_template(bound.compiled)
-  let max_nodes = match original_capacity {
-    None => 1024
-    Some(_) => {
-      guard original_observation_wire_geometry(
-          @publication.run_evidence_value_identity(template),
-          policy_cid,
-          count,
-          owners.length(),
-          source_inventory,
-          generations.length(),
-        )
-        is Some((_, nodes)) else {
-        return Err(InvalidAdvance)
-      }
-      nodes
-    }
+  guard original_observation_wire_geometry(
+      @publication.run_evidence_value_identity(template),
+      policy_cid,
+      count,
+      owners.length(),
+      source_inventory,
+      generations.length(),
+    )
+    is Some((_, max_nodes)) else {
+    return Err(InvalidAdvance)
   }
   guard observation_issuance_source_storage(
       observation_issuance_metadata_bytes(
@@ -574,36 +464,20 @@ fn start_observation_issuance_owned(
     is Some(workspace) else {
     return Err(Model(@model.InvalidLimits))
   }
-  // This is the metadata component allowance. Original funding also covers
-  // the simultaneous publication holdings supplied by the installation.
-  let funding = match (metadata_ledger, original_capacity) {
-    (Some(ledger), None) => {
-      let reservation = match
-        @resources.reserve_attempt(ledger, 0L, workspace, 0L) {
-        Ok(value) => value
-        Err(issue) => return Err(Model(@model.Ledger(issue)))
-      }
-      ObservationIssuanceFunding::Metadata(ledger, reservation)
-    }
-    (None, Some(capacity)) => {
-      if !complete_original_observation_funding_current(owners, capacity) {
-        return Err(Model(@model.OutputIdentity))
-      }
-      // The issuer quote is metadata payload. The carrier's added reference
-      // remains live alongside it and cannot become spare metadata capacity.
-      guard @model.original_model_publication_payload_extent(workspace)
-        is Some(retained) &&
-        @model.original_model_publication_payload_extent(0L) is Some(execution) else {
-        return Err(Model(@model.InvalidLimits))
-      }
-      if !@model.original_model_publication_capacity_covers(
-          capacity, retained, execution,
-        ) {
-        return Err(Model(@model.Ledger(@resources.RetentionLimit)))
-      }
-      ObservationIssuanceFunding::Original(capacity)
-    }
-    _ => return Err(Model(@model.OutputIdentity))
+  if !complete_original_observation_funding_current(owners, capacity) {
+    return Err(Model(@model.OutputIdentity))
+  }
+  // The issuer quote is metadata payload. The carrier's added reference
+  // remains live alongside it and cannot become spare metadata capacity.
+  guard @model.original_model_publication_payload_extent(workspace)
+    is Some(retained) &&
+    @model.original_model_publication_payload_extent(0L) is Some(execution) else {
+    return Err(Model(@model.InvalidLimits))
+  }
+  if !@model.original_model_publication_capacity_covers(
+      capacity, retained, execution,
+    ) {
+    return Err(Model(@model.Ledger(@resources.RetentionLimit)))
   }
   let captures : Array[@model.VerifiedModelCapture] = []
   let output_uses : Array[OutputUse] = []
@@ -618,19 +492,16 @@ fn start_observation_issuance_owned(
   for active in owners {
     guard acquire_capture(active) is Some(capture) else {
       release()
-      retire_observation_issuance_metadata(funding) |> ignore
       return Err(Model(@model.OutputIdentity))
     }
     captures.push(capture)
     let calls = @model.verified_model_capture_call_count(capture).unwrap()
     if calls != @relation.prepared_infer_rows_count(active.rows.unwrap()) {
       release()
-      retire_observation_issuance_metadata(funding) |> ignore
       return Err(Model(@model.OutputIdentity))
     }
     guard acquire_output(active) is Some(output) else {
       release()
-      retire_observation_issuance_metadata(funding) |> ignore
       return Err(Model(@model.OutputIdentity))
     }
     output_uses.push(output)
@@ -641,7 +512,6 @@ fn start_observation_issuance_owned(
     OBSERVATION_WIRE_DEPTH,
   ) catch {
     _ => {
-      retire_observation_issuance_metadata(funding) |> ignore
       release()
       return Err(InvalidAdvance)
     }
@@ -667,7 +537,6 @@ fn start_observation_issuance_owned(
         }
         if candidate.started_at != source.started_at ||
           candidate.completed_at != source.completed_at {
-          retire_observation_issuance_metadata(funding) |> ignore
           @encode.cancel_writer(writer)
           release()
           return Err(Model(@model.OutputIdentity))
@@ -697,7 +566,7 @@ fn start_observation_issuance_owned(
     sources,
     source_interval: source_inventory.interval,
     policy_cid,
-    funding: Some(funding),
+    capacity: Some(capacity),
     writer,
     limits,
     max_nodes,
@@ -999,7 +868,7 @@ pub fn original_model_publication_inputs(
   definition : @publication.PublicationContract,
 ) -> (Array[String], Array[@publication.RunEvidenceValue])? {
   let state = active.state
-  guard state.funding is Some(Original(capacity)) &&
+  guard state.capacity is Some(capacity) &&
     physical_equal(state.compiled, compiled) &&
     physical_equal(state.definition, definition) &&
     original_model_terminal_generations_match(
@@ -1072,8 +941,7 @@ pub fn cleanup_observation_issuance(
   if !observation_issuance_backing_current(active.state, returning=true) {
     return Err(Model(@model.OutputIdentity))
   }
-  // The legacy metadata Ledger can differ from the borrowed Models. Check
-  // each actual Model fence before retiring any of their capture uses too.
+  // Check each Model's current fence before retiring its capture use.
   if !active.state.captures.all(capture => {
       @model.verified_model_capture_call_count(capture) is Some(_)
     }) ||
@@ -1113,14 +981,9 @@ pub fn cleanup_observation_issuance(
   active.state.sources.clear()
   active.state.sources.shrink_to_fit()
   active.state.generations = []
-  match retire_observation_issuance_metadata(active.state.funding.unwrap()) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  // Original mode does NOT settle the full publication borrow. Its real caller
-  // still owns post-issuer Store bodies/aliases and releases it after those
-  // children retire, before Model cleanup. Drop only our extra reference here.
-  active.state.funding = None
+  // The caller still owns post-issuer Store bodies and aliases. It returns
+  // the publication borrow after those children retire, before Model cleanup.
+  active.state.capacity = None
   active.reclaimed = true
   Ok(true)
 }

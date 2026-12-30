@@ -34,18 +34,18 @@ fn publication_result_limits() -> @publication_host.PublicationOutputExportLimit
 ///|
 test "checked Infer Result exports keep independent output custody" {
   let calls = Ref(0)
-  let active = failed_outcome_start(@model.Timeout, calls)
+  let (active, _) = original_observation_failure_fixture(calls)
   assert_eq(
     @publication_host.prepared_client_terminal_infer_step(
       active.prepared.unwrap(),
     ),
     Some(2),
   )
-  evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let issued = start_observation_issuance(
-    active,
-    issuance_ledger(65664L),
+  let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
@@ -121,6 +121,7 @@ test "checked Infer Result exports keep independent output custody" {
     }
   }
   assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 1)
 }
@@ -128,12 +129,12 @@ test "checked Infer Result exports keep independent output custody" {
 ///|
 test "Infer Result selection and cancellation do not invent a task or release another consumer" {
   let calls = Ref(0)
-  let active = failed_outcome_start(@model.Timeout, calls)
-  evidence_authorize(active)
+  let (active, _) = original_observation_failure_fixture(calls)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let issued = start_observation_issuance(
-    active,
-    issuance_ledger(65664L),
+  let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
@@ -193,6 +194,7 @@ test "Infer Result selection and cancellation do not invent a task or release an
     is Err(Output(ResultView(Unavailable))),
   )
   assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 1)
 }

@@ -1,13 +1,29 @@
 ///|
-fn issuance_ledger(bytes : Int64, work~ : Int32 = 4) -> @resources.Ledger {
-  @resources.create_ledger({
-    planning_work: work,
-    attempts: 1,
-    holdings: 0,
-    transfer_bytes: 0L,
-    retained_bytes: bytes,
-    execution_bytes: 0L,
+fn original_observation_failure_fixture(
+  calls : Ref[Int32],
+  rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
+  mixed~ : Bool = false,
+) -> (Execution, @resources.Ledger) {
+  let source = infer_fixture_program.replace(
+    old="[{\"id\":\"a\",\"text\":\"hello\"}]",
+    new=rows,
+  )
+  let success = original_funded_start_provider(Ref(0))
+  let invoke = @model.model_provider_synchronous_invoke(success).unwrap()
+  let provider = @model.install_model_provider("models/fixture", request => {
+    calls.val += 1
+    if mixed && request.slot == 1 {
+      invoke(request)
+    } else {
+      Err(@model.Timeout)
+    }
   }).unwrap()
+  let (active, ledger, _) = original_observation_test_start(
+    source~,
+    provider~,
+    spare_publication_slot=mixed,
+  )
+  (active, ledger)
 }
 
 ///|
@@ -27,32 +43,37 @@ fn issuance_finish(issued : ObservationIssuance) -> Unit raise {
 ///|
 test "complete observation inventory refuses empty duplicate and foreign owners before reservation" {
   let calls = Ref(0)
-  let active = failed_outcome_start(@model.Timeout, calls)
-  evidence_authorize(active)
+  let (active, ledger) = original_observation_failure_fixture(calls)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let foreign = failed_outcome_start(@model.Timeout, calls)
-  evidence_authorize(foreign)
+  let (foreign, _) = original_observation_failure_fixture(calls)
   assert_true(fixture_finish(foreign) is Complete(_, ..))
+  let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
+  let before = @resources.ledger_usage(ledger)
   for owners in [[], [active, active], [active, foreign]] {
-    let ledger = issuance_ledger(65792L)
     assert_true(
-      start_complete_observation_issuance(owners, ledger, issuance_limits())
+      start_complete_original_observation_issuance(
+        owners,
+        capacity,
+        issuance_limits(),
+      )
       is Err(Model(@model.OutputIdentity)),
     )
-    assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-    assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+    assert_eq(@resources.ledger_usage(ledger), before)
   }
   // Both calls are complete. Only the selected Execution belongs to the
   // accepted observation, including when the physical inputs are identical.
-  let ledger = issuance_ledger(65664L)
-  let issued = start_observation_issuance(active, ledger, issuance_limits()).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
+    issuance_limits(),
+  ).unwrap()
   assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
   issuance_finish(issued)
   assert_eq(observation_issuance_owner_slot_offset(issued, active), Some(0))
   assert_true(observation_issuance_owner_slot_offset(issued, foreign) is None)
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_true(cleanup(foreign).unwrap())
   assert_eq(calls.val, 2)
@@ -61,20 +82,28 @@ test "complete observation inventory refuses empty duplicate and foreign owners 
 ///|
 test "common observation issuer includes every adopted slot and retains custody" {
   let calls = Ref(0)
-  let active = failed_outcome_start(
-    @model.Timeout,
+  let (active, ledger) = original_observation_failure_fixture(
     calls,
     rows="[{\"id\":\"b\",\"text\":\"second\"},{\"id\":\"a\",\"text\":\"first\"}]",
     mixed=true,
   )
-  evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
   // One opening step, one step per adopted slot (including failures),
   // and a final acceptance step. One work unit short cannot issue a set.
-  let short = issuance_ledger(65792L)
-  let pending = start_observation_issuance(
-    active,
-    short,
+  let capacity = match
+    reserve_original_infer_publication_capacity(active, 65792L, 0L) {
+    Ok(value) => value
+    Err(Model(issue)) =>
+      abort(
+        "mixed observation publication: " +
+        @debug.Debug::to_repr(issue).to_string(),
+      )
+    Err(_) => abort("expected original observation publication capacity")
+  }
+  let before = @resources.ledger_usage(ledger)
+  let pending = start_complete_original_observation_issuance(
+    [active],
+    capacity,
     issuance_limits(work=3),
   ).unwrap()
   for work in 1..<=3 {
@@ -89,11 +118,15 @@ test "common observation issuer includes every adopted slot and retains custody"
   )
   assert_false(cleanup(active).unwrap())
   assert_true(cleanup_observation_issuance(pending).unwrap())
-  assert_eq(@resources.ledger_usage(short).reserved_retention_bytes, 0L)
-  // Declared wire workspace: 16 * 4096 + 2 * 128, not an observed peak.
-  let ledger = issuance_ledger(65792L)
-  let issued = start_observation_issuance(active, ledger, issuance_limits()).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65792L)
+  assert_eq(
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    before.reserved_retention_bytes,
+  )
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
+    issuance_limits(),
+  ).unwrap()
   assert_false(cleanup(active).unwrap())
   issuance_finish(issued)
   let (observation, invocation) = observation_issuance_value(issued).unwrap()
@@ -135,8 +168,10 @@ test "common observation issuer includes every adopted slot and retains custody"
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(observation_issuance_value(issued) is None)
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
-  assert_eq(@resources.ledger_usage(ledger).planning_work, 4)
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(after.reserved_retention_bytes, before.reserved_retention_bytes)
+  assert_eq(after.planning_work, before.planning_work + 7)
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 2)
 }
@@ -147,19 +182,23 @@ test "observation issuer refuses unproven captures and substituted owners" {
   let structural = failed_outcome_start(@model.Timeout, calls)
   invocation_fixture_compiled(structural) |> ignore
   assert_true(fixture_finish(structural) is Complete(_, ..))
-  let unused = issuance_ledger(65664L)
+  let (active, ledger) = original_observation_failure_fixture(calls)
+  assert_true(fixture_finish(active) is Complete(_, ..))
+  let capacity = reserve_original_infer_publication_capacity(active, 65664L, 0L).unwrap()
+  let before = @resources.ledger_usage(ledger)
   assert_true(
-    start_observation_issuance(structural, unused, issuance_limits())
+    start_complete_original_observation_issuance(
+      [structural],
+      capacity,
+      issuance_limits(),
+    )
     is Err(Model(@model.OutputIdentity)),
   )
-  assert_eq(@resources.ledger_usage(unused).attempts, 0)
+  assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(cleanup(structural).unwrap())
-  let active = failed_outcome_start(@model.Timeout, calls)
-  evidence_authorize(active)
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  let issued = start_observation_issuance(
-    active,
-    issuance_ledger(65664L),
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
     issuance_limits(),
   ).unwrap()
   assert_true(observation_issuance_value(issued) is None)
@@ -171,6 +210,7 @@ test "observation issuer refuses unproven captures and substituted owners" {
   assert_true(observation_issuance_owner_slot_offset(issued, foreign) is None)
   assert_true(acquire_output(foreign) is None)
   assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_true(cancel(foreign))
   assert_true(fixture_finish(foreign) is Stopped(_))
@@ -182,27 +222,28 @@ test "observation issuer refuses unproven captures and substituted owners" {
 test "observation issuance has exact workspace work and incremental cancellation" {
   for mode in ["workspace", "work", "cancel"] {
     let calls = Ref(0)
-    let active = failed_outcome_start(@model.Timeout, calls)
-    evidence_authorize(active)
+    let (active, ledger) = original_observation_failure_fixture(calls)
     assert_true(fixture_finish(active) is Complete(_, ..))
-    let ledger = issuance_ledger(
+    let capacity = reserve_original_infer_publication_capacity(
+      active,
       if mode == "workspace" {
         65663L
       } else {
         65664L
       },
-    )
-    let started = start_observation_issuance(
-      active,
-      ledger,
+      0L,
+    ).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let started = start_complete_original_observation_issuance(
+      [active],
+      capacity,
       issuance_limits(work=if mode == "work" { 2 } else { 3 }),
     )
     if mode == "workspace" {
       assert_true(
         started is Err(Model(@model.Ledger(@resources.RetentionLimit))),
       )
-      assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+      assert_eq(@resources.ledger_usage(ledger), before)
     } else {
       let issued = started.unwrap()
       assert_true(!advance_observation_issuance(issued, 1).unwrap().0)
@@ -214,23 +255,29 @@ test "observation issuance has exact workspace work and incremental cancellation
           advance_observation_issuance(issued, 1)
           is Err(Model(@model.Cancelled)),
         )
-        assert_eq(@resources.ledger_usage(ledger).planning_work, 1)
+        assert_eq(
+          @resources.ledger_usage(ledger).planning_work,
+          before.planning_work + 1,
+        )
       } else {
         assert_true(!advance_observation_issuance(issued, 1).unwrap().0)
         assert_true(
           advance_observation_issuance(issued, 1)
           is Err(Model(@model.WorkLimit)),
         )
-        assert_eq(@resources.ledger_usage(ledger).planning_work, 2)
+        assert_eq(
+          @resources.ledger_usage(ledger).planning_work,
+          before.planning_work + 2,
+        )
       }
       assert_true(observation_issuance_value(issued) is None)
+      assert_true(cleanup_observation_issuance(issued).unwrap())
       assert_eq(
         @resources.ledger_usage(ledger).reserved_retention_bytes,
-        65664L,
+        before.reserved_retention_bytes,
       )
-      assert_true(cleanup_observation_issuance(issued).unwrap())
-      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
     }
+    assert_true(release_original_infer_publication_capacity(capacity).unwrap())
     assert_true(cleanup(active).unwrap())
     assert_eq(calls.val, 1)
   }
@@ -239,13 +286,12 @@ test "observation issuance has exact workspace work and incremental cancellation
 ///|
 test "zero-key common issuance preserves an explicit empty inventory" {
   let calls = Ref(0)
-  let active = failed_outcome_start(@model.Timeout, calls, rows="[]")
-  evidence_authorize(active)
+  let (active, _) = original_observation_failure_fixture(calls, rows="[]")
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let ledger = issuance_ledger(65536L)
-  let issued = start_observation_issuance(
-    active,
-    ledger,
+  let capacity = reserve_original_infer_publication_capacity(active, 65536L, 0L).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
     issuance_limits(work=2),
   ).unwrap()
   issuance_finish(issued)
@@ -257,6 +303,7 @@ test "zero-key common issuance preserves an explicit empty inventory" {
     ),
   )
   assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 0)
 }
@@ -264,13 +311,15 @@ test "zero-key common issuance preserves an explicit empty inventory" {
 ///|
 test "zero-key saved replay validates its original observation and actual input" {
   let calls = Ref(0)
-  let original = failed_outcome_start(@model.Timeout, calls, rows="[]")
-  evidence_authorize(original)
+  let (original, _) = original_observation_failure_fixture(calls, rows="[]")
   let bound = original.run_binding.unwrap()
   assert_true(fixture_finish(original) is Complete(_, ..))
-  let issued = start_observation_issuance(
-    original,
-    issuance_ledger(65536L),
+  let capacity = reserve_original_infer_publication_capacity(
+    original, 65536L, 0L,
+  ).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [original],
+    capacity,
     issuance_limits(work=2),
   ).unwrap()
   issuance_finish(issued)
@@ -290,6 +339,7 @@ test "zero-key saved replay validates its original observation and actual input"
     20,
   ).unwrap()
   assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(original).unwrap())
   for changed in ["none", "input", "template", "policy"] {
     let selected = if changed == "none" {
@@ -345,25 +395,12 @@ test "zero-key saved replay validates its original observation and actual input"
     let terminal = fixture_finish(replay)
     if changed == "none" {
       assert_true(terminal is Complete(_, ..))
-      let reconstructed = start_observation_issuance(
-        replay,
-        issuance_ledger(65536L),
-        issuance_limits(work=2),
-      ).unwrap()
-      issuance_finish(reconstructed)
-      let (actual, _) = observation_issuance_value(reconstructed).unwrap()
-      assert_eq(
-        @publication.run_evidence_value_identity(actual),
-        @publication.run_evidence_value_identity(observation),
-      )
-      assert_eq(
-        observation_issuance_owner_slot_offset(reconstructed, replay),
-        Some(0),
-      )
+      let capture = acquire_capture(replay).unwrap()
+      assert_eq(@model.verified_model_capture_call_count(capture), Some(0))
+      assert_true(@model.release_verified_model_capture(capture))
       let held = acquire_output(replay).unwrap()
       assert_eq(@relation.completed_row_count(output(held).unwrap()), 0)
       assert_true(release_output(held))
-      assert_true(cleanup_observation_issuance(reconstructed).unwrap())
     } else {
       guard terminal
         is Failed(
@@ -395,16 +432,28 @@ test "zero-key saved replay validates its original observation and actual input"
 ///|
 test "completed slot projection preserves mixed outcomes without another provider or slot issuer" {
   let calls = Ref(0)
-  let active = failed_outcome_start(
-    @model.Timeout,
+  let (active, ledger) = original_observation_failure_fixture(
     calls,
     rows="[{\"id\":\"b\",\"text\":\"second\"},{\"id\":\"a\",\"text\":\"first\"}]",
     mixed=true,
   )
-  evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let ledger = issuance_ledger(65792L)
-  let issued = start_observation_issuance(active, ledger, issuance_limits()).unwrap()
+  let capacity = match
+    reserve_original_infer_publication_capacity(active, 65792L, 0L) {
+    Ok(value) => value
+    Err(Model(issue)) =>
+      abort(
+        "mixed observation publication: " +
+        @debug.Debug::to_repr(issue).to_string(),
+      )
+    Err(_) => abort("expected original observation publication capacity")
+  }
+  let before = @resources.ledger_usage(ledger)
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
+    issuance_limits(),
+  ).unwrap()
   assert_eq(observation_issuance_slot_outcome(issued, 0), None)
   assert_true(observation_issuance_source_originals(issued) is None)
   issuance_finish(issued)
@@ -426,7 +475,11 @@ test "completed slot projection preserves mixed outcomes without another provide
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_eq(observation_issuance_slot_outcome(issued, 0), None)
   assert_true(observation_issuance_source_originals(issued) is None)
+  assert_eq(
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    before.reserved_retention_bytes,
+  )
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
   assert_eq(calls.val, 2)
 }

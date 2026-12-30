@@ -509,7 +509,7 @@ test "original observation issuance keeps same funding through issuer and caller
   assert_false(cleanup(active).unwrap())
   assert_true(release_output(second))
   assert_true(cleanup_observation_issuance(issued).unwrap())
-  assert_true(issued.state.funding is None)
+  assert_true(issued.state.capacity is None)
   assert_true(issued.state.owners.is_empty())
   assert_true(issued.state.captures.is_empty())
   assert_true(issued.state.output_uses.is_empty())

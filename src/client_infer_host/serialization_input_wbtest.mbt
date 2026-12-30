@@ -612,15 +612,49 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_true(@local.cleanup_managed_provider(selected_child).unwrap())
   assert_true(@relation.completed_output_available(prefix_output))
   assert_eq(calls.val, 0)
-  let consumer = start_generated_inputs(
+  let bounds = prepared_composed_bounds(occurrence, graph).unwrap()
+  let startup_retained = bounds.model.ledger.retained_bytes
+  let startup_execution = bounds.model.ledger.execution_bytes
+  let model_limits = {
+    ..bounds.model.ledger,
+    retained_bytes: bounds.model.ledger.retained_bytes + startup_retained,
+    execution_bytes: bounds.model.ledger.execution_bytes + startup_execution,
+  }
+  let publication_payload = 65920L
+  let publication_retained = 65928L
+  let ledger = @resources.create_ledger({
+    ..model_limits,
+    retained_bytes: model_limits.retained_bytes +
+    3L +
+    7L +
+    2L * publication_retained,
+    execution_bytes: model_limits.execution_bytes + 2L + 5L + 16L,
+  }).unwrap()
+  @resources.configure_quantities(ledger, {
+    tokens: 33L,
+    cost_units: 0L,
+    duration_ms: 500L,
+  }).unwrap()
+  let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
+  let scope = @publication_host.begin_client_model_read_scope(
     compiled,
-    generation,
+    definition,
     graph,
-    [@local.managed_provider_relation_input(read)],
-    provider,
-    standard_limits(),
+    ledger,
+    bootstrap,
+    12,
+    8,
+    4,
+    model_limits=Some(model_limits),
   ).unwrap()
-  assert_true(consumer.prepared is None)
+  let preparation = @publication_host.prepare_client_model_read(scope, 7L, 5L).unwrap()
+  let original = @publication_host.claim_client_model_read_preparation(
+    preparation, compiled, definition, graph, 7L, 5L,
+  ).unwrap()
+  let consumer = start_original_generated(
+    prepared, compiled, generation, graph, provider, limits, definition, original,
+    7L, 5L, startup_retained, startup_execution,
+  ).unwrap()
   bind_run(consumer, compiled, definition).unwrap()
   let configuration = evidence_account(@authorization.Allow)
   let permit = @publication_host.issue_client_infer_dispatch_admission(
@@ -653,12 +687,24 @@ test "generated Content and Infer share checked Plan components without syntheti
     abort("unreachable failed assertion")
   }
   assert_eq(calls.val, 1)
-  let unused = issuance_ledger(65920L)
+  let before = @resources.ledger_usage(ledger)
+  let capacity = reserve_original_infer_publication_capacity(
+    consumer, publication_payload, 0L,
+  ).unwrap()
+  let funded = @resources.ledger_usage(ledger)
+  assert_eq(
+    funded.reserved_retention_bytes,
+    before.reserved_retention_bytes + publication_retained,
+  )
   assert_true(
-    start_observation_issuance(consumer, unused, issuance_limits())
+    start_complete_original_observation_issuance(
+      [consumer],
+      capacity,
+      issuance_limits(),
+    )
     is Err(Model(@model.OutputIdentity)),
   )
-  assert_eq(@resources.ledger_usage(unused).reserved_retention_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger), funded)
   // An equally checked second generation under this Run is still not the
   // producer completion consumed by the Model owner.
   let (_, _, _, substitute) = serialized_infer_fixture_material(
@@ -667,19 +713,27 @@ test "generated Content and Infer share checked Plan components without syntheti
     definition=Some(definition),
   )
   assert_true(
-    start_observation_issuance(consumer, unused, issuance_limits(), generations=[
-      substitute.unwrap(),
-    ])
+    start_complete_original_observation_issuance(
+      [consumer],
+      capacity,
+      issuance_limits(),
+      generations=[substitute.unwrap()],
+    )
     is Err(Model(@model.OutputIdentity)),
   )
-  assert_eq(@resources.ledger_usage(unused).reserved_retention_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger), funded)
   // 16 * 4096 wire workspace + one 128-byte slot + 256-byte borrowed
   // Content inventory. This is an installed bound, not a measured peak.
-  let ledger = issuance_ledger(65920L)
-  let issued = start_observation_issuance(consumer, ledger, issuance_limits(), generations=[
-    generation,
-  ]).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
+  let issued = start_complete_original_observation_issuance(
+    [consumer],
+    capacity,
+    issuance_limits(),
+    generations=[generation],
+  ).unwrap()
+  assert_eq(
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    funded.reserved_retention_bytes,
+  )
   issuance_finish(issued)
   let (observation, _) = observation_issuance_value(issued).unwrap()
   let (publication_observation, _, originals) = observation_issuance_value_with_content(
@@ -732,11 +786,21 @@ test "generated Content and Infer share checked Plan components without syntheti
   }
   assert_true(ready_to_export)
   assert_true(!cleanup(consumer).unwrap())
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
-  let pending_ledger = issuance_ledger(65920L)
-  let pending = start_observation_issuance(
-    consumer,
-    pending_ledger,
+  assert_eq(
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    funded.reserved_retention_bytes,
+  )
+  let pending_capacity = reserve_original_infer_publication_capacity(
+    consumer, publication_payload, 0L,
+  ).unwrap()
+  let both = @resources.ledger_usage(ledger)
+  assert_eq(
+    both.reserved_retention_bytes,
+    funded.reserved_retention_bytes + publication_retained,
+  )
+  let pending = start_complete_original_observation_issuance(
+    [consumer],
+    pending_capacity,
     issuance_limits(),
     generations=[generation],
   ).unwrap()
@@ -764,22 +828,29 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_false(publishing.cancel())
   assert_false(ready.cancel())
   assert_true(!cleanup(consumer).unwrap())
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
   assert_eq(
-    @resources.ledger_usage(pending_ledger).reserved_retention_bytes,
-    65920L,
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    both.reserved_retention_bytes,
   )
   assert_true(cleanup_observation_issuance(pending).unwrap())
   assert_true(pending.state.generations.is_empty())
+  assert_true(
+    release_original_infer_publication_capacity(pending_capacity).unwrap(),
+  )
   assert_eq(
-    @resources.ledger_usage(pending_ledger).reserved_retention_bytes,
-    0L,
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    funded.reserved_retention_bytes,
   )
   assert_true(release_output(held))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(issued.state.generations.is_empty())
-  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
+  assert_eq(
+    @resources.ledger_usage(ledger).reserved_retention_bytes,
+    before.reserved_retention_bytes,
+  )
   assert_true(cleanup(consumer).unwrap())
+  original_composed_test_release(ledger, original)
   assert_true(consumer.serialized_output is None)
   assert_true(@local.cleanup_managed_provider(prefix).unwrap())
   assert_eq(calls.val, 1)

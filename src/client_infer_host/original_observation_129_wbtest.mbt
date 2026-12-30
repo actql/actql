@@ -24,7 +24,7 @@ fn original_129_finish(active : Execution) -> Poll raise {
 ///|
 // Same real prepared129 inventory, configured Task/attempt/token policy and
 // deterministic Core provider. No actual installed or real-LLM acceptance.
-test "original same Model publication capacity issues all129 completed slots while legacy keeps128" {
+test "original same Model publication capacity issues all129 completed slots within the exact reservation" {
   let (active, ledger, consumer, calls) = original_129_snapshot_fixture(
     durable_calls=false,
     token_reservation=65536L,
@@ -40,12 +40,6 @@ test "original same Model publication capacity issues all129 completed slots whi
     max_wire_bytes: 16384,
     max_work: 131,
   }
-  let legacy = issuance_ledger(1048576L, work=1000)
-  let before = @resources.ledger_usage(legacy)
-  assert_true(
-    start_observation_issuance(active, legacy, limits) is Err(InvalidAdvance),
-  )
-  assert_eq(@resources.ledger_usage(legacy), before)
   let required = observation_issuance_metadata_bytes(
     limits.max_wire_bytes,
     129,
