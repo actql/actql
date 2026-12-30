@@ -5525,7 +5525,9 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly}: ModelU
     ],
     results: {rows: {from: 'input', fields: ['id', 'text']}},
   } : valuesModelTwoStageResult.stages[0];
-  const middle = Array.from({length: intermediates}, (_, index) => ({
+  // CSV capture precedes the intermediates. With no external capture the
+  // literal Values producer is itself the first pre-Model stage.
+  const middle = Array.from({length: csv ? intermediates : intermediates - 1}, (_, index) => ({
     id: 'intermediate_' + index,
     inputs: {previous: {result: {stage: index === 0 ? 'seed' : 'intermediate_' + (index - 1), result: 'rows'}}},
     steps: [{from: 'previous', select: ['id', 'text'], as: 'projection'}],
@@ -5537,7 +5539,7 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly}: ModelU
   const firstSteps = [{from: 'original', select: ['id', 'text'], as: 'input'}, ...main.steps.slice(1)];
   const first = {
     ...main,
-    inputs: {original: {result: {stage: middle.at(-1)!.id, result: 'rows'}}},
+    inputs: {original: {result: {stage: middle.at(-1)?.id ?? 'seed', result: 'rows'}}},
     steps: firstSteps,
   };
   if (!checkOnly) return {...root, stages: [seed, ...middle, first]};
