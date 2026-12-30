@@ -18,6 +18,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
@@ -1965,19 +1966,21 @@ const open = async () => connect({mode: 'local', durability: 'durable',
     authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
 });
 const client = await open();
-async function terminal(run, refused) {
+async function terminal(run, refused, resultLimit = false) {
   const state = await run.wait();
   assert.equal(state.status, refused ? 'failed' : 'succeeded', JSON.stringify(state));
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, !refused);
   if (refused) {
     assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-    assert.match(state.terminal_error?.message, /execution_bytes/u);
+    assert.match(state.terminal_error?.message, resultLimit
+      ? /^Result publication exceeded its byte limit of 65536; requested [0-9]+ with [0-9]+ available[.]$/u
+      : /execution_bytes/u);
     assert.equal(state.result_availability.main.reason, 'not_published');
   } else {
     assert.deepEqual(await run.result('main').all(), expected);
   }
-  return state.run_id;
+  return state;
 }
 async function next(host, requestId) {
   const query = await host.sql('SELECT 42 AS n', undefined, {requestId});
@@ -2005,21 +2008,29 @@ try {
       assert.deepEqual(lookup.admission.ref, original.ref);
       const run = await client.attach(original.ref);
       assert.deepEqual(run.ref, original.ref);
-      assert.equal(await terminal(run, original.refused), original.runId);
+      const state = await terminal(run, original.refused, !!original.terminalError);
+      assert.equal(state.run_id, original.runId);
+      if (original.terminalError) assert.deepEqual(state.terminal_error, original.terminalError);
     }
     assert.equal(starts, 0);
     console.log(JSON.stringify({reopened: originals.length, rows: expected.length, addedStarts: starts}));
   } else {
     const sql = await readFile(program, 'utf8');
-    const checked = await client.check(sql, {kind: 'text', format: 'sql', scope: 'bound_input'});
+    const format = program.endsWith('.json') ? 'json' : 'sql';
+    const checked = format === 'json'
+      ? await client.check(JSON.parse(sql), {kind: 'program', scope: 'bound_input'})
+      : await client.check(sql, {kind: 'text', format, scope: 'bound_input'});
     assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
     if (checkRunnable) assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
     const submissionRef = client.newSubmission();
     const named = action === 'recover';
     const requestId = 'sdk-csv-input';
-    const run = await client.startSource(sql, {format: 'sql', ...(named ? {requestId} : {submissionRef})});
-    const refused = small;
-    const runId = await terminal(run, refused);
+    const run = await client.startSource(sql, {format, ...(named ? {requestId} : {submissionRef})});
+    const resultLimit = action === 'result-limit';
+    const refused = small || resultLimit;
+    const state = await terminal(run, refused, resultLimit);
+    const runId = state.run_id;
+    const terminalError = resultLimit ? state.terminal_error : undefined;
     if (recover) {
       const before = starts;
       const lookup = named ? await client.lookupRequest(requestId) : await client.lookupSubmission(submissionRef);
@@ -2034,7 +2045,8 @@ try {
       assert.equal(starts, before);
       await next(client, 'csv-next');
     }
-    if (!named) await writeFile(handoff, JSON.stringify({ref: run.ref, submissionRef, runId, refused}), {flag: 'wx'});
+    const original = {ref: run.ref, submissionRef, runId, refused, terminalError};
+    if (!named) await writeFile(handoff, JSON.stringify(resultLimit ? [original] : original), {flag: 'wx'});
   }
 } finally {await client.close();}
 if (recover) {
@@ -2420,14 +2432,14 @@ async function checkLocalFilePredicates(full = false) {
 }
 
 async function checkCsvCliRecovery(project: string, directory: string, env: NodeJS.ProcessEnv,
-  label: string, expected: readonly unknown[], limit?: RegExp) {
+  label: string, expected: readonly unknown[], limit?: RegExp, format = 'sql') {
   const call = (name: string, args: string[], exit = 0) => child([cli, '--mode', 'local',
     '--config', join(project, 'actql.config.json'), '--state-dir', directory, ...args],
   project, env, 'csv-return-' + label + '-' + name, exit);
-  const ref = 'csv-return.json';
+  const ref = 'csv-return-submission.json';
   const epoch = call('ref', ['new-submission', '--request-id', 'csv-return-' + label]);
   await writeFile(join(project, ref), epoch.stdout, {flag: 'wx'});
-  const submitted = call('run', ['run', '--format', 'sql', '--program-file', 'csv-return.sql',
+  const submitted = call('run', ['run', '--format', format, '--program-file', 'csv-return.' + format,
     '--json', '--submission-ref-file', ref, '--operation-attempt-id', 'csv-return-' + label], limit ? 1 : 0);
   const state = JSON.parse(submitted.stdout);
   assert.equal(state.status, limit ? 'failed' : 'succeeded');
@@ -2441,9 +2453,20 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
     assert.equal(state.result_available, false);
     assert.equal(state.terminal_error.code, 'ACTQL_E_EXECUTION_LIMIT');
     assert.match(state.terminal_error.message, limit);
+    const bytes = /^Result publication exceeded its byte limit of (\d+); requested (\d+) with (\d+) available[.]$/u
+      .exec(state.terminal_error.message);
+    if (bytes) {
+      const [, ceiling, requested, available] = bytes;
+      assert(Number(requested) > Number(available));
+      assert(submitted.stderr.includes('result_wire_bytes limit (requested ' + requested +
+        ' additional bytes, ' + available + ' bytes available, limit ' + ceiling + ' bytes)'));
+    }
     assert.match(submitted.stderr, /ACTQL_E_EXECUTION_LIMIT/u);
     assert.equal(state.result_availability.main.reason, 'not_published');
   }
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const snapshot = () => nativeCapacityRunRecords(join(directory, stateDirectory, journalDatabaseFile));
+  const beforeRead = limit ? snapshot() : undefined;
   const lookup = JSON.parse(call('lookup', ['lookup-submission', '--submission-ref-file', ref]).stdout);
   assert.equal(lookup.phase, 'ready');
   assert.equal(lookup.requestId, state.run_id);
@@ -2457,6 +2480,7 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
   if (limit) {
     assert.equal(saved.result_available, false);
     assert.equal(saved.result_availability.main.reason, 'not_published');
+    assert.deepEqual(snapshot(), beforeRead, 'Cold lookup and status must preserve the failed Run and publication records');
   } else {
     assertSourceAvailability(state, saved, ['main'], true);
     assert.deepEqual(result(state.run_id, 'rows', submitted.pid, cold.pid), expected);
@@ -2467,6 +2491,7 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
   assert.equal(next.status, 'succeeded');
   assert.notEqual(next.run_id, state.run_id);
   assert.deepEqual(result(next.run_id, 'answer', answer.pid), [{n: 42}]);
+  return state.terminal_error;
 }
 
 // Run each check in order on its adopted Host, even after a sibling fails.
@@ -2523,6 +2548,82 @@ async function checkProjectCsvRecovery() {
     await collectCsvCheck(failures, count + ' fixture', () => check(count));
   }
   if (failures.length) throw new AggregateError(failures, 'Installed CSV recovery failed');
+}
+
+async function adoptCsvBudget(project: string, limited: string, env: NodeJS.ProcessEnv, csvBody: Buffer,
+  requestMemory: {retainedBytes: number; executionBytes: number}, resultBytes?: number) {
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
+    directory: limited, requestMemory, resultBytes});
+  const files = ['actql.config.json', 'connectors.json', 'model-tasks.json'];
+  const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+  config.native.local.installation_files.push(...files);
+  config.native.local.installation_files.sort();
+  const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
+  for (const resource of ['files', 'records']) {
+    account.entries.push({...permission('read-local-' + resource, resource, 'read'), connection: {any_of: ['local']}});
+  }
+  account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
+  await writeFile(join(source, 'config.json'), canonicalText(config));
+  await writeFile(join(source, 'account.json'), canonicalText(account));
+  for (const file of files) {
+    const bytes = await readFile(join(project, file));
+    await writeFile(join(source, file), bytes, {flag: 'wx'});
+    assert.deepEqual(await readFile(join(source, file)), bytes);
+  }
+  await mkdir(join(source, 'data'), {mode: 0o700});
+  const limitedCsv = join(source, 'data', 'records.csv');
+  await writeFile(limitedCsv, csvBody, {flag: 'wx'});
+  await adoptNativeLocalForTest({runtime: platformPackage, directory: limited, configurationDirectory: source,
+    environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
+  return source;
+}
+
+async function checkPurePublicationBudget(project: string, env: NodeJS.ProcessEnv,
+  rows: readonly {id: number; payload: string}[]) {
+  const resultBytes = 65_536;
+  const expectedFile = join(project, 'projected-payloads.json');
+  await writeFile(expectedFile, JSON.stringify(rows.map(({payload}) => ({payload}))), {flag: 'wx'});
+  const body = Buffer.from(['id,payload,tag', ...rows.map(r => [r.id, r.payload, r.id % 3].join(','))].join('\n') + '\n');
+  const payload = rows[0]!.payload;
+  assert(rows.every(row => row.payload === payload));
+  assert(rows.length * Buffer.byteLength(payload) > resultBytes);
+  const values = {version: 'actql/0.1', id: 'payload', stages: [{id: 'main', inputs: {}, steps: [
+    {as: 'input', values: {schema: {id: {type: 'number', nullable: false}}, rows: rows.map(({id}) => ({id}))}},
+    {as: 'projected', from: 'input', derive: {payload: {literal: payload}}},
+  ], results: {rows: {from: 'projected', fields: ['payload']}}}],
+  results: {main: {from: {stage: 'main', result: 'rows'}}}};
+  const failures: Error[] = [];
+  const errors = [];
+  for (const [kind, format, input] of [
+    ['values', 'json', JSON.stringify(values)], ['csv', 'sql', 'SELECT payload FROM local.records'],
+  ] as const) {
+    const label = 'result-bytes-' + kind;
+    const directory = join(project, label);
+    const source = await adoptCsvBudget(project, directory, env, body,
+      {retainedBytes: 512 * 1024 * 1024, executionBytes: 512 * 1024 * 1024}, resultBytes);
+    const program = join(source, 'csv-return.' + format);
+    await writeFile(program, input, {flag: 'wx'});
+    const native = await collectCsvCheck(failures, label + ' CLI', () =>
+      checkCsvCliRecovery(source, directory, env, label, [],
+        /^Result publication exceeded its byte limit of 65536; requested [0-9]+ with [0-9]+ available[.]$/u, format));
+    if (native) errors.push(native);
+    await collectCsvCheck(failures, label + ' SDK', async () => {
+      const handoff = join(directory, 'original.json');
+      const sdk = (action: string) => child(['--input-type=module', '-e', localProjectCsvExtent,
+        directory, program, expectedFile, action, handoff, source], consumer, env, label + '-' + action);
+      const first = sdk('result-limit');
+      const [original] = JSON.parse(await readFile(handoff, 'utf8'));
+      errors.push(original.terminalError);
+      await rename(join(source, 'data/records.csv'), join(source, 'data/records.withheld'));
+      const cold = sdk('cold');
+      assert.notEqual(first.pid, cold.pid);
+      assert.deepEqual(JSON.parse(cold.stdout), {reopened: 1, rows: rows.length, addedStarts: 0});
+    });
+  }
+  if (failures.length) throw new AggregateError(failures, 'Pure publication byte limits');
+  assert.equal(errors.length, 4);
+  for (const error of errors) assert.deepEqual(error, errors[0]);
+  report.push({case: 'pure-result-bytes', rows: rows.length, resultBytes, terminalError: errors[0]});
 }
 
 async function checkLocalProjectCsvExtent() {
@@ -2595,29 +2696,11 @@ async function checkLocalProjectCsvExtent() {
   // The smaller budget belongs to its own adopted Run. Keep the Project,
   // connectors, source bytes and program identical across the two admissions.
   const limited = join(project, 'limited');
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
-    directory: limited, requestMemory: {retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024}});
-  const files = ['actql.config.json', 'connectors.json', 'model-tasks.json'];
-  const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
-  config.native.local.installation_files.push(...files);
-  config.native.local.installation_files.sort();
-  const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
-  for (const resource of ['files', 'records']) {
-    account.entries.push({...permission('read-local-' + resource, resource, 'read'), connection: {any_of: ['local']}});
-  }
-  account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
-  await writeFile(join(source, 'config.json'), canonicalText(config));
-  await writeFile(join(source, 'account.json'), canonicalText(account));
-  for (const file of files) {
-    const bytes = await readFile(join(project, file));
-    await writeFile(join(source, file), bytes, {flag: 'wx'});
-    assert.deepEqual(await readFile(join(source, file)), bytes);
-  }
-  await mkdir(join(source, 'data'), {mode: 0o700});
+  const source = await adoptCsvBudget(project, limited, env, await readFile(csv),
+    {retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024});
   const limitedCsv = join(source, 'data', 'records.csv');
-  await writeFile(limitedCsv, await readFile(csv), {flag: 'wx'});
-  await adoptNativeLocalForTest({runtime: platformPackage, directory: limited, configurationDirectory: source,
-    environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
+  await collectCsvCheck(failures, 'Pure publication', () =>
+    checkPurePublicationBudget(project, env, rows.slice(0, 400)));
   const smallFile = join(project, 'sdk-small.json');
   const small = await collectCsvCheck(failures, 'limited SDK', () => sdkCall('small', smallFile, limited));
   await collectCsvCheck(failures, 'limited CLI', async () => {
