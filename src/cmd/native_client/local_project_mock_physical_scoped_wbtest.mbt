@@ -70,6 +70,18 @@ fn native_project_mock_model_in_original_read(
           task,
         ),
       )
+      assert_true(
+        original.select_request_mock_model_task(task, base)
+        is Err("LocalOriginalModelUnavailable"),
+      )
+      original.models.push(entry)
+      let ambiguous = original.select_request_mock_model_task(task, prepared)
+      original.models.pop() |> ignore
+      assert_true(ambiguous is Err("LocalOriginalModelUnavailable"))
+      let selected = original
+        .select_request_mock_model_task(task, prepared)
+        .unwrap()
+      assert_true(physical_equal(selected.0, execution))
       let materials = @compiler_environment.model_mock_execution_materials(
         original.model_profile.unwrap(),
         entry.normalized.unwrap(),

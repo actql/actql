@@ -390,15 +390,8 @@ pub fn NativeLocalJournalCapture::select_sdk_mock_model_task_in_original_read(
     self.configuration_in_original_read() is Ok(account) &&
     account.bootstrap_profile() ==
     Some(@authorization.local_mock_profile_identity()) &&
-    project.models
-    .iter()
-    .find_first(model => {
-      @environment.normalized_public_mock_model_task_matches_task(
-        model.normalized,
-        model.declaration,
-        profile,
-        task,
-      )
+    @environment.select_public_mock_model_task(task, profile, project.models, model => {
+      (model.declaration, Some(model.normalized))
     })
     is Some(model) &&
     model.installation is Some(installation) else {

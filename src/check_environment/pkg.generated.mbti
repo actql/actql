@@ -908,6 +908,8 @@ pub fn select_connector_source_evidence_members(WireEnvironment, ConnectorSource
 
 pub fn select_mapping_permissions(MappingContractShape, String, String, Array[String], Int32) -> Result[MappingPermissionSelection, MappingPermissionIssue]
 
+pub fn[T] select_public_mock_model_task(ModelTaskContract, ModelMockProfile, Array[T], (T) -> (PublicModelTaskDeclaration, NormalizedPublicModelTask?)) -> T?
+
 pub fn select_published_command_binding(CatalogContents, String, @value_contract.Limits, Int32) -> Result[PublishedCommandBinding, PublishedCommandBindingIssue]
 
 pub fn selected_calendar_profile(SelectedCalendarProfile) -> @calendar_profile.Profile

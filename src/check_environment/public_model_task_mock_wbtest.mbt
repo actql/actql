@@ -82,16 +82,10 @@ test "mock profile admission retains source byte and work ceilings" {
 }
 
 ///|
-test "mock execution originals are bounded no-retry and admitted by the same Task owner" {
-  let limits = declaration_limits()
-  let profile = install_model_mock_profile(limits).unwrap()
-  let declaration = normalization_declaration("")
-  let normalized = normalize_public_mock_model_task(
-    declaration, profile, limits,
-  ).unwrap()
-  let (task_wire, _, prompt, prompt_cid) = normalized_public_model_task_materials(
-    normalized,
-  )
+fn checked_mock_task(
+  task_wire : String,
+  limits : ModelTaskLimits,
+) -> ModelTaskContract {
   let prefix = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[],\"contract_registry\":[],"
   let suffix = "\"host_policy_profile\":{},\"mapping_contracts\":[],\"model_task_contracts\":[" +
     task_wire +
@@ -102,10 +96,72 @@ test "mock execution originals are bounded no-retry and admitted by the same Tas
     cid,
     limits.bodies,
   ).unwrap()
-  let task = resolve_model_task(
+  resolve_model_task(
     check_model_tasks(environment, limits).unwrap(),
     "model-task:public.opaque",
   ).unwrap()
+}
+
+///|
+test "Mock Task selection requires one matching original regardless of order" {
+  let limits = declaration_limits()
+  let profile = install_model_mock_profile(limits).unwrap()
+  let declaration = normalization_declaration("")
+  let normalized = normalize_public_mock_model_task(
+    declaration, profile, limits,
+  ).unwrap()
+  let task = checked_mock_task(
+    normalized_public_model_task_materials(normalized).0,
+    limits,
+  )
+  let original = (declaration, Some(normalized))
+  let unrelated = read_public_model_task_declaration(
+    declaration_cursor(
+      (
+        #|{"task":"model-task:public.other","input":{},"output":{},"instructions":""}
+      ),
+    ),
+    limits,
+  ).unwrap()
+  let other = (
+    unrelated,
+    Some(normalize_public_mock_model_task(unrelated, profile, limits).unwrap()),
+  )
+  let copy = normalization_declaration("")
+  let duplicate = (
+    copy,
+    Some(normalize_public_mock_model_task(copy, profile, limits).unwrap()),
+  )
+  let select = fn(
+    entries : Array[(PublicModelTaskDeclaration, NormalizedPublicModelTask?)],
+  ) {
+    select_public_mock_model_task(task, profile, entries, entry => entry)
+  }
+  assert_true(select([]) is None)
+  assert_true(select([(declaration, None)]) is None)
+  assert_true(select([(copy, Some(normalized))]) is None)
+  assert_true(select([other]) is None)
+  for pair in [[other, original], [original, other]] {
+    assert_true(physical_equal(select(pair).unwrap().0, declaration))
+  }
+  assert_true(select([original, duplicate]) is None)
+  assert_true(select([duplicate, other, original]) is None)
+  assert_true(retire_model_mock_profile(profile))
+  assert_true(select([original]) is None)
+}
+
+///|
+test "mock execution originals are bounded no-retry and admitted by the same Task owner" {
+  let limits = declaration_limits()
+  let profile = install_model_mock_profile(limits).unwrap()
+  let declaration = normalization_declaration("")
+  let normalized = normalize_public_mock_model_task(
+    declaration, profile, limits,
+  ).unwrap()
+  let (task_wire, _, prompt, prompt_cid) = normalized_public_model_task_materials(
+    normalized,
+  )
+  let task = checked_mock_task(task_wire, limits)
   let materials = model_mock_execution_materials(profile, normalized, limits).unwrap()
   let execution = read_model_execution_contract(
     task,

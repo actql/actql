@@ -70,6 +70,29 @@ pub fn normalized_public_mock_model_task_matches_task(
 }
 
 ///|
+/// Select exactly one opening-owned declaration for the checked Task.
+/// The caller retains the original entry and its installation lifetime.
+pub fn[T] select_public_mock_model_task(
+  task : ModelTaskContract,
+  profile : ModelMockProfile,
+  entries : Array[T],
+  original : (T) -> (PublicModelTaskDeclaration, NormalizedPublicModelTask?),
+) -> T? {
+  let mut selected = None
+  for entry in entries {
+    let (declaration, normalized) = original(entry)
+    if normalized is Some(value) &&
+      normalized_public_mock_model_task_matches_task(
+        value, declaration, profile, task,
+      ) {
+      guard selected is None else { return None }
+      selected = Some(entry)
+    }
+  }
+  selected
+}
+
+///|
 /// The fixture implementation consumes this original normalized prompt, rather
 /// than delegating its interpretation to a Host's physical-provider callback.
 /// The dependency reader has already checked its complete canonical body/CID;

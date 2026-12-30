@@ -37,20 +37,9 @@ fn LocalProjectMockDeclarations::select_request_mock_model_task(
     self.model_profile is Some(profile) else {
     return Err("LocalOriginalModelUnavailable")
   }
-  let mut selected = None
-  for entry in self.models {
-    if entry.execution is Some(execution) &&
-      @compiler_environment.model_task_identity(task).2 ==
-      @compiler_environment.model_task_identity(
-        @compiler_environment.model_execution_task(execution),
-      ).2 {
-      guard selected is None else {
-        return Err("LocalOriginalModelUnavailable")
-      }
-      selected = Some(entry)
-    }
-  }
-  guard selected is Some(original) &&
+  guard @compiler_environment.select_public_mock_model_task(
+      task, profile, self.models, entry => (entry.declaration, entry.normalized),
+    ) is Some(original) &&
     original.execution is Some(execution) &&
     original.normalized is Some(normalized) &&
     original.installation is Some(_) &&
