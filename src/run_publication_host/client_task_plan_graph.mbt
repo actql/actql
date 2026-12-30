@@ -195,17 +195,23 @@ fn select_client_terminal_model_content_output(
   components : Array[ClientInferPlanGraph],
   source_free_policy : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientCompilerContentPlan, ClientTaskPlanGraphIssue] {
-  guard client_terminal_model_content(components) is Some((model, task, step)) else {
-    return Ok(NoCompilerContent)
+  let selected = match checked_client_content_producer(value.graph) {
+    ModelContentOutput(original) => original
+    UnsupportedContent => return Err(Serialization(UnsupportedGraph))
+    _ => return Ok(NoCompilerContent)
+  }
+  guard components.get(selected.slot) is Some(model) &&
+    physical_equal(value, model.owner) &&
+    client_infer_occurrence_coordinates(model.occurrence) == selected.model &&
+    model.serialization is None else {
+    return Err(Serialization(UnsupportedGraph))
   }
   let policy = if @strategy.graph_source_free_inputs_complete(value.graph) {
-    guard physical_equal(value, model.owner) else {
-      return Err(Serialization(UnsupportedGraph))
-    }
     source_free_policy
   } else {
     None
   }
+  let (task, step) = selected.content
   select_client_compiler_content_output(value, task, step, Some(model), policy).map_err(issue => {
       match issue {
         MissingCeiling(_) | InvalidCeiling(_) => Serialization(InvalidLimits)

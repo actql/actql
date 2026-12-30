@@ -10,10 +10,15 @@ fn client_infer_selected_input(
 fn client_infer_original_input_target(
   occurrence : ClientInferOccurrence,
 ) -> @pipeline.Target? {
-  guard @lower.node_at(
-      @lower.bound_preparation(occurrence.preparation),
-      occurrence.step,
-    )
+  client_infer_checked_input_target(occurrence.preparation, occurrence.step)
+}
+
+///|
+fn client_infer_checked_input_target(
+  preparation : @lower.BoundPrepared,
+  step : Int32,
+) -> @pipeline.Target? {
+  guard @lower.node_at(@lower.bound_preparation(preparation), step)
     is Some(node) &&
     @lower.payload(node) is @lower.Infer(_) &&
     @lower.node_input_count(node) == 1 else {

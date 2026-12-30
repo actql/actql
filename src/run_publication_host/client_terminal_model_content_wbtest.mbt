@@ -2,6 +2,7 @@
 fn assert_terminal_model_content_original(
   owner : PreparedClientProgram,
   policy : @publication.CapturedEffectDependencyBody?,
+  expected_slot : Int32,
 ) -> Unit raise {
   assert_true(prepared_client_has_terminal_model_content(owner))
   let occurrences = prepared_client_composed_infer_occurrences(owner).unwrap()
@@ -19,9 +20,12 @@ fn assert_terminal_model_content_original(
   }
   let first = issue_model(occurrences[0])
   let second = issue_model(occurrences[1])
+  let components = [first, second]
+  let expected = components[expected_slot]
+  let unrelated = components[1 - expected_slot]
   let tasks = issue_prepared_client_multi_infer_compilation(
     owner,
-    [first, second],
+    components,
     run_materials_manifests(),
     bounds.sequence,
     bounds.max_sequence_steps,
@@ -42,8 +46,8 @@ fn assert_terminal_model_content_original(
   let (slot, model, content) = client_compiled_run_terminal_model_content(
     compiled,
   ).unwrap()
-  assert_eq(slot, 1)
-  assert_true(physical_equal(model, second))
+  assert_eq(slot, expected_slot)
+  assert_true(physical_equal(model, expected))
   assert_true(physical_equal(content, planned))
   let producer = client_serialization_relation_producer(
     owner.graph,
@@ -66,9 +70,11 @@ fn assert_terminal_model_content_original(
     producer=Some(producer_step),
   ).unwrap()
   |> ignore
-  assert_true(client_serialization_model_component_matches(compiled, second))
-  assert_false(client_serialization_model_component_matches(compiled, first))
-  let foreign = issue_model(occurrences[1])
+  assert_true(client_serialization_model_component_matches(compiled, expected))
+  assert_false(
+    client_serialization_model_component_matches(compiled, unrelated),
+  )
+  let foreign = issue_model(occurrences[expected_slot])
   assert_false(client_serialization_model_component_matches(compiled, foreign))
   assert_false(
     original_serialized_infer_material_supported(
@@ -78,7 +84,14 @@ fn assert_terminal_model_content_original(
   )
   assert_false(
     original_serialized_infer_material_supported(
-      { ..tasks, infers: [first, foreign], },
+      {
+        ..tasks,
+        infers: if expected_slot == 0 {
+          [foreign, second]
+        } else {
+          [first, foreign]
+        },
+      },
       content,
     ),
   )
@@ -110,10 +123,18 @@ fn assert_terminal_model_content_original(
     second.graph.wire,
   ])
   assert_eq(restored_slot, slot)
-  assert_true(physical_equal(restored_model, models[1]))
-  assert_true(client_serialization_model_component_matches(original, models[1]))
+  assert_true(physical_equal(restored_model, models[expected_slot]))
+  assert_true(
+    client_serialization_model_component_matches(
+      original,
+      models[expected_slot],
+    ),
+  )
   assert_false(
-    client_serialization_model_component_matches(original, models[0]),
+    client_serialization_model_component_matches(
+      original,
+      models[1 - expected_slot],
+    ),
   )
   assert_eq(
     (restored_content.task, restored_content.step),
@@ -157,6 +178,97 @@ test "terminal Content selects the second Model original with or without Source 
   assert_terminal_model_content_original(
     pure,
     Some(serialization_plan_test_policy()),
+    1,
   )
-  assert_terminal_model_content_original(file, None)
+  assert_terminal_model_content_original(file, None, 1)
+}
+
+///|
+fn terminal_model_content_test_document(
+  model_task : String,
+  expected_slot : Int32,
+  effect : String,
+) -> String {
+  let producer =
+    #|{"id":"produce","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"$model-task","key":"id","input":{"text":{"literal":"first"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["outcome"]}}}
+  let audit =
+    #|{"id":"audit","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"b"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"$model-task","key":"id","input":{"text":{"literal":"second"}}},"as":"classified"}],"results":{"note":{"from":"classified","fields":["outcome"]}}}
+  let download =
+    #|{"id":"download","inputs":{"original":{"result":{"stage":"produce","result":"rows"}}},"steps":[{"from":"original","select":["outcome"],"as":"projected"},{"from":"projected","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","order_by":[{"field":"outcome","dir":"asc","nulls":"last"}],"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
+  let models = if expected_slot == 0 {
+    producer + "," + audit
+  } else {
+    audit + "," + producer
+  }
+  let stages = models + "," + download + effect + "}"
+  let start =
+    #|{"version":"actql/0.1","id":"independent-model-content","stages":[
+  let end =
+    #|],"results":{"answer":{"from":{"stage":"download","result":"answer"}},"note":{"from":{"stage":"audit","result":"note"}}}}
+  (start + stages + end).replace_all(old="$model-task", new=model_task)
+}
+
+///|
+test "terminal Content binds the checked producer independently of Model declaration order" {
+  for expected_slot in [0, 1] {
+    let authored = terminal_model_content_test_document(
+      "model-task:risk-score.v1", expected_slot, "",
+    )
+    let prepared = client_composed_infer_test_program(authored=Some(authored))
+    assert_true(
+      checked_client_content_requires_source_free_policy(prepared.graph),
+    )
+    assert_terminal_model_content_original(
+      prepared,
+      Some(serialization_plan_test_policy()),
+      expected_slot,
+    )
+  }
+}
+
+///|
+test "ordinary serialization has no Model producer when an independent Model is present" {
+  let authored =
+    #|{"version":"actql/0.1","id":"ordinary-content-and-model","stages":[{"id":"download","inputs":{},"steps":[{"values":{"schema":{"a":{"type":"string","nullable":false}},"rows":[{"a":"ordinary"}]},"as":"items"},{"serialize":{"format":"jsonl","fields":["a"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}},{"id":"audit","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"b"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"classified"}],"results":{"note":{"from":"classified","fields":["outcome"]}}}],"results":{"answer":{"from":{"stage":"download","result":"answer"}},"note":{"from":{"stage":"audit","result":"note"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(authored))
+  let model = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_true(
+    checked_client_content_producer(prepared.graph) is RelationContent,
+  )
+  assert_true(client_terminal_model_content_coordinates(model) is None)
+  assert_false(prepared_client_has_terminal_model_content(prepared))
+  assert_true(
+    checked_client_content_requires_source_free_policy(prepared.graph),
+  )
+}
+
+///|
+test "terminal Content refuses two Models on the original input paths" {
+  let authored =
+    #|{"version":"actql/0.1","id":"ambiguous-model-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"},{"from":"items","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"first"}}},"as":"first"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"second"},{"from":"first","join":{"with":"second","kind":"inner","cardinality":"one_to_one","max_output_rows":1,"on":[{"left":"id","right":"id"}],"select":{"left_outcome":"left.outcome","right_outcome":"right.outcome"}},"as":"joined"},{"from":"joined","serialize":{"format":"jsonl","fields":["left_outcome","right_outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(authored))
+  let models = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(models.length(), 2)
+  assert_true(
+    checked_client_content_producer(prepared.graph) is UnsupportedContent,
+  )
+  assert_false(prepared_client_has_terminal_model_content(prepared))
+  assert_false(
+    checked_client_content_requires_source_free_policy(prepared.graph),
+  )
+  let limits = run_materials_limits()
+  for model in models {
+    assert_true(client_terminal_model_content_coordinates(model) is None)
+    assert_true(
+      issue_installed_client_composed_infer_plan_graph(
+        model,
+        client_infer_graph_test_execution(prepared, occurrence=Some(model)),
+        limits.sequence,
+        limits.max_evidence_bytes,
+        limits.max_evidence_nodes,
+        limits.max_evidence_depth,
+      )
+      is Err(UnsupportedProgram),
+    )
+  }
 }

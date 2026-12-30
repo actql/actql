@@ -284,9 +284,7 @@ fn original_serialized_infer_material_supported(
     return false
   }
   let original = match client_task_terminal_model_content_binding(compilation) {
-    Some((slot, _, terminal)) =>
-      slot == compilation.infers.length() - 1 &&
-      physical_equal(terminal, component)
+    Some((_, _, terminal)) => physical_equal(terminal, component)
     None =>
       compilation.infers is [graph] &&
       graph.serialization is Some(prefix) &&

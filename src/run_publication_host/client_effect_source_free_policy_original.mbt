@@ -102,25 +102,9 @@ fn restore_original_source_free_content_policy(
 pub fn checked_client_content_requires_source_free_policy(
   graph : @strategy.CheckedDAG,
 ) -> Bool {
-  guard @strategy.graph_source_free_inputs_complete(graph) &&
-    !client_graph_serialization_occurrences(graph).is_empty() else {
-    return false
-  }
-  let mut selected = None
-  guard visit_checked_client_infer_occurrences(graph, (
-    task,
-    stage,
-    step,
-    preparation,
-  ) => selected = Some((task, stage, step, preparation))) else {
-    return false
-  }
-  match selected {
-    None => true
-    Some((task, stage, step, preparation)) =>
-      client_checked_terminal_model_content_coordinates(
-        graph, task, stage, step, preparation,
-      )
-      is Some(_)
+  guard @strategy.graph_source_free_inputs_complete(graph) else { return false }
+  match checked_client_content_producer(graph) {
+    RelationContent | ModelContentOutput(_) => true
+    NoContent | ModelContentInput | UnsupportedContent => false
   }
 }

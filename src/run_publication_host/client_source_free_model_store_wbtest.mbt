@@ -107,12 +107,22 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       graph_limits.max_depth,
     ).unwrap()
   }
+  let store_member =
+    #|,"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}
+  let store_then_audit = terminal_model_content_test_document(
+    "model-task:first.v1", 0, store_member,
+  )
+  let audit_then_store = terminal_model_content_test_document(
+    "model-task:first.v1", 1, store_member,
+  )
   for
-    (document, format) in [
-      (structured, @source_frontend.Json),
-      (postposed, @source_frontend.Json),
-      (original_two_unit, @source_frontend.Json),
-      (text, @source_frontend.Text),
+    (document, format, expected_slot) in [
+      (structured, @source_frontend.Json, 0),
+      (postposed, @source_frontend.Json, 0),
+      (original_two_unit, @source_frontend.Json, 0),
+      (text, @source_frontend.Text, 0),
+      (store_then_audit, @source_frontend.Json, 0),
+      (audit_then_store, @source_frontend.Json, 1),
     ] {
     let lowered = @source_frontend.lower(
       document,
@@ -139,8 +149,16 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       store_targets=targets,
     ).unwrap()
     assert_true(prepared_client_effect_published_store_selected(original))
-    let occurrence = prepared_client_effect_infer_occurrence(original).unwrap()
-    let inference = model(occurrence)
+    let occurrences = prepared_client_effect_infer_occurrences(original).unwrap()
+    let models = occurrences.map(model)
+    let occurrence = occurrences[expected_slot]
+    for slot, candidate in occurrences {
+      if slot != expected_slot {
+        assert_true(
+          client_terminal_model_content_coordinates(candidate) is None,
+        )
+      }
+    }
     let normalization = issue_prepared_client_effect_selected_normalization(
       original,
       allow_source_completion=true,
@@ -158,7 +176,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         original,
         manifests,
         normalization,
-        [inference],
+        models,
         source_free_policy=None,
       )
       is Err(Graph(Serialization(UnsupportedGraph))),
@@ -168,7 +186,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         original,
         manifests,
         normalization,
-        [inference],
+        models,
         source_free_policy=Some(policy),
       ) {
       Ok(value) => value
@@ -187,9 +205,11 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       Err(Compilation(_)) => fail("compiled Effect contract refused")
       Err(_) => fail("selected Effect compiler refused before issuing the Plan")
     }
-    let content = client_task_compilation_terminal_model_content(
+    let (slot, producer, content) = client_task_terminal_model_content_binding(
       compiled.compiled,
     ).unwrap()
+    assert_eq(slot, expected_slot)
+    assert_true(physical_equal(producer, models[expected_slot]))
     assert_eq(
       client_serialization_plan_graph_coordinates(content),
       client_terminal_model_content_coordinates(occurrence).unwrap(),
@@ -341,11 +361,13 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
 
     let pure_document = if format is @source_frontend.Json {
       guard @json.parse(document) is Object(fields) &&
-        fields.get("stages") is Some(Array(stages)) &&
-        stages.last() is Some(Object(stage)) else {
-        fail("original JSON stage")
+        fields.get("stages") is Some(Array(stages)) else {
+        fail("original JSON stages")
       }
-      stage.remove("effects") |> ignore
+      for stage in stages {
+        guard stage is Object(members) else { fail("original JSON stage") }
+        members.remove("effects") |> ignore
+      }
       Json::object(fields).stringify()
     } else {
       document.replace(
@@ -374,12 +396,13 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       limits.program,
     ).unwrap()
     assert_true(checked_client_content_requires_source_free_policy(pure.graph))
-    let pure_occurrence = prepared_client_composed_infer_occurrence(pure).unwrap()
-    let pure_inference = model(pure_occurrence)
+    let pure_models = prepared_client_composed_infer_occurrences(pure)
+      .unwrap()
+      .map(model)
     fn prepare_pure(original : @publication.CapturedEffectDependencyBody?) {
       issue_prepared_client_multi_infer_compilation(
         pure,
-        [pure_inference],
+        pure_models,
         manifests,
         restore_limits.sequence,
         graph_limits.max_facts,
@@ -397,6 +420,11 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     let pure_run = issue_client_task_compiled_run(
       pure, tasks, scope, configuration, until,
     ).unwrap()
+    let (pure_slot, pure_producer, _) = client_compiled_run_terminal_model_content(
+      pure_run,
+    ).unwrap()
+    assert_eq(pure_slot, expected_slot)
+    assert_true(physical_equal(pure_producer, pure_models[expected_slot]))
     let definition = issue_client_compiled_run_definition(
       pure_run, scope, "original-model-content", "2026-12-30T00:00:00.000Z", until,
     ).unwrap()

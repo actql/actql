@@ -515,26 +515,104 @@ fn issue_acquired_client_serialization_plan_graph(
 pub fn client_terminal_model_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) else {
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    checked_client_content_producer(occurrence.owner.graph)
+    is ModelContentOutput(original) &&
+    client_infer_occurrence_coordinates(occurrence) == original.model else {
     return None
   }
-  client_checked_terminal_model_content_coordinates(
-    occurrence.owner.graph,
-    occurrence.task,
-    occurrence.stage,
-    occurrence.step,
-    occurrence.preparation,
-  )
+  Some(original.content)
 }
 
 ///|
-fn client_checked_terminal_model_content_coordinates(
+priv struct ClientTerminalModelContentProducer {
+  slot : Int32
+  model : (Int32, Int32, Int32)
+  content : (Int32, Int32)
+}
+
+///|
+priv enum CheckedClientContentProducer {
+  NoContent
+  RelationContent
+  ModelContentInput
+  ModelContentOutput(ClientTerminalModelContentProducer)
+  UnsupportedContent
+}
+
+///|
+/// Select the unique nearest Model on the serializer's original checked
+/// input paths. The slot is the checked Model inventory position, not the
+/// last Model in the Program. Ordinary and pre-Model Content stay distinct.
+fn checked_client_content_producer(
   graph : @strategy.CheckedDAG,
-  model_task : Int32,
-  stage : Int32,
-  infer_step : Int32,
+) -> CheckedClientContentProducer {
+  let (task, step) = match client_graph_serialization_occurrences(graph) {
+    [] => return NoContent
+    [(task, step)] => (task, step)
+    _ => return UnsupportedContent
+  }
+  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
+    @lower.payload(content) is @lower.Serialize(_) &&
+    @lower.node_input_target(content, 0) is Some(input) else {
+    return UnsupportedContent
+  }
+  let prefix = client_serialization_prefix_input(
+    @lower.bound_preparation(owner),
+    input,
+  )
+  let mut selected = RelationContent
+  let mut slot = 0
+  guard visit_checked_client_infer_occurrences(graph, (
+    model_task,
+    stage,
+    infer_step,
+    preparation,
+  ) => {
+    if checked_client_content_reads_model(
+        graph,
+        (task, step),
+        owner,
+        input,
+        prefix,
+        (model_task, stage, infer_step),
+        preparation,
+      ) {
+      selected = match selected {
+        ModelContentOutput(_) | UnsupportedContent => UnsupportedContent
+        _ =>
+          ModelContentOutput({
+            slot,
+            model: (model_task, stage, infer_step),
+            content: (task, step),
+          })
+      }
+    } else if selected is RelationContent &&
+      checked_client_infer_input_content_coordinates(
+        graph, model_task, stage, infer_step, preparation,
+      ) ==
+      Some((task, step)) {
+      selected = ModelContentInput
+    }
+    slot += 1
+  }) else {
+    return UnsupportedContent
+  }
+  selected
+}
+
+///|
+fn checked_client_content_reads_model(
+  graph : @strategy.CheckedDAG,
+  coordinates : (Int32, Int32),
+  owner : @lower.BoundPrepared,
+  input : @pipeline.Target,
+  prefix : Int32?,
+  model : (Int32, Int32, Int32),
   preparation : @lower.BoundPrepared,
-) -> (Int32, Int32)? {
+) -> Bool {
+  let (model_task, stage, infer_step) = model
   guard client_task_output_step(
       graph,
       model_task,
@@ -544,23 +622,13 @@ fn client_checked_terminal_model_content_coordinates(
     output >= infer_step &&
     @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
     Some(model_task) else {
-    return None
+    return false
   }
-  guard client_graph_serialization_occurrences(graph) is [(task, step)] &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
-    @lower.payload(content) is @lower.Serialize(_) &&
-    @lower.node_input_target(content, 0) is Some(input) else {
-    return None
-  }
-  let local_input = client_serialization_prefix_input(
-    @lower.bound_preparation(owner),
-    input,
-  )
-  let mut selected = None
+  let (task, step) = coordinates
+  let mut matched_input = false
   for index in 0..<@strategy.graph_data_count(graph) {
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return None
+      return false
     }
     if @strategy.data_edge_consumer(edge) != task {
       continue
@@ -571,28 +639,22 @@ fn client_checked_terminal_model_content_coordinates(
         input == @pipeline.Step(output) &&
         physical_equal(owner, preparation)
       None =>
-        local_input == Some(@strategy.data_edge_input(edge)) &&
+        prefix == Some(@strategy.data_edge_input(edge)) &&
         @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_))
     }
     if matched {
-      guard selected is None &&
+      guard !matched_input &&
         @strategy.data_edge_producer(edge) == model_task &&
         @strategy.data_edge_target(edge) == @pipeline.Step(output) else {
-        return None
+        return false
       }
-      selected = Some((task, step))
+      matched_input = true
     }
   }
-  if selected is Some(_) {
-    return selected
-  }
-  if client_selected_serialization_uses_model(
-      graph, task, step, model_task, output,
-    ) {
-    Some((task, step))
-  } else {
-    None
-  }
+  matched_input ||
+  client_selected_serialization_uses_model(
+    graph, task, step, model_task, output,
+  )
 }
 
 ///|
@@ -733,18 +795,35 @@ pub fn client_infer_relation_producer(
 pub fn client_infer_input_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
-  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    client_infer_original_input_target(occurrence) is Some(input) else {
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) else {
     return None
   }
-  let graph = occurrence.owner.graph
-  let owner = occurrence.preparation
+  checked_client_infer_input_content_coordinates(
+    occurrence.owner.graph,
+    occurrence.task,
+    occurrence.stage,
+    occurrence.step,
+    occurrence.preparation,
+  )
+}
+
+///|
+fn checked_client_infer_input_content_coordinates(
+  graph : @strategy.CheckedDAG,
+  model_task : Int32,
+  stage : Int32,
+  model_step : Int32,
+  owner : @lower.BoundPrepared,
+) -> (Int32, Int32)? {
   let prepared = @lower.bound_preparation(owner)
-  for task = occurrence.task, step = occurrence.step, target = input {
+  guard client_infer_checked_input_target(owner, model_step) is Some(input) else {
+    return None
+  }
+  for task = model_task, step = model_step, target = input {
     guard target is @pipeline.Step(producer) &&
       producer < step &&
       @lower.node_at(prepared, producer) is Some(node) &&
-      @strategy.graph_stage_operation_task(graph, occurrence.stage, producer)
+      @strategy.graph_stage_operation_task(graph, stage, producer)
       is Some(original) &&
       (
         original == task ||
@@ -797,31 +876,12 @@ fn client_selected_relation_producer(
 }
 
 ///|
-fn client_terminal_model_content(
-  components : Array[ClientInferPlanGraph],
-) -> (ClientInferPlanGraph, Int32, Int32)? {
-  guard components.last() is Some(model) &&
-    model.serialization is None &&
-    client_terminal_model_content_coordinates(model.occurrence)
-    is Some((task, step)) else {
-    return None
-  }
-  Some((model, task, step))
-}
-
-///|
-/// A Source route may prepare its original inputs when a checked Model can
-/// feed terminal Content. Compilation decides the unique compiled producer.
+/// A Source route may prepare inputs for the same unique Model and Content
+/// edge that the compiler will bind to the original components.
 pub fn prepared_client_has_terminal_model_content(
   prepared : PreparedClientProgram,
 ) -> Bool {
-  guard prepared_client_composed_infer_occurrences(prepared)
-    is Some(occurrences) else {
-    return false
-  }
-  occurrences.any(occurrence => {
-    client_terminal_model_content_coordinates(occurrence) is Some(_)
-  })
+  checked_client_content_producer(prepared.graph) is ModelContentOutput(_)
 }
 
 ///|
@@ -831,15 +891,16 @@ fn client_task_terminal_model_content_binding(
   guard compilation.serialization is Some(content) &&
     content.model_producer is Some(model) &&
     physical_equal(model.owner, compilation.owner) &&
-    physical_equal(content.owner, compilation.owner) else {
+    physical_equal(content.owner, compilation.owner) &&
+    checked_client_content_producer(compilation.owner.graph)
+    is ModelContentOutput(original) &&
+    original.model == client_infer_occurrence_coordinates(model.occurrence) &&
+    original.content == (content.task, content.step) &&
+    compilation.infers.get(original.slot) is Some(issued) &&
+    physical_equal(issued, model) else {
     return None
   }
-  for slot, original in compilation.infers {
-    if physical_equal(original, model) {
-      return Some((slot, model, content))
-    }
-  }
-  None
+  Some((original.slot, model, content))
 }
 
 ///|
