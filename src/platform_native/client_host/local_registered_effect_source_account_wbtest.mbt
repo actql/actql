@@ -340,9 +340,48 @@ async test "registered Effect Source grants apply to the exact resource of one a
   ) catch {
     issue => Err(issue)
   }
-  assert_true(denied is Err(Authority(AuthorizationDenied)))
+  assert_true(
+    denied
+    is Err(NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)),
+  )
+  let account_denied : Result[Unit, Error] = Ok(
+    read_current_registered_effect_source(
+      () => Err(OriginalOperation(SourceAccountDenied)),
+      () => sends.val += 1,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(
+    account_denied
+    is Err(NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied)),
+  )
   assert_eq(sends.val, 0)
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+  let mut completed_read = false
+  let revoked : Result[Unit, Error] = Ok(
+    read_current_registered_effect_source(
+      () => {
+        if completed_read {
+          Err(OriginalOperation(SourceAccountDenied))
+        } else {
+          Ok(())
+        }
+      },
+      () => completed_read = true,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(completed_read)
+  assert_true(
+    revoked
+    is Err(
+      NativeLocalDirectFileEffectIssue::Authority(
+        OriginalOperation(SourceAccountDenied),
+      ),
+    ),
+  )
   let (run, original, done, accounting) = read_current_registered_effect_source(
     () => current(authorized),
     () => read(),

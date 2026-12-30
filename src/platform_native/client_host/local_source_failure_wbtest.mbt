@@ -1084,6 +1084,27 @@ fn check_saved_work_diagnostic(
 }
 
 ///|
+test "only explicit pre-acquisition Source denial supplies an Account terminal cause" {
+  let refusal = before_effect_source_acquisition(
+    OriginalOperation(SourceAccountDenied),
+  )
+  let terminal = file_effect_terminal_failure(refusal)
+  assert_true(terminal is Some(SourceRefused(AccountDenied)))
+  assert_eq(
+    terminal.unwrap().diagnostic(),
+    (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Source read"),
+  )
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Authority(
+        OriginalOperation(SourceAccountDenied),
+      ),
+    )
+    is None,
+  )
+}
+
+///|
 test "registered Source and Effect keep the same confirmed acquisition diagnostic" {
   let cases : Array[(@resident.ResidentSourceComputeIssue, String)] = [
     (Acquisition(Database(Query("private"))), "ACTQL_E_SOURCE_READ_UNAVAILABLE"),

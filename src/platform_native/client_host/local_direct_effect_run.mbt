@@ -72,6 +72,10 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalSourceAuthorizationUnavailable", source(issue)))
     EffectAccountRefused =>
       Some(("LocalSourceAuthorizationUnavailable", source(AuthorizationDenied)))
+    NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied as issue) =>
+      Some(
+        ("LocalSourceAuthorizationUnavailable", source(SiteReadFailure(issue))),
+      )
     NativeLocalDirectFileEffectIssue::Host(issue) =>
       Some(("LocalOriginalEffectHostUnavailable", managed(issue)))
     NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>

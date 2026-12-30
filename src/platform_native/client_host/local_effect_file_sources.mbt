@@ -1163,10 +1163,13 @@ fn NativeLocalRelationOriginalAccess::require_current_effect_source(
 /// A later loss of authority must return the existing reader and refuse.
 fn before_effect_source_acquisition(
   issue : NativeClientSourceWorkIssue,
-) -> NativeLocalDirectFileEffectIssue {
+) -> Error {
   match issue {
-    OriginalOperation(SourceDelegationUnavailable) => SourceApprovalRequired
-    _ => Authority(issue)
+    OriginalOperation(SourceDelegationUnavailable) =>
+      NativeLocalDirectFileEffectIssue::SourceApprovalRequired
+    OriginalOperation(SourceAccountDenied) =>
+      NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied)
+    _ => NativeLocalDirectFileEffectIssue::Authority(issue)
   }
 }
 
@@ -1174,13 +1177,13 @@ fn before_effect_source_acquisition(
 async fn[T] read_current_registered_effect_source(
   current : () -> Result[Unit, NativeClientSourceWorkIssue],
   read : async () -> T noraise,
-) -> T raise NativeLocalDirectFileEffectIssue {
+) -> T raise Error {
   if current() is Err(issue) {
     raise before_effect_source_acquisition(issue)
   }
   let original = read()
   if current() is Err(issue) {
-    raise Authority(issue)
+    raise NativeLocalDirectFileEffectIssue::Authority(issue)
   }
   original
 }
