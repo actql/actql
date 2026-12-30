@@ -35,6 +35,8 @@ pub fn result_row_retained_refusal(Double, Double, Double, Double, (Double, Doub
 
 pub fn review_response_wire_limit(Int32) -> Int32
 
+pub fn[T] select_declared_result(String?, () -> Iter[String], (String) -> T?) -> Result[(String, T), ResultSelectionIssue]
+
 pub fn select_source_query_result(String, () -> String, String?, () -> FixedArray[String], (String) -> String?) -> Result[String, String]
 
 pub fn valid_http_connection_credential(String, Bool) -> Bool
@@ -68,6 +70,11 @@ pub(all) enum HostHttpFailure {
   OwnedReadRefusal(String)
   ReadAttemptRefusal(String)
   Refused(String)
+}
+
+pub(all) enum ResultSelectionIssue {
+  NameRequired
+  NameNotDeclared
 }
 
 pub struct RunObservation {

@@ -168,6 +168,36 @@ pub async fn[Data, Cause] RunObservation::observe(
 }
 
 ///|
+pub(all) enum ResultSelectionIssue {
+  NameRequired
+  NameNotDeclared
+}
+
+///|
+/// The caller owns the admitted inventory and the meaning of each entry.
+/// An explicit request needs only a keyed lookup, never a scan of all names.
+pub fn[T] select_declared_result(
+  selected : String?,
+  names : () -> Iter[String],
+  lookup : (String) -> T?,
+) -> Result[(String, T), ResultSelectionIssue] {
+  let name = match selected {
+    Some(name) => name
+    None => {
+      let inventory = names()
+      guard inventory.next() is Some(sole) && inventory.next() is None else {
+        return Err(NameRequired)
+      }
+      sole
+    }
+  }
+  match lookup(name) {
+    Some(entry) => Ok((name, entry))
+    None => Err(NameNotDeclared)
+  }
+}
+
+///|
 /// Select a Result from one admitted wait reply. Neither a nonterminal
 /// observation nor unavailable Result evidence permits another operation.
 pub fn select_source_query_result(
@@ -191,19 +221,10 @@ pub fn select_source_query_result(
         },
       )
   }
-  let name = match selected {
-    Some(name) => name
-    None => {
-      let available = names()
-      guard available.length() == 1 else {
-        return Err("ResultSelectionRequired")
-      }
-      available[0]
-    }
-  }
-  match result_state(name) {
-    None => Err("UnknownResultName")
-    Some("available") => Ok(name)
-    Some(_) => Err("ResultUnavailable")
+  match select_declared_result(selected, () => names().iter(), result_state) {
+    Err(NameRequired) => Err("ResultSelectionRequired")
+    Err(NameNotDeclared) => Err("UnknownResultName")
+    Ok((name, "available")) => Ok(name)
+    Ok(_) => Err("ResultUnavailable")
   }
 }

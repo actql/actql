@@ -9,7 +9,6 @@ fn local_result_names(
     stop("LocalResultInventoryUnavailable")
   }
   let names : Map[String, Bool] = Map([])
-  let mut sole = ""
   for item in items {
     guard @decode.text(item) is Ok(name) &&
       !name.is_empty() &&
@@ -18,22 +17,15 @@ fn local_result_names(
       stop("LocalResultInventoryUnavailable")
     }
     names[name] = true
-    sole = name
   }
   requested.map(name => {
-    match name {
-      Some(name) => {
-        if !names.contains(name) {
-          stop("LocalResultNotDeclared")
-        }
-        name
-      }
-      None => {
-        if names.length() != 1 {
-          stop("LocalResultNameRequired")
-        }
-        sole
-      }
+    match
+      @client_sdk.select_declared_result(name, () => names.keys(), key => {
+        names.get(key)
+      }) {
+      Ok((selected, _)) => selected
+      Err(NameNotDeclared) => stop("LocalResultNotDeclared")
+      Err(NameRequired) => stop("LocalResultNameRequired")
     }
   })
 }

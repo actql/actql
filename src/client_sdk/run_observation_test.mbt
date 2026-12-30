@@ -61,6 +61,15 @@ test "source query selects one available Result from the admitted wait reply" {
     Err("UnknownResultName"),
   )
   assert_eq(inspections.val, 2)
+  assert_eq(
+    select("succeeded", "none", None, []),
+    Err("ResultSelectionRequired"),
+  )
+  assert_eq(
+    select("succeeded", "none", None, ["stale"]),
+    Err("ResultUnavailable"),
+  )
+  assert_eq(inspections.val, 4)
 }
 
 ///|

@@ -41,6 +41,9 @@ async test "Remote Result requires an endpoint before opening connection files" 
 test "Result defaults use exactly one committed name and preserve explicit names" {
   assert_eq(local_result_name("[\"answer\"]", None), "answer")
   assert_eq(local_result_name("[\"a\",\"b\"]", Some("b")), "b")
+  assert_eq(local_result_names("[\"a\",\"b\"]", [Some("b"), Some("a")]), [
+    "b", "a",
+  ])
   for wire in ["[]", "[\"a\",\"b\"]"] {
     let reason = local_result_name(wire, None) catch {
       ClientStop(message) => message
