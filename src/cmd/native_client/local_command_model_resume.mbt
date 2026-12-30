@@ -28,7 +28,7 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   guard selected.original.may_need_model_completion() &&
     self.business is Some(business) &&
     !business.request_retiring &&
-    self.publication_entrance is None else {
+    (self.publication_entrance is None || self.run_observation is None) else {
     return selected
   }
   let failure : Ref[String?] = Ref(None)
@@ -51,10 +51,11 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
       let managed = local_host_result(
         capture.managed_root_path_in_original_read(),
       ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-      guard self.reserve_publication_entrance_in_read(
-        managed,
-        allow_journal_status=true,
-      ) else {
+      guard self.publication_entrance is Some(_) ||
+        self.reserve_publication_entrance_in_read(
+          managed,
+          allow_journal_status=true,
+        ) else {
         return Ok(selected)
       }
       let result = self.run_original_model_resume(

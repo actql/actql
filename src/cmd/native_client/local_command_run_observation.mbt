@@ -236,8 +236,13 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   mode~ : LocalCommandObservationClose = CloseObservation,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.run_observation is Some(original) else { return Ok(()) }
+  // A Journal-only selection has not borrowed the reserved writer. A failed
+  // acquisition or return must not qualify as an observation without a loan.
   if mode == ReturnObservationForContinuation &&
-    (self.publication_entrance is None || original.store is None) {
+    (
+      self.publication_entrance is None ||
+      (original.attempted && original.store is None)
+    ) {
     return Err(CommandRunObservationPending)
   }
   if self.journal_read_open || self.phase_open {
