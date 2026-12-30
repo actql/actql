@@ -123,9 +123,9 @@ test "pre-Entry scope capacity refusal reaches the original saved Model diagnost
     (@resources.ExecutionLimit, "model.execution_limit"),
   ]
   for (capacity, reason) in refusals {
-    let compute = model_capacity_compute_issue(
+    let compute = model_fixed_compute_issue(
       @infer.Model(@model.Ledger(capacity)),
-    ).unwrap()
+    )
     let execution : @local.LocalValuesExecutionIssue = Driver(
       Execution(@strategy.Compute(compute)),
     )
@@ -143,9 +143,9 @@ test "pre-Entry scope capacity refusal reaches the original saved Model diagnost
     assert_true(effect_message.contains(reason))
   }
   assert_true(
-    model_capacity_compute_issue(
+    model_fixed_compute_issue(
       @infer.Model(@model.Ledger(@resources.ForeignOwner)),
     )
-    is None,
+    is @connector.ComputeUnsupported,
   )
 }

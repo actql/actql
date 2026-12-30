@@ -565,7 +565,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
         work.effect_model_input = None
         open(inputs)
       },
-      issue => model_capacity_compute_issue(issue).unwrap_or(ComputeUnsupported),
+      model_fixed_compute_issue,
       OriginalRunModel(enter, leave),
       retain_completed=active => {
         model_work.get(index) is Some(work) &&
