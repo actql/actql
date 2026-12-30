@@ -24,7 +24,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store' | 'lookup-file-store' | 'declared-lookup-file-store',
+  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store' | 'lookup-file-store' | 'resident-lookup-file-store' | 'declared-lookup-file-store',
   runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
@@ -78,6 +78,12 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
 
   const environment = await json(join(directory, 'environment.json'));
+  const resident = sources === 'resident-lookup-file-store' ? await json(project + '.resident.json') : undefined;
+  if (resident) {
+    const {host_policy_profile} = environment;
+    Object.assign(environment, resident.environment, {host_policy_profile});
+    await rename(resident.database, join(project, resident.source.database_file));
+  }
   environment.model_task_contracts = [configured.task];
   Object.assign(environment.host_policy_profile.capacity, {
     max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000,
@@ -114,7 +120,13 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   if (sources !== undefined) {
     assert.equal(caseId, 'direct-project');
     const withStore = sources.endsWith('file-store');
-    if (sources === 'lookup-file-store') account.entries.push(permit('ph1-content', 'contents', ['read'], 'local'));
+    if (resident) {
+      configuration.native.local.source_file = 'source-installation.json';
+      configuration.native.local.installation_files.push('source-installation.json');
+      await write(join(directory, 'source-installation.json'), {version: 'actql-config/0.1', native: {source: resident.source}});
+      account.entries.push(permit('ph1-query', resident.source.source_ref, ['read']));
+    }
+    if (sources === 'lookup-file-store' || resident) account.entries.push(permit('ph1-content', 'contents', ['read'], 'local'));
     if (sources === 'declared' || sources === 'declared-file-store' || sources === 'declared-lookup-file-store') {
       const {projectTemplateFiles} = await import('../../packages/native-cli/lib/project-template.mjs');
       const template = projectTemplateFiles('deal-review-mock');
@@ -192,7 +204,7 @@ const sources = sourceArgument === 'none' ? undefined : sourceArgument;
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store' ||
   sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store' ||
-  sources === 'lookup-file-store' || sources === 'declared-lookup-file-store');
+  sources === 'lookup-file-store' || sources === 'resident-lookup-file-store' || sources === 'declared-lookup-file-store');
 assert(selection === undefined || selection === '--omit-execution-selection');
 await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
   selection === '--omit-execution-selection');

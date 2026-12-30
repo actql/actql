@@ -4892,14 +4892,17 @@ async function checkProjectModelApproval() {
       // Both installations use exactly the same VALUES Program and reviewer.
       for (const variant of ['none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
         'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
-        'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store'] as const) {
+        'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
+        'resident-first-lookup-file-store', 'resident-last-lookup-file-store'] as const) {
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
+        const resident = variant.startsWith('resident-');
         const declared = variant.startsWith('declared');
         const csv = variant === 'csv' || variant === 'csv-file-store';
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
-        const sources = lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
+        const sources = resident ? 'resident-lookup-file-store'
+          : lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
@@ -4908,6 +4911,26 @@ async function checkProjectModelApproval() {
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
           ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
         await mkdir(home, {mode: 0o700});
+        if (resident) {
+          const {environment, sourceOriginal} = await inspectNativeLocalSourceFixture();
+          const source = sourceOriginal.native.source;
+          const view = environment.source_views.find(item => item.contract_cid === source.source_contract_cid);
+          assert(view);
+          source.engine.library = duckdbLibrary;
+          const {schema} = view.output as {schema: {cid: string}};
+          Object.assign(source, {query_aliases: [{name: 'fixture.records', source_ref: source.source_ref,
+            schema_contract_cid: schema.cid}]});
+          const database = join(home, 'records.duckdb');
+          const db = await DuckDBInstance.create(database, {storage_compatibility_version: 'v1.0.0'});
+          try {
+            const connection = await db.connect();
+            try {
+              await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+              await connection.run('INSERT INTO records VALUES (1, 7)');
+            } finally { connection.closeSync(); }
+          } finally { db.closeSync(); }
+          await writeFile(project + '.resident.json', canonicalText({database, environment, source}), {flag: 'wx'});
+        }
         if (sources.endsWith('file-store')) {
           // Initial signing opens the operator Host before Project adoption.
           const operator = join(home, '.config', 'actql');
@@ -4948,7 +4971,14 @@ async function checkProjectModelApproval() {
         const branch = (source: string, content: boolean) =>
           "SELECT " + (content ? 'c' : 'f') + ".path AS id, 'first' AS text FROM " + source + " AS f" +
           (content ? ' JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version' : '') + infer;
-        const statement = pair
+        const records = 'selected_records AS (SELECT id, amount FROM fixture.records WHERE amount = 7)';
+        const documents = "documents AS (SELECT c.path AS path, 1 AS id FROM LIST_FILES(local, paths => ['first']) AS f " +
+          'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version)';
+        const mixed = variant === 'resident-first-lookup-file-store' ? [records, documents] : [documents, records];
+        const statement = resident
+          ? 'WITH ' + mixed.join(', ') + ' SELECT d.path AS id, d.path AS text FROM documents AS d ' +
+            'JOIN selected_records AS r ON d.id = r.id MAX_OUTPUT_ROWS 1' + infer
+          : pair
           ? "WITH listed AS (SELECT path, resource, version FROM LIST_FILES(local)), " +
             "left_file AS (SELECT path, resource, version FROM listed WHERE path = 'first'), " +
             "right_file AS (SELECT path, resource, version FROM listed WHERE path = 'events.csv'), " +
@@ -4978,6 +5008,7 @@ async function checkProjectModelApproval() {
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async () => {
           if (lookup) originals = lookupOriginals();
+          if (resident) await rename(join(project, 'records.duckdb'), join(project, 'withheld.duckdb'));
           if (lookup || large || declared || csv) {
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
             await rename(join(project, input), join(project, 'held-first'));
