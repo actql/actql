@@ -86,84 +86,115 @@ async test "a published Run cannot borrow another Run's business Store for statu
 ///|
 #cfg(target="js")
 async test "carrier cleanup returns the original Store stage before resuming child cleanup" {
-  with_published_values_for_read_test((
-    capture,
-    store,
-    operation,
-    policy,
-    reference,
-  ) => {
-    let (principal, connection) = policy.subjects()
-    let run = capture
+  let refuse_return = Ref(false)
+  let refused_returns = Ref(0)
+  with_published_values_for_read_test(
+    refuse_unlink=name => {
+      if refuse_return.val && name.has_suffix("/output-graph") {
+        refused_returns.val += 1
+        true
+      } else {
+        false
+      }
+    },
+    (capture, store, operation, policy, reference) => {
+      let (principal, connection) = policy.subjects()
+      let run = capture
+        .with_original_read(_ => {
+          capture.lookup_submitted_run_original_by_reference_in_original_read(
+            principal,
+            connection,
+            policy.scope,
+            reference,
+          )
+        })
+        .unwrap()
+        .unwrap()
+        .unwrap()
+      let snapshots = NativeLocalCarrierSnapshots::new(store, run.definition())
+      let stage = store
+        .prepare_carrier_snapshot_stage(run.definition(), 0, 64)
+        .unwrap()
+      let body = b"original carrier"
+      capture
       .with_original_read(_ => {
-        capture.lookup_submitted_run_original_by_reference_in_original_read(
-          principal,
-          connection,
-          policy.scope,
-          reference,
-        )
+        operation.enter_business_from_original_read().unwrap()
+        stage.open().unwrap()
+        stage.append(body).unwrap()
+        stage.seal("sha256:" + @sha.hex(body), body.length()).unwrap()
+        operation.return_business_to_original_read().unwrap()
       })
       .unwrap()
-      .unwrap()
-      .unwrap()
-    let snapshots = NativeLocalCarrierSnapshots::new(store, run.definition())
-    let stage = store
-      .prepare_carrier_snapshot_stage(run.definition(), 0, 64)
-      .unwrap()
-    let body = b"original carrier"
-    capture
-    .with_original_read(_ => {
-      operation.enter_business_from_original_read().unwrap()
-      stage.open().unwrap()
-      stage.append(body).unwrap()
-      stage.seal("sha256:" + @sha.hex(body), body.length()).unwrap()
-      operation.return_business_to_original_read().unwrap()
-    })
-    .unwrap()
-    snapshots.pending[0] = stage
-    let resources = capture.original_resources.unwrap()
-    guard operation.receiver.domain is StoreBusinessDomain(execution) else {
-      fail("carrier requires its original execution")
-    }
-    let arena = resources.host
-    let observed = () => {
-      operation
-      .with_returned_business_stop_read(() => {
-        capture.with_original_read(_ => store.capacity_usage())
-      })
-      .unwrap()
-      .unwrap()
-    }
-    let before = observed()
-    operation.suspend_retained_carrier_journal().unwrap()
-    assert_false(snapshots.retry_cleanup_in_original_operation(operation))
-    assert_false(stage.release_confirmed())
-    operation.resume_retained_carrier_journal().unwrap()
-    assert_eq(observed().reserved_bytes, before.reserved_bytes)
-    let (active, cleanup) = arena.resume_domain_retained_execution_cleanup(
-      execution,
-    )
-    assert_true(active)
-    cleanup.unwrap()
-    assert_true(snapshots.retry_cleanup_in_original_operation(operation))
-    assert_true(stage.release_confirmed())
-    assert_true(snapshots.pending.is_empty())
-    assert_true(snapshots.retry_cleanup_in_original_operation(operation))
-    assert_true(
-      arena.observe_domain_retained_execution_cleanup_scope(execution)
-      is Ok(@resources.RetainedReadEntered),
-    )
-    assert_true(
-      arena.require_domain_retained_execution_current(execution) is Err(_),
-    )
-    arena.leave_domain_retained_execution(execution).unwrap()
-    let after = observed()
-    assert_eq(
-      before.reserved_bytes - after.reserved_bytes,
-      body.length().to_int64(),
-    )
-    assert_eq(before.reserved_objects - after.reserved_objects, 1L)
-  })
+      snapshots.pending[0] = stage
+      let resources = capture.original_resources.unwrap()
+      guard operation.receiver.domain is StoreBusinessDomain(execution) else {
+        fail("carrier requires its original execution")
+      }
+      let arena = resources.host
+      let observed = () => {
+        operation
+        .with_returned_business_stop_read(() => {
+          capture.with_original_read(_ => store.capacity_usage())
+        })
+        .unwrap()
+        .unwrap()
+      }
+      let before = observed()
+      let foreign = prepare_native_local_original_store_operation(
+        capture,
+        operation.receiver.runtime,
+        PinnedJournal,
+      ).unwrap()
+      assert_false(snapshots.retry_cleanup_in_original_operation(foreign))
+      operation.suspend_retained_carrier_journal().unwrap()
+      foreign.close_checked().unwrap()
+      assert_false(snapshots.retry_cleanup_in_original_operation(operation))
+      assert_false(stage.release_confirmed())
+      operation.resume_retained_carrier_journal().unwrap()
+      assert_eq(observed().reserved_bytes, before.reserved_bytes)
+      let (active, cleanup) = arena.resume_domain_retained_execution_cleanup(
+        execution,
+      )
+      assert_true(active)
+      cleanup.unwrap()
+      refuse_return.val = true
+      assert_false(snapshots.retry_cleanup_in_original_operation(operation))
+      assert_eq(refused_returns.val, 1)
+      assert_false(stage.release_confirmed())
+      assert_true(
+        snapshots.pending.get(0) is Some(original) &&
+        physical_equal(original, stage),
+      )
+      arena.leave_domain_retained_execution(execution).unwrap()
+      let retained = observed()
+      assert_eq(retained.reserved_bytes, before.reserved_bytes)
+      assert_eq(retained.reserved_objects, before.reserved_objects)
+      let (active, cleanup) = arena.resume_domain_retained_execution_cleanup(
+        execution,
+      )
+      assert_true(active)
+      cleanup.unwrap()
+      refuse_return.val = false
+      assert_true(snapshots.retry_cleanup_in_original_operation(operation))
+      assert_true(stage.release_confirmed())
+      assert_true(snapshots.pending.is_empty())
+      assert_true(snapshots.retry_cleanup_in_original_operation(operation))
+      assert_true(
+        arena.observe_domain_retained_execution_cleanup_scope(execution)
+        is Ok(@resources.RetainedReadEntered),
+      )
+      assert_true(
+        arena.require_domain_retained_execution_current(execution) is Err(_),
+      )
+      arena.leave_domain_retained_execution(execution).unwrap()
+      let after = observed()
+      assert_eq(
+        before.reserved_bytes - after.reserved_bytes,
+        body.length().to_int64(),
+      )
+      assert_eq(before.reserved_objects - after.reserved_objects, 1L)
+    },
+  )
 }
 
 ///|
@@ -176,8 +207,19 @@ async fn with_published_values_for_read_test(
     NativeLocalRunPolicyBinding,
     NativeClientSubmissionReference,
   ) -> Unit,
+  refuse_unlink~ : (String) -> Bool = _ => false,
 ) -> Unit {
   let filesystem = @node_filesystem.node_local_filesystem()
+  let store_filesystem = {
+    ..filesystem,
+    unlink: name => {
+      if refuse_unlink(name) {
+        Err(@filesystem.Cleanup("fixture refused the original carrier return"))
+      } else {
+        (filesystem.unlink)(name)
+      }
+    },
+  }
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
   defer crypto.close_checked().unwrap()
   let (parent, _, _) = product_staging_test_roots()
@@ -339,7 +381,7 @@ async fn with_published_values_for_read_test(
               installed.store_objects,
               installed.store_record_bytes,
               root_ownership=Some(owner),
-              root_primitives=filesystem,
+              root_primitives=store_filesystem,
             )
             .map(store => {
               opened_store.val = Some(store)
