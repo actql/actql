@@ -430,6 +430,28 @@ test "File Result capacity closes only a confirmed preparation refusal" {
     )
     is None,
   )
+  for
+    dimension in (
+      [@resources.ExecutionLimit, @resources.RetentionLimit] :
+      Array[@resources.LedgerIssue]) {
+    assert_true(
+      original_publication_capacity_failure(
+        TerminalContent(TerminalContentPlan(Ledger(dimension))),
+      )
+      is Some(ValuesCapacityExceeded(_)),
+    )
+  }
+  for
+    issue in (
+      [
+        TerminalContentPlan(Ledger(ForeignOwner)),
+        TerminalContentPlan(CleanupPending),
+        TerminalContentCurrent,
+      ] : Array[NativeTerminalContentIssue]) {
+    assert_true(
+      original_publication_capacity_failure(TerminalContent(issue)) is None,
+    )
+  }
   let capacity : @native_publication.NativeCapturedRunPublicationPrimaryIssue = Output(
     0,
     Store(Database(CapacityExceeded)),

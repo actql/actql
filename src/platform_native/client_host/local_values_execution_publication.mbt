@@ -724,6 +724,18 @@ fn original_publication_capacity_failure(
   issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
   match issue {
+    TerminalContent(TerminalContentPlan(Ledger(ExecutionLimit))) =>
+      return Some(
+        ValuesCapacityExceeded(
+          "Serializing the completed input exceeded the Run's execution_bytes limit",
+        ),
+      )
+    TerminalContent(TerminalContentPlan(Ledger(RetentionLimit))) =>
+      return Some(
+        ValuesCapacityExceeded(
+          "Serializing the completed input exceeded the Run's retained_bytes limit",
+        ),
+      )
     SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))) =>
       return Some(
         ValuesCapacityExceeded(
@@ -1386,8 +1398,8 @@ fn return_unpublished_model_content(
 }
 
 ///|
-/// A settled Model can still fail to prepare its Result. Record that refusal
-/// only after the original Model and its Values or File Work have returned.
+/// Record a confirmed Result preparation refusal after the original Work and
+/// its execution scope have returned.
 fn NativeLocalJournalCapture::defer_model_result_capacity_failure(
   self : Self,
   operation : NativeLocalStoreOperation,

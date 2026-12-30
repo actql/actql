@@ -904,7 +904,25 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
       )
     Err(TerminalContentPublication(issue)) =>
       finish_failure(Preparation(Prepare(Publication(issue))))
-    Err(issue) => finish_failure(TerminalContent(issue))
+    Err(issue) => {
+      let failure = NativeLocalValuesExecutionPublicationIssue::TerminalContent(
+        issue,
+      )
+      if custody is None &&
+        original_publication_capacity_failure(failure) is Some(confirmed) {
+        self.defer_model_result_capacity_failure(
+          operation,
+          FirstValuesStart(work.start),
+          publisher,
+          reference,
+          run.compiled,
+          confirmed,
+          retain,
+          returned_source_credentials=[],
+        )
+      }
+      finish_failure(failure)
+    }
   }
 }
 
