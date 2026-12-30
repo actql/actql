@@ -54,11 +54,17 @@ test "original retained declaration table is included by constructor and actual 
   assert_eq(original.retained_array_capacity_bound, 66L)
   assert_eq(original.retained_map_capacity_bound, 44L)
   let held = program_container_construction_extent64(original).unwrap()
-  // Independent one-Stage vector: shallow7H28R4W; seven Arrays14H73R14W;
-  // four original Maps/three entries17H67R39W from the shared owner.
+  // Independent one-Stage vector: shallow7H28R7W includes the Program's
+  // three census words. Seven Arrays14H73R14W and four Maps/three entries
+  // 17H67R39W come from the shared collection owners.
   assert_eq(
     (held.record_headers, held.reference_slots, held.scalar_words),
-    (38L, 168L, 57L),
+    (38L, 168L, 60L),
+  )
+  let census = program_preparation_data(program)
+  assert_eq(
+    (census.input_slots, census.serializations, census.model_steps),
+    (2, 0, 0),
   )
   let actual = program_representation_extent(program, 2).unwrap()
   assert_eq(actual.array_owners, 7L)
