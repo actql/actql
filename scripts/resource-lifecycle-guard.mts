@@ -39,7 +39,7 @@ export const keyedProtocolConstructionInventory = Object.freeze([
   entry('client_keyed_native_completion', 'prepare_native_keyed_lookup_completion'),
   entry('client_keyed_native_page', 'build_client_keyed_native_captured_page'),
   entry('client_keyed_native_raw_response', 'prepare_client_keyed_native_raw_response'),
-  entry('client_keyed_native_sources', 'build_client_keyed_native_whole_source_evidence'),
+  entry('client_keyed_native_sources', 'build_client_keyed_native_source_evidence'),
   entry('client_keyed_native_sources', 'prepare_client_keyed_native_left_relation'),
   entry('client_keyed_request_plan', 'prepare_client_keyed_native_batch_plan'),
 ].map(owner => Object.freeze(owner)));
@@ -47,7 +47,7 @@ export const keyedScanConstructionInventory = Object.freeze([
   entry('client_keyed_lookup_body', 'build_keyed_lookup_identity_bodies'),
   entry('client_keyed_native_left_identity', 'build_client_keyed_native_left_identity'),
   entry('client_keyed_native_page', 'build_client_keyed_native_captured_page'),
-  entry('client_keyed_native_sources', 'build_client_keyed_native_whole_source_evidence'),
+  entry('client_keyed_native_sources', 'build_client_keyed_native_source_evidence'),
 ].map(owner => Object.freeze(owner)));
 const serialDependencyFunding = new Set([
   'begin_keyed_dependency_serial_cursor', 'grow_keyed_dependency_body',
@@ -68,7 +68,7 @@ const serialDependencyConsumers = new Set([
 ]);
 const scanBuilders = new Set([
   'scan_keyed_lookup_identity_bodies', 'scan_client_keyed_native_left_identity',
-  'scan_client_keyed_native_page', 'scan_client_keyed_native_whole_source',
+  'scan_client_keyed_native_page', 'scan_client_keyed_native_source',
 ]);
 const identity = ([module, name]: LifecycleOwner) => `${module}:${name}`;
 const common = directory + 'client_keyed_protocol_construction.mbt';
@@ -88,7 +88,7 @@ const beginFinish = new Set(['grow_keyed_lookup_protocol_metadata', 'finish_keye
 const privateTypes = new Set(['KeyedProtocolConstruction', 'KeyedProtocolBuilt', 'KeyedProtocolDependencies', 'SettledKeyedProtocolMetadata', 'KeyedBodyConstruction', 'KeyedDependencyCollectionKind', 'KeyedDependencyCollectionSlot']);
 const rawResource = new Set(['grow_execution_reservation_capacity', 'reduce_execution_reservation_capacity',
   'reduce_execution_reservation']);
-const interpolationOperations = /\b(?:grow_keyed_lookup_protocol_metadata|finish_keyed_lookup_protocol_metadata|keyed_lookup_body_grow|keyed_protocol_built|grow_keyed_body_construction|with_keyed_body_construction|with_keyed_dependency_collection|complete_unmeasured_keyed_dependencies|close_keyed_dependency_collection|begin_keyed_dependency_serial_cursor|grow_keyed_dependency_body|ReturnedKeyedDependencyRange|KeyedDependencySerialCursor|KeyedDependencySerialCompletion|KeyedDependencyWitnessChunk|scan_keyed_lookup_identity_bodies|scan_client_keyed_native_left_identity|scan_client_keyed_native_page|scan_client_keyed_native_whole_source|grow_execution_reservation_capacity|reduce_execution_reservation_capacity|reduce_execution_reservation|retained_bytes|execution_bytes)\b/u;
+const interpolationOperations = /\b(?:grow_keyed_lookup_protocol_metadata|finish_keyed_lookup_protocol_metadata|keyed_lookup_body_grow|keyed_protocol_built|grow_keyed_body_construction|with_keyed_body_construction|with_keyed_dependency_collection|complete_unmeasured_keyed_dependencies|close_keyed_dependency_collection|begin_keyed_dependency_serial_cursor|grow_keyed_dependency_body|ReturnedKeyedDependencyRange|KeyedDependencySerialCursor|KeyedDependencySerialCompletion|KeyedDependencyWitnessChunk|scan_keyed_lookup_identity_bodies|scan_client_keyed_native_left_identity|scan_client_keyed_native_page|scan_client_keyed_native_source|grow_execution_reservation_capacity|reduce_execution_reservation_capacity|reduce_execution_reservation|retained_bytes|execution_bytes)\b/u;
 const lowOwners = new Set([
   entry('client_keyed_lookup_body', 'keyed_lookup_body_grow'),
   entry('client_keyed_lookup_identity', 'grow_keyed_lookup_protocol_metadata'),

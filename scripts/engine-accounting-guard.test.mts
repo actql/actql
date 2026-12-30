@@ -236,6 +236,7 @@ test('managed scan guard keeps private phase and builder references inside the o
   for (const body of [
     'scan_keyed_lookup_identity_bodies(lookup, output, read, grow)',
     'let scan = scan_client_keyed_native_page',
+    'let scan = scan_client_keyed_native_source',
   ]) assert(problems(guardedConstruction(body)).some(issue => issue.rule === 'unsettled-scan-builder'));
   assert(problems(guardedConstruction('let forged : KeyedBodyConstruction = foreign'))
     .some(issue => issue.rule === 'private-construction-forgery'));
@@ -243,7 +244,7 @@ test('managed scan guard keeps private phase and builder references inside the o
   assert(resourceLifecycleProblems(new Map([[constructionModule, source]]), {
     inventory: [], scanInventory: constructionInventory,
   }).some(issue => issue.rule === 'missing-managed-scan'));
-  for (const call of ['grow_keyed_body_construction', 'scan_client_keyed_native_whole_source']) {
+  for (const call of ['grow_keyed_body_construction', 'scan_client_keyed_native_source']) {
     assert(problems(guardedConstruction(`let data = "\\{${call}(lookup)}"`))
       .some(issue => issue.rule === 'unclassified-interpolation'));
   }
