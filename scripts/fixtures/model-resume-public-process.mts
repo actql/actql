@@ -1084,7 +1084,8 @@ const execute = async () => { try {
           approvedTerminal.push({status: terminal.status, physicalStop: terminal.control?.physical_stop});
         }
       }
-      output({first: first.results, second: second.results, statuses, references, reconciliation, approvedTerminal});
+      output({first: first.results, second: second.results, statuses, references, reconciliation, approvedTerminal,
+        batchTimeline});
       return;
     }
     save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});

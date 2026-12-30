@@ -254,6 +254,7 @@ test('public Model HTTPS pages original Checkpoints and answers each item indepe
       assert.equal(slot.kind, 'saved');
     }
   } finally {db.close();}
+  t.diagnostic(JSON.stringify({batchTimeline: batch.batchTimeline}));
 });
 
 test('public Model HTTPS preserves independent batch answers across a committed claim', async t => {
