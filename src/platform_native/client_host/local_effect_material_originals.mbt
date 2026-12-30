@@ -201,11 +201,7 @@ fn native_effect_values_policy_tasks(
       ),
     ) &&
     @checked.unit_count(@strategy.graph_program(graph)) > 1 &&
-    native_local_effect_source_free_operations(
-      allowed,
-      mutations=false,
-      staged_create=true,
-    ) else {
+    native_effect_uses_host_result_policy(allowed.compilation.owner) else {
     return false
   }
   for task in 0..<count {
@@ -309,12 +305,12 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     Ok(value) => value
     Err(_) => return Err(Journal(ForeignRun))
   }
-  let store_content = source_free_run_file is Some(_) &&
-    native_effect_source_free_store_content_run(allowed) is Some(_)
+  let generated_content = @host.client_effect_allowed_serialization_run(allowed)
+    is Ok(_)
   // LogicalMap/0.1 has no SERIALIZE representation. Keep the original
   // compiled Plan and observation; omit only the optional static view as
   // ordinary generated Content already does.
-  let plan = if store_content {
+  let plan = if generated_content {
     None
   } else {
     match
@@ -370,7 +366,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
       if !@strategy.graph_source_free_inputs_complete(graph) ||
         @strategy.graph_captured_prefix(graph) != 0 ||
         (
-          !store_content &&
+          !generated_content &&
           model_result_policy is None &&
           !native_effect_values_policy_tasks(
             allowed,

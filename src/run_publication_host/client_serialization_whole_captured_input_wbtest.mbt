@@ -506,3 +506,55 @@ test "plural SERIALIZE requires both ordered live Whole originals on one Ledger"
 test "cross-stage SERIALIZE binds Whole originals even when their local names match" {
   check_plural_serialization_originals(true)
 }
+
+///|
+test "Effect Content uses the admitted source unit and rejects a different owner or retired rows" {
+  let (owner, run) = serialization_whole_effect_run()
+  guard run.compilation is Effects(allowed) else { fail("Effect admission") }
+  let definition = issue_client_effect_run_definition(
+    allowed, "combined-unit", "original-combined-run", "2026-11-11T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let live = Ref(true)
+  let (source, identity, acquisition, logical, observed) = mixed_whole_infer_capture(
+    run.owner,
+    0,
+    live,
+  )
+  let authority = "sha256:" + "a".repeat(64)
+  let policy = prepared_client_effect_publication_data_policy_cid(owner).unwrap()
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    owner, 1000000,
+  ).unwrap()
+  let units = prepare_client_effect_source_unit_inputs(
+    owner,
+    allowed.compilation,
+    client_effect_allowed_run_admission(allowed),
+    definition,
+    direct,
+    [source],
+    [identity],
+    [WholeSourceOriginal(acquisition)],
+    [observed],
+    [logical],
+    authority,
+    policy,
+    16384,
+    1024,
+    20,
+    retained_source_metadata=0L,
+  ).unwrap()
+  let admit = candidate => {
+    admit_effect_content_sources(
+      candidate, units, authority, "2026-11-12T00:00:00.000Z", "2026-11-12T00:00:02.000Z",
+    )
+  }
+  let original = admit(run).unwrap()
+  assert_true(physical_equal(original.source, source))
+  assert_true(physical_equal(original.identity, identity))
+  assert_eq(original.named_sources.length(), 1)
+  let (_, foreign) = serialization_whole_effect_run()
+  assert_true(admit(foreign) is Err(_))
+  live.val = false
+  assert_true(admit(run) is Err(_))
+}

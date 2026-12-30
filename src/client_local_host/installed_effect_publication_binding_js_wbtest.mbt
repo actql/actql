@@ -215,7 +215,7 @@ struct EffectPublicationValuesOriginal {
   definition : @publication.PublicationContract
   bound : @publication_host.PreparedClientEffectRun
   captured : @strategy.CapturedEffectRunDAG
-  issued : @publication_host.ClientEffectSourceFreeInvocationOriginal
+  issued : @publication_host.ClientEffectInvocationOriginal
 }
 
 ///|
@@ -275,7 +275,7 @@ fn bind_effect_publication_values(
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
 ] {
-  bind_installed_effect_source_free_invocation(
+  bind_installed_effect_original_invocation(
     original.run,
     original.prepared,
     original.request,
@@ -325,7 +325,7 @@ test "closed Values publication retains exact early issuer tuple on same Request
   assert_true(
     physical_equal(
       value.0,
-      @publication_host.client_effect_source_free_invocation_original_observation(
+      @publication_host.client_effect_invocation_original_observation(
         original.issued,
       ),
     ),
@@ -333,7 +333,7 @@ test "closed Values publication retains exact early issuer tuple on same Request
   assert_true(
     physical_equal(
       value.1,
-      @publication_host.client_effect_source_free_invocation_original_invocation(
+      @publication_host.client_effect_invocation_original_invocation(
         original.issued,
       ),
     ),
@@ -383,7 +383,7 @@ test "closed Values publication rejects foreign owner Plan receipt and equal Def
     original.allowed,
   )
   assert_true(
-    bind_installed_effect_source_free_invocation(
+    bind_installed_effect_original_invocation(
       { ..original.run, },
       original.prepared,
       original.request,
@@ -398,7 +398,7 @@ test "closed Values publication rejects foreign owner Plan receipt and equal Def
     is Err(ForeignOriginal),
   )
   assert_true(
-    bind_installed_effect_source_free_invocation(
+    bind_installed_effect_original_invocation(
       original.run,
       original.prepared,
       original.request,
@@ -413,7 +413,7 @@ test "closed Values publication rejects foreign owner Plan receipt and equal Def
     is Err(ForeignOriginal),
   )
   assert_true(
-    bind_installed_effect_source_free_invocation(
+    bind_installed_effect_original_invocation(
       original.run,
       original.prepared,
       original.request,
@@ -428,7 +428,7 @@ test "closed Values publication rejects foreign owner Plan receipt and equal Def
     is Err(ForeignOriginal),
   )
   assert_true(
-    bind_installed_effect_source_free_invocation(
+    bind_installed_effect_original_invocation(
       original.run,
       original.prepared,
       original.request,
@@ -642,10 +642,10 @@ test "keyed complete evidence geometry grows the same original publication body"
     original.plan,
     original.request,
   ).unwrap()
-  let observation = @publication_host.client_effect_source_free_invocation_original_observation(
+  let observation = @publication_host.client_effect_invocation_original_observation(
     original.issued,
   )
-  let invocation = @publication_host.client_effect_source_free_invocation_original_invocation(
+  let invocation = @publication_host.client_effect_invocation_original_invocation(
     original.issued,
   )
   for

@@ -60,11 +60,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     _ => raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   let values_scope = if values_publication is Some(publication) {
-    guard (
-        first.is_source_free_file_values(plan) ||
-        first.is_source_free_store_content(plan)
-      ) &&
-      direct._retained_values_publication is Some(original) &&
+    guard direct._retained_values_publication is Some(original) &&
       physical_equal(original, publication) &&
       !proposals.members.is_empty() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable

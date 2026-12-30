@@ -79,14 +79,16 @@ pub fn build_native_local_effect_computation(
     }
     KeyedSource(_) | SourceFree(_) => true
   }
-  let content_generations = match origin {
+  let generation = match origin {
     SourceFree(publication) =>
-      match
-        @host.client_effect_source_free_invocation_original_content(publication) {
-        Some(original) => [original]
-        None => []
-      }
-    ModelAcquired(_) | CombinedSources(_, _) | KeyedSource(_) => []
+      @host.client_effect_invocation_original_content(publication)
+    CombinedSources(publication, _) =>
+      @host.client_effect_direct_sources_content(publication)
+    ModelAcquired(_) | KeyedSource(_) => None
+  }
+  let content_generations = match generation {
+    None => []
+    Some(original) => [original]
   }
   let wire = limits.payload_wire
   let policy = @host.client_standard_effect_computation_limits()
@@ -497,7 +499,7 @@ pub fn build_native_local_effect_computation(
 fn native_local_values_effect_result_evidence(
   materials : @host.ClientEffectRunMaterials,
   artifact : @host.ClientEffectLocalResultArtifact,
-  publication : @host.ClientEffectSourceFreeInvocationOriginal,
+  publication : @host.ClientEffectInvocationOriginal,
   preview : NativeLocalEffectPreview,
 ) -> Result[
   (String, Array[String], String, String, String),
@@ -509,20 +511,16 @@ fn native_local_values_effect_result_evidence(
     is Some(scope) &&
     physical_equal(
       preview._retained_observation,
-      @host.client_effect_source_free_invocation_original_observation(
-        publication,
-      ),
+      @host.client_effect_invocation_original_observation(publication),
     ) &&
     physical_equal(
       preview._retained_invocation,
-      @host.client_effect_source_free_invocation_original_invocation(
-        publication,
-      ),
+      @host.client_effect_invocation_original_invocation(publication),
     ) else {
     return Err(ForeignInvocation)
   }
   let inputs = match
-    @host.client_effect_source_free_invocation_original_content(publication) {
+    @host.client_effect_invocation_original_content(publication) {
     None => []
     Some(original) => {
       guard @publication.bound_content_generation_input_relation_cid(original)

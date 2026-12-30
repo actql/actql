@@ -22,8 +22,14 @@ pub struct NativeLocalFileEffectEvidence {
   logicals : Array[@publication.RunEvidenceValue]
   observations : Array[@publication.RunEvidenceValue]
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  mut content_inputs : (
+    @host.ClientEffectSourceUnitInputs,
+    String,
+    String,
+    String,
+  )?
   mut _retained_publication : @host.ClientEffectDirectSourcesPublication?
-  mut _retained_values_publication : @host.ClientEffectSourceFreeInvocationOriginal?
+  mut _retained_values_publication : @host.ClientEffectInvocationOriginal?
   mut keyed_publication : (
     @host.ClientKeyedLookupInput,
     @publication.RunEvidenceValue,
@@ -55,12 +61,8 @@ pub fn NativeLocalFileEffectEvidence::publication_originals(
     (None, Some(publication)) =>
       Some(
         (
-          @host.client_effect_source_free_invocation_original_observation(
-            publication,
-          ),
-          @host.client_effect_source_free_invocation_original_invocation(
-            publication,
-          ),
+          @host.client_effect_invocation_original_observation(publication),
+          @host.client_effect_invocation_original_invocation(publication),
         ),
       )
     _ => None
@@ -109,6 +111,7 @@ fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
     logicals: [],
     observations: [],
     scan: None,
+    content_inputs: None,
     _retained_publication: None,
     _retained_values_publication: None,
     keyed_publication: None,
@@ -514,6 +517,30 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       .map_err(issue => Installed(issue)),
     )
     |> ignore
+    if @local.installed_effect_managed_plan_has_content(plan) {
+      let originals = direct_source_original(
+        @local.prepare_installed_effect_source_unit_inputs(
+          plan,
+          prepared,
+          first.request,
+          first.allowed.compilation,
+          @host.client_effect_allowed_run_admission(first.allowed),
+          first.definition,
+          held.captures,
+          held.identities,
+          held.observations,
+          held.logicals,
+          scope,
+          policy,
+          FILE_EFFECT_EVIDENCE_BYTES,
+          FILE_EFFECT_EVIDENCE_NODES,
+          20,
+          retained_source_metadata=held.retained_source_metadata,
+        ).map_err(issue => Invocation(PublicationInvocation(issue))),
+      )
+      held.content_inputs = Some((originals, scope, started, completed))
+      return Ok(held)
+    }
     let publication = direct_source_original(
       @local.issue_installed_effect_direct_sources_invocation(
         run,
@@ -599,8 +626,8 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
       .map_err(issue => Installed(issue)),
     )
     |> ignore
-    if first.is_source_free_store_content(plan) {
-      // The checked Content task will issue the same source-free owner with
+    if @local.installed_effect_managed_plan_has_content(plan) {
+      // The checked Content task will issue the invocation with
       // its actual byte-generation evidence before any proposal is built.
       return Ok(held)
     }
@@ -615,7 +642,7 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
     )
     held._retained_values_publication = Some(original)
     direct_source_original(
-      @local.bind_installed_effect_source_free_invocation(
+      @local.bind_installed_effect_original_invocation(
         run,
         prepared,
         first.request,
@@ -656,6 +683,7 @@ pub fn NativeLocalFileEffectEvidence::close(
     return Err(Coverage)
   }
   self._retained_publication = None
+  self.content_inputs = None
   self._retained_values_publication = None
   self.keyed_publication = None
   self.captures.clear()

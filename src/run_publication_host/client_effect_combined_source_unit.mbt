@@ -29,6 +29,7 @@ struct ClientEffectSourceUnitInputs {
 
 ///|
 struct ClientEffectDirectSourcesPublication {
+  content : @publication.BoundContentGeneration?
   owner : PreparedClientEffectComputation
   source : ClientDirectSourceObservation
   run_definition_cid : String
@@ -1177,4 +1178,11 @@ fn measure_client_effect_unit_result_artifact(
     ("ordering_evidence", shapes[1]),
     ("result_artifact", shapes[2]),
   ])
+}
+
+///|
+pub fn client_effect_direct_sources_content(
+  value : ClientEffectDirectSourcesPublication,
+) -> @publication.BoundContentGeneration? {
+  value.content
 }

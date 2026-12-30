@@ -3864,9 +3864,9 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     }),
   ).native_file_route_value("prepare original Values Request")
   let first = local_effect_prefix_fixture_original(preparation)
-  assert_true(first.is_source_free_create())
   let compilation = first.allowed.compilation
   let prepared = @run_host.client_effect_compilation_owner(compilation)
+  assert_true(@local_host.native_effect_uses_host_result_policy(prepared))
   let assets = @run_host.client_local_product_assets()
   let contracts = @local_values.prepare_installed_sequence_contracts(
     assets.registry,

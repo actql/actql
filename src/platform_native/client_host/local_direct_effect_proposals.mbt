@@ -6,7 +6,7 @@ priv enum NativeLocalEffectProposalOrigin {
     Array[@host.ClientEffectCombinedSourceUnit],
   )
   KeyedSource(@host.ClientEffectKeyedSourceUnit)
-  SourceFree(@host.ClientEffectSourceFreeInvocationOriginal)
+  SourceFree(@host.ClientEffectInvocationOriginal)
 }
 
 ///|
@@ -481,10 +481,8 @@ pub fn prepare_native_local_direct_effect_proposals(
   // The compact Values row bound is independent of the static dependency
   // bodies and the Result Manifest. Use the existing Effect admission policy
   // for those CREATE originals; construction still quotes their actual extent.
-  let (metadata_nodes, metadata_depth) = if first.is_source_free_file_values(
-      plan,
-    ) ||
-    first.is_source_free_store_content(plan) {
+  let (metadata_nodes, metadata_depth) = if direct._retained_values_publication
+    is Some(_) {
     (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
   } else {
     (wire.max_nodes, wire.max_depth)
@@ -705,11 +703,7 @@ pub fn prepare_native_local_direct_effect_proposals(
           @host.client_effect_combined_source_unit_invocation(combined)
         }
         SourceFree(_) => {
-          guard (
-              first.is_source_free_file_values(plan) ||
-              (unit == 0 && first.is_source_free_store_content(plan))
-            ) &&
-            count == 0 else {
+          guard count == 0 else {
             raise NativeLocalEffectProposalStop::InvocationUnavailable
           }
           construction

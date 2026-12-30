@@ -201,53 +201,15 @@ pub fn NativeLocalEffectCompilation::prepare_mock_effect_model_works(
 }
 
 ///|
-pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool {
-  self._retained_models.is_empty() &&
-  self._retained_sources.is_empty() &&
-  native_local_effect_source_free_operations(self.allowed, mutations=false)
-}
-
-///|
-fn NativeLocalEffectCompilation::is_source_free_store_content(
-  self : Self,
-  plan : @local.ClientInstalledEffectManagedPlan,
+/// The checked graph owns Source coverage. Member kind and installation
+/// capabilities are checked by the original operation and Unit issuers.
+pub fn native_effect_uses_host_result_policy(
+  prepared : @host.PreparedClientEffectComputation,
 ) -> Bool {
-  self._retained_models.is_empty() &&
-  self._retained_sources.is_empty() &&
-  @local.installed_effect_managed_plan_has_content(plan) &&
-  native_effect_source_free_store_content_run(self.allowed) is Some(_)
-}
-
-///|
-/// The approved STORE preparation may borrow the real Content component from
-/// its checked Run. This projection issues no new Plan, Policy or admission.
-fn native_effect_source_free_store_content_run(
-  allowed : @host.ClientEffectAllowedRun,
-) -> @host.ClientCompiledRun? {
-  guard @host.prepared_client_effect_published_store_selected(
-      allowed.compilation.owner,
-    ) &&
-    allowed.compilation.compiled.infers.is_empty() &&
-    @host.client_effect_allowed_serialization_run(allowed) is Ok(compiled) &&
-    @host.client_compiled_run_source_free_result_policy_body(compiled)
-    is Some(_) else {
-    return None
-  }
-  Some(compiled)
-}
-
-///|
-fn NativeLocalEffectCompilation::is_source_free_file_values(
-  self : Self,
-  plan : @local.ClientInstalledEffectManagedPlan,
-) -> Bool {
-  self._retained_models.is_empty() &&
-  self._retained_sources.is_empty() &&
-  native_local_effect_source_free_operations(
-    self.allowed,
-    mutations=@local.installed_effect_managed_plan_has_host_input(plan),
-    staged_create=@local.installed_effect_registered_capture_codec(plan)
-      is Some(_),
+  @strategy.graph_source_free_inputs_complete(
+    @strategy.checked_effect_computation_graph(
+      @host.prepared_client_effect_computation_graph(prepared),
+    ),
   )
 }
 
@@ -345,15 +307,12 @@ pub fn compile_native_local_effect(
       return Err(NormalizationProfileNotInstalled)
     Err(_) => return Err(NormalizationUnavailable)
   }
+  let host_policy = native_effect_uses_host_result_policy(prepared)
   let source_free_policy = if infers.is_empty() &&
     registered_mapping &&
     @host.prepared_client_effect_published_store_selected(prepared) &&
     !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
-    @strategy.graph_source_free_inputs_complete(
-      @strategy.checked_effect_computation_graph(
-        @host.prepared_client_effect_computation_graph(prepared),
-      ),
-    ) {
+    host_policy {
     guard values is Some(values) &&
       @host.admit_source_free_result_policy_body(
         values.result_policy_cid,
@@ -411,15 +370,7 @@ pub fn compile_native_local_effect(
   let model_compiled = if infers.is_empty() {
     None
   } else {
-    let values = if @strategy.graph_source_free_inputs_complete(
-        @strategy.checked_effect_computation_graph(
-          @host.prepared_client_effect_computation_graph(prepared),
-        ),
-      ) {
-      values
-    } else {
-      None
-    }
+    let values = if host_policy { values } else { None }
     let compiled = match values {
       None => @host.client_effect_allowed_infer_run(allowed)
       Some(original) => {
@@ -574,58 +525,6 @@ fn NativeLocalEffectCompilation::prepare_file_model_component(
     bootstrap=Some((retained, execution)),
     publication=Some(combined),
   ).map_err(_ => Managed)
-}
-
-///|
-/// Share the unit invocation only when every checked member can consume
-/// the same source-free Values publication.
-fn native_local_effect_source_free_operations(
-  allowed : @host.ClientEffectAllowedRun,
-  mutations~ : Bool,
-  staged_create~ : Bool = false,
-) -> Bool {
-  let prepared = @host.client_effect_compilation_owner(allowed.compilation)
-  let candidate = @host.prepared_client_effect_computation_candidate(prepared)
-  let program = @checked.effect_program_static_checked_computation(candidate)
-  let headers = @checked.effect_program_static_headers(candidate)
-  let count = @syntax.effect_header_count(headers)
-  guard @syntax.effect_header_at(headers, 0) is Some(first) else {
-    return false
-  }
-  let single = @checked.unit_count(program) == 1
-  if !single && !staged_create {
-    return false
-  }
-  // A later Values producer has its own checked Unit and Result ports.
-  // Only mapped CREATE members pinned to that same Unit can share them.
-  let unit = if single { 0 } else { @syntax.effect_header_stage(first) }
-  for index in 0..<count {
-    guard @syntax.effect_header_at(headers, index) is Some(header) else {
-      return false
-    }
-    if @syntax.effect_header_stage(header) != unit {
-      return false
-    }
-    match @syntax.effect_header_kind(header) {
-      "create" if single ||
-        (
-          @syntax.effect_header_contract_ref(header).has_prefix("mapping:") &&
-          @syntax.effect_header_source_result(header) is Some(_)
-        ) => ()
-      "update" | "upsert" | "delete" if single && mutations => ()
-      _ => return false
-    }
-  }
-  @checked.unit_result_import_count(program, unit) == Some(0) &&
-  @checked.unit_import_cid_count(program, unit) == Some(0) &&
-  @host.client_effect_direct_acquisition_count(prepared, 100000) is Ok(0) &&
-  @host.prepared_client_effect_infer_count(prepared) == Some(0) &&
-  @strategy.graph_source_free_inputs_complete(
-    @strategy.checked_effect_computation_graph(
-      @host.prepared_client_effect_computation_graph(prepared),
-    ),
-  ) &&
-  @host.prepared_client_effect_serialization_occurrences(prepared).is_empty()
 }
 
 ///|

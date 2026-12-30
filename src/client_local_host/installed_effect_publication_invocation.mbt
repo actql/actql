@@ -168,8 +168,8 @@ fn finish_installed_effect_publication_invocation(
 }
 
 ///|
-/// Consume the exact early source-free issuer receipt once; never reissue it.
-pub fn bind_installed_effect_source_free_invocation(
+/// Consume the original issuer receipt once after checking any captured ports.
+pub fn bind_installed_effect_original_invocation(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -179,17 +179,17 @@ pub fn bind_installed_effect_source_free_invocation(
   compilation : @publication_host.ClientEffectCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  issued : @publication_host.ClientEffectSourceFreeInvocationOriginal,
+  issued : @publication_host.ClientEffectInvocationOriginal,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
 ] {
-  if !@publication_host.client_effect_source_free_invocation_original_matches(
+  if !@publication_host.client_effect_invocation_original_matches(
       issued, compilation, definition,
     ) {
     return Err(ForeignOriginal)
   }
-  let generated = @publication_host.client_effect_source_free_invocation_original_content(
+  let generated = @publication_host.client_effect_invocation_original_content(
     issued,
   )
   if (match plan.content {
@@ -201,10 +201,36 @@ pub fn bind_installed_effect_source_free_invocation(
     }) {
     return Err(ForeignOriginal)
   }
+  let sources = @publication_host.client_effect_invocation_captures(issued)
+  if !sources.is_empty() {
+    guard prepared_installed_effect_source_occurrences(plan, prepared, request)
+      is Ok(Some(direct)) else {
+      return Err(ForeignOriginal)
+    }
+    match
+      installed_effect_original_capture_bindings(
+        owner,
+        plan,
+        direct,
+        @strategy.captured_effect_run_dag(captured),
+        sources,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
   let original_control = match
     begin_installed_effect_publication_invocation(
-      owner, prepared, request, plan, bound, captured, compilation, admission, definition,
-      0,
+      owner,
+      prepared,
+      request,
+      plan,
+      bound,
+      captured,
+      compilation,
+      admission,
+      definition,
+      sources.length(),
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -220,12 +246,8 @@ pub fn bind_installed_effect_source_free_invocation(
     original_control,
     definition,
     (
-      @publication_host.client_effect_source_free_invocation_original_observation(
-        issued,
-      ),
-      @publication_host.client_effect_source_free_invocation_original_invocation(
-        issued,
-      ),
+      @publication_host.client_effect_invocation_original_observation(issued),
+      @publication_host.client_effect_invocation_original_invocation(issued),
     ),
   )
 }
@@ -293,49 +315,13 @@ pub fn issue_installed_effect_direct_sources_invocation(
     input_logical.length() != count {
     return Err(ForeignOriginal)
   }
-  let originals : Array[@publication_host.ClientDirectSourceOriginal] = []
   let dag = @strategy.captured_effect_run_dag(captured)
-  let mut matches = true
-  for slot in 0..<count {
-    match prepared_installed_effect_managed_whole_source(plan, slot) {
-      Ok((acquisition, _, _)) => {
-        guard @publication_host.client_direct_acquisition_occurrence_at(
-            direct, slot,
-          )
-          is Some((_, input, task)) else {
-          return Err(ForeignOriginal)
-        }
-        // A completed predecessor closed its receiving read. Publication
-        // still requires the original Source to be held at the same port.
-        if !@strategy.captured_source_input_original_matches(
-            dag,
-            task,
-            input,
-            sources[slot],
-            after_completion=@strategy.captured_task_completed(dag, task),
-          ) {
-          matches = false
-        }
-        originals.push(@publication_host.WholeSourceOriginal(acquisition))
-      }
-      Err(_) =>
-        match prepared_installed_effect_managed_query_requirement(plan, slot) {
-          Ok(requirement) => {
-            if !@strategy.captured_task_source_matches(dag, slot, sources[slot]) {
-              matches = false
-            }
-            originals.push(@publication_host.QuerySourceOriginal(requirement))
-          }
-          Err(_) => return Err(ForeignOriginal)
-        }
-    }
-  }
-  match require_installed_managed_run(owner) {
-    Err(issue) => return Err(Installed(issue))
-    Ok(_) => ()
-  }
-  if !matches {
-    return Err(ForeignOriginal)
+  let originals = match
+    installed_effect_original_capture_bindings(
+      owner, plan, direct, dag, sources,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   let keyed = match keyed {
     None => None
@@ -394,4 +380,65 @@ pub fn issue_installed_effect_direct_sources_invocation(
       Ok(value)
     }
   }
+}
+
+///|
+fn installed_effect_original_capture_bindings(
+  owner : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  dag : @strategy.CapturedDAG,
+  sources : Array[@query.CapturedInputSource],
+) -> Result[
+  Array[@publication_host.ClientDirectSourceOriginal],
+  ClientClosedValuesPreparationIssue,
+] {
+  let count = @publication_host.client_direct_acquisition_occurrence_count(
+    direct,
+  )
+  guard count == sources.length() else { return Err(ForeignOriginal) }
+  let originals : Array[@publication_host.ClientDirectSourceOriginal] = []
+  let mut matches = true
+  for slot in 0..<count {
+    match prepared_installed_effect_managed_whole_source(plan, slot) {
+      Ok((acquisition, _, _)) => {
+        guard @publication_host.client_direct_acquisition_occurrence_at(
+            direct, slot,
+          )
+          is Some((_, input, task)) else {
+          return Err(ForeignOriginal)
+        }
+        // A completed predecessor closed its receiving read. Publication
+        // still requires the original Source to be held at the same port.
+        if !@strategy.captured_source_input_original_matches(
+            dag,
+            task,
+            input,
+            sources[slot],
+            after_completion=@strategy.captured_task_completed(dag, task),
+          ) {
+          matches = false
+        }
+        originals.push(@publication_host.WholeSourceOriginal(acquisition))
+      }
+      Err(_) =>
+        match prepared_installed_effect_managed_query_requirement(plan, slot) {
+          Ok(requirement) => {
+            if !@strategy.captured_task_source_matches(dag, slot, sources[slot]) {
+              matches = false
+            }
+            originals.push(@publication_host.QuerySourceOriginal(requirement))
+          }
+          Err(_) => return Err(ForeignOriginal)
+        }
+    }
+  }
+  match require_installed_managed_run(owner) {
+    Err(issue) => return Err(Installed(issue))
+    Ok(_) => ()
+  }
+  if !matches {
+    return Err(ForeignOriginal)
+  }
+  Ok(originals)
 }

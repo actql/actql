@@ -11,6 +11,7 @@ pub struct ClientSerializationCapturedInput {
   observation : @publication.ModelSourceObservation
   keyed : ClientKeyedLookupObservation?
   named_sources : Array[(String, @publication.ModelSourceObservation)]
+  priv effect_inputs : ClientEffectSourceUnitInputs?
   priv whole_originals : (@resources.Ledger, @row_host.RowCapturedInputs)?
 }
 
@@ -225,6 +226,7 @@ pub fn admit_client_serialization_whole_captured_inputs(
     observation,
     keyed: None,
     named_sources,
+    effect_inputs: None,
     whole_originals: Some((ledger, originals)),
   })
 }
@@ -487,6 +489,7 @@ fn admit_client_serialization_source_observation(
     observation,
     keyed,
     named_sources,
+    effect_inputs: None,
     whole_originals: None,
   })
 }
@@ -568,4 +571,90 @@ fn client_serialization_captured_input_matches(
     captured.source,
   ) &&
   client_serialization_whole_captures_live(captured)
+}
+
+///|
+/// The installed occurrence inventory has already bound the receiving port,
+/// original acquisition, admission, definition and completed observation.
+pub fn bind_client_effect_content_input(
+  run : ClientCompiledRun,
+  selected : (ClientEffectSourceUnitInputs, String, String, String)?,
+  input : ClientSerializationInput,
+  receipt : @execution.CompletedRelationExportReceipt,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ClientSerializationInputEvidence,
+  @publication.RunEvidenceValueIssue,
+] {
+  guard selected is Some((units, authority, started, completed)) else {
+    return bind_client_serialization_input_identity(
+      run, input, receipt, max_bytes, max_nodes, max_depth,
+    )
+  }
+  let captured = admit_effect_content_sources(
+    run, units, authority, started, completed,
+  )
+  captured.bind(value => {
+    bind_client_acquired_serialization_input_identity(
+      run,
+      input,
+      receipt,
+      { ..value, effect_inputs: Some(units), },
+      max_bytes,
+      max_nodes,
+      max_depth,
+    )
+  })
+}
+
+///|
+fn admit_effect_content_sources(
+  run : ClientCompiledRun,
+  units : ClientEffectSourceUnitInputs,
+  authority : String,
+  started : String,
+  completed : String,
+) -> Result[
+  ClientSerializationCapturedInput,
+  @publication.RunEvidenceValueIssue,
+] {
+  let sources = units.source
+  guard run.compilation is Effects(allowed) &&
+    physical_equal(allowed.compilation.owner, units.owner) &&
+    client_compiled_run_serialization(run) is Some(component) &&
+    sources.originals is [original] else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_effect_owner"),
+    )
+  }
+  match original {
+    WholeSourceOriginal(capacity) =>
+      admit_client_effect_serialization_whole_captured_input(
+        run,
+        units.owner,
+        sources.captures[0],
+        sources.identities[0],
+        capacity,
+        sources.inputs[0],
+        sources.sources[0],
+        authority,
+        started,
+        completed,
+      )
+    QuerySourceOriginal(requirement) =>
+      admit_client_serialization_captured_input(
+        run.owner,
+        component,
+        sources.captures[0],
+        sources.identities[0],
+        requirement,
+        sources.inputs[0],
+        sources.sources[0],
+        authority,
+        started,
+        completed,
+      )
+  }
 }

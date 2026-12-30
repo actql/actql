@@ -710,17 +710,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
     issued_at,
     now,
     project_source_selection~,
-    source_free=registered_plan
-      .map(plan => {
-        self.is_source_free_file_values(plan) ||
-        self.is_source_free_store_content(plan) ||
-        (
-          self.model_compiled is Some(model) &&
-          @host.client_compiled_run_source_free_result_policy_body(model)
-          is Some(_)
-        )
-      })
-      .unwrap_or_else(() => self.is_source_free_create()),
+    source_free=native_effect_uses_host_result_policy(self.materials.prepared),
     model_result_policy=registered_plan.bind(plan => {
       self.registered_graph_model_result_policy(plan)
     }),

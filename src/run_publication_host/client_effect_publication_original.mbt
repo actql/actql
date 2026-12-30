@@ -2,7 +2,7 @@
 /// Exact issued DATA retained before the managed DAG exists. This does not own
 /// resources or grant publication. Its fixed borrowed shape is included in the
 /// original Request Effect Plan quote; it preserves the existing issuer tuple.
-struct ClientEffectSourceFreeInvocationOriginal {
+struct ClientEffectInvocationOriginal {
   compilation : ClientEffectCompilation
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
@@ -16,10 +16,7 @@ pub fn issue_client_effect_source_free_invocation_original(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[
-  ClientEffectSourceFreeInvocationOriginal,
-  @publication.RunEvidenceValueIssue,
-] {
+) -> Result[ClientEffectInvocationOriginal, @publication.RunEvidenceValueIssue] {
   match
     issue_client_effect_source_free_invocation(
       compilation, policy, max_bytes, max_nodes, max_depth,
@@ -31,9 +28,9 @@ pub fn issue_client_effect_source_free_invocation_original(
 }
 
 ///|
-/// Preserve the source-free Result owner while issuing the actual Content
+/// Preserve the checked Result owner while issuing the actual Content
 /// observation for the retained encoder, checked input, and original Run.
-pub fn issue_client_effect_source_free_content_invocation_original(
+pub fn issue_client_effect_content_invocation_original(
   compilation : ClientEffectCompilation,
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -41,17 +38,14 @@ pub fn issue_client_effect_source_free_content_invocation_original(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[
-  ClientEffectSourceFreeInvocationOriginal,
-  @publication.RunEvidenceValueIssue,
-] {
+) -> Result[ClientEffectInvocationOriginal, @publication.RunEvidenceValueIssue] {
   if !client_compiled_run_matches_effect(
       compiled,
       compilation.owner,
       compilation,
     ) ||
-    client_compiled_run_source_free_result_policy_body(compiled) is None ||
-    !@strategy.graph_source_free_inputs_complete(compiled.owner.graph) {
+    !compilation.compiled.infers.is_empty() ||
+    !prepared_client_effect_published_store_selected(compilation.owner) {
     return Err(@publication.RunEvidenceReferenceMismatch("local_content_run"))
   }
   guard client_serialization_generation_capture_for(
@@ -61,6 +55,24 @@ pub fn issue_client_effect_source_free_content_invocation_original(
     return Err(
       @publication.RunEvidenceReferenceMismatch("local_content_generation"),
     )
+  }
+  let originals = generation.captured.bind(value => value.effect_inputs)
+  match originals {
+    None =>
+      if client_compiled_run_source_free_result_policy_body(compiled) is None {
+        return Err(
+          @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
+        )
+      }
+    Some(units) =>
+      if !physical_equal(units.owner, compilation.owner) ||
+        units.run_definition_cid !=
+        @publication.publication_contract_identity(definition) ||
+        !units.source.captures.all(@query.captured_source_available) {
+        return Err(
+          @publication.RunEvidenceReferenceMismatch("content_source_owner"),
+        )
+      }
   }
   issue_client_serialization_invocation(
     compiled, definition, generation, max_bytes, max_nodes, max_depth,
@@ -76,29 +88,29 @@ pub fn issue_client_effect_source_free_content_invocation_original(
 }
 
 ///|
-pub fn client_effect_source_free_invocation_original_content(
-  value : ClientEffectSourceFreeInvocationOriginal,
+pub fn client_effect_invocation_original_content(
+  value : ClientEffectInvocationOriginal,
 ) -> @publication.BoundContentGeneration? {
   value.generated_content.map(generation => generation.evidence)
 }
 
 ///|
-pub fn client_effect_source_free_invocation_original_observation(
-  value : ClientEffectSourceFreeInvocationOriginal,
+pub fn client_effect_invocation_original_observation(
+  value : ClientEffectInvocationOriginal,
 ) -> @publication.RunEvidenceValue {
   value.observation
 }
 
 ///|
-pub fn client_effect_source_free_invocation_original_invocation(
-  value : ClientEffectSourceFreeInvocationOriginal,
+pub fn client_effect_invocation_original_invocation(
+  value : ClientEffectInvocationOriginal,
 ) -> @publication.PublicationContract {
   value.invocation
 }
 
 ///|
-pub fn client_effect_source_free_invocation_original_matches(
-  value : ClientEffectSourceFreeInvocationOriginal,
+pub fn client_effect_invocation_original_matches(
+  value : ClientEffectInvocationOriginal,
   compilation : ClientEffectCompilation,
   definition : @publication.PublicationContract,
 ) -> Bool {
@@ -129,4 +141,35 @@ pub fn client_effect_publication_originals_match(
     @effect_binding.effect_program_run_definition(original),
     definition,
   )
+}
+
+///|
+pub fn client_effect_invocation_direct_sources(
+  value : ClientEffectInvocationOriginal,
+) -> ClientEffectDirectSourcesPublication? {
+  guard value.generated_content is Some(generation) &&
+    generation.captured is Some(captured) &&
+    captured.effect_inputs is Some(units) else {
+    return None
+  }
+  Some({
+    owner: units.owner,
+    source: {
+      original: units.source,
+      observation: value.observation,
+      invocation: value.invocation,
+    },
+    run_definition_cid: units.run_definition_cid,
+    content: Some(generation.evidence),
+  })
+}
+
+///|
+pub fn client_effect_invocation_captures(
+  value : ClientEffectInvocationOriginal,
+) -> Array[@query.CapturedInputSource] {
+  match client_effect_invocation_direct_sources(value) {
+    None => []
+    Some(publication) => publication.source.original.captures.copy()
+  }
 }

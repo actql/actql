@@ -654,8 +654,8 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   let (content, content_work) = if model is None &&
     self.members.any(selected => selected is Store(_)) &&
     !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() {
-    guard native_effect_source_free_store_content_run(first.allowed)
-      is Some(compiled) &&
+    guard @host.client_effect_allowed_serialization_run(first.allowed)
+      is Ok(compiled) &&
       @host.client_compiled_run_serialization(compiled) is Some(component) else {
       return Err(Plan(ForeignOriginal))
     }

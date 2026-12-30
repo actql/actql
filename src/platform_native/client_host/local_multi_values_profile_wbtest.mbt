@@ -136,9 +136,7 @@ test "installed CREATE policy accepts both original Values tasks only for one se
   assert_true(native_effect_values_policy_tasks(single, first, installed=false))
   let (allowed, graph) = prepare(staged)
   assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_false(
-    native_local_effect_source_free_operations(allowed, mutations=false),
-  )
+  assert_true(native_effect_uses_host_result_policy(allowed.compilation.owner))
   assert_false(
     native_effect_values_policy_tasks(allowed, graph, installed=false),
   )

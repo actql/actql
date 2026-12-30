@@ -253,6 +253,7 @@ pub fn prepare_client_effect_direct_sources_publication(
       max_wire_bytes, max_nodes, max_depth,
     ).map(pair => {
       owner: prepared,
+      content: None,
       source: { original, observation: pair.0, invocation: pair.1, },
       run_definition_cid: @publication.publication_contract_identity(definition),
     })
@@ -276,6 +277,7 @@ pub fn prepare_client_effect_direct_sources_publication(
     retained_source_metadata~,
   ).map(value => {
     owner: prepared,
+    content: None,
     source: value,
     run_definition_cid: @publication.publication_contract_identity(definition),
   })

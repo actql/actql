@@ -346,10 +346,6 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       Some(KeyedSource(_)) => true
       Some(CombinedSources(_, units)) => !units.is_empty()
       Some(SourceFree(publication)) =>
-        (
-          self.first.is_source_free_file_values(self._retained_plan) ||
-          self.first.is_source_free_store_content(self._retained_plan)
-        ) &&
         self.direct_sources is Some(direct) &&
         direct._retained_values_publication is Some(original) &&
         physical_equal(original, publication)

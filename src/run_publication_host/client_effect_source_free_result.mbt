@@ -20,7 +20,7 @@ fn source_free_effect_result_scope_matches(
 /// The original Run Invocation and checked compilation must both agree.
 pub fn client_effect_source_free_result_original_scope(
   artifact : ClientEffectLocalResultArtifact,
-  publication : ClientEffectSourceFreeInvocationOriginal,
+  publication : ClientEffectInvocationOriginal,
 ) -> @publication.PublicationContract? {
   guard artifact.run_invocation is Some(invocation) &&
     physical_equal(invocation, publication.invocation) &&

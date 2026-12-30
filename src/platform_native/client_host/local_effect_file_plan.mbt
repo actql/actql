@@ -17,7 +17,6 @@ pub fn prepare_native_local_file_effect_operation_demand(
   wire : @execution.RowWireLimits,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-  values_create~ : Bool,
   native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> Array[@local.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue {
   let headers = @checked.effect_program_static_headers(
@@ -28,7 +27,6 @@ pub fn prepare_native_local_file_effect_operation_demand(
   let imports = native_local_effect_import_construction(
     prepared,
     wire,
-    values_create~,
     native_keyed_import~,
   )
   for index in 0..<@syntax.effect_header_count(headers) {
@@ -346,7 +344,6 @@ pub fn prepare_native_local_file_effect_operation_demand(
 pub fn native_local_effect_import_construction(
   prepared : @host.PreparedClientEffectComputation,
   wire : @execution.RowWireLimits,
-  values_create~ : Bool = false,
   native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue {
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
@@ -383,7 +380,9 @@ pub fn native_local_effect_import_construction(
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
   let units = @host.client_direct_acquisition_occurrence_count(direct).to_int64()
-  if model is None && units == 0L && !values_create {
+  let host_metadata = model is None &&
+    native_effect_uses_host_result_policy(prepared)
+  if model is None && units == 0L && !host_metadata {
     return (empty, empty)
   }
   // The native keyed compatibility issuer still uses its original Source
@@ -569,8 +568,8 @@ pub fn native_local_effect_import_construction(
   let maximum = @execution.execution_capacity(max_r, max_e).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
-  let maximum = if values_create {
-    // Source-free CREATE retains the original Invocation and every exported
+  let maximum = if host_metadata {
+    // The Host retains the original Invocation and every exported
     // Result's metadata together. Dependency bodies, snapshots and review
     // still use the shared direct capture geometry above.
     guard native_local_effect_invocation_metadata_capacity() is Some(invocation) &&
@@ -681,13 +680,13 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
   let prepared = self.materials.prepared
   let sources = self._retained_sources
-  let values_create = self.is_source_free_create()
   // Check the original Values selection against the installed contracts in
   // the same sequence preparation that prices the managed Plan. Do not add
   // Fragment or Ordered capabilities omitted by the source-free installation.
   let (values_body, fragment_body, ordered_body) = if model is None &&
     sources.is_empty() {
-    guard values_create && values is Some(original) else {
+    guard native_effect_uses_host_result_policy(prepared) &&
+      values is Some(original) else {
       raise NativeLocalFileEffectPlanIssue::Managed(Unsupported)
     }
     (original.values_body, original.fragment_body, original.ordered_body)
@@ -701,7 +700,6 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     wire,
     record_bytes,
     capture_recipes,
-    values_create~,
     native_keyed_import=self._retained_models
       .last()
       .bind(model => {

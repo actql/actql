@@ -147,9 +147,9 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   let first = local_effect_prefix_fixture_original(
     prepare_effect_fixture_submission(intent, environment),
   )
-  assert_true(first.is_source_free_create())
   let compilation = first.allowed.compilation
   let prepared = @run_host.client_effect_compilation_owner(compilation)
+  assert_true(@local_host.native_effect_uses_host_result_policy(prepared))
   let limits = @local_host.local_project_mock_file_limits()
   let wire : @execution.RowWireLimits = {
     max_columns: 100,
@@ -159,9 +159,7 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
     max_depth: limits.page.max_depth,
   }
   let (initial, maximum) = @local_host.native_local_effect_import_construction(
-    prepared,
-    wire,
-    values_create=first.is_source_free_create(),
+    prepared, wire,
   )
   assert_eq(@execution.execution_capacity_retained_bytes(initial), 0L)
   // One Invocation uses 393216 bytes. The exported Result's five protocol
@@ -222,10 +220,8 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
   let evidence = @publication.resolve_run_local_result_evidence_refs(
     admission,
     first.definition,
-    @run_host.client_effect_source_free_invocation_original_invocation(original),
-    @run_host.client_effect_source_free_invocation_original_observation(
-      original,
-    ),
+    @run_host.client_effect_invocation_original_invocation(original),
+    @run_host.client_effect_invocation_original_observation(original),
     installation.retention,
   ).unwrap()
   assert_eq(evidence.1, policy.result_policy_cid)
@@ -240,12 +236,8 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
     @publication.resolve_run_local_result_evidence_refs(
       admission,
       first.definition,
-      @run_host.client_effect_source_free_invocation_original_invocation(
-        foreign,
-      ),
-      @run_host.client_effect_source_free_invocation_original_observation(
-        foreign,
-      ),
+      @run_host.client_effect_invocation_original_invocation(foreign),
+      @run_host.client_effect_invocation_original_observation(foreign),
       installation.retention,
     )
     is Err(ForeignRetention),

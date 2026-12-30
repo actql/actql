@@ -53,8 +53,9 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   }
   let ref_limits = native_content_workspace_reference_limits(limits)
   let (generation_input, candidate, holding) = ports.with_request(journal, () => {
-    guard @host.bind_client_serialization_input_identity(
+    guard @host.bind_client_effect_content_input(
         self.compiled,
+        evidence.content_inputs,
         input,
         receipt,
         limits.contract_bytes,
@@ -155,7 +156,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
 ) -> @local.LocalValuesExecution raise Error {
   let unavailable = NativeLocalDirectFileEffectIssue::Evidence(Coverage)
   guard journal.opening is JournalAcquired(original_host) &&
-    self.first.is_source_free_store_content(self._retained_plan) else {
+    self.store_content is Some(selected) &&
+    physical_equal(selected, content) else {
     raise unavailable
   }
   let (principal, connection) = policy.subjects()
@@ -299,7 +301,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     let first = self.first
     let limits = native_checkpoint_limits()
     let published = match
-      @host.issue_client_effect_source_free_content_invocation_original(
+      @host.issue_client_effect_content_invocation_original(
         first.materials.compilation,
         content.compiled,
         first.definition,
@@ -315,7 +317,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
         )
     }
     match
-      @local.bind_installed_effect_source_free_invocation(
+      @local.bind_installed_effect_original_invocation(
         run,
         self._retained_prepared,
         first.request,
@@ -327,7 +329,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
         first.definition,
         published,
       ) {
-      Ok(_) => direct._retained_values_publication = Some(published)
+      Ok(_) =>
+        match @host.client_effect_invocation_direct_sources(published) {
+          Some(publication) => direct._retained_publication = Some(publication)
+          None => direct._retained_values_publication = Some(published)
+        }
       Err(issue) =>
         raise NativeLocalDirectFileEffectIssue::Evidence(Invocation(issue))
     }
