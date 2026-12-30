@@ -70,3 +70,64 @@ pub fn validate_startup_package_coverage(
   }
   true
 }
+
+///|
+#derive(Eq)
+pub(all) struct StartupPackageReleaseImage {
+  version : String
+  bytes : Double
+  sha256 : String
+}
+
+///|
+#derive(Eq)
+pub(all) struct StartupPackageFileImage {
+  path : String
+  bytes : Double
+  sha256 : String
+  release : StartupPackageReleaseImage?
+}
+
+///|
+#derive(Eq)
+pub(all) struct StartupPackageImageLink {
+  name : String
+  local_flag : Int32
+}
+
+///|
+pub(all) struct StartupPackageImage {
+  name : String
+  version : String
+  release_version : String?
+  files : Int32
+  image : (Int32) -> StartupPackageFileImage
+  edges : Int32
+  edge : (Int32) -> StartupPackageImageLink
+}
+
+///|
+/// Compare the admitted ordered declarations before Node lends a captured
+/// package at another graph position. Resolved dependency roots still have
+/// to match at the loader.
+pub fn startup_same_package_image(
+  original : StartupPackageImage,
+  selected : StartupPackageImage,
+) -> Bool {
+  guard original.name == selected.name &&
+    original.version == selected.version &&
+    original.release_version == selected.release_version &&
+    original.files == selected.files &&
+    original.edges == selected.edges else {
+    return false
+  }
+  for index in 0..<original.files {
+    guard (original.image)(index) == (selected.image)(index) else {
+      return false
+    }
+  }
+  for index in 0..<original.edges {
+    guard (original.edge)(index) == (selected.edge)(index) else { return false }
+  }
+  true
+}

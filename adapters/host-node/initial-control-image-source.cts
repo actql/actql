@@ -28,6 +28,12 @@ const field = (value: unknown, name: PropertyKey): unknown => {
 type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
 type StartupPackageEdge = Readonly<{name: string; index: () => number; local_link: () => boolean}>;
+type StartupPackageImage = Readonly<{
+  name: string; version: string; release_version: string | undefined;
+  files: number; image: (index: number) => Readonly<{path: string; bytes: number; sha256: string;
+    release: Readonly<{version: string; bytes: number; sha256: string}> | undefined}>;
+  edges: number; edge: (index: number) => Readonly<{name: string; local_flag: number}>;
+}>;
 type ImagePolicy = Readonly<{
   startup_files_platform(os: string, arch: string): string;
   startup_registered_sdk_route_budget(registrations: number, usedRoutes: number): number;
@@ -49,6 +55,7 @@ type ImagePolicy = Readonly<{
   validate_startup_package_coverage(count: number, captured: (index: number) => boolean,
     packageName: (index: number) => string, dependencies: (index: number) => readonly StartupPackageEdge[],
     unloadedSdk?: StartupPackageEdge, publicNode?: readonly StartupPackageEdge[]): boolean;
+  startup_same_package_image(original: StartupPackageImage, selected: StartupPackageImage): boolean;
   concrete_startup_image_path(path: string): boolean;
   startup_image_dependency_name(specifier: string): string;
   startup_image_file_specifier(specifier: string): boolean;

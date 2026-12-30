@@ -22,3 +22,12 @@ pub fn validate_startup_package_coverage(
     count, captured, package_name, dependencies, unloaded_sdk, public_node,
   )
 }
+
+///|
+#export_name("startup_same_package_image")
+pub fn startup_same_package_image(
+  original : @startup.StartupPackageImage,
+  selected : @startup.StartupPackageImage,
+) -> Bool {
+  @startup.startup_same_package_image(original, selected)
+}

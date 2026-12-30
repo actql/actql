@@ -209,27 +209,33 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
       return captured !== undefined && captured.bytes === own(fact, 'bytes') && captured.sha256 === own(fact, 'sha256');
     });
   }
+  function packageImage(selected: unknown, images: readonly unknown[], edges: readonly unknown[]) {
+    const releaseVersion = optionalField(selected, 'releaseVersion');
+    // The inventory admission has already bounded these originals. Lend its
+    // exact descriptor values on demand, without copying the graph or files.
+    const release = (fact: unknown) => ({version: own(fact, 'version') as string,
+      bytes: own(fact, 'bytes') as number, sha256: own(fact, 'sha256') as string});
+    return {name: packageName(selected), version: own(selected, 'version') as string,
+      release_version: releaseVersion as string | undefined,
+      files: images.length, image(index: number) {
+        const fact = images[index];
+        const npmRelease = optionalField(fact, 'npmRelease');
+        return {path: own(fact, 'path') as string, bytes: own(fact, 'bytes') as number,
+          sha256: own(fact, 'sha256') as string, release: npmRelease === undefined ? undefined : release(npmRelease)};
+      },
+      edges: edges.length, edge(index: number) {
+        const edge = edges[index], local = optionalField(edge, 'local');
+        if (local !== undefined && typeof local !== 'boolean') fail('InitialControlPackageImageChanged');
+        return {name: packageName(edge), local_flag: local === undefined ? -1 : local === true ? 1 : 0};
+      }};
+  }
   function sameOrdinaryPackageImage(original: unknown, selected: unknown, images: readonly unknown[],
     edges: readonly unknown[]) {
-    if (original === undefined || own(original, 'name') !== own(selected, 'name') ||
-        own(original, 'version') !== own(selected, 'version') ||
-        optionalField(original, 'releaseVersion') !== optionalField(selected, 'releaseVersion')) return false;
+    if (original === undefined) return false;
     const firstImages = own(original, 'images'), firstEdges = own(original, 'dependencies');
-    if (!array(firstImages) || firstImages.length !== images.length ||
-        !array(firstEdges) || firstEdges.length !== edges.length) return false;
-    for (let index = 0; index < images.length; index++) {
-      const first = firstImages[index], fact = images[index];
-      if (own(first, 'path') !== own(fact, 'path') || own(first, 'bytes') !== own(fact, 'bytes') ||
-          own(first, 'sha256') !== own(fact, 'sha256')) return false;
-      const firstRelease = optionalField(first, 'npmRelease'), release = optionalField(fact, 'npmRelease');
-      if (firstRelease === undefined && release === undefined) continue;
-      if (firstRelease === undefined || release === undefined ||
-          own(firstRelease, 'version') !== own(release, 'version') ||
-          own(firstRelease, 'bytes') !== own(release, 'bytes') ||
-          own(firstRelease, 'sha256') !== own(release, 'sha256')) return false;
-    }
-    return edges.every((edge, index) => own(edge, 'name') === own(firstEdges[index], 'name') &&
-      optionalField(edge, 'local') === optionalField(firstEdges[index], 'local'));
+    return array(firstImages) && array(firstEdges) &&
+      initialControlImagePolicy().startup_same_package_image(
+        packageImage(original, firstImages, firstEdges), packageImage(selected, images, edges));
   }
   function captureDependency(binding: unknown, from: string, importer: string | undefined,
     graph = packages, actual = actualPackages, external = false, append = true): string {
