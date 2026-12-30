@@ -2484,13 +2484,18 @@ test "same Unit captured Model consumes its original generated prefix without re
 }
 
 ///|
-test "initial Whole Model prefix keeps its original Source input row limit before filtering" {
-  let document =
+fn whole_model_filter_document() -> String {
+  (
     #|{"version":"actql/0.1","id":"whole-model-filter","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id = 1"},{"select":["id","amount"],"as":"selected"},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  )
+}
+
+///|
+test "initial Whole Model prefix keeps its original Source input row limit before filtering" {
   let f = request_serialized_model_fixture(
     single_capture=true,
     serialized=false,
-    authored=Some(document),
+    authored=Some(whole_model_filter_document()),
   )
   let (_, selected, has_query) = reserve_request_model_file_source_inputs(
     f.parent,
@@ -2562,10 +2567,22 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
   ).unwrap()
   let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
   assert_eq(filter.logical.max_input_rows, 32L)
-  let filter = @execution.select_generated_sequence_step(constrained, 0).unwrap()
+  check_whole_model_filter_rows(constrained, 32, [32, 33])
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
+fn check_whole_model_filter_rows(
+  prefix : @execution.GeneratedSequence,
+  bound : Int32,
+  counts : Array[Int32],
+) -> Unit raise {
+  let filter = @execution.select_generated_sequence_step(prefix, 0).unwrap()
   let owner = @execution.generated_sequence_owner(filter)
   let (values, execution, _) = client_local_execution_limits(max_rows=256)
-  for count in [32, 33] {
+  for count in counts {
     let rows = @execution.capture_input(
       owner,
       0,
@@ -2592,7 +2609,7 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
       execution.rows.operation_entries,
       10000,
     )
-    if count == 33 {
+    if count > bound {
       assert_true(filter_run is Err(Rows(LogicalRows(InputRowLimit))))
       continue
     }
@@ -2613,9 +2630,312 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     @execution.cleanup_bounded_binding_rows(active).unwrap() |> ignore
     assert_false(@execution.bounded_binding_rows_cleanup_pending(active))
   }
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-  abort_request_preparation_after_cleanup(f.parent).unwrap()
-  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
+test "recovered Whole Model prefixes use the original 256-row and 32-row admission" {
+  for bound in [256, 32] {
+    let f = request_serialized_model_fixture(
+      single_capture=true,
+      serialized=false,
+      authored=Some(whole_model_filter_document()),
+    )
+    let (_, selected, has_query) = reserve_request_model_file_source_inputs(
+      f.parent,
+      f.input,
+      f.request,
+      requirement_for=(_, _) => Some(CompleteInput),
+    )
+    guard !has_query && selected is [@sourceviews.WholeInputRoute(original)] else {
+      fail("expected the original checked Whole input")
+    }
+    let declaration = f.declaration.unwrap()
+    let policy = installed_row_input_policy(bound, 4096, 1000, 20, bound)
+    let source = prepare_installed_whole_source_capacity(
+      f.prepared,
+      original,
+      declaration,
+      f.contracts,
+      policy,
+      None,
+      input_only=true,
+    ).unwrap()
+    let captured_plan = prepare_request_model_capture_module(
+      f.parent,
+      f.input,
+      f.request,
+      f.compiled,
+      f.definition,
+      f.compilation,
+      [],
+      "",
+      "",
+      [4096L],
+      [4096L],
+      f.contracts,
+      true,
+      0,
+      _ => [],
+      whole_sources=[source],
+    )
+    let layout = request_node_model_layout_declaration(f.graph)
+    let plan = prepare_request_node_model_capture_plan(
+      f.parent,
+      f.input,
+      captured_plan,
+      f.request,
+      f.compiled,
+      f.definition,
+      f.occurrence,
+      f.graph,
+      effect_model_plan_limits,
+      Some(layout),
+      request_node_model_layout_installation(),
+      layout.runtime_artifact_cid,
+      layout.layout_artifact_cid,
+      None,
+      20,
+      20,
+      20,
+    ).unwrap()
+    let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
+    complete_request_model_preparation(f.parent, f.input, plan).unwrap()
+    assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+    let initial = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
+    let (read, _, acquisition, _) = begin_installed_managed_whole_source_read(
+      initial,
+      f.prepared,
+      f.request,
+      declaration,
+    ).unwrap()
+    let physical = start_installed_whole_source_read_rows(
+      read,
+      acquisition,
+      "whole-filter-recovery",
+      _ => true,
+      4096L,
+      4096L,
+    ).unwrap()
+    @row_source_host.begin_row_run_with_page_limits(
+      physical,
+      @row_source_host.row_input_acquisition_limits(acquisition).page,
+      1,
+    ).unwrap()
+    let body = @utf8.encode("[{\"id\":1,\"amount\":7}]")
+    @row_source_host.accept_row_run_page(physical, body).unwrap() |> ignore
+    @row_source_host.finish_row_run(physical).unwrap()
+    @row_source_host.begin_row_capture(physical).unwrap()
+    for _ in 0..<1000 {
+      if @row_source_host.advance_row_capture(physical, 64).unwrap().0 {
+        break
+      }
+    }
+    let row = @row_source_host.capture_row_run(physical).unwrap()
+    let captured = @row_source_host.row_capture_source(row).unwrap()
+    let limits = original_keyed_content_workspace().export_limits
+    let identity = @query.identify_captured_source_relation(
+      captured,
+      1,
+      limits.values,
+      limits.payload_wire,
+      limits.logical_wire,
+      limits.schema,
+      limits.max_batch_bytes,
+    ).unwrap()
+    let logical = @publication_host.issue_captured_whole_source_input_logical(
+      captured_plan.graph,
+      captured,
+      identity,
+      original,
+      task=0,
+    ).unwrap()
+    let started = "2026-11-04T00:00:00.000Z"
+    let completed = "2026-11-04T00:00:01.000Z"
+    let evidence = @row_source_host.issue_row_input_source_evidence(
+      acquisition,
+      row,
+      identity,
+      logical,
+      @publication_host.client_request_authority_scope_cid(f.request),
+      @row_source_host.row_input_acquisition_facts(acquisition).source_data_policy_cid,
+      completed,
+    ).unwrap()
+    let binding = "source/whole-filter-recovery"
+    let snapshot_wire = capture_client_whole_source_snapshot(
+      captured,
+      source,
+      binding,
+      evidence,
+      logical,
+      started,
+      completed,
+      _ => true,
+    ).unwrap()
+    retire_installed_source_read(read).unwrap()
+    @publication_host.finish_client_model_read_scope(
+      scope,
+      f.compiled,
+      f.definition,
+      f.graph,
+      true,
+    ).unwrap()
+    |> ignore
+    retire_installed_managed_run(initial).unwrap()
+    assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+
+    @publication_host.issue_prepared_client_local_normalization(f.prepared).unwrap()
+    |> ignore
+    let original_material = @publication_host.issue_original_client_captured_infer_run_materials(
+      f.request,
+      f.compiled,
+      f.definition,
+      None,
+      (_, _, _, _) => true,
+    ).unwrap()
+    let wire = @publication_host.client_captured_infer_run_materials_wire(
+      original_material,
+    )
+    let input = [193]
+    let owner = begin_request_preparation(
+      request_parent_fixture(input),
+      input,
+      client_local_resource_policy(),
+    ).unwrap()
+    reserve_request_model_recovery_materials(
+      TaskMaterial,
+      owner,
+      input,
+      f.request,
+      f.definition,
+      1,
+      _ => wire,
+      4,
+    ).unwrap()
+    |> ignore
+    let (materials, _) = admit_request_model_recovery_materials(
+      owner,
+      input,
+      f.request,
+      f.definition,
+      wire,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      request_program_module_manifests(),
+      client_installed_model_recovery_materials_limits(),
+      graph=false,
+    )
+    let compiled = @publication_host.client_task_run_materials_compiled_original(
+      materials,
+    ).unwrap()
+    let graph_set = materials.compilation.infers
+    let scopes = prepare_request_model_recovery_read_scopes(
+      owner,
+      input,
+      f.request,
+      f.definition,
+      materials.prepared,
+      compiled,
+      graph_set,
+      effect_model_plan_limits,
+      [7L],
+      [5L],
+      40,
+      40,
+      40,
+    ).unwrap()
+    let occurrences = request_model_recovery_direct_occurrences(
+      owner,
+      input,
+      f.request,
+      f.definition,
+      materials.prepared,
+    ).unwrap()
+    guard request_model_recovery_source_routes(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        materials.prepared,
+        occurrences,
+        (_, _) => Some(CompleteInput),
+      )
+      is Some(
+        (occurrences, [@sourceviews.WholeInputRoute(restored_original)], false),
+      ) else {
+      fail("recovery changed the original input route")
+    }
+    let restored_capacity = prepare_installed_whole_source_capacity(
+      materials.prepared,
+      restored_original,
+      declaration,
+      f.contracts,
+      policy,
+      None,
+      input_only=true,
+    ).unwrap()
+    let snapshot = read_client_whole_source_snapshot(
+      snapshot_wire,
+      restored_capacity,
+      binding,
+      (_, _, _) => Ok(()),
+    ).unwrap()
+    let recovered_prefix : Ref[(Int32, @execution.GeneratedSequence)?] = Ref(
+      None,
+    )
+    let recovered = prepare_request_recovered_file_model_managed_run(
+      owner,
+      input,
+      f.request,
+      f.definition,
+      materials,
+      compiled,
+      f.contracts,
+      scopes,
+      0,
+      _ => [],
+      (index, extent, prefix, _) => {
+        recovered_prefix.val = Some((index, prefix))
+        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
+          Err(@connector.ComputeUnsupported)
+        })
+      },
+      { occurrences, sources: [Whole(restored_capacity, snapshot)], },
+    )
+    let (selected_task, prefix) = recovered_prefix.val.unwrap()
+    assert_eq(selected_task, 0)
+    let requirements = @execution.generated_sequence_requirements(prefix, 100).unwrap()
+    let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+    assert_eq(filter.logical.max_input_rows, bound.to_int64())
+    if bound == 256 {
+      let (without_original, _) = lower_request_model_component(
+        materials.prepared,
+        f.request,
+        graph_set[0],
+        f.contracts,
+        None,
+        whole_sources=[],
+      )
+      let previous = @execution.generated_sequence_requirements(
+        without_original, 100,
+      ).unwrap()
+      let filter = @lower.sequence_requirements_fragment_for_step(previous, 0).unwrap()
+      assert_eq(filter.logical.max_input_rows, 100L)
+      check_whole_model_filter_rows(without_original, 100, [256])
+      check_whole_model_filter_rows(prefix, 256, [256])
+    } else {
+      check_whole_model_filter_rows(prefix, 32, [32, 33])
+    }
+    @publication_host.finish_client_model_read_scope(
+      scopes[0],
+      compiled,
+      f.definition,
+      graph_set[0],
+      true,
+    ).unwrap()
+    |> ignore
+    retire_installed_managed_run(recovered).unwrap()
+    assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+  }
 }
 
 ///|

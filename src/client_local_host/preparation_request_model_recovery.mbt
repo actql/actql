@@ -869,6 +869,16 @@ fn[I] prepare_request_recovered_model_plan(
     Ok(_) => ()
   }
   guard current_original() else { raise Preparation(ForeignOriginal) }
+  let whole_sources = match whole {
+    None => []
+    Some(inputs) =>
+      inputs.sources.filter_map(source => {
+        match source {
+          Whole(capacity, _) => Some(capacity)
+          Query(_, _, _) => None
+        }
+      })
+  }
   let components = Array(capacity=graphs.length())
   for graph in graphs {
     components.push(
@@ -878,7 +888,7 @@ fn[I] prepare_request_recovered_model_plan(
         graph,
         contracts,
         None,
-        complete_input_rows=None,
+        whole_sources~,
       ),
     )
   }
@@ -941,14 +951,10 @@ fn[I] prepare_request_recovered_model_plan(
     }
     Some(inputs) => {
       let receiving = Array(capacity=captures)
-      let whole_sources = []
       let queries = []
       for source in inputs.sources {
         let amount = match source {
-          Whole(capacity, snapshot) => {
-            whole_sources.push(capacity)
-            snapshot.restoration_capacity(capacity)
-          }
+          Whole(capacity, snapshot) => snapshot.restoration_capacity(capacity)
           Query(capacity, descriptor, rows) => {
             queries.push(capacity)
             source_capture_restoration_capacity(descriptor, rows)

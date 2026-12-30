@@ -360,7 +360,7 @@ fn[I] construct_request_model_input(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  complete_input_rows~ : ((Int32) -> Int32?)?,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
@@ -377,7 +377,7 @@ fn[I] construct_request_model_input(
     graph,
     contracts,
     query_time,
-    complete_input_rows~,
+    whole_sources~,
   )
 }
 
@@ -400,13 +400,19 @@ fn lower_request_model_component(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  complete_input_rows~ : ((Int32) -> Int32?)?,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
   let input_calls = model_component_sequence_count(graph)
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
     graph.occurrence,
   )
+  let complete_input_rows = if whole_sources.is_empty() {
+    None
+  } else {
+    let dag = @publication_host.prepared_client_graph(prepared)
+    Some(task => installed_whole_input_rows_for_task(dag, task, whole_sources))
+  }
   let prefix = match
     prepare_client_local_sequences_owned(
       Pure(prepared),
@@ -561,7 +567,7 @@ pub fn[I] prepare_request_model_source_free_module(
           compilation.infers[0],
           contracts,
           query_time,
-          complete_input_rows=None,
+          whole_sources=[],
         ) catch {
           issue => return Err(issue)
         }
@@ -578,7 +584,7 @@ pub fn[I] prepare_request_model_source_free_module(
             graph,
             contracts,
             query_time,
-            complete_input_rows=None,
+            whole_sources=[],
           ) catch {
             issue => return Err(issue)
           }
@@ -958,11 +964,7 @@ pub fn[I] prepare_request_model_capture_module(
       let input_calls = if components_factory is None &&
         (count == 1 || component_factory is Some(_)) &&
         model.serialization is None {
-        if @publication_host.client_infer_occurrence_terminal(model.occurrence) {
-          1L
-        } else {
-          2L
-        }
+        model_component_sequence_count(model)
       } else {
         0L
       }
@@ -1010,13 +1012,6 @@ pub fn[I] prepare_request_model_capture_module(
       let mut input_prefix = None
       let mut input_suffix = None
       let mut component_inputs = None
-      let complete_input_rows = Some(task => {
-        installed_whole_input_rows_for_task(
-          @publication_host.prepared_client_graph(prepared),
-          task,
-          whole_sources,
-        )
-      })
       if components_factory is Some(_) {
         let inputs = []
         for graph in compilation.infers {
@@ -1028,7 +1023,7 @@ pub fn[I] prepare_request_model_capture_module(
             graph,
             contracts,
             query_time,
-            complete_input_rows~,
+            whole_sources~,
           ) catch {
             issue => return Err(issue)
           }
@@ -1037,49 +1032,18 @@ pub fn[I] prepare_request_model_capture_module(
         component_inputs = Some(inputs)
       }
       if input_calls > 0L {
-        let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-          model.occurrence,
-        )
-        let prefix = match
-          prepare_client_local_sequences_owned(
-            Pure(prepared),
-            contracts,
-            contracts.original.values_body,
-            contracts.original.fragment_body,
-            contracts.original.ordered_body,
-            selected_task=Some(task),
-            infer_prefix=Some((task, step - 1)),
-            complete_input_rows~,
-            query_time=query_time.map(original => (original, request)),
-          ) {
-          Err(issue) => return Err(Installed(issue))
-          Ok(value) => value
+        let (prefix, suffix) = lower_request_model_component(
+          prepared,
+          request,
+          model,
+          contracts,
+          query_time,
+          whole_sources~,
+        ) catch {
+          issue => return Err(issue)
         }
-        guard prefix.get(0) is Some(original_prefix) else {
-          return Err(Installed(Unsupported))
-        }
-        input_prefix = Some(original_prefix)
-        if input_calls == 2L {
-          let suffix = match
-            prepare_client_local_sequences_owned(
-              Pure(prepared),
-              contracts,
-              contracts.original.values_body,
-              contracts.original.fragment_body,
-              contracts.original.ordered_body,
-              selected_task=Some(task),
-              infer_suffix=Some((task, step)),
-              query_time=query_time.map(original => (original, request)),
-              complete_input_rows=None,
-            ) {
-            Err(issue) => return Err(Installed(issue))
-            Ok(value) => value
-          }
-          guard suffix.get(0) is Some(original_suffix) else {
-            return Err(Installed(Unsupported))
-          }
-          input_suffix = Some(original_suffix)
-        }
+        input_prefix = Some(prefix)
+        input_suffix = suffix
       }
       if component_factory is Some(_) && input_prefix is None {
         return Err(Installed(Unsupported))
