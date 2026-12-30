@@ -10,6 +10,7 @@ import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork,
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
+import {withoutObservationClock} from './run-revision-assertions.mjs';
 import {assertNativeLocalJournalUnchanged, describeNativeLocalJournal} from '../native-local-journal-observation.mjs';
 import layout from '../local-sqlite-format.json' with {type: 'json'};
 
@@ -55,19 +56,6 @@ function describeLookupEpoch(snapshot: SqliteTable[]) {
     'The original epoch authority has an invalid SQLite shape');
   return describeNativeLocalJournal([{namespace: 'client_submission_epoch',
     record_key, revision: Number(revision), body}], [], []);
-}
-
-function withoutObservationClock(state: State, startedAt: number, finishedAt: number, resultNames: readonly string[]) {
-  const {updated_at: observedAt, result_availability: availability, ...run} = state;
-  const timestamp = Date.parse(observedAt);
-  assert.ok(timestamp >= startedAt && timestamp <= finishedAt, 'The observation occurred in this CLI process');
-  const results: Record<string, {observed_at?: string; state: string; reason: string}> = {...availability};
-  for (const name of resultNames) {
-    const {observed_at, ...facts} = availability[name];
-    assert.equal(observed_at, observedAt);
-    results[name] = facts;
-  }
-  return {timestamp, facts: {...run, result_availability: results}};
 }
 
 export type MixedInput = 'file' | 'http';

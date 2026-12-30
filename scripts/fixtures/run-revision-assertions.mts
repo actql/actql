@@ -14,6 +14,27 @@ type RunObservation = {
   result_availability?: Readonly<Record<string, {state?: string; observed_at?: string}>>;
 };
 
+type TimedRunObservation = {
+  updated_at: string;
+  result_availability: Readonly<Record<string, Readonly<{observed_at: string}>>>;
+};
+
+export function withoutObservationClock<State extends TimedRunObservation>(
+  state: State, startedAt: number, finishedAt: number, resultNames: readonly string[],
+) {
+  const {updated_at: observedAt, result_availability: availability, ...run} = state;
+  const timestamp = Date.parse(observedAt);
+  assert.ok(timestamp >= startedAt && timestamp <= finishedAt, 'The observation occurred in this process');
+  const results: Record<string, Readonly<{observed_at?: string}>> = {...availability};
+  for (const name of resultNames) {
+    assert.ok(Object.hasOwn(availability, name), `Missing Result observation for ${name}`);
+    const {observed_at, ...facts} = availability[name];
+    assert.equal(observed_at, observedAt);
+    results[name] = facts;
+  }
+  return {timestamp, facts: {...run, result_availability: results}};
+}
+
 export function observedRevision(state: RunObservation, label: string) {
   assert.equal(Number.isSafeInteger(state.revision), true, `${label}: state revision`);
   assert.ok(state.revision! >= 0, `${label}: nonnegative state revision`);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {assertObservedTransition, hasSettledResult, observeSettledResult,
-  observedRevision, publishedFacts} from './fixtures/run-revision-assertions.mjs';
+  observedRevision, publishedFacts, withoutObservationClock} from './fixtures/run-revision-assertions.mjs';
 
 const state = () => ({version: 'actql-run-state/0.1', run_id: 'original-run', revision: 1,
   status: 'succeeded', updated_at: '2026-10-17T00:00:00Z',
@@ -20,6 +20,24 @@ test('only specified read clocks are ignored without mutating observations', () 
   assert.equal(before.result_availability.answer.observed_at, '2026-10-17T00:00:00Z');
   assert.equal(after.revision, 1);
   assert.deepEqual(publishedFacts(before), publishedFacts(after));
+});
+
+test('process observations keep all facts and unselected Result clocks', () => {
+  const before = state();
+  const after = structuredClone(before);
+  after.updated_at = '2026-10-17T00:00:01Z';
+  after.result_availability.answer.observed_at = after.updated_at;
+  const first = Date.parse(before.updated_at), second = Date.parse(after.updated_at);
+  const timed = (value: typeof before, instant: number) =>
+    withoutObservationClock(value, instant - 1, instant + 1, ['answer']);
+  assert.deepEqual(timed(after, second).facts, timed(before, first).facts);
+  assert.equal(timed(after, second).timestamp, second);
+  assert.throws(() => timed(after, first), /observation occurred in this process/u);
+  assert.throws(() => timed({...after, result_availability: before.result_availability}, second), /Expected values/u);
+  assert.throws(() => withoutObservationClock(after, second, second, ['absent']), /Missing Result observation/u);
+  assert.notDeepEqual(timed({...after, revision: after.revision + 1}, second).facts, timed(before, first).facts);
+  assert.notDeepEqual(withoutObservationClock(after, second, second, []).facts,
+    withoutObservationClock(before, first, first, []).facts);
 });
 
 test('an unjustified revision increment fails even for a terminal Run', () => {

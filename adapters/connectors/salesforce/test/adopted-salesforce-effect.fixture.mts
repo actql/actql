@@ -28,6 +28,7 @@ import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
+import {withoutObservationClock} from '../../../../scripts/fixtures/run-revision-assertions.mjs';
 import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,
@@ -397,10 +398,22 @@ type LocalUpdateStep = {host: UpdateHost} & (
   {kind: 'approve'; original: HeldLocalUpdate} |
   {kind: 'resume' | 'replay-read'; original: HeldLocalUpdate; answer: SignedCheckpointAnswer}
 );
+type CompletedLocalUpdate = {kind: 'resume'; state: RunState; rows: readonly unknown[];
+  pid: number; startedAt: number; finishedAt: number};
+
 type LocalUpdateStepReply = ({kind: 'submit'} & HeldLocalUpdate) |
   {kind: 'approve'; answer: SignedCheckpointAnswer} |
   {kind: 'replay-read'; state: RunState; pid: number} |
-  {kind: 'resume'; state: RunState; rows: readonly unknown[]};
+  CompletedLocalUpdate;
+
+function assertReobservedLocalUpdate(first: CompletedLocalUpdate, replay: LocalUpdateStepReply) {
+  assert.equal(replay.kind, 'resume');
+  const [previous, current] = [first, replay].map(({state, pid, startedAt, finishedAt, ...reply}) =>
+    ({pid, reply, ...withoutObservationClock(state, startedAt, finishedAt, ['answer'])}));
+  assert.notEqual(current.pid, previous.pid);
+  assert.ok(current.timestamp > previous.timestamp);
+  assert.deepEqual({reply: current.reply, state: current.facts}, {reply: previous.reply, state: previous.facts});
+}
 
 async function runLocalUpdateStep(input: LocalUpdateStep): Promise<LocalUpdateStepReply> {
   const child = fork(fileURLToPath(import.meta.url), ['local-update-restart-step']);
@@ -466,10 +479,13 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
       if (input.kind === 'replay-read') {
         reply = {kind: input.kind, state: await run.status(), pid: process.pid};
       } else {
+        const startedAt = Date.now();
         const state = await run.reconcile({signal: AbortSignal.timeout(12_000)});
+        const finishedAt = Date.now();
         assert.equal(state.status, 'succeeded');
         assert.equal(state.run_id, held.run_id);
-        reply = {kind: 'resume', state, rows: await run.result('answer').all()};
+        reply = {kind: 'resume', state, rows: await run.result('answer').all(),
+          pid: process.pid, startedAt, finishedAt};
       }
     }
   } finally {await close();}
@@ -855,7 +871,7 @@ function registerSalesforceSourceEffectTest(
     ]);
     if (mixed) assert.equal(siteQueries().length, 1);
     const traffic = org.seen.length;
-    if (!model) assert.deepEqual(await resume(), completed);
+    if (!model) assertReobservedLocalUpdate(completed, await resume());
     const readEvidence = () => readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid,
       catalogDatabase === undefined ? [join(directory, 'query-source.json')] :
         [catalogDatabase, join(directory, 'records.duckdb')]);
@@ -1213,7 +1229,7 @@ export function registerSalesforceApprovalTests() {
       ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})],
     ]);
     const traffic = org.seen.length;
-    assert.deepEqual(await resume(), completed);
+    assertReobservedLocalUpdate(completed, await resume());
     assert.equal(org.seen.length, traffic);
   });
 
