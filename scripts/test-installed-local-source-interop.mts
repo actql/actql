@@ -5339,7 +5339,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
-const [project, phase, document, journal, modelCount, sources, expectedRefusal, expectedCheckpoint, acceptanceWire] =
+const [project, phase, document, journal, modelOccurrences, sources, expectedRefusal, expectedCheckpoint, acceptanceWire] =
   process.argv.slice(1);
 const acceptance = acceptanceWire ? JSON.parse(acceptanceWire) : undefined;
 process.chdir(project);
@@ -5425,7 +5425,7 @@ async function runPhase() {
     explained = await client.explain(original, format ? {format} : undefined);
     assert.equal(explained.plan.provider_io, 0);
     assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
-      Array(Number(modelCount)).fill('model-task:first.v1'));
+      Array(Number(modelOccurrences)).fill('model-task:first.v1'));
     requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
     if (format) await client.run(original, {format, submissionRef});
@@ -6102,6 +6102,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const csv = units ? units.input === 'csv' : variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
+        const expectedModelOccurrences = pair || units?.checkOnly === 'two-models' ? 2 : 1;
         const expectedModelSends = acceptance?.rows ?? (pair ? 2 : 1);
         const sources = valuesStore || valuesResult ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
@@ -6338,7 +6339,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdkArguments = (phase: string, document: string, checkpoint = '') => ['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document, journal, pair || units?.checkOnly === 'two-models' ? '2' : '1',
+          projectModelApprovalClient, project, phase, document, journal, String(expectedModelOccurrences),
           sources, storeRefusal, checkpoint, acceptance ? JSON.stringify({...acceptance, key, certificate,
             commitFixture: new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
@@ -6426,7 +6427,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(fact.output_ports, portIds('output'));
           }
           assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
-            .map((item: {task_id: string}) => item.task_id), Array(expectedModelSends).fill('model-task:first.v1'));
+            .map((item: {task_id: string}) => item.task_id), Array(expectedModelOccurrences).fill('model-task:first.v1'));
           requireAdoptedModelCheck(modelCheck.value, journal);
           assert.equal(modelSends, before);
           assert.equal(restGets, 0);
