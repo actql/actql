@@ -31,6 +31,15 @@ async test "ordered query publishes only Take and retires the same pending Read"
 }
 
 ///|
+async test "a refused ordered attempt cannot publish or reacquire its original Take" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    refuse_ordered_attempt=true,
+  )
+}
+
+///|
 async test "an earlier residual Filter prevents warehouse Sort and Take delegation" {
   check_whole_source_publication_fixture(
     pending=true,
@@ -198,6 +207,7 @@ async fn check_whole_source_publication_fixture(
   take_count~ : Int32 = 1,
   host_only~ : Bool = false,
   earlier_filter~ : Bool = false,
+  refuse_ordered_attempt~ : Bool = false,
 ) -> Unit {
   let declaration = if ordered {
     ordered_source_test_declaration()
@@ -900,7 +910,19 @@ async fn check_whole_source_publication_fixture(
         return Err(ForeignCapture)
       }
       match choice {
-        OrderedSource(_) if pushed => observed.push("ordered")
+        OrderedSource(decision) if pushed => {
+          guard decision.steps
+            is [
+              { step: 0, operation: OrderBy, decision: Exact, },
+              { step: 1, operation: Limit, decision: Exact, },
+            ] else {
+            return Err(ForeignCapture)
+          }
+          observed.push("ordered")
+          if refuse_ordered_attempt {
+            return Err(ForeignCapture)
+          }
+        }
         ManagedComputeSourceResidual(_, steps) if !pushed &&
           steps[0].decision is Residual(SemanticMismatch) &&
           steps[1].decision is Residual(EarlierResidual) =>
@@ -923,8 +945,9 @@ async fn check_whole_source_publication_fixture(
       ),
     )
   }
-  let executed = if pending {
+  let execute_pending = async fn() -> LocalValuesExecution? {
     let acquired : Array[(Int32, Int32, Int32, Int32)] = []
+    let refused : Array[ClientInstalledPendingCaptureIssue] = []
     let tasks = prepare_installed_pending_source_scope(
       owner,
       prepared,
@@ -945,18 +968,39 @@ async fn check_whole_source_publication_fixture(
         acquired.push((task, occurrence, subject.stage, subject.input))
         Ok(OriginalRows(capture))
       },
-      _ => MissingOutput,
+      issue => {
+        refused.push(issue)
+        MissingOutput
+      },
       keyed=None,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
-    let (executed, _) = drive_scheduled_local_task_execution(
+    let outcome = drive_scheduled_local_task_execution(
       tasks,
       1,
       authorize,
       () => 0.0,
       () => true,
-    ).unwrap()
+    )
     assert_eq(acquired, [(0, 0, 0, 0)])
+    if refuse_ordered_attempt {
+      guard outcome is Err((failure, None)) else {
+        return fail("a refused ordered attempt must not finish the task")
+      }
+      assert_true(
+        local_values_execution_failure_issue(failure) is MissingOutput,
+      )
+      assert_eq(observed, ["ordered"])
+      assert_true(refused is [PendingWholeInput(Run(ForeignCapture))])
+      assert_false(@strategy.captured_task_completed(dag, 0))
+      assert_true(
+        @strategy.captured_task_output(dag, 0, @pipeline.Step(1)) is None,
+      )
+      assert_false(@strategy.ordered_query_dag_matches(dag, 0, captured))
+      assert_true(@row_source_host.row_capture_source(capture) is Ok(_))
+      return None
+    }
+    let executed = outcome.unwrap().0
     assert_true(
       installed_source_captures_match_run(
         capture_plan,
@@ -1024,6 +1068,9 @@ async fn check_whole_source_publication_fixture(
       assert_eq(actual, ["{\"id\":1}", "{\"id\":2}"])
     }
     Some(executed)
+  }
+  let executed = if pending {
+    execute_pending()
   } else {
     @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
     None
