@@ -115,7 +115,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_public_source_uses_closed_named_packet_and_original_admission(self):
         peer = Peer(); client = await self.client(peer); parameters = {'x': 1}
-        pending = client.start_source('SELECT @x AS n', format='sql', parameters=parameters,
+        pending = client.run('SELECT @x AS n', format='sql', parameters=parameters,
             request_id='nightly-original', attempt_id='original-attempt', stop_before='commit', read_only=True)
         parameters['x'] = 9
         execution = await pending
@@ -133,8 +133,8 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_omission_and_explicit_epoch_api_keep_original_operation(self):
         peer = Peer(); client = await self.client(peer)
-        await client.start_source('SELECT 1', format='sql')
-        await client.start_source('SELECT 1', format='sql', submission_ref=reference('explicit-original'))
+        await client.run('SELECT 1', format='sql')
+        await client.run('SELECT 1', format='sql', submission_ref=reference('explicit-original'))
         self.assertEqual([op for op, _ in peer.requests], ['connect', 'submit-intent', 'submit-intent'])
         self.assertTrue(all('requestName' not in body for _, body in peer.requests))
         self.assertEqual(peer.requests[-1][1]['submissionRef']['nonce'], 'explicit-original')
@@ -143,9 +143,9 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
         peer = Peer(); client = await self.client(peer)
         for name in ['', False, 'e\u0301', 'x\n', '😀' * 65]:
             with self.assertRaises(ClientError):
-                client.start_source('SELECT 1', format='sql', request_id=name)
+                client.run('SELECT 1', format='sql', request_id=name)
         with self.assertRaises(ClientError):
-            client.start_source('SELECT 1', format='sql', submission_ref=reference(), request_id='name')
+            client.run('SELECT 1', format='sql', submission_ref=reference(), request_id='name')
         self.assertEqual(peer.credentials, 1)
         self.assertEqual(len(peer.requests), 1)
 
@@ -153,7 +153,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
         peer = Peer(); client = await self.client(peer)
         peer.response = lambda body: {k: body[k] for k in ('requestName', 'intentCid', 'attemptRef')} | {'kind': 'conflict', 'reason': 'intent'}
         with self.assertRaises(ClientError) as failure:
-            await client.start_source('SELECT 2', format='sql', request_id='nightly-original')
+            await client.run('SELECT 2', format='sql', request_id='nightly-original')
         self.assertEqual(failure.exception.code, 'RequestConflict')
         self.assertIsInstance(failure.exception, actql_sdk.RequestConflict)
         self.assertEqual(failure.exception.request_id, 'nightly-original')
@@ -162,7 +162,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_retains_name_candidate_attempt_and_never_implicitly_resends(self):
         peer = Peer(); client = await self.client(peer); peer.loss = True
         with self.assertRaises(ClientError) as failure:
-            await client.start_source('SELECT 1', format='sql', request_id='uncertain', attempt_id='same-attempt')
+            await client.run('SELECT 1', format='sql', request_id='uncertain', attempt_id='same-attempt')
         self.assertEqual(failure.exception.code, 'SubmissionUnknown')
         self.assertEqual(failure.exception.request_id, 'uncertain')
         self.assertEqual(failure.exception.attempt_ref['attemptId'], 'same-attempt')
@@ -175,7 +175,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
             'outcome': {'kind': 'unresolvable', 'submissionRef': reference('retired-original'),
                         'problem': {'code': 'submission_history_unresolvable'}}}
         with self.assertRaises(ClientError) as failure:
-            await client.start_source('SELECT 1', format='sql', request_id='retired')
+            await client.run('SELECT 1', format='sql', request_id='retired')
         self.assertEqual(failure.exception.code, 'SubmissionUnresolvable')
         self.assertEqual(failure.exception.submission_ref['nonce'], 'retired-original')
         self.assertEqual(failure.exception.request_id, 'retired')
@@ -185,7 +185,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
         peer = Peer(); client = await self.client(peer)
         peer.response = lambda body: observed(body) | {'requestName': 'foreign-original'}
         with self.assertRaises(ClientError) as failure:
-            await client.start_source('SELECT 1', format='sql', request_id='original')
+            await client.run('SELECT 1', format='sql', request_id='original')
         self.assertEqual(failure.exception.code, 'SubmissionUnknown')
         self.assertEqual(failure.exception.request_id, 'original')
         self.assertEqual(len(peer.requests), 2)
@@ -207,7 +207,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
         peer.response = lambda body: {k: body[k] for k in ('requestName', 'intentCid', 'attemptRef')} | {
             'kind': 'refused', 'reason': 'admission_capacity', 'guarantee': 'attempt_uncommitted_unconsumed'}
         with self.assertRaises(ClientError) as failure:
-            await client.start_source('SELECT 1', format='sql', request_id='refused')
+            await client.run('SELECT 1', format='sql', request_id='refused')
         self.assertEqual(failure.exception.code, 'SubmissionRefused')
         self.assertEqual(failure.exception.outcome['guarantee'], 'attempt_uncommitted_unconsumed')
         self.assertIsNone(failure.exception.execution)
@@ -228,7 +228,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
         failures = []
         for _ in range(2):
             with self.assertRaises(ClientError) as failure:
-                await client.start_source('a😀\r\nbé', format='sql', request_id='failed-original')
+                await client.run('a😀\r\nbé', format='sql', request_id='failed-original')
             self.assertEqual(failure.exception.code, 'SubmissionNotAccepted')
             self.assertEqual(failure.exception.submission_ref['nonce'], 'saved-original')
             failures.append(failure.exception)
@@ -250,7 +250,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
                     return value
                 peer.response = refused
                 with self.assertRaises(ClientError) as failure:
-                    await client.start_source('SELECT 1', format='sql', request_id='original-policy')
+                    await client.run('SELECT 1', format='sql', request_id='original-policy')
                 error = failure.exception
                 self.assertEqual(error.code, expected)
                 self.assertEqual(error.outcome['kind'], phase)
@@ -279,7 +279,7 @@ class AsyncNamedTests(unittest.IsolatedAsyncioTestCase):
                     return value
                 peer.response = refused
                 with self.assertRaises(ClientError) as failure:
-                    await client.start_source('SELECT 1', format='sql', request_id='original-policy')
+                    await client.run('SELECT 1', format='sql', request_id='original-policy')
                 error = failure.exception
                 self.assertEqual(error.code, expected)
                 self.assertIn(f'phase={phase}; problem=ClientProgramRuntimeFragmentWorkLimit', str(error))
@@ -315,7 +315,7 @@ class SyncNamedTests(unittest.TestCase):
     def test_same_public_sync_caller_and_captured_program(self):
         peer = Peer()
         with Client.connect('https://host.invalid/', peer.token, transport=httpx.MockTransport(peer.handle)) as client:
-            execution = client.start({'version': 'actql/0.1'}, request_id='sync-original')
+            execution = client.run({'version': 'actql/0.1'}, request_id='sync-original')
             self.assertEqual(execution.submission['submissionRef']['nonce'], 'saved-original')
             self.assertEqual(peer.requests[-1][1]['requestName'], 'sync-original')
             self.assertEqual(get_submission_input(execution)['requestName'], 'sync-original')

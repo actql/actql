@@ -162,7 +162,7 @@ def child(work, policy, phase):
             report['writes'] = 0
         else:
             if phase == 'warm':
-                execution = client.start_source(query,format='sql',read_only=True,submission_ref=client.new_submission())
+                execution = client.run(query,format='sql',read_only=True,submission_ref=client.new_submission())
                 state = execution.wait(until='terminal')
             else:
                 previous = json.loads((work/'run.json').read_bytes())

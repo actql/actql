@@ -84,7 +84,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.aclose)
 
     async def test_absence_keeps_the_original_three_field_identity(self):
-        run = await self.client.start({}, submission_ref=reference(), attempt_id='ordinary')
+        run = await self.client.run({}, submission_ref=reference(), attempt_id='ordinary')
         body = self.requests[-1][1]
         self.assertNotIn('stopBefore', body)
         self.assertEqual(body['intentCid'], intent_cid(body))
@@ -93,7 +93,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_start_and_source_forward_the_literal_and_bind_original_identity(self):
         for kind in ['program', 'source']:
             options = {'submission_ref': reference(), 'attempt_id': 'same-attempt', 'stop_before': 'commit'}
-            pending = self.client.start({}, **options) if kind == 'program' else self.client.start_source(
+            pending = self.client.run({}, **options) if kind == 'program' else self.client.run(
                 'SELECT 1 AS n', format='sql', **options)
             run = await pending
             body = self.requests[-1][1]
@@ -109,14 +109,14 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
         for value in [None, True, False, 0, 'Commit', 'none', {}, []]:
             for api in ['program', 'source']:
                 with self.subTest(value=value, api=api), self.assertRaises(ClientError):
-                    pending = self.client.start({}, submission_ref=reference(), stop_before=value) if api == 'program' else self.client.start_source(
+                    pending = self.client.run({}, submission_ref=reference(), stop_before=value) if api == 'program' else self.client.run(
                         'SELECT 1 AS n', format='sql', submission_ref=reference(), stop_before=value)
                     await pending
                 self.assertEqual((len(self.requests), self.credentials), before)
 
     async def test_restriction_changes_intent_but_not_original_submission_or_attempt(self):
         for options in [{}, {'stop_before': 'commit'}]:
-            await self.client.start({}, submission_ref=reference(), attempt_id='original-attempt', **options)
+            await self.client.run({}, submission_ref=reference(), attempt_id='original-attempt', **options)
         ordinary, stopped = [body for _, body in self.requests[1:]]
         self.assertNotEqual(ordinary['intentCid'], stopped['intentCid'])
         self.assertEqual(ordinary['submissionRef'], stopped['submissionRef'])
@@ -126,7 +126,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_snapshot_and_retained_input_are_original_not_mutable_copies(self):
         program = {'n': 1}
         parameters = {'id': 'original'}
-        pending = self.client.start(program, parameters=parameters, submission_ref=reference(), stop_before='commit')
+        pending = self.client.run(program, parameters=parameters, submission_ref=reference(), stop_before='commit')
         program['n'] = 2
         parameters['id'] = 'changed'
         run = await pending
@@ -143,7 +143,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
             raise httpx.ReadError('original reply lost')
         self.reply = lost
         with self.assertRaises(ClientError) as error:
-            await self.client.start({}, submission_ref=reference(), stop_before='commit', attempt_id='original-attempt')
+            await self.client.run({}, submission_ref=reference(), stop_before='commit', attempt_id='original-attempt')
         self.assertEqual(error.exception.code, 'SubmissionUnknown')
         self.assertEqual(get_submission_input(error.exception)['stopBefore'], 'commit')
         self.assertEqual(error.exception.submission_ref, reference())
@@ -158,7 +158,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
                 'reason': 'intent'})
         self.reply = conflict
         with self.assertRaises(ClientError) as error:
-            await self.client.start({}, submission_ref=reference(), stop_before='commit')
+            await self.client.run({}, submission_ref=reference(), stop_before='commit')
         self.assertEqual(error.exception.code, 'SubmissionConflict')
         self.assertEqual(get_submission_input(error.exception)['stopBefore'], 'commit')
         self.assertEqual(len(self.requests), 2)
@@ -167,7 +167,7 @@ class RequestedStopAsyncTests(unittest.IsolatedAsyncioTestCase):
         await self.client.aclose()
         before = self.credentials
         with self.assertRaises(ClientError):
-            await self.client.start({}, submission_ref=reference(), stop_before='commit')
+            await self.client.run({}, submission_ref=reference(), stop_before='commit')
         self.assertEqual(self.credentials, before)
         self.assertEqual(len(self.requests), 1)
 
@@ -182,12 +182,12 @@ class RequestedStopSyncTests(unittest.TestCase):
             return httpx.Response(200, json=PROFILE if op == 'connect' else ready(body))
         with Client.connect('https://host.invalid/', 'fixture-token', transport=httpx.MockTransport(handler)) as client:
             for api in ['program', 'source']:
-                run = client.start({}, submission_ref=reference(), stop_before='commit') if api == 'program' else client.start_source(
+                run = client.run({}, submission_ref=reference(), stop_before='commit') if api == 'program' else client.run(
                     'SELECT 1 AS n', format='sql', submission_ref=reference(), stop_before='commit')
                 self.assertEqual(get_submission_input(run)['stopBefore'], 'commit')
                 self.assertEqual(requests[-1][1]['intentCid'], intent_cid(requests[-1][1]))
             before = len(requests)
             with self.assertRaises(ClientError):
-                client.start({}, submission_ref=reference(), stop_before=None)
+                client.run({}, submission_ref=reference(), stop_before=None)
             self.assertEqual(len(requests), before)
         self.assertEqual([op for op, _ in requests], ['connect', 'submit-intent', 'submit-intent'])

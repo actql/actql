@@ -135,7 +135,7 @@ def _sync(version: str, phase: str, receipt: Path) -> None:
             if saved is None:
                 submission = client.new_submission()
                 _sync_initial_phase(initial, 'first-start-enter', origin_ns)
-                run = client.start_source('SELECT 1 AS n', format='sql', submission_ref=submission)
+                run = client.run('SELECT 1 AS n', format='sql', submission_ref=submission)
                 _sync_initial_phase(initial, 'first-start-return', origin_ns)
             else:
                 submission = saved['submission']
@@ -165,7 +165,7 @@ def _sync(version: str, phase: str, receipt: Path) -> None:
                 if _plain(second_submission) == _plain(submission):
                     raise AssertionError('Second submission must have a distinct original reference')
                 _sync_initial_phase(initial, 'second-start-enter', origin_ns)
-                second = client.start_source('SELECT 1 AS n', format='sql', submission_ref=second_submission)
+                second = client.run('SELECT 1 AS n', format='sql', submission_ref=second_submission)
                 _sync_initial_phase(initial, 'second-start-return', origin_ns)
                 _record(receipt.with_name(receipt.name + '.second.submitted'), version=version,
                         facade='sync', submission=second_submission, run=_plain(second.ref))
@@ -190,7 +190,7 @@ async def _async(version: str, phase: str, receipt: Path) -> None:
     async with await AsyncClient.open() as client:
         if saved is None:
             submission = client.new_submission()
-            run = await client.start_source('SELECT 1 AS n', format='sql', submission_ref=submission)
+            run = await client.run('SELECT 1 AS n', format='sql', submission_ref=submission)
         else:
             submission = saved['submission']
             observed = await client.lookup_submission(submission)
@@ -212,7 +212,7 @@ async def _async(version: str, phase: str, receipt: Path) -> None:
             second_submission = client.new_submission()
             if _plain(second_submission) == _plain(submission):
                 raise AssertionError('Second submission must have a distinct original reference')
-            second = await client.start_source('SELECT 1 AS n', format='sql', submission_ref=second_submission)
+            second = await client.run('SELECT 1 AS n', format='sql', submission_ref=second_submission)
             _record(receipt.with_name(receipt.name + '.second.submitted'), version=version,
                     facade='async', submission=second_submission, run=_plain(second.ref))
             if _plain(second.ref) == original or (await second.wait())['status'] != 'succeeded':
@@ -370,7 +370,7 @@ def _sync_cancellation(version: str, phase: str, receipt: Path) -> dict[str, Any
     with Client.open(state_dir=receipt.with_name(receipt.name + '.state')) as client:
         if saved is None:
             submission = client.new_submission()
-            run = client.start_source(_CANCEL_SOURCE, format='sql', submission_ref=submission)
+            run = client.run(_CANCEL_SOURCE, format='sql', submission_ref=submission)
             reference = _plain(run.ref)
             _record(receipt.with_name(receipt.name + '.submitted'), version=version,
                     facade='sync', submission=submission, run=reference)
@@ -381,7 +381,7 @@ def _sync_cancellation(version: str, phase: str, receipt: Path) -> dict[str, Any
             terminal = _cancelled_terminal(run.wait())
             # Cancellation does not poison this SAME public Client. This is a
             # distinct healthy Run, never a cancellation retry or replacement.
-            healthy = client.start_source('SELECT 1 AS n', format='sql')
+            healthy = client.run('SELECT 1 AS n', format='sql')
             if _plain(healthy.ref) == reference or healthy.wait()['status'] != 'succeeded':
                 raise AssertionError('Post-cancellation healthy Run did not remain distinct')
             _rows(healthy.result('answer').all(max_rows=1))
@@ -410,7 +410,7 @@ async def _async_cancellation(version: str, phase: str, receipt: Path, *, order:
         if saved is None:
             submission = client.new_submission()
             with _pause_cancellation_worker(client, after_binding=order == 'after-binding') as waiting:
-                run = await client.start_source(_CANCEL_SOURCE, format='sql', submission_ref=submission)
+                run = await client.run(_CANCEL_SOURCE, format='sql', submission_ref=submission)
                 work = await waiting()
                 reference = _plain(run.ref)
                 _record(receipt.with_name(receipt.name + '.submitted'), version=version,
@@ -420,7 +420,7 @@ async def _async_cancellation(version: str, phase: str, receipt: Path, *, order:
                 cancellation = _accepted_cancellation(observed, reference)
                 _same_cancellation_lookup(await run.lookup_cancellation(cancellation['cancelRef']), cancellation)
             terminal = await _wait_for_cancellation(run, work)
-            healthy = await client.start_source('SELECT 1 AS n', format='sql')
+            healthy = await client.run('SELECT 1 AS n', format='sql')
             if _plain(healthy.ref) == reference or (await healthy.wait())['status'] != 'succeeded':
                 raise AssertionError('Post-cancellation healthy Run did not remain distinct')
             _rows(await healthy.result('answer').all(max_rows=1))
@@ -445,7 +445,7 @@ async def _cancellation_after_completion(state: Path) -> None:
 
     async with await AsyncClient.open(state_dir=state) as client:
         with _pause_cancellation_worker(client, after_binding=True) as waiting:
-            run = await client.start_source('SELECT 1 AS n', format='sql')
+            run = await client.run('SELECT 1 AS n', format='sql')
             await waiting()
             _, revision = _active_revision(await run.status())
         terminal = _plain(await run.wait())
@@ -468,7 +468,7 @@ async def _cancellation_with_stale_revision(state: Path) -> None:
     async with await AsyncClient.open(state_dir=state) as client:
         with _pause_cancellation_worker(client, after_binding=True) as after_binding:
             with _pause_cancellation_worker(client, after_binding=False) as before_binding:
-                run = await client.start_source('SELECT 1 AS n', format='sql')
+                run = await client.run('SELECT 1 AS n', format='sql')
                 await before_binding()
                 _, stale = _active_revision(await run.status())
             await after_binding()
@@ -536,12 +536,12 @@ def _sync_named_results(version: str, receipt: Path, fixture: dict[str, Any],
     text, results = fixture['aql'], fixture['results']
     with Client.open() as client:
         if saved is None:
-            run = client.start_source(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST)
+            run = client.run(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST)
             state = run.wait(until='terminal')
             _named_original(
-                client.start_source(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST), run)
+                client.run(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST), run)
             try:
-                client.start_source(text + '\n', format='aql-text', request_id=_NAMED_RESULTS_REQUEST)
+                client.run(text + '\n', format='aql-text', request_id=_NAMED_RESULTS_REQUEST)
             except RequestConflict:
                 pass
             else:
@@ -567,7 +567,7 @@ async def _async_named_results(version: str, receipt: Path, fixture: dict[str, A
     text, results = fixture['aql'], fixture['results']
     async with await AsyncClient.open() as client:
         if saved is None:
-            start = client.start_source
+            start = client.run
             run, same = await asyncio.gather(
                 start(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST),
                 start(text, format='aql-text', request_id=_NAMED_RESULTS_REQUEST))
@@ -713,7 +713,7 @@ def _sync_model_result(version: str, phase: str, receipt: Path, fixture: Path) -
             check_verdict = _verified_model_check(checked)
             submission = client.new_submission()
             audit.begin_run()
-            run = client.start(program, submission_ref=submission)
+            run = client.run(program, submission_ref=submission)
             state = run.wait(until='terminal')
         else:
             submission = original['submission']
@@ -748,7 +748,7 @@ async def _async_model_result(version: str, phase: str, receipt: Path, fixture: 
             check_verdict = _verified_model_check(checked)
             submission = client.new_submission()
             audit.begin_run()
-            run = await client.start(program, submission_ref=submission)
+            run = await client.run(program, submission_ref=submission)
             state = await run.wait(until='terminal')
         else:
             submission = original['submission']
@@ -828,7 +828,7 @@ def _sync_model_loss(version: str, phase: str, receipt: Path, fixture: Path) -> 
             check_verdict = _verified_model_check(client.check(program, kind='program', scope='bound_input'))
             submission = client.new_submission()
             audit.begin_run()
-            run = client.start(program, submission_ref=submission)
+            run = client.run(program, submission_ref=submission)
             ref = _plain(run.ref)
             client._call(_wait_for_original_model_loss, host, ref)
         else:
@@ -855,7 +855,7 @@ async def _async_model_loss(version: str, phase: str, receipt: Path, fixture: Pa
             check_verdict = _verified_model_check(await client.check(program, kind='program', scope='bound_input'))
             submission = client.new_submission()
             audit.begin_run()
-            run = await client.start(program, submission_ref=submission)
+            run = await client.run(program, submission_ref=submission)
             ref = _plain(run.ref)
             await _wait_for_original_model_loss(host, ref)
         else:
@@ -1064,7 +1064,7 @@ def _history_sync(state: Path, stage: str, kind: str, count: int, saved):
             return _history_run_key(run.ref), None
         for ordinal in range(1, count + 1):
             submission = client.new_submission()
-            run = client.start_source(_CANCEL_SOURCE if kind == 'cancelled' and stage == 'seed'
+            run = client.run(_CANCEL_SOURCE if kind == 'cancelled' and stage == 'seed'
                                       else 'SELECT 1 AS n', format='sql', submission_ref=submission)
             if kind == 'cancelled' and stage == 'seed':
                 _, revision = _active_revision(run.status())
@@ -1092,7 +1092,7 @@ async def _history_async(state: Path, stage: str, kind: str, count: int, saved):
             return _history_run_key(run.ref), None
         for ordinal in range(1, count + 1):
             submission = client.new_submission()
-            run = await client.start_source(_CANCEL_SOURCE if kind == 'cancelled' and stage == 'seed'
+            run = await client.run(_CANCEL_SOURCE if kind == 'cancelled' and stage == 'seed'
                                             else 'SELECT 1 AS n', format='sql', submission_ref=submission)
             if kind == 'cancelled' and stage == 'seed':
                 _, revision = _active_revision(await run.status())

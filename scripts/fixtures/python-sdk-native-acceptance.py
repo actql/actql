@@ -21,7 +21,7 @@ class IdRow:
 
 def submit(endpoint, token, tls):
     with Client.connect(endpoint, token, verify=tls, durability='durable') as client:
-        run = client.start_source('SELECT 41 AS id UNION ALL SELECT 42 AS id ORDER BY id',
+        run = client.run('SELECT 41 AS id UNION ALL SELECT 42 AS id ORDER BY id',
                                   format='sql', request_id='python-native-python-submit')
         assert run.wait().status == 'succeeded'
         return dict(run.ref)

@@ -69,7 +69,7 @@ def sync(case, directory, original, target):
     with Client.open(state_dir=directory) as client:
         if original is None:
             submission = client.new_submission()
-            run = client.start_source(case["text"], format=case["format"], submission_ref=submission)
+            run = client.run(case["text"], format=case["format"], submission_ref=submission)
             state = run.wait()
         else:
             submission = original["submission"]
@@ -102,7 +102,7 @@ async def asynchronous(case, directory, original, target):
     async with await AsyncClient.open(state_dir=directory) as client:
         if original is None:
             submission = client.new_submission()
-            run = await client.start_source(case["text"], format=case["format"], submission_ref=submission)
+            run = await client.run(case["text"], format=case["format"], submission_ref=submission)
             state = await run.wait()
         else:
             submission = original["submission"]
@@ -354,7 +354,7 @@ async def workload(facade, phase, state_dir, fixture_path, receipt_path, previou
                         envelope['check'].get('report', {}).get('runnable', {}).get('verdict') == 'no'):
                     return
             submission = await operation('new-submission', None, client.new_submission)
-            run = await operation('start', 'submit-intent', client.start_source, request['text'], format=request['format'], submission_ref=submission)
+            run = await operation('start', 'submit-intent', client.run, request['text'], format=request['format'], submission_ref=submission)
             status = await operation('wait', 'wait', run.wait)
         else:
             original = previous['result']

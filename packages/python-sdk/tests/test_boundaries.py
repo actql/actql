@@ -225,7 +225,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_submission_snapshot_is_captured_before_credentials_or_await(self):
         program = {'value': 'e\u0301'}
-        pending = self.client.start(program, submission_ref=self.client.new_submission(nonce='original'), attempt_id='attempt-1')
+        pending = self.client.run(program, submission_ref=self.client.new_submission(nonce='original'), attempt_id='attempt-1')
         program['value'] = 'changed'
         run = await pending
         self.assertEqual(self.requests[-1][1]['input'], {'value': 'e\u0301'})
@@ -236,7 +236,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         async def lost(operation, body): raise httpx.ReadError('secret transport details')
         self.next_reply = lost
         with self.assertRaises(ClientError) as error:
-            await self.client.start({}, submission_ref=reference(), attempt_id='lost-attempt')
+            await self.client.run({}, submission_ref=reference(), attempt_id='lost-attempt')
         self.assertEqual(error.exception.code, 'SubmissionUnknown')
         self.assertEqual(error.exception.submission_ref, reference())
         self.assertEqual(error.exception.attempt_ref['attemptId'], 'lost-attempt')
@@ -258,7 +258,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     self.next_reply = response
                     before = len(self.requests)
                     with self.assertRaises(ClientError) as error:
-                        await self.client.start({}, attempt_id='original-refusal', **options)
+                        await self.client.run({}, attempt_id='original-refusal', **options)
                     self.assertEqual(error.exception.code, expected)
                     self.assertEqual(error.exception.attempt_ref['attemptId'], 'original-refusal')
                     self.assertIsNone(error.exception.outcome)
@@ -273,7 +273,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json=answer)
         self.next_reply = wrong
         with self.assertRaises(ClientError) as error:
-            await self.client.start({}, submission_ref=reference())
+            await self.client.run({}, submission_ref=reference())
         self.assertEqual(error.exception.code, 'SubmissionUnknown')
 
     async def test_original_rejection_diagnostics_are_bound_without_resubmission(self):
@@ -284,7 +284,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 'checkObservation': check_report(start=1, end=5)}})
         self.next_reply = rejected
         with self.assertRaises(ClientError) as error:
-            await self.client.start_source('a😀\r\nbé', format='sql', submission_ref=reference())
+            await self.client.run('a😀\r\nbé', format='sql', submission_ref=reference())
         self.assertEqual(error.exception.code, 'SubmissionNotAccepted')
         observation = get_submission_check_observation(error.exception)
         self.assertEqual(get_check_input(observation, 'source')['text'], 'a😀\r\nbé')
@@ -310,7 +310,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item[0] for item in self.requests], ['connect'])
 
     async def test_bounded_read_and_missing_completion_marker(self):
-        run = await self.client.start({}, submission_ref=reference())
+        run = await self.client.run({}, submission_ref=reference())
         async def read(operation, body): return httpx.Response(200, content=b'{"n":1}\n\x1e')
         self.next_reply = read
         self.assertEqual(await run.result('answer').all(max_rows=1), [{'n': 1}])
@@ -322,7 +322,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error.exception.rows_yielded, 1)
 
     async def test_https_owned_read_refusals_keep_the_original_delivery_attempt(self):
-        run = await self.client.start({}, submission_ref=reference())
+        run = await self.client.run({}, submission_ref=reference())
         for code in ['ResultAccessDenied', 'ClientAuthenticationDenied', 'ClientConnectionDenied']:
             async def refusal(operation, body):
                 self.assertEqual(operation, 'read')
@@ -360,7 +360,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
         async with await AsyncClient.connect(
                 'https://host.invalid/', 'fixture-token', transport=httpx.MockTransport(serve)) as client:
-            run = await client.start({}, submission_ref=reference())
+            run = await client.run({}, submission_ref=reference())
             result = run.result('answer')
             self.assertEqual(await result.all(max_rows=1, max_wire_bytes=len(wire),
                 max_row_wire_bytes=len(row), max_row_retained_value_bytes=size), [{key: 1}])
@@ -371,7 +371,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(operations, ['connect', 'submit-intent', 'read', 'read'])
 
     async def test_close_interrupts_blocked_reader_without_cancel_or_resend(self):
-        run = await self.client.start({}, submission_ref=reference())
+        run = await self.client.run({}, submission_ref=reference())
         entered = asyncio.Event()
         class Stream(httpx.AsyncByteStream):
             closes = 0
@@ -398,7 +398,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item[0] for item in self.requests], ['connect', 'submit-intent', 'read'])
 
     async def test_failed_reader_cleanup_retries_same_stream_once(self):
-        run = await self.client.start({}, submission_ref=reference())
+        run = await self.client.run({}, submission_ref=reference())
         class Stream(httpx.AsyncByteStream):
             closes = 0
             async def __aiter__(self): yield b'{"n":1}\n\x1e'
@@ -443,7 +443,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
             await resume.wait()
             return 'fixture-token'
         self.client._token = credential
-        pending = asyncio.create_task(self.client.start({}, submission_ref=reference()))
+        pending = asyncio.create_task(self.client.run({}, submission_ref=reference()))
         await asyncio.wait_for(entered.wait(), 1)
         await self.client.aclose()
         resume.set()
@@ -472,7 +472,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(transport.closes, 2)
 
     async def test_cancel_loss_uses_original_cancel_reference(self):
-        run = await self.client.start({}, submission_ref=reference())
+        run = await self.client.run({}, submission_ref=reference())
         async def lost(operation, body): raise httpx.ReadError('lost')
         self.next_reply = lost
         with self.assertRaises(ClientError) as error:
@@ -528,7 +528,7 @@ class SyncBoundaryTests(unittest.TestCase):
             if operation == 'read': return httpx.Response(200, content=b'{"n":1}\n\x1e')
             return httpx.Response(200, json=ready(body))
         with Client.connect('https://host.invalid/', 'token', transport=httpx.MockTransport(handler)) as client:
-            run = client.start({}, submission_ref=client.new_submission(nonce='original'))
+            run = client.run({}, submission_ref=client.new_submission(nonce='original'))
             with run.result('answer').rows() as rows:
                 self.assertEqual(list(rows), [{'n': 1}])
         self.assertEqual(requests, ['connect', 'submit-intent', 'read'])

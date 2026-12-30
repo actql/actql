@@ -463,7 +463,7 @@ class ReadOnlyChoiceTests(unittest.IsolatedAsyncioTestCase):
         peer = Peer()
         async with await AsyncClient.connect('https://host.invalid/', peer.token,
                 transport=httpx.MockTransport(peer.handle)) as client:
-            await client.start_source('SELECT 1 AS n', format='sql',
+            await client.run('SELECT 1 AS n', format='sql',
                 submission_ref=reference('legacy'), attempt_id='legacy-attempt')
         body = peer.requests[1][1]
         self.assertNotIn('readOnly', body); self.assertNotIn('stopBefore', body)
@@ -476,7 +476,7 @@ class ReadOnlyChoiceTests(unittest.IsolatedAsyncioTestCase):
         peer = Peer()
         async with await AsyncClient.connect('https://host.invalid/', peer.token,
                 transport=httpx.MockTransport(peer.handle)) as client:
-            await client.start_source('SELECT 1 AS n', format='sql',
+            await client.run('SELECT 1 AS n', format='sql',
                 submission_ref=reference('both-choices'), read_only=True, stop_before='commit')
         body = peer.requests[1][1]
         self.assertIs(body['readOnly'], True); self.assertEqual(body['stopBefore'], 'commit')
@@ -495,6 +495,6 @@ class ReadOnlyChoiceTests(unittest.IsolatedAsyncioTestCase):
                 transport=httpx.MockTransport(peer.handle)) as client:
             for value in [False, None, 1, 'true', {}, [], 0]:
                 with self.subTest(value=value), self.assertRaises(ClientError):
-                    client.start_source('SELECT 1', format='sql',
+                    client.run('SELECT 1', format='sql',
                         submission_ref=reference(), read_only=value)
         self.assertEqual((peer.operations(), peer.credentials), (['connect'], 1))

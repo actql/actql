@@ -63,7 +63,7 @@ class AsyncSchemaTests(unittest.IsolatedAsyncioTestCase):
         handler = Handler(raw, fail_close)
         client = await AsyncClient.connect('https://host.invalid/', 'token', transport=httpx.MockTransport(handler))
         self.addAsyncCleanup(client.aclose)
-        run = await client.start({}, submission_ref=reference())
+        run = await client.run({}, submission_ref=reference())
         return client, run.result('answer'), handler
 
     async def test_pydantic_model_and_adapter_return_typed_values(self):
@@ -324,7 +324,7 @@ class SyncSchemaTests(unittest.TestCase):
     def test_sync_uses_same_model_validator_and_attempt_cleanup(self):
         handler = Handler()
         with Client.connect('https://host.invalid/', 'token', transport=httpx.MockTransport(handler)) as client:
-            result = client.start({}, submission_ref=reference()).result('answer')
+            result = client.run({}, submission_ref=reference()).result('answer')
             with result.rows(schema=Row) as reader:
                 self.assertEqual(next(reader), Row(n=1))
                 self.assertEqual(reader.rows_yielded, 1)
@@ -334,7 +334,7 @@ class SyncSchemaTests(unittest.TestCase):
     def test_sync_strict_mismatch_and_event_loop_refusal(self):
         handler = Handler(b'{"n":false}\n\x1e')
         with Client.connect('https://host.invalid/', 'token', transport=httpx.MockTransport(handler)) as client:
-            result = client.start({}, submission_ref=reference()).result('answer')
+            result = client.run({}, submission_ref=reference()).result('answer')
             with self.assertRaises(ClientError) as caught:
                 result.all(schema=Row)
             self.assertEqual(caught.exception.code, 'ResultSchemaMismatch')
