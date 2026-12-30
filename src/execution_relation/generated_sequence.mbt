@@ -772,19 +772,21 @@ pub fn select_generated_sequence_step(
 /// Retain a checked prefix as one physical task when its internal operations
 /// have no independent managed read boundary. The view cannot execute through
 /// the whole-sequence evaluator or expose any later checked occurrence.
+/// The checked owner determines the boundary even when only the prefix's
+/// operations were lowered for this task.
 pub fn select_generated_sequence_prefix(
   generated : GeneratedSequence,
   last : Int32,
 ) -> GeneratedSequence? {
+  let checked = @lower.bound_preparation(
+    @lower.sequence_owner(generated.sequence),
+  )
   guard generated.selected_steps is None &&
     generated.selected_prefix_end is None &&
     last >= 0 &&
-    last < @lower.sequence_count(generated.sequence) - 1 &&
-    @lower.node_at(
-      @lower.bound_preparation(@lower.sequence_owner(generated.sequence)),
-      last,
-    )
-    is Some(node) else {
+    last < @lower.sequence_count(generated.sequence) &&
+    last < @lower.node_count(checked) - 1 &&
+    @lower.node_at(checked, last) is Some(node) else {
     return None
   }
   Some({

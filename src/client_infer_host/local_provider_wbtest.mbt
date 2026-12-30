@@ -555,7 +555,9 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
       None,
     ).unwrap()
     assert_eq(sequences.length(), 2)
-    assert_eq(@relation.generated_sequence_step_count(sequences[0]), 5)
+    // The checked owner still contains the independent projection, but this
+    // task lowers only its original Result prefix.
+    assert_eq(@relation.generated_sequence_step_count(sequences[0]), 4)
     let physical_prefix = @relation.select_generated_sequence_prefix(
       sequences[0],
       3,
