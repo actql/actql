@@ -10,7 +10,7 @@ export function readApprovalWork(db: DatabaseSync) {
   return db.prepare(`
     SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
     WHERE namespace IN ('client_run_execution_decisions', 'client_model_call_originals',
-      'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index')
+      'client_model_call_scopes', 'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index')
     ORDER BY namespace, record_key
   `).all();
 }
@@ -27,6 +27,16 @@ export function assertModelCallHistory(work: ReturnType<typeof readApprovalWork>
         namespace + ': original signed Model work changed');
     }
   }
+}
+
+export function assertOriginalModelScopeIndex(runDefinitionCid: string,
+  before: ReturnType<typeof readApprovalWork>, after: ReturnType<typeof readApprovalWork>) {
+  const selected = (work: ReturnType<typeof readApprovalWork>) => work.filter(row =>
+    row.namespace === 'client_model_call_scopes' && row.record_key === runDefinitionCid);
+  const original = selected(before);
+  assert.equal(original.length, 1, 'The original Run has one saved Model input index');
+  assert(typeof original[0].body === 'string' && original[0].body.length > 0);
+  assert.deepEqual(selected(after), original, 'Observing the original Run preserves its Model input index');
 }
 
 export const committedEffectApprovalExit = 77;

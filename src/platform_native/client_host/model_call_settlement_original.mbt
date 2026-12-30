@@ -213,14 +213,18 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               }
               match
                 read_native_model_captured_input_scope_index(
-                  operations.reads,
+                  operations.reads.read_bounded,
                   input.receipt.run_definition_cid,
+                  (bytes, nodes, depth) => {
+                    fund_native_saved_model_parse(
+                      operations.reads,
+                      bytes,
+                      nodes,
+                      depth,
+                    )
+                  },
                 ) {
-                Ok(Some((revision, body))) if @model.read_model_scope_index(
-                    revision, body,
-                  )
-                  is Some(locations) &&
-                  locations.any(location => {
+                Ok(Some((_, locations))) if locations.any(location => {
                     location.scope_cid == saved.scope_cid &&
                     location.input_cid == input.receipt.cid
                   }) => ()
@@ -602,14 +606,26 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     let definition = @publication.publication_contract_identity(
       record.definition,
     )
-    guard receipt.run_definition_cid == definition &&
-      read_native_model_captured_input_scope_index(reads, definition)
-      is Ok(Some((revision, body))) &&
-      @model.read_model_scope_index(revision, body) is Some(locations) &&
-      locations.any(location => {
-        location.scope_cid == scope_cid && location.input_cid == receipt.cid
-      }) else {
+    guard receipt.run_definition_cid == definition else {
       return Err(CustodyLost)
+    }
+    match
+      read_native_model_captured_input_scope_index(
+        reads.read_bounded,
+        definition,
+        (bytes, nodes, depth) => {
+          if fund(bytes, nodes, depth) {
+            Ok(())
+          } else {
+            Err(CapacityExceeded)
+          }
+        },
+      ) {
+      Ok(Some((_, locations))) if locations.any(location => {
+          location.scope_cid == scope_cid && location.input_cid == receipt.cid
+        }) => ()
+      Ok(_) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
     }
     (receipt, None)
   } else {

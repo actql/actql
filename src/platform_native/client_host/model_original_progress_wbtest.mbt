@@ -477,25 +477,75 @@ test "a later Model Checkpoint retains the resumed empty predecessor input" {
     input_cid: "sha256:" + "f".repeat(64),
   }
   let fund = _ => true
-  let settled = @model.prepare_model_scope_index_append(None, first, fund)
+  let admit = (revision, wire) => {
+    @model.read_model_scope_index(
+      revision,
+      wire,
+      (_, _, _) => Ok(()),
+      @model.ModelCallEntryJournalIssue::ForeignOriginal,
+    )
+  }
+  let settled = @model.prepare_model_scope_index_append([], first, fund)
     .unwrap()
     .unwrap()
   let second = @model.prepare_model_scope_index_append(
-      Some((0L, settled)),
+      admit(0L, settled).unwrap(),
       following,
       fund,
     )
     .unwrap()
     .unwrap()
   let waiting = @model.prepare_model_scope_index_append(
-      Some((1L, second)),
+      admit(1L, second).unwrap(),
       delegated,
       fund,
     )
     .unwrap()
     .unwrap()
-  guard @model.read_model_scope_index(2L, waiting)
-    is Some([before, after, third]) else {
+  let index_row : Ref[@sqlite.NativeJournalValue?] = Ref(
+    Some({ revision: 2L, body: waiting, }),
+  )
+  let reads = []
+  let charged = Ref([])
+  let allow = Ref(true)
+  let index = () => {
+    read_native_model_captured_input_scope_index(
+      (table, key, maximum) => {
+        reads.push((table, key, maximum))
+        match index_row.val {
+          Some(value) => Ok(value)
+          None => Err(@sqlite.NotFound)
+        }
+      },
+      middle.run_definition_cid,
+      (bytes, nodes, depth) => {
+        charged.val.push((bytes, nodes, depth))
+        if allow.val {
+          Ok(())
+        } else {
+          Err(CapacityExceeded)
+        }
+      },
+    )
+  }
+  let (_, decoded) = index().unwrap().unwrap()
+  let requested = (
+    "client_model_call_scopes",
+    middle.run_definition_cid,
+    @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+  )
+  assert_eq(reads, [requested])
+  assert_eq(charged.val, [(waiting.length(), 12, 2)])
+  allow.val = false
+  assert_true(index() is Err(CapacityExceeded))
+  assert_eq(charged.val.length(), 2)
+  index_row.val = Some({ revision: 1L, body: waiting, })
+  assert_true(index() is Err(CustodyLost))
+  index_row.val = None
+  assert_true(index() is Ok(None))
+  assert_eq(charged.val.length(), 2)
+  assert_eq(reads, [requested, requested, requested, requested])
+  guard decoded is [before, after, third] else {
     fail("the checkpoint did not append to both settled Model scopes")
   }
   assert_eq(before.scope_cid, first.scope_cid)
@@ -541,27 +591,18 @@ test "a later Model Checkpoint retains the resumed empty predecessor input" {
     is Err(CustodyLost),
   )
   assert_true(
-    @model.prepare_model_scope_index_append(Some((2L, waiting)), delegated, _ => {
-      false
-    })
+    @model.prepare_model_scope_index_append(decoded, delegated, _ => false)
     is Ok(None),
   )
   assert_true(
     @model.prepare_model_scope_index_append(
-      Some((0L, settled)),
+      admit(0L, settled).unwrap(),
       { ..first, input_cid: following.input_cid, },
       fund,
     )
     is Err(ForeignOriginal),
   )
-  assert_true(
-    @model.prepare_model_scope_index_append(
-      Some((1L, settled)),
-      following,
-      fund,
-    )
-    is Err(ForeignOriginal),
-  )
+  assert_true(admit(1L, settled) is Err(ForeignOriginal))
 }
 
 ///|

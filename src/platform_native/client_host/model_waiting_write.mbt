@@ -513,35 +513,53 @@ fn prepare_native_model_captured_input_scope_index(
     namespace_name: "client_model_call_scopes",
     key: receipt.run_definition_cid,
   }
-  read_native_model_captured_input_scope_index(rows, receipt.run_definition_cid).bind(before => {
-      match
-        @model.prepare_model_scope_index_append(
-          before,
-          { scope_cid, input_cid: receipt.cid, },
-          fund,
-        ) {
-        Ok(Some(body)) =>
-          Ok({ target, expected_revision: before.map(row => row.0), body, })
-        Err(@model.Limit) => Err(CapacityExceeded)
-        _ => Err(CustodyLost)
-      }
+  read_native_model_captured_input_scope_index(
+    rows.read_bounded,
+    receipt.run_definition_cid,
+    (bytes, nodes, depth) => {
+      fund_native_saved_model_parse(rows, bytes, nodes, depth)
     },
-  )
+  ).bind(before => {
+    match
+      @model.prepare_model_scope_index_append(
+        before.map(row => row.1).unwrap_or([]),
+        { scope_cid, input_cid: receipt.cid, },
+        fund,
+      ) {
+      Ok(Some(body)) =>
+        Ok({ target, expected_revision: before.map(row => row.0), body, })
+      Err(@model.Limit) => Err(CapacityExceeded)
+      _ => Err(CustodyLost)
+    }
+  })
 }
 
 ///|
+// Observe one bounded row and admit its charged contents in that same Read.
 fn read_native_model_captured_input_scope_index(
-  rows : NativeClientJournalReadAccess,
+  read : (String, String, Int64) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ],
   definition_cid : String,
-) -> Result[(Int64, Bytes)?, NativeClientRunJournalIssue] {
+  fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[
+  (Int64, Array[@model.ModelScopeIndexLocation])?,
+  NativeClientRunJournalIssue,
+] {
   match
-    (rows.read_bounded)(
+    read(
       "client_model_call_scopes",
       definition_cid,
       @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
     ) {
-    Ok(value) => Ok(Some((value.revision, value.body)))
+    Ok(row) =>
+      @model.read_model_scope_index(row.revision, row.body, fund, CustodyLost).map(locations => {
+          Some((row.revision, locations))
+        },
+      )
     Err(@sqlite.NotFound) => Ok(None)
+    Err(@sqlite.BodyTooLarge) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
   }
 }

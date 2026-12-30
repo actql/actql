@@ -5,7 +5,7 @@ import {appendFile, readFile, rename, stat, unlink, writeFile} from 'node:fs/pro
 import {join} from 'node:path';
 import {DatabaseSync, type SQLOutputValue} from 'node:sqlite';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {assertModelCallHistory, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
+import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
@@ -425,6 +425,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(sourceQueries(), expectedQueries);
     assert.equal(writes().length, 0);
     const cold = await observeColdBoundary('second-model-waiting', waiting.run_id, first.pid);
+    assertOriginalModelScopeIndex(original.ref.runDefinitionCid, prior.work, journal().work);
     assert.deepEqual(cold.checkpoint, next);
     assert.equal(cold.revision, second.revision);
     assert.equal(cold.status, second.status);

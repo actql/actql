@@ -45,7 +45,7 @@ import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApproval
   fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
-import {assertModelCallHistory, committedEffectApprovalExit, readApprovalWork,
+import {assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectApprovalExit, readApprovalWork,
   readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
@@ -3971,6 +3971,10 @@ try {
           if (twice) {
             const work = readApprovalWork(database);
             assertModelCallHistory(work, expectedCalls[index].length, priorWork);
+            if (phase.step === 'rce-resume' && !phase.apply) {
+              assert(priorWork);
+              assertOriginalModelScopeIndex(ref.runDefinitionCid, priorWork, work);
+            }
             priorWork = work;
           }
           if (siteModelApprovalSdkOnly && (index === 0 || phase.step === 'model-next')) {

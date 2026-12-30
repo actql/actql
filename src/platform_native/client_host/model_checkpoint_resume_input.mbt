@@ -205,19 +205,24 @@ fn read_completed_model_scopes(
   }
   let receipt = input.receipt
   let reads = operations.reads
-  let (revision, body) = match
+  let (_, index) = match
     read_native_model_captured_input_scope_index(
-      reads,
+      reads.read_bounded,
       receipt.run_definition_cid,
+      (bytes, nodes, depth) => {
+        if fund(bytes, nodes, depth) {
+          Ok(())
+        } else {
+          Err(CapacityExceeded)
+        }
+      },
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(Physical(@sqlite.NotFound))
     Err(issue) => return Err(issue)
   }
   let active_scope = @publication.model_invocation_scope_cid(input.scope)
-  guard @model.read_model_scope_index(revision, body) is Some(index) &&
-    index.length() == preceding.length() + 1 &&
-    fund(body.length(), index.length() * 4, 2) else {
+  guard index.length() == preceding.length() + 1 else {
     return Err(CustodyLost)
   }
   let previous = with_saved_model_read(store, operations.publication_read, read => {

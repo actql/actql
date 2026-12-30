@@ -399,7 +399,7 @@ pub fn prepare_model_original_registered_sdk_dispatch(ModelPhysicalCall, @run_pu
 
 pub fn prepare_model_raw_capture_save(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, @run_publication.RunEvidenceValue) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
-pub fn prepare_model_scope_index_append((Int64, Bytes)?, ModelScopeIndexLocation, (Int64) -> Bool) -> Result[Bytes?, ModelCallEntryJournalIssue]
+pub fn prepare_model_scope_index_append(Array[ModelScopeIndexLocation], ModelScopeIndexLocation, (Int64) -> Bool) -> Result[Bytes?, ModelCallEntryJournalIssue]
 
 pub fn prepare_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), ModelExecutionIssue]
 
@@ -463,7 +463,7 @@ pub fn read_model_call_settlement_index(@decode_core.Cursor, @run_publication_ho
 
 pub fn read_model_call_settlement_original(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[ModelCallSettlementJournalOriginal, ModelCallEntryJournalIssue]
 
-pub fn read_model_scope_index(Int64, Bytes) -> Array[ModelScopeIndexLocation]?
+pub fn[E] read_model_scope_index(Int64, Bytes, (Int32, Int32, Int32) -> Result[Unit, E], E) -> Result[Array[ModelScopeIndexLocation], E]
 
 pub fn read_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
 

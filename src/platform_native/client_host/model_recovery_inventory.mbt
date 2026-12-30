@@ -49,19 +49,23 @@ fn model_scope_has_no_saved_entry(
   rows : @sqlite.NativeStoreRead,
   fund : (Int64) -> Bool,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  let index = match
-    rows.read_with_body_limit(
-      "client_model_call_scopes",
+  let (_, scopes) = match
+    read_native_model_captured_input_scope_index(
+      (table, key, limit) => rows.read_with_body_limit(table, key, limit),
       definition_cid,
-      @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+      (bytes, _, _) => {
+        if fund(bytes.to_int64()) {
+          Ok(())
+        } else {
+          Err(CapacityExceeded)
+        }
+      },
     ) {
-    Ok(row) => row
-    Err(@sqlite.NotFound) => return Ok(false)
-    Err(issue) => return Err(Physical(issue))
+    Ok(Some(index)) => index
+    Ok(None) => return Ok(false)
+    Err(issue) => return Err(issue)
   }
-  guard fund(index.body.length().to_int64()) &&
-    @model.read_model_scope_index(index.revision, index.body) is Some(scopes) &&
-    scopes.any(scope => scope.scope_cid == scope_cid) else {
+  guard scopes.any(scope => scope.scope_cid == scope_cid) else {
     return Err(CustodyLost)
   }
   match rows.read_capacity("client_model_call_originals", scope_cid) {

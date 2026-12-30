@@ -124,15 +124,17 @@ fn NativeLocalJournalCapture::read_saved_failure_scope(
     return Err(CustodyLost)
   }
   current()
-  .bind(_ => read_native_model_captured_input_scope_index(reads, definition_cid))
+  .bind(_ => {
+    read_native_model_captured_input_scope_index(
+      reads.read_bounded,
+      definition_cid,
+      (bytes, nodes, depth) => {
+        fund_native_saved_model_parse(reads, bytes, nodes, depth)
+      },
+    )
+  })
   .bind(index => {
-    guard index is Some((revision, body)) else { return Err(CustodyLost) }
-    let nodes = body.length() / @model.MODEL_SCOPE_INDEX_CID_BYTES * 2
-    match fund_native_saved_model_parse(reads, body.length(), nodes, 2) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    guard @model.read_model_scope_index(revision, body) is Some(locations) &&
+    guard index is Some((_, locations)) &&
       locations.iter().find_first(location => location.scope_cid == scope_cid)
       is Some(location) else {
       return Err(CustodyLost)

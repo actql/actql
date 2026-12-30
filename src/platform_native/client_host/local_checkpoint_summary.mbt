@@ -251,19 +251,15 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
           row => read_native_model_checkpoint_run(host.database, row, reads),
           (definition, model_scope) => {
             match
-              (access.read_bounded)(
-                "client_model_call_scopes",
+              read_native_model_captured_input_scope_index(
+                access.read_bounded,
                 definition,
-                @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+                fund,
               ) {
-              Ok(value) if @model.read_model_scope_index(
-                  value.revision,
-                  value.body,
-                )
-                is Some(items) =>
+              Ok(Some((_, items))) =>
                 Ok(items.any(item => item.scope_cid == model_scope))
-              Ok(_) => Err(CustodyLost)
-              Err(issue) => Err(Physical(issue))
+              Ok(None) => Err(Physical(@sqlite.NotFound))
+              Err(issue) => Err(issue)
             }
           },
           NativeClientRunJournalIssue::CustodyLost,

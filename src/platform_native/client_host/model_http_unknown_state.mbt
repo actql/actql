@@ -1216,21 +1216,25 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               return Err(CustodyLost)
             }
             let scope = @publication.model_invocation_scope_cid(input.scope)
-            let index = match
-              (operations.reads.read_bounded)(
-                "client_model_call_scopes",
+            match
+              read_native_model_captured_input_scope_index(
+                operations.reads.read_bounded,
                 input.receipt.run_definition_cid,
-                @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+                (bytes, nodes, depth) => {
+                  fund_native_saved_model_parse(
+                    operations.reads,
+                    bytes,
+                    nodes,
+                    depth,
+                  )
+                },
               ) {
-              Ok(row) => row
-              Err(issue) => return Err(Physical(issue))
-            }
-            guard @model.read_model_scope_index(index.revision, index.body)
-              is Some(locations) &&
-              locations.any(item => {
-                item.scope_cid == scope && item.input_cid == input.receipt.cid
-              }) else {
-              return Err(CustodyLost)
+              Ok(Some((_, locations))) if locations.any(item => {
+                  item.scope_cid == scope && item.input_cid == input.receipt.cid
+                }) => ()
+              Ok(None) => return Err(Physical(@sqlite.NotFound))
+              Ok(Some(_)) => return Err(CustodyLost)
+              Err(issue) => return Err(issue)
             }
             match
               require_absent_model_attempt(operations.reads, scope, attempt) {

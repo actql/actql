@@ -454,17 +454,16 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               }
             })
           }
-          let index = match
-            read_native_model_captured_input_scope_index(reads, definition_cid) {
+          let (_, locations) = match
+            read_native_model_captured_input_scope_index(
+              reads.read_bounded,
+              definition_cid,
+              fund_read,
+            ) {
             Ok(Some(value)) => value
             Ok(None) if settled_only => return Ok(None)
             Ok(None) => return recover_without_settlement()
             Err(issue) => return Err(issue)
-          }
-          let (revision, body) = index
-          guard @model.read_model_scope_index(revision, body) is Some(locations) &&
-            fund(body.length(), locations.length() * 4, 2) else {
-            return Ok(None)
           }
           let saved = @host.read_client_settled_model_preparation(
             snapshot,
