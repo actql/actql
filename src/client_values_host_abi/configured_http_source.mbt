@@ -20,7 +20,7 @@ pub type JsInstalledSourceKeyPair
 extern "js" fn js_source_key_pair(
   private_key_environment : String,
   passphrase_environment : String,
-  issue : (Bytes, Double, Double, Int32, (Bytes) -> Bytes) -> JsInstalledSourceCredentialResolution?,
+  issue : (Bytes, Double, Double, Int32, (Bytes) -> Bytes) -> JsInstalledSourceCredentialResolution,
 ) -> JsInstalledSourceKeyPair = "(privateKeyEnvironment, passphraseEnvironment, issue) => ({privateKeyEnvironment, passphraseEnvironment: passphraseEnvironment || undefined, issue})"
 
 ///|
@@ -28,6 +28,9 @@ extern "js" fn js_key_pair_issued(
   bytes : Bytes,
   expiry : Double,
 ) -> JsInstalledSourceCredentialResolution = "(bytes, expiresAt) => ({kind:'acquired', bytes, expiresAt})"
+
+///|
+extern "js" fn js_key_pair_unavailable() -> JsInstalledSourceCredentialResolution = "() => undefined"
 
 ///|
 extern "js" fn js_key_pair_expired() -> JsInstalledSourceCredentialResolution = "() => { throw new TypeError('SourceCredentialExpired') }"
@@ -46,7 +49,9 @@ fn js_installed_source_key_pair(
         plan.private_key_environment,
         plan.passphrase_environment.unwrap_or(""),
         (digest, now, deadline, maximum, sign) => {
-          guard now.is_finite() && deadline.is_finite() else { return None }
+          guard now.is_finite() && deadline.is_finite() else {
+            return js_key_pair_unavailable()
+          }
           match
             plan.issue(
               now.to_int64(),
@@ -56,9 +61,9 @@ fn js_installed_source_key_pair(
               deadline=Some(deadline.to_int64()),
             ) {
             Ok((token, expiry)) =>
-              Some(js_key_pair_issued(token, expiry.to_double()))
-            Err(KeyPairUnavailable) => None
-            Err(KeyPairDeadline) => Some(js_key_pair_expired())
+              js_key_pair_issued(token, expiry.to_double())
+            Err(KeyPairUnavailable) => js_key_pair_unavailable()
+            Err(KeyPairDeadline) => js_key_pair_expired()
           }
         },
       )

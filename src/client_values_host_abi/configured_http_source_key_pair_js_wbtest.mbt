@@ -9,10 +9,21 @@ extern "js" fn installed_http_js_key_pair_shape(
   expected_password : String,
 ) -> Bool =
   #| (plan, expected) => {
-  #|   const issue = limit => plan.issue(new Uint8Array([1]),10000,80000,limit,body => new Uint8Array([body[0]]));
+  #|   if (plan.privateKeyEnvironment !== 'TEST_KEY' || (plan.passphraseEnvironment ?? '') !== expected) return false;
+  #|   let calls = 0;
+  #|   const issue = (limit, deadline = 80000) => plan.issue(new Uint8Array([1]), 10999, deadline, limit, body => {
+  #|     calls++;
+  #|     return new Uint8Array([body[0]]);
+  #|   });
   #|   const result = issue(4);
-  #|   return plan.privateKeyEnvironment === 'TEST_KEY' && (plan.passphraseEnvironment ?? '') === expected &&
-  #|     result?.expiresAt === 70000 && result.bytes[0] === 42 && issue(3) === undefined;
+  #|   if (result?.kind !== 'acquired' || result.expiresAt !== 70000 ||
+  #|       !(result.bytes instanceof Uint8Array) || result.bytes.join(',') !== '42,46,75,103') return false;
+  #|   if (issue(4, 12000)?.expiresAt !== 12000 || issue(3) !== undefined ||
+  #|       issue(1) !== undefined || issue(4, NaN) !== undefined) return false;
+  #|   try { issue(4, 10999); } catch (error) {
+  #|     return error instanceof TypeError && error.message === 'SourceCredentialExpired' && calls === 3;
+  #|   }
+  #|   return false;
   #| }
 
 ///|
