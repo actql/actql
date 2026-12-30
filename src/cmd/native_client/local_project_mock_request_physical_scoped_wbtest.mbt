@@ -4528,9 +4528,34 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
       _ => fail("missing target or Model must refuse before Effect compilation")
     }
   }
-  let compiled = first(graphs, sources, writers)
-  let no_file_reader = first(graphs, [], writers)
-  assert_eq(compiled.materials_wire, no_file_reader.materials_wire)
+  let compiled = first(graphs, sources, writers) catch {
+    ClientStop(reason) => fail("Expected leading DELETE to compile: " + reason)
+  }
+  // Recompiling cannot replace the live custody even with the same checked
+  // Program and writers. Reuse the material issued to the original compiler.
+  try first(graphs, [], writers) catch {
+    ClientStop(reason) =>
+      assert_eq(reason, "LocalEffectOriginalMaterialsUnavailable")
+  } noraise {
+    _ => fail("another compiler must not replace the original materials")
+  }
+  let issued = compiled.issued.unwrap()
+  let rebound = @run_host.bind_prepared_client_effect_original_materials(
+    compiled.allowed,
+    compiled.definition,
+    issued,
+    request=Some(compiled.request),
+  ).unwrap()
+  assert_eq(
+    @run_host.client_effect_issued_normalization_materials_wire(issued),
+    compiled.materials_wire,
+  )
+  assert_true(
+    physical_equal(
+      @run_host.restore_client_effect_run_normalization(rebound).unwrap(),
+      @run_host.restore_client_effect_run_normalization(compiled.materials).unwrap(),
+    ),
+  )
   assert_true(physical_equal(compiled._retained_models, models))
   assert_true(physical_equal(compiled._retained_sources, sources))
   assert_true(
