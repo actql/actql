@@ -22,6 +22,13 @@ fn serialization_whole_effect_run() -> (
   PreparedClientEffectComputation,
   ClientCompiledRun,
 ) raise {
+  serialization_effect_run_for(serialization_whole_capture_document(true))
+}
+
+///|
+fn serialization_effect_run_for(
+  document : String,
+) -> (PreparedClientEffectComputation, ClientCompiledRun) raise {
   let (_, _, limits) = client_composed_effect_base_fixture()
   let base = admit_client_check_environment(
     local_normalization_environment_wire,
@@ -31,7 +38,7 @@ fn serialization_whole_effect_run() -> (
   ).unwrap()
   let owner = prepare_client_effect_computation(
     Unsubmitted,
-    serialization_whole_capture_document(true),
+    document,
     Json,
     client_composed_effect_test_environment(base),
     None,
@@ -512,40 +519,68 @@ test "cross-stage SERIALIZE binds Whole originals even when their local names ma
 ///|
 test "Effect Content uses the admitted source unit and rejects a different owner or retired rows" {
   let (owner, run) = serialization_whole_effect_run()
+  check_effect_content_source_unit(owner, run)
+}
+
+///|
+fn check_effect_content_source_unit(
+  owner : PreparedClientEffectComputation,
+  run : ClientCompiledRun,
+) -> Unit raise {
   guard run.compilation is Effects(allowed) else { fail("Effect admission") }
   let definition = issue_client_effect_run_definition(
     allowed, "combined-unit", "original-combined-run", "2026-11-11T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let live = Ref(true)
-  let (source, identity, acquisition, logical, observed) = mixed_whole_infer_capture(
-    run.owner,
-    0,
-    live,
-  )
   let authority = "sha256:" + "a".repeat(64)
   let policy = prepared_client_effect_publication_data_policy_cid(owner).unwrap()
   let direct = select_client_effect_direct_acquisition_occurrences(
     owner, 1000000,
   ).unwrap()
-  let units = prepare_client_effect_source_unit_inputs(
-    owner,
-    allowed.compilation,
-    client_effect_allowed_run_admission(allowed),
-    definition,
-    direct,
-    [source],
-    [identity],
-    [WholeSourceOriginal(acquisition)],
-    [observed],
-    [logical],
-    authority,
-    policy,
-    16384,
-    1024,
-    20,
-    retained_source_metadata=0L,
-  ).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+  let (source, identity, original, logical, observed) = match
+    client_direct_acquisition_binding_at(direct, 0) {
+    Some(SupplyPort(_, _)) => {
+      let (source, identity, acquisition, logical, observed) = mixed_whole_infer_capture(
+        run.owner,
+        0,
+        live,
+      )
+      (source, identity, WholeSourceOriginal(acquisition), logical, observed)
+    }
+    Some(CaptureTask(_)) => {
+      let (stage, _, _) = client_direct_acquisition_occurrence_at(direct, 0).unwrap()
+      let (source, identity, query, observed, logical) = effect_mixed_query_capture(
+        owner, stage, live,
+      )
+      (source, identity, QuerySourceOriginal(query), logical, observed)
+    }
+    None => fail("missing Direct Source")
+  }
+  let prepare_units = observations => {
+    prepare_client_effect_source_unit_inputs(
+      owner,
+      allowed.compilation,
+      client_effect_allowed_run_admission(allowed),
+      definition,
+      direct,
+      [source],
+      [identity],
+      [original],
+      observations,
+      [logical],
+      authority,
+      policy,
+      16384,
+      1024,
+      20,
+      retained_source_metadata=0L,
+    )
+  }
+  let units = prepare_units([observed]).unwrap()
+  assert_true(prepare_units([]) is Err(_))
+  assert_true(prepare_units([observed, observed]) is Err(_))
   let admit = candidate => {
     admit_effect_content_sources(
       candidate, units, authority, "2026-11-12T00:00:00.000Z", "2026-11-12T00:00:02.000Z",
@@ -561,4 +596,73 @@ test "Effect Content uses the admitted source unit and rejects a different owner
   live.val = false
   assert_false(client_serialization_whole_captures_live(original))
   assert_true(admit(run) is Err(_))
+}
+
+///|
+test "Effect Content joins checked Values and shared producer ports under the original Source policy" {
+  let capture =
+    #|{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
+  let seed =
+    #|{"id":"seed","inputs":{},"steps":[{"as":"v","values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"number","nullable":true}},"rows":[{"id":1,"amount":1}]}}],"results":{"rows":{"from":"v","fields":["id","amount"]}}}
+  let content =
+    #|{"id":"content","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}},"other":{"result":{"stage":"other_stage","result":"rows"}}},"steps":[{"as":"joined","from":"rows","join":{"with":"other","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":2,"select":{"id":"left.id","amount":"right.amount"}}},{"from":"joined","serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}
+  let apply =
+    #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"content","result":"file"}}},"steps":[{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
+  for
+    (other, prefix, expected_producers, expected_source) in [
+      ("seed", seed + ",", [0, 1], SupplyPort(1, 0)),
+      ("capture", "", [0, 0], CaptureTask(0)),
+    ] {
+    let content = content.replace(old="other_stage", new=other)
+    let document = "{\"version\":\"actql/0.1\",\"id\":\"mixed-content\",\"stages\":[" +
+      prefix +
+      capture +
+      "," +
+      content +
+      "," +
+      apply +
+      "],\"results\":{\"file\":{\"from\":{\"stage\":\"content\",\"result\":\"file\"}}}}"
+    let (owner, run) = serialization_effect_run_for(document)
+    let component = client_compiled_run_serialization(run).unwrap()
+    let graph = run.owner.graph
+    let producer_edges = []
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if @strategy.data_edge_consumer(edge) == component.task {
+        producer_edges.push(
+          (@strategy.data_edge_input(edge), @strategy.data_edge_producer(edge)),
+        )
+      }
+    }
+    assert_eq(producer_edges.length(), 2)
+    assert_not_eq(producer_edges[0].0, producer_edges[1].0)
+    let producers = producer_edges.map(pair => pair.1)
+    producers.sort()
+    assert_eq(producers, expected_producers)
+    let direct = client_serialization_plan_direct_occurrences(
+      component,
+      run.owner,
+    ).unwrap()
+    assert_eq(
+      client_direct_acquisition_binding_at(direct, 0),
+      Some(expected_source),
+    )
+    let program = @strategy.graph_program(graph)
+    let stage = @strategy.graph_task_unit_index(graph, component.task).unwrap()
+    let policy = @checked.prepare_serialization_output_source_policy(
+      program,
+      stage,
+      component.step,
+      100000,
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    assert_eq(@checked.publication_policy_source_count(policy), 1)
+    assert_eq(
+      @publication.captured_effect_dependency_body_cid(component.policy),
+      policy.cid,
+    )
+    check_effect_content_source_unit(owner, run)
+  }
 }

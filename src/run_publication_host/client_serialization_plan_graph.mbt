@@ -882,8 +882,10 @@ fn client_serialization_direct_source_coverage(
 }
 
 ///|
-/// Imported policy sources are already flattened by the checker. Walk the
-/// retained imports to rule out non-Source dependencies on every branch.
+/// The checked plan already owns local generators. Their contributions stay
+/// in the effective policy, and the managed Content task still needs its real
+/// completed input. Model responses and LocalInput obligations need separate
+/// runtime evidence and cannot be satisfied by the Direct Source inventory.
 fn client_serialization_direct_import_closure(
   policy : @checked.PublicationSourcePolicy,
   work : Ref[Int32],
@@ -894,7 +896,6 @@ fn client_serialization_direct_import_closure(
     let count = @checked.publication_policy_import_count(original)
     if count > work.val ||
       @checked.publication_policy_model_step_count(original) > 0 ||
-      @checked.publication_policy_generator_count(original) > 0 ||
       @checked.publication_policy_local_check_count(original) > 0 {
       return false
     }
