@@ -5606,7 +5606,7 @@ type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number] | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
-  refusalCases: ModelPreparationRefusalCase[] = []) {
+  refusalCases: ModelPreparationRefusalCase[] = [], textScale?: 1 | 2 | 4) {
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
@@ -5618,13 +5618,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal'
     : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
-    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}` : valuesResultEntry ? cases : 'project-model-approval');
+    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${textScale ?? 'original'}` : valuesResultEntry ? cases : 'project-model-approval');
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
     '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
   let modelSends = 0, restGets = 0;
   let modelInput = 'first';
+  let savedMaterialBytes: number | undefined;
   let failure: unknown;
   const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, async (request, response) => {
     try {
@@ -5689,7 +5690,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
         modelInput = variant === 'values-file-store' ? 'alpha' : 'first';
-        const name = `${entry}-${variant}`;
+        const name = `${entry}-${variant}${textScale === undefined ? '' : `-text-${textScale}x`}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
@@ -5762,7 +5763,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        const source = variant === 'csv' ? csvModelProgram : valuesResult ? canonicalText(valuesModelJsonResult)
+        // Only the predicate's literal grows. The selected row, Model input
+        // and expected result stay the same for all three authorings.
+        const literal = textScale === undefined ? undefined : 'z'.repeat(2048 * textScale);
+        const csvProgram = literal === undefined ? csvModelProgram
+          : [csvModelInput + ` AND name < '${literal}'`, ...fileModelSteps, '|> RESULT answer'].join('\n');
+        const source = variant === 'csv' ? csvProgram : valuesResult ? canonicalText(valuesModelJsonResult)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
@@ -5805,6 +5811,18 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         let originals: ReturnType<typeof lookupOriginals> | undefined;
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async () => {
+          if (csvModelEntry !== undefined) {
+            const db = new DatabaseSync(journal, {readOnly: true});
+            try {
+              const material = db.prepare(`SELECT sum(length(CAST(body AS BLOB))) AS bytes FROM actql_records
+                WHERE namespace = 'client_task_run_materials'`).get();
+              const predicateBytes = Buffer.byteLength(literal ?? '');
+              assert(material && typeof material.bytes === 'number' && material.bytes > predicateBytes);
+              savedMaterialBytes = material.bytes;
+              report.push({projectModelApprovalWaiting: name, predicateBytes,
+                savedMaterialBytes, modelSends: modelSends - before});
+            } finally {db.close();}
+          }
           if (lookup) originals = lookupOriginals();
           if (resident) await rename(join(project, 'records.duckdb'), join(project, 'withheld.duckdb'));
           if (lookup || large || declared || csv) {
@@ -6031,7 +6049,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(planPid === undefined ? {} : {planPid})});
       }
     }
-    if (largeFileOnly || valuesStoreOnly || csvModelEntry || csvInt64Only || valuesResultEntry) return;
+    if (csvModelEntry) {
+      assert(savedMaterialBytes !== undefined);
+      return savedMaterialBytes;
+    }
+    if (largeFileOnly || valuesStoreOnly || csvInt64Only || valuesResultEntry) return;
     const project = join(root, 'unselected-execution');
     const home = join(root, 'home-unselected-execution');
     const providerBefore = {modelSends, restGets};
@@ -6127,6 +6149,24 @@ try {
   await client.close();
 }
 `;
+
+async function checkProjectCsvModelApproval() {
+  const failures: unknown[] = [];
+  const previous = new Map<typeof csvApprovalSelections[number], number>();
+  // Keep the original fixture, then grow only one stored literal at a time.
+  for (const scale of [undefined, 1, 2, 4] as const) {
+    const results = await Promise.allSettled(csvApprovalSelections.map(async entry => {
+      const bytes = await checkProjectModelApproval(entry, [], scale);
+      assert(bytes !== undefined);
+      assert(bytes > (previous.get(entry) ?? 0), `${entry} saved material did not grow at ${scale}x: ${bytes} bytes`);
+      previous.set(entry, bytes);
+    }));
+    for (const result of results) {
+      if (result.status === 'rejected') failures.push(result.reason);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Installed Project CSV approval failed');
+}
 
 async function checkInstalledSigned64Csv() {
   const name = 'installed-signed64-csv';
@@ -6545,7 +6585,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([
     checkProjectModelApproval('without-large-file'),
-    ...csvApprovalSelections.map(entry => checkProjectModelApproval(entry)),
+    checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
     ...valuesResultSelections.map(entry => checkProjectModelApproval(entry)),
     checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']),
@@ -6694,9 +6734,7 @@ try {
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval('all');
   } else if (selection === '--project-model-approval-csv') {
-    const selected = await Promise.allSettled(csvApprovalSelections.map(entry => checkProjectModelApproval(entry)));
-    const failures = selected.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
-    if (failures.length) throw new AggregateError(failures, 'Installed Project CSV approval failed');
+    await checkProjectCsvModelApproval();
   } else if (selection === '--project-model-approval-csv-int64') {
     await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
