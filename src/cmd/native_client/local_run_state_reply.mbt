@@ -15,7 +15,6 @@ fn local_public_run_state_selection(
           settings.principal,
           settings.connection,
           @local_host.native_client_submission_request_id(reference),
-          @env.now().to_double(),
         ),
       )
     None =>

@@ -774,8 +774,12 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         const before = await explainSaved('explain-original-run');
         const replayInput = firstInline || document.format === 'json' ? input : cliInline;
         const replayArguments = cliNamedArgs;
-        const replay = () => Promise.allSettled(['replay-first', 'replay-overlap'].map(label =>
-          native(label, 'run', ...replayInput, ...replayArguments)));
+        const replay = async () => {
+          const phases = ['replay-first', 'replay-overlap'] as const;
+          const outcomes = await Promise.allSettled(phases.map(phase =>
+            native(phase, 'run', ...replayInput, ...replayArguments)));
+          return outcomes.map((outcome, index) => ({phase: phases[index], outcome}));
+        };
         const beforeReplay = journalCounts(journal);
         const replays = testCase.store ? await replay()
           : await withHeldNativePublicationLock(join(project, 'results', '.actql-publication.lock'), async () => {
@@ -786,9 +790,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
                 /\bLocalPublicationStoreLockUnavailable\b/u.test(error.stderr ?? ''));
             return observations;
           });
-        for (const replay of replays) {
-          if (replay.status === 'rejected') throw replay.reason;
-          assert.deepEqual(replay.value, submitted);
+        for (const {phase, outcome} of replays) {
+          report.phase = phase;
+          if (outcome.status === 'rejected') throw outcome.reason;
+          assert.deepEqual(outcome.value, submitted);
         }
         assert.deepEqual(journalCounts(journal), beforeReplay);
         assert.deepEqual(await explainSaved('explain-replayed-run'), before);

@@ -89,7 +89,7 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
   )
   assert_true(
     capture.lookup_submitted_run_state_by_id_in_original_read(
-      "principal", "connection", "selector-only", 0.0,
+      "principal", "connection", "selector-only",
     )
     is Err(OriginalResourceScopePending),
   )
@@ -340,4 +340,49 @@ test "a volatile or returned Journal never enters the durable pre-Run hold Write
   assert_eq(writes.val, 0)
   hold(Some(Durable)).unwrap()
   assert_eq(writes.val, 1)
+}
+
+///|
+#cfg(target="js")
+async test "retained Run observation shares the original snapshot while another Journal writer is active" {
+  with_published_values_for_read_test((capture, _, _, policy, reference) => {
+    let session = capture.original_host().unwrap().session
+    let path = session.state_path + "/" + session.journal_filename()
+    let writer = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+    defer writer.close_checked().unwrap()
+    let (principal, connection) = policy.subjects()
+    let run_id = native_client_submission_request_id(reference)
+    let observe = () => {
+      capture
+      .with_original_read(_ => {
+        capture.lookup_submitted_run_state_by_id_in_original_read(
+          principal, connection, run_id,
+        )
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    }
+    let before = observe()
+    writer.begin_immediate().unwrap()
+    let locked = observe()
+    assert_eq(
+      native_client_submission_reference_wire(locked.reference()),
+      native_client_submission_reference_wire(reference),
+    )
+    assert_eq(locked.state().wire(), before.state().wire())
+    assert_eq(
+      locked.state().control_revision(),
+      before.state().control_revision(),
+    )
+    assert_true(locked.state().has_published_manifest())
+    let denied = capture.with_original_read(_ => {
+      capture.lookup_submitted_run_state_by_id_in_original_read(
+        "foreign-principal", connection, run_id,
+      )
+    })
+    assert_true(denied is Ok(Ok(Err(Journal(AuthorizationDenied)))))
+    writer.rollback().unwrap()
+    assert_eq(observe().state().wire(), before.state().wire())
+  })
 }

@@ -146,7 +146,6 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
           settings.principal,
           settings.connection,
           id,
-          @env.now().to_double(),
         ),
         "saved Run",
       ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))

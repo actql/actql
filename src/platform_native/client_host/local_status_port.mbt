@@ -823,39 +823,72 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
         ),
       )
     }
-    let operations = queries.operation_access()
-    let reads = operations.reads
     self.with_saved_run_start_observation(
       authority,
       (reconcile, candidate) => {
-        queries.with_original_journal_snapshot(reads, () => {
-          let state = host.journal
-            .read_selected_saved_run_locked(host.epoch, original, reads)
-            .bind(pair => {
-              let (submission, run) = pair
-              let unobserved = run.unobserved_compute_start(submission)
-              candidate(unobserved)
-              authority.restore_saved_run_in_snapshot(
-                submission,
-                run,
-                operations,
-                None,
-                reconcile_unobserved_start=reconcile &&
-                  (reconcile_unobserved_start || unobserved),
-              )
-            })
-          Ok(
-            match state {
-              Ok((Some(value), _)) => Ok(value)
-              Ok((None, true)) =>
-                Err(NativeClientSavedRunStateIssue::ModelProofRequired)
-              Ok((None, false)) => Err(Unavailable)
-              Err(issue) => Err(Journal(issue))
-            },
-          )
+        host
+        .read_saved_run_observation_snapshot(
+          queries,
+          authority,
+          original,
+          reconcile_start=reconcile,
+          explicitly_reconciled=reconcile_unobserved_start,
+        )
+        .map(pair => {
+          let (state, unobserved) = pair
+          candidate(unobserved)
+          state
         })
       },
       reconcile_unobserved_start~,
+    )
+  })
+}
+
+///|
+// Restore by the authenticated original under one deferred SQLite snapshot.
+// The caller decides whether it already has proof of an unowned start.
+// Observation does not acquire publication custody or create a start claim.
+fn NativeLocalHostConnection::read_saved_run_observation_snapshot(
+  host : Self,
+  queries : NativeLocalJournalReadQueries,
+  authority : NativeLocalPolicyAuthority,
+  original : NativeClientOriginalRunSelection,
+  reconcile_start~ : Bool,
+  explicitly_reconciled~ : Bool,
+) -> Result[
+  (Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], Bool),
+  NativeLocalAdoptionIssue,
+] {
+  let operations = queries.operation_access()
+  let reads = operations.reads
+  queries.with_original_journal_snapshot(reads, () => {
+    let mut unobserved = false
+    let state = host.journal
+      .read_selected_saved_run_locked(host.epoch, original, reads)
+      .bind(pair => {
+        let (submission, run) = pair
+        unobserved = run.unobserved_compute_start(submission)
+        authority.restore_saved_run_in_snapshot(
+          submission,
+          run,
+          operations,
+          None,
+          reconcile_unobserved_start=reconcile_start &&
+            (explicitly_reconciled || unobserved),
+        )
+      })
+    Ok(
+      (
+        match state {
+          Ok((Some(value), _)) => Ok(value)
+          Ok((None, true)) =>
+            Err(NativeClientSavedRunStateIssue::ModelProofRequired)
+          Ok((None, false)) => Err(Unavailable)
+          Err(issue) => Err(Journal(issue))
+        },
+        unobserved,
+      ),
     )
   })
 }

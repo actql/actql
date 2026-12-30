@@ -469,28 +469,50 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_by_id_in_original_r
   principal : String,
   connection : String,
   run_id : String,
-  now : Double,
 ) -> Result[
   Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
-    Ok(
-      host.lookup_submitted_run_state_by_id_with_operations(
-        self.crypto,
-        principal,
-        connection,
-        run_id,
-        now,
-        operations~,
-        capture=Some(self),
-      ),
+  if self.check_current_in_original_read() is Err(issue) {
+    return Err(issue)
+  }
+  let authority = match
+    self.admit_run_read_in_original_read(principal, connection) {
+    Ok(value) => value
+    Err(RunReadDenied) => return Ok(Err(Journal(AuthorizationDenied)))
+    Err(issue) => return Err(installed_run_read_admission_issue(issue))
+  }
+  let original = match
+    self.select_saved_run_original_in_original_read(
+      authority,
+      ReadRunId(run_id),
+    ) {
+    Ok(Ok(value)) => value
+    Ok(Err(issue)) => return Ok(Err(issue))
+    Err(issue) => return Err(issue)
+  }
+  let result = self.with_original_journal_queries((host, queries) => {
+    // A retained reply does not take the status recovery writer.
+    host
+    .read_saved_run_observation_snapshot(
+      queries,
+      authority,
+      original,
+      reconcile_start=false,
+      explicitly_reconciled=false,
     )
+    .map(pair => pair.0)
   })
+  match result {
+    Ok(Ok(state)) => {
+      if !authority.current_in_original_run_read(self) {
+        return Ok(Err(Journal(AuthorizationDenied)))
+      }
+      Ok(Ok({ original, state, }))
+    }
+    Ok(Err(issue)) => Ok(Err(issue))
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
