@@ -19,6 +19,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
 import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
+import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
 import {withHeldNativePublicationLock} from './fixtures/native-publication-lock.fixture.mjs';
 import matrix from './fixtures/installed-run-shape-cases.json' with {type: 'json'};
@@ -460,7 +461,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(testCase.csv ? {
       resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
       modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
-    } : {}),
+    } : {modelDataPolicy: JSON.parse(modelObservationPolicy([]))}),
   };
   const document = {file: testCase.program, format: testCase.format, source,
     ...(lateRefusal ? {} : {fixture})};

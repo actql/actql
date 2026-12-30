@@ -279,7 +279,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
 
   if (modelProgram) {
     await writeFile(join(project, modelProgram.file), modelProgram.source, {mode: 0o600, flag: 'wx'});
-    if (fixture === undefined && selection !== '--mismatched-model-policy' && selection !== '--omit-resource-classifications') {
+    if (declareResources && fixture?.modelDataPolicy === undefined && selection !== '--mismatched-model-policy') {
       // Explain against the same Source inputs in a disposable Journal and Store.
       const probe = join(project, 'policy-observation');
       await mkdir(probe, {mode: 0o700});
