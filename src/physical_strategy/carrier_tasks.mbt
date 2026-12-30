@@ -508,7 +508,7 @@ fn infer_graph_prefix_end(
 ///|
 // Borrow the checked Result as the end of the fused keyed task. A later
 // Writer projection is an ordinary Relation consumer of that same output.
-fn keyed_effect_result_prefix_end(
+fn keyed_source_result_prefix_end(
   graph : CheckedDAG,
   stage : Int32,
   prepared : @lower.Prepared,
@@ -517,8 +517,7 @@ fn keyed_effect_result_prefix_end(
 ) -> Int32? raise CarrierWorkStop {
   guard graph.captured_prefix > 1 &&
     stage == graph.captured_prefix &&
-    stage + 1 == graph.owners.length() &&
-    graph_program_has_effects(graph) else {
+    stage + 1 == graph.owners.length() else {
     return None
   }
   let mut boundary = None
@@ -560,7 +559,7 @@ fn keyed_effect_result_prefix_end(
     carrier_work(work)
     carrier_work(work, amount=ports)
   }
-  guard graph_keyed_effect_join(graph) is Some((slot, join)) &&
+  guard graph_keyed_source_join(graph) is Some((slot, join)) &&
     slot.consumer == stage &&
     join <= end else {
     return None
@@ -686,7 +685,7 @@ fn carrier_segment_prefix_end(
     return Some(last)
   }
   if intermediate_result &&
-    keyed_effect_result_prefix_end(graph, stage, prepared, count, work)
+    keyed_source_result_prefix_end(graph, stage, prepared, count, work)
     is Some(last) {
     return Some(last)
   }

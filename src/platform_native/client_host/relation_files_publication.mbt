@@ -172,7 +172,7 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
 // Exact Query originals for EVERY capture, never a selected primary source.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
-fn NativeClientRelationFileWork::managed_query_publication_invocation(
+fn NativeClientRelationFileWork::managed_source_publication_invocation(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
   count : Int32,
@@ -215,13 +215,16 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     is Some(result_limits) else {
     return Err(Configuration)
   }
-  let source_count = count + (if self.keyed_lookup is Some(_) { 1 } else { 0 })
+  let source_count = count.to_int64() +
+    (if self.keyed_lookup is Some(_) { 1L } else { 0L })
+  let copies = 2L * source_count + 3L
+  guard copies <= 2147483647L else { return Err(Configuration) }
   // Two original artifacts per Source plus observation/invocation/retention;
   // the independently funded Work vectors and source/scan payloads stay live.
   guard @execution.preparation_representation_cost({
-      record_headers: 12L,
-      reference_slots: 24L,
-      scalar_words: 16L,
+      record_headers: 15L + 9L * source_count,
+      reference_slots: 35L + 5L * source_count,
+      scalar_words: 20L + 11L * source_count,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -231,7 +234,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     @host.client_protocol_metadata_construction_bytes(
       max_wire_bytes,
       max_nodes.to_int64(),
-      copies=2 * source_count + 3,
+      copies=copies.to_int(),
       extra_controls=controls,
     )
     is Some((metadata, _)) else {
@@ -344,6 +347,14 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     requirements.push(requirement)
     evidences.push(evidence)
     logicals.push(logical)
+  }
+  guard @local.installed_source_captures_match_run(
+    plan,
+    run,
+    captures,
+    after_completion=true,
+  ) else {
+    return Err(FileWorkSourceBinding)
   }
   let keyed = match self.keyed_lookup {
     Some(lookup) =>

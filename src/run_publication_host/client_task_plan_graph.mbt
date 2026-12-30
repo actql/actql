@@ -277,6 +277,28 @@ fn client_task_graph_standard_progress_limits(
 }
 
 ///|
+fn client_task_plan_inputs_plannable(
+  value : PreparedClientProgram,
+  components : Array[ClientInferPlanGraph],
+) -> Bool {
+  let graph = value.graph
+  if @strategy.graph_ordered_inputs_complete(graph) {
+    return true
+  }
+  if components.is_empty() {
+    return @strategy_view.graph_keyed_source_plan_input(graph) is Some(_)
+  }
+  components.any(component => {
+    physical_equal(component.owner, value) &&
+    @strategy.graph_keyed_model_plan_inputs_complete(
+      graph,
+      component.task,
+      component.source_ordinal,
+    )
+  })
+}
+
+///|
 fn issue_client_task_plan_graph(
   value : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
@@ -301,25 +323,6 @@ fn issue_client_task_plan_graph(
     Some(component) => [component]
     None => infers
   }
-  let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph) ||
-    (
-      effects &&
-      components.is_empty() &&
-      @strategy_view.graph_keyed_effect_plan_input(graph) is Some(_)
-    )
-  if !planned_inputs {
-    for component in components {
-      if physical_equal(component.owner, value) &&
-        @strategy.graph_keyed_model_plan_inputs_complete(
-          graph,
-          component.task,
-          component.source_ordinal,
-        ) {
-        planned_inputs = true
-        break
-      }
-    }
-  }
   if count == 0 ||
     count > max_nodes ||
     (
@@ -331,7 +334,7 @@ fn issue_client_task_plan_graph(
       )
     ) ||
     (@strategy.graph_program_has_effects(graph) && !effects) ||
-    !planned_inputs {
+    !client_task_plan_inputs_plannable(value, components) {
     return Err(UnsupportedGraph)
   }
   let fragments : Array[ClientTaskFragmentNode] = []

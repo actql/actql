@@ -61,6 +61,7 @@ pub fn issue_client_compiled_direct_sources_invocation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -81,6 +82,23 @@ pub fn issue_client_compiled_direct_sources_invocation(
     Err(_) =>
       return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
   }
+  if keyed is Some(value) {
+    guard value.lookup.left.composed is Some(original) &&
+      original.origin is SourceReadOrigin(prepared, _) &&
+      physical_equal(prepared, run.owner) &&
+      physical_equal(original.compiled, run) &&
+      physical_equal(original.definition, definition) &&
+      physical_equal(original.keyed, value.lookup.left.acquisition) &&
+      original.sources.length() == captures.length() &&
+      client_composed_keyed_original_current(original) else {
+      return Err(@publication.RunEvidenceReferenceMismatch("source_owner"))
+    }
+    for index, source in captures {
+      if !physical_equal(source, original.sources[index]) {
+        return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+      }
+    }
+  }
   issue_client_direct_source_observation(
     run.owner,
     client_task_compilation_template(compilation),
@@ -98,5 +116,6 @@ pub fn issue_client_compiled_direct_sources_invocation(
     max_nodes,
     max_depth,
     retained_source_metadata~,
+    keyed~,
   )
 }

@@ -250,7 +250,7 @@ pub async fn drive_effect_sources_before_keyed(
   with_turn : (Int32, () -> Unit) -> Bool,
 ) -> Result[Unit, LocalValuesExecutionFailure] noraise {
   let run = scope.run
-  guard @graph.graph_keyed_effect_plan_input(@strategy.captured_dag_graph(run))
+  guard @graph.graph_keyed_source_plan_input(@strategy.captured_dag_graph(run))
     is Some(slot) &&
     slot.consumer == task else {
     return Err((scope.refuse_original)(UnsupportedGraph))

@@ -83,6 +83,7 @@ fn issue_client_direct_source_observation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -104,6 +105,7 @@ fn issue_client_direct_source_observation(
     max_nodes,
     max_depth,
     retained_source_metadata~,
+    keyed~,
   ).map(value => (value.observation, value.invocation))
 }
 
@@ -125,6 +127,7 @@ fn prepare_client_direct_source_observation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
   let original = match
     prepare_client_direct_source_inputs(
@@ -141,20 +144,38 @@ fn prepare_client_direct_source_observation(
       max_nodes,
       max_depth,
       retained_source_metadata~,
+      preconsumer=keyed is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let source_cids = sources.map(@publication.run_evidence_value_identity)
+  if keyed is Some(value) {
+    let facts = @planning.keyed_source_evidence_facts(
+      value.lookup.left.acquisition.facts,
+    )
+    guard facts is Some(facts) &&
+      @publication.admit_completed_source_observation_binding(
+        value.source,
+        value.input,
+        facts.source_ref,
+        facts.source_contract_cid,
+        authority_scope_cid,
+        facts.source_data_policy_cid,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      )
+      is Ok(_) &&
+      client_keyed_lookup_observation_originals(value) is Some(_) else {
+      return Err(@publication.RunEvidenceReferenceMismatch("source_evidence"))
+    }
+    source_cids.push(@publication.run_evidence_value_identity(value.source))
+  }
   let (observation, invocation) = match
     issue_client_captured_observation_from_template(
-      template,
-      sources.map(@publication.run_evidence_value_identity),
-      data_policy_cid,
-      capture_started_at,
-      capture_completed_at,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      template, source_cids, data_policy_cid, capture_started_at, capture_completed_at,
+      max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

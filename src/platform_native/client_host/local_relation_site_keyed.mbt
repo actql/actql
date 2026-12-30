@@ -66,6 +66,29 @@ fn select_native_local_site_keyed_plan(
 }
 
 ///|
+fn native_local_deferred_site_keyed_plan(
+  prepared : @host.PreparedClientProgram,
+  sites : NativeLocalSiteInventory?,
+) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
+  match @host.select_client_deferred_keyed_source(prepared) {
+    Ok(None) => Ok(None)
+    Err(issue) => Err(KeyedSource(Acquisition(issue)))
+    Ok(Some(acquisition)) => {
+      guard sites is Some(sites) &&
+        @host.client_keyed_acquisition_source_evidence_facts(acquisition)
+        is Some(facts) &&
+        sites.checked_view(facts.source_ref, facts.source_contract_cid)
+        is Ok(Some({ port: Some(site), .. })) else {
+        return Err(FileWorkSourceBinding)
+      }
+      select_native_local_site_keyed_plan(site, acquisition).map(site => {
+        Some(site)
+      })
+    }
+  }
+}
+
+///|
 pub fn NativeLocalSiteKeyedRequest::row_acquisition(
   input : Self,
 ) -> Result[@rows.RowKeyedAcquisition, @rows.RowHostIssue] {
@@ -257,7 +280,8 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
   publisher : NativeLocalPublisherBinding,
-  capture : @rows.RowSourceCapture,
+  left : @host.ClientKeyedLeftRead,
+  captures : Array[@rows.RowSourceCapture],
   ledger : @resources.Ledger,
   quantum : Int32,
   current : () -> Bool,
@@ -268,21 +292,14 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   guard physical_equal(publisher.request, self.start.request()) else {
     return Err(FileWorkSourceBinding)
   }
-  let source = match @rows.row_capture_source(capture) {
-    Ok(value) => value
-    Err(issue) => return Err(CaptureIdentity(issue))
+  let sources = []
+  for capture in captures {
+    match @rows.row_capture_source(capture) {
+      Ok(value) => sources.push(value)
+      Err(issue) => return Err(CaptureIdentity(issue))
+    }
   }
   let limits = plan.limits
-  let left = match
-    @host.prepare_client_keyed_capture_left_read(
-      plan.acquisition,
-      source,
-      100,
-      10000,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(KeyedSource(issue))
-  }
   let max_bytes = limits.page.max_bytes
   let left_rows = @host.client_keyed_left_read_rows(left).unwrap_or(0)
   let lookup = match
@@ -311,8 +328,8 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       plan,
       self.compiled,
       publisher,
-      [capture],
-      [source],
+      captures,
+      sources,
       lookup,
       ledger,
       quantum,

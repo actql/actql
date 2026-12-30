@@ -124,7 +124,7 @@ pub fn bind_program_model_publication_invocation(
       guard physical_equal(plan.prepared, prepared) &&
         physical_equal(plan.request, owner.request) &&
         sources.evidence.length() == sources.captures.length() &&
-        installed_model_captures_match_run(
+        installed_source_captures_match_run(
           plan,
           captured,
           sources.captures,
@@ -230,8 +230,7 @@ pub fn issue_program_captured_publication_invocation(
       retained_source_metadata~,
     )
   } else {
-    guard keyed is None &&
-      captures.length() == installed_plan_source_count(plan) &&
+    guard captures.length() == installed_plan_source_count(plan) &&
       requirements.length() == plan.captures.length() else {
       return Err(ForeignOriginal)
     }
@@ -267,11 +266,16 @@ pub fn issue_program_captured_publication_invocation(
       max_nodes,
       max_depth,
       retained_source_metadata~,
+      keyed~,
     )
   }
   match issued {
     Err(issue) => Err(PublicationInvocation(issue))
     Ok((evidence, invocation)) => {
+      guard managed_run_publication_body(owner, prepared) is Ok(_) &&
+        captures.all(@query.captured_source_available) else {
+        return Err(ForeignOriginal)
+      }
       owner.publication_definition = Some(definition)
       owner.publication_invocation = Some(invocation)
       Ok((evidence, invocation))

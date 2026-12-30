@@ -320,23 +320,54 @@ async test "installed task scope awaits the original keyed input before starting
     plan.prepared,
     keyed,
   ).unwrap()
-  let receive = async fn(capture, ledger) noraise {
+  let limits = @publication_host.client_standard_pure_compilation_limits()
+  let manifests = @publication_host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
+    plan.prepared,
+    manifests,
+    @publication_host.prepared_client_values_sequence_limits(plan.prepared),
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    plan.prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "local", "keyed-parent", "2026-12-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let receive : async (
+    @publication_host.ClientKeyedLeftRead,
+    Array[@row_source_host.RowSourceCapture],
+    @resources.Ledger,
+  ) -> Result[
+    @publication_host.ClientKeyedLookupInput,
+    LocalValuesExecutionIssue,
+  ] noraise = async fn(left, captures, ledger) noraise {
     @async.pause()
     guard events == ["direct"] &&
       @strategy.captured_task_completed(run, 0) &&
       @strategy.next_captured_task(run) == Some(task) &&
       physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
-      @row_source_host.row_capture_source(capture) is Ok(source) else {
+      captures is [capture] &&
+      @row_source_host.row_capture_source(capture) is Ok(_) else {
       return Err(Fenced)
     }
-    let left = @publication_host.prepare_client_keyed_capture_left_read(
-      keyed, source, 1000, 4096,
+    let assembled = @publication_host.start_client_keyed_lookup_input(
+      left, ledger, 4096, 100000,
     ).map_err(_ => Fenced)
-    let assembled = left.bind(value => {
-      @publication_host.start_client_keyed_lookup_input(
-        value, ledger, 4096, 100000,
-      ).map_err(_ => Fenced)
-    })
     if assembled is Ok(original) {
       lookup.val = Some(original)
       events.push("keyed")
@@ -366,7 +397,15 @@ async test "installed task scope awaits the original keyed input before starting
       Ok(OriginalRows(value.2))
     },
     _ => Fenced,
-    keyed=Some({ acquisition: keyed, receive, refuse: _ => Fenced, }),
+    keyed=Some({
+      acquisition: keyed,
+      compiled,
+      definition,
+      retain_cleanup: _ => (),
+      yield_turn: () => true,
+      receive,
+      refuse: _ => Fenced,
+    }),
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   let (executed, _) = drive_scheduled_local_task_execution(

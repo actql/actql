@@ -34,7 +34,7 @@ pub fn bind_client_task_run(
   if @strategy.graph_task_count(graph) == 0 ||
     @strategy.graph_program_has_effects(graph) ||
     @strategy.graph_result_count(graph) == 0 ||
-    !@strategy.graph_ordered_inputs_complete(graph) {
+    !client_task_plan_inputs_plannable(prepared, compilation.infers) {
     return Err(UnsupportedProgram)
   }
   let names = client_task_compilation_result_names(compilation)

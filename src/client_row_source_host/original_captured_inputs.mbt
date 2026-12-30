@@ -334,6 +334,33 @@ pub fn borrow_row_captured_input_originals(
 }
 
 ///|
+/// Retain inputs already owned and checked at the installed DAG's exact
+/// producer/port. This never installs a census or issues a new Row read.
+pub fn borrow_dag_row_captured_inputs(
+  captures : Array[RowCapturedInput],
+  ledger : @resources.Ledger,
+  max_work : Int32,
+) -> RowCapturedInputs? {
+  guard snapshot_row_captured_inputs(captures, ledger, max_work) is Some(value) &&
+    dag_row_captured_inputs_available(value, ledger) else {
+    return None
+  }
+  Some(value)
+}
+
+///|
+pub fn dag_row_captured_inputs_available(
+  value : RowCapturedInputs,
+  ledger : @resources.Ledger,
+) -> Bool {
+  row_captured_inputs_live(value, ledger) &&
+  value.originals.all(pair => {
+    @resources.captured_allocation_available(ledger, pair.0, pair.1)
+  }) &&
+  row_captured_inputs_fence(value, ledger, true)
+}
+
+///|
 pub fn retain_row_captured_input_originals(
   captures : Array[RowCapturedInput],
   ledger : @resources.Ledger,

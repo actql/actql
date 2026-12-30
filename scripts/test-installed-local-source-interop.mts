@@ -85,7 +85,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--project-model-approval-csv-int64' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' || selection === '--joined-https-model-lease' ||
-    selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
+    selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
+    selection === '--project-listing-union-content'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -1903,6 +1904,128 @@ async function checkLocalProjectListingCapacity() {
       consumer, env, name + '-sdk-' + label);
     assert.deepEqual(JSON.parse(sdk.stdout), expected);
   }
+}
+
+const projectListingUnionContentClient = String.raw`
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+
+const [project, directory, file, reference, phase] = process.argv.slice(1);
+process.chdir(project);
+let starts = 0;
+const client = await connect({mode: 'local', durability: 'durable', installation: {
+  directory,
+  authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}},
+}});
+try {
+  let run;
+  if (phase === 'submit') {
+    const source = await readFile(file, 'utf8');
+    const checked = await client.check(source, {kind: 'text', format: 'sql', scope: 'bound_input'});
+    assert.equal(checked.report?.verdict, 'verified');
+    assert.equal(starts, 0);
+    const submissionRef = client.newSubmission();
+    run = await client.startSource(source, {format: 'sql', submissionRef});
+    await writeFile(reference, JSON.stringify(submissionRef), {flag: 'wx'});
+  } else {
+    const saved = await client.lookupSubmission(JSON.parse(await readFile(reference, 'utf8')));
+    assert.equal(saved.kind, 'ready');
+    run = await client.attach(saved.admission.ref);
+  }
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.checkpoint, undefined);
+  const rows = await run.result('main').all();
+  const result = rows.map(row => {
+    assert.deepEqual(row.content_resource, row.resource);
+    assert.deepEqual(row.content_version, row.version);
+    return {path: row.path, resource: row.resource, version: row.version,
+      size: Number(row.size_bytes), kind: row.content.$actql_ref, cid: row.content.metadata.content_cid,
+      contentSize: Number(row.content.metadata.size_bytes)};
+  });
+  if (phase === 'cold') assert.equal(starts, 0);
+  console.log(JSON.stringify({runId: state.run_id, rows: result, starts}));
+} finally {await client.close();}
+`;
+
+async function checkProjectListingUnionContent() {
+  const dirName = 'project-listing-union-content';
+  const listing = (glob: string) => `FROM LIST_FILES(local, glob => '${glob}') |> SELECT path, size_bytes, resource, version`;
+  const select = 'SELECT f.path, f.size_bytes, f.resource, f.version, c.resource AS content_resource, ' +
+    'c.version AS content_version, c.content FROM ';
+  const keyedJoin = ' AS f JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version';
+  const union = "WITH left_files AS (" + listing('left-*') + "), right_files AS (" + listing('right-*') +
+    "), input_files AS (FROM left_files |> UNION ALL (FROM right_files)) " + select + 'input_files' + keyedJoin;
+  const single = select + 'LIST_FILES(local)' + keyedJoin;
+  const files = [{path: 'left-000.jsonl', body: '{"id":1}\n'}, {path: 'right-001.jsonl', body: '{"id":20}\n'}];
+  const order = (left: {path: string}, right: {path: string}) => left.path.localeCompare(right.path);
+  type ProjectContentRow = {path: string; resource: string; version: string; size: number; kind: string; cid: string; contentSize: number};
+  const check = async (entry: 'cli' | 'sdk') => {
+    const label = dirName + '-' + entry;
+    const {project, directory, configuration, env} = await prepareLocalProjectListing(label);
+    const data = join(project, 'data');
+    const native = (phase: string, args: string[]) =>
+      child([cli, '--config', configuration, ...args], project, env, label + '-' + phase);
+    const sdk = (phase: string, file: string, ref: string) =>
+      child(['--input-type=module', '-e', projectListingUnionContentClient, project, directory, file,
+        join(project, ref), phase], consumer, env, label + '-' + phase);
+    for (const [name, sql, inputs] of [
+      ['single-listing', single, files.slice(0, 1)],
+      ['union-one-row', union, files.slice(0, 1)],
+      ['union-two-rows', union, files],
+    ] as const) {
+      for (const input of inputs) await writeFile(join(data, input.path), input.body, {flag: 'wx'});
+      const program = name + '.sql', reference = name + '.reference.json';
+      await writeFile(join(project, program), sql, {flag: 'wx'});
+      let submitted: {pid: number};
+      let runId: string;
+      let original: ProjectContentRow[] | undefined;
+      if (entry === 'cli') {
+        const args = ['--format', 'sql', '--program-file', program, '--json'];
+        const checked = native(name + '-check', ['check', ...args]);
+        assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
+        const ref = native(name + '-ref', ['new-submission', '--request-id', name]);
+        await writeFile(join(project, reference), ref.stdout, {flag: 'wx'});
+        const run = native(name + '-run', ['run', ...args, '--submission-ref-file', reference,
+          '--operation-attempt-id', name]);
+        const state: RunState = JSON.parse(run.stdout);
+        assert.equal(state.status, 'succeeded');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        ({run_id: runId} = state);
+        submitted = run;
+      } else {
+        const run = sdk('submit', join(project, program), reference);
+        ({runId, rows: original} = JSON.parse(run.stdout));
+        submitted = run;
+      }
+      for (const input of inputs) await rename(join(data, input.path), join(project, name + '-' + input.path));
+      const cold = sdk('cold', join(project, program), reference);
+      assert.notEqual(cold.pid, submitted.pid);
+      const saved: {runId: string; rows: ProjectContentRow[]; starts: number} = JSON.parse(cold.stdout);
+      assert.equal(saved.runId, runId);
+      assert.equal(saved.starts, 0);
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_effect_row_receipt'")
+          .get()?.n, 0);
+      } finally { journal.close(); }
+      if (original) assert.deepEqual(saved.rows.toSorted(order), original.toSorted(order));
+      const rows = saved.rows.toSorted(order);
+      assert.deepEqual(rows.map(({path, size, kind, cid, contentSize}) => ({path, size, kind, cid, contentSize})),
+        inputs.map(({path, body}) => ({path, size: Buffer.byteLength(body), kind: 'content',
+          cid: 'sha256:' + createHash('sha256').update(body).digest('hex'), contentSize: Buffer.byteLength(body)})));
+      assert.equal(new Set(rows.map(({resource, version}) => JSON.stringify([resource, version]))).size, inputs.length);
+      report.push({case: name, entry, runId, rows: rows.length, contentCids: rows.map(row => row.cid),
+        coldPid: cold.pid, addedStarts: saved.starts});
+    }
+  };
+  const results = await Promise.allSettled([check('cli'), check('sdk')]);
+  const failures = results.flatMap((result, index) => result.status === 'rejected'
+    ? [new Error(`Project listing UNION content ${index === 0 ? 'CLI' : 'SDK'}`, {cause: result.reason})] : []);
+  if (failures.length) throw new AggregateError(failures, 'Project listing UNION content failed');
 }
 
 async function checkInitialFragmentWorkRefusal() {
@@ -6236,6 +6359,7 @@ async function checkInstalledSourceInterop() {
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectListingCapacity(),
+    checkProjectListingUnionContent(),
     checkLocalProjectCsvExtent(), checkProjectCsvRecovery(),
     checkInitialFragmentWorkRefusal(),
     checkInstalledLeftJoins(), checkProjectCsvBindings(), checkLocalFilePredicates(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
@@ -6418,6 +6542,8 @@ try {
     await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
+  } else if (selection === '--project-listing-union-content') {
+    await checkProjectListingUnionContent();
   } else if (selection === '--local-file-predicates') {
     await checkLocalFilePredicates(true);
   } else if (selection === '--project-file-cancel-read-race') {

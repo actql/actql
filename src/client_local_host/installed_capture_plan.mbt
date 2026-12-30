@@ -624,14 +624,21 @@ pub fn installed_plan_source_count(
 ///|
 /// Compare retained captures with their original receiving slots. A completed
 /// Whole read keeps its Source binding without lending the closed task input.
-pub fn installed_model_captures_match_run(
+pub fn installed_source_captures_match_run(
   plan : ClientInstalledManagedCapturePlan,
   run : @strategy.CapturedDAG,
   captures : Array[@query.CapturedInputSource],
   after_completion~ : Bool = false,
 ) -> Bool {
+  let graph = @strategy.captured_dag_graph(run)
   guard plan.direct_occurrences is Some(direct) &&
-    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    (
+      physical_equal(plan.graph, graph) ||
+      (
+        @graph.graph_keyed_source_plan_input(plan.graph) is Some(_) &&
+        @strategy.source_inputs_dag_matches_original(graph, plan.graph)
+      )
+    ) &&
     !captures.is_empty() &&
     captures.length() == installed_plan_source_count(plan) else {
     return false
@@ -904,8 +911,16 @@ pub fn open_installed_managed_pending_capture_host(
     bind_compute~,
     (plan, ledger) => {
       if !plan.whole_sources.is_empty() {
-        if keyed is Some(_) {
-          raise Managed(ForeignOriginal)
+        if keyed is Some(acquisition) {
+          guard @publication_host.client_keyed_acquisition_matches_program(
+              acquisition, prepared,
+            ) &&
+            @publication_host.client_keyed_acquisition_coordinates(acquisition)
+            is Some((_, task, _)) &&
+            @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
+            slot.consumer == task else {
+            raise Managed(ForeignOriginal)
+          }
         }
         @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
       } else {

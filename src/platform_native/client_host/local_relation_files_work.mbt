@@ -140,14 +140,23 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     )
   }
   let request = access.base.request
-  let keyed = if access.source is ManagedRelationFiles(_, sources) &&
+  let keyed_plan = if access.source is ManagedRelationFiles(_, sources) &&
     sources.get(0) is Some({ input: ReadRows({ keyed: Some(plan), .. }), }) {
-    guard keyed_publisher is Some(publisher) else {
-      return refuse(FileWorkSourceBinding)
-    }
-    Some((plan, publisher))
+    Some(plan)
   } else {
-    None
+    match native_local_deferred_site_keyed_plan(prepared, project_file_site) {
+      Ok(value) => value
+      Err(issue) => return refuse(issue)
+    }
+  }
+  let keyed = match keyed_plan {
+    None => None
+    Some(plan) => {
+      guard keyed_publisher is Some(publisher) else {
+        return refuse(FileWorkSourceBinding)
+      }
+      Some((plan, publisher))
+    }
   }
   // The callback drives only an admitted Model. The retained File Plan's
   // exact compilation, not the presence of a callback, authorizes this route.
@@ -865,9 +874,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let (plan, publisher) = value
     @local.ClientInstalledPendingKeyedInput::{
       acquisition: plan.acquisition,
-      receive: async fn(capture, ledger) noraise {
-        // A keyed Query starts from ManagedRelationFiles. Resumed Model work
-        // requires ManagedWholeRelationFiles and has a different owner.
+      compiled,
+      definition,
+      retain_cleanup: retain_physical_child,
+      yield_turn,
+      receive: async fn(left, captures, ledger) noraise {
         guard start is FirstValuesStart(first) else {
           acquisition_failure = Some((FileWorkSourceBinding, None))
           return Err(@local.Fenced)
@@ -881,8 +892,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           .source_read_scope(retain_source_credential)
           .values_http_access(start, keyed_current)
         let result = owner.receive_site_keyed_input(
-          plan, publisher, capture, ledger, quantum, keyed_current, http, yield_turn,
-          retain_physical_child,
+          plan, publisher, left, captures, ledger, quantum, keyed_current, http,
+          yield_turn, retain_physical_child,
         )
         result
         .bind(lookup => {

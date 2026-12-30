@@ -344,7 +344,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
       raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
     }
     let advanced = ports.with_request(journal, () => {
-      @local.advance_installed_effect_keyed_prefix(prefix, 1024)
+      @local.advance_installed_source_keyed_prefix(prefix, 1024)
     })
     match advanced {
       Ok(@compute_local.Continue(..)) => @async.sleep(0)
@@ -356,7 +356,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
             )
           }
           match
-            @local.complete_installed_effect_keyed_prefix(
+            @local.complete_installed_source_keyed_prefix(
               prefix,
               output,
               self.acquisition.captured_inputs,

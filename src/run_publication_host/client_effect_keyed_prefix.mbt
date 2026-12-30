@@ -1,15 +1,11 @@
 ///|
-fn client_effect_keyed_composed_host_matches(
-  parent : ClientEffectKeyedOriginal,
-  host : @strategy.CapturedEffectRunDAG,
+fn client_keyed_source_captures_match(
+  run : @strategy.CapturedDAG,
+  graph : @strategy.CheckedDAG,
   sources : Array[@query.CapturedInputSource],
 ) -> Bool {
-  let run = @strategy.captured_effect_run_dag(host)
-  let graph = client_effect_program_view(parent.prepared).graph
   guard sources.length() > 1 &&
-    sources.length() == @strategy.graph_captured_prefix(graph) &&
-    @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
+    sources.length() == @strategy.graph_captured_prefix(graph) else {
     return false
   }
   for task, source in sources {
@@ -29,6 +25,30 @@ fn client_effect_keyed_composed_host_matches(
 }
 
 ///|
+fn client_source_keyed_composed_prefix_current(
+  original : ClientComposedKeyedOriginal,
+  run : @strategy.CapturedDAG,
+) -> Bool {
+  let graph = client_composed_keyed_original_program(original).graph
+  let runtime = @strategy.captured_dag_graph(run)
+  (
+    physical_equal(runtime, graph) ||
+    @strategy.source_inputs_dag_matches_original(runtime, graph)
+  ) &&
+  physical_equal(
+    @strategy.captured_dag_ledger(run),
+    client_composed_keyed_original_ledger(original),
+  ) &&
+  client_keyed_source_captures_match(run, graph, original.sources) &&
+  client_composed_keyed_original_prefix_available(original) &&
+  client_composed_keyed_original_output(original) is Some(_) &&
+  @row_host.dag_row_captured_inputs_available(
+    original.captures,
+    @strategy.captured_dag_ledger(run),
+  )
+}
+
+///|
 pub fn prepare_client_effect_keyed_prefix_inputs(
   parent : ClientEffectKeyedOriginal,
   host : @strategy.CapturedEffectRunDAG,
@@ -40,16 +60,56 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
   Array[(Int32, Int32, @execution.ProducerRead)],
   ClientKeyedRequestIssue,
 ] {
-  let keyed = parent.keyed
   let run = @strategy.captured_effect_run_dag(host)
   let graph = client_effect_program_view(parent.prepared).graph
   guard client_effect_keyed_original_available(parent) &&
     !parent.started &&
     @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
-    physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) &&
+    physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
+    return Err(ForeignLeft)
+  }
+  prepare_client_source_keyed_prefix_inputs(
+    parent.keyed,
+    run,
+    sequence,
+    max_entries,
+    max_name_bytes,
+    borrow_managed~,
+  ).bind(inputs => {
+    if client_effect_keyed_original_available(parent) {
+      Ok(inputs)
+    } else {
+      Err(ForeignLeft)
+    }
+  })
+}
+
+///|
+pub fn prepare_client_source_keyed_prefix_inputs(
+  keyed : ClientKeyedAcquisition,
+  run : @strategy.CapturedDAG,
+  sequence : @execution.GeneratedSequence,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+) -> Result[
+  Array[(Int32, Int32, @execution.ProducerRead)],
+  ClientKeyedRequestIssue,
+] {
+  let graph = @strategy.captured_dag_graph(run)
+  let checked = match keyed.program {
+    KeyedPure(prepared) => prepared.graph
+    KeyedEffect(prepared) => client_effect_program_view(prepared).graph
+  }
+  guard (
+      physical_equal(graph, checked) ||
+      @strategy.source_inputs_dag_matches_original(graph, checked)
+    ) &&
     client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    @strategy_view.graph_keyed_effect_plan_input(graph) is Some(slot) &&
+    @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) &&
     slot.consumer == task &&
+    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    physical_equal(owner, keyed.owner) &&
     @strategy.next_captured_task(run) == Some(task) &&
     physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) &&
     @lower.node_at(@lower.bound_preparation(keyed.owner), join) is Some(node) &&
@@ -70,16 +130,16 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
         Some(@pipeline.Step(previous)) if previous < step => ()
         Some(@pipeline.Input(input)) if input != slot.input => {
           let read = match
-            borrow_composed_keyed_edge_input(
-              host,
+            @strategy.captured_task_input(
+              run,
               task,
-              input,
               max_entries,
               max_name_bytes,
+              input_index=input,
               borrow_managed~,
             ) {
             Ok(value) => value
-            Err(issue) => return Err(issue)
+            Err(_) => return Err(ForeignLeft)
           }
           inputs.push((step, port, read))
         }
@@ -87,9 +147,7 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
       }
     }
   }
-  guard !inputs.is_empty() && client_effect_keyed_original_available(parent) else {
-    return Err(ForeignLeft)
-  }
+  guard !inputs.is_empty() else { return Err(ForeignLeft) }
   Ok(inputs)
 }
 
@@ -106,28 +164,106 @@ pub fn prepare_client_effect_keyed_prefix_left(
   max_entries : Int32,
   max_name_bytes : Int32,
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
-  let keyed = parent.keyed
-  let sources = rows.filter_map(@row_host.row_captured_input_source)
-  guard sources.length() == rows.length() &&
-    !parent.started &&
-    prefix_work >= 0L &&
+  let run = @strategy.captured_effect_run_dag(host)
+  let graph = client_effect_program_view(parent.prepared).graph
+  guard !parent.started &&
     client_effect_keyed_original_available(parent) &&
-    client_effect_keyed_composed_host_matches(parent, host, sources) &&
+    @strategy.captured_effect_run_matches_preparation(host, run, graph) &&
     @resources.original_borrowed_reservation_available(
       parent.identity,
       parent.ledger,
       prefix,
-    ) &&
+    ) else {
+    return Err(ForeignLeft)
+  }
+  prepare_client_source_keyed_prefix_left(
+    SourceEffectOrigin(parent),
+    parent.compiled,
+    parent.definition,
+    parent.keyed,
+    Some(host),
+    run,
+    rows,
+    sequence,
+    inputs,
+    output,
+    prefix,
+    prefix_work,
+    max_entries,
+    max_name_bytes,
+  )
+}
+
+///|
+pub fn prepare_client_query_keyed_prefix_left(
+  prepared : PreparedClientProgram,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : ClientKeyedAcquisition,
+  run : @strategy.CapturedDAG,
+  rows : Array[@row_host.RowCapturedInput],
+  sequence : @execution.GeneratedSequence,
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
+  output : @execution.CompletedOutput,
+  prefix : @resources.Reservation,
+  prefix_work : Int64,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  guard client_compiled_run_matches(compiled, prepared) &&
+    check_client_compiled_run_definition(compiled, definition) is Ok(_) &&
+    client_keyed_acquisition_matches_program(keyed, prepared) &&
+    @resources.reservation_available(@strategy.captured_dag_ledger(run), prefix) else {
+    return Err(ForeignLeft)
+  }
+  prepare_client_source_keyed_prefix_left(
+    SourceReadOrigin(prepared, run),
+    compiled,
+    definition,
+    keyed,
+    None,
+    run,
+    rows,
+    sequence,
+    inputs,
+    output,
+    prefix,
+    prefix_work,
+    max_entries,
+    max_name_bytes,
+  )
+}
+
+///|
+fn prepare_client_source_keyed_prefix_left(
+  origin : ClientComposedKeyedOrigin,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : ClientKeyedAcquisition,
+  host : @strategy.CapturedEffectRunDAG?,
+  run : @strategy.CapturedDAG,
+  rows : Array[@row_host.RowCapturedInput],
+  sequence : @execution.GeneratedSequence,
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
+  output : @execution.CompletedOutput,
+  prefix : @resources.Reservation,
+  prefix_work : Int64,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
+  let sources = rows.filter_map(@row_host.row_captured_input_source)
+  guard sources.length() == rows.length() &&
+    prefix_work >= 0L &&
     client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
-    @row_host.borrow_row_captured_input_originals(
+    @row_host.borrow_dag_row_captured_inputs(
       rows,
-      parent.ledger,
+      @strategy.captured_dag_ledger(run),
       max_entries,
     )
     is Some(captures) &&
     inputs.all(input => {
-      @strategy.captured_effect_keyed_prefix_input_matches(
-        host,
+      @strategy.captured_keyed_prefix_input_matches(
+        run,
         task,
         input.0,
         input.1,
@@ -159,9 +295,9 @@ pub fn prepare_client_effect_keyed_prefix_left(
     Err(issue) => return Err(Read(issue))
   }
   let original : ClientComposedKeyedOriginal = {
-    origin: SourceEffectOrigin(parent),
-    compiled: parent.compiled,
-    definition: parent.definition,
+    origin,
+    compiled,
+    definition,
     keyed,
     sources,
     captures,
@@ -172,7 +308,7 @@ pub fn prepare_client_effect_keyed_prefix_left(
     prefix: Some(prefix),
     prefix_work,
     producers: NoProducers,
-    host: Some(host),
+    host,
     host_sources: [],
   }
   guard client_composed_keyed_original_current(original) else {

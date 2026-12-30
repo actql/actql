@@ -315,16 +315,6 @@ pub fn select_client_effect_model_keyed_acquisition(
 }
 
 ///|
-// The same original checked inventory, not a Direct-only physical profile.
-// Logical Source facts remain available to the saved provenance reader after
-// the actual lookup has ended; they issue neither a request nor a Row owner.
-fn client_composed_keyed_source_coordinates(
-  owner : PreparedClientProgram,
-) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
-  checked_keyed_source_coordinates(owner, None)
-}
-
-///|
 fn checked_keyed_source_coordinates(
   owner : PreparedClientProgram,
   consumer : ClientInferOccurrence?,
@@ -726,8 +716,14 @@ pub fn borrow_client_original_composed_keyed_input_captures(
 fn client_composed_keyed_original_current(
   value : ClientComposedKeyedOriginal,
 ) -> Bool {
-  if value.origin is SourceEffectOrigin(_) {
-    return client_effect_keyed_composed_original_current(value)
+  match value.origin {
+    SourceEffectOrigin(_) =>
+      return client_effect_keyed_composed_original_current(value)
+    SourceReadOrigin(prepared, run) =>
+      return client_compiled_run_matches(value.compiled, prepared) &&
+        client_keyed_acquisition_matches_program(value.keyed, prepared) &&
+        client_source_keyed_composed_prefix_current(value, run)
+    ModelOrigin(_, _) => ()
   }
   let scope = client_composed_keyed_original_model_scope(value).unwrap()
   let plan = client_composed_keyed_original_model_plan(value).unwrap()
@@ -864,11 +860,7 @@ pub fn client_composed_keyed_request_matches_model_parent(
   lookup.left.composed is Some(original) &&
   @row_host.row_captured_inputs_borrowed_available(original.captures, ledger) &&
   client_composed_keyed_original_prefix_available(original) &&
-  @resources.original_borrowed_reservation_available(
-    client_composed_keyed_original_identity(original),
-    ledger,
-    lookup.reservation,
-  )
+  client_composed_keyed_reservation_available(original, lookup.reservation)
 }
 
 ///|
@@ -1184,8 +1176,8 @@ pub fn client_composed_keyed_lookup_source_read_matches(
     return @execution.producer_read_input_index(read) == slot &&
       original.inputs.any(input => {
         @execution.producer_read_same_binding(read, input.2) &&
-        @strategy.captured_effect_keyed_prefix_input_matches(
-          host,
+        @strategy.captured_keyed_prefix_input_matches(
+          @strategy.captured_effect_run_dag(host),
           original_plan.task,
           input.0,
           input.1,
@@ -1578,27 +1570,6 @@ pub fn prepare_client_original_composed_keyed_inputs(
 }
 
 ///|
-fn borrow_composed_keyed_edge_input(
-  host : @strategy.CapturedEffectRunDAG,
-  task : Int32,
-  input : Int32,
-  max_entries : Int32,
-  max_name_bytes : Int32,
-  data_index~ : Int32 = -1,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
-) -> Result[@execution.ProducerRead, ClientKeyedRequestIssue] {
-  @strategy.captured_task_input(
-    @strategy.captured_effect_run_dag(host),
-    task,
-    max_entries,
-    max_name_bytes,
-    input_index=input,
-    data_index~,
-    borrow_managed~,
-  ).map_err(_ => ForeignLeft)
-}
-
-///|
 // Called only with the existing Local prefix's actual output and the exact
 // reads retained by that execution. A copied row set or equal Program cannot
 // substitute for its original completed segment receipt.
@@ -1794,8 +1765,8 @@ pub fn client_composed_keyed_host_inputs_match(
         )
       })
     } else {
-      @strategy.captured_effect_keyed_prefix_input_matches(
-        host,
+      @strategy.captured_keyed_prefix_input_matches(
+        @strategy.captured_effect_run_dag(host),
         plan.task,
         step,
         port,
@@ -1940,18 +1911,28 @@ fn client_composed_keyed_original_prefix_available(
   }
   match original.prefix {
     Some(prefix) =>
-      @resources.original_borrowed_reservation_available(
-        client_composed_keyed_original_identity(original),
-        client_composed_keyed_original_ledger(original),
-        prefix,
-      )
+      client_composed_keyed_reservation_available(original, prefix)
     None =>
       original.host is Some(_) &&
       original.direct_output is Some(_) &&
       original.completed is None &&
-      @resources.original_ledger_inventory_available(
-        client_composed_keyed_original_identity(original),
+      client_composed_keyed_original_identity(original) is Some(identity) &&
+      @resources.original_ledger_inventory_available(identity)
+  }
+}
+
+///|
+fn client_composed_keyed_reservation_available(
+  original : ClientComposedKeyedOriginal,
+  reservation : @resources.Reservation,
+) -> Bool {
+  let ledger = client_composed_keyed_original_ledger(original)
+  match client_composed_keyed_original_identity(original) {
+    Some(identity) =>
+      @resources.original_borrowed_reservation_available(
+        identity, ledger, reservation,
       )
+    None => @resources.reservation_available(ledger, reservation)
   }
 }
 

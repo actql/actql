@@ -555,17 +555,23 @@ fn check_split_keyed_effect(
   }
   assert_eq(@execution.supplied_relation_read_row_count(read), 2)
   assert_true(
-    @strategy.bind_captured_effect_completed_keyed_source_input(
-      host,
+    @strategy.bind_captured_completed_keyed_source_input(
+      @strategy.captured_effect_run_dag(host),
       task - 1,
       read,
     )
     is Err(_),
   )
-  @strategy.bind_captured_effect_completed_keyed_source_input(host, task, read).unwrap()
+  @strategy.bind_captured_completed_keyed_source_input(
+    @strategy.captured_effect_run_dag(host),
+    task,
+    read,
+  ).unwrap()
   assert_true(
-    @strategy.bind_captured_effect_completed_keyed_source_input(
-      host, task, read,
+    @strategy.bind_captured_completed_keyed_source_input(
+      @strategy.captured_effect_run_dag(host),
+      task,
+      read,
     )
     is Err(_),
   )
@@ -1251,8 +1257,12 @@ async fn check_split_whole_keyed_predecessors(
       assert_false(@strategy.captured_task_completed(dag, task))
       for (step, port, read) in reads {
         assert_true(
-          @strategy.captured_effect_keyed_prefix_input_matches(
-            host, task, step, port, read,
+          @strategy.captured_keyed_prefix_input_matches(
+            @strategy.captured_effect_run_dag(host),
+            task,
+            step,
+            port,
+            read,
           ),
         )
         assert_eq(@execution.producer_read_row_count(read), 1)

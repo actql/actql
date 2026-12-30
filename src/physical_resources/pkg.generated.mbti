@@ -123,6 +123,8 @@ pub fn capture_quiescent_ledger_state(Ledger) -> Result[LedgerContinuationState,
 
 pub fn capture_started_task_workspace(Ledger, Reservation) -> StartedTaskWorkspace?
 
+pub fn captured_allocation_available(Ledger, Reservation, Holding) -> Bool
+
 pub fn charge_planning(Ledger, Int32) -> Result[Unit, LedgerIssue]
 
 pub fn charge_preparation_io(PreparationIo, Int64) -> Result[Unit, PreparationCapacityIssue]
@@ -578,6 +580,8 @@ pub fn[P, C] require_backed_execution_read_use_current(BackedExecutionRegion[P, 
 pub fn require_imported_child_vm_capacity(ImportedChildLedger, Ledger, SharedCapacity) -> Result[Unit, ImportedChildLedgerIssue]
 
 pub fn require_intact_transfer_reservation(Ledger, Reservation, Int64) -> Result[Unit, LedgerIssue]
+
+pub fn reservation_available(Ledger, Reservation) -> Bool
 
 pub fn reservation_capacity_amounts(Ledger, Reservation) -> Result[(Int64, Int64), LedgerIssue]
 

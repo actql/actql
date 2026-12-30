@@ -72,44 +72,52 @@ pub fn prepare_client_effect_keyed_acquisition(
 pub fn select_client_single_keyed_acquisition(
   prepared : PreparedClientProgram,
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
-  let checked = @strategy.graph_program(prepared.graph)
-  let count = @checked.source_execution_count(checked)
-  if count > 1000000 {
-    return Err(WorkLimit)
-  }
-  let mut selected : (Int32, Int32, Int32)? = None
-  for index in 0..<count {
-    let check = @checked.source_execution_at(checked, index).unwrap()
-    if @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) {
-      if selected is Some(_) {
-        return Err(AmbiguousKeyedJoin)
-      }
-      let subject = @checked.source_execution_subject(check)
-      selected = Some(
-        (
-          subject.stage,
-          subject.input,
-          @acquisition.keyed_join_step(binding.join),
-        ),
-      )
+  select_client_source_keyed_acquisition(KeyedPure(prepared), prepared).bind(selected => {
+    if selected is Some(acquisition) &&
+      client_keyed_direct_acquisition_coordinates(acquisition) is None {
+      Err(ForeignPipeline)
+    } else {
+      Ok(selected)
     }
+  })
+}
+
+///|
+pub fn select_client_deferred_keyed_source(
+  prepared : PreparedClientProgram,
+) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
+  guard @strategy_view.graph_keyed_source_plan_input(prepared.graph)
+    is Some(slot) else {
+    return Ok(None)
   }
-  guard selected is Some((stage, input, step)) else { return Ok(None) }
-  let acquisition = match
-    prepare_client_keyed_acquisition(
-      prepared,
-      stage,
-      input,
-      1000000,
-      join_step=Some(step),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  select_client_source_keyed_acquisition(KeyedPure(prepared), prepared).bind(selected => {
+    guard selected is Some(keyed) &&
+      client_keyed_acquisition_coordinates(keyed) is Some((_, consumer, _)) &&
+      slot.consumer == consumer else {
+      return Err(ForeignPipeline)
+    }
+    Ok(selected)
+  })
+}
+
+///|
+fn select_client_source_keyed_acquisition(
+  owner : ClientKeyedProgramOwner,
+  prepared : PreparedClientProgram,
+) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
+  match checked_keyed_source_coordinates(prepared, None) {
+    Err(issue) => Err(issue)
+    Ok(None) => Ok(None)
+    Ok(Some((stage, input, step))) =>
+      prepare_client_keyed_acquisition_owned(
+        owner,
+        prepared,
+        stage,
+        input,
+        1000000,
+        Some(step),
+      ).map(value => Some(value))
   }
-  guard client_keyed_direct_acquisition_coordinates(acquisition) is Some(_) else {
-    return Err(ForeignPipeline)
-  }
-  Ok(Some(acquisition))
 }
 
 ///|
@@ -335,6 +343,7 @@ struct ClientKeyedLeftRead {
 ///|
 pub(all) enum ClientKeyedRequestIssue {
   ForeignLeft
+  Acquisition(ClientKeyedAcquisitionIssue)
   Capture(@query.CapturedSourceIssue)
   Read(@execution.ProducerReadIssue)
   Input(@query.KeyedInputRequestIssue)

@@ -29,16 +29,12 @@ priv struct NativeRelationFileWholeEvidence {
   captures : Array[@rows.RowSourceCapture]
   originals : Array[@host.ClientInferSourceOriginal]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
-  restored_metadata : Int64
   evidences : Array[@publication.RunEvidenceValue]
   logicals : Array[@publication.RunEvidenceValue]
-  cids : Array[String]
   scope : String
   policy : String
   started : String
   completed : String
-  max_wire_bytes : Int32
-  max_nodes : Int32
 }
 
 ///|
@@ -459,16 +455,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     captures,
     originals,
     identities,
-    restored_metadata,
     evidences,
     logicals,
-    cids: @host.client_result_input_relation_cids(identities.iter()),
     scope,
     policy,
     started,
     completed,
-    max_wire_bytes,
-    max_nodes,
   })
 }
 
@@ -513,7 +505,7 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
       self.start.request(),
     )
     is Ok(plan) &&
-    @local.installed_model_captures_match_run(plan, run, captures) else {
+    @local.installed_source_captures_match_run(plan, run, captures) else {
     return Err(FileWorkSourceBinding)
   }
   let bindings : Array[@host.ClientInferComposedSources] = Array(
@@ -654,91 +646,4 @@ pub fn NativeClientRelationFileWork::retire_model_publication(
   self.publication = None
   self.publication_original = None
   true
-}
-
-///|
-fn NativeClientRelationFileWork::managed_whole_publication_invocation(
-  self : NativeClientRelationFileWork,
-  owner : @local.ClientInstalledManagedRun,
-  sources : Array[NativeRelationFileWholeSource],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  result_controls : Int64,
-) -> Result[
-  (
-    Array[@publication.RunEvidenceValue],
-    Array[@publication.RunEvidenceValue],
-    @publication.RunEvidenceValue,
-    @publication.PublicationContract,
-    Array[String],
-    String,
-  ),
-  NativeClientSourceWorkIssue,
-] {
-  let evidence = match self.whole_evidence {
-    Some(evidence) => {
-      guard evidence.max_wire_bytes == max_wire_bytes &&
-        evidence.max_nodes == max_nodes else {
-        return Err(Configuration)
-      }
-      evidence
-    }
-    None =>
-      match
-        self.prepare_managed_whole_source_evidence(
-          owner,
-          sources.length(),
-          max_wire_bytes,
-          max_nodes,
-          result_controls,
-          model_source_bindings=0,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
-      }
-  }
-  let retained_source_metadata = match
-    self.retain_invocation_source_metadata(
-      evidence.evidences,
-      max_wire_bytes,
-      max_nodes,
-      retained=evidence.restored_metadata,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let (observation, invocation) = match
-    @local.issue_program_whole_sources_publication_invocation(
-      owner,
-      self.prepared,
-      self.compiled,
-      self.definition,
-      evidence.captures,
-      evidence.identities,
-      evidence.evidences,
-      evidence.logicals,
-      evidence.scope,
-      evidence.policy,
-      evidence.started,
-      evidence.completed,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      retained_source_metadata~,
-    ) {
-    Err(issue) => return Err(Preparation(issue))
-    Ok(value) => value
-  }
-  let original = (
-    evidence.evidences,
-    evidence.logicals,
-    observation,
-    invocation,
-    evidence.cids,
-    evidence.policy,
-  )
-  self.publication_original = Some(original)
-  self.whole_evidence = None
-  self.require_current().map(_ => original)
 }

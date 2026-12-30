@@ -144,6 +144,27 @@ pub fn original_borrowed_captured_allocation_available(
 }
 
 ///|
+// The token relationship survives adoption of a ledger without a preparation
+// census. When a census is present its existing membership check still applies.
+pub fn captured_allocation_available(
+  ledger : Ledger,
+  reservation : Reservation,
+  holding : Holding,
+) -> Bool {
+  match ledger.original_inventory {
+    Some(_) =>
+      original_borrowed_captured_allocation_available(
+        ledger, reservation, holding,
+      )
+    None =>
+      physical_equal(reservation.owner, ledger) &&
+      holding_available(ledger, holding) &&
+      !reservation_pending(reservation) &&
+      holding.reservation_serial == reservation.serial
+  }
+}
+
+///|
 // The caller has checked this SAME synchronous inventory once. No current or
 // foreign callback can change its lifetime while these member checks run.
 fn original_borrowed_captured_allocation_member_available(
@@ -204,9 +225,7 @@ pub fn original_borrowed_reservation_available(
   guard physical_equal(identity.ledger, ledger) &&
     original_ledger_inventory_available(identity) &&
     ledger.original_inventory is Some(inventory) &&
-    physical_equal(reservation.owner, ledger) &&
-    reservation.open &&
-    !reservation.cleanup_pending &&
+    reservation_available(ledger, reservation) &&
     inventory.reservations.by_serial(reservation.serial) is Some(original) else {
     return false
   }

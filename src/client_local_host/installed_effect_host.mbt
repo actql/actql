@@ -902,10 +902,11 @@ pub fn bind_installed_effect_managed_keyed_source_host(
     @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
     return Err(ForeignOriginal)
   }
-  @strategy.bind_captured_effect_completed_keyed_source_input(host, task, read).map_err(_ => {
-      ForeignOriginal
-    },
-  )
+  @strategy.bind_captured_completed_keyed_source_input(
+    @strategy.captured_effect_run_dag(host),
+    task,
+    read,
+  ).map_err(_ => ForeignOriginal)
 }
 
 ///|

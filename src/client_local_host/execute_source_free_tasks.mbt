@@ -686,11 +686,32 @@ pub fn installed_terminal_source_slot(
 /// The keyed lookup borrows the original Direct capture at its receiving task.
 pub(all) struct ClientInstalledPendingKeyedInput {
   acquisition : @publication_host.ClientKeyedAcquisition
-  receive : async (@row_source_host.RowSourceCapture, @resources.Ledger) -> Result[
+  compiled : @publication_host.ClientCompiledRun
+  definition : @publication.PublicationContract
+  retain_cleanup : (() -> Bool) -> Unit
+  yield_turn : async () -> Bool noraise
+  receive : async (
+    @publication_host.ClientKeyedLeftRead,
+    Array[@row_source_host.RowSourceCapture],
+    @resources.Ledger,
+  ) -> Result[
     @publication_host.ClientKeyedLookupInput,
     LocalValuesExecutionIssue,
   ] noraise
   refuse : (@publication_host.ClientKeyedRequestIssue) -> LocalValuesExecutionIssue
+}
+
+///|
+priv enum InstalledPendingKeyedLeft {
+  CapturedLeft(Int32)
+  CompletedLeftPrefix(Int32)
+}
+
+///|
+fn InstalledPendingKeyedLeft::task(self : Self) -> Int32 {
+  match self {
+    CapturedLeft(task) | CompletedLeftPrefix(task) => task
+  }
 }
 
 ///|
@@ -769,46 +790,90 @@ pub fn prepare_installed_pending_source_scope(
     })
   }
   let whole = !plan.whole_sources.is_empty()
-  let wait_supplied_inputs = if keyed is Some(input) {
-    guard !whole &&
-      @publication_host.client_keyed_pending_dag_input(
-        prepared,
-        input.acquisition,
-      )
-      is Some(consumer) else {
-      return Err(failed_local_values_execution(UnsupportedGraph))
-    }
-    Some(task => {
-      if task != consumer {
-        return Ok(())
-      }
-      guard installed_pending_source_capture_original(owner, 0) is Some(capture) else {
-        return Err(UnsupportedGraph)
-      }
-      let lookup = (input.receive)(capture, @strategy.captured_dag_ledger(run))
-      lookup.bind(value => {
-        @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
-          input.refuse,
-        )
-      })
-    })
-  } else if whole {
-    Some(task => {
-      for
-        occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
-          direct,
+  let keyed_task = match keyed {
+    None => None
+    Some(input) =>
+      match
+        @publication_host.client_keyed_pending_dag_input(
+          prepared,
+          input.acquisition,
         ) {
-        if @publication_host.client_direct_acquisition_occurrence_at(
-            direct, occurrence,
-          )
-          is Some((_, _, receiving_task)) &&
-          receiving_task == task &&
-          !plan.graph.is_capture_task(task) {
-          match receive(task, occurrence) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
+        Some(task) => Some(CapturedLeft(task))
+        None => {
+          guard @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
+            @publication_host.client_keyed_acquisition_coordinates(
+              input.acquisition,
+            )
+            is Some((_, consumer, _)) &&
+            slot.consumer == consumer else {
+            return Err(failed_local_values_execution(UnsupportedGraph))
+          }
+          Some(CompletedLeftPrefix(consumer))
+        }
+      }
+  }
+  let wait_supplied_inputs = if whole || keyed is Some(_) {
+    Some(async fn(task, borrow_managed) noraise {
+      if whole {
+        for
+          occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+            direct,
+          ) {
+          if @publication_host.client_direct_acquisition_occurrence_at(
+              direct, occurrence,
+            )
+            is Some((_, _, receiving_task)) &&
+            receiving_task == task &&
+            !plan.graph.is_capture_task(task) {
+            match receive(task, occurrence) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
           }
         }
+      }
+      if keyed is Some(input) &&
+        keyed_task is Some(keyed_left) &&
+        task == keyed_left.task() {
+        let captures = []
+        let count = @publication_host.client_direct_acquisition_occurrence_count(
+          direct,
+        )
+        for occurrence in 0..<count {
+          guard installed_pending_source_capture_original(owner, occurrence)
+            is Some(capture) else {
+            return Err(UnsupportedGraph)
+          }
+          captures.push(capture)
+        }
+        let left = if keyed_left is CapturedLeft(_) {
+          guard captures is [capture] else { return Err(UnsupportedGraph) }
+          @row_source_host.row_capture_source(capture)
+          .map_err(_ => UnsupportedGraph)
+          .bind(source => {
+            @publication_host.prepare_client_keyed_capture_left_read(
+              input.acquisition,
+              source,
+              100,
+              10000,
+            ).map_err(input.refuse)
+          })
+        } else {
+          drive_installed_query_keyed_prefix(
+            owner, plan, run, input, captures, borrow_managed, require_current,
+          )
+        }
+        guard left is Ok(left) else { return left.map(_ => ()) }
+        let lookup = (input.receive)(
+          left,
+          captures,
+          @strategy.captured_dag_ledger(run),
+        )
+        return lookup.bind(value => {
+          @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
+            input.refuse,
+          )
+        })
       }
       Ok(())
     })
@@ -1018,7 +1083,7 @@ fn[Output] prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  wait_supplied_inputs~ : (async (Int32) -> Result[
+  wait_supplied_inputs~ : (async (Int32, @strategy.CapturedManagedRelationRead) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ] noraise)? = None,
@@ -1683,7 +1748,16 @@ fn[Output] prepare_local_tasks_guarded(
                       @local_driver.local_dispatch_next_carrier_path(installed) {
                       return Err(UnsupportedGraph)
                     }
-                    if wait(index) is Err(issue) {
+                    let borrow = producer => {
+                      guard available.val &&
+                        lookup(producer) is Some(value) &&
+                        (value.original_output)() is Some(output) &&
+                        available.val else {
+                        return None
+                      }
+                      Some((value.completed, output))
+                    }
+                    if wait(index, borrow) is Err(issue) {
                       return Err(issue)
                     }
                     // A supplied input may have suspended across cancellation.

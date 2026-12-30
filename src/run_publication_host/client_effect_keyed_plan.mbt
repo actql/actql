@@ -11,21 +11,10 @@ pub struct ClientEffectKeyedPlanGraph {
 pub fn select_client_effect_single_keyed_acquisition(
   prepared : PreparedClientEffectComputation,
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
-  match
-    client_composed_keyed_source_coordinates(
-      client_effect_program_view(prepared),
-    ) {
-    Err(issue) => Err(issue)
-    Ok(None) => Ok(None)
-    Ok(Some((stage, input, join))) =>
-      prepare_client_effect_keyed_acquisition(
-        prepared,
-        stage,
-        input,
-        1000000,
-        join_step=Some(join),
-      ).map(value => Some(value))
-  }
+  select_client_source_keyed_acquisition(
+    KeyedEffect(prepared),
+    client_effect_program_view(prepared),
+  )
 }
 
 ///|
@@ -180,6 +169,7 @@ pub fn client_effect_allowed_keyed_run(
 priv enum ClientComposedKeyedOrigin {
   ModelOrigin(ClientModelReadScope, ClientInferPlanGraph)
   SourceEffectOrigin(ClientEffectKeyedOriginal)
+  SourceReadOrigin(PreparedClientProgram, @strategy.CapturedDAG)
 }
 
 ///|
@@ -208,7 +198,7 @@ fn client_composed_keyed_original_component(
 ) -> ClientKeyedPlanComponent? {
   match value.origin {
     ModelOrigin(_, plan) => plan.keyed
-    SourceEffectOrigin(_) => None
+    SourceEffectOrigin(_) | SourceReadOrigin(_, _) => None
   }
 }
 
@@ -227,6 +217,7 @@ fn client_composed_keyed_original_program(
     ModelOrigin(_, plan) => plan.owner
     SourceEffectOrigin(original) =>
       client_effect_program_view(original.prepared)
+    SourceReadOrigin(prepared, _) => prepared
   }
 }
 
@@ -237,16 +228,18 @@ fn client_composed_keyed_original_ledger(
   match value.origin {
     ModelOrigin(scope, _) => scope.ledger
     SourceEffectOrigin(original) => original.ledger
+    SourceReadOrigin(_, run) => @strategy.captured_dag_ledger(run)
   }
 }
 
 ///|
 fn client_composed_keyed_original_identity(
   value : ClientComposedKeyedOriginal,
-) -> @resources.OriginalLedgerIdentity {
+) -> @resources.OriginalLedgerIdentity? {
   match value.origin {
-    ModelOrigin(scope, _) => scope.identity
-    SourceEffectOrigin(original) => original.identity
+    ModelOrigin(scope, _) => Some(scope.identity)
+    SourceEffectOrigin(original) => Some(original.identity)
+    SourceReadOrigin(_, _) => None
   }
 }
 
@@ -257,6 +250,7 @@ fn client_composed_keyed_original_graph_nodes(
   match value.origin {
     ModelOrigin(_, plan) => plan.graph_nodes
     SourceEffectOrigin(original) => original.plan.graph_nodes
+    SourceReadOrigin(_, _) => []
   }
 }
 
@@ -268,6 +262,7 @@ fn client_composed_keyed_original_stage(
     ModelOrigin(_, plan) => plan.stage
     SourceEffectOrigin(original) =>
       client_effect_keyed_plan_graph_coordinates(original.plan).0
+    SourceReadOrigin(_, _) => value.keyed.binding.stage
   }
 }
 
@@ -286,12 +281,14 @@ fn client_effect_keyed_composed_original_current(
     return false
   }
   if value.host is Some(host) {
-    return client_effect_keyed_composed_host_matches(bound, host, value.sources) &&
-      client_composed_keyed_original_prefix_available(value) &&
-      client_composed_keyed_original_output(value) is Some(_) &&
-      @row_host.row_captured_inputs_borrowed_available(
-        value.captures,
-        bound.ledger,
+    return @strategy.captured_effect_run_matches_preparation(
+        host,
+        @strategy.captured_effect_run_dag(host),
+        client_effect_program_view(bound.prepared).graph,
+      ) &&
+      client_source_keyed_composed_prefix_current(
+        value,
+        @strategy.captured_effect_run_dag(host),
       ) &&
       @resources.original_ledger_inventory_available(bound.identity)
   }

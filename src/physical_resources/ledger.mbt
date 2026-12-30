@@ -959,6 +959,16 @@ pub fn reservation_open(reservation : Reservation) -> Bool {
 }
 
 ///|
+pub fn reservation_available(
+  ledger : Ledger,
+  reservation : Reservation,
+) -> Bool {
+  physical_equal(reservation.owner, ledger) &&
+  reservation.open &&
+  !reservation.cleanup_pending
+}
+
+///|
 pub fn holding_available(ledger : Ledger, holding : Holding) -> Bool {
   physical_equal(ledger, holding.owner) && holding.live
 }

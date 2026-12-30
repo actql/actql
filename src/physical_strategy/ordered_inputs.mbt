@@ -82,16 +82,15 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 }
 
 ///|
-// Source-only Effects may defer exactly the input of the single checked
+// A Source lookup may defer exactly the input of the single checked
 // Keyed request. Resolve its declaration to a pipeline input (request ordinals
 // exclude imported Result inputs).
-pub fn graph_keyed_effect_plan_input(graph : CheckedDAG) -> LocalInputSlot? {
-  graph_keyed_effect_join(graph).map(value => value.0)
+pub fn graph_keyed_source_plan_input(graph : CheckedDAG) -> LocalInputSlot? {
+  graph_keyed_source_join(graph).map(value => value.0)
 }
 
 ///|
-fn graph_keyed_effect_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
-  guard graph_program_has_effects(graph) else { return None }
+fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
   let identity = @checked.source_identity(graph.program)
   let mut deferred = None
   for index in 0..<@checked.source_execution_count(graph.program) {
@@ -156,12 +155,12 @@ fn graph_keyed_effect_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
 }
 
 ///|
-pub fn graph_with_completed_keyed_effect_input(
+pub fn graph_with_completed_keyed_source_input(
   graph : CheckedDAG,
   task : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> CheckedDAG? {
-  guard graph_keyed_effect_plan_input(graph) is Some(slot) &&
+  guard graph_keyed_source_plan_input(graph) is Some(slot) &&
     task == slot.consumer &&
     @execution.supplied_relation_read_matches_input(
       read,

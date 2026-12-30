@@ -81,9 +81,9 @@ pub fn graph_data_at(CheckedDAG, Int32) -> DataEdge?
 
 pub fn graph_data_count(CheckedDAG) -> Int32
 
-pub fn graph_keyed_effect_plan_input(CheckedDAG) -> LocalInputSlot?
-
 pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
+
+pub fn graph_keyed_source_plan_input(CheckedDAG) -> LocalInputSlot?
 
 pub fn graph_ordered_inputs_complete(CheckedDAG) -> Bool
 
@@ -131,9 +131,9 @@ pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_with_completed_keyed_effect_input(CheckedDAG, Int32, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
-
 pub fn graph_with_completed_keyed_model_input(CheckedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
+
+pub fn graph_with_completed_keyed_source_input(CheckedDAG, Int32, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
 
 pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
 

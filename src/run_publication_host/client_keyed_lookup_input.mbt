@@ -1157,8 +1157,25 @@ pub fn complete_client_keyed_lookup_dag_input(
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let acquisition = client_keyed_lookup_acquisition(lookup)
   guard client_keyed_lookup_dag_matches(lookup, run) &&
-    acquisition.program is KeyedPure(prepared) &&
-    client_keyed_pending_dag_input(prepared, acquisition) is Some(task) &&
+    acquisition.program is KeyedPure(prepared) else {
+    return Err(ForeignLeft)
+  }
+  if lookup.left.composed is Some(original) &&
+    original.origin is SourceReadOrigin(owner, same) {
+    guard physical_equal(owner, prepared) &&
+      physical_equal(same, run) &&
+      client_composed_keyed_original_current(original) &&
+      client_keyed_acquisition_coordinates(acquisition) is Some((_, task, _)) else {
+      return Err(ForeignLeft)
+    }
+    return finish_client_keyed_lookup_input(lookup).bind(read => {
+      @strategy.bind_captured_completed_keyed_source_input(run, task, read).map_err(_ => {
+          Assembly("ForeignCapturedGraph")
+        },
+      )
+    })
+  }
+  guard client_keyed_pending_dag_input(prepared, acquisition) is Some(task) &&
     lookup.left.composed is None &&
     lookup.left.source is Some(source) &&
     @strategy.captured_task_source_original_matches(run, 0, source) else {
@@ -1212,6 +1229,16 @@ pub fn client_keyed_lookup_dag_matches(
       @strategy.captured_effect_run_matches_preparation(
         host,
         run,
+        prepared.graph,
+      )
+    ) ||
+    (
+      lookup.left.composed is Some(original) &&
+      original.origin is SourceReadOrigin(owner, same) &&
+      physical_equal(owner, prepared) &&
+      physical_equal(same, run) &&
+      @strategy.source_inputs_dag_matches_original(
+        @strategy.captured_dag_graph(run),
         prepared.graph,
       )
     )

@@ -117,6 +117,8 @@ pub fn bind_query_response_original(RowAcquisition, RowDeclaration, @query_plann
 
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
+pub fn borrow_dag_row_captured_inputs(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
+
 pub fn borrow_query_row_capture(Int32, @query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Ledger, @physical_resources.Reservation, @physical_resources.Holding) -> RowCapturedInput?
 
 pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
@@ -174,6 +176,8 @@ pub fn complete_row_capture_task(RowSourceCapture, @physical_strategy_host.Captu
 pub fn consume_row_run_observation_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]
 
 pub fn consume_row_run_response_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]
+
+pub fn dag_row_captured_inputs_available(RowCapturedInputs, @physical_resources.Ledger) -> Bool
 
 pub let declaration_limits : RowDeclarationLimits
 

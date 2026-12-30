@@ -66,13 +66,13 @@ pub fn begin_resident_transfer(CapturedDAG, ResidentTable, Int64, Int64) -> Resu
 
 pub fn begin_task_execution_use(CapturedDAG, TaskExecution) -> Result[Unit, @physical_resources.LedgerIssue]
 
+pub fn bind_captured_completed_keyed_source_input(CapturedDAG, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
+
 pub fn bind_captured_effect_command_key_workspace(CapturedEffectCommandKeyValidation, @physical_resources.SharedBorrow) -> Bool
 
 pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int32, @check_environment.StoreCommandBinding, @value_admission.CheckedValue, Int32) -> Result[CapturedEffectCommandTarget, CapturedEffectProposalIssue]
 
 pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
-
-pub fn bind_captured_effect_completed_keyed_source_input(CapturedEffectRunDAG, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
 
 pub fn bind_captured_effect_input_current(CapturedDAG, () -> Bool) -> Bool
 
@@ -252,8 +252,6 @@ pub fn captured_effect_keyed_edge_input(CapturedEffectRunDAG, Int32, Int32, Int3
 
 pub fn captured_effect_keyed_inputs_ready(CapturedEffectRunDAG, Int32, Int32) -> Bool
 
-pub fn captured_effect_keyed_prefix_input_matches(CapturedEffectRunDAG, Int32, Int32, Int32, @execution_relation.ProducerRead) -> Bool
-
 pub fn captured_effect_keyed_supplied_input_matches(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool
 
 pub fn captured_effect_local_result_at(CapturedEffectInputs, Int32) -> CapturedEffectLocalResult?
@@ -373,6 +371,8 @@ pub fn captured_effect_task_control_started(CapturedEffectRunDAG, CapturedTaskBo
 pub fn captured_execution_input_statistics(CapturedDAG, Int32) -> CapturedExecutionRootStatistics?
 
 pub fn captured_execution_root_statistics(CapturedDAG) -> CapturedExecutionRootStatistics?
+
+pub fn captured_keyed_prefix_input_matches(CapturedDAG, Int32, Int32, Int32, @execution_relation.ProducerRead) -> Bool
 
 pub fn captured_local_carrier_release_ready(CapturedDAG, Int32) -> Bool
 

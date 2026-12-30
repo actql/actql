@@ -1,10 +1,10 @@
 ///|
 // Real checked file-content Source declaration with content_ref Carrier DATA.
 // No Native read profile or provider/Store success is manufactured here.
-fn generic_file_effect_fixture(
+fn generic_file_keyed_fixture_source(
   whole~ : Bool = false,
   lookup_bytes~ : Int32 = 32768,
-  lookup_decoded_bytes? : Int32,
+  lookup_decoded_bytes~ : Int32?,
   nullable_path~ : Bool = false,
   installed_rows~ : Bool = false,
   whole_request~ : Bool = false,
@@ -12,11 +12,7 @@ fn generic_file_effect_fixture(
   split_whole~ : Bool = false,
   named_result~ : Bool = false,
   writer_slice~ : Bool = false,
-) -> (
-  PreparedClientEffectComputation,
-  ClientKeyedAcquisition,
-  @row_host.RowDeclaration,
-) raise {
+) -> (String, @checked.CheckEnvironment, @row_host.RowDeclaration) raise {
   let files = "{\"path\":{\"nullable\":false,\"type\":\"string\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
   let files = if nullable_path {
     files.replace(
@@ -250,6 +246,38 @@ fn generic_file_effect_fixture(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
+  (document, environment, declaration)
+}
+
+///|
+fn generic_file_effect_fixture(
+  whole~ : Bool = false,
+  lookup_bytes~ : Int32 = 32768,
+  lookup_decoded_bytes? : Int32,
+  nullable_path~ : Bool = false,
+  installed_rows~ : Bool = false,
+  whole_request~ : Bool = false,
+  split~ : Bool = false,
+  split_whole~ : Bool = false,
+  named_result~ : Bool = false,
+  writer_slice~ : Bool = false,
+) -> (
+  PreparedClientEffectComputation,
+  ClientKeyedAcquisition,
+  @row_host.RowDeclaration,
+) raise {
+  let (document, environment, declaration) = generic_file_keyed_fixture_source(
+    whole~,
+    lookup_bytes~,
+    lookup_decoded_bytes~,
+    nullable_path~,
+    installed_rows~,
+    whole_request~,
+    split~,
+    split_whole~,
+    named_result~,
+    writer_slice~,
+  )
   let owner = match
     prepare_client_effect_computation(
       Unsubmitted,
@@ -288,6 +316,134 @@ fn generic_file_effect_fixture(
     .unwrap()
     .unwrap()
   (owner, keyed, declaration)
+}
+
+///|
+test "read-only listing UNION with a content key retains the original deferred compiler input" {
+  let (document, environment, _) = generic_file_keyed_fixture_source(
+    lookup_decoded_bytes=None,
+    split=true,
+    split_whole=true,
+    named_result=true,
+  )
+  let pure = @json.parse(document)
+  guard pure is Object(fields) &&
+    fields["stages"] is Array([_, _, Object(join)]) &&
+    join["steps"] is Array(steps) &&
+    steps.length() == 3 &&
+    join["results"] is Object(results) &&
+    join.get("effects") is Some(_) else {
+    fail("expected one effect on the original keyed consumer")
+  }
+  join.remove("effects")
+  // The external read publishes the JOIN directly. Do not keep the Writer's
+  // derive suffix: it exercises the separate intermediate-Result splitter.
+  steps.pop() |> ignore
+  results.remove("out")
+  let prepared = prepare_effect_free_client_program(
+    pure.stringify(),
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let graph = prepared_client_graph(prepared)
+  assert_false(@strategy.graph_program_has_effects(graph))
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  guard checked_keyed_source_coordinates(prepared, None).unwrap()
+    is Some((stage, input, join)) else {
+    fail("expected one original checked content request")
+  }
+  let acquisition = prepare_client_keyed_acquisition(
+    prepared,
+    stage,
+    input,
+    1000000,
+    join_step=Some(join),
+  ).unwrap()
+  assert_true(client_keyed_acquisition_matches_program(acquisition, prepared))
+  guard client_keyed_acquisition_coordinates(acquisition)
+    is Some((2, consumer, 1)) &&
+    @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) else {
+    fail("the original content input must remain deferred")
+  }
+  assert_eq(slot.consumer, consumer)
+  let limits = client_standard_pure_compilation_limits()
+  assert_true(
+    prepared_client_pure_measurement_storage(prepared, limits) is Ok(_),
+  )
+  assert_true(
+    measure_prepared_client_pure_compilation_construction(
+      prepared,
+      run_materials_manifests(),
+      prepared_client_values_sequence_limits(prepared),
+      limits.max_facts,
+      limits.max_witnesses,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    issue_prepared_client_task_plan_graph(
+      prepared,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+    )
+    is Ok(_),
+  )
+  let compilation = issue_prepared_client_task_compilation(
+    prepared,
+    run_materials_manifests(),
+    prepared_client_values_sequence_limits(prepared),
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let run = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    run, "local", "split-listing", "2026-12-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  assert_true(
+    bind_client_task_run(prepared, compilation, run.admission, definition)
+    is Ok(_),
+  )
+  let identity = @checked.source_identity(@strategy.graph_program(graph))
+  let originals = []
+  for stage in 0..<2 {
+    let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
+    guard @acquisition.select_source_acquisition_route(requests, 0, 1000000)
+      is Ok(WholeInputRoute(value)) else {
+      fail("each checked listing uses its Whole source input")
+    }
+    originals.push(value)
+  }
+  let physical = @strategy.prepare_source_inputs_dag(graph, originals).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 1000000,
+    attempts: 128,
+    holdings: 128,
+    transfer_bytes: 4000000L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let pending = @strategy.open_pending_source_inputs_dag(physical, ledger).unwrap()
+  assert_eq(@strategy.next_captured_task(pending), Some(0))
+  assert_false(@strategy.captured_task_completed(pending, consumer))
+  @strategy.stop_captured_dag(pending)
+  assert_true(@strategy.retire_captured_task_consumers(pending))
 }
 
 ///|
@@ -414,7 +570,7 @@ test "split Source-only Effect defers only its original keyed port" {
   let (owner, keyed, _) = generic_file_effect_fixture(split=true)
   let graph = client_effect_program_view(owner).graph
   let (stage, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
-  guard @strategy_view.graph_keyed_effect_plan_input(graph) is Some(slot) else {
+  guard @strategy_view.graph_keyed_source_plan_input(graph) is Some(slot) else {
     fail("checked split keyed port")
   }
   assert_eq(slot.consumer, task)

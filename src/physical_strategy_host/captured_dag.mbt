@@ -312,6 +312,7 @@ pub fn open_pending_source_inputs_dag(
     [],
     pending_source_inputs=true,
     pending_acquisitions=graph.capture_count() > 0,
+    deferred_source_keyed=@graph.graph_keyed_source_plan_input(graph) is Some(_),
   )
 }
 
@@ -760,7 +761,7 @@ pub fn open_captured_effect_deferred_keyed_source_run_dag(
   task : Int32,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   let graph = checked.computation.graph_value()
-  guard @graph.graph_keyed_effect_plan_input(graph) is Some(slot) &&
+  guard @graph.graph_keyed_source_plan_input(graph) is Some(slot) &&
     slot.consumer == task else {
     return Err(ForeignCapture)
   }
@@ -1083,7 +1084,7 @@ fn open_checked_dag(
   }
   if !graph_ordered_inputs_complete(graph) &&
     !(deferred_source_keyed &&
-    @graph.graph_keyed_effect_plan_input(graph) is Some(_)) &&
+    @graph.graph_keyed_source_plan_input(graph) is Some(_)) &&
     !deferred_keyed
     .map(original => {
       graph_keyed_model_plan_inputs_complete(graph, original.0, original.1)
@@ -3356,7 +3357,7 @@ pub fn open_source_inputs_effect_run_dag(
     guard deferred_keyed is None &&
       keyed is None &&
       source_results.is_empty() &&
-      @graph.graph_keyed_effect_plan_input(graph) is Some(slot) &&
+      @graph.graph_keyed_source_plan_input(graph) is Some(slot) &&
       slot.consumer == task else {
       return Err(ForeignCapture)
     }
@@ -3461,28 +3462,27 @@ pub fn bind_captured_effect_completed_keyed_input(
     is Some(graph) else {
     return Err(NotReady)
   }
-  bind_captured_effect_keyed_input(run, graph, task, read)
+  bind_captured_keyed_input(run, graph, task, read)
 }
 
 ///|
-pub fn bind_captured_effect_completed_keyed_source_input(
-  value : CapturedEffectRunDAG,
+pub fn bind_captured_completed_keyed_source_input(
+  run : CapturedDAG,
   task : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Result[Unit, RunIssue] {
-  let run = value.captured
   guard next_captured_task(run) == Some(task) &&
     run.managed_selections[task] is None &&
     !captured_task_activation_pending(run) &&
-    @graph.graph_with_completed_keyed_effect_input(run.graph, task, read)
+    @graph.graph_with_completed_keyed_source_input(run.graph, task, read)
     is Some(graph) else {
     return Err(NotReady)
   }
-  bind_captured_effect_keyed_input(run, graph, task, read)
+  bind_captured_keyed_input(run, graph, task, read)
 }
 
 ///|
-fn bind_captured_effect_keyed_input(
+fn bind_captured_keyed_input(
   run : CapturedDAG,
   graph : CheckedDAG,
   task : Int32,
@@ -3516,14 +3516,13 @@ fn bind_captured_effect_keyed_input(
 ///|
 /// The pending prefix borrows the exact committed predecessor binding already
 /// retained by this DAG. This predicate grants no new task or input lifetime.
-pub fn captured_effect_keyed_prefix_input_matches(
-  value : CapturedEffectRunDAG,
+pub fn captured_keyed_prefix_input_matches(
+  run : CapturedDAG,
   task : Int32,
   step : Int32,
   port : Int32,
   read : @execution.ProducerRead,
 ) -> Bool {
-  let run = value.captured
   guard !run.stopped &&
     run.graph.owners_at(task) is Some(owner) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
