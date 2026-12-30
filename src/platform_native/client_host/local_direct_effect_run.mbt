@@ -100,6 +100,13 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalOriginalEffectStartUnavailable", model(issue)))
     NativeLocalFileEffectModelIssue::Authority(issue) =>
       Some(("LocalSourceAuthorizationUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::UnitInvocation(issue) if model_unit_invocation_refusal(
+        issue,
+      )
+      is Some(refusal) => {
+      let (code, _) = refusal.diagnostic()
+      Some((code, source(SiteReadFailure(refusal))))
+    }
     NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) if restored_capture_refusal(
         issue,
       )
