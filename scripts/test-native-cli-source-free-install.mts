@@ -461,7 +461,10 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
     }
     assert.deepEqual(saved.sort(), admissions.sort());
     assert.equal(bytes, measured);
-    assert.equal(objects, originals.length);
+    // Each admission retains its exact packet bytes, without taking a payload slot.
+    assert.equal(originals.length, names.length + 1);
+    assert.ok(measured > 0);
+    assert.equal(objects, 0);
     assert.equal(database.prepare('DELETE FROM actql_capacity WHERE namespace = ? AND reservation_key = ?').run(namespace, key).changes, 1);
     try {
       const refusedReceipt = 'refused-result.receipt.json';
@@ -469,6 +472,7 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
       assert.equal(refused.stdout, '');
       assert.match(refused.stderr, /\bLocalReadStartRefused\b/u);
       assert.deepEqual(evidence.all(namespace), originals);
+      assert.deepEqual(database.prepare('SELECT reservation_key FROM actql_capacity WHERE namespace = ?').all(namespace), []);
       await assert.rejects(lstat(join(project, refusedReceipt)), {code: 'ENOENT'});
       assert.deepEqual(await readFile(join(project, output)), body);
       const unchanged = await lstat(join(project, output), {bigint: true});
