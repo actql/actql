@@ -32,9 +32,7 @@ pub fn prepare_client_retained_source_cleanup(
 ) -> Result[ClientRetainedSourceCleanup, ClientRetainedTaskInputIssue] {
   let prepared = materials.prepared
   let graph = prepared_client_graph(prepared)
-  guard materials.compilation is Tasks(compilation) else {
-    return Err(InvalidBinding)
-  }
+  let compilation = materials.compilation
   if @strategy.graph_task_count(graph) != 2 ||
     @strategy.graph_data_count(graph) != 1 ||
     @strategy.graph_program_has_effects(graph) ||

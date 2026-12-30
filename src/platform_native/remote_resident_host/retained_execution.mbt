@@ -121,8 +121,7 @@ fn execute_resident_retained_original_attempt(
               return Err(retained_execution_failed(Host(Refused(refusal))))
           }
       }
-      guard rebuilt.compilation is @host.Tasks(_) &&
-        admission.source is Some((source_ref, source_contract_cid)) &&
+      guard admission.source is Some((source_ref, source_contract_cid)) &&
         configuration.source.source_ref == source_ref &&
         configuration.source.source_contract_cid == source_contract_cid else {
         return Err(retained_execution_failed(Compute(Source(ForeignInput))))

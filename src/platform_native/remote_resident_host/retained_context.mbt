@@ -82,14 +82,13 @@ pub fn prepare_resident_retained_producer_context(
   guard resident_checked_task_index(materials, request) is Some(producer) &&
     resident_prepared_task_index(materials.prepared, selected.consumer_task_key)
     is Some(consumer) &&
-    consumer > producer &&
-    materials.compilation is @host.Tasks(compilation) else {
+    consumer > producer else {
     return Err(Refused(@resident.UnsupportedTask))
   }
   let edge = match
     @host.prepare_client_retained_input_edge_by_port(
       materials.prepared,
-      compilation,
+      materials.compilation,
       materials.admission,
       materials.run_definition,
       consumer,

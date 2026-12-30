@@ -433,6 +433,8 @@ pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSeri
 
 pub fn bind_client_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
+pub fn bind_client_single_local_compute_task(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, String) -> Result[ClientTaskRunBinding, ClientTaskRunBindingIssue]
+
 pub fn bind_client_table_input(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalIdentity, @logical_request_scope.LogicalRequestScope, String, @effect_application.StorageMappingReference, Int32, Int32, Int32) -> Result[ClientTableInput, ClientTableInputIssue]
 
 pub fn bind_client_table_preview(ClientTableInput, @physical_strategy_host.CapturedEffectPreviewInputs, Int32) -> Result[ClientTablePreview, ClientTableInputIssue]
@@ -2179,8 +2181,6 @@ pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> Clie
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
-pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
-
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
 
 pub fn client_saved_owner_observations(@json.Json, @json.Json, Int64, ArrayView[@effect_application.EffectLedgerEntry], Double, ClientSavedOwnerCursorKey?) -> Result[String, String]
@@ -3716,8 +3716,6 @@ pub fn prepared_client_publication_policy_bodies(PreparedClientProgram, Int32, I
 pub fn prepared_client_pure_measurement_storage(PreparedClientProgram, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 
 pub fn prepared_client_requires_query_time(PreparedClientProgram, max_work? : Int32, max_expressions_per_task? : Int32) -> Result[Bool, ClientQueryTimeIssue]
-
-pub fn prepared_client_requires_task_compilation(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_result_count(PreparedClientProgram) -> Int32
 
@@ -8228,7 +8226,6 @@ pub struct ClientPublicationWitnesses {
 pub(all) struct ClientPureCompilationConstruction {
   limits : ClientPureCompilationLimits
   parser_geometry : ClientPureCompilationParserGeometry
-  tasks : Bool
   fragments : Array[ClientTaskFragmentConstruction]
   borrowed_inputs : Array[(Int32, Int32, Int32)]
   terminal_content : (ClientSerializationGraphConstruction, @program_check.SerializationPolicyConstruction)?
@@ -8886,13 +8883,13 @@ pub fn ClientRunJournalRowOriginal::resource_state_target(Self, @run_publication
 
 pub(all) struct ClientRunMaterials {
   prepared : PreparedClientProgram
-  compilation : ClientRunCompilation
+  compilation : ClientTaskCompilation
   admission : @run_publication.RunPublicationAdmission
   run_definition : @run_publication.PublicationContract
 }
 
 pub(all) enum ClientRunMaterialsIssue {
-  Values(ClientValuesRunMaterialsIssue)
+  Input(ClientValuesRunMaterialsIssue)
   Tasks(ClientTaskRunMaterialsIssue)
 }
 

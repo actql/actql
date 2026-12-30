@@ -83,10 +83,7 @@ fn retained_compute_through_runtime(
       None =>
         @host.issue_client_task_run_materials(
           materials.prepared,
-          match materials.compilation {
-            @host.Tasks(value) => value
-            _ => abort("expected Tasks")
-          },
+          materials.compilation,
           materials.admission,
           materials.run_definition,
           environment,

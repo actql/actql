@@ -537,7 +537,6 @@ test "CTE forty-branch same Request continues through actual module body prepara
     Err(Preparation(Capacity(_))) => "Preparation.Capacity"
     Err(Preparation(_)) => "Preparation.other"
     Err(CapacityExceeded(_)) => "CapacityExceeded"
-    Err(ValuesCompilation(_)) => "ValuesCompilation"
     Err(TaskCompilation(_)) => "TaskCompilation"
     Err(_) => "other original typed module issue"
   }

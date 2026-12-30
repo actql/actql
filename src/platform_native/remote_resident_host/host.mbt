@@ -53,7 +53,7 @@ fn rebuild_materials(
       admission.limits,
     ) {
     Ok(value) => Ok(value)
-    Err(@host.ClientRunMaterialsIssue::Values(issue)) =>
+    Err(@host.ClientRunMaterialsIssue::Input(issue)) =>
       Err(MaterialsRejected(issue))
     Err(@host.ClientRunMaterialsIssue::Tasks(issue)) =>
       Err(TaskMaterialsRejected(issue))
@@ -81,10 +81,17 @@ fn admit_rebuilt_resident_materials(
   binding : @remote.RemoteInputBinding,
   now : String,
 ) -> Result[@host.ClientRunMaterials, @resident.ResidentDispatchRefusal] {
-  if rebuilt.compilation is @host.Tasks(compilation) {
+  if @strategy.graph_source_free_inputs_complete(
+      @host.prepared_client_graph(rebuilt.prepared),
+    ) {
+    if @values.bind_native_remote_values_dispatch(rebuilt, request, binding)
+      is Err(_) {
+      return Err(@resident.UnsupportedTask)
+    }
+  } else {
     // The producer dispatch must name its original checked task. A dependent
     // consumer needs the retained-input connection and remains refused here.
-    guard bind_resident_source_dispatch(rebuilt, compilation, request)
+    guard bind_resident_source_dispatch(rebuilt, rebuilt.compilation, request)
       is Ok(bound) else {
       return Err(@resident.UnsupportedTask)
     }
@@ -150,7 +157,9 @@ pub fn accept_resident_dispatch(
         Ok(value) => value
         Err(refusal) => return Ok(Refused(refusal))
       }
-      let configured = if rebuilt.compilation is @host.Tasks(_) {
+      let configured = if !@strategy.graph_source_free_inputs_complete(
+          @host.prepared_client_graph(rebuilt.prepared),
+        ) {
         // Current configuration is needed to grant any new acquisition.
         // Only an exact journaled envelope of a nonstartable attempt can report.
         let saved = match journal.require(request) {
@@ -470,80 +479,74 @@ fn open_resident_attempt_runtime(
   source_observe : ((ResidentSourceComputeEvent) -> Bool)?,
 ) -> Result[(@runtime.NativeRemoteRuntime, String?), ResidentExecutionFailure] {
   Ok(
-    match rebuilt.compilation {
-      // This resident transport installs read-only task/Values executors.
-      // An enclosing Effect Run needs the installed Effect owner instead.
-      @host.Effects(_) => return Err(failed(Refused(@resident.UnsupportedTask)))
-      @host.Tasks(compilation) => {
-        let (executor, result_definition_cid) = match
-          install_resident_source_executor(
-            rebuilt,
-            compilation,
-            binding,
-            request,
-            execution,
-            current_time,
-            observe=event => {
-              match source_observe {
-                Some(observer) => observer(event)
-                None => true
-              }
-            },
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(failed(Source(issue)))
-        }
-        let runtime = match
-          @output.open_native_remote_standard_site_runtime(
-            execution.site,
-            execution.active_runtime,
-            execution.operation_capability_cid,
-            execution.issuer_capability_cid,
-            [executor],
-            journal,
-            execution.bundles,
-            execution.budgets,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(failed(Source(Standard(issue))))
-        }
-        (runtime, result_definition_cid)
+    if !@strategy.graph_source_free_inputs_complete(
+        @host.prepared_client_graph(rebuilt.prepared),
+      ) {
+      let (executor, result_definition_cid) = match
+        install_resident_source_executor(
+          rebuilt,
+          rebuilt.compilation,
+          binding,
+          request,
+          execution,
+          current_time,
+          observe=event => {
+            match source_observe {
+              Some(observer) => observer(event)
+              None => true
+            }
+          },
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(failed(Source(issue)))
       }
-      @host.Values(compilation) => {
-        let executor = match
-          @values.install_native_remote_values_task_executor(
-            rebuilt.prepared,
-            compilation,
-            rebuilt.admission,
-            rebuilt.run_definition,
-            binding,
-            execution.installed_contracts,
-            execution.values_body,
-            execution.fixed_ms,
-            execution.per_row_ms,
-            execution.per_wire_byte_ms,
-            execution.per_pair_ms,
-            execution.limits,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(failed(Values(issue)))
-        }
-        let runtime = match
-          @values.open_native_remote_values_site_runtime(
-            execution.site,
-            execution.active_runtime,
-            execution.operation_capability_cid,
-            execution.issuer_capability_cid,
-            executor,
-            journal,
-            execution.bundles,
-            execution.budgets,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(failed(Values(issue)))
-        }
-        (runtime, Some(executor.result_definition_cid()))
+      let runtime = match
+        @output.open_native_remote_standard_site_runtime(
+          execution.site,
+          execution.active_runtime,
+          execution.operation_capability_cid,
+          execution.issuer_capability_cid,
+          [executor],
+          journal,
+          execution.bundles,
+          execution.budgets,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(failed(Source(Standard(issue))))
       }
+      (runtime, result_definition_cid)
+    } else {
+      let executor = match
+        @values.install_native_remote_values_task_executor(
+          rebuilt,
+          request,
+          binding,
+          execution.installed_contracts,
+          execution.values_body,
+          execution.fixed_ms,
+          execution.per_row_ms,
+          execution.per_wire_byte_ms,
+          execution.per_pair_ms,
+          execution.limits,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(failed(Values(issue)))
+      }
+      let runtime = match
+        @values.open_native_remote_values_site_runtime(
+          execution.site,
+          execution.active_runtime,
+          execution.operation_capability_cid,
+          execution.issuer_capability_cid,
+          executor,
+          journal,
+          execution.bundles,
+          execution.budgets,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(failed(Values(issue)))
+      }
+      (runtime, Some(executor.result_definition_cid()))
     },
   )
 }

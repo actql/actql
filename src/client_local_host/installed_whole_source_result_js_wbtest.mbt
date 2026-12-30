@@ -304,7 +304,6 @@ fn whole_source_result_publication_fixture(
       }
       fail("whole module: Construction." + label)
     }
-    Err(ValuesCompilation(_)) => fail("whole module: ValuesCompilation")
     Err(TaskCompilation(issue)) => {
       let label = match issue {
         Plan(TaskGraph(UnsupportedGraph)) => "Plan.TaskGraph.UnsupportedGraph"

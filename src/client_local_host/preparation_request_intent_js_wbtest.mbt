@@ -1162,7 +1162,6 @@ fn request_numeric_100000_profile_fixture(
         geometry,
       )
     }
-    Err(ValuesCompilation(_)) => fail("Original100000 module ValuesCompilation")
     Err(TaskCompilation(_)) => fail("Original100000 module TaskCompilation")
     Err(QueryTime(_)) => fail("Original100000 module QueryTime")
     Err(SerializationGraph(_)) =>

@@ -325,7 +325,7 @@ test "single Values compilation uses the same original output slot through modul
     retained_output=true,
     provider_factory=factory,
   )
-  assert_true(artifact is @publication_host.Values(_))
+  assert_true(artifact is @publication_host.Tasks(_))
   assert_eq(calls.val, 0)
   let spent = parent.program_artifact_work_spent
   assert_true(spent > 0L)

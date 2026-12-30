@@ -300,41 +300,28 @@ fn client_graph_uses_graph_carrier(graph : @strategy.CheckedDAG) -> Bool {
 }
 
 ///|
-/// Select the compiler from the retained owner, without issuing a Run.
-pub fn prepared_client_requires_task_compilation(
-  value : PreparedClientProgram,
-) -> Bool {
-  if @strategy.graph_task_count(value.graph) > 1 ||
-    prepared_client_result_count(value) != 1 ||
-    prepared_client_uses_graph_carrier(value) {
-    return true
-  }
-  if !@strategy.graph_source_free_inputs_complete(value.graph) {
-    // A single captured task still has an original receiving input. The
-    // direct Values compiler requires its own source-free Values root.
-    return true
-  }
-  guard @strategy.graph_task_owner(value.graph, 0) is Some(owner) else {
-    return false
-  }
-  let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
-  @pipeline.starts_with_selected_local_generator(pipeline) &&
-  !@pipeline.starts_with_values(pipeline)
-}
-
-///|
-/// Only an ordinary source-free Values program can reuse its submit decision
-/// until the publication write. Programs that call other owners keep their
-/// admission checks at those boundaries.
+/// Only the original single Values publication path uses the Account source
+/// recheck performed by its terminal Write.
 pub fn PreparedClientProgram::is_source_free_values_publication(
   self : PreparedClientProgram,
 ) -> Bool {
-  prepared_client_acquisition_count(self) == 0 &&
-  !prepared_client_requires_task_compilation(self) &&
-  !@strategy.graph_program_has_effects(self.graph) &&
-  prepared_client_serialization_occurrences(self).is_empty() &&
-  prepared_client_composed_infer_occurrences(self) is Some(occurrences) &&
-  occurrences.is_empty()
+  if prepared_client_acquisition_count(self) != 0 ||
+    @strategy.graph_task_count(self.graph) != 1 ||
+    prepared_client_result_count(self) != 1 ||
+    prepared_client_uses_graph_carrier(self) ||
+    !@strategy.graph_source_free_inputs_complete(self.graph) ||
+    @strategy.graph_program_has_effects(self.graph) ||
+    !prepared_client_serialization_occurrences(self).is_empty() ||
+    !(prepared_client_composed_infer_occurrences(self) is Some(occurrences) &&
+    occurrences.is_empty()) {
+    return false
+  }
+  guard @strategy.graph_task_owner(self.graph, 0) is Some(owner) else {
+    return false
+  }
+  let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
+  !@pipeline.starts_with_selected_local_generator(pipeline) ||
+  @pipeline.starts_with_values(pipeline)
 }
 
 ///|
@@ -1763,41 +1750,6 @@ fn measure_client_values_pipeline_graph(
     Ok(_) => ()
   }
   Ok(@encode.finish_measurement_usage(writer)) catch {
-    _ => Err(Encoding)
-  }
-}
-
-///|
-// Same original pipeline emitter, retaining construction DATA during its
-// existing visits. No second pipeline traversal or wire is constructed.
-fn measure_prepared_client_values_pipeline_construction(
-  value : PreparedClientProgram,
-  task : Int32,
-  limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[@encode.EncodingConstructionGeometry, ClientValuesPipelineIssue] {
-  let writer = @encode.construction_measuring_writer(
-    max_wire_bytes, max_nodes, max_depth,
-  ) catch {
-    _ => return Err(Encoding)
-  }
-  match
-    emit_client_values_pipeline_into(
-      value.graph,
-      task,
-      limits,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      writer,
-      preparation=Some(value),
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  Ok(@encode.finish_construction_measurement(writer)) catch {
     _ => Err(Encoding)
   }
 }

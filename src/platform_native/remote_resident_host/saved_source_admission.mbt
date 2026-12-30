@@ -10,9 +10,7 @@ fn resident_original_source_admission(
   if admission.source is Some(_) {
     return Ok(admission)
   }
-  guard rebuilt.compilation is @host.Tasks(compilation) else {
-    return Ok(admission)
-  }
+  let compilation = rebuilt.compilation
   let source = match resident_retained_task_index(rebuilt, request) {
     Some((_, selected)) => selected.source
     None => {

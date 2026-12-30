@@ -35,11 +35,12 @@ fn admit_resident_saved_task_input(
     Ok(value) => value
     Err(issue) => return Err(Refused(issue))
   }
-  if resident_saved_values_binding(rebuilt, request, binding) {
+  if @values.bind_native_remote_values_dispatch(rebuilt, request, binding)
+    is Ok(_) {
     return Ok(None)
   }
-  if rebuilt.compilation is @host.Tasks(compilation) &&
-    bind_resident_source_dispatch(rebuilt, compilation, request) is Ok(source) {
+  if bind_resident_source_dispatch(rebuilt, rebuilt.compilation, request)
+    is Ok(source) {
     return admit_resident_acquisition_binding(
         rebuilt.prepared,
         source.task,
@@ -247,29 +248,4 @@ fn resident_saved_recorded_source_cleanup(
     return Err(Refused(@resident.ForeignSource))
   }
   Ok(())
-}
-
-///|
-fn resident_saved_values_binding(
-  materials : @host.ClientRunMaterials,
-  request : @remote.DispatchRequest,
-  binding : @remote.RemoteInputBinding,
-) -> Bool {
-  guard materials.compilation is @host.Values(compilation) &&
-    @host.bind_source_free_client_values_run(
-      materials.prepared,
-      compilation,
-      materials.admission,
-      materials.run_definition,
-    )
-    is Ok(checked) else {
-    return false
-  }
-  @remote.remote_input_binding_body(binding) == "{}" &&
-  @remote.remote_input_binding_matches_dispatch(binding, request) &&
-  @remote.dispatch_request_task_scope(request) ==
-  (
-    @host.client_values_run_binding_definition_cid(checked),
-    @host.client_values_run_binding_task_key(checked),
-  )
 }

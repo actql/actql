@@ -123,7 +123,6 @@ test "same serialization compiler construction bounds cover the original complet
   let geometry = measure_prepared_client_serialization_compilation_construction(
     owner, component, manifests, limits,
   ).unwrap()
-  assert_true(geometry.tasks)
   assert_true(geometry.fragments.is_empty())
   assert_true(geometry.projections.is_empty())
   assert_eq(geometry.results.length(), 1)

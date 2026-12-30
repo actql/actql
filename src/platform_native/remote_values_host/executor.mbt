@@ -43,15 +43,47 @@ fn values_failure(
 }
 
 ///|
+/// The accepted envelope and a later cleanup both use the same exact
+/// input-free Task. Callers retain their current Site and lifetime checks.
+pub fn bind_native_remote_values_dispatch(
+  materials : @host.ClientRunMaterials,
+  request : @remote.DispatchRequest,
+  input : @remote.RemoteInputBinding,
+) -> Result[(String, String, String), NativeRemoteValuesHostIssue] {
+  guard @remote.dispatch_request_connector_registration(request) == "local" else {
+    return Err(UnsupportedProgram)
+  }
+  let (definition_cid, task_key) = @remote.dispatch_request_task_scope(request)
+  let checked = match
+    @host.bind_client_single_local_compute_task(
+      materials.prepared,
+      materials.compilation,
+      materials.admission,
+      materials.run_definition,
+      task_key,
+    ) {
+    Ok(value) => value
+    Err(ForeignRun) => return Err(ForeignRun)
+    Err(UnsupportedProgram) => return Err(UnsupportedProgram)
+  }
+  guard definition_cid == @host.client_task_run_binding_definition_cid(checked) else {
+    return Err(ForeignRun)
+  }
+  guard @remote.remote_input_binding_body(input) == "{}" &&
+    @remote.remote_input_binding_matches_dispatch(input, request) else {
+    return Err(InvalidInputBinding)
+  }
+  Ok((definition_cid, task_key, checked.result_names[0]))
+}
+
+///|
 /// Install one exact checked Values task for a native Remote Site. The
 /// selected runtime still admits the dispatch, grant, bundle and budget before
 /// invoking this executor. The admitted Run, compilation and source-free
 /// binding are fixed at installation; no dispatch can replace them.
 pub fn install_native_remote_values_task_executor(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientValuesCompilation,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
+  materials : @host.ClientRunMaterials,
+  dispatch : @remote.DispatchRequest,
   input_binding : @remote.RemoteInputBinding,
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
@@ -67,25 +99,12 @@ pub fn install_native_remote_values_task_executor(
     limits.bridge_max_name_bytes < 1 {
     return Err(InvalidLimits)
   }
-  let checked = match
-    @host.bind_source_free_client_values_run(
-      prepared, compilation, admission, run_definition,
-    ) {
+  let (run_definition_cid, task_key, result_name) = match
+    bind_native_remote_values_dispatch(materials, dispatch, input_binding) {
     Ok(value) => value
-    Err(@host.ClientValuesRunBindingIssue::ForeignRun) => return Err(ForeignRun)
-    Err(@host.ClientValuesRunBindingIssue::UnsupportedProgram) =>
-      return Err(UnsupportedProgram)
+    Err(issue) => return Err(issue)
   }
-  // This adapter has no physical input. An opaque binding identity cannot
-  // smuggle a source or a local file into an Effect-free Values task.
-  if @remote.remote_input_binding_body(input_binding) != "{}" {
-    return Err(InvalidInputBinding)
-  }
-  let run_definition_cid = @host.client_values_run_binding_definition_cid(
-    checked,
-  )
-  let task_key = @host.client_values_run_binding_task_key(checked)
-  let result_name = @host.client_values_run_binding_result_name(checked)
+  let prepared = materials.prepared
   let inventory = match
     @publication.prepare_checked_publication_inventory(
       @host.prepared_client_identity(prepared).program_definition_cid,

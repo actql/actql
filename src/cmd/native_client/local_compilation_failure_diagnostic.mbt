@@ -97,18 +97,6 @@ fn local_compilation_failure_tags(
       emit(12, local_compilation_plan_tag(cause))
       4L
     }
-    ValuesCompilation(cause) => {
-      let tag = match cause {
-        Plan(plan) => 100L + local_compilation_plan_tag(plan)
-        Material(_) => 2L
-        AoA(_) => 3L
-        Fragment(_) => 4L
-        Template(_) => 5L
-        CompiledPlan(_) => 6L
-      }
-      emit(12, tag)
-      5L
-    }
     TaskCompilation(cause) => {
       let tag = match cause {
         Plan(plan) => 100L + local_compilation_plan_tag(plan)

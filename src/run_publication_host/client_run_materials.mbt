@@ -4,30 +4,20 @@
 /// the original Run or compiled-plan identity.
 pub(all) struct ClientRunMaterials {
   prepared : PreparedClientProgram
-  compilation : ClientRunCompilation
+  compilation : ClientTaskCompilation
   admission : @publication.RunPublicationAdmission
   run_definition : @publication.PublicationContract
 }
 
 ///|
 pub(all) enum ClientRunMaterialsIssue {
-  Values(ClientValuesRunMaterialsIssue)
+  Input(ClientValuesRunMaterialsIssue)
   Tasks(ClientTaskRunMaterialsIssue)
 }
 
 ///|
-/// Select the compiler that can issue this checked Program's original Plan.
-pub fn client_run_uses_values_compilation(
-  prepared : PreparedClientProgram,
-) -> Bool {
-  prepared_client_acquisition_count(prepared) == 0 &&
-  @strategy.graph_task_count(prepared_client_graph(prepared)) == 1
-}
-
-///|
-/// A single source-free task keeps its Values identity. Acquired Runs and
-/// source-free task graphs use the checked task compiler. Both are admitted
-/// against the exact original evidence.
+/// Admit every Effect-free Run against its original Task compilation and
+/// exact Run identity, including a single original task with no input.
 pub fn admit_client_run_materials(
   materials : String,
   expected_run_definition_cid : String,
@@ -46,37 +36,21 @@ pub fn admit_client_run_materials(
       numeric_profile_cid~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Values(issue))
+    Err(issue) => return Err(Input(issue))
   }
-  if client_run_uses_values_compilation(input.prepared) {
-    let values = match
-      admit_client_values_run_materials_input(
-        input, expected_run_definition_cid, manifests, limits,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Values(issue))
-    }
-    Ok({
-      prepared: values.prepared,
-      compilation: Values(values.compilation),
-      admission: values.admission,
-      run_definition: values.run_definition,
-    })
-  } else {
-    let tasks = match
-      admit_client_task_run_materials_input(
-        input, expected_run_definition_cid, manifests, limits,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Tasks(issue))
-    }
-    Ok({
-      prepared: tasks.prepared,
-      compilation: Tasks(tasks.compilation),
-      admission: tasks.admission,
-      run_definition: tasks.run_definition,
-    })
+  let tasks = match
+    admit_client_task_run_materials_input(
+      input, expected_run_definition_cid, manifests, limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(ClientRunMaterialsIssue::Tasks(issue))
   }
+  Ok({
+    prepared: tasks.prepared,
+    compilation: tasks.compilation,
+    admission: tasks.admission,
+    run_definition: tasks.run_definition,
+  })
 }
 
 ///|

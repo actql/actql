@@ -93,11 +93,11 @@ test "native Values task installation binds the checked Run before Compute" {
     1000,
     20,
   ).unwrap()
-  let compilation = @host.issue_prepared_client_values_compilation(
+  let compilation = @host.issue_prepared_client_task_compilation(
     prepared, manifests, sequence_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
-  let template = @host.client_values_compilation_template(compilation)
-  let plan = @host.client_values_compilation_compiled_plan(compilation)
+  let template = @host.client_task_compilation_template(compilation)
+  let plan = @host.client_task_compilation_compiled_plan(compilation)
   let prepared_invocation = @publication.seal_run_evidence_value(
     "prepared_invocation",
     "{\"version\":\"actql-prepared-invocation/0.1\"," +
@@ -143,15 +143,14 @@ test "native Values task installation binds the checked Run before Compute" {
     10000,
     100,
   ).unwrap()
-  let checked = @host.bind_source_free_client_values_run(
-    prepared, compilation, admission, definition,
+  let checked = @host.bind_client_single_local_compute_task(
+    prepared, compilation, admission, definition, "task_0",
   ).unwrap()
   assert_eq(
-    @host.client_values_run_binding_definition_cid(checked),
+    @host.client_task_run_binding_definition_cid(checked),
     @publication.publication_contract_identity(definition),
   )
-  assert_eq(@host.client_values_run_binding_task_key(checked), "values_0")
-  assert_eq(@host.client_values_run_binding_result_name(checked), "answer")
+  assert_eq(@host.client_task_run_binding_result_names(checked), ["answer"])
   let request = @host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -169,12 +168,13 @@ test "native Values task installation binds the checked Run before Compute" {
     evidence_issuer_capability_cid: "sha256:" + "4".repeat(64),
     grant_cid: "sha256:" + "5".repeat(64),
   }
-  let dispatch = @host.prepare_source_free_client_values_dispatch(
-    checked, request, 1, "site-values-dispatch", site,
+  let dispatch = @host.prepare_client_task_dispatch(
+    prepared, compilation, admission, definition, request, 0, 1, "site-values-dispatch",
+    site,
   ).unwrap()
   assert_eq(
     @remote.dispatch_request_task_scope(dispatch),
-    (@publication.publication_contract_identity(definition), "values_0"),
+    (@publication.publication_contract_identity(definition), "task_0"),
   )
   assert_eq(@remote.dispatch_request_budget_cid(dispatch), site.budget_cid)
   let foreign_input = @host.prepare_client_request_identity(
@@ -184,21 +184,23 @@ test "native Values task installation binds the checked Run before Compute" {
     "sha256:" + "e".repeat(64),
   ).unwrap()
   assert_true(
-    @host.prepare_source_free_client_values_dispatch(
-      checked, foreign_input, 1, "site-values-dispatch", site,
+    @host.prepare_client_task_dispatch(
+      prepared, compilation, admission, definition, foreign_input, 0, 1, "site-values-dispatch",
+      site,
     )
-    is Err(@host.ClientValuesDispatchIssue::ForeignRequest),
+    is Err(@host.ClientTaskDispatchIssue::ForeignRequest),
   )
-  assert_true(
-    @host.prepare_source_free_client_values_dispatch(
-      checked,
-      request,
-      1,
-      "site-values-dispatch",
-      { ..site, connector_registration: "duckdb", },
-    )
-    is Err(@host.ClientValuesDispatchIssue::UnsupportedSite),
-  )
+  let foreign_site = @host.prepare_client_task_dispatch(
+    prepared,
+    compilation,
+    admission,
+    definition,
+    request,
+    0,
+    1,
+    "site-values-dispatch",
+    { ..site, connector_registration: "duckdb", },
+  ).unwrap()
   let foreign_definition = @publication.seal_publication_contract(
     "run_definition",
     "{\"version\":\"actql-run-definition/0.1\"," +
@@ -220,10 +222,10 @@ test "native Values task installation binds the checked Run before Compute" {
     100,
   ).unwrap()
   assert_true(
-    @host.bind_source_free_client_values_run(
-      prepared, compilation, admission, foreign_definition,
+    @host.bind_client_single_local_compute_task(
+      prepared, compilation, admission, foreign_definition, "task_0",
     )
-    is Err(@host.ClientValuesRunBindingIssue::ForeignRun),
+    is Err(@host.ClientTaskRunBindingIssue::ForeignRun),
   )
   let binding = @remote.prepare_remote_input_binding("{}", 16).unwrap()
   let limits : NativeRemoteValuesTaskLimits = {
@@ -284,11 +286,19 @@ test "native Values task installation binds the checked Run before Compute" {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let registered = install_native_remote_values_task_executor(
+  let materials : @host.ClientRunMaterials = {
     prepared,
     compilation,
     admission,
-    definition,
+    run_definition: definition,
+  }
+  assert_true(
+    bind_native_remote_values_dispatch(materials, foreign_site, binding)
+    is Err(UnsupportedProgram),
+  )
+  let registered = install_native_remote_values_task_executor(
+    materials,
+    dispatch,
     binding,
     installed,
     assets.values,
@@ -300,11 +310,15 @@ test "native Values task installation binds the checked Run before Compute" {
   )
   assert_true(registered is Ok(_))
   assert_true(
+    @host.bind_client_single_local_compute_task(
+      prepared, compilation, admission, definition, "values_0",
+    )
+    is Err(@host.ClientTaskRunBindingIssue::UnsupportedProgram),
+  )
+  assert_true(
     install_native_remote_values_task_executor(
-      prepared,
-      compilation,
-      admission,
-      definition,
+      materials,
+      dispatch,
       @remote.prepare_remote_input_binding("{\"source\":1}", 32).unwrap(),
       installed,
       assets.values,
@@ -318,10 +332,8 @@ test "native Values task installation binds the checked Run before Compute" {
   )
   assert_true(
     install_native_remote_values_task_executor(
-      prepared,
-      compilation,
-      admission,
-      definition,
+      materials,
+      dispatch,
       binding,
       installed,
       assets.values,

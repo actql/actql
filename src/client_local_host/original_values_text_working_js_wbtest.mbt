@@ -150,7 +150,6 @@ test "original few long Values retain their complete text working demand" {
     Installed(_) => fail("ModuleInstalled")
     CapacityExceeded(_) => fail("ModuleCapacityExceeded")
     Construction(_) => fail("ModuleConstruction")
-    ValuesCompilation(_) => fail("ModuleValuesCompilation")
     TaskCompilation(_) => fail("ModuleTaskCompilation")
     _ => fail("ModuleOther")
   }

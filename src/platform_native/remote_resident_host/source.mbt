@@ -141,10 +141,7 @@ fn resident_source_dispatch_role(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Result[ResidentSourceDispatchRole, ResidentSourceIssue] {
-  guard materials.compilation is @host.Tasks(compilation) else {
-    return Err(UnsupportedSource)
-  }
-  bind_resident_source_dispatch(materials, compilation, request).map(bound => {
+  bind_resident_source_dispatch(materials, materials.compilation, request).map(bound => {
     bound.role
   })
 }

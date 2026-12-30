@@ -2103,7 +2103,6 @@ pub suberror ClientRequestProgramPlanIssue {
   Preparation(ClientRequestPreparationIssue)
   Installed(ClientInstalledManagedRunIssue)
   Construction(@run_publication_host.ClientValuesExecutablePlanIssue)
-  ValuesCompilation(@run_publication_host.ClientValuesCompilationIssue)
   TaskCompilation(@run_publication_host.ClientTaskCompilationIssue)
   QueryTime(@run_publication_host.ClientQueryTimeIssue)
   SerializationGraph(@run_publication_host.ClientSerializationPlanGraphIssue)

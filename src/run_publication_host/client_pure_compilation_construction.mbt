@@ -8,7 +8,6 @@
 pub(all) struct ClientPureCompilationConstruction {
   limits : ClientPureCompilationLimits
   parser_geometry : ClientPureCompilationParserGeometry
-  tasks : Bool
   fragments : Array[ClientTaskFragmentConstruction]
   borrowed_inputs : Array[(Int32, Int32, Int32)]
   terminal_content : (
@@ -85,64 +84,6 @@ fn measure_client_compilation_array(
 }
 
 ///|
-fn measure_client_values_fragment_construction(
-  value : PreparedClientProgram,
-  limits : @lower.SequenceLimits,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> Result[ClientTaskFragmentConstruction, ClientValuesFragmentIssue] {
-  let pipeline = match
-    measure_prepared_client_values_pipeline_construction(
-      value, 0, limits, bytes, nodes, depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(AoA(Pipeline(issue)))
-  }
-  guard @strategy.graph_task_owner(value.graph, 0) is Some(owner) &&
-    @lower.node_at(
-      @lower.bound_preparation(owner),
-      @pipeline.step_count(@lower.pipeline(@lower.bound_preparation(owner))) - 1,
-    )
-    is Some(node) &&
-    @schema.as_object(@lower.node_output_schema(node)) is Some(row) else {
-    return Err(MissingCheckedOutput)
-  }
-  let node_id = @lower.node_id(node)
-  try {
-    let contract = @encode.construction_measuring_writer(bytes, nodes, depth)
-    @contract.emit_checked(row, contract)
-    let output_contract = finish_client_compilation_measurement(contract)
-    let fragment = @encode.construction_measuring_writer(bytes, nodes, depth)
-    emit_client_values_fragment_body(
-      fragment,
-      node_id,
-      measured_client_compilation_geometry(pipeline),
-      (),
-      (),
-      (value, writer) => emit_client_compilation_measurement(writer, value),
-      measure_client_fragment_cid,
-    )
-    let fragment = finish_client_compilation_measurement(fragment)
-    Ok({
-      initial_pipeline: @encode.construction_geometry_usage(pipeline),
-      pipeline: @encode.construction_geometry_usage(pipeline),
-      fragment: fragment.usage,
-      pipeline_geometry: Some(pipeline),
-      fragment_geometry: fragment.shape,
-      output_contract_geometry: output_contract.shape,
-      input_contracts: [],
-      output_contract: output_contract.usage,
-      output_carrier: "relation",
-      node_id,
-      output_port: node_id,
-    })
-  } catch {
-    _ => Err(Encoding)
-  }
-}
-
-///|
 /// Measure all components of the SAME selected pure compiler before issuing
 /// their wires, identities and canonical trees. Distinct tasks, Results,
 /// repeated input edges and complete Carrier contracts remain distinct inputs.
@@ -209,8 +150,6 @@ fn measure_prepared_client_compilation_construction_owned(
     ) {
     return Err(InvalidLimits)
   }
-  let tasks = !components.is_empty() ||
-    prepared_client_requires_task_compilation(value)
   let graph = value.graph
   let count = @strategy.graph_task_count(graph)
   let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph)
@@ -362,25 +301,12 @@ fn measure_prepared_client_compilation_construction_owned(
       )
       continue
     }
-    let fragment = if tasks {
-      match
-        measure_prepared_client_task_fragment_construction(
-          value, task, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(TaskGraph(Fragment(issue)))
-      }
-    } else {
-      if task != 0 {
-        return Err(Graph(UnsupportedGraph))
-      }
-      match
-        measure_client_values_fragment_construction(
-          value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Graph(Fragment(issue)))
-      }
+    let fragment = match
+      measure_prepared_client_task_fragment_construction(
+        value, task, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(TaskGraph(Fragment(issue)))
     }
     fragments.push(fragment)
     graph_nodes.push({
@@ -518,56 +444,50 @@ fn measure_prepared_client_compilation_construction_owned(
     profiles.push(profile)
   }
   try {
-    if tasks {
-      for index in 0..<@strategy.graph_data_count(graph) {
-        guard @strategy.graph_data_at(graph, index) is Some(edge) &&
-          outputs.get(@strategy.data_edge_producer(edge))
-          is Some((source_node, source_port, source_carrier)) &&
-          inputs.get(@strategy.data_edge_consumer(edge)) is Some(destination) &&
-          client_task_edge_input(graph, edge) is Some((input_name, _)) else {
-          return Err(TaskGraph(InvalidEdge))
-        }
-        let projection = match
-          measure_client_task_result_input_projection(
-            graph, index, source_node, source_port,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(TaskGraph(issue))
-        }
-        let (source_node, source_port) = match projection {
-          None => (source_node, source_port)
-          Some(projection) => {
-            projections.push(projection)
-            graph_nodes.push(
-              unknown_client_compilation_geometry(projection.node),
-            )
-            graph_edges.push(
-              unknown_client_compilation_geometry(projection.edge),
-            )
-            (
-              client_compilation_result_input_node_id(index),
-              match @strategy_view.graph_result_input_port(graph, index) {
-                Ok(Some(port)) => client_task_result_input_output(port)
-                _ => return Err(TaskGraph(InvalidEdge))
-              },
-            )
-          }
-        }
-        let writer = @encode.construction_measuring_writer(
-          2147483647, 2147483647, 2147483647,
-        )
-        emit_client_compilation_data_edge(
-          writer,
-          source_carrier,
-          (),
-          source_node,
-          source_port,
-          destination,
-          input_name,
-          measure_client_fragment_cid,
-        )
-        graph_edges.push(finish_client_compilation_measurement(writer))
+    for index in 0..<@strategy.graph_data_count(graph) {
+      guard @strategy.graph_data_at(graph, index) is Some(edge) &&
+        outputs.get(@strategy.data_edge_producer(edge))
+        is Some((source_node, source_port, source_carrier)) &&
+        inputs.get(@strategy.data_edge_consumer(edge)) is Some(destination) &&
+        client_task_edge_input(graph, edge) is Some((input_name, _)) else {
+        return Err(TaskGraph(InvalidEdge))
       }
+      let projection = match
+        measure_client_task_result_input_projection(
+          graph, index, source_node, source_port,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(TaskGraph(issue))
+      }
+      let (source_node, source_port) = match projection {
+        None => (source_node, source_port)
+        Some(projection) => {
+          projections.push(projection)
+          graph_nodes.push(unknown_client_compilation_geometry(projection.node))
+          graph_edges.push(unknown_client_compilation_geometry(projection.edge))
+          (
+            client_compilation_result_input_node_id(index),
+            match @strategy_view.graph_result_input_port(graph, index) {
+              Ok(Some(port)) => client_task_result_input_output(port)
+              _ => return Err(TaskGraph(InvalidEdge))
+            },
+          )
+        }
+      }
+      let writer = @encode.construction_measuring_writer(
+        2147483647, 2147483647, 2147483647,
+      )
+      emit_client_compilation_data_edge(
+        writer,
+        source_carrier,
+        (),
+        source_node,
+        source_port,
+        destination,
+        input_name,
+        measure_client_fragment_cid,
+      )
+      graph_edges.push(finish_client_compilation_measurement(writer))
     }
     measure_client_compilation_final_construction(
       value,
@@ -577,7 +497,6 @@ fn measure_prepared_client_compilation_construction_owned(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      tasks,
       fragments,
       borrowed_inputs,
       results,
@@ -610,7 +529,6 @@ fn measure_client_compilation_final_construction(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  tasks : Bool,
   fragments : Array[ClientTaskFragmentConstruction],
   borrowed_inputs : Array[(Int32, Int32, Int32)],
   results : Array[(Int32, Int32, Int32)],
@@ -761,7 +679,6 @@ fn measure_client_compilation_final_construction(
         max_nodes,
         max_depth,
       },
-      tasks,
       fragments,
       borrowed_inputs,
       terminal_content,

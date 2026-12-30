@@ -63,8 +63,7 @@ fn admit_resident_completed_envelope(
     Err(issue) => return Err(Refused(issue))
   }
   let (_, task_key) = @remote.dispatch_request_task_scope(request)
-  guard materials.compilation is @host.Tasks(_) &&
-    @host.prepared_client_task_index_for_node(materials.prepared, task_key)
+  guard @host.prepared_client_task_index_for_node(materials.prepared, task_key)
     is Some(task) else {
     return Err(Refused(@resident.UnsupportedTask))
   }

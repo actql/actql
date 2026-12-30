@@ -177,10 +177,9 @@ fn resident_checked_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
 ) -> Int32? {
-  guard materials.compilation is @host.Tasks(compilation) &&
-    @host.bind_client_task_run(
+  guard @host.bind_client_task_run(
       materials.prepared,
-      compilation,
+      materials.compilation,
       materials.admission,
       materials.run_definition,
     )
@@ -203,13 +202,10 @@ fn resident_retained_task_route_at(
   task : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[@host.ClientRetainedTaskRoute, ResidentHostIssue] {
-  guard materials.compilation is @host.Tasks(compilation) else {
-    return Err(Refused(@resident.UnsupportedTask))
-  }
   let edge = match
     @host.prepare_client_retained_input_edge(
       materials.prepared,
-      compilation,
+      materials.compilation,
       materials.admission,
       materials.run_definition,
       task,

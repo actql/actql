@@ -640,7 +640,7 @@ test "saved plural INFER remains bounded and refuses Values Source and Effect re
       run_materials_manifests(),
       run_materials_limits(),
     )
-    is Err(Values(MaterialsEvidence("infer_execution_contracts"))),
+    is Err(Input(MaterialsEvidence("infer_execution_contracts"))),
   )
   assert_true(
     admit_client_effect_run_materials(

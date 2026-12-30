@@ -1305,9 +1305,6 @@ test "actual Request compiler retains its original installed ordered contract be
     @publication_host.client_standard_effect_computation_limits(),
   )
   let prepared = parent.compiled_program.unwrap()
-  assert_true(
-    @publication_host.prepared_client_requires_task_compilation(prepared),
-  )
   let contracts = request_program_module_contracts()
   assert_true(contracts.original.value.ordered_contract is Some(_))
   let calls = Ref(0)

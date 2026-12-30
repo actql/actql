@@ -61,7 +61,7 @@ fn acquisition_runtime_case(
   )
   let materials : @host.ClientRunMaterials = {
     prepared,
-    compilation: @host.Tasks(compilation),
+    compilation,
     admission: @host.client_compiled_run_admission(allowed),
     run_definition: definition,
   }

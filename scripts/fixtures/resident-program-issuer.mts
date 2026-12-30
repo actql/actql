@@ -13,7 +13,6 @@ export type Tasks = Handle<'tasks'>;
 export type Admission = Handle<'admission'>;
 export type Definition = Handle<'definition'>;
 type Allowed = Handle<'allowed'>;
-type Values = Handle<'values'>;
 type EffectProgram = Handle<'effect-program'>;
 type EffectCompilation = Handle<'effect-compilation'>;
 export type EffectAdmission = Handle<'effect-admission'>;
@@ -48,17 +47,8 @@ type AdmissionArguments = [context: string, policy: string, expiresAt: string];
 type MaterialsArguments = [environment: Environment, wire: string, document: string, parameters?: string];
 
 export interface ResidentProgramBindings extends FixtureTaskIssuer {
-  clientValuesHostCompile(prepared: Program): Result<Values>;
-  clientValuesHostCompiledPlanWire(values: Values): string;
-  clientValuesHostIssueAllowedRun(program: Program, values: Values, ...facts: AdmissionArguments): Result<Allowed>;
-  clientValuesHostIssueSourceFreeRunDefinition(program: Program, values: Values, admission: Admission,
-    ...facts: DefinitionArguments): Result<Definition>;
-  clientValuesHostIssueSourceFreeRunMaterials(program: Program, values: Values, admission: Admission,
-    definition: Definition, ...facts: MaterialsArguments): Result<string>;
   clientValuesHostIssueTaskRunMaterials(program: Program, tasks: Tasks, admission: Admission,
     definition: Definition, ...facts: MaterialsArguments): Result<string>;
-  clientValuesHostResultNames(compilation: Values): string[];
-  clientValuesHostResultDefinitions(program: Program, values: Values): Result<string[]>;
   clientValuesHostTaskResultDefinitions(program: Program, tasks: Tasks): Result<string[]>;
   clientValuesHostTaskExecutionShape(program: Program): [taskCount: number, acquisitionCount: number];
   clientValuesHostTaskKeys(program: Program): Result<string[]>;
@@ -162,19 +152,10 @@ export function residentProgramIssuer(host: ResidentProgramBindings) {
     prepare(document: string, format: 'json', environment: Environment): Program {
       return value(host.clientValuesHostPrepare(document, format, environment, undefined, undefined));
     },
-    compileValues: (prepared: Program) => value(host.clientValuesHostCompile(prepared)),
     compileTasks: (prepared: Program): Tasks => value(host.clientValuesHostCompileTasks(prepared)),
-    issueAllowedRun(prepared: Program, compilation: Values, facts: AdmissionFacts) {
-      return allowedFacts(value(host.clientValuesHostIssueAllowedRun(prepared, compilation,
-        facts.executionContextCid, facts.hostPolicyCid, facts.expiresAt)));
-    },
     issueAllowedTaskRun(prepared: Program, compilation: Tasks, facts: AdmissionFacts) {
       return allowedFacts(value(host.clientValuesHostIssueAllowedTaskRun(prepared, compilation,
         facts.executionContextCid, facts.hostPolicyCid, facts.expiresAt)));
-    },
-    issueSourceFreeRunDefinition(prepared: Program, compilation: Values, admission: Admission,
-      ...facts: DefinitionArguments) {
-      return value(host.clientValuesHostIssueSourceFreeRunDefinition(prepared, compilation, admission, ...facts));
     },
     issueTaskRunDefinition(prepared: Program, compilation: Tasks, admission: Admission,
       ...facts: DefinitionArguments): Definition {
@@ -184,21 +165,12 @@ export function residentProgramIssuer(host: ResidentProgramBindings) {
       wire: host.clientValuesHostRunDefinitionWire(definition),
       cid: host.clientValuesHostRunDefinitionCid(definition),
     }),
-    privateCompilationWires: (compilation: Values) => ({compiledPlan: host.clientValuesHostCompiledPlanWire(compilation)}),
     privateTaskCompilationWires: (compilation: Tasks) => ({compiledPlan: host.clientValuesHostTaskCompiledPlanWire(compilation)}),
-    issueSourceFreeRunMaterials(prepared: Program, compilation: Values, admission: Admission,
-      definition: Definition, materials: Materials) {
-      return originalMaterials(host.clientValuesHostIssueSourceFreeRunMaterials(prepared, compilation, admission,
-        definition, materials.environment, materials.environmentWire, materials.document, materials.parametersWire));
-    },
     issueTaskRunMaterials(prepared: Program, compilation: Tasks, admission: Admission,
       definition: Definition, materials: Materials) {
       return originalMaterials(host.clientValuesHostIssueTaskRunMaterials(prepared, compilation, admission,
         definition, materials.environment, materials.environmentWire, materials.document, materials.parametersWire));
     },
-    resultDefinitions: (prepared: Program, compilation: Values) =>
-      resultDefinitions(host.clientValuesHostResultDefinitions(prepared, compilation),
-        host.clientValuesHostResultNames(compilation)),
     taskResultDefinitions: (prepared: Program, compilation: Tasks) =>
       resultDefinitions(host.clientValuesHostTaskResultDefinitions(prepared, compilation),
         host.clientValuesHostTaskResultNames(compilation)),

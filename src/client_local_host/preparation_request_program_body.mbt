@@ -448,7 +448,6 @@ pub suberror ClientRequestProgramPlanIssue {
   Preparation(ClientRequestPreparationIssue)
   Installed(ClientInstalledManagedRunIssue)
   Construction(@publication_host.ClientValuesExecutablePlanIssue)
-  ValuesCompilation(@publication_host.ClientValuesCompilationIssue)
   TaskCompilation(@publication_host.ClientTaskCompilationIssue)
   QueryTime(@publication_host.ClientQueryTimeIssue)
   SerializationGraph(@publication_host.ClientSerializationPlanGraphIssue)
@@ -1283,35 +1282,19 @@ fn[I] prepare_request_compilation_owned(
       .map(value => @publication_host.ClientRunCompilation::Tasks(value))
       .map_err(issue => TaskCompilation(issue))
     None =>
-      if geometry.tasks {
-        @publication_host.observe_prepared_client_task_plan_encoding(
-          prepared,
-          manifests,
-          sequence,
-          limits.max_facts,
-          limits.max_witnesses,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-          nodes_out=owner.program_artifact_plan_encoding_nodes,
-        )
-        .map(value => @publication_host.ClientRunCompilation::Tasks(value))
-        .map_err(issue => TaskCompilation(issue))
-      } else {
-        @publication_host.observe_prepared_client_values_plan_encoding(
-          prepared,
-          manifests,
-          sequence,
-          limits.max_facts,
-          limits.max_witnesses,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-          nodes_out=owner.program_artifact_plan_encoding_nodes,
-        )
-        .map(value => @publication_host.ClientRunCompilation::Values(value))
-        .map_err(issue => ValuesCompilation(issue))
-      }
+      @publication_host.observe_prepared_client_task_plan_encoding(
+        prepared,
+        manifests,
+        sequence,
+        limits.max_facts,
+        limits.max_witnesses,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+        nodes_out=owner.program_artifact_plan_encoding_nodes,
+      )
+      .map(value => @publication_host.ClientRunCompilation::Tasks(value))
+      .map_err(issue => TaskCompilation(issue))
   }
   match finish_request_program_artifact_work(owner) {
     Err(issue) => raise Preparation(issue)

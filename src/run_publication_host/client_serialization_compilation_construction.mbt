@@ -87,7 +87,6 @@ pub fn measure_prepared_client_serialization_compilation_construction(
     limits.max_wire_bytes,
     limits.max_nodes,
     limits.max_depth,
-    true,
     [],
     [],
     results,

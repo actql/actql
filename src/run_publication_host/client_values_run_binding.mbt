@@ -22,31 +22,17 @@ pub fn bind_source_free_client_values_run(
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
 ) -> Result[ClientValuesRunBinding, ClientValuesRunBindingIssue] {
-  if !physical_equal(prepared, compilation.owner) {
-    return Err(ForeignRun)
-  }
-  let identity = prepared_client_identity(prepared)
-  if @publication.check_run_publication_program_binding(
-      admission,
-      run_definition,
-      identity.program_definition_cid,
-      prepared_client_program_semantics_cid(prepared),
-      prepared_client_check_environment_cid(prepared),
-    )
-    is Err(_) ||
-    @publication.run_publication_compiled_plan_cid(admission) !=
-    @publication.publication_contract_identity(
+  if !client_pure_compiled_run_matches_admission(
+      prepared,
+      compilation.owner,
       client_values_compilation_compiled_plan(compilation),
-    ) ||
-    @publication.run_publication_template_cid(admission) !=
-    @publication.run_evidence_value_identity(
       client_values_compilation_template(compilation),
-    ) ||
-    !@publication.run_definition_has_empty_initial_input_artifact_set(
+      admission,
       run_definition,
     ) {
     return Err(ForeignRun)
   }
+  let identity = prepared_client_identity(prepared)
   let graph = prepared_client_graph(prepared)
   if @strategy.graph_task_count(graph) != 1 ||
     @strategy.graph_task_input_count(graph, 0) != Some(0) ||

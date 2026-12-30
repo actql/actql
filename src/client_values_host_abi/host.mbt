@@ -107,46 +107,6 @@ pub fn client_values_host_prepare(
 }
 
 ///|
-pub(all) enum ClientValuesHostCompilationIssue {
-  Manifests(@host.ClientCompilationManifestIssue)
-  Compilation(@host.ClientValuesCompilationIssue)
-}
-
-///|
-/// Compile only the admitted direct Values profile. Other Programs stay with
-/// the ordinary checker but cannot receive an unsupported Plan from this bridge.
-#export_name("clientValuesHostCompile")
-pub fn client_values_host_compile(
-  prepared : @host.PreparedClientProgram,
-) -> Result[@host.ClientValuesCompilation, ClientValuesHostCompilationIssue] {
-  let manifests = match
-    @host.admit_client_compilation_manifests(
-      @environment.compiler_grammar_manifest_wire(),
-      @environment.compiler_barrier_contract_manifest_wire(),
-      100000,
-      10000,
-      100,
-    ) {
-    Ok(manifests) => manifests
-    Err(issue) => return Err(Manifests(issue))
-  }
-  match
-    @host.issue_prepared_client_values_compilation(
-      prepared,
-      manifests,
-      @host.client_standard_values_sequence_limits(),
-      1000,
-      10000,
-      1000000,
-      100000,
-      100,
-    ) {
-    Ok(compiled) => Ok(compiled)
-    Err(issue) => Err(Compilation(issue))
-  }
-}
-
-///|
 pub(all) enum ClientValuesHostTaskCompilationIssue {
   Manifests(@host.ClientCompilationManifestIssue)
   Compilation(@host.ClientTaskCompilationIssue)
@@ -264,23 +224,6 @@ pub fn client_values_host_task_keys(
 }
 
 ///|
-#export_name("clientValuesHostCompiledPlanWire")
-pub fn client_values_host_compiled_plan_wire(
-  value : @host.ClientValuesCompilation,
-) -> String {
-  @publication.publication_contract_json(
-    @host.client_values_compilation_compiled_plan(value),
-  )
-}
-
-///|
-pub fn client_values_host_result_names(
-  value : @host.ClientValuesCompilation,
-) -> Array[String] {
-  @host.client_values_compilation_result_names(value)
-}
-
-///|
 pub(all) enum ClientValuesHostTaskResultSchemaIssue {
   MissingResult
   Root(@host.ClientDirectResultRootIssue)
@@ -338,56 +281,6 @@ pub fn client_values_host_task_execution_shape(
 ) -> FixedArray[Int32] {
   let graph = @host.prepared_client_graph(prepared)
   [@strategy.graph_task_count(graph), @strategy.graph_captured_prefix(graph)]
-}
-
-///|
-/// The complete checked Result inventory for the single Values task. The
-/// flattened triples are name, CID and canonical body in declaration order.
-/// These identities do not authorize publication or payload access.
-pub fn client_values_host_result_definitions(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientValuesCompilation,
-) -> Result[Array[String], @publication.PublicationInventoryIssue] {
-  let names = @host.client_values_compilation_result_names(compilation)
-  let tasks : Array[Int32] = []
-  for _ in names {
-    tasks.push(0)
-  }
-  let inventory = match
-    @publication.prepare_checked_publication_inventory(
-      @host.prepared_client_identity(prepared).program_definition_cid,
-      names,
-      tasks,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let definitions : Array[String] = []
-  for index = 0; index < names.length(); index = index + 1 {
-    let name = match
-      @publication.checked_publication_inventory_name(inventory, index) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let cid = match
-      @publication.checked_publication_inventory_definition_cid(
-        inventory, index,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let wire = match
-      @publication.checked_publication_inventory_definition_json(
-        inventory, index,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    definitions.push(name)
-    definitions.push(cid)
-    definitions.push(wire)
-  }
-  Ok(definitions)
 }
 
 ///|
@@ -538,22 +431,6 @@ pub struct ClientValuesHostAllowedRun {
 }
 
 ///|
-#export_name("clientValuesHostIssueAllowedRun")
-pub fn client_values_host_issue_allowed_run(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientValuesCompilation,
-  execution_context_cid : String,
-  host_policy_cid : String,
-  expires_at : String,
-) -> Result[ClientValuesHostAllowedRun, ClientValuesHostRunAdmissionIssue] {
-  let template = @host.client_values_compilation_template(compilation)
-  let plan = @host.client_values_compilation_compiled_plan(compilation)
-  client_values_host_issue_allowed_run_with_compilation(
-    prepared, template, plan, execution_context_cid, host_policy_cid, expires_at,
-  )
-}
-
-///|
 #export_name("clientValuesHostIssueAllowedTaskRun")
 pub fn client_values_host_issue_allowed_task_run(
   prepared : @host.PreparedClientProgram,
@@ -628,51 +505,6 @@ pub fn client_values_host_allowed_run_admission(
 }
 
 ///|
-pub(all) enum ClientValuesHostSourceFreeDefinitionIssue {
-  Definition(@publication.RunPublicationAdmissionIssue)
-  Binding(@host.ClientValuesRunBindingIssue)
-}
-
-///|
-/// Issue only when the checked Program has no captured Run-start inputs.
-#export_name("clientValuesHostIssueSourceFreeRunDefinition")
-pub fn client_values_host_issue_source_free_run_definition(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientValuesCompilation,
-  admission : @publication.RunPublicationAdmission,
-  scope_id : String,
-  run_id : String,
-  created_at : String,
-  valid_until : String,
-) -> Result[
-  @publication.PublicationContract,
-  ClientValuesHostSourceFreeDefinitionIssue,
-] {
-  let definition = match
-    @publication.issue_run_definition(
-      admission,
-      scope_id,
-      run_id,
-      @publication.empty_initial_input_artifact_set_cid(),
-      created_at,
-      valid_until,
-      100000,
-      10000,
-      100,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Definition(issue))
-  }
-  match
-    @host.bind_source_free_client_values_run(
-      prepared, compilation, admission, definition,
-    ) {
-    Ok(_) => Ok(definition)
-    Err(issue) => Err(Binding(issue))
-  }
-}
-
-///|
 pub(all) enum ClientValuesHostTaskDefinitionIssue {
   Definition(@publication.RunPublicationAdmissionIssue)
   Binding(@host.ClientTaskRunBindingIssue)
@@ -729,25 +561,6 @@ pub fn client_values_host_run_definition_cid(
   definition : @publication.PublicationContract,
 ) -> String {
   @publication.publication_contract_identity(definition)
-}
-
-///|
-/// Project retained source-free Run materials through the existing owner.
-#export_name("clientValuesHostIssueSourceFreeRunMaterials")
-pub fn client_values_host_issue_source_free_run_materials(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientValuesCompilation,
-  admission : @publication.RunPublicationAdmission,
-  definition : @publication.PublicationContract,
-  environment : @checked.CheckEnvironment,
-  environment_wire : String,
-  program : String,
-  parameters_wire : String?,
-) -> Result[String, @host.ClientValuesRunMaterialsIssue] {
-  @host.issue_client_values_run_materials(
-    prepared, compilation, admission, definition, environment, environment_wire,
-    program, parameters_wire,
-  )
 }
 
 ///|
@@ -880,31 +693,6 @@ pub fn client_values_host_publication_contract_identity(
   contract : @publication.PublicationContract,
 ) -> String {
   @publication.publication_contract_identity(contract)
-}
-
-///|
-#export_name("clientValuesHostResultNames")
-pub fn client_values_host_result_names__js(
-  js_arg_0 : @host.ClientValuesCompilation,
-) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_result_names(js_arg_0)
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("clientValuesHostResultDefinitions")
-pub fn client_values_host_result_definitions__js(
-  js_arg_0 : @host.PreparedClientProgram,
-  js_arg_1 : @host.ClientValuesCompilation,
-) -> Result[FixedArray[String], @publication.PublicationInventoryIssue] {
-  let js_boundary_export_result = client_values_host_result_definitions(
-    js_arg_0, js_arg_1,
-  )
-  match js_boundary_export_result {
-    Ok(js_boundary_success_0) =>
-      Ok(FixedArray::from_array(js_boundary_success_0[:]))
-    Err(js_boundary_error_1) => Err(js_boundary_error_1)
-  }
 }
 
 ///|

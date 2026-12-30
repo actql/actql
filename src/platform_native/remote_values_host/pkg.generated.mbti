@@ -15,7 +15,9 @@ import {
 }
 
 // Values
-pub fn install_native_remote_values_task_executor(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @remote_site_protocol.RemoteInputBinding, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, NativeRemoteValuesTaskLimits) -> Result[NativeRemoteValuesTaskExecutor, NativeRemoteValuesHostIssue]
+pub fn bind_native_remote_values_dispatch(@run_publication_host.ClientRunMaterials, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding) -> Result[(String, String, String), NativeRemoteValuesHostIssue]
+
+pub fn install_native_remote_values_task_executor(@run_publication_host.ClientRunMaterials, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, NativeRemoteValuesTaskLimits) -> Result[NativeRemoteValuesTaskExecutor, NativeRemoteValuesHostIssue]
 
 pub fn open_native_remote_values_site_endpoint(@remote_runtime.NativeRemoteRuntime, @remote_journal.Journal, NativeRemoteValuesTaskExecutor, String, String, Int32) -> Result[NativeRemoteValuesSiteEndpoint, NativeRemoteValuesSiteEndpointIssue]
 

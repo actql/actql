@@ -82,7 +82,7 @@ test "reopening SUM materials requires the original numeric profile and Run" {
     None,
     limits.preparation,
   ).unwrap()
-  let compilation = issue_prepared_client_values_compilation(
+  let compilation = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -92,7 +92,7 @@ test "reopening SUM materials requires the original numeric profile and Run" {
     limits.max_evidence_nodes,
     limits.max_evidence_depth,
   ).unwrap()
-  let compiled = issue_client_values_compiled_run(
+  let compiled = issue_client_task_compiled_run(
     prepared,
     compilation,
     "sha256:" + "a".repeat(64),
@@ -102,7 +102,7 @@ test "reopening SUM materials requires the original numeric profile and Run" {
   let definition = issue_client_compiled_run_definition(
     compiled, "numeric-scope", "numeric-run", "2026-09-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let wire = issue_client_values_run_materials(
+  let wire = issue_client_task_run_materials(
     prepared,
     compilation,
     client_compiled_run_admission(compiled),

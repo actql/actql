@@ -930,9 +930,7 @@ fn acquisition_runtime_transfer_consumer(
       )
     },
     restore_input=(rebuilt, saved) => {
-      guard rebuilt.compilation is @host.Tasks(compilation) else {
-        return Err(@output.InvalidBinding)
-      }
+      let compilation = rebuilt.compilation
       let edge = match
         @host.prepare_client_retained_input_edge(
           rebuilt.prepared,

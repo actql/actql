@@ -53,14 +53,7 @@ type Coordinator = typeof import('./fixtures/resident-host.mjs')['residentHost']
 type RunHost = ReturnType<typeof residentProgramIssuer> & ReturnType<typeof residentRetainedIssuer>;
 type PreparedProgram = ReturnType<RunHost['prepare']>;
 type TaskCompilation = ReturnType<RunHost['compileTasks']>;
-type ValuesCompilation = ReturnType<RunHost['compileValues']>;
 type EffectCompilation = ReturnType<RunHost['compileEffect']>;
-type OrdinaryCompilation = TaskCompilation | ValuesCompilation;
-// The compiler and its consumers all use the same sourceMode selection.
-type WithOrdinaryCompilation<Operation> = Operation extends
-  (prepared: PreparedProgram, compilation: infer _Compilation, ...args: infer Args) => infer Result
-  ? (prepared: PreparedProgram, compilation: OrdinaryCompilation, ...args: Args) => Result
-  : never;
 type RunAdmission = Parameters<RunHost['issueTaskRunMaterials']>[2];
 type AllowedEffectRun = Parameters<RunHost['issueEffectSourceDispatch']>[0];
 type PreparedEffect = ReturnType<typeof prepareResidentEffectComputation> & {compiled?: never; retainedEnvironment?: never};
@@ -518,19 +511,15 @@ try {
     residentPhase('run-environment-return');
     const retainedPrepared = runHost.prepare(programText, 'json', retainedEnvironment);
     residentPhase('run-prepare-return');
-    const retainedCompilation = sourceMode ? runHost.compileTasks(retainedPrepared)
-      : runHost.compileValues(retainedPrepared);
+    const retainedCompilation = runHost.compileTasks(retainedPrepared);
     residentPhase('run-compile-return');
-    const allowed = ((sourceMode ? runHost.issueAllowedTaskRun : runHost.issueAllowedRun) as
-      WithOrdinaryCompilation<RunHost['issueAllowedRun']>)(
-      retainedPrepared, retainedCompilation, {
-        executionContextCid: physicalCid('resident-execution-context'),
-        hostPolicyCid: physicalCid('resident-host-policy'), expiresAt: validUntil,
-      });
+    const allowed = runHost.issueAllowedTaskRun(retainedPrepared, retainedCompilation, {
+      executionContextCid: physicalCid('resident-execution-context'),
+      hostPolicyCid: physicalCid('resident-host-policy'), expiresAt: validUntil,
+    });
     residentPhase('run-allowed-return');
     const retainedAdmission = allowed.admission;
-    const retainedDefinition = ((sourceMode ? runHost.issueTaskRunDefinition : runHost.issueSourceFreeRunDefinition) as
-      WithOrdinaryCompilation<RunHost['issueSourceFreeRunDefinition']>)(retainedPrepared, retainedCompilation,
+    const retainedDefinition = runHost.issueTaskRunDefinition(retainedPrepared, retainedCompilation,
       retainedAdmission, 'resident-scope', 'resident-run-1', createdAt, validUntil);
     residentPhase('run-definition-return');
     const originalDefinition = runHost.privateRunDefinition(retainedDefinition);
@@ -538,13 +527,10 @@ try {
     const compiled = {
       preparedEvidence: {wire: allowed.preparedInvocationWire},
       authorization: {wire: allowed.authorizationWire},
-      compiledPlan: {wire: ((sourceMode ? runHost.privateTaskCompilationWires : runHost.privateCompilationWires) as
-        (compilation: OrdinaryCompilation) => ReturnType<RunHost['privateCompilationWires']>)(retainedCompilation).compiledPlan},
+      compiledPlan: {wire: runHost.privateTaskCompilationWires(retainedCompilation).compiledPlan},
     };
-    const materialsIssuer = (sourceMode ? runHost.issueTaskRunMaterials : runHost.issueSourceFreeRunMaterials) as
-      WithOrdinaryCompilation<RunHost['issueSourceFreeRunMaterials']>;
     residentPhase('run-materials-enter');
-    const materials = materialsIssuer(retainedPrepared,
+    const materials = runHost.issueTaskRunMaterials(retainedPrepared,
       retainedCompilation, retainedAdmission, retainedDefinition, {
         environment: retainedEnvironment, environmentWire,
         document: programText, format: 'json',
@@ -561,7 +547,7 @@ try {
     // Individual inputs remain valid, but quoting both makes the aggregate
     // materials exceed the cap. Exercise this through the installed issuer too.
     residentPhase('oversized-materials-check');
-    assert.throws(() => materialsIssuer(retainedPrepared,
+    assert.throws(() => runHost.issueTaskRunMaterials(retainedPrepared,
       retainedCompilation, retainedAdmission, retainedDefinition, {
         environment: retainedEnvironment, environmentWire, format: 'json',
         document: '\t'.repeat(65536 - Buffer.byteLength(programText)) + programText,
@@ -580,11 +566,13 @@ try {
   const retainedBytes = retainedConsumerMode ? 16777216n : 1048576n;
   const budget = siteControl.prepareBudget({retainedBytes,
     executionBytes});
-  const bindingBody = effectComputationMode ? runHost.effectSourceInputBinding(retainedCompilation as EffectCompilation) : sourceMode ? runHost.taskInputBinding(retainedPrepared as PreparedProgram, 0) : '{}';
+  const bindingBody = effectComputationMode ?
+    runHost.effectSourceInputBinding(retainedCompilation as EffectCompilation) :
+    runHost.taskInputBinding(retainedPrepared as PreparedProgram, 0);
   const binding = siteControl.prepareInputBinding(bindingBody);
-  const taskKey = effectComputationMode ? runHost.retainedTaskInputEdgeFacts(preparedEffect!.edge).producerTaskKey : sourceMode ? runHost.taskKeys(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation)[0]
-    : JSON.parse(compiled!.compiledPlan.wire).executable_plan_cid
-    === undefined ? 'values_0' : 'values_0';
+  const taskKey = effectComputationMode ?
+    runHost.retainedTaskInputEdgeFacts(preparedEffect!.edge).producerTaskKey :
+    runHost.taskKeys(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation)[0];
   const dispatchFor = (dispatchId: string, attempt: number, overrides: Partial<Parameters<SiteControl['prepare']>[0]> = {}) =>
     effectComputationMode ? siteControl.admitJson(...(() => {
       assert.deepEqual(overrides, {}, 'Effect selection uses the original issuer');
@@ -626,9 +614,8 @@ try {
   residentPhase('result-definition-enter');
   const hostPrepared = effectComputationMode ? undefined : runHost.prepare(programText, 'json',
     runHost.admitEnvironment(environmentWire, JSON.parse(environmentWire).evidence_bundle_cid));
-  const resultDefinitionCid = effectComputationMode ? undefined : sourceMode ? runHost.taskResultDefinitions(hostPrepared!,
-    runHost.compileTasks(hostPrepared!))[0].cid : runHost.resultDefinitions(hostPrepared!,
-      runHost.compileValues(hostPrepared!))[0].cid;
+  const resultDefinitionCid = effectComputationMode ? undefined :
+    runHost.taskResultDefinitions(hostPrepared!, runHost.compileTasks(hostPrepared!))[0].cid;
   residentPhase('result-definition-return');
   // The Coordinator queries until the execution settled and its output
   // subject is observed; an executor entry is recorded before execution.
@@ -3723,17 +3710,17 @@ try {
     line.request_cid === siteControl.identity(expiredHead));
   assert.ok(headAcceptance);
   const laterUntil = new Date(now + 7_200_000).toISOString();
-  const laterAllowed = runHost.issueAllowedRun(retainedPrepared as PreparedProgram, retainedCompilation as ValuesCompilation,
+  const laterAllowed = runHost.issueAllowedTaskRun(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation,
     {executionContextCid: physicalCid('resident-execution-context'),
       hostPolicyCid: physicalCid('resident-host-policy'), expiresAt: laterUntil});
   const laterAdmission = laterAllowed.admission;
-  const laterOwnedDefinition = runHost.issueSourceFreeRunDefinition(retainedPrepared as PreparedProgram,
-    retainedCompilation as ValuesCompilation, laterAdmission, 'resident-scope', 'resident-live-successor',
+  const laterOwnedDefinition = runHost.issueTaskRunDefinition(retainedPrepared as PreparedProgram,
+    retainedCompilation as TaskCompilation, laterAdmission, 'resident-scope', 'resident-live-successor',
     createdAt, laterUntil);
   const laterOriginal = runHost.privateRunDefinition(laterOwnedDefinition);
   const laterDefinition = {wire: laterOriginal.wire, identity: laterOriginal.cid};
-  const laterMaterials = runHost.issueSourceFreeRunMaterials(retainedPrepared as PreparedProgram,
-    retainedCompilation as ValuesCompilation, laterAdmission, laterOwnedDefinition, {
+  const laterMaterials = runHost.issueTaskRunMaterials(retainedPrepared as PreparedProgram,
+    retainedCompilation as TaskCompilation, laterAdmission, laterOwnedDefinition, {
       environment: retainedEnvironment!, environmentWire,
       document: programText, format: 'json',
     });

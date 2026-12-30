@@ -30,7 +30,6 @@ test "complete pure compilation construction covers direct ordered and repeated-
       100000,
       100,
     ).unwrap()
-    assert_eq(measured.tasks, prepared_client_requires_task_compilation(value))
     assert_eq(
       measured.fragments.length(),
       @strategy.graph_task_count(value.graph),
@@ -40,8 +39,7 @@ test "complete pure compilation construction covers direct ordered and repeated-
       measured.projections.length(),
       prepared_client_result_count(value),
     )
-    let plan = if measured.tasks {
-      issue_prepared_client_task_compilation(
+    let plan = issue_prepared_client_task_compilation(
         value,
         run_materials_manifests(),
         limits,
@@ -51,18 +49,6 @@ test "complete pure compilation construction covers direct ordered and repeated-
         100000,
         100,
       ).unwrap().plan.plan
-    } else {
-      issue_prepared_client_values_compilation(
-        value,
-        run_materials_manifests(),
-        limits,
-        1000,
-        10000,
-        1000000,
-        100000,
-        100,
-      ).unwrap().plan
-    }
     let actual = parse_plan_identity_value(plan.wire, 1000000, 100000, 100).unwrap()
     assert_compilation_geometry_covers(measured.executable_plan, actual)
     assert_compilation_shape_covers(

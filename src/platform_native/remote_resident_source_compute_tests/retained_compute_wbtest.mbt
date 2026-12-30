@@ -734,12 +734,7 @@ fn retained_compute_case(
   assert_eq(journal.destination_capacity_usage().unwrap().reserved_bytes, bytes)
   if through_runtime {
     retained_compute_through_runtime(
-      {
-        prepared,
-        compilation: @host.Tasks(compilation),
-        admission,
-        run_definition: definition,
-      },
+      { prepared, compilation, admission, run_definition: definition, },
       configuration,
       input,
       material,

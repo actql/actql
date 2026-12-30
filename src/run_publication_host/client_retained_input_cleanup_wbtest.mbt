@@ -150,12 +150,7 @@ fn retained_cleanup_fixture(
     site_key=target_site,
   )
   {
-    materials: {
-      prepared,
-      compilation: Tasks(compilation),
-      admission,
-      run_definition: definition,
-    },
+    materials: { prepared, compilation, admission, run_definition: definition, },
     edge,
     binding,
     producer: record,
@@ -319,9 +314,7 @@ test "captured dependent dispatch uses the live Transfer at its placed Site" {
     1,
     1,
   ).unwrap()
-  guard f.materials.compilation is Tasks(compilation) else {
-    fail("retained fixture must have an original Task compilation")
-  }
+  let compilation = f.materials.compilation
   let compiled = issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -674,9 +667,7 @@ test "unplaced retained dispatch keeps the producer's exact runtime bundle" {
   let authority = retained_input_cid("c")
   let f = retained_cleanup_fixture(authority~)
   let run = f.materials
-  guard run.compilation is Tasks(compilation) else {
-    fail("fixture must have an original task compilation")
-  }
+  let compilation = run.compilation
   let caller = prepare_source_free_client_request_identity(
     run.prepared,
     authority,
@@ -1325,7 +1316,7 @@ test "retained source cleanup refuses a foreign Run and producer Result retentio
       ..f,
       materials: {
         prepared,
-        compilation: Tasks(compilation),
+        compilation,
         admission,
         run_definition: definition,
       },
@@ -1350,9 +1341,7 @@ test "retained source cleanup refuses a foreign Run and producer Result retentio
 ///|
 test "retained source cleanup refuses a physical address with substituted logical edge" {
   let f = retained_cleanup_fixture()
-  guard f.materials.compilation is Tasks(compilation) else {
-    fail("task compilation required")
-  }
+  let compilation = f.materials.compilation
   let edge = prepare_client_retained_input_edge(
     f.materials.prepared,
     compilation,

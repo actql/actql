@@ -191,9 +191,6 @@ fn program_artifact_construction_extents(
     active_values.push(
       (fragment.output_contract, fragment.output_contract_geometry),
     )
-    if !value.tasks {
-      wires.push(fragment.output_contract)
-    }
   }
   for projection in value.projections {
     active_values.push((projection.pipeline, None))
@@ -273,34 +270,12 @@ fn program_artifact_construction_extents(
       program_artifact_scratch_without_output(initial) is Some(initial_scratch) &&
       program_artifact_scratch_without_output(projected)
       is Some(projected_scratch) &&
-      (if value.tasks {
-        Some(node.temporary)
-      } else {
-        // Direct Values' original parsed Fragment node is local to graph
-        // emission, not retained in ClientValuesPlanGraph. It is gone before
-        // the later graph parse; that same final graph slot already bounds
-        // this child tree. Task/Model retained graphs keep their old overlap.
-        program_artifact_scratch_without_output(node)
-      })
-      is Some(node_scratch) &&
       @execution.compose_preparation_representation([
         initial.value,
-        if value.tasks {
-          projected.value
-        } else {
-          // The direct Values issuer carries ONE original aoa.body into the
-          // Fragment. No projected second pipeline exists on this branch.
-          {
-            record_headers: 0L,
-            reference_slots: 0L,
-            scalar_words: 0L,
-            owned_utf16_units: 0L,
-            owned_wire_bytes: 0L,
-          }
-        },
+        projected.value,
         compilation_scratch_max(
           initial_scratch,
-          compilation_scratch_max(projected_scratch, node_scratch),
+          compilation_scratch_max(projected_scratch, node.temporary),
         ),
       ])
       is Some(active) else {

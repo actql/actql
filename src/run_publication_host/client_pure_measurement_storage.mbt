@@ -205,8 +205,6 @@ fn client_pure_measurement_storage_owned(
       }
     }
   }
-  let task_compiler = component_count != 0L ||
-    prepared_client_requires_task_compilation(value)
   let terminal = client_terminal_model_content(components)
   let profile = if terminal is Some(_) {
     2L
@@ -215,10 +213,8 @@ fn client_pure_measurement_storage_owned(
   } else {
     0L
   }
-  // Fragment holds its initial/projected geometry, Fragment geometry and
-  // output-contract geometry. Values aliases the initial/projected tuple.
-  // Task's two tuples are a bound even when an unselected task aliases them.
-  let task_tuples = if task_compiler { 4L } else { 3L }
+  // Each Fragment has initial, projected, wire and output-contract geometry.
+  let task_tuples = 4L
   // Each Result holds its six projection geometries, original Plan geometry
   // and max(direct, projected) root. Data edges and fact/witness bodies each
   // hold one three-scalar geometry; graph arrays borrow those same tuples.
@@ -314,13 +310,11 @@ fn client_pure_measurement_storage_owned(
   }
   // Generated task labels stay in Fragment geometry; checked output/Result
   // names and witness CIDs are borrowed. Projection labels are sequential.
-  let task_label = if task_compiler {
-    client_compilation_task_node_id(@strategy.graph_task_count(graph) - 1)
+  let task_label = client_compilation_task_node_id(
+      @strategy.graph_task_count(graph) - 1,
+    )
     .length()
     .to_int64()
-  } else {
-    0L
-  }
   let result_label = if results == 0L {
     0L
   } else {
@@ -328,19 +322,11 @@ fn client_pure_measurement_storage_owned(
     .length()
     .to_int64()
   }
-  let text = if task_compiler {
-    guard @execution.checked_preparation_add_product(
-        result_label, tasks, task_label,
-      )
-      is Some(text) else {
-      return None
-    }
-    text
-  } else {
-    // No generated task label exists in the Values branch. The common
-    // checked product intentionally requires a positive coefficient; absence
-    // is not represented by inventing a zero-priced storage dimension.
-    result_label
+  guard @execution.checked_preparation_add_product(
+      result_label, tasks, task_label,
+    )
+    is Some(text) else {
+    return None
   }
   let base : @execution.PreparationRepresentationUnits = {
     record_headers: collections.record_headers,

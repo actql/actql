@@ -68,9 +68,7 @@ fn retained_consumer_holder_case(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  guard materials.compilation is @host.Tasks(compilation) else {
-    fail("expected checked tasks")
-  }
+  let compilation = materials.compilation
   let wire = match effect_materials {
     Some(_) => {
       let original_dispatch = @host.client_retained_input_producer_dispatch(

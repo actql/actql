@@ -164,9 +164,7 @@ fn stopped_cleanup_fixture(
       "answer",
     ).unwrap(),
   ).unwrap()
-  guard materials.compilation is @host.Tasks(compilation) else {
-    abort("checked two-task compilation required")
-  }
+  let compilation = materials.compilation
   let edge = @host.prepare_client_retained_input_edge(
     materials.prepared,
     compilation,
