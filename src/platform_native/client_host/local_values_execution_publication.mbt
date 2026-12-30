@@ -727,6 +727,8 @@ fn original_publication_capacity_failure(
   issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
   match issue {
+    TerminalContent(TerminalContentWorkspaceRefusal(issue)) =>
+      return Some(original_values_terminal_failure(Execution(Driver(issue))))
     TerminalContent(TerminalContentPlan(Ledger(ExecutionLimit))) =>
       return Some(
         ValuesCapacityExceeded(

@@ -33,6 +33,7 @@ fn working_growth_fixture(
     retained_outputs: None,
     busy: false,
     failed: false,
+    budget_refused: false,
   }
 }
 
@@ -659,6 +660,17 @@ test "workspace prepaid slot growth retains exact capacity and refusal" {
   assert_eq(workspace.live, 4)
   assert_eq(growth.slots, 4)
   assert_true(growth.failed)
+  assert_true(growth.budget_refused)
+}
+
+///|
+test "a lost current check takes precedence over workspace budget refusal" {
+  let growth = working_growth_fixture(_ => Err(WorkspaceBudgetUnavailable))
+  assert_false(
+    grow_workspace(growth, 5, 1L, after_reservation=Some(() => false)),
+  )
+  assert_true(growth.failed)
+  assert_false(growth.budget_refused)
 }
 
 ///|

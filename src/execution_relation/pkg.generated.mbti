@@ -1001,6 +1001,8 @@ pub fn generated_session_output_ceiling(GeneratedSequence, Int32) -> Int64?
 
 pub fn generated_traversal_ceilings(GeneratedSequence, Int32) -> (Int64, Int64)?
 
+pub fn generated_workspace_budget_refused(GeneratedSequence) -> Bool
+
 pub fn group_execution_supported(@lowering_relation.PreparedGroup) -> Bool
 
 pub fn group_execution_supported_with_numeric(@lowering_relation.PreparedGroup) -> Bool

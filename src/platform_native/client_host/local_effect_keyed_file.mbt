@@ -376,7 +376,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
               )
           }
         })
-      _ => raise unavailable
+      _ => {
+        if @local.installed_source_keyed_prefix_workspace_failure(prefix)
+          is Some(issue) {
+          raise NativeLocalDirectFileEffectIssue::Execution(
+            @local.Driver(issue),
+          )
+        }
+        raise unavailable
+      }
     }
   } nobreak {
     raise unavailable

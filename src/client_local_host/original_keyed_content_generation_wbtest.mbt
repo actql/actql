@@ -19,6 +19,7 @@ fn original_keyed_version_content(
   typed_content~ : Bool = false,
   same_ledger_consumer~ : Bool = false,
   one_short_census~ : Bool = false,
+  workspace_one_short~ : Bool = false,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -29,6 +30,7 @@ fn original_keyed_version_content(
   let selected : Array[ClientLocalContentStep] = []
   let clean = Ref(false)
   let closes = Ref(0)
+  let before_suffix = @resources.ledger_usage(ledger)
   let suffix = start_client_original_keyed_content_suffix(
     scope,
     compiled,
@@ -90,12 +92,47 @@ fn original_keyed_version_content(
         ready = true
         break
       }
+      @local.Failed(@connector.InvalidLimits, ..) if workspace_one_short => {
+        assert_true(
+          client_serialization_prefix_workspace_failure(suffix)
+          is Some(
+            @local_driver.ExecutionCapacityRefusal(
+              ExecutionLimit,
+              65568L,
+              65567L,
+              147747441L,
+            ),
+          ),
+        )
+        assert_eq(selected.length(), 1)
+        assert_true(client_local_content_step_generation(selected[0]) is None)
+        let pending = @resources.ledger_usage(ledger)
+        assert_false(cleanup_client_serialization_prefix(suffix).unwrap())
+        assert_eq(@resources.ledger_usage(ledger), pending)
+        clean.val = true
+        assert_true(cleanup_client_serialization_prefix(suffix).unwrap())
+        assert_true(
+          client_serialization_prefix_workspace_failure(suffix) is None,
+        )
+        let returned = @resources.ledger_usage(ledger)
+        assert_eq(returned.live_reservations, before_suffix.live_reservations)
+        assert_eq(
+          returned.reserved_execution_bytes,
+          before_suffix.reserved_execution_bytes,
+        )
+        assert_eq(
+          returned.reserved_retention_bytes,
+          before_suffix.reserved_retention_bytes,
+        )
+        return
+      }
       _ =>
         fail(
           "original Content family completed without byte custody/generation",
         )
     }
   }
+  assert_false(workspace_one_short)
   assert_true(ready)
   assert_eq(selected.length(), 1)
   let active = selected[0]

@@ -454,6 +454,8 @@ pub fn client_local_values_start_capacity(@physical_resources.Ledger) -> Result[
 
 pub fn client_original_composed_keyed_prefix_execution(ClientOriginalComposedKeyedPrefix) -> ClientSerializationPrefix
 
+pub fn client_original_composed_keyed_prefix_workspace_failure(ClientOriginalComposedKeyedPrefix) -> @driver.LocalDispatchIssue?
+
 pub fn client_original_keyed_content_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_original_keyed_left_prefix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
@@ -469,6 +471,8 @@ pub fn client_selected_model_sequence_matches(@run_publication_host.ClientInferO
 pub fn client_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_serialization_prefix_work(ClientSerializationPrefix) -> Result[Int64, @local.ManagedProviderWorkIssue]
+
+pub fn client_serialization_prefix_workspace_failure(ClientSerializationPrefix) -> @driver.LocalDispatchIssue?
 
 pub fn client_serialization_workspace_capacity(ClientSerializationWorkspaceLimits) -> @execution_relation.ExecutionCapacity?
 
@@ -1011,6 +1015,8 @@ pub fn installed_source_inspection_construction_capacity(@execution_relation.Exe
 pub fn installed_source_integer(@decode_core.ObjectView, String, maximum? : Int64) -> Int64 raise InstalledSourceSettingsIssue
 
 pub fn installed_source_json_construction_capacity(Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_source_keyed_prefix_workspace_failure(ClientInstalledSourceKeyedPrefix) -> @driver.LocalDispatchIssue?
 
 pub fn installed_source_object(@decode_core.ObjectView, String, Array[String]) -> @decode_core.ObjectView raise InstalledSourceSettingsIssue
 

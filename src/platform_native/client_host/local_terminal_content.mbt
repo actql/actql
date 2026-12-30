@@ -38,6 +38,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentCapacity
   TerminalContentPlan(@local.ClientInstalledManagedRunIssue)
   TerminalContentCompute(@connector.FixedComputeIssue)
+  TerminalContentWorkspaceRefusal(@local_driver.LocalDispatchIssue)
   TerminalContentInput(@host.ClientSerializationInputIssue)
   TerminalContentEncoding(@publication.ContentSerializationIssue)
   TerminalContentIdentity(@execution.CompletedExportIssue)
@@ -139,6 +140,12 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     Ok(value) => value
     Err(issue) => return Err(TerminalContentPlan(issue))
   }
+  let compute_failure = issue => {
+    match @local.client_serialization_prefix_workspace_failure(prefix) {
+      Some(refusal) => TerminalContentWorkspaceRefusal(refusal)
+      None => TerminalContentCompute(issue)
+    }
+  }
   let mut remaining = @local.terminal_serialization_execution_work(selected)
   let mut completed : @execution.CompletedOutput? = None
   while completed is None {
@@ -149,7 +156,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     let poll = match
       @local.advance_client_serialization_prefix(prefix, granted) {
       Ok(value) => value
-      Err(issue) => return Err(TerminalContentCompute(issue))
+      Err(issue) => return Err(compute_failure(issue))
     }
     let work = match poll {
       @compute_local.Complete(output, work~, ..) => {
@@ -163,8 +170,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
         }
         work
       }
-      @compute_local.Failed(issue, ..) =>
-        return Err(TerminalContentCompute(issue))
+      @compute_local.Failed(issue, ..) => return Err(compute_failure(issue))
       _ => return Err(TerminalContentOriginal)
     }
     if work < 0L || work > granted.to_int64() {

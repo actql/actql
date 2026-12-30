@@ -22,6 +22,7 @@ priv struct WorkspaceGrowth {
   mut retained_outputs : Int64?
   mut busy : Bool
   mut failed : Bool
+  mut budget_refused : Bool
 }
 
 ///|
@@ -285,6 +286,8 @@ fn grow_workspace(
     }
     growth.busy = false
     if result is Err(_) || growth.failed {
+      growth.budget_refused = !growth.failed &&
+        result is Err(WorkspaceBudgetUnavailable)
       growth.failed = true
       return false
     }
@@ -382,8 +385,16 @@ pub fn bind_generated_workspace_growth(
       },
       busy: false,
       failed: false,
+      budget_refused: false,
     }),
   })
+}
+
+///|
+/// A byte reservation refusal survives only if the original growth finished
+/// with that cause. A callback fence cannot supply the budget witness.
+pub fn generated_workspace_budget_refused(sequence : GeneratedSequence) -> Bool {
+  sequence.working is Some(workspace) && workspace.budget_refused
 }
 
 ///|

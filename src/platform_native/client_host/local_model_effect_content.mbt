@@ -225,16 +225,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
         }
         done = ports.with_request(journal, () => {
           match
-            @local.advance_client_original_composed_keyed_prefix(prefix, 31).unwrap_or_else(() => {
-                refuse_model_effect_content(
-                  "LocalOriginalModelPrefixUnavailable",
+            @local.advance_client_original_composed_keyed_prefix(prefix, 31) {
+            Ok(@compute_local.Complete(_, ..)) => true
+            Ok(@compute_local.Continue(..)) => false
+            _ => {
+              if @local.client_original_composed_keyed_prefix_workspace_failure(
+                  prefix,
                 )
-              },
-            ) {
-            @compute_local.Complete(_, ..) => true
-            @compute_local.Continue(..) => false
-            _ =>
+                is Some(issue) {
+                raise NativeLocalDirectFileEffectIssue::Execution(
+                  @local.Driver(issue),
+                )
+              }
               refuse_model_effect_content("LocalOriginalModelPrefixUnavailable")
+            }
           }
         })
       }

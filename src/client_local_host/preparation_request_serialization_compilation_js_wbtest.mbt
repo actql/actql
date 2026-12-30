@@ -482,6 +482,7 @@ test "source-free Content refuses changed originals and retains an unreturned or
     parent_busy: false,
     composed: None,
     upstream_capacity: None,
+    workspace_failure: None,
   }
   run.serialization_prefix = Some(prefix)
   assert_false(

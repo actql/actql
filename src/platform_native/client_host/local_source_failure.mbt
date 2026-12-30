@@ -1599,6 +1599,13 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
     | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
       restored_capture_refusal(issue).map(value => SourceRefused(value))
+    NativeLocalDirectFileEffectIssue::Evidence(
+      Content(TerminalContentWorkspaceRefusal(issue)),
+    ) =>
+      original_source_compute_refusal(
+        LocalExecution(Driver(issue)),
+        first_model_start=Some(start),
+      ).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
       original_source_compute_refusal(
         LocalExecution(issue),

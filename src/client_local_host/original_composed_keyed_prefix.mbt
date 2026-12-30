@@ -497,6 +497,17 @@ pub fn client_original_composed_keyed_prefix_execution(
 }
 
 ///|
+pub fn client_original_composed_keyed_prefix_workspace_failure(
+  value : ClientOriginalComposedKeyedPrefix,
+) -> @local_driver.LocalDispatchIssue? {
+  if !value.started && value.roots.get(value.root_index) is Some(root) {
+    root.prefix.bind(client_serialization_prefix_workspace_failure)
+  } else {
+    client_serialization_prefix_workspace_failure(value.prefix)
+  }
+}
+
+///|
 pub fn advance_client_original_composed_keyed_prefix(
   value : ClientOriginalComposedKeyedPrefix,
   quantum : Int32,

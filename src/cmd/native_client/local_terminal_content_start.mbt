@@ -22,6 +22,12 @@ fn[T] local_terminal_content_stop(
     TerminalContentService(_) => stop("LocalPublicationAuthorityUnavailable")
     TerminalContentPlan(_) => stop("LocalSerializationPlanUnavailable")
     TerminalContentCompute(_) => stop("LocalContentPrefixUnavailable")
+    TerminalContentWorkspaceRefusal(original) => {
+      local_values_command_diagnostic(Execution(Driver(original)))
+      stop(
+        local_driver_capacity_message("LocalContentPrefixUnavailable", original),
+      )
+    }
     TerminalContentInput(_) => stop("LocalContentInputUnavailable")
     TerminalContentEncoding(_) => stop("LocalContentEncodingFailed")
     TerminalContentIdentity(_) | TerminalContentEvidence(_) =>

@@ -5751,6 +5751,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentCapacity
   TerminalContentPlan(@client_local_host.ClientInstalledManagedRunIssue)
   TerminalContentCompute(@connector_sdk.FixedComputeIssue)
+  TerminalContentWorkspaceRefusal(@driver.LocalDispatchIssue)
   TerminalContentInput(@run_publication_host.ClientSerializationInputIssue)
   TerminalContentEncoding(@actql/actql/run_publication.ContentSerializationIssue)
   TerminalContentIdentity(@execution_relation.CompletedExportIssue)

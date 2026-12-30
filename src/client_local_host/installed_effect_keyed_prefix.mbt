@@ -190,6 +190,13 @@ pub fn advance_installed_source_keyed_prefix(
 }
 
 ///|
+pub fn installed_source_keyed_prefix_workspace_failure(
+  value : ClientInstalledSourceKeyedPrefix,
+) -> @local_driver.LocalDispatchIssue? {
+  client_serialization_prefix_workspace_failure(value.prefix)
+}
+
+///|
 pub fn complete_installed_source_keyed_prefix(
   value : ClientInstalledSourceKeyedPrefix,
   output : @execution.CompletedOutput,

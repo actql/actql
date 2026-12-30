@@ -12,6 +12,7 @@ struct ClientSerializationPrefix {
   ledger : @resources.Ledger
   reservation : @resources.Reservation
   mut upstream_capacity : @execution.ExecutionCapacity?
+  mut workspace_failure : (() -> @local_driver.LocalDispatchIssue?)?
   mut child_cleaned : Bool
   mut released : Bool
   // Exact upstream provider children, retained before their constructors.
@@ -1101,6 +1102,7 @@ fn serialization_prefix_reservation(
     parent_busy: false,
     composed: None,
     upstream_capacity: None,
+    workspace_failure: None,
   }
 }
 
@@ -1125,6 +1127,7 @@ fn start_retained_serialization_prefix_provider(
   } nobreak {
     false
   }
+  let growth_refusal = Ref(None)
   let selected = if starts_content {
     @resources.reservation_capacity_amounts(prefix.ledger, prefix.reservation)
     .map_err(issue => ClientSerializationPrefixIssue::Physical(issue))
@@ -1140,16 +1143,28 @@ fn start_retained_serialization_prefix_provider(
             !prefix.child_cleaned else {
             return Err(@execution.WorkspaceUnavailable)
           }
+          growth_refusal.val = None
+          let refusal = Ref(None)
           match
             @resources.grow_execution_reservation_capacity(
               prefix.ledger,
               prefix.reservation,
               extent.0,
               bytes,
+              refusal~,
             ) {
             Ok(_) => Ok(())
-            Err(ExecutionLimit | RetentionLimit) =>
+            Err(ExecutionLimit | RetentionLimit) => {
+              growth_refusal.val = refusal.val.map(issue => {
+                @local_driver.ExecutionCapacityRefusal(
+                  issue.dimension,
+                  issue.requested,
+                  issue.available,
+                  issue.limit,
+                )
+              })
               Err(@execution.WorkspaceBudgetUnavailable)
+            }
             Err(_) => Err(@execution.WorkspaceUnavailable)
           }
         },
@@ -1162,6 +1177,15 @@ fn start_retained_serialization_prefix_provider(
   }
   match
     selected.bind(sequence => {
+      if starts_content {
+        prefix.workspace_failure = Some(() => {
+          if @execution.generated_workspace_budget_refused(sequence) {
+            growth_refusal.val
+          } else {
+            None
+          }
+        })
+      }
       @local.start_managed_provider_with_inputs_and_execution(
         provider,
         sequence,
@@ -1185,6 +1209,14 @@ fn start_retained_serialization_prefix_provider(
       }
     }
   }
+}
+
+///|
+/// Read only the original prefix's final typed workspace refusal.
+pub fn client_serialization_prefix_workspace_failure(
+  prefix : ClientSerializationPrefix,
+) -> @local_driver.LocalDispatchIssue? {
+  prefix.workspace_failure.bind(observe => observe())
 }
 
 ///|
@@ -1298,6 +1330,7 @@ pub fn cleanup_client_serialization_prefix(
           Err(issue) => return Err(Provider(issue))
         }
       }
+      value.workspace_failure = None
       // Main ACK precedes this cut. Its controller must not anchor Root
       // outputs or reads while an upstream reservation is being returned.
       // Dependencies retain the actual cleanup/work owners independently.
