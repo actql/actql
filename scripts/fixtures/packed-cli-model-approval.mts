@@ -308,8 +308,21 @@ export async function observePackedCliModelApproval({root, adoption, environment
   if (expectUnclassifiedSite) {
     assert.equal(submitted.code, 1);
     assert.equal(submitted.stdout, '');
-    assert.equal(submitted.stderr.trim(),
-      'actql-native-client: LocalModelHttpInstallationRefused:Installation:ModelHttpEgressUnknownClassification');
+    const code = 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
+    assert.deepEqual(JSON.parse(submitted.stderr), {code, message: 'The original input could not be prepared.'});
+    const beforeLookup = sqliteSnapshot();
+    const cold = await cli('cold-unclassified-submission', ['lookup-submission', '--submission-ref-file', reference]);
+    assert.equal(cold.code, 0);
+    assert.notEqual(cold.pid, submitted.pid);
+    const saved = JSON.parse(cold.stdout);
+    assert.equal(saved.phase, 'preparation_failed');
+    assert.deepEqual(saved.submissionRef, JSON.parse(issued.stdout));
+    assert.deepEqual(saved.problem, {code, classification: 'operation_failed'});
+    assert.equal(saved.ref, undefined);
+    const difference = sqliteDifference(beforeLookup, sqliteSnapshot());
+    assert.deepEqual(difference.tables, []);
+    assert.deepEqual(difference.records.filter(change =>
+      (change.before ?? change.after)?.namespace !== 'trusted_clock'), []);
     assert.deepEqual(journal(), {runCount: 0, definition: undefined, resolutions: [], work: []});
     assert.equal(requests(), 0);
     assert.equal(modelRequests(), modelBefore);
