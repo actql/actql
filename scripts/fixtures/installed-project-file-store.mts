@@ -521,6 +521,10 @@ export async function checkInstalledProjectFileStore(
         assert.doesNotMatch(started.stdout, /^  Changes:|^    Row:|^      (?:Before|After):/mu);
         options.report.push({case: authored.name, entry, phase: 'waiting-preview-display',
           runId, checkpointCid: checkpoint.checkpoint_cid, displayBytes, displayLimitBytes: 65_536});
+        console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
+          entry, rows: reviewBoundary, phase: 'waiting-preview-display',
+          displayBytes, displayLimitBytes: 65_536,
+        }));
       }
     }
   } else {
@@ -589,6 +593,13 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
     options.report.push({case: authored.name, entry, runId: waiting.run_id, boundary: recordRefusal ? 'review-record' : initialRefusal,
       physicalStop: 'confirmed', coldAddedStarts: 0, writes: 0, ref, terminal: waiting});
+    if (recordRefusal) {
+      console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
+        entry, rows: reviewBoundary, phase: 'cold', status: waiting.status,
+        physicalStop: waiting.control?.physical_stop, reason: waiting.terminal_error?.code,
+        writes: pending.applied, publishedResults: pending.publications, additionalStarts: 0,
+      }));
+    }
     return;
   }
   assert.equal(waiting.status, 'waiting_checkpoint');
@@ -670,6 +681,10 @@ export async function checkInstalledProjectFileStore(
     options.report.push({case: authored.name, entry, phase: 'waiting-review', runId: waiting.run_id,
       ref, pid: reopened.pid, rows: observation.reviewRows, reviewCid: observation.reviewCid,
       reviewBytes: observation.reviewBytes, additionalStarts: observation.starts, writes: 0});
+    console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
+      entry, rows: observation.reviewRows, phase: 'waiting-review', status: observation.state.status,
+      reviewBytes: observation.reviewBytes, additionalStarts: observation.starts, writes: 0,
+    }));
   }
   if (entry === 'cli' && authored.name === one.name) {
     const refused = run('approve-unregistered-reviewer',
@@ -978,4 +993,11 @@ export async function checkInstalledProjectFileStore(
       cutPid: interruptedPid, reconcilePid: approved.pid, coldPid: cold.pid,
       terminal, reconcileWrites: receiptCut ? 0 : ledger.successfulStores} : {}),
     successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
+  if (reviewBoundary === 135) {
+    console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
+      entry, rows: rows?.length, phase: 'cold', status: terminal.status,
+      physicalStop: terminal.control?.physical_stop,
+      writes: ledger.successfulStores, additionalWrites: 0, additionalAttempts,
+    }));
+  }
 }
