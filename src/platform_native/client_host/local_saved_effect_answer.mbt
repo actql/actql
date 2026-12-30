@@ -960,8 +960,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     self.review.unwrap().target_account = effect_current_account
     let signed = Ref(None)
     let read_resume = Ref(false)
-    if answer is SignedAnswer(_, _, may_have_answered, _) {
-      may_have_answered.val = true
+    let signed_attempt = match answer {
+      SignedAnswer(_, _, may_have_answered, _) => Some(may_have_answered)
+      _ => None
     }
     let reply = match
       self.review
@@ -998,6 +999,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         resume_pending=true,
         configured_reviewer~,
         effect_current_account~,
+        signed_attempt~,
       ) {
       Ok(value) => value
       Err(
@@ -1261,6 +1263,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
   now : Double,
   may_have_answered : Ref[Bool],
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  effect_current_account~ : ((String) -> Bytes?)?,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -1278,6 +1281,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
     now,
     project_file_store_only=false,
     configured_reviewer~,
+    effect_current_account~,
   )
 }
 

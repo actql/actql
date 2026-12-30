@@ -293,7 +293,7 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
 fn client_resolve_installed_checkpoint(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
-  configured_reviewer : (String, () -> Bytes?)?,
+  configured_account : (String, (String) -> Bytes?)?,
   item : InstalledLocalSignedCheckpointItem,
   now : Double,
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
@@ -322,7 +322,7 @@ fn client_resolve_installed_checkpoint(
       approval,
       now,
       may_have_answered,
-      configured_reviewer~,
+      configured_account,
     ).bind(plan => plan.complete())
   }).map_err(issue => {
     installed_checkpoint_answer_failure(issue, may_have_answered.val)
@@ -357,7 +357,12 @@ pub fn client_installed_configured_https_resolve(
       )
     }
     resolve_configured_checkpoint_batch(
-      original, reviewer, items, now, yield_turn, enter_work,
+      original,
+      (principal, current_account),
+      items,
+      now,
+      yield_turn,
+      enter_work,
     ).map_err(installed_checkpoint_resolution_failure_code)
   })
 }
@@ -365,7 +370,7 @@ pub fn client_installed_configured_https_resolve(
 ///|
 async fn resolve_configured_checkpoint_batch(
   original : InstalledLocalRuntime,
-  reviewer : (String, () -> Bytes?)?,
+  configured_account : (String, (String) -> Bytes?),
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -380,7 +385,7 @@ async fn resolve_configured_checkpoint_batch(
   }
   for item in items {
     let answer = answer_configured_checkpoint(
-      original, reviewer, item, now, yield_turn,
+      original, configured_account, item, now, yield_turn,
     ).map(answer => (answer.wire, answer.target))
     if batch.append(answer) is Err(issue) {
       return Err(issue)
@@ -392,7 +397,7 @@ async fn resolve_configured_checkpoint_batch(
 ///|
 async fn answer_configured_checkpoint(
   original : InstalledLocalRuntime,
-  reviewer : (String, () -> Bytes?)?,
+  configured_account : (String, (String) -> Bytes?),
   item : InstalledLocalSignedCheckpointItem,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
@@ -403,7 +408,7 @@ async fn answer_configured_checkpoint(
     return client_resolve_installed_checkpoint(
       original,
       None,
-      reviewer,
+      Some(configured_account),
       item,
       now(),
     )
@@ -438,7 +443,7 @@ async fn answer_configured_checkpoint(
             approval,
             now(),
             may_have_answered,
-            configured_reviewer=reviewer,
+            Some(configured_account),
           ) {
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
@@ -455,9 +460,7 @@ async fn answer_configured_checkpoint(
                 if !await_installed_local_turn(yield_turn) {
                   return Err(@installed_host.OriginalResourceScopePending)
                 }
-                guard reviewer is Some((principal, current_account)) else {
-                  return Err(@installed_host.Journal(AuthorizationDenied))
-                }
+                let (principal, current_account) = configured_account
                 let original_scope = @host.client_request_authority_scope_cid(
                   model.selected.request(),
                 )
@@ -465,7 +468,7 @@ async fn answer_configured_checkpoint(
                 .bind_configured_checkpoint_resolution_in_original_read(
                   runtime,
                   principal,
-                  current_account,
+                  () => current_account(principal),
                   expected_scope=Some(original_scope),
                 )
                 .bind(policy => {
@@ -829,8 +832,12 @@ fn resolve_installed_checkpoint_in_original_read(
   approval_wire : String?,
   now : Double,
   may_have_answered : Ref[Bool],
-  configured_reviewer~ : (String, () -> Bytes?)? = None,
+  configured_account : (String, (String) -> Bytes?)?,
 ) -> Result[InstalledLocalCheckpointAnswerPlan, InstalledLocalRuntimeIssue] {
+  let configured_reviewer = configured_account.map(pair => {
+    let (principal, current_account) = pair
+    (principal, () => current_account(principal))
+  })
   let policy = match
     installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
     Ok(value) => value
@@ -959,6 +966,7 @@ fn resolve_installed_checkpoint_in_original_read(
         now,
         may_have_answered,
         configured_reviewer~,
+        effect_current_account=configured_account.map(pair => pair.1),
       )
       .map(answer => CheckpointReply(answer))
   }

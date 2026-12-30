@@ -172,15 +172,32 @@ fn NativeLocalEffectResumeOriginal::configured_effect_target_account(
     observe() is Some(wire) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
-  let capture = read.owner.capture
-  let (host, (_, _, scope), account) = match
-    capture.observe_configured_https_subject(principal, wire) {
+  read.owner.capture.configured_effect_original_account(
+    self.host,
+    principal,
+    @host.client_request_authority_scope_cid(self.request),
+    wire,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::configured_effect_original_account(
+  self : Self,
+  original : NativeLocalHostConnection,
+  principal : String,
+  scope : String,
+  wire : Bytes,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  let (host, (_, _, actual_scope), account) = match
+    self.observe_configured_https_subject(principal, wire) {
     Ok(value) => value
     Err(RunReadScope(issue)) => return Err(HostAttestationOriginal(issue))
     Err(_) => return Err(HostAttestationJournal(AuthorizationDenied))
   }
-  guard physical_equal(host, self.host) &&
-    scope == @host.client_request_authority_scope_cid(self.request) else {
+  guard physical_equal(host, original) && actual_scope == scope else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
   Ok(account)

@@ -1042,9 +1042,9 @@ let remoteHost;
 let remoteServer;
 let denyEffectAfterConnect;
 let denyChainedSource;
-function revokeChainedSource(account) {
+function revokeChainedAccount(account, entryId) {
   const original = JSON.parse(account.toString('utf8'));
-  const rule = original.entries.find(entry => entry.entry_id === 'read-source-delegated');
+  const rule = original.entries.find(entry => entry.entry_id === entryId);
   assert.equal(rule?.outcome, 'delegate');
   rule.outcome = 'deny';
   return Buffer.from(JSON.stringify(original));
@@ -1073,9 +1073,9 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     const {principal, connection} = config.native.local;
     const account = readFileSync(resolve(configuration, config.account_config));
     let currentSourceAccount = account;
-    if (chainedSource === 'revoke') {
-      denyChainedSource = () => {
-        currentSourceAccount = revokeChainedSource(account);
+    if (chainedSource === 'revoke' || chainedSource === 'distinct') {
+      denyChainedSource = (entryId, missing = false) => {
+        currentSourceAccount = missing ? undefined : revokeChainedAccount(account, entryId);
         return () => { currentSourceAccount = account; };
       };
     }
@@ -1154,8 +1154,8 @@ if (chainedSource === 'revoke' && denyChainedSource === undefined) {
   const config = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8'));
   const accountFile = resolve(configuration, config.account_config);
   const account = readFileSync(accountFile);
-  denyChainedSource = () => {
-    writeFileSync(accountFile, revokeChainedSource(account));
+  denyChainedSource = entryId => {
+    writeFileSync(accountFile, revokeChainedAccount(account, entryId));
     return () => writeFileSync(accountFile, account);
   };
 }
@@ -1213,7 +1213,7 @@ function sourceApprovalJournal(ref) {
     const saved = JSON.parse(retained.checkpoint);
     return {definition: JSON.parse(retained.run_definition), saved,
       checkpoint: JSON.parse(saved.checkpoint), state: JSON.parse(saved.state),
-      claim: JSON.parse(saved.resume_intent)};
+      claim: JSON.parse(saved.resume_intent ?? 'null')};
   } finally {journal.close();}
 }
 function sourceApprovalRecoveryEvidence(ref, state) {
@@ -1238,6 +1238,26 @@ function originalSourceApproval(ref, checkpoint) {
   assert.equal(typeof original.saved.verified_wire, 'string');
   assert.equal(typeof original.saved.resolution_cid, 'string');
   return original;
+}
+async function assertChainedAnswerRevoked(ref, checkpoint, signed, entryId, unavailable = false) {
+  const before = sourceApprovalJournal(ref);
+  const sessions = sourceObservation?.snapshot().sourceReadSessions;
+  assert.equal(before.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
+  assert.notEqual(typeof before.saved.verified_wire, 'string');
+  assert.equal(before.claim, null);
+  for (const missing of unavailable ? [false, true] : [false]) {
+    const restore = denyChainedSource(entryId, missing);
+    try {
+      const reply = await client.resolveCheckpoints([signed]).catch(error => {
+        assert.equal(error.code, 'CheckpointAnswerDenied');
+        return undefined;
+      });
+      if (reply !== undefined) assert.deepEqual(reply.results.map(item => item.status), ['invalid']);
+    } finally {restore();}
+    assert.deepEqual(sourceApprovalJournal(ref), before);
+    assert.deepEqual(sourceObservation?.snapshot().sourceReadSessions, sessions);
+  }
+  assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
 }
 async function reconcileSourceApproval(execution, checkpoint) {
   const original = originalSourceApproval(execution.ref, checkpoint);
@@ -1798,15 +1818,7 @@ try {
         userInfo().username, ref.authorityScopeCid);
       const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
       if (step === 'source-chain-revoke') {
-        const restore = denyChainedSource();
-        try {
-          const reply = await client.resolveCheckpoints([signed]).catch(error => {
-            assert.equal(error.code, 'CheckpointAnswerDenied');
-            return undefined;
-          });
-          if (reply !== undefined) assert.deepEqual(reply.results.map(item => item.status), ['invalid']);
-        } finally {restore();}
-        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+        await assertChainedAnswerRevoked(ref, checkpoint, signed, 'read-source-delegated', Boolean(remoteHost));
         assert.equal((await execution.status()).run_id, read.subject.runId);
         console.log('revoked');
       } else {
@@ -2112,8 +2124,14 @@ try {
         authorityScopeCid: ref.authorityScopeCid,
         sign: bytes => sign(null, bytes, key)};
     }
-    const answer = await client.resolveCheckpoints([
-      {checkpoint, decision: 'approved'}], {signer});
+    let answer;
+    if (chainedSource === 'distinct' && remoteHost) {
+      const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
+      await assertChainedAnswerRevoked(ref, checkpoint, signed, 'effect-commit');
+      answer = await client.resolveCheckpoints([signed]);
+    } else {
+      answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+    }
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
     if (!targetReadApproval && !composed) {
       writeFileSync('ordinary-effect-answer.json', JSON.stringify(answer.signed));

@@ -643,6 +643,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   approval_evidence_wire : String?,
   host_configuration_file : String,
   configured_reviewer : (String, () -> Bytes?)?,
+  signed_attempt : Ref[Bool]?,
 ) -> Result[
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
   NativeLocalSavedEffectResolutionIssue,
@@ -725,6 +726,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
     materials,
     approval_evidence_wire,
     materials.proof.decision() == @checkpoint.Approved,
+    signed_attempt~,
   )
 }
 
@@ -783,17 +785,52 @@ fn prepare_saved_checkpoint_attestation(
 }
 
 ///|
+/// Source and Effect answers both rely on the original owner's Account.
+/// A configured Reviewer authenticates their own proof independently.
+fn NativeLocalSavedEffectReview::saved_effect_answer_owner_current(
+  self : Self,
+  host : NativeLocalHostConnection,
+  scope : String,
+) -> Bool {
+  guard self.capture.configuration_in_original_read() is Ok(original) else {
+    return false
+  }
+  let current = match self.target_account {
+    None => Some(original)
+    Some(observe) =>
+      observe(self.principal).bind(wire => {
+        self.capture
+        .configured_effect_original_account(host, self.principal, scope, wire)
+        .to_option()
+      })
+  }
+  current.map_or(false, account => {
+    account.configuration_cid() == original.configuration_cid()
+  })
+}
+
+///|
 fn NativeLocalSavedEffectReview::commit_saved_effect_reviewer_resolution(
   self : Self,
   authenticated : NativeLocalAuthenticatedEffectReviewer,
   materials : NativeLocalReviewerProofMaterials,
   approval_evidence_wire : String?,
   retain_resume : Bool,
+  signed_attempt~ : Ref[Bool]? = None,
 ) -> Result[
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
   NativeLocalSavedEffectResolutionIssue,
 ] {
   let host = authenticated.binding.host
+  let scope = @host.client_request_authority_scope_cid(self.selected.request)
+  // Keep the same owner Account that authenticated the retained review.
+  // The transport may withdraw that authority between review and answer.
+  guard self.saved_effect_answer_owner_current(host, scope) else {
+    return Err(SavedResolutionReviewer(ReviewerUnavailable))
+  }
+  if signed_attempt is Some(may_have_answered) {
+    may_have_answered.val = true
+  }
   let signing = match
     prepare_saved_checkpoint_attestation(
       authenticated, materials, approval_evidence_wire,
@@ -916,6 +953,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   resume_pending~ : Bool = false,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
+  signed_attempt~ : Ref[Bool]?,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
     // The constructor prepares the candidate. Only the original Checkpoint
@@ -970,7 +1008,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
       SignedResolution(resolution, approval) =>
         match
           self.resolve_signed_original_in_original_read(
-            resolution, approval, host_configuration_file, configured_reviewer,
+            resolution, approval, host_configuration_file, configured_reviewer, signed_attempt,
           ) {
           Ok((record, continuation)) => {
             if continuation is Some(original) {
