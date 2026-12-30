@@ -248,9 +248,15 @@ fn plan_prepared_effect_ledger_batch(
   for entry in entries {
     heads[entry.logical_item_locator_cid] = entry
   }
-  if heads
+  // An open dispatch may still have its physical owner. Once its Unknown
+  // successor has been saved, only the original row must stay fenced here.
+  // The Effect Set frontier decides which other rows are eligible.
+  if heads.iter().any(pair => pair.1.state is @effect.Dispatching) ||
+    claims
     .iter()
-    .any(pair => pair.1.state is (@effect.Dispatching | @effect.Unknown)) {
+    .any(claim => {
+      heads.get(claim.locator.cid) is Some({ state: @effect.Unknown, .. })
+    }) {
     return Err(EffectDispatchNeedsReconciliation)
   }
   let result = plan_effect_dispatch_from_heads(scope, preview, claims, first, locator => {

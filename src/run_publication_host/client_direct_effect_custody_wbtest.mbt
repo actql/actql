@@ -331,6 +331,153 @@ async test "Direct Effect records a possibly sent request and refuses another se
 }
 
 ///|
+async test "Direct HTTP advances a separate Effect member after the original Unknown" {
+  let (run, original, _, original_preview) = direct_effect_test_plan()
+  let fixture = checkpoint_reconciliation_fixture()
+  guard @json.parse(fixture.preview_wire) is Object(document) &&
+    document.get("effects") is Some(Array([Object(first_member)])) &&
+    first_member.get("changes") is Some(Array([Object(change)])) &&
+    first_member.get("write_footprint") is Some(Object(footprint)) else {
+    fail("missing original Effect Preview fixture")
+  }
+  fn cid(digit : String) -> String {
+    "sha256:" + digit.repeat(64)
+  }
+  let other = first_member.copy()
+  let other_change = change.copy()
+  let other_footprint = footprint.copy()
+  other["effect_id"] = Json::string("second")
+  other["effect_identity_cid"] = Json::string(cid("f"))
+  other_change["target_row_identity"] = Json::string("row-2")
+  other["changes"] = Json([Json::object(other_change)])
+  other_footprint["provider_object_identity_cids"] = Json([
+    Json::string(cid("2")),
+  ])
+  other["write_footprint"] = Json::object(other_footprint)
+  document["effects"] = Json([Json::object(first_member), Json::object(other)])
+  let limits = checkpoint_reconciliation_limits()
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  let authoring_cid = @publication.effect_preview_authoring_context_cid(
+    original_preview,
+  )
+  let (wire, semantic) = @publication.author_effect_preview_semantic_wire(
+    Json::object(document).stringify(),
+    definition_cid,
+    authoring_cid,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let scope = client_request_logical_scope(run.request)
+  let preview_cid = @publication.effect_preview_semantic_identity(semantic)
+  let claims = []
+  let keys = []
+  for index in 0..<2 {
+    let correlation = @publication.effect_preview_row_correlation_wire(
+      semantic, index, 0,
+    ).unwrap()
+    let key = @effect.prepare_effect_dispatch_key(
+      scope, preview_cid, correlation, 4096, 256, 16,
+    ).unwrap()
+    let effect_id = @publication.effect_preview_member_effect_id(
+      semantic, index,
+    ).unwrap()
+    let locator = @effect.prepare_logical_item_locator(
+      scope, "original-program", "original-unit", effect_id, correlation, 512, 4096,
+      256, 16,
+    ).unwrap()
+    let basis = @effect.prepare_effect_ledger_basis(
+      scope,
+      locator,
+      key,
+      cid("3"),
+      @publication.effect_preview_member_identity(semantic, index).unwrap(),
+      @publication.effect_preview_ordered_row_identity(semantic, index, 0).unwrap(),
+      cid("6"),
+      cid("7"),
+      "unavailable",
+      cid("8"),
+      cid("9"),
+    ).unwrap()
+    keys.push([key.cid])
+    claims.push(ClientEffectDispatchClaim::{ locator, key, basis, })
+  }
+  let (_, preview) = @publication.complete_effect_preview_dispatch_keys_with_identity(
+    wire,
+    keys,
+    definition_cid,
+    authoring_cid,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let prepared = prepare_direct_effect_ledger_for_run(
+    original.run_row,
+    run,
+    original.binding,
+    preview,
+    cid("c"),
+    FixedArray::from_array(claims),
+    (_, _, _, _) => Ok(()),
+  ).unwrap()
+  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+  direct_effect_test_commit(rows, prepared.write).unwrap()
+  let fund = (_, _, _) => Ok(())
+  let sends : Array[String] = []
+  let journal : ClientDirectEffectHttpJournal[String] = {
+    commit_dispatch: (write, _) => direct_effect_test_commit(rows, write),
+    with_response_read: _ => abort("No response bytes are available"),
+    commit_observation: (_, next) => direct_effect_test_commit(rows, next.write),
+    fund_dispatch: fund,
+    fund_observation: fund,
+  }
+  let send : ClientEffectHttpSend[String] = dispatch => {
+    sends.push(dispatch.logical_item_locator_cid)
+    Err(@effect.PossiblySent("lost reply"))
+  }
+  guard prepared.prepare_dispatch([claims[0]], fund)
+    is Ok(AppendEffectDispatchBatch(active, _, _)) else {
+    fail("expected fresh original dispatch")
+  }
+  assert_true(
+    active.prepare_dispatch([claims[1]], fund)
+    is Err(EffectDispatchNeedsReconciliation),
+  )
+  guard prepared.drive_http_row(claims[0], journal, send, 4096)
+    is Ok(@effect.Acquired((next, DirectHttpUnknown(_)))) else {
+    fail("expected exact original Unknown")
+  }
+  assert_true(
+    next.drive_http_row(claims[0], journal, send, 4096)
+    is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
+  )
+  guard next.drive_http_row(claims[1], journal, send, 4096)
+    is Ok(@effect.Acquired((finished, DirectHttpUnknown(_)))) else {
+    fail("the independent member must get its own first dispatch")
+  }
+  assert_eq(sends, [claims[0].locator.cid, claims[1].locator.cid])
+  let observed : Result[
+    ClientDirectEffectReceipts,
+    ClientEffectDispatchWriteIssue[String],
+  ] = finished.read_receipts(
+    preview,
+    [[claims[0]], [claims[1]]],
+    (table, key, _) => Ok(rows.get((table, key))),
+    fund,
+  )
+  let receipts = observed.unwrap()
+  assert_true(
+    @publication.effect_set_apply_receipt_publication_disposition(
+      receipts.outcomes,
+    )
+    is NeedsReconciliation,
+  )
+}
+
+///|
 async test "Direct Effect settles the saved HTTP reply without another dispatch" {
   let (_, prepared, claim, preview) = direct_effect_test_plan()
   let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
