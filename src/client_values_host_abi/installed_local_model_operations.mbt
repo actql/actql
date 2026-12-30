@@ -429,14 +429,11 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     None
   }
   let stopped = Ref(None)
-  let closed = if submission.effect_work is Some(_) {
-    submission.close_after_physical_children(observe_published_stop=run => {
+  let closed = submission
+    .close_after_physical_children(observe_published_stop=run => {
       stopped.val = Some(run)
     })
-  } else {
-    submission.finish_original_model_transport().bind(_ => submission.close())
-  }
-  let closed = closed.map_err(issue => Submission(issue))
+    .map_err(issue => Submission(issue))
   // A confirmed capacity refusal was already recorded by the original stop
   // owner. Reconciliation can now read it through the current Run authority.
   let result = if closed is Ok(_) &&

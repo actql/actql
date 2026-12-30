@@ -200,6 +200,7 @@ fn InstalledLocalSubmission::close(
       }
       self.read_metadata = None
     }
+    self.model.answer_return = None
     Ok(())
   })
 }

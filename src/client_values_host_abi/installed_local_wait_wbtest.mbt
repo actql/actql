@@ -370,3 +370,82 @@ async test "returned Model and ReadAccess capacity refuse wait without consuming
     is Err(Adoption(Journal(AuthorizationDenied))),
   )
 }
+
+///|
+async test "an original Model answer stays pending until its physical transfer returns" {
+  let bytes = 16777216L
+  let arena = @installed_arena.prepare_installed_arena_host(
+    "0123456789012345678901234567890123456789",
+    Bytes::make(32, 17),
+    1L,
+    bytes,
+    {
+      planning_work: 20,
+      attempts: 8,
+      holdings: 4,
+      transfer_bytes: 65536L,
+      retained_bytes: 0L,
+      execution_bytes: bytes,
+    },
+    65536L,
+  ).unwrap()
+  let connections = @host.ClientLocalConnectionOwner::new()
+  let lease = connections.connect().unwrap()
+  let scope = arena.prepare_local_request_scope({ admitted_intent: None, })
+  let submission = new_installed_local_submission(lease, scope)
+  let reference : InstalledLocalRunRef = {
+    namespace_id: "workspace",
+    scope: "scope",
+    definition_cid: "run",
+  }
+  submission.model.answer_return = Some({ reference, unconfirmed: true, })
+  let returned = Ref(false)
+  let attempts = Ref(0)
+  assert_true(
+    submission.file.retain_placed_transfer_cleanup(async fn() noraise {
+      attempts.val += 1
+      @async.pause()
+      returned.val
+    }),
+  )
+  let terminal =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":7,"updated_at":"2026-10-16T00:00:00.000Z","result_available":false,"result_availability":{},"next_action":{"kind":"none"}}
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 1024,
+    depth: 16,
+  }
+  let observe = state => {
+    installed_local_wait_after_model_return(
+      state,
+      reference,
+      Some(6L),
+      limits,
+      selected => {
+        submission.model.answer_return.filter(answer => answer.matches(selected))
+      },
+    )
+  }
+  assert_true(
+    submission.close_after_physical_children() is Err(PublicationUnavailable),
+  )
+  assert_eq(attempts.val, 1)
+  assert_true(
+    observe(Ok(terminal)) is Err(Adoption(OriginalResourceScopePending)),
+  )
+  assert_true(
+    observe(Err(Adoption(Journal(AuthorizationDenied))))
+    is Err(Adoption(Journal(AuthorizationDenied))),
+  )
+  assert_eq(attempts.val, 1)
+  returned.val = true
+  submission.close_after_physical_children().unwrap()
+  assert_eq(attempts.val, 2)
+  assert_true(submission.model.answer_return is None)
+  assert_eq(observe(Ok(terminal)).unwrap(), Some(terminal))
+  submission.close_after_physical_children().unwrap()
+  assert_eq(attempts.val, 2)
+  lease.seal()
+  lease.release()
+  arena.try_close().unwrap()
+}
