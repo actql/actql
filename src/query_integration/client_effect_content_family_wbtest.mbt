@@ -350,8 +350,8 @@ test "Content family advances actual generation inside the original Relation cha
         for _ in 0..<10000 {
           match @local_connector.advance_managed_provider(active, quantum) {
             Ok(Continue(..)) => ()
-            Ok(Failed(@connector.Execution(InputSet), ..))
-            | Err(@connector.Execution(InputSet)) => {
+            Ok(Failed(@connector.SerializationRowLimit, ..))
+            | Err(@connector.SerializationRowLimit) => {
               refused = true
               break
             }

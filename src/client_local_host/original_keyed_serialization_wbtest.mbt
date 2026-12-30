@@ -74,19 +74,12 @@ fn original_keyed_encode_whole(
           break
         }
         ContentBytesFailed(issue, ..) => {
-          // The original bounded nested-value writer reports its refusal as
-          // ContentValueEncoding; the final framing byte reports ByteLimit.
-          // Neither returns a completion or permits partial publication.
-          let expected = if max_bytes == 4096 {
-            @publication.ContentValueEncoding
-          } else {
-            @publication.ContentByteLimit
-          }
+          // The nested-value writer and final framing byte share the byte
+          // ceiling. A byte refusal remains final when finishing the encoder.
           assert_true(max_bytes == 4469 || max_bytes == 4096)
-          assert_eq(issue, expected)
+          assert_eq(issue, @publication.ContentByteLimit)
           assert_true(
-            @publication.finish_content_bytes(encoder) is Err(failed) &&
-            failed == expected,
+            @publication.finish_content_bytes(encoder) is Err(ContentByteLimit),
           )
           @publication.cancel_content_byte_encoder(encoder)
           return (bytes.to_string(), None)
