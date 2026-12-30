@@ -5607,8 +5607,8 @@ type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = [],
-  csvSizing?: {textScale?: 1 | 2 | 4; observeBytes: (bytes: number) => void}) {
-  const textScale = csvSizing?.textScale;
+  csvSizing?: {variant: 'original' | 1 | 2 | 4 | 'structure'; observeBytes: (bytes: number) => void}) {
+  const csvVariant = csvSizing?.variant ?? 'original';
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
@@ -5620,7 +5620,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal'
     : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
-    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${textScale ?? 'original'}` : valuesResultEntry ? cases : 'project-model-approval');
+    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}-${csvVariant}` : valuesResultEntry ? cases : 'project-model-approval');
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
@@ -5692,7 +5692,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
         modelInput = variant === 'values-file-store' ? 'alpha' : 'first';
-        const name = `${entry}-${variant}${textScale === undefined ? '' : `-text-${textScale}x`}`;
+        const csvSuffix = typeof csvVariant === 'number' ? `-text-${csvVariant}x`
+          : csvVariant === 'structure' ? '-structure' : '';
+        const name = `${entry}-${variant}${csvSuffix}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
@@ -5765,11 +5767,16 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        // Only the predicate's literal grows. The selected row, Model input
-        // and expected result stay the same for all three authorings.
-        const literal = textScale === undefined ? undefined : 'z'.repeat(2048 * textScale);
-        const csvProgram = literal === undefined ? csvModelProgram
-          : [csvModelInput + ` AND name < '${literal}'`, ...fileModelSteps, '|> RESULT answer'].join('\n');
+        // The structure variant adds two intermediate relations and more
+        // projected columns while keeping the same Model row and result.
+        const literal = typeof csvVariant === 'number' ? 'z'.repeat(2048 * csvVariant) : undefined;
+        const csvSelect = csvVariant === 'structure'
+          ? 'WITH original_rows AS (SELECT id, name, name AS review_key, name AS review_text FROM local.events WHERE id = 1), ' +
+            'matching_rows AS (SELECT review_key, review_text, name FROM original_rows WHERE review_key = review_text) ' +
+            'SELECT review_key AS id, review_text AS text FROM matching_rows WHERE name = review_text'
+          : literal === undefined ? undefined : csvModelInput + ` AND name < '${literal}'`;
+        const csvProgram = csvSelect === undefined ? csvModelProgram
+          : [csvSelect, ...fileModelSteps, '|> RESULT answer'].join('\n');
         const source = variant === 'csv' ? csvProgram : valuesResult ? canonicalText(valuesModelJsonResult)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
@@ -6156,13 +6163,15 @@ try {
 async function checkProjectCsvModelApproval() {
   const failures: unknown[] = [];
   const previous = new Map<typeof csvApprovalSelections[number], number>();
-  // Keep the original fixture, then grow only one stored literal at a time.
-  for (const scale of [undefined, 1, 2, 4] as const) {
+  const baseline = new Map<typeof csvApprovalSelections[number], number>();
+  for (const variant of ['original', 1, 2, 4, 'structure'] as const) {
     const results = await Promise.allSettled(csvApprovalSelections.map(entry =>
       checkProjectModelApproval(entry, [], {
-        ...(scale === undefined ? {} : {textScale: scale}),
+        variant,
         observeBytes(bytes) {
-          assert(bytes > (previous.get(entry) ?? 0), `${entry} saved material did not grow at ${scale}x: ${bytes} bytes`);
+          const before = (variant === 'structure' ? baseline : previous).get(entry) ?? 0;
+          assert(bytes > before, `${entry} saved material did not grow for ${variant}: ${bytes} bytes`);
+          if (variant === 'original') baseline.set(entry, bytes);
           previous.set(entry, bytes);
         },
       }),
