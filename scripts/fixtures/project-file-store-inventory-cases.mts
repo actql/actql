@@ -90,6 +90,26 @@ export function projectFileStoreMembers17() {
   return projectFileStoreMembers(17);
 }
 
+function projectFileStoreSerializedValuesCsv() {
+  const name = 'project-file-store-serialized-values-csv';
+  const file = Object.freeze({path: 'probe.csv', body: 'id,note\r\n42,alpha\r\n'});
+  const program = {version: 'actql/0.1', id: name, stages: [{
+    id: 'source', inputs: {}, steps: [
+      {values: {schema: {id: {type: 'number', nullable: false}, note: {type: 'string', nullable: false}},
+        rows: [{id: 42, note: 'alpha'}]}, as: 'seed'},
+      {serialize: {format: 'csv', fields: ['id', 'note'], name: file.path, preserve_order: true,
+        bounds: {max_rows: 2, max_bytes: 512}, header: true, null_marker: ''}, as: 'attachment'},
+    ],
+    results: {content: {from: 'attachment', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+    effects: {save00: {command: {from: {result: 'content'}, target: {published_store: {...store}},
+      contract: `command:${connection}.local.files.store.v1`, input: {path: {field: 'name'}, content: {field: 'content'}}}}},
+  }], results: {answer: {from: {stage: 'source', result: 'content'}}}};
+  return Object.freeze({name, format: 'json' as const, source: JSON.stringify(program), inputs: Object.freeze([]),
+    expectedWrites: 1, expectedDefinitions: 1, resultName: 'answer',
+    expectedProjection: Object.freeze([Object.freeze({name: file.path, size_bytes: Buffer.byteLength(file.body), row_count: 1})]),
+    expectedFiles: Object.freeze([file])});
+}
+
 function projectFileStoreSerializedListing() {
   const original = Object.freeze({path:'entry.txt', body:'not the serialized body'});
   const body = JSON.stringify({path:original.path}) + '\n';
@@ -107,6 +127,7 @@ export function projectFileStoreOrdinaryCases() {
   const one = projectFileStoreMember1();
   return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
     projectFileStoreEmptyContent(), projectFileStoreKeyedSource(), projectFileStoreSerializedListing(),
+    projectFileStoreSerializedValuesCsv(),
     {...one, name: one.name + '-conflict', conflict: true},
     {...one, name: one.name + '-without-write', refuse: true}];
 }

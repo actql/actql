@@ -1,6 +1,7 @@
 ///|
 fn effect_serialization_prefix_fixture(
   preserve~ : Bool = false,
+  rows~ : Int32 = 2,
 ) -> @publication_host.PreparedClientEffectComputation raise {
   let (_, environment, limits) = local_effect_export_fixture()
   let document =
@@ -13,6 +14,15 @@ fn effect_serialization_prefix_fixture(
   } else {
     document
   }
+  let document = document.replace(
+    old="[{\"value\":2},{\"value\":1}]",
+    new=match rows {
+      0 => "[]"
+      1 => "[{\"value\":1}]"
+      2 => "[{\"value\":2},{\"value\":1}]"
+      _ => "[{\"value\":3},{\"value\":2},{\"value\":1}]"
+    },
+  )
   match
     @publication_host.prepare_client_effect_computation(
       document,

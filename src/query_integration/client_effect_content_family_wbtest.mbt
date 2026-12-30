@@ -53,8 +53,13 @@ fn effect_content_workspace() -> @client_local_host.ClientSerializationWorkspace
 test "Content family advances actual generation inside the original Relation chain and retains pending physical cleanup" {
   for preserve in [false, true] {
     let totals : Array[Int64] = []
-    for (quantum, buffer_output) in [(1, false), (7, false), (7, true)] {
-      let prepared = effect_serialization_prefix_fixture(preserve~)
+    for (quantum, buffer_output, input_rows, dispatch_rows) in [
+      (1, false, 2, 2), (7, false, 2, 2), (7, true, 2, 2), (7, true, 1, 1),
+      (7, true, 0, 1), (7, true, 3, 3),
+    ] {
+      let prepared = effect_serialization_prefix_fixture(
+        preserve~, rows=input_rows,
+      )
       let serialization_step = if preserve { 4 } else { 3 }
       let (registry, values, fragment, ordered) = acquired_serialization_contracts()
       let sequences = @client_local_host.prepare_client_effect_local_sequences(
@@ -297,13 +302,52 @@ test "Content family advances actual generation inside the original Relation cha
         provider,
         sequences[1],
         [read],
-        100,
+        dispatch_rows,
         10000,
         dispatch.local_execution,
       ).unwrap()
       assert_eq(selected.length(), 0)
       assert_eq(@resources.ledger_usage(ledger).attempts, 0)
       assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 1)
+      if input_rows > 2 {
+        let mut refused = false
+        for _ in 0..<10000 {
+          match @local_connector.advance_managed_provider(active, quantum) {
+            Ok(Continue(..)) => ()
+            Ok(Failed(@connector.Execution(InputLimit | InputSet | Rows(_, RowLimit)), ..))
+            | Err(@connector.Execution(InputLimit | InputSet | Rows(_, RowLimit)))
+            | Ok(Failed(@connector.CommonInputRows, ..))
+            | Err(@connector.CommonInputRows) => {
+              refused = true
+              break
+            }
+            _ => fail("Over-capacity input cannot reach Content sealing")
+          }
+        }
+        assert_true(refused)
+        @local_connector.cancel_managed_provider(active) |> ignore
+        let mut cleaned = false
+        for _ in 0..<1000 {
+          if !@local_connector.managed_provider_stopped(active) {
+            @local_connector.advance_managed_provider(active, quantum) |> ignore
+            continue
+          }
+          if @local_connector.cleanup_managed_provider(active).unwrap() {
+            cleaned = true
+            break
+          }
+        }
+        assert_true(@local_connector.managed_provider_stopped(active))
+        assert_true(cleaned)
+        assert_true(selected.all(step => {
+          @client_local_host.client_local_content_byte_completion(step) is None
+        }))
+        @resources.settle_reservation(ledger, reservation).unwrap() |> ignore
+        assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+        assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+        assert_true(@local_connector.cleanup_managed_provider(source).unwrap())
+        continue
+      }
       let bytes = StringBuilder()
       let mut sealing = false
       for _ in 0..<10000 {
@@ -349,7 +393,11 @@ test "Content family advances actual generation inside the original Relation cha
       assert_eq(selected.length(), 1)
       assert_eq(@resources.ledger_usage(ledger).attempts, 1)
       assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)
-      let expected = if preserve {
+      let expected = if input_rows == 0 {
+        ""
+      } else if input_rows == 1 {
+        "{\"value\":1}\n"
+      } else if preserve {
         "{\"value\":2}\n{\"value\":1}\n"
       } else {
         "{\"value\":1}\n{\"value\":2}\n"
@@ -358,8 +406,8 @@ test "Content family advances actual generation inside the original Relation cha
       let completed = @client_local_host.client_local_content_byte_completion(
         step,
       ).unwrap()
-      assert_eq(completed.size_bytes, 24)
-      assert_eq(completed.row_count, 2)
+      assert_eq(completed.size_bytes, 12 * input_rows)
+      assert_eq(completed.row_count, input_rows)
       assert_eq(completed.name, "out.jsonl")
       assert_eq(completed.media_type, "application/x-ndjson")
       assert_eq(
@@ -412,7 +460,7 @@ test "Content family advances actual generation inside the original Relation cha
       }
       assert_eq(
         @execution.completed_relation_export_measurement(receipt).row_count,
-        2,
+        input_rows,
       )
       assert_true(
         @client_local_host.client_local_content_step_generation(step) is None,

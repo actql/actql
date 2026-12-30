@@ -261,8 +261,16 @@ fn client_content_local_provider_owned(
       (sequence, inputs, max_rows, max_value_bytes, limits) => {
         if opened.val ||
           !client_content_step_matches(sequence, barrier) ||
-          max_rows < workspace.export_limits.max_rows {
+          max_rows < 1 {
           return Err(@connector.ComputeUnsupported)
+        }
+        // The dispatch ceiling may be narrowed by the checked input shape.
+        // Its intersection with the Content ceiling bounds the same encoder
+        // and export; the existing provider reservation still covers both.
+        let max_rows = Int32::min(max_rows, workspace.export_limits.max_rows)
+        let workspace = {
+          ..workspace,
+          export_limits: { ..workspace.export_limits, max_rows, },
         }
         guard inputs is [@local.RelationInput(read)] &&
           @execution.producer_read_matches_operation_input(
@@ -276,7 +284,7 @@ fn client_content_local_provider_owned(
         let encoder = match
           @publication_host.start_client_serialization_encoder(
             barrier,
-            max_rows=workspace.export_limits.max_rows,
+            max_rows~,
             max_bytes=workspace.generation_bytes,
             max_value_nodes=workspace.generation_nodes,
             max_value_depth=workspace.generation_depth,
