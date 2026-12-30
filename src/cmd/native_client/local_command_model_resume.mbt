@@ -606,9 +606,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     }
     Err(ModelFileWork(issue)) => stop(local_file_open_failure_message(issue))
     Err(ModelValuesWork(issue)) => {
-      local_values_command_diagnostic(
-        @local_host.native_client_values_work_failure_issue(issue),
-      )
+      let original = @local_host.native_client_values_work_failure_issue(issue)
+      local_values_command_diagnostic(original)
+      local_values_failure_tags(original, native_timing_amount)
       stop("LocalOriginalModelWorkUnavailable")
     }
     Err(ModelValuesUnavailable) => stop("LocalOriginalModelWorkUnavailable")
@@ -620,6 +620,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     work,
     stage => business.retain_original_values_publication_stage(stage, () => ()),
     issue => {
+      local_model_observation_failure_tags(issue, native_timing_amount)
       self.retain_primary(CommandBusinessModel(issue))
       "LocalOriginalModelWorkUnavailable"
     },

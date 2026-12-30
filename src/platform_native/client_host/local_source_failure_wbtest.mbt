@@ -612,6 +612,25 @@ test "Effect dependency preparation retains its report without changing terminal
 }
 
 ///|
+test "managed Effect Model timings preserve the physical refusal leaf" {
+  let cases : Array[(@resources.LedgerIssue, Int32)] = [
+    (RetentionLimit, 64),
+    (ExecutionLimit, 65),
+    (InvalidCharge, 66),
+    (ForeignOwner, 67),
+    (ClosedReservation, 68),
+    (ResourceParked, 69),
+    (AttemptLimit, 72),
+  ]
+  for (leaf, tag) in cases {
+    assert_eq(
+      managed_effect_model_failure_reason(Driver(Execution(Physical(leaf)))),
+      tag,
+    )
+  }
+}
+
+///|
 test "Model Effect preparation distinguishes confirmed capacity refusals from unobserved Store writes" {
   let reservation : Array[(Error, String)] = [
     (

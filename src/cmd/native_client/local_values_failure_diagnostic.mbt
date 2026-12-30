@@ -81,6 +81,33 @@ fn local_values_failure_tags(
       )
       4L
     }
+    Start(ModelContent(original)) => {
+      emit(
+        12,
+        match original {
+          TerminalContentCurrent => 1L
+          TerminalContentOriginal => 2L
+          TerminalContentWorkLimit => 3L
+          TerminalContentCapacity => 4L
+          TerminalContentEvidence(_) => 5L
+          TerminalContentStore(cause) => {
+            emit(13, local_publication_store_tag(cause, emit))
+            6L
+          }
+          TerminalContentReference(_) => 7L
+          TerminalContentGeneration(_) => 8L
+          _ => 99L
+        },
+      )
+      11L
+    }
+    Start(InstalledRun(Resource(Resource(original)))) => {
+      emit(12, local_submission_ledger_tag(original))
+      12L
+    }
+    Start(InstalledRun(Resource(_))) => 13L
+    Start(OriginalRunNotCurrent) => 14L
+    Start(FileWorkControlQuote) => 15L
     Start(_) => 5L
     Normalization(original) => {
       emit(
@@ -165,4 +192,38 @@ fn local_values_failure_tags(
     }
   }
   emit(11, 7000L + family)
+}
+
+///|
+/// Observe a failed Model evidence issuer after Work finished. The existing
+/// Native timings expose only closed numeric categories.
+fn local_model_observation_failure_tags(
+  issue : @local_host.NativeClientMockModelIssue,
+  emit : (Int32, Int64) -> Unit,
+) -> Unit {
+  emit(10, 12L)
+  emit(
+    11,
+    match issue {
+      ForeignOriginal => 1L
+      NotOpened => 2L
+      Encoding => 3L
+      Model(original) => {
+        emit(
+          12,
+          match original {
+            Model(_) => 1L
+            InvalidAdvance => 2L
+            Input(_) => 3L
+            Capacity(_) => 4L
+            IdentityExport(_) => 5L
+            CallScope(_) => 6L
+            OriginalCapacity(_) => 7L
+          },
+        )
+        4L
+      }
+      _ => 99L
+    },
+  )
 }

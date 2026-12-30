@@ -315,3 +315,21 @@ test "Values failure diagnostics preserve configuration and physical transaction
   assert_eq(fields.get(12), Some(5L))
   assert_eq(fields.get(15), Some(10L))
 }
+
+///|
+test "Resumed Model diagnostics distinguish Content Work and observation failure" {
+  let fields : Map[Int32, Int64] = Map([])
+  let emit = (tag, value) => fields[tag] = value
+  local_values_failure_tags(
+    @local_host.Start(ModelContent(TerminalContentCurrent)),
+    emit,
+  )
+  assert_eq(fields.get(10), Some(9L))
+  assert_eq(fields.get(11), Some(7011L))
+  assert_eq(fields.get(12), Some(1L))
+  fields.clear()
+  local_model_observation_failure_tags(@local_host.Model(InvalidAdvance), emit)
+  assert_eq(fields.get(10), Some(12L))
+  assert_eq(fields.get(11), Some(4L))
+  assert_eq(fields.get(12), Some(2L))
+}

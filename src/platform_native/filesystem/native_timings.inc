@@ -359,7 +359,7 @@ void actql_native_model_dependency_failure(int32_t stage, int32_t reason) {
                         (reason >= 11 && reason <= 16) ||
                         (reason >= 21 && reason <= 26) ||
                         (reason >= 30 && reason <= 44))) ||
-       (stage == 14 && reason >= 1 && reason <= 63) ||
+       (stage == 14 && reason >= 1 && reason <= 80) ||
        (stage != 3 && stage < 13 && reason == 0))) {
     uint32_t unset = 0;
     uint32_t value = ((uint32_t)stage << 8) | (uint32_t)reason;

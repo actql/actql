@@ -101,6 +101,26 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     )
   })
   let host = self.effect_host.require_original_effect_model_source_input()
+  let ledger = @strategy.captured_dag_ledger(
+    @strategy.captured_effect_run_dag(captured),
+  )
+  let observe_capacity = native_acceptance_enabled()
+  if observe_capacity {
+    let usage = @resources.ledger_usage(ledger)
+    native_file_capacity_observation(
+      ledger,
+      0,
+      usage.live_reservations,
+      0L,
+      0L,
+      0L,
+      usage.reserved_execution_bytes,
+    )
+    native_file_capacity_observation(ledger, 2, 0, 0L, 0L, 0L, 0L)
+  }
+  defer (if observe_capacity {
+    native_file_capacity_observation(ledger, 1, 0, 0L, 0L, 0L, 0L)
+  })
   let mut failure : Error? = None
   let report = issue => if failure is None { failure = Some(issue) }
   let drivers = models.map(work => {
@@ -381,6 +401,26 @@ fn managed_effect_model_failure_reason(
     ModelDispatchRefused(_) => 8
     Estimate(_) => 9
     Compute(_) => 10
+    Driver(Execution(Physical(issue))) =>
+      match issue {
+        RetentionLimit => 64
+        ExecutionLimit => 65
+        InvalidCharge => 66
+        ForeignOwner => 67
+        ClosedReservation => 68
+        ResourceParked => 69
+        InvalidLimits => 70
+        PlanningLimit => 71
+        AttemptLimit => 72
+        HoldingLimit => 73
+        TransferLimit => 74
+        ClosedHolding => 75
+        IdentityOverflow => 76
+        TokenLimit => 77
+        CostLimit => 78
+        DurationLimit => 79
+        ChildFundingUnavailable => 80
+      }
     Driver(original) =>
       @local_driver.local_dispatch_failure_diagnostic(original).1
   }
