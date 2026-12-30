@@ -483,6 +483,58 @@
         "ok"
       ],
       "source": "SELECT 'key-a' AS id, 'first' AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment\n|> SELECT id, assessment.outcome AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "g-m1-w0",
+      "shape": "g",
+      "model": true,
+      "store": false,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "g-m1-w0.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first",
+        "ok"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-g-m1-w0\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            \"id\",\n            {\n              \"text\": \"outcome\"\n            }\n          ],\n          \"as\": \"receiver_input\"\n        },\n        {\n          \"from\": \"receiver_input\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"receiver_unique\"\n        },\n        {\n          \"from\": \"receiver_unique\",\n          \"infer\": {\n            \"contract\": \"model-task:second.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"received\"\n        },\n        {\n          \"from\": \"received\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n",
+      "dependentModel": {
+        "taskId": "model-task:second.v1",
+        "producerStage": 1,
+        "producerStep": 1
+      }
+    },
+    {
+      "name": "g-m1-w1",
+      "shape": "g",
+      "model": true,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "g-m1-w1.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first",
+        "ok"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-g-m1-w1\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            \"id\",\n            {\n              \"text\": \"outcome\"\n            }\n          ],\n          \"as\": \"receiver_input\"\n        },\n        {\n          \"from\": \"receiver_input\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"receiver_unique\"\n        },\n        {\n          \"from\": \"receiver_unique\",\n          \"infer\": {\n            \"contract\": \"model-task:second.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"received\"\n        },\n        {\n          \"from\": \"received\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"outcome\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 1,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"outcome\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"projected\"\n        }\n      ],\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n",
+      "dependentModel": {
+        "taskId": "model-task:second.v1",
+        "producerStage": 1,
+        "producerStep": 1
+      }
     }
   ]
 }

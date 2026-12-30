@@ -10,6 +10,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {adoptedSourcePolicy, modelObservationPolicy} from './native-file-model-effect-policy.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
+import {nativeDependentModelOutputPolicy} from './native-dependent-model-run.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
@@ -21,7 +22,8 @@ const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
-  fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean}};
+  fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
+    dependentModel?: {taskId: string; producerStage: number; producerStep: number}}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -79,11 +81,24 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     output_contract: output, output_schema_cid: cid(output), prompt_template_cid: prompt.self_cid};
   const certPath = join(project, 'provider.crt');
   await copyFile(resolve(certificate), certPath);
-  const configured = await configureModelTask({project: directory, endpoint: endpoint.href,
+  const configure = (prefix: string, taskId: string) => configureModelTask({project: directory, endpoint: endpoint.href,
     certPath, dataPolicy: fixture?.modelDataPolicy === undefined ? assets['result-policy'] : canonicalText(fixture.modelDataPolicy),
     runtimeSha256: localRuntime.sha256,
-    selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode},
+    selection: {prefix, taskId, model, token: adoptedDirectModelCredential, provider, apiMode},
     itemCount: fixture?.modelItems ?? 1, projectRegistry: false, originalTask: {prompt, task}});
+  const models = [await configure('model', taskId)];
+  if (fixture?.dependentModel) {
+    const {taskId, producerStage, producerStep} = fixture.dependentModel;
+    const receiver = await configure('receiver', taskId);
+    models.push(receiver);
+    const [producer, consumer] = models.map(({task, installation, binding}) => ({
+      task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
+    }));
+    const upstream = nativeDependentModelOutputPolicy(producer, consumer);
+    Object.assign(upstream.inputs[0], {producer_stage: producerStage, producer_step: producerStep});
+    const policyPath = join(directory, receiver.installation.run_policy_file);
+    await write(policyPath, {...await json(policyPath), upstream_model_outputs: upstream});
+  }
 
   const metadataPeers = caseId === 'direct-project-https' ? [directModelMetadataPeer] : [];
   const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
@@ -95,7 +110,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     Object.assign(environment, resident.environment, {host_policy_profile});
     await rename(resident.database, join(project, resident.source.database_file));
   }
-  environment.model_task_contracts = [configured.task];
+  environment.model_task_contracts = models.map(({task}) => task).sort((left, right) => cid(left).localeCompare(cid(right)));
   Object.assign(environment.host_policy_profile.capacity, {
     max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000,
   });
@@ -103,18 +118,22 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   environment.evidence_bundle_cid = cid(environment);
   const configuration = await json(join(directory, 'config.json'));
   configuration.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
-  const {execution_file, ...withoutExecution} = configured.installation;
-  const installation = selection === '--omit-execution-selection' ? withoutExecution : {...withoutExecution, execution_file};
-  Object.assign(configuration.native.local, {model_http_installations: [installation],
+  const installations = models.map(({installation: {execution_file, ...installation}}) =>
+    selection === '--omit-execution-selection' ? installation : {...installation, execution_file});
+  Object.assign(configuration.native.local, {model_http_installations: installations,
     model_authorization_file: authorization.file});
-  configuration.native.local.installation_files.push(...configured.files, ...authorization.files);
+  configuration.native.local.installation_files.push(...models.flatMap(({files}) => files), ...authorization.files);
   const account = await json(join(directory, 'account.json'));
   account.entries.push(permit('direct-issuer', 'credential/' + authorization.issuer, ['issue']),
-    {...permit('direct-raw', configured.task.contract_cid!, ['model_raw_capture'], provider),
-      outcome: caseId === 'direct-raw-denied' ? 'deny' : 'allow'},
     permit('direct-resolve', 'run', ['resolve']),
-    permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
-    {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});
+    permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester));
+  for (const [index, {task}] of models.entries()) {
+    const suffix = index === 0 ? '' : '-receiver';
+    account.entries.push(
+      {...permit('direct-raw' + suffix, task.contract_cid, ['model_raw_capture'], provider),
+        outcome: caseId === 'direct-raw-denied' ? 'deny' : 'allow'},
+      {...permit('direct-task' + suffix, task.contract_cid, ['infer'], provider), outcome: 'delegate'});
+  }
   if (caseId === 'direct-project-https') {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
     account.entries.push(permit('direct-metadata-read', 'run', ['read'], connection, directModelMetadataPeer));

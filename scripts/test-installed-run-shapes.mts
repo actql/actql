@@ -171,9 +171,11 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
   const refFile = join(project, prior);
   const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
+  const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
   const document = {file: testCase.program, format: testCase.format, source: testCase.source,
     fixture: {
-      modelItems: testCase.expectedPosts.length === 2 ? 2 : 1,
+      modelItems: testCase.expectedPosts.length === 2 && !dependentModel ? 2 : 1,
+      ...(dependentModel ? {dependentModel} : {}),
       ...(testCase.csv ? {
         resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
         modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
@@ -279,6 +281,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
       assert(checkpoint && !answered.has(checkpoint));
       answered.add(checkpoint);
       assert.equal(report.requests, index);
+      if (dependentModel) assert.equal(journalCounts(journal).client_model_call_settlements, index);
       assert.deepEqual(await readdir(destination), []);
       if (entry === 'cli') {
         state = await native('approve-' + index, 'approve', checkpoint, '--signer', reviewer, '--wait', '--json');
@@ -384,8 +387,8 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
   }
 }
 
-assert.equal(matrix.cases.length, 24);
-assert.equal(new Set(matrix.cases.map(attempt => attempt.name)).size, 24);
+assert.equal(matrix.cases.length, 26);
+assert.equal(new Set(matrix.cases.map(attempt => attempt.name)).size, matrix.cases.length);
 const reports: Report[] = [];
 const failures: Error[] = [];
 await Promise.all((['cli', 'sdk'] as const).map(async entry => {
@@ -402,5 +405,5 @@ await Promise.all((['cli', 'sdk'] as const).map(async entry => {
 }));
 await writeFile(join(scratch.path, 'report.json'), JSON.stringify({sourceSha, reports}, null, 2) + '\n');
 if (failures.length) throw new AggregateError(failures, 'Installed Run shapes did not all complete');
-assert.equal(reports.length, 48);
+assert.equal(reports.length, matrix.cases.length * 2);
 scratch.passed();
