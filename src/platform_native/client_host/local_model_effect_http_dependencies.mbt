@@ -79,6 +79,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
           declared,
           @strategy.captured_effect_run_dag(captured),
           borrowed,
+          fund,
         ),
       ),
       models.map(model => model.effect_model_output),

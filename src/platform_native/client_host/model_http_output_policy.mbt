@@ -191,9 +191,24 @@ fn NativeClientMockModelWork::prepare_model_dependency_inputs(
   declared : (Int32) -> NativeModelDependencyInput?,
   dag : @strategy.CapturedDAG,
   borrow_managed : @strategy.CapturedManagedRelationRead?,
+  fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[NativeModelDependencyInputs, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) else {
     return Err(Egress(ForeignOwner))
+  }
+  let count = pending.policy.declarations.length().to_int64()
+  guard @execution.preparation_array_representation(1L, count, true)
+    is Some(array) &&
+    @execution.preparation_representation_cost({
+      ..array,
+      record_headers: array.record_headers + 2L * count,
+      reference_slots: array.reference_slots + 5L * count,
+      scalar_words: array.scalar_words + count,
+    })
+    is Some(bytes) &&
+    @execution.execution_capacity(bytes, bytes) is Some(capacity) &&
+    fund(capacity) else {
+    return Err(Original(ConfigurationLimit))
   }
   let inputs = Array(capacity=pending.policy.declarations.length())
   for declaration in pending.policy.declarations {
@@ -500,7 +515,7 @@ fn NativeClientMockModelWork::stage_model_output_dependencies(
   cover : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self
-  .prepare_model_dependency_inputs(works, declared, dag, borrow)
+  .prepare_model_dependency_inputs(works, declared, dag, borrow, fund)
   .bind(originals => {
     self
     .with_scheduled_model_original_read(
@@ -726,8 +741,15 @@ fn NativeClientMockModelWork::resolve_model_output_dependency(
         is Some((_, output)) else {
         return Err(Egress(ForeignOwner))
       }
+      let limits = producer._retained_limits
       let receipt = match
-        scan_model_dependency_output(output, producer._retained_limits, fund) {
+        scan_model_dependency_output(
+          output,
+          limits.output_rows,
+          limits.output_values,
+          limits.identity,
+          fund,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -739,12 +761,19 @@ fn NativeClientMockModelWork::resolve_model_output_dependency(
           is Some(held) else {
           return Err(Egress(ForeignOwner))
         }
+        let limits = self._retained_limits
         match
-          scan_model_dependency_output(input, self._retained_limits, frame => {
-            @execution.add_execution_capacity(held, frame)
-            .map(fund)
-            .unwrap_or(false)
-          }) {
+          scan_model_dependency_output(
+            input,
+            limits.identity.rows,
+            limits.input.rows.output_values,
+            limits.identity,
+            frame => {
+              @execution.add_execution_capacity(held, frame)
+              .map(fund)
+              .unwrap_or(false)
+            },
+          ) {
           Ok(value) => Some(value)
           Err(issue) => return Err(issue)
         }
@@ -1187,7 +1216,9 @@ fn native_model_http_output_is_used(
 // limits. Temporary construction is covered before each scanner operation.
 fn scan_model_dependency_output(
   output : @execution.CompletedOutput,
-  limits : @infer.Limits,
+  rows : Int32,
+  values : @execution.ValueLimits,
+  identity : @infer.IdentityLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[
   @execution.CompletedRelationExportReceipt,
@@ -1201,12 +1232,11 @@ fn scan_model_dependency_output(
     fund(start) else {
     return Err(Original(ConfigurationLimit))
   }
-  let identity = limits.identity
   let scan = match
     @execution.start_completed_relation_identity_scan(
       output,
-      limits.output_rows,
-      limits.output_values,
+      rows,
+      values,
       identity.wire,
       identity.logical_wire,
       identity.schema,
