@@ -13,7 +13,7 @@ struct BoundProducerInput {
 
 ///|
 /// Immutable process-local binding identity; no producer rows or live closure.
-priv struct ProducerBindingIdentity {
+struct ProducerBindingIdentity {
   input_index : Int32
   carrier : @managed_carrier.ProducerReadReference?
   supplied : CapturedRows?

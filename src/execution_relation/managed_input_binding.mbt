@@ -234,6 +234,15 @@ pub fn managed_input_binding_captured_rows(
 }
 
 ///|
+/// Observe the ordinary binding admitted by this attempt without polling it.
+pub fn managed_input_binding_has_original_reader(
+  value : ManagedInputBinding,
+  original : ProducerRead,
+) -> Bool {
+  value.ordinary is Some(read) && physical_equal(read, original)
+}
+
+///|
 /// Match only the exact ordinary receiving binding retained by the graph.
 pub fn managed_input_binding_matches_ordinary_read(
   value : ManagedInputBinding,

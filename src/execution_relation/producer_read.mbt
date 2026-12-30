@@ -110,6 +110,25 @@ pub fn producer_read_same_binding(
 }
 
 ///|
+/// Immutable identity of a checked receiving binding. The identity of a
+/// staged Result binding retains neither its Reader nor the exported rows.
+pub fn producer_read_binding_identity(
+  value : ProducerRead,
+) -> ProducerBindingIdentity {
+  value.bound.identity
+}
+
+///|
+/// Compare the original physical representation without invoking its live
+/// callback. A representation rebound to the same binding is a different read.
+pub fn producer_read_has_exact_output(
+  value : ProducerRead,
+  output : CompletedOutput,
+) -> Bool {
+  physical_equal(value.bound.output, output)
+}
+
+///|
 /// Recheck external completion provenance before a new import/execution starts.
 /// Immutable cell access alone is not permission to start another computation.
 pub fn producer_read_available(value : ProducerRead) -> Bool {

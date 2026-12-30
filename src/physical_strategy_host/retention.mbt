@@ -4,6 +4,7 @@ priv struct TaskLifetime {
   mut pins : Int32
   // Sealed only by successful completion; survives row/execution reclamation.
   mut completion : CapturedTaskCompletion?
+  mut result_reads : Array[(Int32, @execution.ProducerBindingIdentity)]?
 }
 
 ///|

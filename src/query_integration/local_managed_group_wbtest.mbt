@@ -1224,6 +1224,20 @@ fn run_local_managed_group_case(
 
   if retained
     is Some((_, _, _, handoff, edge, original, _, first_edge, first_read)) {
+    assert_true(
+      @strategy.captured_completed_unit_result_input_retained(
+        handoff, first_edge, first_read,
+      ),
+    )
+    let rebound = @execution.rebind_producer_representation(
+      first_read, original,
+    ).unwrap()
+    assert_true(@execution.producer_read_same_binding(first_read, rebound))
+    assert_false(
+      @strategy.captured_completed_unit_result_input_retained(
+        handoff, first_edge, rebound,
+      ),
+    )
     let (input, read) = @strategy.retain_captured_completed_unit_result_input(
       handoff, edge, 16, 1024,
     ).unwrap()
@@ -1298,9 +1312,26 @@ fn run_local_managed_group_case(
   (second_ops.close)()
   (second_ops.cleanup_refresh)() |> ignore
   if retained
-    is Some((unit, bridge, receipt, handoff, _, _, producer_task, _, _)) {
+    is Some(
+      (
+        unit,
+        bridge,
+        receipt,
+        handoff,
+        _,
+        _,
+        producer_task,
+        first_edge,
+        first_read,
+      ),
+    ) {
     let output = @execution.completed_relation_export_original_source(receipt).unwrap()
     assert_true(@strategy.release_captured_completed_unit_results(unit))
+    assert_false(
+      @strategy.captured_completed_unit_result_input_retained(
+        handoff, first_edge, first_read,
+      ),
+    )
     assert_false(
       @strategy.captured_completed_unit_result_export_matches_output(
         handoff, run, group_stage, producer_task, output,

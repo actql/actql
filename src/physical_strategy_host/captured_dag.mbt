@@ -1363,6 +1363,7 @@ fn open_checked_dag(
     live: true,
     pins: 0,
     completion: None,
+    result_reads: None,
   })
   // These exact completions passed the existing retained-input admission.
   // An initial producer has no executed predecessor edge in this Run.
@@ -2893,6 +2894,9 @@ pub fn captured_dag_generation(run : CapturedDAG) -> Int32 {
 fn clear_captured_inputs(run : CapturedDAG, task : Int32) -> Unit {
   for port in 0..<run.inputs[task].length() {
     run.inputs[task][port] = None
+  }
+  if run.stopped || !run.done[task] {
+    run.lifetimes[task].result_reads = None
   }
 }
 

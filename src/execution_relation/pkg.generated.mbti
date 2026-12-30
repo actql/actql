@@ -1103,6 +1103,8 @@ pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relati
 
 pub fn managed_input_binding_has_original_completion(ManagedInputBinding, CompletedOutput) -> Bool
 
+pub fn managed_input_binding_has_original_reader(ManagedInputBinding, ProducerRead) -> Bool
+
 pub fn managed_input_binding_matches_carrier_reference(ManagedInputBinding, CarrierManagedCompletionReference) -> Bool
 
 pub fn managed_input_binding_matches_input(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32) -> Bool
@@ -1539,6 +1541,8 @@ pub fn process_managed_obligations(@lowering_relation.BoundPrepared) -> ManagedO
 
 pub fn producer_read_available(ProducerRead) -> Bool
 
+pub fn producer_read_binding_identity(ProducerRead) -> ProducerBindingIdentity
+
 pub fn producer_read_cell(ProducerRead, Int32, Int32) -> Value?
 
 pub fn producer_read_cell_present(ProducerRead, Int32, Int32) -> Result[Bool, RelationPresenceIssue]
@@ -1552,6 +1556,8 @@ pub fn producer_read_demand_entries(ProducerReadDemand) -> Int32
 pub fn producer_read_demand_name_bytes(ProducerReadDemand) -> Int32
 
 pub fn producer_read_has_cell_access(ProducerRead) -> Bool
+
+pub fn producer_read_has_exact_output(ProducerRead, CompletedOutput) -> Bool
 
 pub fn producer_read_input_index(ProducerRead) -> Int32
 
@@ -3084,6 +3090,8 @@ pub(all) struct PreparationStorage {
 }
 
 type PreparedInferRows
+
+type ProducerBindingIdentity
 
 pub(all) enum ProducerBindingIssue {
   NotProducedInput

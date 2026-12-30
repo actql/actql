@@ -331,8 +331,11 @@ fn native_whole_result_controls(
   // retained vectors and Scope inputs coexist with the Source and Manifest.
   // Each import also carries the task input position and the exact staged
   // Read. The retained and completed Scope variants each reserve a Reader
-  // reference for dependent Model inputs.
-  guard @execution.checked_preparation_add_product(sources, imports, 1L)
+  // reference for dependent Model inputs. The DAG books only the immutable
+  // binding and port. At most one growing vector and Some per import.
+  guard @execution.preparation_array_representation(imports, imports, true)
+    is Some(bindings) &&
+    @execution.checked_preparation_add_product(sources, imports, 1L)
     is Some(items) &&
     @execution.checked_preparation_add_product(
       32L + tasks + imports,
@@ -352,13 +355,16 @@ fn native_whole_result_controls(
       24L,
     )
     is Some(words) &&
-    @execution.preparation_representation_cost({
-      record_headers: headers,
-      reference_slots: references + units,
-      scalar_words: words,
-      owned_utf16_units: 71L * (2L + sources),
-      owned_wire_bytes: 0L,
-    })
+    @execution.compose_preparation_representation([
+      bindings,
+      {
+        record_headers: headers + 2L * imports,
+        reference_slots: references + units + 2L * imports,
+        scalar_words: words + 2L * imports,
+        owned_utf16_units: 71L * (2L + sources),
+        owned_wire_bytes: 0L,
+      },
+    ]).bind(@execution.preparation_representation_cost)
     is Some(bytes) else {
     return None
   }

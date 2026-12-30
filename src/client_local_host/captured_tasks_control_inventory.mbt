@@ -130,9 +130,10 @@ fn local_tasks_control_capacity(
     // preparation/obligation wrappers; each ordered port's variant and array.
     // The retained owner predicate drops two captured references. The result
     // now retains its handoff current port, adding one reference. The task
-    // scope also retains one optional Result lookup field.
+    // scope also retains one optional Result lookup field. The DAG lifetime
+    // has one optional reference for committed Result-input bindings.
     record_headers: 16L + 12L * tasks + 2L * ports + drive_headers,
-    reference_slots: 32L + 16L * tasks + 4L * ports + drive_refs,
+    reference_slots: 32L + 17L * tasks + 4L * ports + drive_refs,
     scalar_words: 8L + 4L * tasks + ports + drive_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

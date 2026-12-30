@@ -33,6 +33,7 @@ fn commit_task_output(
   reservation : @resources.Reservation,
   output_bytes : Int64,
   remaining_execution : Int64,
+  managed_inputs : Array[@execution.ManagedInputBinding]?,
   completion~ : CapturedTaskCompletion? = None,
 ) -> Result[Unit, RunIssue] {
   if run.stopped {
@@ -73,6 +74,7 @@ fn commit_task_output(
   run.outputs[task] = Some(output)
   run.lifetimes[task].completion = completion
   run.done[task] = true
+  commit_captured_result_inputs(run, task, managed_inputs)
   clear_captured_inputs(run, task)
   run.generation += 1
   record_captured_task_boundary_commit(run, task, reservation)
@@ -131,6 +133,7 @@ fn commit_materialized_task_output(
     reservation,
     output_bytes,
     remaining_execution,
+    None,
     completion=prepare_captured_task_completion(
       run.graph,
       task,
@@ -254,6 +257,7 @@ pub fn[T] complete_managed_task_execution_with_inputs(
       execution.reservation,
       storage_bytes,
       task_output_remaining_scratch(execution),
+      managed_inputs,
       completion=prepare_captured_task_completion(
         run.graph,
         task,
@@ -394,6 +398,7 @@ pub fn complete_carrier_managed_task_execution_with_inputs(
       execution.reservation,
       storage_bytes,
       task_output_remaining_scratch(execution),
+      managed_inputs,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
