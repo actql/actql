@@ -202,6 +202,73 @@ test "saved published STORE measures the original terminal Content compiler with
       @strategy.checked_effect_computation_graph(owner.graph),
     ),
   )
+
+  let account_scope = "sha256:" + "a".repeat(64)
+  let expires_at = "2026-10-10T00:00:00.000Z"
+  let allowed = issue_client_effect_allowed_run(
+    compiled,
+    account_scope,
+    "sha256:" + "b".repeat(64),
+    expires_at,
+  ).unwrap()
+  let definition = issue_client_effect_run_definition(
+    allowed, "store-selection-scope", "store-selection-run", "2026-10-09T00:00:00.000Z",
+    expires_at,
+  ).unwrap()
+  let request = prepare_client_original_effect_request_identity(
+    owner, account_scope, "store-selection-caller",
+  ).unwrap()
+  let saved = issue_prepared_client_effect_run_materials(
+    allowed,
+    definition,
+    request=Some(request),
+    before_body=(_, _, _, _) => true,
+  ).unwrap()
+
+  let mut restored_construction = None
+  let original_run = @publication.publication_contract_identity(definition)
+  let (_, _, effect_limits) = local_update_normalization_fixture()
+  let restored = admit_client_effect_run_materials(
+    saved,
+    original_run,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    manifests,
+    defaults.with_sequence(CheckedValues),
+    effect_limits,
+    expected_request=Some(request),
+    graph=false,
+    before_typed_environment=None,
+    before_compilation=Some(input => {
+      measure_prepared_client_effect_compilation_construction(
+        input, manifests, limits,
+      )
+      .map(construction => restored_construction = Some(construction))
+      .map_err(_ => Compilation(Encoding))
+    }),
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(restored.run_definition),
+    original_run,
+  )
+  assert_eq(restored.request, Some(request))
+  assert_eq(
+    prepared_client_effect_target_selections(restored.prepared),
+    prepared_client_effect_target_selections(owner),
+  )
+  assert_true(
+    client_effect_compilation_construction_matches(
+      restored_construction.unwrap(),
+      restored.prepared,
+    ),
+  )
+  assert_true(
+    restored.compilation.compiled.serialization is Some(content) &&
+    physical_equal(
+      content.owner.graph,
+      @strategy.checked_effect_computation_graph(restored.prepared.graph),
+    ),
+  )
 }
 
 ///|
