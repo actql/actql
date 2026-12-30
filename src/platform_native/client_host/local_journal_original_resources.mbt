@@ -567,6 +567,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     session_closed: false,
     configured_https_policy,
     packaged_runtime: None,
+    compared_model_environment: None,
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,
     host_attestation_signing_attempt: None,

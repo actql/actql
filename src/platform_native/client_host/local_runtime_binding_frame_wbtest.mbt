@@ -167,3 +167,73 @@ test "Runtime frame loses all retained facts on current failure and does not rev
   assert_eq(decisions.val, 1)
   assert_eq(selections.val, 1)
 }
+
+///|
+test "Compared Model Environment stays with its exact original and cannot lend current scope" {
+  let runtime = local_runtime_empty(None)
+  let assets = @host.client_local_product_assets()
+  let files = ["environment.json", "run.json", "runtime.json"].map(
+    runtime_frame_selected,
+  )
+  let original : NativeLocalRuntimeBinding = {
+    current: runtime,
+    installed_assets: (assets, native_values_work_test_installed_contracts()),
+    files,
+    pair: None,
+    principal: "operator",
+    connection: "cli",
+    scope: "same-scope",
+  }
+  let matches = (current, principal, connection, selected) => {
+    original.matches_model_environment_original(
+      current,
+      principal,
+      connection,
+      original.scope,
+      selected,
+      assets.environment,
+    )
+  }
+  assert_true(matches(runtime, "operator", "cli", files))
+  assert_false(matches(runtime, "foreign", "cli", files))
+  assert_false(matches(runtime, "operator", "foreign", files))
+  assert_false(matches(local_runtime_empty(None), "operator", "cli", files))
+  let environment = files[0]
+  for
+    changed in [
+      { ..environment, generation: { ..environment.generation, inode: 3, }, },
+      { ..environment, content_cid: "sha256:" + "b".repeat(64), },
+      { ..environment, body: @utf8.encode("Environment.json"), },
+    ] {
+    assert_false(
+      matches(runtime, "operator", "cli", [changed, files[1], files[2]]),
+    )
+  }
+  let allowed = Ref(true)
+  let access : NativeLocalRuntimeBindingAccess = {
+    runtime_current: candidate => physical_equal(candidate, runtime),
+    scope: (_, _) => if allowed.val { Ok(original.scope) } else { Err(Fenced) },
+    read_allowed: (principal, _) => principal == "operator" && allowed.val,
+    selected: name => {
+      match files.iter().find_first(file => file.name == name) {
+        Some(file) => Ok(file)
+        None => Err(CustodyLost)
+      }
+    },
+  }
+  let current_scope = () => {
+    with_local_runtime_binding_frame(access, () => true, read => {
+      (
+        (read.scope)("foreign", "cli") is Ok(scope) && scope == original.scope,
+        (read.read_allowed)("foreign", "cli"),
+        local_runtime_binding_current_with_access(original, read),
+      )
+    })
+  }
+  assert_eq(current_scope(), (true, false, true))
+  // Another turn on the original Read must take a new scope decision even
+  // when the bytes and the previous interpretation still match.
+  allowed.val = false
+  assert_true(matches(runtime, "operator", "cli", files))
+  assert_eq(current_scope(), (false, false, false))
+}

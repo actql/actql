@@ -651,6 +651,38 @@ fn require_local_historical_runtime_implementation() -> Result[
 }
 
 ///|
+// Only the immutable interpretation is reusable. The caller has to acquire
+// the current scope and selected files again and finish the ordinary bind.
+fn NativeLocalRuntimeBinding::matches_model_environment_original(
+  self : Self,
+  current : NativeLocalPackagedRuntime,
+  principal : String,
+  connection : String,
+  scope : String,
+  files : Array[NativeLocalSelectedFile],
+  installed_environment : String,
+) -> Bool {
+  if !physical_equal(self.current, current) ||
+    self.principal != principal ||
+    self.connection != connection ||
+    self.scope != scope ||
+    self.installed_assets.0.environment != installed_environment ||
+    self.files.length() != files.length() {
+    return false
+  }
+  for index, selected in files {
+    let original = self.files[index]
+    if original.name != selected.name ||
+      original.generation != selected.generation ||
+      original.content_cid != selected.content_cid ||
+      original.body != selected.body {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   self : NativeLocalHostConnection,
   current : NativeLocalPackagedRuntime,
@@ -746,6 +778,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       return Err(RuntimeBinding(CapacityPolicyMismatch))
     }
   }
+  let mut compared_model_environment = false
   let pair = if original_wire == current_wire {
     // The unchanged cohort is not a migration; preserve its original path.
     if original_assets.registry != assets.registry ||
@@ -776,12 +809,19 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
             ) else {
               return Err(CapacityExceeded)
             }
-            local_runtime_configured_model_environment_compatible(
-              authored,
-              installed,
-              providers,
-              selected_calendar~,
-            )
+            compared_model_environment = (
+                self.compared_model_environment is Some(original) &&
+                original.matches_model_environment_original(
+                  current, principal, connection, scope, files, installed,
+                )
+              ) ||
+              local_runtime_configured_model_environment_compatible(
+                authored,
+                installed,
+                providers,
+                selected_calendar~,
+              )
+            compared_model_environment
           }
         }
       }
@@ -917,7 +957,16 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     connection,
     scope,
   }
-  self.retain_packaged_runtime_original(binding, access)
+  let retained = self.retain_packaged_runtime_original(binding, access)
+  // Provider and Calendar selection belong to the immutable Host settings.
+  // Record only the successful comparison of its first retained binding.
+  if retained is Ok(_) &&
+    compared_model_environment &&
+    self.packaged_runtime is Some(original) &&
+    physical_equal(original, binding) {
+    self.compared_model_environment = Some(original)
+  }
+  retained
 }
 
 ///|

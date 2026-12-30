@@ -22,6 +22,7 @@ struct NativeLocalHostConnection {
   mut discovery_retirement_unconfirmed : NativeClientRunJournalIssue?
   configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut packaged_runtime : NativeLocalRuntimeBinding?
+  mut compared_model_environment : NativeLocalRuntimeBinding?
   mut closed : Bool
   mut database_closed : Bool
   mut session_closed : Bool
@@ -324,6 +325,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     session_closed: false,
     configured_https_policy: None,
     packaged_runtime: None,
+    compared_model_environment: None,
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,
     host_attestation_signing_attempt: None,
