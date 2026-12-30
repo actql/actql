@@ -3575,12 +3575,12 @@ async function checkTerminalContent() {
 }
 
 const pureProjectMockSdk = String.raw`
-import {connect} from '@actql/node';
 const [fixture, project, phase, handoff] = process.argv.slice(1);
-const {runTerminalMockWorkflow} = await import(fixture);
+const {runInstalledTerminalMockWorkflow} = await import(fixture);
+const consumer = process.cwd();
 process.chdir(project);
-await runTerminalMockWorkflow({
-  phase, variant: 'terminal-infer', handoffPath: handoff, connect, directory: project,
+await runInstalledTerminalMockWorkflow(consumer, {
+  phase, variant: 'terminal-infer', handoffPath: handoff, directory: project,
 });
 `;
 
@@ -3640,7 +3640,7 @@ async function checkPureProjectMockInfer() {
       await withdraw();
       cold = native('cold', 'read', '--ref-file', 'ref.json', ...input,
         '--result-name', original.result, '--purpose', 'inspection', '--format', 'jsonl',
-        '--attempt-id', 'pure-project-mock-cold');
+        '--attempt-id', 'pure-project-mock-cold', '--max-output-bytes', '65536');
       checkTerminalMockRows('terminal-infer', cold.stdout.trim().split('\n').map(row => JSON.parse(row)));
       const observed = JSON.parse(native('status', 'status', completed.run_id, '--json').stdout);
       assert.equal(observed.run_id, completed.run_id);

@@ -350,15 +350,25 @@ export async function runTerminalMockWorkflow({phase, variant, handoffPath, conn
   return report;
 }
 
+export async function runInstalledTerminalMockWorkflow(
+  consumer: string,
+  options: Omit<Parameters<typeof runTerminalMockWorkflow>[0], 'connect' | 'createWorkObservation'>,
+) {
+  const installed = await resolveInstalledCompletionModules(consumer, {observation: true});
+  assert(installed.observation);
+  const {connect} = await import(pathToFileURL(installed.node).href);
+  const {createHostObservationConnection} = await import(pathToFileURL(installed.observation).href);
+  return runTerminalMockWorkflow({...options, connect,
+    createWorkObservation: () => workflowWorkObservation({createObservation: createHostObservationConnection})});
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // The harness owns the one project alias to its verified normal consumer.
   // Reuse the existing installed-only public resolver BEFORE any product runs.
   const modules = await realpath(resolve('node_modules'));
-  const original = await resolveInstalledCompletionModules(dirname(modules), {observation: true});
-  // Preserve Node's existing URL coercion for the selected installed module.
-  const {connect} = await import(pathToFileURL(original.node) as unknown as string);
   const [selectedPhase, variant, handoffPath, accountScenario = 'default'] = process.argv.slice(2);
   const fromStarted = selectedPhase === 'recover-from-started', phase = fromStarted ? 'recover' : selectedPhase;
-  try {console.log(JSON.stringify(await runTerminalMockWorkflow({phase: phase as Phase, variant: variant as Variant, handoffPath, connect, fromStarted, accountScenario: accountScenario as AccountScenario})));}
+  try {console.log(JSON.stringify(await runInstalledTerminalMockWorkflow(dirname(modules),
+    {phase: phase as Phase, variant: variant as Variant, handoffPath, fromStarted, accountScenario: accountScenario as AccountScenario})));}
   catch (cause) {if ((cause as {observation?: unknown}).observation) console.log(JSON.stringify((cause as {observation?: unknown}).observation));throw cause;}
 }
