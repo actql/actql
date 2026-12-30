@@ -18,10 +18,9 @@ fn client_effect_keyed_generic_completed(
 }
 
 ///|
-fn prepare_client_effect_generic_keyed_source_unit(
+pub fn prepare_client_effect_keyed_source_unit(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
-  state : ClientEffectKeyedGenericState,
   host : @strategy.CapturedEffectRunDAG,
   retention : @publication.PublicationContract,
   max_bytes : Int32,
@@ -29,7 +28,8 @@ fn prepare_client_effect_generic_keyed_source_unit(
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
-  guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
+  guard parent.generic is Some(state) &&
+    client_effect_keyed_source_host_matches(parent, lookup, host) &&
     state.completed is Some(completed) &&
     state.sources is [source] &&
     lookup.publication_identity is Some(identity) &&
@@ -97,7 +97,7 @@ fn prepare_client_effect_generic_keyed_source_unit(
   Ok({
     parent,
     lookup,
-    completed: GenericSourceCompleted(completed),
+    completed,
     host,
     invocation,
     scope,
@@ -121,8 +121,7 @@ pub fn client_keyed_preview_provenance(
   retention : @publication.PublicationContract,
 ) -> ClientKeyedPreviewProvenance? {
   if lookup.left.composed is Some(original) &&
-    original.origin is SourceEffectOrigin(parent) &&
-    parent.plan.component is GenericKeyedPlan(component) {
+    original.origin is SourceEffectOrigin(parent) {
     guard parent.generic is Some(state) &&
       state.completed is Some(completed) &&
       client_effect_keyed_generic_cached_dependency_bodies(
@@ -133,7 +132,7 @@ pub fn client_keyed_preview_provenance(
     }
     return Some(
       GenericBarrierObservation(
-        component.barrier.logical_cid,
+        parent.plan.component.barrier.logical_cid,
         @publication.run_evidence_value_identity(completed.observation.source),
       ),
     )

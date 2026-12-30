@@ -229,9 +229,7 @@ fn check_split_keyed_effect(
     is @pipeline.Step(left_step) else {
     fail("original UNION ALL step")
   }
-  guard plan.component is GenericKeyedPlan(component) else {
-    fail("checked keyed plan")
-  }
+  let component = plan.component
   let full = @execution.prepare_generated_sequence(
     whole_source_capture_contracts(),
     component.original.fragments.left.sequence,

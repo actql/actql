@@ -46,7 +46,6 @@ fn client_effect_keyed_generic_metadata_phase(
   index : Int32,
   identifying~ : Bool = false,
 ) -> Bool {
-  client_effect_keyed_plan_graph_is_generic(parent.plan) &&
   (match parent.generic {
     None => index == 0
     Some(state) =>
@@ -231,10 +230,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
         Err(_) => return Err(Assembly("generic_source_request_encoding"))
       }
   }
-  let component = match parent.plan.component {
-    GenericKeyedPlan(component) => component
-    NativeKeyedPlan(_) => return Err(Assembly("foreign_generic_source_plan"))
-  }
+  let component = parent.plan.component
   let units = @publication.run_evidence_value_json(logical).length().to_int64() +
     @publication.run_evidence_value_json(source_evidence).length().to_int64() +
     facts.source_ref.length().to_int64() +
@@ -483,10 +479,10 @@ fn prepare_client_effect_keyed_generic_completion(
     lookup.identity_receipt is Some(receipt) &&
     lookup.identity_bodies is Some(_) &&
     lookup.publication_identity is Some(requests) &&
-    lookup.completed is Some(_) &&
-    parent.plan.component is GenericKeyedPlan(component) else {
+    lookup.completed is Some(_) else {
     return Err(Assembly("unavailable_generic_completion_originals"))
   }
+  let component = parent.plan.component
   // These are the real RowRun/Request originals. No Native activation, raw
   // response archive, Journal ACK or successful attempt receipt is synthesized.
   for (_, read, history) in lookup.known {

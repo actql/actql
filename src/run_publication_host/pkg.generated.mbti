@@ -980,8 +980,6 @@ pub fn client_effect_keyed_original_source_evidence_facts(ClientEffectKeyedOrigi
 
 pub fn client_effect_keyed_plan_graph_coordinates(ClientEffectKeyedPlanGraph) -> (Int32, Int32, Int32)
 
-pub fn client_effect_keyed_plan_graph_is_generic(ClientEffectKeyedPlanGraph) -> Bool
-
 pub fn client_effect_keyed_plan_graph_matches(ClientEffectKeyedPlanGraph, PreparedClientEffectComputation, ClientKeyedAcquisition) -> Bool
 
 pub fn client_effect_keyed_prefix_rows(ClientEffectKeyedOriginal, ClientKeyedLeftRead) -> Int32?
@@ -3028,8 +3026,6 @@ pub fn measure_client_debug_graph_construction(@program_check.CheckedProgram, In
 
 pub fn measure_client_effect_generic_keyed_plan_construction(PreparedClientEffectComputation, ClientKeyedAcquisition, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue]
 
-pub fn measure_client_effect_keyed_plan_construction(PreparedClientEffectComputation, ClientKeyedAcquisition, @run_publication.PublicationContract, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue]
-
 pub fn measure_client_local_normalization_construction(ClientLocalNormalizationPreparation) -> Result[ClientLocalNormalizationConstruction, ClientLocalNormalizationIssue]
 
 pub fn measure_client_model_provider_binding_construction(String) -> (Int32, Int32, Int32)?
@@ -3221,8 +3217,6 @@ pub fn prepare_client_effect_direct_sources_publication(PreparedClientEffectComp
 pub fn prepare_client_effect_keyed_acquisition(PreparedClientEffectComputation, Int32, Int32, Int32, join_step? : Int32?) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue]
 
 pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Int32, Int32, Int32, retained_source_metadata~ : Int64, index? : Int32) -> Result[@run_publication.PublicationContract, ClientKeyedRequestIssue]
-
-pub fn prepare_client_effect_keyed_plan_graph(PreparedClientEffectComputation, ClientKeyedAcquisition, @run_publication.PublicationContract, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue]
 
 pub fn prepare_client_effect_keyed_prefix_inputs(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 

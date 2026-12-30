@@ -4,9 +4,8 @@
 fn source_effect_keyed_fixture() -> (
   PreparedClientEffectComputation,
   ClientKeyedAcquisition,
-  @publication.PublicationContract,
 ) raise {
-  let (base, profile) = client_keyed_plan_test_environment(declared=true)
+  let (base, _) = client_keyed_plan_test_environment(declared=true)
   let writer = @encode.writer(1000000, 100000, 100)
   @environment.emit(@checked.checking_environment_wire(base), writer)
   guard @json.parse(@encode.finish(writer)) is Object(fields) &&
@@ -74,102 +73,22 @@ fn source_effect_keyed_fixture() -> (
   let keyed = select_client_effect_single_keyed_acquisition(prepared)
     .unwrap()
     .unwrap()
-  (prepared, keyed, profile)
-}
-
-///|
-test "Source-only keyed construction retains the actual Effect join without a Model stand-in" {
-  let (prepared, keyed, profile) = source_effect_keyed_fixture()
-  let construction = measure_client_effect_keyed_plan_construction(
-    prepared,
-    keyed,
-    profile,
-    client_standard_values_sequence_limits(),
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  let graph = issue_client_effect_keyed_plan_graph(
-    construction, 1000000, 100000, 100,
-  ).unwrap()
-  assert_true(client_effect_keyed_plan_graph_matches(graph, prepared, keyed))
-  assert_eq(graph.graph_nodes.length(), 3)
-  guard graph.component is NativeKeyedPlan(component) else {
-    fail("real Native Source-only plan")
-  }
-  assert_true(physical_equal(component.original.fragments.acquisition, keyed))
-  assert_true(physical_equal(component.profile, profile))
-  assert_eq(
-    component.original.fragments.final_step,
-    @acquisition.keyed_join_step(keyed.binding.join),
-  )
-  for
-    (fragment, measured) in [
-      (component.left, construction.fragments[0].fragment),
-      (component.barrier, construction.node),
-      (component.joined, construction.fragments[1].fragment),
-    ] {
-    let actual = content_construction_geometry(fragment.wire)
-    assert_true(
-      actual.0 <= measured.0 && actual.1 <= measured.1 && actual.2 <= measured.2,
-    )
-  }
-  assert_eq(
-    @execution.preparation_representation_cost(
-      client_composed_keyed_model_origin_construction_inventory(),
-    ),
-    Some(32L),
-  )
-}
-
-///|
-test "Source-only keyed construction refuses foreign Plan profile and insufficient real codec geometry" {
-  let (prepared, keyed, profile) = source_effect_keyed_fixture()
-  let (foreign, other_keyed, _) = source_effect_keyed_fixture()
-  assert_true(
-    measure_client_effect_keyed_plan_construction(
-      foreign,
-      keyed,
-      profile,
-      client_standard_values_sequence_limits(),
-      1000000,
-      100000,
-      100,
-    )
-    is Err(UnsupportedProgram),
-  )
-  let construction = measure_client_effect_keyed_plan_construction(
-    prepared,
-    keyed,
-    profile,
-    client_standard_values_sequence_limits(),
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  assert_true(
-    issue_client_effect_keyed_plan_graph(construction, 1, 100000, 100) is Err(_),
-  )
-  let graph = issue_client_effect_keyed_plan_graph(
-    construction, 1000000, 100000, 100,
-  ).unwrap()
-  assert_false(client_effect_keyed_plan_graph_matches(graph, foreign, keyed))
-  assert_false(
-    client_effect_keyed_plan_graph_matches(graph, prepared, other_keyed),
-  )
+  (prepared, keyed)
 }
 
 ///|
 test "Source-only original binds the same compiled Effect Request and census once and retains failed-start custody" {
-  let (prepared, keyed, profile) = source_effect_keyed_fixture()
-  let graph = prepare_client_effect_keyed_plan_graph(
+  let (prepared, keyed, _) = generic_file_effect_fixture(installed_rows=true)
+  let measured = measure_client_effect_generic_keyed_plan_construction(
     prepared,
     keyed,
-    profile,
     client_standard_values_sequence_limits(),
     1000000,
     100000,
     100,
+  ).unwrap()
+  let graph = issue_client_effect_keyed_plan_graph(
+    measured, 1000000, 100000, 100,
   ).unwrap()
   let limits = run_materials_limits()
   let compilation = issue_prepared_client_effect_compilation(
@@ -297,7 +216,7 @@ test "Source-only original binds the same compiled Effect Request and census onc
 // Real Source Query execution and original supplied rows exercise the Strategy
 // seam. These are explicit mock inputs, not a lookup protocol or durable ACK.
 test "Source-only keyed DAG retains the actual supplied binding and refuses foreign slot owner and cancellation" {
-  let (prepared, keyed, profile) = source_effect_keyed_fixture()
+  let (prepared, keyed) = source_effect_keyed_fixture()
   let fragment = Some(product_test_fragment_wire())
   let ordered = Some(compiler_registered_ordered_wire())
   let contracts = @local_query_time.prepare_installed_sequence_contracts(
@@ -441,47 +360,12 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
     execution_bytes: 1000000L,
   }).unwrap()
   let bootstrap = @resources.reserve_capacity(ledger, 100000L, 100000L).unwrap()
-  let census = @resources.begin_original_ledger_inventory(
-    ledger, bootstrap, 20, 20, 0,
-  ).unwrap()
-  let graph = prepare_client_effect_keyed_plan_graph(
-    prepared,
-    keyed,
-    profile,
-    client_standard_values_sequence_limits(),
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  let compiled = client_effect_allowed_keyed_run(allowed, graph, definition).unwrap()
-  let request = prepare_client_effect_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "cache-not-ready",
-    source_free_caller_input_intent_cid(),
-  ).unwrap()
-  let source_original = bind_client_effect_keyed_original(
-    prepared, compilation, compiled, definition, request, graph, keyed, ledger, census,
-  ).unwrap()
-  let retention = @publication.issue_result_retention_for_data_policy(
-    product_expiry_original_retention(product_test_originals()),
-    prepared_client_effect_publication_data_policy_cid(prepared).unwrap(),
-    1000000,
-    100000,
-    100,
-  ).unwrap()
+  @resources.begin_original_ledger_inventory(ledger, bootstrap, 20, 20, 0).unwrap()
+  |> ignore
   let left = prepare_client_keyed_capture_left_read(
     keyed, capture, 10000, 10000,
   ).unwrap()
   let lookup = start_client_keyed_lookup_input(left, ledger, 10000, 10000).unwrap()
-  let before_cache = @resources.ledger_usage(ledger)
-  assert_true(
-    client_effect_keyed_cached_dependency_bodies(
-      source_original, lookup, retention,
-    )
-    is None,
-  )
-  assert_eq(@resources.ledger_usage(ledger), before_cache)
   let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   let host = @strategy.open_captured_effect_keyed_source_run_dag(
     prepared_client_effect_run_graph(bound),
@@ -531,22 +415,9 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
   )
   assert_true(@strategy.retire_captured_task_outputs(run))
   stop_client_keyed_lookup_input(lookup)
-  assert_true(
-    client_effect_keyed_cached_dependency_bodies(
-      source_original, lookup, retention,
-    )
-    is None,
-  )
   assert_true(cleanup_client_keyed_lookup_input(lookup, 10000).unwrap())
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
-  )
-  assert_false(client_effect_keyed_original_current(source_original))
-  assert_true(
-    client_effect_keyed_cached_dependency_bodies(
-      source_original, lookup, retention,
-    )
-    is None,
   )
   let mut retired = @local.cancel_managed_provider(child)
   assert_true(@local.managed_provider_stopped(child))

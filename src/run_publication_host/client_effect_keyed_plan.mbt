@@ -3,20 +3,8 @@
 /// execution contract or independent runnable Graph is manufactured here.
 pub struct ClientEffectKeyedPlanGraph {
   priv owner : PreparedClientEffectComputation
-  priv component : ClientEffectKeyedPlanComponent
+  priv component : ClientGenericKeyedPlanComponent
   priv graph_nodes : Array[@canonical.CanonicalValue]
-}
-
-///|
-priv enum ClientEffectKeyedPlanComponent {
-  NativeKeyedPlan(ClientKeyedPlanComponent)
-  GenericKeyedPlan(ClientGenericKeyedPlanComponent)
-}
-
-///|
-priv enum ClientEffectKeyedPlanInput {
-  NativeKeyedConstruction(ClientKeyedPlanBarrierInput)
-  GenericKeyedConstruction(ClientKeyedPlanBarrierData)
 }
 
 ///|
@@ -41,30 +29,6 @@ pub fn select_client_effect_single_keyed_acquisition(
 }
 
 ///|
-/// Same lowering and physical profile as the Model lookup. Its final pipeline
-/// is the selected checked keyed JOIN; later Task/Effect work stays in the
-/// actual installed DAG and is not executed by this compiler DATA.
-pub fn measure_client_effect_keyed_plan_construction(
-  effect : PreparedClientEffectComputation,
-  acquisition : ClientKeyedAcquisition,
-  profile : @publication.PublicationContract,
-  sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
-  measure_client_effect_keyed_plan(
-    effect,
-    acquisition,
-    Some(profile),
-    sequence_limits,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 /// Actual emitter geometry and original inputs, not an encoded Graph or IO
 /// permission. The issuer borrows these SAME lowered and policy originals.
 pub struct ClientEffectKeyedPlanConstruction {
@@ -72,7 +36,7 @@ pub struct ClientEffectKeyedPlanConstruction {
   barrier : (Int32, Int32, Int32)
   node : (Int32, Int32, Int32)
   priv owner : PreparedClientEffectComputation
-  priv original : ClientEffectKeyedPlanInput
+  priv original : ClientKeyedPlanBarrierData
 }
 
 ///|
@@ -81,27 +45,6 @@ pub struct ClientEffectKeyedPlanConstruction {
 pub fn measure_client_effect_generic_keyed_plan_construction(
   effect : PreparedClientEffectComputation,
   acquisition : ClientKeyedAcquisition,
-  sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
-  measure_client_effect_keyed_plan(
-    effect,
-    acquisition,
-    None,
-    sequence_limits,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-fn measure_client_effect_keyed_plan(
-  effect : PreparedClientEffectComputation,
-  acquisition : ClientKeyedAcquisition,
-  profile : @publication.PublicationContract?,
   sequence_limits : @lower.SequenceLimits,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -125,23 +68,12 @@ fn measure_client_effect_keyed_plan(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let original = match profile {
-    Some(profile) =>
-      match
-        prepare_client_keyed_plan_barrier_input(
-          fragments, profile, 1000000, max_bytes, max_nodes, max_depth,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => NativeKeyedConstruction(value)
-      }
-    None =>
-      match
-        prepare_client_generic_keyed_plan_barrier_input(
-          fragments, 1000000, max_bytes, max_nodes, max_depth,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => GenericKeyedConstruction(value)
-      }
+  let original = match
+    prepare_client_generic_keyed_plan_barrier_input(
+      fragments, 1000000, max_bytes, max_nodes, max_depth,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   let (left, joined) = match
     measure_client_keyed_plan_fragments(
@@ -150,12 +82,8 @@ fn measure_client_effect_keyed_plan(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let data = match original {
-    NativeKeyedConstruction(value) => value.data
-    GenericKeyedConstruction(value) => value
-  }
   let (barrier, node) = match
-    measure_client_keyed_plan_barrier(data, max_bytes, max_nodes, max_depth) {
+    measure_client_keyed_plan_barrier(original, max_bytes, max_nodes, max_depth) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
@@ -170,33 +98,19 @@ pub fn issue_client_effect_keyed_plan_graph(
   max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue] {
   let effect = construction.owner
-  let component = match construction.original {
-    NativeKeyedConstruction(input) =>
-      match
-        issue_client_keyed_plan_component(
-          input, max_bytes, max_nodes, max_depth,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => NativeKeyedPlan(value)
-      }
-    GenericKeyedConstruction(input) =>
-      match
-        issue_client_keyed_plan_component_data(
-          input,
-          (),
-          max_bytes,
-          max_nodes,
-          max_depth,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => GenericKeyedPlan(value)
-      }
+  let component = match
+    issue_client_keyed_plan_component_data(
+      construction.original,
+      (),
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   let nodes = []
-  let fragments = match component {
-    NativeKeyedPlan(value) => [value.left, value.barrier, value.joined]
-    GenericKeyedPlan(value) => [value.left, value.barrier, value.joined]
-  }
+  let fragments = [component.left, component.barrier, component.joined]
   for fragment in fragments {
     guard parse_plan_identity_value(
         fragment.wire,
@@ -294,11 +208,7 @@ fn client_composed_keyed_original_component(
 ) -> ClientKeyedPlanComponent? {
   match value.origin {
     ModelOrigin(_, plan) => plan.keyed
-    SourceEffectOrigin(original) =>
-      match original.plan.component {
-        NativeKeyedPlan(component) => Some(component)
-        GenericKeyedPlan(_) => None
-      }
+    SourceEffectOrigin(_) => None
   }
 }
 
@@ -306,17 +216,7 @@ fn client_composed_keyed_original_component(
 fn client_effect_keyed_plan_fragments(
   value : ClientEffectKeyedPlanGraph,
 ) -> ClientKeyedPlanFragmentInputs {
-  match value.component {
-    NativeKeyedPlan(component) => component.original.fragments
-    GenericKeyedPlan(component) => component.original.fragments
-  }
-}
-
-///|
-pub fn client_effect_keyed_plan_graph_is_generic(
-  value : ClientEffectKeyedPlanGraph,
-) -> Bool {
-  value.component is GenericKeyedPlan(_)
+  value.component.original.fragments
 }
 
 ///|
@@ -436,30 +336,6 @@ fn client_effect_keyed_composed_original_current(
     return false
   }
   @resources.original_ledger_inventory_available(bound.identity)
-}
-
-///|
-/// Convenience for callers that already funded both construction phases.
-/// Installed preparation uses the explicit measure/issue pair above.
-pub fn prepare_client_effect_keyed_plan_graph(
-  effect : PreparedClientEffectComputation,
-  acquisition : ClientKeyedAcquisition,
-  profile : @publication.PublicationContract,
-  sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue] {
-  match
-    measure_client_effect_keyed_plan_construction(
-      effect, acquisition, profile, sequence_limits, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => Err(issue)
-    Ok(value) =>
-      issue_client_effect_keyed_plan_graph(
-        value, max_bytes, max_nodes, max_depth,
-      )
-  }
 }
 
 ///|

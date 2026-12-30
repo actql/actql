@@ -136,11 +136,11 @@ pub fn prepared_client_effect_keyed_plan_measurement_storage(
     @shape.collection_construction_extent({
       // One measurement holder plus two Fragment measurement records, their
       // geometry triples/producer pairs, and the three node/one pair geometry.
-      // The closed Source-only measurement and component variants coexist
-      // during issue. Model compiler inputs retain their original layout.
-      records: 21L,
-      record_references: 29L,
-      record_words: 47L,
+      // The measurement holder and its component borrow the barrier data
+      // directly. Model compiler inputs retain their original layout.
+      records: 19L,
+      record_references: 27L,
+      record_words: 45L,
       reference_arrays: 2L,
       reference_items: 5L,
       scalar_arrays: 0L,

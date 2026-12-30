@@ -95,9 +95,6 @@ test "Source-only Effect Request retains the generic keyed graph with an install
   ).unwrap()
   let graph = prepare_request_effect_keyed_plan(parent, input, keyed, contracts)
   assert_true(
-    @publication_host.client_effect_keyed_plan_graph_is_generic(graph),
-  )
-  assert_true(
     @publication_host.client_effect_keyed_plan_graph_matches(
       graph, prepared, keyed,
     ),
@@ -163,9 +160,6 @@ test "generic Source-only Effect Request uses actual content_ref facts without a
     input,
   ).unwrap()
   let graph = prepare_request_effect_keyed_plan(parent, input, keyed, contracts)
-  assert_true(
-    @publication_host.client_effect_keyed_plan_graph_is_generic(graph),
-  )
   assert_true(
     @publication_host.client_effect_keyed_plan_graph_matches(
       graph, prepared, keyed,

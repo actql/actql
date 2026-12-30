@@ -41,9 +41,7 @@ fn keyed_work_original_fixture(
   let graph = issue_client_effect_keyed_plan_graph(
     measured, 1000000, 100000, 100,
   ).unwrap()
-  guard graph.component is GenericKeyedPlan(component) else {
-    fail("generic checked component")
-  }
+  let component = graph.component
   let generated = @execution.prepare_generated_sequence(
     whole_source_capture_contracts(),
     component.original.fragments.joined.sequence,

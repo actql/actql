@@ -310,14 +310,14 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     100000,
     100,
   ).unwrap()
+  assert_true(
+    issue_client_effect_keyed_plan_graph(measured, 1, 100000, 100) is Err(_),
+  )
   let graph = issue_client_effect_keyed_plan_graph(
     measured, 1000000, 100000, 100,
   ).unwrap()
-  assert_true(client_effect_keyed_plan_graph_is_generic(graph))
   assert_true(client_effect_keyed_plan_graph_matches(graph, owner, keyed))
-  guard graph.component is GenericKeyedPlan(component) else {
-    fail("generic original")
-  }
+  let component = graph.component
   assert_true(physical_equal(component.original.fragments.acquisition, keyed))
   assert_true(component.barrier.wire.contains("actql-lookup/0.1"))
   assert_true(
@@ -327,8 +327,26 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     component.barrier.wire.contains("actql-native-file-content-read"),
   )
   assert_eq(graph.graph_nodes.length(), 3)
+  assert_eq(
+    component.original.fragments.final_step,
+    @acquisition.keyed_join_step(keyed.binding.join),
+  )
+  for
+    (fragment, bound) in [
+      (component.left, measured.fragments[0].fragment),
+      (component.barrier, measured.node),
+      (component.joined, measured.fragments[1].fragment),
+    ] {
+    let actual = content_construction_geometry(fragment.wire)
+    assert_true(
+      actual.0 <= bound.0 && actual.1 <= bound.1 && actual.2 <= bound.2,
+    )
+  }
   let (foreign, foreign_keyed, _) = generic_file_effect_fixture()
   assert_false(client_effect_keyed_plan_graph_matches(graph, foreign, keyed))
+  assert_false(
+    client_effect_keyed_plan_graph_matches(graph, owner, foreign_keyed),
+  )
   assert_true(
     measure_client_effect_generic_keyed_plan_construction(
       foreign,
@@ -376,7 +394,7 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
 
 ///|
 test "generic Source-only compiler refuses an unrelated non-file read contract" {
-  let (owner, keyed, _) = source_effect_keyed_fixture()
+  let (owner, keyed) = source_effect_keyed_fixture()
   assert_true(
     measure_client_effect_generic_keyed_plan_construction(
       owner,

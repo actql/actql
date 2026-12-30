@@ -27,8 +27,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
   Array[@publication.CapturedEffectDependencyBody],
   ClientEffectDependencyCaptureIssue,
 ] {
-  guard parent.plan.component is GenericKeyedPlan(component) &&
-    lookup.identity_receipt is Some(right_receipt) &&
+  guard lookup.identity_receipt is Some(right_receipt) &&
     lookup.identity_bodies is Some(right_bodies) &&
     lookup.publication_identity is Some(identity) &&
     lookup.left.composed is Some(original) &&
@@ -37,6 +36,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     state.sources.length() == original.sources.length() else {
     return Err(ForeignInput)
   }
+  let component = parent.plan.component
   let program = @checked.effect_program_static_checked_computation(
     parent.prepared.candidate,
   )
