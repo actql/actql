@@ -531,7 +531,7 @@ export async function prepareControlledNativeFileModelEffect({
 }: PrepareFileModelEffect) {
   const {configuration} = await prepareProject(project);
   assert.equal(await realpath(project), project, 'Select the physical File Effect project root');
-  const policy = nativeFileModelEffectPolicy();
+  const policy = nativeFileModelEffectPolicy(fixture.withoutInfer);
   const selected: ModelSelection = {provider: sharedProvider, ...selection, apiMode: 'chat-completions'};
   const endpoints = new Map([[selected.provider, endpoint]]);
   const selections = [selected];

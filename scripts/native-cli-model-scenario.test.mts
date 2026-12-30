@@ -7,6 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer, request, type ServerResponse} from 'node:http';
 import type {AddressInfo, Socket} from 'node:net';
 import {canonicalText} from './check-canonical-json.mjs';
+import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {nativeFileModelEffect, requireNativeFileModelEffectTrace} from './fixtures/native-file-model-effect.mjs';
 import {nativeModelTerminalCases, requireNativeFileModelDeletePreview,
   requireNativeTerminalModelAttempt} from './native-cli-model-scenario.mjs';
@@ -20,6 +21,16 @@ type PayloadPart = Readonly<Record<string, unknown>>;
 
 const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const identity = (value: unknown) => 'sha256:' + hash(canonicalText(value));
+test('only participating Models contribute unknown provenance to a File Effect Result', () => {
+  const inferred = nativeFileModelEffectPolicy();
+  const projected = nativeFileModelEffectPolicy(nativeFileModelEffect('model-task:unused', {withoutInfer: true}).withoutInfer);
+  assert.deepEqual(projected.modelRawDataPolicy, inferred.modelRawDataPolicy);
+  assert.deepEqual(projected.finalResultPolicy, {...inferred.finalResultPolicy,
+    classification: 'internal', unknown_provenance: false});
+  assert.equal(identity(projected.finalResultPolicy), 'sha256:5c667b7f5dcf1fb5f89b2f1cf0cffba193a77fc695cb9613084e06323b8f98b6');
+  assert.equal(identity(inferred.finalResultPolicy), 'sha256:0b6c8cd48c86cd6970f2d24dfe4df9bd732c37e473b62275d7711d8a08ae2a39');
+});
+
 const seal = <Body extends object, Field extends string>(body: Body, name: Field) =>
   ({...body, [name]: identity(body)} as Body & Record<Field, string>);
 

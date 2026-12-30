@@ -120,6 +120,7 @@ export function nativeFileModelEffect(task: string,
   const format = failOnNonSuccess || receiver !== undefined || sourceResultImport || withoutInfer ? 'json' : 'aql';
   const document = 'file-model-delete.' + format;
   return {
+    withoutInfer,
     files: {
       'actql.config.json': wire(project),
       'connectors.json': original['connectors.json'],
