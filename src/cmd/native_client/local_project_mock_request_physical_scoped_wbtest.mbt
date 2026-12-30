@@ -1916,31 +1916,26 @@ fn native_pure_file_request_payload(
           let export_vectors = 6L * 16L + 32L * 8L + 4L * 8L
           // Staged completion (H1/R1/W1) and the Work's Whole evidence slot (R1).
           let staged_work = 16L + 2L * 8L + 8L
-          // The same Work keeps a reference slot for completed Model Content.
-          let model_content_slot = 8L
-          assert_eq(
-            @execution.execution_capacity_retained_bytes(quoted),
-            203150L +
+          // The same Work retains one optional slot for completed Model Content
+          // and one for the selected Keyed plan in its managed Source, even
+          // when this Whole case has no Keyed plan. No payload is copied.
+          let retained_work_slots = 2L * 8L
+          let expected_quote = 203150L +
             single_source_tag +
             publication_failure_borrow +
             export_vectors +
             staged_work +
-            model_content_slot +
+            retained_work_slots +
             (8L * 16L + 11L * 8L + 10L * 8L) +
             task_loop +
-            host_drive,
+            host_drive
+          assert_eq(
+            @execution.execution_capacity_retained_bytes(quoted),
+            expected_quote,
           )
           assert_eq(
             @execution.execution_capacity_execution_bytes(quoted),
-            203150L +
-            single_source_tag +
-            publication_failure_borrow +
-            export_vectors +
-            staged_work +
-            model_content_slot +
-            (8L * 16L + 11L * 8L + 10L * 8L) +
-            task_loop +
-            host_drive,
+            expected_quote,
           )
           assert_eq(@initial_resources.ledger_usage(physical), before_quote)
           let admission = @local_values.installed_managed_preparation_admission_original(
