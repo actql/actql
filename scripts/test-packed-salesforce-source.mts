@@ -4636,6 +4636,7 @@ try {
         providerRequests: 0, originalRuns: originalCustody.requests.length,
         preservedIntent: originalIntent.record_key}));
     }
+    const writesBeforeStale = structuredClone(patches());
     await rce(async () => {
       server.target.name = 'changed-after-preview';
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
@@ -4643,8 +4644,9 @@ try {
       const done = JSON.parse((await runChild('effect-run.mjs',
         rceEnvironment, ['rce-resume', 'apply'])).trim());
       assert.equal(done.status, 'failed');
-      assert.equal(patches().length, composed ? 1 : 2);
     }, 'stale');
+    assert.deepEqual(patches(), writesBeforeStale,
+      'a stale target must leave the complete PATCH history unchanged');
     if (inferEnabled && graphFamily !== 'edge') {
       server.target.name = 'prior-name';
       const writesBeforeLost = patches().length;
