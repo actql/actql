@@ -99,7 +99,8 @@ fn NativeLocalScheduledContent::finish_model_generation(
   if !current() {
     return Err(ModelContent(TerminalContentCurrent))
   }
-  let body = limits.export_limits
+  // The input artifact is a contract document. Its funded codec bounds
+  // remain independent of the narrowed Relation wire used for the rows.
   let evidence = match
     @infer.bind_original_model_serialization_input(
       output,
@@ -108,13 +109,14 @@ fn NativeLocalScheduledContent::finish_model_generation(
       model,
       input,
       receipt,
-      body.logical_wire.max_bytes,
-      body.logical_wire.max_nodes,
-      body.logical_wire.max_depth,
+      limits.contract_bytes,
+      limits.contract_nodes,
+      limits.contract_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(ModelContent(TerminalContentEvidence(issue)))
   }
+  let body = limits.export_limits
   let limits = native_content_workspace_reference_limits(limits)
   let (candidate, holding, capacity) = match
     publisher.quote_generated_content_backing(self.compiled, encoder, limits) {

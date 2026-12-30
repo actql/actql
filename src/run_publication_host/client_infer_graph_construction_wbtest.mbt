@@ -359,6 +359,14 @@ fn assert_terminal_model_content_input_evidence(
     )
     is Err(_),
   )
+  // A small Relation wire can fit its rows and still be too narrow for
+  // the separate canonical Content input artifact on the same producer.
+  assert_true(
+    bind_client_model_serialization_input_identity(
+      run, model, output, input, receipt, 16384, 8, 16,
+    )
+    is Err(@publication.RunEvidenceEncoding),
+  )
   let bind = original => {
     bind_client_model_serialization_input_identity(
       run, model, original, input, receipt, 16384, 256, 16,
