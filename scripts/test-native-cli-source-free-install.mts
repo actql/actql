@@ -2371,6 +2371,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (first === '--consumer') {
     assert(rest.length === 2 && isAbsolute(rest[1]), 'Explicit private consumer observation path required');
     await observeInstalledSourceFree(rest[0], rest[1], selected);
+  } else if (first === '--wide-result-capacity') {
+    assert(!selected.requireModelTerminal && !selected.requireDependentModel && rest.length === 4,
+      'usage: test-native-cli-source-free-install.mjs --wide-result-capacity <installed-node-consumer> <installed-native-platform> <source-sha> <new-output>');
+    const {acceptInstalledWideResult} = await import('./fixtures/native-wide-result-capacity.mjs');
+    await acceptInstalledWideResult(rest[0], rest[1], rest[2], rest[3]);
   } else {
     assert(first && rest.length === 0,
       'usage: test-native-cli-source-free-install.mjs <fixed-CLI-RC> [--require-model-terminal] [--require-dependent-model]');
