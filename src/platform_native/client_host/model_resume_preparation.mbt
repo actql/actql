@@ -707,20 +707,6 @@ fn[Input] prepare_native_saved_effect_model_request(
     policy.wire == policy_wire else {
     raise SavedEffectPreparation(ForeignOriginal)
   }
-  match
-    @local.reserve_client_model_recovery_original_bodies(
-      () => saved.materials_wire,
-      () => policy_wire,
-      () => @publication.publication_contract_json(definition),
-      (count, body, containers) => {
-        @local.reserve_request_model_recovery_materials(
-          owner, input, request, definition, count, body, containers,
-        )
-      },
-    ) {
-    Ok(_) => ()
-    Err(issue) => raise SavedEffectPreparation(issue)
-  }
   let effects = saved_effect_computation_limits
   let configuration = effects.program.checking.compilation
   let limits : @host.ClientValuesRunMaterialsLimits = {
@@ -744,28 +730,48 @@ fn[Input] prepare_native_saved_effect_model_request(
     is Ok(_)
   }
   let restored = match
-    restore_original_effect_material_packet(
-      {
-        request,
-        definition,
-        materials_wire: saved.materials_wire,
-        materials_cid: packet.materials_cid,
+    @local.restore_client_model_recovery_original_bodies(
+      owner,
+      input,
+      request,
+      definition,
+      saved.materials_wire,
+      policy_wire,
+      () => {
+        restore_original_effect_material_packet(
+          {
+            request,
+            definition,
+            materials_wire: saved.materials_wire,
+            materials_cid: packet.materials_cid,
+          },
+          { text_time: false, veca: false, },
+          {
+            rela: true,
+            sga: false,
+            tea: false,
+            calendar: false,
+            text_rank: false,
+          },
+          manifests,
+          limits,
+          effects,
+          graph=journal.graph_snapshot_store_selected(),
+          retained_submission_input=saved.effect_retained_input,
+          before_compilation=Some(construction => {
+            fund_saved_effect_model_compiler(
+              construction, manifests, limits, charge,
+            )
+          }),
+        ).map_err(issue => SavedEffectMaterials(issue))
       },
-      { text_time: false, veca: false, },
-      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-      manifests,
-      limits,
-      effects,
-      graph=journal.graph_snapshot_store_selected(),
-      retained_submission_input=saved.effect_retained_input,
-      before_compilation=Some(construction => {
-        fund_saved_effect_model_compiler(
-          construction, manifests, limits, charge,
-        )
-      }),
+      value => {
+        @host.clear_prepared_client_effect_custody_after_cleanup(value.prepared)
+      },
+      issue => SavedEffectPreparation(issue),
     ) {
     Ok(value) => { ..value, run_definition: definition, }
-    Err(issue) => raise SavedEffectMaterials(issue)
+    Err(issue) => raise issue
   }
   // No Work has taken custody until the compiler and authoring view agree.
   let handed_off = Ref(false)

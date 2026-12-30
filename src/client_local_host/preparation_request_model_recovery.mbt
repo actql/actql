@@ -41,7 +41,7 @@ fn request_model_recovery_layout(
 /// pair stays nominal; no checked owner, compiler or Model permission is
 /// issued. Completed constructor retention accumulates while scratch is a
 /// sequential peak. Failure leaves all prior capacity and cleanup intact.
-pub fn[I] reserve_request_model_recovery_materials(
+fn[I] reserve_request_model_recovery_materials(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
@@ -49,7 +49,7 @@ pub fn[I] reserve_request_model_recovery_materials(
   count : Int32,
   wire_at : (Int32) -> String,
   containers : Int32,
-) -> Result[Unit, ClientRequestPreparationIssue] {
+) -> Result[(Int64, Int64), ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ModelRecovery) &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -126,11 +126,13 @@ pub fn[I] reserve_request_model_recovery_materials(
         is Some(e) else {
         return Err(Policy)
       }
+      let peak = Int64::max(old_e, e)
+      let material_execution = peak - Int64::max(old_e, r)
       let result = @resources.reserve_working_preparation_phase(
         owner.capacity,
         input,
         r,
-        Int64::max(old_e, e),
+        peak,
       )
       guard owner.phase == Selecting &&
         owner.input is Some(original) &&
@@ -142,7 +144,9 @@ pub fn[I] reserve_request_model_recovery_materials(
         return Err(ForeignOriginal)
       }
       owner.phase = ModelRecovery
-      result.map_err(issue => Capacity(issue))
+      result
+      .map(_ => (old_e, material_execution))
+      .map_err(issue => Capacity(issue))
     },
     () => if owner.phase == Selecting { owner.phase = ModelRecovery },
   )
@@ -1243,25 +1247,86 @@ pub fn client_installed_model_recovery_materials_limits() -> @publication_host.C
 }
 
 ///|
-/// Quote the same retained material, policy and Run wire for every installed
-/// backend. The caller supplies the reservation on the original Request.
-pub fn[T] reserve_client_model_recovery_original_bodies(
-  material : () -> String,
-  policy : () -> String,
-  definition : () -> String,
-  reserve : (Int32, (Int32) -> String, Int32) -> T,
-) -> T {
-  reserve(
-    3,
-    index => {
-      match index {
-        0 => material()
-        1 => policy()
-        _ => definition()
-      }
-    },
-    4,
-  )
+/// Rebuild the saved body synchronously on its original Request. Only the
+/// three wire decoders' workspace can return at this boundary. Their outputs,
+/// older execution, and later construction sums stay on the same reservation.
+pub fn[I, T, E] restore_client_model_recovery_original_bodies(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  material : String,
+  policy : String,
+  restore : () -> Result[T, E],
+  discard : (T) -> Unit,
+  refuse : (ClientRequestPreparationIssue) -> E,
+) -> Result[T, E] {
+  let (floor, workspace) = match
+    reserve_request_model_recovery_materials(
+      owner,
+      input,
+      request,
+      definition,
+      3,
+      index => {
+        match index {
+          0 => material
+          1 => policy
+          _ => @publication.publication_contract_json(definition)
+        }
+      },
+      4,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(issue))
+  }
+  let restored = match restore() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let capacity = owner.capacity
+  let bound = () => {
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestModelRecovery(old_request, old_definition)) &&
+    physical_equal(old_request, request) &&
+    physical_equal(old_definition, definition)
+  }
+  guard owner.phase == ModelRecovery && bound() else {
+    discard(restored)
+    return Err(refuse(ForeignOriginal))
+  }
+  owner.phase = Selecting
+  defer (if owner.phase == Selecting { owner.phase = ModelRecovery })
+  // Keep the recovery pair immutable across the callbackful reservation cut.
+  let returned : Result[Unit, ClientRequestPreparationIssue] = @resources.preparation_capacity_working_extents(
+      capacity, input,
+    )
+    .map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+    .bind(extents => {
+      let (retained, execution) = extents
+      guard workspace <= execution else { return Err(ForeignOriginal) }
+      let target = Int64::max(
+        retained,
+        Int64::max(floor, execution - workspace),
+      )
+      guard target <= execution else { return Err(ForeignOriginal) }
+      @resources.reconcile_current_working_preparation_phase(
+        capacity, input, retained, target,
+      ).map_err(issue => Capacity(issue))
+    })
+  match returned {
+    Ok(_) if owner.phase == Selecting && bound() => Ok(restored)
+    Ok(_) => {
+      discard(restored)
+      Err(refuse(ForeignOriginal))
+    }
+    Err(issue) => {
+      discard(restored)
+      Err(refuse(issue))
+    }
+  }
 }
 
 ///|
@@ -1289,32 +1354,35 @@ pub fn[I] prepare_installed_saved_model_recovery(
   }
   let policy = original.result_policy
   let policy_wire = @publication.captured_effect_dependency_body_json(policy)
-  match
-    reserve_client_model_recovery_original_bodies(
-      () => original.materials_wire,
-      () => policy_wire,
-      () => @publication.publication_contract_json(definition),
-      (count, at, containers) => {
-        reserve_request_model_recovery_materials(
-          owner, input, request, definition, count, at, containers,
-        )
-      },
-    ) {
-    Ok(_) => ()
-    Err(issue) => raise Preparation(issue)
-  }
-  let (materials, authoring) = admit_request_model_recovery_materials(
+  let (materials, authoring) = restore_client_model_recovery_original_bodies(
     owner,
     input,
     request,
     definition,
     original.materials_wire,
-    expressions,
-    operations,
-    manifests,
-    client_installed_model_recovery_materials_limits(),
-    graph~,
-  )
+    policy_wire,
+    () => {
+      Ok(
+        admit_request_model_recovery_materials(
+          owner,
+          input,
+          request,
+          definition,
+          original.materials_wire,
+          expressions,
+          operations,
+          manifests,
+          client_installed_model_recovery_materials_limits(),
+          graph~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
+    },
+    // The Request already retains the ordinary compiler's authoring original.
+    _ => (),
+    issue => Preparation(issue),
+  ).unwrap_or_error()
   let compiled = match
     @publication_host.client_task_run_materials_compiled_original(materials).bind(compiled => {
         @publication_host.with_client_infer_result_policy(

@@ -1712,8 +1712,6 @@ pub fn[I] request_submitted_intent_original(ClientRequestPreparation[I], I) -> @
 
 pub fn require_installed_effect_operation_response_headers(ClientInstalledEffectOperationBorrow, Array[String], Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn[T] reserve_client_model_recovery_original_bodies(() -> String, () -> String, () -> String, (Int32, (Int32) -> String, Int32) -> T) -> T
-
 pub fn reserve_effect_unit_publication_capacity(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @execution_relation.ExecutionCapacity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn reserve_installed_effect_dependency_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -1750,8 +1748,6 @@ pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], 
 
 pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, (Int32) -> String, Int32) -> Result[Unit, ClientRequestPreparationIssue]
-
 pub fn[I] reserve_request_model_recovery_snapshot(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_models_plan_projection(ClientRequestPreparation[I], I, Int32, node_physical? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -1777,6 +1773,8 @@ pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I],
 pub fn restore_accounted_client_source_capture(@query_planning.QueryRequirement, String, String, String, String, Array[String], @physical_resources.Ledger, ClientInstalledCaptureCapacity, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
 
 pub fn restore_accounted_client_whole_source_capture(ClientInstalledWholeSourceCapacity, String, String, Array[String], String, String, Array[String], @physical_resources.Ledger, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue]
+
+pub fn[I, T, E] restore_client_model_recovery_original_bodies(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, String, () -> Result[T, E], (T) -> Unit, (ClientRequestPreparationIssue) -> E) -> Result[T, E]
 
 pub fn restore_client_source_capture(@query_planning.QueryRequirement, String, String, String, String, Array[String], () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[ClientSourceCapture, ClientSourceCaptureIssue]
 

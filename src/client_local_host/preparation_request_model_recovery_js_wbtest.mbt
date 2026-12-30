@@ -42,7 +42,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     f.request,
@@ -151,7 +151,7 @@ test "saved Model constructors share original restoration reservation without a 
   let observed = Ref(true)
   for bodies in [["{\"saved\":true}"], ["{}", "{}", "{}"], ["{}", "{}", "{}"]] {
     let previous = @resources.ledger_usage(owner.ledger)
-    reserve_request_model_recovery_materials(
+    let _ = reserve_request_model_recovery_materials(
       owner,
       input,
       request,
@@ -202,6 +202,94 @@ test "saved Model constructors share original restoration reservation without a 
 }
 
 ///|
+test "saved Model body returns only decoder workspace on its original Request" {
+  let (_, request, definition) = model_recovery_effect_originals()
+  let input = [181]
+  let material = "{\"saved\":true}"
+  let policy = "{}"
+  let units = 3L *
+    (
+      material.length().to_int64() +
+      policy.length().to_int64() +
+      @publication.publication_contract_json(definition).length().to_int64()
+    )
+  let quote = request_model_recovery_capacity(units, 4).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(quote)
+  let execution = @execution.execution_capacity_execution_bytes(quote)
+  for reject in [false, true] {
+    let owner = begin_request_preparation(
+      request_parent_fixture(input),
+      input,
+      client_local_resource_policy(),
+    ).unwrap()
+    let capacity = owner.capacity
+    let initial = @resources.ledger_usage(owner.ledger)
+    let during = Ref(initial)
+    let discarded = Ref(false)
+    let result : Result[Int32, ClientRequestPreparationIssue] = restore_client_model_recovery_original_bodies(
+      owner,
+      input,
+      request,
+      definition,
+      material,
+      policy,
+      () => {
+        during.val = @resources.ledger_usage(owner.ledger)
+        // The earlier receipt and the new checked output coexist on the same
+        // reservation. The returned parser workspace cannot replace either.
+        reserve_request_model_recovery_construction(
+          owner,
+          input,
+          request,
+          definition,
+          () => @execution.execution_capacity(64L, 64L),
+        ).unwrap()
+        if reject {
+          Err(Policy)
+        } else {
+          Ok(7)
+        }
+      },
+      _ => discarded.val = true,
+      issue => issue,
+    )
+    assert_false(discarded.val)
+    assert_eq(
+      during.val.reserved_retention_bytes,
+      initial.reserved_retention_bytes + retained,
+    )
+    assert_eq(
+      during.val.reserved_execution_bytes,
+      Int64::max(
+        initial.reserved_execution_bytes,
+        initial.reserved_retention_bytes + execution,
+      ),
+    )
+    let after = @resources.ledger_usage(owner.ledger)
+    let retained = initial.reserved_retention_bytes + retained + 64L
+    assert_eq(after.reserved_retention_bytes, retained)
+    assert_eq(
+      after.reserved_execution_bytes,
+      if reject {
+        Int64::max(
+          initial.reserved_execution_bytes,
+          initial.reserved_retention_bytes + execution,
+        )
+      } else {
+        Int64::max(initial.reserved_execution_bytes, retained)
+      },
+    )
+    assert_true(if reject { result is Err(Policy) } else { result is Ok(7) })
+    assert_eq(after.live_reservations, initial.live_reservations)
+    assert_eq(after.attempts, initial.attempts)
+    assert_true(physical_equal(owner.capacity, capacity))
+    assert_true(owner.phase == ModelRecovery)
+    abort_request_preparation_after_cleanup(owner).unwrap()
+    assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "saved Model reservation rejects foreign pair and current refusal before reading another material" {
   let (_, request, definition) = model_recovery_effect_originals()
   let (_, foreign, foreign_definition) = model_recovery_effect_originals()
@@ -212,7 +300,7 @@ test "saved Model reservation rejects foreign pair and current refusal before re
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     request,
@@ -278,7 +366,7 @@ test "saved Model growth failure keeps original capacity and physical cleanup pe
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     request,
@@ -321,7 +409,7 @@ test "cold Model Scope binds the original recovery Request census and ledger wit
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     f.request,
@@ -565,7 +653,7 @@ test "cold normalization admits only its saved original on the same recovery Req
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     f.request,
@@ -668,7 +756,7 @@ test "cold normalization refuses current before constructing an audit or saved e
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     f.request,
@@ -743,7 +831,7 @@ test "funded material inverse retains normalization and authoring on its one ori
       wire.replace(old="serialized-model", new="changed-saved-run")
     }
     assert_true(valid || selected != wire)
-    reserve_request_model_recovery_materials(
+    let _ = reserve_request_model_recovery_materials(
       owner,
       input,
       f.request,
@@ -1080,7 +1168,7 @@ fn check_recovered_query_before_snapshot(
     input,
     client_local_resource_policy(),
   ).unwrap()
-  reserve_request_model_recovery_materials(
+  let _ = reserve_request_model_recovery_materials(
     owner,
     input,
     f.request,
@@ -1240,7 +1328,7 @@ test "saved Query constructor checks both exact axes before admission without st
         input,
         client_local_resource_policy(),
       ).unwrap()
-      reserve_request_model_recovery_materials(
+      let _ = reserve_request_model_recovery_materials(
         owner,
         input,
         f.request,

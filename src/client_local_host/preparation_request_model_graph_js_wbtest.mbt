@@ -3769,7 +3769,7 @@ fn request_captured_models_original_case(
       saved_input,
       client_local_resource_policy(),
     ).unwrap()
-    reserve_request_model_recovery_materials(
+    let _ = reserve_request_model_recovery_materials(
       saved,
       saved_input,
       request,
@@ -4475,7 +4475,7 @@ fn request_captured_models_original_case(
       input,
       client_local_resource_policy(),
     ).unwrap()
-    reserve_request_model_recovery_materials(
+    let _ = reserve_request_model_recovery_materials(
       owner,
       input,
       request,
