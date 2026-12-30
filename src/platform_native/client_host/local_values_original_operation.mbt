@@ -678,6 +678,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   requirements : @local.ClientLocalRequirements,
   model_content~ : (
     NativeLocalModelReadOwnership,
+    Array[NativeClientMockModelWork],
     NativeLocalPublisherBinding,
     (NativeLocalValuesPublicationStage) -> Unit,
   )?,
@@ -746,6 +747,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   requirements~ : @local.ClientLocalRequirements,
   model_content~ : (
     NativeLocalModelReadOwnership,
+    Array[NativeClientMockModelWork],
     NativeLocalPublisherBinding,
     (NativeLocalValuesPublicationStage) -> Unit,
   )?,
@@ -826,7 +828,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     max_finalization_rounds,
     () => access.current(),
     backing=ledger,
-    model_content~,
+    model_content=model_content.map(value => (value.0, value.2, value.3)),
     original_access=Some(access),
     requirements~,
     managed~,
@@ -839,10 +841,52 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     Ok(original_tasks) => {
       let progress : Result[
         (@local.LocalValuesExecution, Array[(Int32, Double)]),
-        (@local.LocalValuesExecutionFailure, Unit?),
+        (@local.LocalValuesExecutionFailure, NativeClientMockModelIssue?),
       ] = @local.drive_scheduled_local_tasks(
         original_tasks.tasks,
-        _ => Ok(()),
+        task => {
+          guard model_content is Some((reads, works, _, _)) else {
+            return Ok(())
+          }
+          guard reads.model_index_for_task(task) is Ok(selected) else {
+            return Err(ForeignOriginal)
+          }
+          guard selected is Some(index) else { return Ok(()) }
+          guard works.get(index) is Some(work) else {
+            return Err(ForeignOriginal)
+          }
+          if !work.requires_model_output_dependencies() {
+            return Ok(())
+          }
+          let original = original_tasks.work
+          let dag = original.run
+          let mut covered = 0L
+          work.stage_model_output_dependencies(
+            operation,
+            works,
+            reads.completions(),
+            _ => None,
+            dag,
+            original_tasks.tasks.borrow_original_predecessors(dag),
+            decision_store,
+            capacity => original.fund_model_content(capacity) is Ok(_),
+            capacity => {
+              let requested = @execution.execution_capacity_execution_bytes(
+                capacity,
+              )
+              if requested <= covered {
+                return original.require_current() is Ok(_)
+              }
+              guard @execution.execution_capacity(0L, requested - covered)
+                is Some(delta) &&
+                original.fund_model_content(delta) is Ok(_) else {
+                return false
+              }
+              covered = requested
+              true
+            },
+          )
+        },
         after_commit=debug_start.map(driver => {
           async fn(_) noraise { driver.after_commit() }
         }),
@@ -850,9 +894,27 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         yield_turn,
         observe_task~,
       )
-      original_tasks.finish(
+      let opened = original_tasks.finish(
         progress.map(value => value.0).map_err(issue => issue.0),
       )
+      if opened is Err(failure) &&
+        progress is Err((_, Some(Egress(reason)))) &&
+        native_model_egress_refusal(reason) is Some(refusal) &&
+        failure.task is Some(task) &&
+        model_content is Some((reads, _, _, _)) &&
+        reads.model_index_for_task(task) is Ok(Some(index)) &&
+        reads.graphs().get(index) is Some(graph) {
+        let (_, stage, step) = @host.client_infer_occurrence_coordinates(
+          graph.occurrence,
+        )
+        return Err({
+          ..failure,
+          issue: Execution(
+            ModelDispatchRefused(InputEgressRejected(refusal, stage~, step~)),
+          ),
+        })
+      }
+      opened
     }
     Err(failure) => {
       // Keep the same routing receiver even when no Compute owner was opened.

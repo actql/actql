@@ -1050,40 +1050,42 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     scope: index => reads.scope(index),
     completed: index => reads.completions().get(index).bind(value => value),
     retention,
-    retain: (task, inputs, fund) => {
+    requires_dependencies: index => {
+      works
+      .get(index)
+      .map(work => work.requires_model_output_dependencies())
+      .unwrap_or(false)
+    },
+    retain: (task, inputs, dag, borrowed, fund, cover) => {
       guard reads.model_index_for_task(task) is Ok(Some(index)) &&
         works.get(index) is Some(work) else {
         return false
       }
-      reads.retain_whole_result_inputs(task, inputs, () => {
+      let prepare = () => {
         if !work.requires_model_output_dependencies() {
           return true
         }
-        let staged = work
-          .with_scheduled_model_original_read(
-            operation,
-            () => {
-              work.read_model_output_dependencies_in_original_read(
-                works,
-                reads.completions(),
-                WholeModelInputs(inputs),
-              )
-            },
-            issue => Start(OriginalOperation(OriginalOperation(None, issue))),
-          )
-          .bind(_ => {
-            work.finish_model_output_dependencies_after_original_read(
-              works,
-              reads.completions(),
-              WholeModelInputs(inputs),
-              fund,
-            )
-          })
+        let staged = work.stage_model_output_dependencies(
+          operation,
+          works,
+          reads.completions(),
+          index => native_whole_model_dependency_input(inputs, index),
+          dag,
+          borrowed,
+          None,
+          fund,
+          cover,
+        )
         if staged is Err(issue) {
           retain_issue(issue)
         }
         staged is Ok(_)
-      })
+      }
+      if inputs.is_empty() {
+        prepare()
+      } else {
+        reads.retain_whole_result_inputs(task, inputs, prepare)
+      }
     },
   }
   let driver = match (self.model_content, content_publication) {

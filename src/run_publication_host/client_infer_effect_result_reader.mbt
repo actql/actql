@@ -165,40 +165,22 @@ pub fn verify_client_effect_model_egress_original(
 ///|
 /// Repeat neither output issuance nor the original policy evaluation. The
 /// common pending resolver compares the same declaration and live floor.
-pub fn resolve_client_infer_effect_pending_egress(
-  pending : ClientInferPendingEgress,
-  receiving : ClientInferPlanGraph,
-  members : Array[
-    (
-      ClientInferEffectResultReaderOriginal,
-      ClientEffectModelEgressOriginal,
-      @environment.DataClassification,
-    ),
-  ],
-  installed_current : () -> Bool,
-) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
-  resolve_client_infer_pending_egress_original(
-    pending,
-    receiving,
-    members,
-    installed_current,
-    entry => {
-      let (reader, producer, declared) = entry
-      if physical_equal(reader.artifact, producer.artifact) &&
-        physical_equal(reader.manifest, producer.manifest) &&
-        client_infer_effect_result_reader_retained(reader) {
-        Some(
-          (
-            reader.occurrence,
-            reader.import_index,
-            producer.plan,
-            producer.classification,
-            declared,
-          ),
-        )
-      } else {
-        None
-      }
-    },
-  )
+pub fn client_infer_effect_egress_dependency_original(
+  reader : ClientInferEffectResultReaderOriginal,
+  producer : ClientEffectModelEgressOriginal,
+  declared : @environment.DataClassification,
+) -> ClientInferEgressDependencyOriginal? {
+  guard physical_equal(reader.artifact, producer.artifact) &&
+    physical_equal(reader.manifest, producer.manifest) &&
+    client_infer_effect_result_reader_retained(reader) else {
+    return None
+  }
+  Some({
+    occurrence: reader.occurrence,
+    input: reader.import_index,
+    producer: producer.plan,
+    actual: producer.classification,
+    declared,
+    edge: ResultImport,
+  })
 }

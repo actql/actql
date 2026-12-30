@@ -1,12 +1,28 @@
 ///|
+priv enum NativeModelEntryDependencyEvidence {
+  DeclaredResult(String, String)
+  InternalOutput(NativeModelInternalDependencyEdge, String)
+}
+
+///|
+// The task and Step on each end come from the same checked graph. The port
+// position belongs to the receiving operation, not the producer scope.
+priv struct NativeModelInternalDependencyEdge {
+  producer_task : Int32
+  producer_step : Int32
+  consumer_task : Int32
+  consumer_step : Int32
+  consumer_port : Int32
+}
+
+///|
 /// Private references fixed by the original receiving and producing Scopes.
 /// This record carries no credentials, captured rows, or dispatch authority.
 priv struct NativeModelEntryDependencyPort {
   input : Int32
   stage : Int32
   step : Int32
-  artifact : String
-  manifest : String
+  evidence : NativeModelEntryDependencyEvidence
   producer_scope : String
 }
 
@@ -108,22 +124,38 @@ fn native_model_entry_dependency_geometry(
     71L +
     (native_dependent_model_entry_version.length() -
     native_plain_model_entry_version.length()).to_int64()
-  let port = "{\"artifact_cid\":\"\",\"input\":2147483647,\"manifest_cid\":\"\",\"producer_scope_cid\":\"\",\"stage\":2147483647,\"step\":2147483647},"
+  let port = "{\"evidence\":,\"input\":2147483647,\"producer_scope_cid\":\"\",\"stage\":2147483647,\"step\":2147483647},"
     .length()
     .to_int64() +
-    213L
+    71L
+  let mut port_bytes = 0L
+  for original in value.ports {
+    let evidence = match original.evidence {
+      DeclaredResult(_, _) =>
+        "{\"artifact_cid\":\"\",\"kind\":\"declared_result\",\"manifest_cid\":\"\"}"
+        .length()
+        .to_int64() +
+        142L
+      InternalOutput(_, _) =>
+        "{\"consumer_port\":2147483647,\"consumer_step\":2147483647,\"consumer_task\":2147483647,\"kind\":\"internal_output\",\"output_cid\":\"\",\"producer_step\":2147483647,\"producer_task\":2147483647}"
+        .length()
+        .to_int64() +
+        71L
+    }
+    port_bytes += port + evidence
+  }
   let producer = "{\"scope_cid\":\"\",\"slots\":[]},".length().to_int64() + 71L
   let slot = "{\"attempt_cid\":\"\",\"bundle_cid\":\"\",\"raw_cid\":\"\",\"slot\":2147483647},"
     .length()
     .to_int64() +
     213L
-  guard @execution.checked_preparation_add_product(fixed, port, ports)
+  guard @execution.checked_preparation_add_product(fixed, port_bytes, 1L)
     is Some(bytes) &&
     @execution.checked_preparation_add_product(bytes, producer, producers)
     is Some(bytes) &&
     @execution.checked_preparation_add_product(bytes, slot, slots)
     is Some(bytes) &&
-    @execution.checked_preparation_add_product(24L, 16L, ports) is Some(nodes) &&
+    @execution.checked_preparation_add_product(24L, 24L, ports) is Some(nodes) &&
     @execution.checked_preparation_add_product(nodes, 8L, producers)
     is Some(nodes) &&
     @execution.checked_preparation_add_product(nodes, 12L, slots) is Some(nodes) &&
@@ -131,6 +163,41 @@ fn native_model_entry_dependency_geometry(
     return None
   }
   Some((bytes, nodes.to_int(), 7))
+}
+
+///|
+fn emit_native_model_entry_dependency_evidence(
+  writer : @encode.Writer,
+  value : NativeModelEntryDependencyEvidence,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  match value {
+    DeclaredResult(artifact, manifest) => {
+      @encode.key(writer, "artifact_cid")
+      @encode.string_value(writer, artifact)
+      @encode.key(writer, "kind")
+      @encode.string_value(writer, "declared_result")
+      @encode.key(writer, "manifest_cid")
+      @encode.string_value(writer, manifest)
+    }
+    InternalOutput(edge, output) => {
+      @encode.key(writer, "consumer_port")
+      @encode.number_value(writer, edge.consumer_port.to_double())
+      @encode.key(writer, "consumer_step")
+      @encode.number_value(writer, edge.consumer_step.to_double())
+      @encode.key(writer, "consumer_task")
+      @encode.number_value(writer, edge.consumer_task.to_double())
+      @encode.key(writer, "kind")
+      @encode.string_value(writer, "internal_output")
+      @encode.key(writer, "output_cid")
+      @encode.string_value(writer, output)
+      @encode.key(writer, "producer_step")
+      @encode.number_value(writer, edge.producer_step.to_double())
+      @encode.key(writer, "producer_task")
+      @encode.number_value(writer, edge.producer_task.to_double())
+    }
+  }
+  @encode.end_object(writer)
 }
 
 ///|
@@ -143,12 +210,10 @@ fn emit_native_model_entry_dependency(
   @encode.begin_array(writer)
   for port in value.ports {
     @encode.begin_object(writer)
-    @encode.key(writer, "artifact_cid")
-    @encode.string_value(writer, port.artifact)
+    @encode.key(writer, "evidence")
+    emit_native_model_entry_dependency_evidence(writer, port.evidence)
     @encode.key(writer, "input")
     @encode.number_value(writer, port.input.to_double())
-    @encode.key(writer, "manifest_cid")
-    @encode.string_value(writer, port.manifest)
     @encode.key(writer, "producer_scope_cid")
     @encode.string_value(writer, port.producer_scope)
     @encode.key(writer, "stage")
@@ -204,23 +269,84 @@ fn native_dependent_entry_index(
 }
 
 ///|
+fn decode_native_model_entry_dependency_evidence(
+  cursor : @decode.Cursor,
+) -> NativeModelEntryDependencyEvidence? {
+  guard @decode.open_object(cursor) is Ok(body) else { return None }
+  match native_model_http_policy_text(body, "kind", 16) {
+    Some("declared_result") => {
+      guard @decode.closed_object(cursor, [
+          "artifact_cid", "kind", "manifest_cid",
+        ])
+        is Ok(fields) &&
+        native_model_output_policy_cid(fields, "artifact_cid") is Some(artifact) &&
+        native_model_output_policy_cid(fields, "manifest_cid") is Some(manifest) else {
+        return None
+      }
+      Some(DeclaredResult(artifact, manifest))
+    }
+    Some("internal_output") => {
+      guard @decode.closed_object(cursor, [
+          "consumer_port", "consumer_step", "consumer_task", "kind", "output_cid",
+          "producer_step", "producer_task",
+        ])
+        is Ok(fields) &&
+        native_dependent_entry_index(fields, "producer_task")
+        is Some(producer_task) &&
+        native_dependent_entry_index(fields, "producer_step")
+        is Some(producer_step) &&
+        native_dependent_entry_index(fields, "consumer_task")
+        is Some(consumer_task) &&
+        native_dependent_entry_index(fields, "consumer_step")
+        is Some(consumer_step) &&
+        native_dependent_entry_index(fields, "consumer_port")
+        is Some(consumer_port) &&
+        producer_task < consumer_task &&
+        producer_step < consumer_step &&
+        native_model_output_policy_cid(fields, "output_cid") is Some(output) else {
+        return None
+      }
+      Some(
+        InternalOutput(
+          {
+            producer_task,
+            producer_step,
+            consumer_task,
+            consumer_step,
+            consumer_port,
+          },
+          output,
+        ),
+      )
+    }
+    _ => None
+  }
+}
+
+///|
 fn decode_native_dependent_entry_port(
   cursor : @decode.Cursor,
 ) -> NativeModelEntryDependencyPort? {
   guard @decode.closed_object(cursor, [
-      "artifact_cid", "input", "manifest_cid", "producer_scope_cid", "stage", "step",
+      "evidence", "input", "producer_scope_cid", "stage", "step",
     ])
     is Ok(fields) &&
     native_dependent_entry_index(fields, "input") is Some(input) &&
     native_dependent_entry_index(fields, "stage") is Some(stage) &&
     native_dependent_entry_index(fields, "step") is Some(step) &&
-    native_model_output_policy_cid(fields, "artifact_cid") is Some(artifact) &&
-    native_model_output_policy_cid(fields, "manifest_cid") is Some(manifest) &&
+    @decode.lookup(fields, "evidence").bind(
+      decode_native_model_entry_dependency_evidence,
+    )
+    is Some(evidence) &&
     native_model_output_policy_cid(fields, "producer_scope_cid")
     is Some(producer_scope) else {
     return None
   }
-  Some({ input, stage, step, artifact, manifest, producer_scope, })
+  if evidence is InternalOutput(edge, _) &&
+    (edge.consumer_port != input || edge.producer_step < step) {
+    return None
+  }
+  Some({ input, stage, step, evidence, producer_scope, })
 }
 
 ///|

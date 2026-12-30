@@ -259,16 +259,26 @@ test "dependent Model success Journal points select the exact originating slot a
         input: 0,
         stage: 1,
         step: 2,
-        artifact: "sha256:" + "3".repeat(64),
-        manifest: "sha256:" + "4".repeat(64),
+        evidence: DeclaredResult(
+          "sha256:" + "3".repeat(64),
+          "sha256:" + "4".repeat(64),
+        ),
         producer_scope: "sha256:" + "5".repeat(64),
       },
       {
         input: 1,
         stage: 1,
         step: 2,
-        artifact: "sha256:" + "3".repeat(64),
-        manifest: "sha256:" + "4".repeat(64),
+        evidence: InternalOutput(
+          {
+            producer_task: 2,
+            producer_step: 2,
+            consumer_task: 4,
+            consumer_step: 5,
+            consumer_port: 1,
+          },
+          "sha256:" + "4".repeat(64),
+        ),
         producer_scope: "sha256:" + "5".repeat(64),
       },
     ],
@@ -623,7 +633,19 @@ test "dependent Model success Journal points select the exact originating slot a
     ..dependency,
     ports: [
       dependency.ports[0],
-      { ..dependency.ports[1], manifest: "sha256:" + "9".repeat(64), },
+      {
+        ..dependency.ports[1],
+        evidence: InternalOutput(
+          {
+            producer_task: 2,
+            producer_step: 2,
+            consumer_task: 4,
+            consumer_step: 5,
+            consumer_port: 1,
+          },
+          "sha256:" + "9".repeat(64),
+        ),
+      },
     ],
   }
   assert_true(
@@ -743,7 +765,23 @@ test "dependent Model success Journal points select the exact originating slot a
     .unwrap()
   assert_eq(restored.scope, dependency.scope)
   assert_eq(restored.ports.length(), 2)
-  assert_eq(restored.ports[1].manifest, dependency.ports[1].manifest)
+  guard restored.ports[0].evidence is DeclaredResult(artifact, manifest) &&
+    restored.ports[1].evidence is InternalOutput(edge, output) else {
+    fail("missing original dependency evidence")
+  }
+  assert_eq(artifact, "sha256:" + "3".repeat(64))
+  assert_eq(manifest, "sha256:" + "4".repeat(64))
+  assert_eq(output, "sha256:" + "4".repeat(64))
+  assert_eq(
+    (
+      edge.producer_task,
+      edge.producer_step,
+      edge.consumer_task,
+      edge.consumer_step,
+      edge.consumer_port,
+    ),
+    (2, 2, 4, 5, 1),
+  )
   assert_eq(restored.producers[0].slots, dependency.producers[0].slots)
   assert_true(
     admit_native_saved_dependent_model_entry(reads, run, dependent.2, first.0)
@@ -758,6 +796,13 @@ test "dependent Model success Journal points select the exact originating slot a
     (
       "duplicate receiving port",
       { ..dependency, ports: [dependency.ports[0], dependency.ports[0]], },
+    ),
+    (
+      "different receiving operation port",
+      {
+        ..dependency,
+        ports: [dependency.ports[0], { ..dependency.ports[1], input: 2, }],
+      },
     ),
     (
       "missing producer",

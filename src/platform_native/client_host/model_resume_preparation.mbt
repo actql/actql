@@ -1261,6 +1261,9 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
       Err(issue) => return Err(issue)
     }
   }
+  guard native_model_http_output_policies_match(self, installations, graphs) else {
+    return Err(ForeignOriginal)
+  }
   let works = Array(capacity=graphs.length())
   for index, graph in graphs {
     guard plan.bounds.get(index) is Some(bounds) else {

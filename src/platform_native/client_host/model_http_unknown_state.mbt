@@ -519,7 +519,7 @@ fn NativeClientMockModelWork::stopped_file_model_entry(
       }
       DependentEntry(original)
     }
-    NativeEgressReady(_) => OriginalEntry(scope, slot, attempt)
+    NativeEgressReady(_, _) => OriginalEntry(scope, slot, attempt)
   }
   self
   .stopped_registered_model_receipt()

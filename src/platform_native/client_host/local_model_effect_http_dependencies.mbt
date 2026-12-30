@@ -9,6 +9,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   captured : @strategy.CapturedEffectRunDAG,
+  borrowed : @strategy.CapturedManagedRelationRead?,
   models : Array[NativeClientMockModelWork],
   work : NativeClientMockModelWork,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -57,9 +58,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
       raise NativeLocalFileEffectModelIssue::Work(Original(ConfigurationLimit))
     }
     let occurrence = work.graph.occurrence
-    let selected = Array(capacity=pending.policy.declarations.length())
-    for declaration in pending.policy.declarations {
-      let ordinal = declaration.input
+    let declared = ordinal => {
       guard @host.client_infer_occurrence_result_import_at(occurrence, ordinal)
         is Some((unit, name)) &&
         self.retained_model_source_unit(unit) is Some(original) &&
@@ -69,12 +68,19 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
         is Some(result) &&
         result.artifact is Some(artifact) &&
         result.exported is Some(exported) else {
-        raise NativeLocalFileEffectModelIssue::Work(Egress(ForeignOwner))
+        return None
       }
-      selected.push({ ordinal, artifact, manifest, exported, evidence, })
+      Some(EffectModelInput({ artifact, manifest, exported, evidence, }))
     }
     (
-      EffectModelInputs(selected),
+      require_model_effect_step(
+        work.prepare_model_dependency_inputs(
+          models,
+          declared,
+          @strategy.captured_effect_run_dag(captured),
+          borrowed,
+        ),
+      ),
       models.map(model => model.effect_model_output),
     )
   })
@@ -91,7 +97,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   ports.with_request(journal, () => {
     require_model_effect_step(
       work.finish_model_output_dependencies_after_original_read(
-        models, completions, inputs, fund,
+        models,
+        completions,
+        inputs,
+        fund,
+        capacity => {
+          @execution.execution_capacity(
+            0L,
+            @execution.execution_capacity_execution_bytes(capacity),
+          )
+          .map(fund)
+          .unwrap_or(false)
+        },
       ),
     )
   })

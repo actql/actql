@@ -198,3 +198,48 @@ pub fn preconsumer_model_unit_output_matches(
   physical_equal(value.plan, plan) &&
   preconsumer_model_unit_acquired_evidence(value) is Some(_)
 }
+
+///|
+/// The live or restored Work owns the upstream admission. A separately
+/// prepared admission for the same Task cannot supply the captured floor.
+pub fn original_internal_model_egress(
+  held : OutputUse,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : @publication_host.ClientInferPlanGraph,
+  occurrence : @publication_host.ClientInferOccurrence,
+  dependency : @publication_host.ClientInferDependencyEdge,
+  read : @relation.ProducerRead,
+  receipt : @relation.CompletedRelationExportReceipt,
+  restored_input : @relation.CompletedRelationExportReceipt?,
+  declared : @environment.DataClassification,
+  max_work : Int32,
+) -> Result[
+  (
+    @publication_host.ClientInferInternalOutputReaderOriginal,
+    @publication_host.ClientInferEgressDependencyOriginal,
+  ),
+  @publication_host.ClientInferEgressIssue,
+] {
+  let active = held.owner
+  guard borrow_original_model_observation_relations(
+      held, compiled, definition, plan,
+    )
+    is Some((_, output)) &&
+    active.call_scope is Some(scope) &&
+    active.egress_admission is Some(admission) else {
+    return Err(ForeignOwner)
+  }
+  @publication_host.verify_client_infer_internal_output_dependency(
+    occurrence, dependency, read, scope, admission, output, receipt, restored_input,
+    declared, max_work,
+  ).bind(original => {
+    if original_host_output_matches(held, compiled, definition, plan) &&
+      active.egress_admission is Some(current) &&
+      physical_equal(current, admission) {
+      Ok(original)
+    } else {
+      Err(ForeignOwner)
+    }
+  })
+}

@@ -884,6 +884,7 @@ fn Execution::bound_result_at(
 pub(all) enum ModelDependencyReader {
   WholeModelReader(@publication_host.ClientInferWholeResultReaderOriginal)
   EffectModelReader(@publication_host.ClientInferEffectResultReaderOriginal)
+  InternalModelReader(@publication_host.ClientInferInternalOutputReaderOriginal)
 }
 
 ///|
@@ -896,24 +897,32 @@ pub fn Execution::matches_result_reader(
 ) -> Bool {
   guard self.call_scope is Some(actual) &&
     physical_equal(actual, scope) &&
-    self.bound_result_at(index) is Some(port) &&
-    (match (port, reader) {
-      (WholeResult(_, _, _, Some(consumed)), WholeModelReader(original)) =>
-        physical_equal(consumed, original) &&
-        @publication_host.client_infer_call_scope_matches_whole_result_reader(
-          scope, original,
-        )
-      (EffectResult(_, artifact, manifest), EffectModelReader(original)) =>
-        @publication_host.client_infer_call_scope_matches_effect_result_reader(
-          scope,
-          original,
-          index,
-          artifact,
-          manifest,
-          self.saved_call_scope,
-        )
-      _ => false
-    }) &&
+    !self.reclaimed &&
+    !self.cancelled else {
+    return false
+  }
+  let matches = match (self.bound_result_at(index), reader) {
+    (_, InternalModelReader(original)) =>
+      @publication_host.client_infer_call_scope_matches_internal_output_reader(
+        scope, original,
+      )
+    (Some(WholeResult(_, _, _, Some(consumed))), WholeModelReader(original)) =>
+      physical_equal(consumed, original) &&
+      @publication_host.client_infer_call_scope_matches_whole_result_reader(
+        scope, original,
+      )
+    (Some(EffectResult(_, artifact, manifest)), EffectModelReader(original)) =>
+      @publication_host.client_infer_call_scope_matches_effect_result_reader(
+        scope,
+        original,
+        index,
+        artifact,
+        manifest,
+        self.saved_call_scope,
+      )
+    _ => false
+  }
+  guard matches &&
     !self.reclaimed &&
     !self.cancelled &&
     self.call_scope is Some(current) else {
@@ -933,11 +942,11 @@ fn bind_original_result_artifact_input(
     !active.cancelled &&
     active.phase is Input &&
     execution_input_unadvanced(active) &&
-    import_index >= 0 &&
-    import_index <
-    @publication_host.client_infer_occurrence_result_import_count(
+    @publication_host.client_infer_occurrence_result_import_at(
       active.occurrence,
-    ) &&
+      import_index,
+    )
+    is Some(_) &&
     !active.result_artifacts.any(value => {
       result_artifact_selection_index(value) == import_index
     }) else {

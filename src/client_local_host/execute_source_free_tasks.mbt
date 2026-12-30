@@ -1689,7 +1689,7 @@ fn[Output] prepare_local_tasks_guarded(
   }
   Ok({
     run,
-    retained_results: retained_effect.map(_ => (available, lookup)),
+    retained_results: Some((available, lookup)),
     first: first_pending,
     count,
     prepare_original: expected => {

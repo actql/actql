@@ -506,6 +506,27 @@ pub fn client_infer_result_artifact_input_binding(
 pub fn client_infer_occurrence_result_import_count(
   occurrence : ClientInferOccurrence,
 ) -> Int32 {
+  let imports = client_infer_occurrence_result_import_bound(occurrence)
+  let mut count = 0
+  for index in 0..<imports {
+    if client_graph_unit_result_import_edge(
+        occurrence.owner.graph,
+        occurrence.task,
+        index,
+      )
+      is Some(_) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Upper ordinal of the Unit's imports. Individual choices still bind their
+/// actual receiving Task, including after a checked Unit is split.
+pub fn client_infer_occurrence_result_import_bound(
+  occurrence : ClientInferOccurrence,
+) -> Int32 {
   @checked.unit_result_import_count(
     @strategy.graph_program(occurrence.owner.graph),
     occurrence.stage,
@@ -518,6 +539,14 @@ pub fn client_infer_occurrence_result_import_at(
   occurrence : ClientInferOccurrence,
   index : Int32,
 ) -> (Int32, String)? {
+  guard client_graph_unit_result_import_edge(
+      occurrence.owner.graph,
+      occurrence.task,
+      index,
+    )
+    is Some(_) else {
+    return None
+  }
   let program = @strategy.graph_program(occurrence.owner.graph)
   client_unit_result_import_at(program, occurrence.stage, index)
 }
@@ -579,7 +608,20 @@ pub fn client_whole_unit_result_import_edge(
   task : Int32,
   index : Int32,
 ) -> Int32? {
-  let graph = @strategy.captured_dag_graph(run)
+  client_graph_unit_result_import_edge(
+    @strategy.captured_dag_graph(run),
+    task,
+    index,
+  )
+}
+
+///|
+/// The same checked import edge before and after the physical task starts.
+pub fn client_graph_unit_result_import_edge(
+  graph : @strategy_view.CheckedDAG,
+  task : Int32,
+  index : Int32,
+) -> Int32? {
   let program = @strategy.graph_program(graph)
   guard @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
     @strategy_view.graph_task_owner(graph, task) is Some(owner) &&

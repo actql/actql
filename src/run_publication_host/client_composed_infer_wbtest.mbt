@@ -1084,7 +1084,7 @@ test "composed egress retains direct Whole policy beside a pending Model export"
       fail("known Source policy with an unsettled producer must be pending")
     }
     assert_true(pending.candidate.classification == @environment.Internal)
-    assert_eq(client_infer_pending_egress_result_count(pending), 1)
+    assert_eq(client_infer_pending_egress_dependency_count(pending), 1)
     assert_true(
       client_infer_pending_egress_accepts_classification(
         pending,
@@ -1172,22 +1172,22 @@ test "composed egress retains direct Whole policy beside a pending Model export"
       is Err(ForeignOwner),
     )
     assert_true(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         pending, second_plan, 0, first_plan,
       ),
     )
     assert_false(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         pending, second_plan, 1, first_plan,
       ),
     )
     assert_false(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         pending, second_plan, 0, foreign_plan,
       ),
     )
     assert_false(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         pending, second_plan, 0, second_plan,
       ),
     )
@@ -1238,19 +1238,19 @@ test "composed egress retains direct Whole policy beside a pending Model export"
       @checked.checked_infer_model_inputs_count(two_ports_policy.dependency),
       1,
     )
-    assert_eq(client_infer_pending_egress_result_count(two_ports_policy), 2)
+    assert_eq(client_infer_pending_egress_dependency_count(two_ports_policy), 2)
     let receiving = plan_for(two[1], selected)
     let producing = plan_for(
       two[0],
       client_infer_graph_test_execution(two_ports, occurrence=Some(two[0])),
     )
     assert_true(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         two_ports_policy, receiving, 0, producing,
       ),
     )
     assert_true(
-      client_infer_pending_egress_result_matches(
+      client_infer_pending_egress_dependency_matches(
         two_ports_policy, receiving, 1, producing,
       ),
     )
@@ -2222,6 +2222,55 @@ test "the second Model retains its checked receiving edge in the same Unit" {
       source_free_policy=None,
     )
   }
+  let observe = () => {
+    Some({
+      classification: @environment.Public,
+      region: "fixture-region",
+      provider_retention: false,
+      training_use: false,
+    })
+  }
+  guard prepare_client_infer_occurrence_egress(
+      occurrences[1],
+      components[1].execution,
+      observe,
+    )
+    is Ok(EgressPending(pending)) else {
+    fail("the checked internal input needs its original producer")
+  }
+  assert_eq(client_infer_pending_egress_dependency_count(pending), 1)
+  guard client_infer_pending_egress_dependency_edge(
+      pending,
+      components[1],
+      0,
+      components[0],
+    )
+    is Some(InternalOperation(1, edge)) else {
+    fail("the actual checked receiving edge must be internal")
+  }
+  assert_eq(@strategy.data_edge_operation_input(edge), Some((4, 0)))
+  assert_true(
+    client_infer_pending_egress_dependency_edge(
+      pending,
+      components[1],
+      1,
+      components[0],
+    )
+    is None,
+  )
+  assert_true(
+    client_infer_pending_egress_dependency_edge(
+      pending,
+      components[1],
+      0,
+      components[1],
+    )
+    is None,
+  )
+  assert_true(
+    resolve_client_infer_pending_egress(pending, components[1], [], () => true)
+    is Err(ForeignOwner),
+  )
   let plan = compile(components).unwrap()
   assert_true(plan.wire.contains("task_0_infer_2"))
   assert_true(plan.wire.contains("task_2_infer_4"))

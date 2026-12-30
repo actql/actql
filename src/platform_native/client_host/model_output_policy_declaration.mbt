@@ -244,7 +244,7 @@ fn NativeModelOutputPolicy::matches_receiving(
   self.receiving_task == task &&
   self.receiving_profile == profile &&
   self.declarations.length() ==
-  @host.client_infer_pending_egress_result_count(pending) &&
+  @host.client_infer_pending_egress_dependency_count(pending) &&
   self.declarations.all(declaration => {
     declaration.receiving_binding == binding &&
     @host.client_infer_pending_egress_accepts_classification(
@@ -275,7 +275,7 @@ fn NativeModelPendingEgress::matches_original_producers(
       }
       if matched ||
         index >= receiving_index ||
-        !@host.client_infer_pending_egress_result_matches(
+        !@host.client_infer_pending_egress_dependency_matches(
           self.selection,
           receiving,
           declaration.input,

@@ -56,10 +56,11 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
     run, captured, held, work, retention, report,
   )
   let active = require_model_effect_step(work.borrow_opened_original_model())
-  for index in 0..<imports {
-    let (unit, name) = @host.client_infer_occurrence_result_import_at(
-      occurrence, index,
-    ).require_original_effect_model_source_input()
+  for index in 0..<@host.client_infer_occurrence_result_import_bound(occurrence) {
+    guard @host.client_infer_occurrence_result_import_at(occurrence, index)
+      is Some((unit, name)) else {
+      continue
+    }
     let selected = self
       .retained_model_source_unit(unit)
       .require_original_effect_model_source_input()

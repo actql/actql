@@ -27,8 +27,8 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   let { sequence, sources, consumer, held, .. } = prepared
   let limits = work._retained_limits
   let (body, retained, execution) = funding
-  let (task_sources, task_inputs) = work.original_model_task_ports(
-    sources, inputs,
+  let (task_sources, task_inputs) = require_model_effect_step(
+    work.original_model_task_ports(sources, inputs),
   )
   require_model_effect_step(
     work.open(
@@ -107,7 +107,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   let predecessors = native_model_predecessor_units(
     captured_graph,
     models.map(work => work.graph),
-    @checked.unit_count(program),
   ).require_original_effect_model_source_input()
   let host = self.effect_host.require_original_effect_model_source_input()
   let mut failure : Error? = None
@@ -273,23 +272,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       try {
         if predecessors.count > 0L &&
           @strategy.graph_task_unit_index(captured_graph, next) is Some(stage) &&
-          predecessors.receivers[stage] is Some(receiver) {
-          let model_task = @host.client_infer_occurrence_coordinates(
-              models[receiver].graph.occurrence,
-            ).0
+          predecessors.receivers.get(next) is Some(Some(_)) {
           let count = @checked.unit_result_import_count(program, stage).unwrap_or(
             0,
           )
           for index in 0..<count {
-            if next != model_task &&
-              @host.client_whole_unit_result_import_edge(
-                @strategy.captured_effect_run_dag(captured),
-                next,
-                index,
+            guard @host.client_graph_unit_result_import_edge(
+                captured_graph, next, index,
               )
-              is None {
+              is Some(import_edge) else {
               continue
             }
+            let edge = @strategy.graph_data_at(captured_graph, import_edge).unwrap()
+            let producer_task = @strategy.data_edge_producer(edge)
             let (unit, _) = @host.client_unit_result_import_at(
               program, stage, index,
             ).require_original_effect_model_source_input()
@@ -297,8 +292,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
               models
               .iter()
               .find_first(work => {
-                @host.client_infer_occurrence_coordinates(work.graph.occurrence).1 ==
-                unit
+                @host.client_infer_occurrence_coordinates(work.graph.occurrence).0 ==
+                producer_task
               }) {
               Some(original) =>
                 self.retain_completed_effect_model_unit(
@@ -357,7 +352,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             let input = first_input.require_original_effect_model_source_input()
             if work.requires_model_output_dependencies() {
               self.prepare_effect_model_dependencies(
-                journal, run, operation, store, captured, models, work, ports,
+                journal,
+                run,
+                operation,
+                store,
+                captured,
+                tasks.borrow_effect_predecessors(captured),
+                models,
+                work,
+                ports,
               )
             }
             self.prepare_following_effect_model_task(

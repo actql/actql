@@ -620,13 +620,32 @@ fn NativeClientMockModelWork::original_model_task_ports(
   self : Self,
   sources : @host.ClientInferComposedSources?,
   inputs : Array[@compute_local.ManagedProviderInput],
-) -> (
-  @host.ClientInferComposedSources?,
-  Array[@compute_local.ManagedProviderInput],
-) {
+) -> Result[
+  (
+    @host.ClientInferComposedSources?,
+    Array[@compute_local.ManagedProviderInput],
+  ),
+  NativeClientMockModelIssue,
+] {
+  if self.requires_model_output_dependencies() {
+    guard self.output_dependencies is Some(staged) &&
+      staged.egress is Some(_) &&
+      staged.ports.all(port => {
+        match port.input {
+          InternalModelInput(_, edge, read) =>
+            inputs.get(@strategy.data_edge_input(edge))
+            is Some(@compute_local.RelationInput(actual)) &&
+            physical_equal(read, actual) &&
+            @execution.producer_read_available(read)
+          _ => true
+        }
+      }) else {
+      return Err(Egress(ForeignOwner))
+    }
+  }
   match self.resumption.bind(resumed => resumed.input()) {
-    Some(_) => (sources, [])
-    None => (sources, inputs)
+    Some(_) => Ok((sources, []))
+    None => Ok((sources, inputs))
   }
 }
 
@@ -818,7 +837,7 @@ pub fn NativeClientMockModelWork::open(
         )
       PortableHttp(work) => {
         let egress = match work.installation.run_policy.egress {
-          NativeEgressReady(admission) => admission
+          NativeEgressReady(admission, _) => admission
           NativeEgressPending(_) => {
             guard self.output_dependencies is Some(staged) &&
               staged.egress is Some(admitted) else {

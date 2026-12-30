@@ -180,13 +180,17 @@ pub fn NativeLocalModelReadOwnership::open(
     // Refuse a different Read before opening the Model child, even when it
     // was made from the same Result. The completed prefix will still prove
     // which original input it actually consumed before issuing CallScope.
-    for index, (slot, _, _, position, read) in bindings {
-      guard slot == index &&
+    let mut prior = -1
+    for (slot, _, _, position, read) in bindings {
+      guard slot > prior &&
+        @host.client_infer_occurrence_result_import_at(graph.occurrence, slot)
+        is Some(_) &&
         inputs.get(position) is Some(@compute_local.RelationInput(actual)) &&
         physical_equal(actual, read) &&
         @execution.producer_read_available(actual) else {
         return Err(ForeignOriginal)
       }
+      prior = slot
     }
     if !self.whole_result_inputs_current(original, task, bindings) {
       return Err(ForeignOriginal)
@@ -195,9 +199,11 @@ pub fn NativeLocalModelReadOwnership::open(
   } else {
     None
   }
-  let (task_sources, task_inputs) = work.original_model_task_ports(
-    sources, inputs,
-  )
+  let (task_sources, task_inputs) = match
+    work.original_model_task_ports(sources, inputs) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   work
   .open_with_original_model_scope(
     scope,

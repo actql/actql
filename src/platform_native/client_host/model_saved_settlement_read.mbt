@@ -823,6 +823,14 @@ fn NativeClientMockModelWork::completed_dependency_current(
     (match input {
       WholeModelInput(_) =>
         @host.client_whole_model_terminal_output_matches(call, output)
+      InternalModelInput(_, _, _) =>
+        @execution.completed_output_matches_port(
+          output,
+          @host.client_infer_occurrence_preparation(self.graph.occurrence),
+          @pipeline_typing.Step(
+            @host.client_infer_occurrence_coordinates(self.graph.occurrence).2,
+          ),
+        )
       EffectModelInput(original) =>
         @infer.preconsumer_model_unit_output_matches(
           original.evidence,

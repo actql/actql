@@ -361,17 +361,13 @@ fn read_native_model_http_run_policy(
       @host.prepare_client_infer_occurrence_egress(occurrence, execution, () => {
         Some(observed)
       }) {
-      Ok(@host.EgressAdmitted(value)) => {
-        if selected.output_policy is Some(_) {
-          return Err(PolicyOriginal(CustodyLost))
-        }
-        NativeEgressReady(value)
-      }
+      Ok(@host.EgressAdmitted(value)) =>
+        NativeEgressReady(value, selected.output_policy.map(_ => original))
       Ok(@host.EgressPending(pending)) => {
         guard selected.output_policy is Some(declared) else {
           return Err(PolicyEgress(UnknownClassification))
         }
-        let count = @host.client_infer_pending_egress_result_count(pending)
+        let count = @host.client_infer_pending_egress_dependency_count(pending)
         let units = native_model_output_policy_construction(count)
         require_native_model_http_policy(
           fund_native_model_http_configuration(operations, units, units),

@@ -286,113 +286,187 @@ pub fn client_infer_pending_egress_matches(
 }
 
 ///|
-/// Match the exact checked receiving import and producer Model coordinates.
+pub(all) enum ClientInferDependencyEdge {
+  ResultImport
+  InternalOperation(Int32, @strategy_view.DataEdge)
+}
+
+///|
+/// Match the exact receiving port and producer Model coordinates.
 /// This compares compilation evidence only. Actual data still comes from the
 /// original settled output and the same runtime ProducerRead.
-pub fn client_infer_pending_egress_result_matches(
+pub fn client_infer_pending_egress_dependency_edge(
   pending : ClientInferPendingEgress,
   receiving : ClientInferPlanGraph,
   import_index : Int32,
   producer : ClientInferPlanGraph,
-) -> Bool {
+) -> ClientInferDependencyEdge? {
   let occurrence = pending.candidate.occurrence
-  let program = @strategy.graph_program(occurrence.owner.graph)
-  client_infer_pending_egress_matches(pending, receiving) &&
-  client_infer_occurrence_matches(producer.occurrence, occurrence.owner) &&
-  client_infer_occurrence_matches_plan(producer.occurrence, producer) &&
-  @checked.unit_result_import_at(program, occurrence.stage, import_index)
-  is Some(imported) &&
-  @checked.checked_infer_model_result_dependency_matches(
-    pending.dependency,
-    imported,
-    producer.stage,
-    producer.source_ordinal,
-  )
+  let graph = occurrence.owner.graph
+  guard client_infer_pending_egress_matches(pending, receiving) &&
+    client_infer_occurrence_matches(producer.occurrence, occurrence.owner) &&
+    client_infer_occurrence_matches_plan(producer.occurrence, producer) else {
+    return None
+  }
+  if producer.stage != occurrence.stage {
+    guard client_graph_unit_result_import_edge(
+        graph,
+        occurrence.task,
+        import_index,
+      )
+      is Some(_) &&
+      @checked.unit_result_import_at(
+        @strategy.graph_program(graph),
+        occurrence.stage,
+        import_index,
+      )
+      is Some(imported) &&
+      @checked.checked_infer_model_result_dependency_matches(
+        pending.dependency,
+        imported,
+        producer.stage,
+        producer.source_ordinal,
+      ) else {
+      return None
+    }
+    return Some(ResultImport)
+  }
+  guard client_infer_occurrence_is_selected(occurrence) &&
+    producer.task < occurrence.task &&
+    producer.source_ordinal < occurrence.step else {
+    return None
+  }
+  let mut original = false
+  for index in 0..<@checked.checked_infer_model_inputs_count(pending.dependency) {
+    if @checked.checked_infer_model_input_at(pending.dependency, index) ==
+      Some((producer.stage, producer.source_ordinal)) {
+      original = true
+      break
+    }
+  }
+  guard original else { return None }
+  let mut selected = None
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == occurrence.task &&
+      @strategy.data_edge_input(edge) == import_index {
+      guard selected is None &&
+        @strategy.data_edge_operation_input(edge) ==
+        Some((occurrence.step, import_index)) &&
+        @strategy.data_edge_target(edge) is @pipeline.Step(_) &&
+        @strategy.graph_task_unit_index(
+          graph,
+          @strategy.data_edge_producer(edge),
+        ) ==
+        Some(occurrence.stage) else {
+        return None
+      }
+      selected = Some(InternalOperation(index, edge))
+    }
+  }
+  selected
 }
 
 ///|
-pub fn client_infer_pending_egress_result_count(
+pub fn client_infer_pending_egress_dependency_matches(
+  pending : ClientInferPendingEgress,
+  receiving : ClientInferPlanGraph,
+  input : Int32,
+  producer : ClientInferPlanGraph,
+) -> Bool {
+  client_infer_pending_egress_dependency_edge(
+    pending, receiving, input, producer,
+  )
+  is Some(_)
+}
+
+///|
+pub fn client_infer_pending_egress_dependency_count(
   pending : ClientInferPendingEgress,
 ) -> Int32 {
-  @checked.checked_infer_model_result_dependency_count(pending.dependency)
+  let mut count = @checked.checked_infer_model_result_dependency_count(
+    pending.dependency,
+  )
+  let unit = pending.candidate.occurrence.stage
+  for index in 0..<@checked.checked_infer_model_inputs_count(pending.dependency) {
+    if @checked.checked_infer_model_input_at(pending.dependency, index)
+      is Some((stage, _)) &&
+      stage == unit {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
-/// Resolve the installed pending selection from the full ordered set of
-/// original receiving Readers and completed producer egress proofs. The
-/// installed Host authenticates each declaration and the durable evidence
-/// before supplying these borrows. Later calls recheck the same observation.
+/// The original receiving Reader and completed producer supply these facts.
+/// Only the dependency proof constructors can combine the two.
+struct ClientInferEgressDependencyOriginal {
+  occurrence : ClientInferOccurrence
+  input : Int32
+  producer : ClientInferPlanGraph
+  actual : @environment.DataClassification
+  declared : @environment.DataClassification
+  edge : ClientInferDependencyEdge
+}
+
+///|
+pub fn client_infer_whole_egress_dependency_original(
+  reader : ClientInferWholeResultReaderOriginal,
+  producer : ClientWholeModelEgressOriginal,
+  declared : @environment.DataClassification,
+) -> ClientInferEgressDependencyOriginal? {
+  guard physical_equal(reader.artifact, producer.artifact) &&
+    physical_equal(reader.manifest, producer.manifest) &&
+    client_infer_whole_result_reader_retained(reader) else {
+    return None
+  }
+  Some({
+    occurrence: reader.occurrence,
+    input: reader.import_index,
+    producer: producer.plan,
+    actual: producer.classification,
+    declared,
+    edge: ResultImport,
+  })
+}
+
+///|
+/// Resolve the full ordered dependency inventory through the receiving
+/// Model’s original policy and observation.
 pub fn resolve_client_infer_pending_egress(
   pending : ClientInferPendingEgress,
   receiving : ClientInferPlanGraph,
-  members : Array[
-    (
-      ClientInferWholeResultReaderOriginal,
-      ClientWholeModelEgressOriginal,
-      @environment.DataClassification,
-    ),
-  ],
+  members : Array[ClientInferEgressDependencyOriginal],
   installed_current : () -> Bool,
-) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
-  resolve_client_infer_pending_egress_original(
-    pending,
-    receiving,
-    members,
-    installed_current,
-    entry => {
-      let (reader, producer, declared) = entry
-      if physical_equal(reader.artifact, producer.artifact) &&
-        physical_equal(reader.manifest, producer.manifest) &&
-        client_infer_whole_result_reader_retained(reader) {
-        Some(
-          (
-            reader.occurrence,
-            reader.import_index,
-            producer.plan,
-            producer.classification,
-            declared,
-          ),
-        )
-      } else {
-        None
-      }
-    },
-  )
-}
-
-///|
-fn[Member] resolve_client_infer_pending_egress_original(
-  pending : ClientInferPendingEgress,
-  receiving : ClientInferPlanGraph,
-  members : Array[Member],
-  installed_current : () -> Bool,
-  original : (Member) -> (
-    ClientInferOccurrence,
-    Int32,
-    ClientInferPlanGraph,
-    @environment.DataClassification,
-    @environment.DataClassification,
-  )?,
 ) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
   guard client_infer_pending_egress_matches(pending, receiving) &&
     !members.is_empty() &&
-    members.length() == client_infer_pending_egress_result_count(pending) else {
+    members.length() == client_infer_pending_egress_dependency_count(pending) else {
     return Err(ForeignOwner)
   }
   let candidate = pending.candidate
   let mut classification = candidate.classification
   let mut previous = (-1, -1, -1)
   for entry in members {
-    guard original(entry)
-      is Some((occurrence, input, producer, actual, declared)) else {
-      return Err(ForeignOwner)
-    }
+    let { occurrence, input, producer, actual, declared, edge, } = entry
     let key = (input, producer.stage, producer.source_ordinal)
     guard key > previous &&
       client_infer_occurrence_matches_plan(occurrence, receiving) &&
-      client_infer_pending_egress_result_matches(
-        pending, receiving, input, producer,
-      ) else {
+      (match
+        (
+          edge,
+          client_infer_pending_egress_dependency_edge(
+            pending, receiving, input, producer,
+          ),
+        ) {
+        (ResultImport, Some(ResultImport)) => true
+        (
+          InternalOperation(index, original),
+          Some(InternalOperation(actual_index, current)),
+        ) => index == actual_index && physical_equal(original, current)
+        _ => false
+      }) else {
       return Err(ForeignOwner)
     }
     match

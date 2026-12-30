@@ -777,12 +777,18 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       guard sources.length() == graphs.length() &&
         units > 0 &&
         units <= entries &&
-        native_model_predecessor_units(graph, graphs, units)
-        is Some(dependencies) else {
+        native_model_predecessor_units(graph, graphs) is Some(dependencies) else {
         return Err(FileWorkControlQuote)
       }
       let imports = dependencies.count
-      if imports > 0L {
+      let mut needs_dependencies = false
+      for index in 0..<graphs.length() {
+        if (configuration.requires_dependencies)(index) {
+          needs_dependencies = true
+          break
+        }
+      }
+      if imports > 0L || needs_dependencies {
         guard imports <= entries.to_int64() &&
           native_whole_result_controls(
             @strategy.graph_task_count(@strategy.captured_dag_graph(run)),

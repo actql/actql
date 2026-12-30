@@ -315,6 +315,10 @@ fn prepare_owned_native_client_model_http_work(
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
   guard physical_equal(installation.capture, capture) &&
+    native_model_http_output_policy_selected_once(
+      installation,
+      output_receivers.unwrap_or([]),
+    ) &&
     installation.originals_for(execution) is Some((provider, _, _)) &&
     limits.model.max_items > 0 &&
     check_native_model_raw_policy_original(

@@ -223,12 +223,29 @@ pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(
   self : Self[Output],
   captured : @strategy.CapturedEffectRunDAG,
 ) -> @strategy.CapturedManagedRelationRead? {
-  guard physical_equal(self.run, @strategy.captured_effect_run_dag(captured)) &&
+  self.borrow_original_predecessors(@strategy.captured_effect_run_dag(captured))
+}
+
+///|
+/// Borrow only the retained task table of this exact DAG.
+pub fn[Output] LocalValuesTaskExecutionScope::borrow_original_predecessors(
+  self : Self[Output],
+  run : @strategy.CapturedDAG,
+) -> @strategy.CapturedManagedRelationRead? {
+  guard physical_equal(self.run, run) &&
     self.retained_results is Some((available, lookup)) &&
     available.val else {
     return None
   }
-  Some(producer => {
+  Some(borrow_local_model_predecessors(available, lookup))
+}
+
+///|
+fn borrow_local_model_predecessors(
+  available : Ref[Bool],
+  lookup : (Int32) -> ValuesResultRead?,
+) -> @strategy.CapturedManagedRelationRead {
+  producer => {
     guard available.val &&
       lookup(producer) is Some(value) &&
       (value.original_output)() is Some(output) &&
@@ -236,7 +253,26 @@ pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(
       return None
     }
     Some((value.completed, output))
-  })
+  }
+}
+
+///|
+pub fn LocalWholeTaskPreparation::borrow_predecessors(
+  self : Self,
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> @strategy.CapturedManagedRelationRead? {
+  guard local_whole_task_preparation_matches(self, run, task) else {
+    return None
+  }
+  Some(
+    borrow_local_model_predecessors(self.available, producer => {
+      self.tasks
+      .get(producer)
+      .bind(slot => slot)
+      .bind(value => value.result_read())
+    }),
+  )
 }
 
 ///|

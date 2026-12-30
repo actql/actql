@@ -63,9 +63,13 @@ pub(all) struct NativeWholeModelResults {
   scope : (Int32) -> @host.ClientModelReadScope?
   completed : (Int32) -> @infer.OutputUse?
   retention : @publication.PublicationContract
+  requires_dependencies : (Int32) -> Bool
   retain : (
     Int32,
     NativeWholeModelResultInputs,
+    @strategy.CapturedDAG,
+    @strategy.CapturedManagedRelationRead?,
+    (@execution.ExecutionCapacity) -> Bool,
     (@execution.ExecutionCapacity) -> Bool,
   ) -> Bool
 }
@@ -88,35 +92,49 @@ priv struct NativeModelPredecessorUnits {
 }
 
 ///|
-// Follow checked Result edges in reverse physical order. All ancestors of a
-// Model borrow its already-admitted Whole Read; unrelated Units are unchanged.
+// Follow checked edges in reverse physical order. Each original Model owns
+// its own Task even if another Model shares its authored Unit.
 fn native_model_predecessor_units(
   graph : @strategy.CheckedDAG,
   plans : Array[@host.ClientInferPlanGraph],
-  units : Int32,
 ) -> NativeModelPredecessorUnits? {
-  let program = @strategy.graph_program(graph)
-  let receivers = FixedArray::make(units, None)
+  let tasks = @strategy.graph_task_count(graph)
+  let receivers = FixedArray::make(tasks, None)
   for index, plan in plans {
-    let (_, unit, _) = @host.client_infer_occurrence_coordinates(
+    let (task, stage, position) = @host.client_infer_occurrence_coordinates(
       plan.occurrence,
     )
-    guard unit >= 0 && unit < units else { return None }
-    receivers[unit] = Some(index)
+    guard task >= 0 &&
+      task < tasks &&
+      receivers[task] is None &&
+      @strategy.graph_stage_operation_task(graph, stage, position) == Some(task) else {
+      return None
+    }
+    receivers[task] = Some(index)
   }
   let mut count = 0L
-  for unit = units - 1; unit >= 0; unit = unit - 1 {
-    guard receivers[unit] is Some(receiver) else { continue }
-    let imports = @checked.unit_result_import_count(program, unit).unwrap_or(0)
-    count += imports.to_int64()
-    for index in 0..<imports {
-      guard @host.client_unit_result_import_at(program, unit, index)
-        is Some((producer, _)) else {
-        return None
-      }
-      if receivers[producer] is None {
-        receivers[producer] = Some(receiver)
-      }
+  let mut next_consumer = tasks
+  for index = @strategy.graph_data_count(graph) - 1
+      index >= 0
+      index = index - 1 {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    let task = @strategy.data_edge_consumer(edge)
+    let producer = @strategy.data_edge_producer(edge)
+    guard task <= next_consumer &&
+      task < tasks &&
+      producer >= 0 &&
+      producer < task else {
+      return None
+    }
+    next_consumer = task
+    guard receivers[task] is Some(receiver) else { continue }
+    match @strategy_view.graph_result_input_port(graph, index) {
+      Ok(Some(_)) => count += 1L
+      Ok(None) => ()
+      Err(_) => return None
+    }
+    if receivers[producer] is None {
+      receivers[producer] = Some(receiver)
     }
   }
   Some({ receivers, count, })
@@ -522,6 +540,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
   plans : Array[@host.ClientInferPlanGraph],
   sources : @host.ClientInferComposedSources,
   receiver : Int32,
+  producer_task : Int32,
   unit : Int32,
   count : Int32,
   cached : FixedArray[NativeWholeModelProducer?],
@@ -532,7 +551,19 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
 ) -> Result[NativeWholeModelProducer, NativeClientSourceWorkIssue] {
   let mut modeled = None
   for index, plan in plans {
-    if @host.client_infer_occurrence_coordinates(plan.occurrence).1 == unit {
+    let (task, stage, step) = @host.client_infer_occurrence_coordinates(
+      plan.occurrence,
+    )
+    if task == producer_task {
+      guard stage == unit &&
+        @strategy.graph_stage_operation_task(
+          @strategy.captured_dag_graph(self.run.unwrap()),
+          stage,
+          step,
+        ) ==
+        Some(task) else {
+        return Err(native_whole_model_binding_issue(ProducerSelection))
+      }
       guard modeled is None else {
         return Err(native_whole_model_binding_issue(ProducerSelection))
       }
@@ -755,7 +786,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   }
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
-    dependencies.receivers[stage] is Some(receiver) else {
+    dependencies.receivers.get(task) is Some(Some(receiver)) else {
     return Ok(())
   }
   let occurrence = plans[receiver].occurrence
@@ -763,16 +794,10 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
     task
   let program = @strategy.graph_program(graph)
   let count = @checked.unit_result_import_count(program, stage).unwrap_or(0)
-  if count == 0 {
-    return Ok(())
-  }
   let selected_results : NativeWholeModelResultInputs = Array(capacity=count)
   for index in 0..<count {
     guard @host.client_whole_unit_result_import_edge(run, task, index)
       is Some(edge) else {
-      if model_task {
-        return Err(native_whole_model_binding_issue(ReceiverSelection))
-      }
       continue
     }
     guard @strategy.graph_data_at(graph, edge) is Some(data) &&
@@ -800,6 +825,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
             plans,
             sources[receiver],
             receiver,
+            @strategy.data_edge_producer(data),
             unit,
             result_count,
             cached,
@@ -870,7 +896,18 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   .require_current()
   .bind(_ => {
     if model_task &&
-      !(configuration.retain)(task, selected_results, funding.retain) {
+      (
+        !selected_results.is_empty() ||
+        (configuration.requires_dependencies)(receiver)
+      ) &&
+      !(configuration.retain)(
+        task,
+        selected_results,
+        run,
+        selected.borrow_predecessors(run, task),
+        funding.retain,
+        funding.cover,
+      ) {
       return Err(native_whole_model_binding_issue(ReceiverRetain))
     }
     self.require_current()
