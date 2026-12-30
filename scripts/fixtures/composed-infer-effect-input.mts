@@ -185,14 +185,14 @@ export async function publicFixtureEnvironment<Environment extends FixtureEnviro
 
 // Isolate the D-owned acquisition-to-Effect handoff while the acquired Infer
 // owner is developed by A. This does not stand in for the full Program above.
-export function twoSourceEffectProgram(mappingRef: string) {
+export function twoSourceEffectProgram(mappingRef: string, reuseFirst = false) {
   const full = compositionProgram(mappingRef);
   const joined = full.stages[2];
   const apply = full.stages[3];
   return {...full, id: 'fixture.two-source-effect', stages: [
-    full.stages[0], full.stages[1],
+    full.stages[0], reuseFirst ? {...full.stages[1], inputs: full.stages[0].inputs} : full.stages[1],
     {...joined, steps: [joined.steps[0],
-      {filter: 'right_amount >= 200'},
+      {filter: reuseFirst ? 'right_amount = 20' : 'right_amount >= 200'},
       {derive: {risk: {literal: 'high'}}}, ...apply.steps.slice(1)],
     results: apply.results, effects: apply.effects},
   ], results: {updates: {from: {stage: 'classify', result: 'rows'}}}};

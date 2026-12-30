@@ -335,6 +335,8 @@ const EFFECT_BOUND_SOURCE_CONTINUATION_VERSION = "actql-acquired-effect-bound-co
 /// a capture. Neither this value nor the encrypted bodies grant a read.
 pub struct ClientEffectSourceReadContinuation {
   priv active : ClientEffectSourceReadOccurrence
+  priv occurrences : ArrayView[ClientEffectSourceReadOccurrence]
+  priv submission_cid : String
   wire : String
   priv capture_cids : Array[String]
   interval : (String, String)?
@@ -345,6 +347,33 @@ pub fn ClientEffectSourceReadContinuation::captures(
   self : Self,
 ) -> ArrayView[String] {
   self.capture_cids[:]
+}
+
+///|
+fn ClientEffectSourceReadContinuation::advances(
+  self : Self,
+  previous : Self?,
+) -> Bool {
+  guard previous is Some(original) else { return true }
+  guard self.active.ordinal > original.active.ordinal &&
+    self.submission_cid == original.submission_cid &&
+    self.capture_cids[:original.capture_cids.length()] ==
+    original.capture_cids[:] else {
+    return false
+  }
+  if original.interval is Some((start, completed)) {
+    guard self.interval is Some((next_start, next_completed)) &&
+      start == next_start &&
+      @publication.trusted_clock_not_before(Some(completed), next_completed) else {
+      return false
+    }
+  }
+  for index in 0..<=original.active.ordinal {
+    if !self.occurrences[index].matches(original.occurrences[index]) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -418,7 +447,14 @@ pub fn issue_client_effect_source_read_continuation(
   ) catch {
     _ => return Err(CapacityExceeded)
   }
-  Ok({ active, wire, capture_cids: capture_cids.copy(), interval, })
+  Ok({
+    active,
+    occurrences: occurrences[:],
+    submission_cid,
+    wire,
+    capture_cids: capture_cids.copy(),
+    interval,
+  })
 }
 
 ///|

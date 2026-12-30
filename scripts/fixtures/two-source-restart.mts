@@ -777,7 +777,7 @@ if (valuesReplay) {
   const databases = !cold
     ? await adoptTwoSourceFixture({directory, mode, fixture, installation,
       duckdbPackage: runtime.duckdbPackage, resultNames: ['single_source'],
-      delegatedSource: {sourceRef, answeringAuthority: 'host-policy', outcome: deny ? 'deny' : 'delegate'}})
+      delegatedSource: {sourceRefs: [sourceRef], answeringAuthority: 'host-policy', outcome: deny ? 'deny' : 'delegate'}})
     : {left: resolve(directory, basename(installation.databases.left)),
       right: resolve(directory, basename(installation.databases.right))};
   const acquired = observeTwoSourceProvider(duckdb, databases);

@@ -556,9 +556,7 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
     let facts = @planning.selected_source_evidence_facts(selected.source).unwrap()
     let whole = client_direct_acquisition_binding_at(occurrences, index)
       is Some(SupplyPort(_, _))
-    let physical : Json = {
-      "resource": Json("collection-" + index.to_string()),
-    }
+    let physical : Json = { "resource": Json(facts.source_ref) }
     let tuple : @authorization.AccessTuple = {
       principal: "operator",
       connection: "cli",
@@ -609,7 +607,7 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
     )
   }
   let account_wire =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"acquisition","outcome":"delegate","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["connector://crm/right/r#v","fixture-target"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"acquisition","outcome":"delegate","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["connector://crm/main/r#v","connector://crm/right/r#v","fixture-target"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
   let account = @authorization.admit_account_configuration_json(account_wire).unwrap()
   let prior = "sha256:" + "6".repeat(64)
   let submission = "sha256:" + "7".repeat(64)
@@ -669,93 +667,164 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
     [{ connection: "cli", binding_cid: prior, resources: ["fixture-target"], }],
   ).unwrap()
   let target = inventory.review(0, account).unwrap()
-  let dates = waiting.artifact.checkpoint
-  let (record, answer) = target_read_answer(
-    inventory, target, account, reviewer, dates, true,
-  )
-  let at = interval.1
-  let now = @values.timestamp_epoch_milliseconds(at).unwrap()
-  guard record.prepare_verified_answer(
-      answer,
-      at,
-      client_checkpoint_journal_limits(),
-      check_commit_deadline=true,
-      cancellation_requested=false,
-    )
-    is Ok(WriteCheckpointAnswer(saved)) else {
-    fail("the target answer did not enter the same journal")
-  }
-  let claim : @checkpoint.ResumeClaim = { generation: 1L, claimant: "reader", }
-  let claimed = {
-    ..saved,
-    resume_intent: Some({
-      state: @checkpoint.ResumeClaimed,
-      generation: claim.generation,
-      claimant: claim.claimant,
-      lease_expires_ms: now + 1000L,
-    }),
-  }
-  let permit = target.restore_permit(account, reviewer, claimed, at).unwrap()
-  assert_false(
-    permit.current_for_source(prepared_scopes[1], account, review.tuple, at),
-  )
-  let approval = permit.approval.unwrap()
-  let intent = claimed.resume_intent_id.unwrap()
-  let entered = claimed
-    .enter_approved_read(intent, claim, target.resume_binding(), approval, now)
-    .unwrap()
-  let store_binding = "original-store"
-  let (locator, _) = client_waiting_checkpoint_indexes(
-    request,
-    definition,
-    record.artifact,
-    2L,
-    at,
+  let first_prefix = issue_client_effect_source_read_continuation(
+    prepared_scopes,
+    submission,
+    [],
+    None,
   ).unwrap()
-  for candidate in [claimed, entered] {
-    let journal : ClientRunJournalEncoding = {
+  let source = prepared_scopes[0]
+    .review(account.configuration_cid(), first_prefix)
+    .unwrap()
+  let repeat_prefix = issue_client_effect_source_read_continuation(
+    prepared_scopes,
+    submission,
+    [prior, "sha256:" + "8".repeat(64)],
+    Some(interval),
+  ).unwrap()
+  let repeated_source = prepared_scopes[2]
+    .review(account.configuration_cid(), repeat_prefix)
+    .unwrap()
+  let repeated_wait = repeated_source
+    .seal(account, reviewer, interval.1, "2026-11-12T02:00:00.000Z")
+    .unwrap()
+  assert_eq(source.tuple, repeated_source.tuple)
+  assert_true(source.scope_cid != repeated_source.scope_cid)
+  let substituted_prefix = issue_client_effect_source_read_continuation(
+    prepared_scopes,
+    submission,
+    ["sha256:" + "0".repeat(64), "sha256:" + "8".repeat(64)],
+    Some(interval),
+  ).unwrap()
+  let substituted_wait = prepared_scopes[2]
+    .review(account.configuration_cid(), substituted_prefix)
+    .unwrap()
+    .seal(account, reviewer, interval.1, "2026-11-12T02:00:00.000Z")
+    .unwrap()
+  for
+    (previous, following) in [
+      (target, waiting),
+      (source, waiting),
+      (review, repeated_wait),
+    ] {
+    let dates = waiting.artifact.checkpoint
+    let (record, answer) = target_read_answer(
+      inventory, previous, account, reviewer, dates, true,
+    )
+    let at = interval.1
+    let now = @values.timestamp_epoch_milliseconds(at).unwrap()
+    guard record.prepare_verified_answer(
+        answer,
+        at,
+        client_checkpoint_journal_limits(),
+        check_commit_deadline=true,
+        cancellation_requested=false,
+      )
+      is Ok(WriteCheckpointAnswer(saved)) else {
+      fail("the earlier answer did not enter the same journal")
+    }
+    let claim : @checkpoint.ResumeClaim = {
+      generation: 1L,
+      claimant: "reader",
+    }
+    let claimed = {
+      ..saved,
+      resume_intent: Some({
+        state: @checkpoint.ResumeClaimed,
+        generation: claim.generation,
+        claimant: claim.claimant,
+        lease_expires_ms: now + 1000L,
+      }),
+    }
+    let permit = previous
+      .restore_permit(account, reviewer, claimed, at)
+      .unwrap()
+    assert_false(
+      permit.current_for_source(
+        following.review.source_occurrence().unwrap(),
+        account,
+        following.review.tuple,
+        at,
+      ),
+    )
+    let approval = permit.approval.unwrap()
+    let intent = claimed.resume_intent_id.unwrap()
+    let entered = claimed
+      .enter_approved_read(
+        intent,
+        claim,
+        previous.resume_binding(),
+        approval,
+        now,
+      )
+      .unwrap()
+    let store_binding = "original-store"
+    let (locator, _) = client_waiting_checkpoint_indexes(
       request,
       definition,
-      dispatch_reserved: true,
-      physical_start_claimed: true,
-      cancellation_head: None,
-      publication_binding: Some(store_binding),
-      publication_policy_originals: None,
-      effect_material_originals: Some("accepted"),
-      task_materials_cid: None,
-      checkpoint: Some(client_checkpoint_journal_row_body(candidate).unwrap()),
-      debug_park: None,
-    }
-    let before : ClientJournalPhysicalRow = {
-      key: client_request_scope_cid(request),
-      revision: 4L,
-      body: client_run_journal_row_body(journal).unwrap(),
-    }
-    let original : ClientEffectClosedOriginal = {
-      request,
-      current: Some((before, (journal, None, None))),
-      checkpoint: candidate,
-      companion: false,
-      approval: Some(approval),
-    }
-    let result = original
-      .admit_target_resume(request, permit, intent, claim, store_binding, now)
-      .unwrap()
-      .prepare_waiting(
-        locator,
-        waiting.artifact,
-        review.resume_binding(),
-        Some(waiting),
-        at,
-        (_, _, _) => true,
-        _ => Ok(()),
-      )
-    if candidate.source_read_entered_generation is None {
-      assert_true(result is Err(ReplacementOriginalChanged))
-    } else {
-      let next = result.unwrap()
-      assert_eq(next.next.artifact, waiting.artifact)
-      assert_eq(next.next.effect_authorization, Some(waiting.gate))
+      record.artifact,
+      2L,
+      at,
+    ).unwrap()
+    for candidate in [claimed, entered] {
+      let journal : ClientRunJournalEncoding = {
+        request,
+        definition,
+        dispatch_reserved: true,
+        physical_start_claimed: true,
+        cancellation_head: None,
+        publication_binding: Some(store_binding),
+        publication_policy_originals: None,
+        effect_material_originals: Some("accepted"),
+        task_materials_cid: None,
+        checkpoint: Some(client_checkpoint_journal_row_body(candidate).unwrap()),
+        debug_park: None,
+      }
+      let before : ClientJournalPhysicalRow = {
+        key: client_request_scope_cid(request),
+        revision: 4L,
+        body: client_run_journal_row_body(journal).unwrap(),
+      }
+      let original : ClientEffectClosedOriginal = {
+        request,
+        current: Some((before, (journal, None, None))),
+        checkpoint: candidate,
+        companion: false,
+        approval: Some(approval),
+      }
+      let predecessor = original
+        .admit_target_resume(request, permit, intent, claim, store_binding, now)
+        .unwrap()
+      let replacement = (next : ClientEffectReadWaiting) => {
+        predecessor.prepare_waiting(
+          locator,
+          next.artifact,
+          next.review.resume_binding(),
+          Some(next),
+          at,
+          (_, _, _) => true,
+          _ => Ok(()),
+        )
+      }
+      let result = replacement(following)
+      if following.artifact == repeated_wait.artifact {
+        assert_true(
+          replacement(substituted_wait) is Err(ReplacementOriginalChanged),
+        )
+        assert_true(replacement(waiting) is Err(ReplacementOriginalChanged))
+      }
+      if candidate.source_read_entered_generation is None {
+        assert_true(result is Err(ReplacementOriginalChanged))
+      } else {
+        let next = match result {
+          Ok(next) => next
+          Err(ReplacementOriginalChanged) =>
+            fail("entered read replacement: ReplacementOriginalChanged")
+          Err(_) => fail("entered read replacement failed before the next wait")
+        }
+        assert_eq(next.next.artifact, following.artifact)
+        assert_eq(next.next.effect_authorization, Some(following.gate))
+      }
     }
   }
 }

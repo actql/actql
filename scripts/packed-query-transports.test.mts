@@ -338,7 +338,7 @@ test('two-source adoption scopes Run and Result observations to the original Acc
   const resource = (entry_id: string, outcome: string, resources: string[]) =>
     ({entry_id, outcome, ...scope, resource: {any_of: resources}});
   for (const delegatedRef of [undefined, sources[0]]) {
-    const account = adoptedDuckDbSourceAccount(sources, results, {delegatedRef});
+    const account = adoptedDuckDbSourceAccount(sources, results, {delegatedRefs: delegatedRef ? [delegatedRef] : []});
     assert.equal(account.account_id, 'operator');
     const reads = account.entries.filter(entry => entry.operation.any_of.includes('read'));
     assert.deepEqual(reads, [

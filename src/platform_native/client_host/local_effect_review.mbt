@@ -439,6 +439,18 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             if !current() {
               return Err(AuthorizationDenied)
             }
+            let previous = match origin {
+              StartedEffectReview(first) if first.target_claim() is Some(claim) &&
+                claim.review.source_prefix() is Some(_) => {
+                guard claim.entered &&
+                  record.checkpoint is Some(prior) &&
+                  prior.artifact.checkpoint_cid == claim.lease.checkpoint_cid else {
+                  return Err(CustodyLost)
+                }
+                Some((prior.artifact, claim.review))
+              }
+              _ => None
+            }
             store
             .stage_effect_checkpoint_review_in_journal_write(
               write,
@@ -461,32 +473,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                 BeforeRead(_, captures) => captures[:]
                 Computed(_) => []
               },
+              previous,
             )
             .map_err(issue => PublicationObservation(issue))
-            .bind(_ => {
-              match origin {
-                StartedEffectReview(first) if first.target_claim()
-                  is Some(claim) &&
-                  claim.review.source_prefix() is Some(_) &&
-                  record.checkpoint is Some(prior) => {
-                  guard claim.entered &&
-                    prior.artifact.checkpoint_cid == claim.lease.checkpoint_cid else {
-                    return Err(CustodyLost)
-                  }
-                  store
-                  .retire_advanced_effect_source_captures_in_journal_write(
-                    write,
-                    prior.artifact,
-                    claim.review,
-                    self.crypto,
-                    key,
-                    bytes => self.fund_saved_result_read_metadata(bytes, bytes),
-                  )
-                  .map_err(issue => PublicationObservation(issue))
-                }
-                _ => Ok(())
-              }
-            })
           }
           let waiting = match
             (match origin {

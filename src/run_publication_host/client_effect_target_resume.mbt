@@ -84,15 +84,17 @@ pub fn ClientEffectTargetResume::prepare_waiting(
   }
   let authorization = match target {
     Some(waiting) => {
-      let ordered = match (owner.subject, waiting.review.owner.subject) {
-        (TargetReadSubject(prior), TargetReadSubject(next_inventory)) =>
+      let ordered = match waiting.review.owner.subject {
+        TargetReadSubject(next_inventory) =>
+          owner.subject is TargetReadSubject(prior) &&
           prior == next_inventory &&
           client_effect_target_index(owner.run_id, review.checkpoint_id)
           is Some(index) &&
           client_effect_target_index(owner.run_id, waiting.review.checkpoint_id)
           is Some(after) &&
           after > index
-        (TargetReadSubject(_), SourceReadSubject(_, Some(_))) => self.entered
+        SourceReadSubject(_, Some(prefix)) =>
+          self.entered && prefix.advances(review.source_prefix())
         _ => false
       }
       guard ordered &&

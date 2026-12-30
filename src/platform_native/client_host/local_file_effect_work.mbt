@@ -165,7 +165,6 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
   if self.direct_sources is Some(_) {
     return Err(Coverage)
   }
-  let order = NativeEffectSourceOrder::new()
   self.first.issue_file_effect_source_evidence(
     run,
     self._retained_plan,
@@ -177,8 +176,16 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
     completed,
     held => self.direct_sources = Some(held),
     self.acquisition.restored_queries,
-    slot => self.source_at(order, slot).bind(source => source.identity_limits()),
+    self.restored_effect_source_limits(),
   )
+}
+
+///|
+fn NativeLocalFileEffectWork::restored_effect_source_limits(
+  self : Self,
+) -> (Int32) -> @resident.ResidentSourceIdentityLimits? {
+  let order = NativeEffectSourceOrder::new()
+  slot => self.source_at(order, slot).bind(source => source.identity_limits())
 }
 
 ///|

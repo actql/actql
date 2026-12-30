@@ -322,15 +322,18 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
 ) -> Unit raise NativeLocalDirectFileEffectIssue {
   let request = self.first.request
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+  let prior_prefix = start
+    .target_claim()
+    .bind(prior => prior.review.source_prefix())
+  let inherited = prior_prefix.map_or(0, prefix => prefix.captures().length())
+  let restored = self.acquisition.restored_queries
+  let rows = self.acquisition.captured_inputs
   guard current() &&
     start.request == request &&
-    start
-    .target_claim()
-    .map_or(true, prior => {
-      prior.entered && prior.review.source_reference() is None
-    }) &&
-    self.acquisition.input_originals.length() == slot &&
-    self.acquisition.captured_inputs.length() == slot &&
+    start.target_claim().map_or(true, prior => prior.entered) &&
+    restored.length() == inherited &&
+    rows.length() == self.acquisition.input_originals.length() &&
+    inherited + rows.length() == slot &&
     self.direct_sources is None &&
     policy.effect_commit_account_in_original_read(capture, request)
     is Some(account) else {
@@ -366,20 +369,20 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
         run,
         plan,
         graph,
-        self.acquisition.captured_inputs,
+        rows,
         self.acquisition.input_originals,
         completed,
         held => self.direct_sources = Some(held),
         occurrences.length(),
-        restored=[],
-        restored_limits=_ => None,
+        restored~,
+        restored_limits=self.restored_effect_source_limits(),
       ) {
       Ok(value) => value
       Err(issue) => raise Evidence(issue)
     }
     let domain = @publication.publication_contract_identity(definition)
-    let rows = self.acquisition.captured_inputs
-    for index in 0..<slot {
+    for offset, row in rows {
+      let index = inherited + offset
       guard @local.installed_effect_managed_source_occurrence(
           run, prepared, request, index,
         )
@@ -396,8 +399,8 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
           ledger,
           index,
           task,
-          rows[index],
-          self.acquisition.input_originals[index],
+          row,
+          self.acquisition.input_originals[offset],
           held.captures[index],
           domain + "/" + index.to_string(),
           held.observations[index],
@@ -410,12 +413,18 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
       }
     }
   }
+  let capture_cids = []
+  if prior_prefix is Some(prefix) {
+    for cid in prefix.captures() {
+      capture_cids.push(cid)
+    }
+  }
+  for body in captures {
+    capture_cids.push(body.cid)
+  }
   let interval = if slot == 0 { None } else { Some((started, completed)) }
   guard @host.issue_client_effect_source_read_continuation(
-      occurrences,
-      submission_cid,
-      captures.map(body => body.cid),
-      interval,
+      occurrences, submission_cid, capture_cids, interval,
     )
     is Ok(prefix) &&
     selected.review(account.configuration_cid(), prefix) is Ok(review) else {
@@ -603,6 +612,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
       (claim.clock)() < claim.lease.acknowledged_expiry_ms
     }
     let order = NativeEffectSourceOrder::new()
+    let mut previous_completed = started
     for index in 0..<count {
       guard live() &&
         self.source_at(order, index) is Some(selected) &&
@@ -634,14 +644,24 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
               quantum=@local.whole_file_current_work(),
             )
           })
-          guard receipt.started == started && receipt.completed == completed else {
+          guard receipt.started == started &&
+            @publication.trusted_clock_not_before(
+              Some(previous_completed),
+              receipt.completed,
+            ) &&
+            @publication.trusted_clock_not_before(
+              Some(receipt.completed),
+              completed,
+            ) else {
             raise denied
           }
+          previous_completed = receipt.completed
         }
         Err(issue) =>
           raise NativeLocalDirectFileEffectIssue::SourceCapture(issue)
       }
     }
+    guard previous_completed == completed else { raise denied }
   })
   guard current() && claim.current_before_commit() else { raise denied }
   (count, Some(started))

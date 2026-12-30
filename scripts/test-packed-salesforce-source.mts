@@ -5,9 +5,9 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from '../adapters
 // acquisition and computation, and the Named Result. The org is a local HTTPS
 // mock; the `sf` CLI is a stand-in that returns a test-only token.
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile, stat} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -15,9 +15,10 @@ import {basename, dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
+import {promisify} from 'node:util';
 import {loadTwoSourceFixtures, installTwoSourceFixtures} from
   './fixtures/two-source-public-query.mjs';
-import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs, siteApprovalProgram,
+import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs, siteApprovalProgram, twoSourceEffectProgram,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
 import {canonicalJson, contentCid} from './fixtures/configuration-wire.mjs';
@@ -38,7 +39,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
   type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
-import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
 import {nativeFileModelEffect} from './fixtures/native-file-model-effect.mjs';
 import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram,
@@ -93,7 +94,8 @@ const effectCommitRefusalOnly = process.argv.includes('--effect-commit-refusal-o
 const effectApplicationCapacityOnly = process.argv.includes('--effect-application-capacity-only');
 const effectRefusalOnly = effectCommitRefusalOnly || effectApplicationCapacityOnly;
 const twoSourceEffect = process.argv.includes('--two-source-effect');
-const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
+const sourceApprovalChain = process.argv.includes('--source-approval-chain');
+const twoSourceReadApproval = sourceApprovalChain || process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
 const targetReadLegacyOnly = process.argv.includes('--target-read-approval');
 const targetReadFreshOnly = process.argv.includes('--target-read-fresh-roots');
@@ -887,6 +889,8 @@ import {modelEffectProgram, modelEffectRows} from './model-effect-program.mjs';
 const composed = process.env.PACKED_COMPOSED_INFER === '1';
 const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
 const sourceReadApproval = process.env.PACKED_SOURCE_READ_APPROVAL === '1';
+const chainedSource = process.env.PACKED_SOURCE_APPROVAL_CHAIN;
+const reuseFirstSource = chainedSource === 'repeat';
 const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
 const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
 const expiredTargetRecovery = process.argv[2] === 'target-resume-expired';
@@ -917,9 +921,12 @@ const sourceReadApprovalExpected = JSON.parse(readFileSync(
 const composedText = process.env.PACKED_COMPOSED_TEXT === '1';
 const ordinaryInfer = process.env.PACKED_ORDINARY_INFER === '1';
 const graphFamily = process.env.PACKED_GRAPH_ROWS || undefined;
-const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
+const {classified:expectedClassified,classifiedColumns,updates,
   updateColumns} = graphFamily ? graphCompositionExpectations(graphFamily)
     : siteOnlyModelApproval ? siteApprovalExpectations : compositionExpectations;
+const expectedUpdates = reuseFirstSource
+  ? [{id: 2, left_amount: 20, right_amount: 20, risk: 'high',
+      target_id: 'a00000000000002', next_name: 'review-required'}] : updates;
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
@@ -1034,6 +1041,14 @@ if (composed) {
 let remoteHost;
 let remoteServer;
 let denyEffectAfterConnect;
+let denyChainedSource;
+function revokeChainedSource(account) {
+  const original = JSON.parse(account.toString('utf8'));
+  const rule = original.entries.find(entry => entry.entry_id === 'read-source-delegated');
+  assert.equal(rule?.outcome, 'delegate');
+  rule.outcome = 'deny';
+  return Buffer.from(JSON.stringify(original));
+}
 let deniedAccountReads = 0;
 const immediateStep = immediateSeed || step === 'immediate-submit' || step === 'immediate-reopen';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
@@ -1057,12 +1072,19 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     const config = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8'));
     const {principal, connection} = config.native.local;
     const account = readFileSync(resolve(configuration, config.account_config));
+    let currentSourceAccount = account;
+    if (chainedSource === 'revoke') {
+      denyChainedSource = () => {
+        currentSourceAccount = revokeChainedSource(account);
+        return () => { currentSourceAccount = account; };
+      };
+    }
     remoteInstallation = {...installation, authorization: {principal, connection,
       realization: adoptedSource ? 'salesforce-acquired'
         : adoptedDuckDb ? 'duckdb-acquired' : 'source-free-values',
       currentAccount: subject => subject === principal ||
         ((targetReadCombined || foreignAdmissionActor) && subject === admissionReviewReader &&
-          config.native.local.effect_review_readers?.includes(subject)) ? account : undefined,
+          config.native.local.effect_review_readers?.includes(subject)) ? currentSourceAccount : undefined,
       observe: authorization.observe}};
     if (revokeSiteModelWrite) {
       assert(siteOnlyModelApproval);
@@ -1127,6 +1149,16 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     token: foreignAdmissionActor ? 'admission-review-token' : 'fixture-token'};
 }
 const client = await connect(connection);
+if (chainedSource === 'revoke' && denyChainedSource === undefined) {
+  const configuration = resolve(installation.directory, 'source');
+  const config = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8'));
+  const accountFile = resolve(configuration, config.account_config);
+  const account = readFileSync(accountFile);
+  denyChainedSource = () => {
+    writeFileSync(accountFile, revokeChainedSource(account));
+    return () => writeFileSync(accountFile, account);
+  };
+}
 denyEffectAfterConnect?.();
 const signedSourceJournal = process.env.PACKED_SIGNED_SOURCE_JOURNAL === '1'
   ? (await import('./signed-source-journal.mjs')).journal : undefined;
@@ -1249,6 +1281,24 @@ async function terminate(boundary, ref) {
   process.stdout.write(boundary.endsWith('-committed') ? 'approved\\n' : 'held\\n',
     () => process.exit(77));
   return new Promise(() => {});
+}
+async function recordSourceReadCheckpoint(checkpoint, ref, index) {
+  assert.equal(checkpoint.kind, 'read_access');
+  assert.equal(checkpoint.phase, 'preflight');
+  assert.equal(checkpoint.subject.kind, 'run_unit');
+  assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+  assert.equal(checkpoint.requiredArtifact.type, 'read_scope');
+  const projection = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(checkpoint)).bytes));
+  const occurrence = projection.scope.occurrence;
+  assert.deepEqual([occurrence.stage, occurrence.input, occurrence.task], [index, 0, index]);
+  const side = reuseFirstSource || index === 0 ? 'left' : 'right';
+  assert.equal(occurrence.checkedSource.sourceRef,
+    side === 'left' ? 'connector://crm/main/r#v' : 'connector://crm/right/r#v');
+  const databases = JSON.parse(readFileSync(chainedSource
+    ? process.env.PACKED_COMPOSITION_DATABASES : 'composition-databases.json', 'utf8'));
+  assert.deepEqual(occurrence.readTuple, {connection: 'local-database',
+    resource: databases[side], operation: 'read'});
+  writeFileSync('source-checkpoint.json', JSON.stringify(checkpoint));
 }
 const observationPolls = 400;
 const observationIntervalMs = 50;
@@ -1599,7 +1649,23 @@ try {
       }
       console.log('held');
     }
-  } else if (step === 'source-answer' || step === 'source-resume') {
+  } else if (step === 'source-chain-cancel' || step === 'source-chain-cold-cancel') {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const read = JSON.parse(readFileSync('source-checkpoint.json', 'utf8'));
+    const execution = await client.attach(ref);
+    if (step === 'source-chain-cancel') {
+      assert.deepEqual((await client.checkpoints()).items, [read]);
+      assert.equal((await execution.cancel()).kind, 'accepted');
+    }
+    const stopped = await waitFor(async () => {
+      const state = await execution.status();
+      return state.status === 'cancelled' && state.control?.physical_stop === 'confirmed' ? state : undefined;
+    });
+    assert.equal(stopped.run_id, read.subject.runId);
+    assert.equal(stopped.result_available, false);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    console.log(JSON.stringify({ref, runId: stopped.run_id, revision: stopped.revision, pid: process.pid}));
+  } else if (step === 'source-answer' || step === 'source-resume' || step === 'source-chain-revoke') {
     assert.ok(sourceReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
@@ -1622,21 +1688,40 @@ try {
     assert.equal(checkpoint.subject.kind, 'run_unit');
     assert.equal(checkpoint.subject.runId, read.subject.runId);
     assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
-    if (step === 'source-answer') {
+    if (step === 'source-answer' || step === 'source-chain-revoke') {
       assert.deepEqual(checkpoint, read,
-        'restart while waiting retains the exact Source2 Checkpoint');
+        'restart while waiting retains the exact Source Checkpoint');
       const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
         userInfo().username, ref.authorityScopeCid);
-      const answer = await client.resolveCheckpoints([
-        {checkpoint, decision: 'approved'}], {signer});
-      assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-      await terminate('source-approval-committed', ref);
+      const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
+      if (step === 'source-chain-revoke') {
+        const restore = denyChainedSource();
+        try {
+          const reply = await client.resolveCheckpoints([signed]).catch(error => {
+            assert.equal(error.code, 'CheckpointAnswerDenied');
+            return undefined;
+          });
+          if (reply !== undefined) assert.deepEqual(reply.results.map(item => item.status), ['invalid']);
+        } finally {restore();}
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+        assert.equal((await execution.status()).run_id, read.subject.runId);
+        console.log('revoked');
+      } else {
+        const answer = await client.resolveCheckpoints([signed]);
+        assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+        await terminate('source-approval-committed', ref);
+      }
+    } else if (process.argv[3] === 'next-source') {
+      assert.notEqual(checkpoint.requiredArtifact.cid, read.requiredArtifact.cid);
+      await recordSourceReadCheckpoint(checkpoint, ref, 1);
+      await terminate('source-waiting', ref);
+    } else {
+      assert.equal(checkpoint.kind, 'effect_set',
+        'Source approval cannot authorize the downstream Effect');
+      assert.notEqual(checkpoint.checkpointCid, read.checkpointCid);
+      writeFileSync('source-effect-checkpoint.json', JSON.stringify(checkpoint));
+      await terminate('capture-waiting', ref);
     }
-    assert.equal(checkpoint.kind, 'effect_set',
-      'Source approval cannot authorize the downstream Effect');
-    assert.notEqual(checkpoint.checkpointCid, read.checkpointCid);
-    writeFileSync('source-effect-checkpoint.json', JSON.stringify(checkpoint));
-    await terminate('capture-waiting', ref);
   } else if (step === 'model-answer' || step === 'model-next') {
     assert.equal(modelApproval, true);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -2044,7 +2129,8 @@ try {
       target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
     }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
-      : (twoSourceEffect ? twoSourceEffectProgram : compositionProgram)(mapping.mapping_ref)
+      : twoSourceEffect ? twoSourceEffectProgram(mapping.mapping_ref, reuseFirstSource)
+        : compositionProgram(mapping.mapping_ref)
       : {version: 'actql/0.1', id: 'packed-rce', stages: [
       {id: 'acquire',
         inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
@@ -2155,20 +2241,7 @@ try {
       const checkpoints = (await client.checkpoints()).items;
       assert.equal(checkpoints.length, 1);
       const [checkpoint] = checkpoints;
-      assert.equal(checkpoint.kind, 'read_access');
-      assert.equal(checkpoint.phase, 'preflight');
-      assert.equal(checkpoint.subject.kind, 'run_unit');
-      assert.equal(checkpoint.subject.runDefinitionCid, execution.ref.runDefinitionCid);
-      assert.equal(checkpoint.requiredArtifact.type, 'read_scope');
-      const projection = JSON.parse(new TextDecoder().decode(
-        (await client.reviewCheckpoint(checkpoint)).bytes));
-      const occurrence = projection.scope.occurrence;
-      assert.deepEqual([occurrence.stage, occurrence.input, occurrence.task], [1, 0, 1]);
-      assert.equal(occurrence.checkedSource.sourceRef, 'connector://crm/right/r#v');
-      assert.deepEqual(occurrence.readTuple, {connection: 'local-database',
-        resource: JSON.parse(readFileSync('composition-databases.json', 'utf8')).right,
-        operation: 'read'});
-      writeFileSync('source-checkpoint.json', JSON.stringify(checkpoint));
+      await recordSourceReadCheckpoint(checkpoint, execution.ref, chainedSource ? 0 : 1);
       await terminate('source-waiting', execution.ref);
     }
     if (process.argv[3] === 'success' || optionalKind) {
@@ -2305,9 +2378,9 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(independentModelApproval || immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
+      ...(chainedSource || independentModelApproval || immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {runId: state.run_id, ref: execution.ref} : {}),
-      ...(adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
+      ...(chainedSource || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
       ...(modelApproval ? {pid: process.pid, physicalStop: state.control?.physical_stop,
         revision: state.revision} : {}),
@@ -2739,17 +2812,19 @@ try {
   }
 
   async function adoptDuckDbComposition(environment: ProfileEnvironment, {
-    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false, mixed, selected,
+    filenames = 'composition-databases.json', model = false, delegateSource = false, chain, broad = false, mixed, selected,
     publication = join(root, 'effect-publication.json'), profile = coinstalledProfile,
     configuredHttps = environment.PACKED_RCE_TRANSPORT === 'https',
   }: {
-    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean; mixed?: MixedInput; selected?: 'file' | 'resident';
+    filenames?: string; model?: boolean; delegateSource?: boolean; chain?: 'distinct' | 'repeat' | 'cancel' | 'revoke';
+    broad?: boolean; mixed?: MixedInput; selected?: 'file' | 'resident';
     publication?: string; profile?: object; configuredHttps?: boolean;
   } = {}) {
     assert(duckDbComposition);
     const directory = environment.ACTQL_LOCAL_STATE_DIR;
     const databases = JSON.parse(await readFile(join(root, filenames), 'utf8'));
     const [left, right] = duckDbComposition.sources;
+    const sourceRefs = chain === 'repeat' ? [left] : [left, right];
     const acquire = (side: 'left' | 'right', sourceRef: string): AdoptedDuckDbSources['sources'][number] => ({
       database: databases[side], schema: 'main', table: 'records', alias: side + '_records', sourceRef,
       acquisitionPlanning: {policy: 'priority',
@@ -2759,17 +2834,20 @@ try {
       join(root, 'authorization.json'), 'utf8'));
     const adoptedDatabases = join(root, basename(directory) + '-databases.json');
     await writeFile(adoptedDatabases, JSON.stringify({
-      left: join(directory, basename(databases.left)), right: join(directory, basename(databases.right)),
+      left: join(directory, basename(databases.left)),
+      right: join(directory, basename(chain === 'repeat' ? databases.left : databases.right)),
     }));
     return adoptPackedEffect({...environment, PACKED_COMPOSITION_DATABASES: adoptedDatabases},
       profile, publication, account.accountConfiguration, undefined, {
-        directory, sources: mixed ? [acquire('right', right)] : [acquire('left', left), acquire('right', right)],
+        directory, sources: mixed ? [acquire('right', right)] : chain === 'repeat'
+          ? [acquire('left', left)] : [acquire('left', left), acquire('right', right)],
         checkedEnvironment: mixed ? duckDbComposition.rightEnvironment : duckDbComposition.checkedEnvironment,
         capacity: duckDbComposition.capacity,
         configuredHttps,
         standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
-        ...(delegateSource ? {delegatedSource: {sourceRef: right, answeringAuthority: principal},
-          selectDuckDbCompute: true} : {}),
+        ...(delegateSource || chain ? {delegatedSource: {
+          sourceRefs: chain ? sourceRefs : [right], answeringAuthority: principal,
+        }, selectDuckDbCompute: true, cancellation: chain === 'cancel'} : {}),
       }, model ? duckDbComposition.sourceDataPolicy(mixed, selected) : undefined, mixed);
   }
 
@@ -3410,7 +3488,7 @@ try {
         PACKED_MODEL_INLINE_SOURCE: inlineSource ? '1' : '0', PACKED_MODEL_APPROVAL_TWICE: twice ? '1' : '0'}, coinstalledProfile,
         join(root, 'effect-publication.json'), authorization.accountConfiguration, compositionStoreObjects,
         undefined, siteModelPolicy());
-    } else if (composed && !immediateAfterApprovalOnly) {
+    } else if (composed && !immediateAfterApprovalOnly && !sourceApprovalChain) {
       rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: compositionStoreObjects});
     }
     if (!composed) {
@@ -3487,7 +3565,7 @@ try {
     }
     const revokedSiteAccount = (environment: ProfileEnvironment): ProfileEnvironment =>
       siteModelWriteRevoked ? {...environment, PACKED_MODEL_SITE_REVOKE_WRITE: '1'} : environment;
-    if ((modelApproval || sourceReadApproval) && (immediateAfterApprovalOnly ||
+    if (!sourceApprovalChain && (modelApproval || sourceReadApproval) && (immediateAfterApprovalOnly ||
         (!modelApprovalOnly && !twoSourceReadApproval))) {
       const prefix = 'immediate-after-' + compositionKind + '-' + transport;
       const profile = join(root, prefix + '-effect.json');
@@ -4043,9 +4121,9 @@ try {
     }
     if (sourceReadApproval) {
       const stateDirectory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
-      function sourceCustody(checkpointCid: string) {
+      function sourceCustody(checkpointCid: string, directory = stateDirectory) {
         const {stateDirectory: relativeDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-        const db = new DatabaseSync(join(stateDirectory, relativeDirectory, journalDatabaseFile), {readOnly: true});
+        const db = new DatabaseSync(join(directory, relativeDirectory, journalDatabaseFile), {readOnly: true});
         try {
           const keyPrefix = checkpointCid + '/source/';
           const bodies = db.prepare(`SELECT record_key AS key, body FROM actql_records
@@ -4061,6 +4139,190 @@ try {
             ORDER BY reservation_key`).all('model-checkpoint:' + keyPrefix + '%');
           return {bodies, reservations};
         } finally {db.close();}
+      }
+      if (sourceApprovalChain) {
+        const traces = async (name: string) => (await readFile(join(root, name), 'utf8'))
+          .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+        async function cliSourceChain(chain: 'distinct' | 'repeat' | 'cancel' | 'revoke') {
+          const directory = join(root, 'source-chain-cli-' + chain);
+          const environment = await adoptDuckDbComposition({...rceEnvironment, ACTQL_LOCAL_STATE_DIR: directory}, {chain});
+          const executable = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+          assert(executable, 'The installed fixture needs the Native CLI from the same cohort');
+          const configuration = join(directory, 'source');
+          const runtime = await nativeLocalAdoptionRuntimeForTest(sourceAdoption.artifactDirectory);
+          const pids: number[] = [];
+          const writes = observeCliProvider().writes;
+          async function cli(args: string[], expectedExit = 0) {
+            const child = promisify(execFile)(executable!, ['--mode', 'local',
+              '--config-root', configuration, '--config-file', 'config.json', '--input-root', root, ...args],
+            {cwd: root, timeout: 30_000, env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+            assert(child.child.pid);
+            pids.push(child.child.pid);
+            const reply = await child.then(value => ({...value, code: 0}), error => {
+              if (error.signal || typeof error.code !== 'number') throw error;
+              return {stdout: String(error.stdout), stderr: String(error.stderr), code: error.code};
+            });
+            assert.equal(reply.code, expectedExit, args.join(' ') + ': ' + reply.stderr);
+            return reply;
+          }
+          const name = 'source-chain-cli-' + chain;
+          const program = name + '.json', reference = name + '-submission.json';
+          const {mappings} = JSON.parse(await readFile(join(root, 'effect-publication.json'), 'utf8'));
+          const mapping = mappings.find((entry: {write: {resource: string}}) => entry.write.resource === 'Test_Record__c');
+          await writeFile(join(root, program), JSON.stringify(twoSourceEffectProgram(mapping.mapping_ref, chain === 'repeat')));
+          await writeFile(join(root, reference), (await cli(['new-submission', '--request-id', name])).stdout);
+          const status = async (id: string) => JSON.parse((await cli(['status', id, '--json'])).stdout);
+          const approve = async (id: string) => JSON.parse((await cli(['approve', id, '--wait', '--json'])).stdout);
+          const issued = JSON.parse((await cli(['run', '--program-file', program, '--format', 'aql-json',
+            '--submission-ref-file', reference, '--request-id', name, '--operation-attempt-id', name, '--json'])).stdout);
+          const first = issued.checkpoint;
+          assert.equal(issued.status, 'waiting_checkpoint');
+          assert.equal(first.kind, 'read_access');
+          assert.deepEqual(sourceCustody(first.checkpoint_cid, directory), {bodies: [], reservations: []});
+          const firstApproved = await approve(first.checkpoint_id);
+          const second = firstApproved.checkpoint;
+          assert.equal(firstApproved.run_id, issued.run_id);
+          assert.equal(firstApproved.status, 'waiting_checkpoint');
+          assert.equal(second.kind, 'read_access');
+          assert.notEqual(second.checkpoint_cid, first.checkpoint_cid);
+          const held = sourceCustody(second.checkpoint_cid, directory);
+          assert.deepEqual(held.bodies.map(body => body.key), [second.checkpoint_cid + '/source/0']);
+          assert.equal(held.reservations[0]?.objects, 1);
+          assert.deepEqual(writes(), []);
+          if (chain === 'cancel') {
+            await cli(['cancel', issued.run_id, '--json']);
+            const cancelled = await status(issued.run_id);
+            assert.equal(cancelled.run_id, issued.run_id);
+            assert.equal(cancelled.status, 'cancelled');
+            assert.equal(cancelled.control.physical_stop, 'confirmed');
+            assert.equal(cancelled.result_available, false);
+          } else if (chain === 'revoke') {
+            const path = join(configuration, 'account.json');
+            const original = await readFile(path);
+            const account = JSON.parse(original.toString('utf8'));
+            const rule = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-source-delegated');
+            assert.equal(rule.outcome, 'delegate');
+            rule.outcome = 'deny';
+            const journal = readTwoSourceJournal(directory);
+            try {
+              await writeFile(path, canonicalJson(account));
+              const denied = await cli(['approve', second.checkpoint_id, '--wait', '--json'], 1);
+              assert.equal(denied.stdout, '');
+              assert.equal(denied.stderr, 'actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\n');
+            } finally {
+              await writeFile(path, original);
+            }
+            assert.deepEqual(readTwoSourceJournal(directory), journal);
+            assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), held);
+            assert.deepEqual((await status(issued.run_id)).checkpoint, second);
+          } else {
+            const secondApproved = await approve(second.checkpoint_id);
+            assert.equal(secondApproved.run_id, issued.run_id);
+            assert.equal(secondApproved.status, 'waiting_checkpoint');
+            assert.equal(secondApproved.checkpoint.kind, 'effect_set');
+            assert.deepEqual(writes(), []);
+            assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), {bodies: [], reservations: []});
+            const applied = await approve(secondApproved.checkpoint.checkpoint_id);
+            assert.equal(applied.run_id, issued.run_id);
+            assert.equal(applied.status, 'succeeded');
+            const databases = JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8'));
+            const withheld: string[] = [];
+            try {
+              for (const file of new Set<string>([databases.left, databases.right])) {
+                await rename(file, file + '.held');
+                withheld.push(file);
+              }
+              const cold = await status(issued.run_id);
+              assert.equal(cold.run_id, issued.run_id);
+              assert.equal(cold.revision, applied.revision);
+              assert.equal(cold.status, 'succeeded');
+              const rows = (await cli(['result', issued.run_id, '--result', 'updates', '--format', 'jsonl']))
+                .stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+              assert.deepEqual(rows, chain === 'repeat' ? [{...expectedUpdates[0], right_amount: 20}] : expectedUpdates);
+            } finally {
+              for (const file of withheld) await rename(file + '.held', file);
+            }
+          }
+          assert.deepEqual(writes(), chain === 'cancel' || chain === 'revoke' ? [] : expectedWrites);
+          assert.equal(new Set(pids).size, pids.length);
+          console.log('packed consecutive Source approval ' + JSON.stringify({
+            transport: 'cli', chain, runId: issued.run_id, checkpoints: [first.checkpoint_cid, second.checkpoint_cid],
+            pids, writes: writes(),
+          }));
+        }
+        for (const chain of ['distinct', 'repeat', 'cancel', 'revoke'] as const) {
+          const directory = join(root, 'source-chain-' + transport + '-' + chain);
+          const environment = await adoptDuckDbComposition({...rceEnvironment,
+            ACTQL_LOCAL_STATE_DIR: directory, PACKED_SOURCE_APPROVAL_CHAIN: chain,
+          }, {chain});
+          const databases = JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8'));
+          const writes = observeCliProvider().writes;
+          const checkpoint = async () => JSON.parse(await readFile(join(root, 'source-checkpoint.json'), 'utf8'));
+          const traceFile = 'source-calls.jsonl';
+          const phases: string[] = [];
+          const child = async (args: string[], exit: number, opened: string[] = []) => {
+            const before = (await traces(traceFile)).length;
+            const result = (await runChild('effect-run.mjs', environment, args, exit)).trim();
+            const calls = (await traces(traceFile)).slice(before) as SourceReadObservation[];
+            assert.equal(calls.length, 1, args.join(' '));
+            assert.equal(calls[0].sourceReadSessions, opened.length, args.join(' '));
+            assert.deepEqual(calls[0].sourceProviderOpens, opened, args.join(' '));
+            assert.deepEqual([...new Set(calls[0].sourceReadCommands.map(item => item.database))],
+              opened, args.join(' '));
+            phases.push(args.join(' '));
+            return result;
+          };
+          const before = (await traces('restart-boundaries.jsonl')).length;
+          assert.equal(await child(['rce-submit', 'source-chain-' + chain], 77), 'held');
+          const first = await checkpoint();
+          assert.deepEqual(sourceCustody(first.checkpointCid, directory), {bodies: [], reservations: []});
+          assert.equal(await child(['source-answer'], 77), 'approved');
+          assert.equal(await child(['source-resume', 'next-source'], 77, [databases.left]), 'held');
+          const second = await checkpoint();
+          assert.notEqual(second.checkpointCid, first.checkpointCid);
+          assert.equal(second.subject.runId, first.subject.runId);
+          assert.equal(second.subject.runDefinitionCid, first.subject.runDefinitionCid);
+          const held = sourceCustody(second.checkpointCid, directory);
+          assert.deepEqual(held.bodies.map(body => body.key), [second.checkpointCid + '/source/0']);
+          assert.equal(held.reservations[0]?.objects, 1);
+          assert.equal(held.reservations.length, 1);
+          if (chain === 'cancel') {
+            const live = JSON.parse(await child(['source-chain-cancel'], 0));
+            const cold = JSON.parse(await child(['source-chain-cold-cancel'], 0));
+            assert.notEqual(cold.pid, live.pid);
+            assert.deepEqual(cold, {...live, pid: cold.pid});
+            assert.equal(cold.runId, first.subject.runId);
+          } else if (chain === 'revoke') {
+            assert.equal(await child(['source-chain-revoke'], 0), 'revoked');
+            assert.deepEqual(sourceCustody(second.checkpointCid, directory), held);
+          } else {
+            assert.equal(await child(['source-answer'], 77), 'approved');
+            assert.deepEqual(sourceCustody(second.checkpointCid, directory), held);
+            assert.equal(await child(['source-resume'], 77, [databases.right]), 'held');
+            assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
+            assert.deepEqual(writes(), []);
+            assert.equal(await child(['answer'], 77), 'approved');
+            assert.deepEqual(writes(), []);
+            const live = JSON.parse(await child(['rce-resume', 'resubmit', 'apply'], 0));
+            const cold = JSON.parse(await child(['rce-resume', 'resubmit'], 0));
+            assert.equal(live.status, 'succeeded');
+            assert.notEqual(cold.pid, live.pid);
+            assert.deepEqual(cold, {...live, pid: cold.pid});
+            assert.equal(live.runId, first.subject.runId);
+          }
+          assert.deepEqual(writes(), chain === 'cancel' || chain === 'revoke' ? [] : expectedWrites);
+          const boundaries = (await traces('restart-boundaries.jsonl')).slice(before);
+          assert.equal(new Set(boundaries.map(item => item.pid)).size, boundaries.length);
+          for (const boundary of boundaries) {
+            assert.equal(boundary.ref.runDefinitionCid, first.subject.runDefinitionCid);
+          }
+          console.log('packed consecutive Source approval ' + JSON.stringify({
+            transport, chain, runId: first.subject.runId, checkpoints: [first.checkpointCid, second.checkpointCid],
+            phases, boundaries, writes: writes(),
+          }));
+          if (transport === 'local') await cliSourceChain(chain);
+        }
+        continue;
       }
       const databases = JSON.parse(await readFile(join(root,
         'composition-databases.json'), 'utf8'));

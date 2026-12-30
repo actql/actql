@@ -39,7 +39,7 @@ export type AdoptedDuckDbSources = Omit<OpenInput, keyof DuckDbSource | 'reverse
   reverseSourceFields?: boolean;
   configuredHttps?: boolean;
   selectDuckDbCompute?: boolean;
-  delegatedSource?: Readonly<{sourceRef: string; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
+  delegatedSource?: Readonly<{sourceRefs: readonly string[]; answeringAuthority: string; outcome?: 'delegate' | 'deny'}>;
   searchLimits?: Partial<{
     max_offers: number | null; max_strategies: number | null; max_work: number | null; max_revisions: number | null;
   }>;
@@ -51,11 +51,11 @@ export function adoptNativeDuckDbQueryFixture({database, schema, table, alias, .
 }
 
 export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], resultNames: readonly string[],
-  {cancellation = false, sourceRead = 'allow', delegatedRef, delegatedOutcome = 'delegate'}: {
-    cancellation?: boolean; sourceRead?: 'allow' | 'deny'; delegatedRef?: string;
+  {cancellation = false, sourceRead = 'allow', delegatedRefs = [], delegatedOutcome = 'delegate'}: {
+    cancellation?: boolean; sourceRead?: 'allow' | 'deny'; delegatedRefs?: readonly string[];
     delegatedOutcome?: 'delegate' | 'deny';
   } = {}) {
-  const directReadRefs = sourceRefs.filter(ref => ref !== delegatedRef).sort();
+  const directReadRefs = sourceRefs.filter(ref => !delegatedRefs.includes(ref)).sort();
   return {version: 'actql-execution-account-config/0.1', account_id: 'operator', entries: [
     ...(cancellation ? [permission('cancel', 'run', 'cancel')] : []),
     permission('publish', 'run', ['publish', 'submit']),
@@ -64,8 +64,8 @@ export function adoptedDuckDbSourceAccount(sourceRefs: readonly string[], result
     permission('read-run', 'run', 'read'),
     ...(directReadRefs.length === 0 ? [] : [{...permission('read-source', directReadRefs[0], 'read'),
       outcome: sourceRead, resource: {any_of: directReadRefs}}]),
-    ...(delegatedRef === undefined ? [] : [{...permission('read-source-delegated', delegatedRef, 'read'),
-      outcome: delegatedOutcome}]),
+    ...(delegatedRefs.length === 0 ? [] : [{...permission('read-source-delegated', delegatedRefs[0]!, 'read'),
+      resource: {any_of: [...delegatedRefs].sort()}, outcome: delegatedOutcome}]),
     permission('write-source', 'duckdb-acquired', 'write'),
   ]};
 }
@@ -134,12 +134,10 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
     environmentName: 'environment.json', capacity, configuredHttps});
   const {data_policy_cids: _, ...resultRead} = read.native.result_read;
   const retained = {...resultRead, accepted_run_policy: true, result_names: [...resultNames].sort()};
-  const delegatedRef = delegatedSource?.sourceRef;
-  if (delegatedRef !== undefined) {
-    assert(bindings.some(binding => binding.source_ref === delegatedRef));
-  }
+  const delegatedRefs = delegatedSource?.sourceRefs ?? [];
+  assert(delegatedRefs.every(ref => bindings.some(binding => binding.source_ref === ref)));
   const account = adoptedDuckDbSourceAccount(bindings.map(binding => binding.source_ref),
-    retained.result_names, {cancellation, sourceRead, delegatedRef, delegatedOutcome: delegatedSource?.outcome});
+    retained.result_names, {cancellation, sourceRead, delegatedRefs, delegatedOutcome: delegatedSource?.outcome});
   const boundSource = reverseSourceFields ? Object.fromEntries(Object.entries(resident).reverse()) : resident;
   const documents = {
     'account.json': canonicalText(account),
@@ -152,9 +150,10 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
         installation_files: [...written.files, 'read-installation.json', 'run-installation.json', 'source-installation.json'].sort(),
         run_policy_profile_file: 'profile.json', source_file: 'source-installation.json',
         run_file: 'run-installation.json', read_file: 'read-installation.json',
-        ...(delegatedSource === undefined ? {} : {source_acquisition_answering_authorities: [{
-          source_ref: delegatedSource.sourceRef, answering_authorities: [delegatedSource.answeringAuthority],
-        }]})},
+        ...(delegatedSource === undefined ? {} : {source_acquisition_answering_authorities:
+          delegatedRefs.toSorted().map(source_ref => ({
+            source_ref, answering_authorities: [delegatedSource.answeringAuthority],
+          }))})},
     }}),
     'read-installation.json': canonicalText({...read, native: {...read.native, result_read: retained}}),
     'run-installation.json': canonicalText(run),
