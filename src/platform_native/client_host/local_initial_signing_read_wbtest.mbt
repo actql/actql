@@ -305,6 +305,9 @@ test "initial signing separation stays bound to the original Read and rechecks t
   let writer = root.create_writer("account.stage", 4096L).unwrap()
   writer.append(account).unwrap()
   writer.seal("account.json").unwrap() |> ignore
+  let writer = root.create_writer("host.stage", 4096L).unwrap()
+  writer.append(b"{\"version\":\"actql-host/0.1\"}").unwrap()
+  writer.seal("host.json").unwrap() |> ignore
   root.close().unwrap()
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
   let (capture, release) = open_fixed_account_test_journal(
@@ -312,9 +315,40 @@ test "initial signing separation stays bound to the original Read and rechecks t
     "account.json",
     crypto,
     root_opening,
+    configuration_files=["host.json"],
     signing_policy=Some(@host.client_local_default_signing_bootstrap_policy()),
   )
   defer release()
+  let settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(
+      None,
+      source_authority_operator_fixture(),
+    ),
+  )
+  let selection = capture
+    .with_original_read(host => {
+      host.session.operator_settings = Some(
+        (settings, "environment.json", "evidence.json"),
+      )
+      let selected = capture
+        .borrow_preflight_reviewer("operator", "cli", EffectTargetReviewer)
+        .unwrap()
+      host.journal
+      .transaction(() => {
+        // This is the transaction in which a waiting Checkpoint is committed.
+        // Reopening the original here would re-enter the same Journal.
+        guard (selected.original_current)() &&
+          host.restore_initial_signing_original(capture=Some(capture))
+          is Err(Journal(Physical(@sqlite.Busy))) else {
+          return Err(AuthorizationDenied)
+        }
+        Ok(())
+      })
+      .unwrap()
+      selected
+    })
+    .unwrap()
+  assert_false((selection.original_current)())
   let original = capture
     .with_original_read(host => {
       host
@@ -338,7 +372,15 @@ test "initial signing separation stays bound to the original Read and rechecks t
       let scoped = host
         .restore_initial_signing_original(capture=Some(capture))
         .bind(current => current.enter_signing_separation())
-      guard scoped is Ok(current) else { return false }
+      guard scoped is Ok(current) &&
+        capture.borrow_preflight_reviewer(
+          "operator",
+          "cli",
+          EffectTargetReviewer,
+        )
+        is Some(selected) else {
+        return false
+      }
       // A change to an admitted key's physical generation refuses even though
       // its content and public identity are unchanged.
       let root = host.session.root
@@ -356,6 +398,7 @@ test "initial signing separation stays bound to the original Read and rechecks t
       )
       no_reuse &&
       replaced is Ok(_) &&
+      !(selected.original_current)() &&
       current.require_current() is Err(_) &&
       current.recheck_signing_separation() is Err(_)
     })

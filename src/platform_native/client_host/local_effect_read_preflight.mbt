@@ -97,14 +97,20 @@ priv enum NativeLocalPreflightReviewerSubject {
 }
 
 ///|
-/// Resolve only the registered public identity. The operation that answers
-/// will independently require current resolve authority and private custody.
-fn NativeLocalJournalCapture::preflight_reviewer(
+priv struct NativeLocalPreflightReviewer {
+  authority : @checkpoint.ReviewerAuthority
+  original_current : () -> Bool
+}
+
+///|
+/// Lend the selected original to the waiting Checkpoint's final guard. The
+/// guard runs in the Journal Write and cannot reopen the signing original.
+fn NativeLocalJournalCapture::borrow_preflight_reviewer(
   self : Self,
   principal : String,
   connection : String,
   subject : NativeLocalPreflightReviewerSubject,
-) -> @checkpoint.ReviewerAuthority? {
+) -> NativeLocalPreflightReviewer? {
   let kind = match subject {
     EffectTargetReviewer | EffectSourceReviewer(_) => @checkpoint.ReadAccess
     RunPreparationReviewer => @checkpoint.RunScope
@@ -124,8 +130,14 @@ fn NativeLocalJournalCapture::preflight_reviewer(
       return None
     }
     return Some({
-      key_id: installed.reviewer.key_id,
-      reviewer_id: installed.reviewer.reviewer_id,
+      authority: {
+        key_id: installed.reviewer.key_id,
+        reviewer_id: installed.reviewer.reviewer_id,
+      },
+      original_current: () => {
+        self.selected_configuration_in_original_read(file) is Ok(current) &&
+        current == bytes
+      },
     })
   }
   let current = match subject {
@@ -143,7 +155,22 @@ fn NativeLocalJournalCapture::preflight_reviewer(
     original.require_current() is Ok(_) else {
     return None
   }
-  Some({ key_id: original.public_key.cid(), reviewer_id: principal, })
+  Some({
+    authority: { key_id: original.public_key.cid(), reviewer_id: principal, },
+    original_current: () => original.require_current() is Ok(_),
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::preflight_reviewer(
+  self : Self,
+  principal : String,
+  connection : String,
+  subject : NativeLocalPreflightReviewerSubject,
+) -> @checkpoint.ReviewerAuthority? {
+  self
+  .borrow_preflight_reviewer(principal, connection, subject)
+  .map(value => value.authority)
 }
 
 ///|
@@ -169,7 +196,8 @@ fn NativeLocalFileEffectWork::save_waiting_read_review(
   }
   guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
     current() &&
-    capture.preflight_reviewer(principal, connection, subject) is Some(reviewer) &&
+    capture.borrow_preflight_reviewer(principal, connection, subject)
+    is Some({ authority: reviewer, original_current, }) &&
     capture.read_review_answerer_current(connection, review, reviewer) &&
     review.seal(account, reviewer, at, until) is Ok(waiting) else {
     raise Authority(AuthorizationDenied)
@@ -190,7 +218,7 @@ fn NativeLocalFileEffectWork::save_waiting_read_review(
     is Some(fresh) &&
     fresh.configuration_cid() == review.configuration_cid &&
     capture.read_review_answerer_current(connection, review, reviewer) &&
-    capture.preflight_reviewer(principal, connection, subject) == Some(reviewer) &&
+    original_current() &&
     review.decision(fresh, reviewer.reviewer_id) is Ok(_)
   }
   match
