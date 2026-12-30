@@ -210,20 +210,13 @@ fn attached_reference_matches(
     valid_reference(returned_ref) else {
     return false
   }
-  guard requested_ref is Object(requested) && returned_ref is Object(returned) else {
-    return false
-  }
-  json_text(requested, "namespaceId") == json_text(returned, "namespaceId") &&
-  json_text(requested, "authorityScopeCid") ==
-  json_text(returned, "authorityScopeCid") &&
-  json_text(requested, "runDefinitionCid") ==
-  json_text(returned, "runDefinitionCid")
+  cancellation_reader().same_target(requested_ref, returned_ref)
 }
 
 ///|
 // The requested operation is reconstructed only from the bytes this command
 // submitted. Numeric JSON spellings never change its integer revision.
-fn cancellation_reference(request_wire : Bytes) -> Json? {
+fn cancellation_request(request_wire : Bytes) -> (Json, Json?)? {
   let text = @utf8.decode(request_wire) catch { _ => return None }
   let value = @json.parse(text) catch { _ => return None }
   guard value is Object(fields) &&
@@ -240,9 +233,38 @@ fn cancellation_reference(request_wire : Bytes) -> Json? {
   combined["expectedRevision"] = revision
   let result = Json::object(combined)
   if wire_cancellation_ref_shape(result) {
-    Some(result)
+    Some((result, fields.get("attemptRef")))
   } else {
     None
+  }
+}
+
+///|
+fn cancellation_reader() -> @wire_policy.CancellationReader[Json] {
+  {
+    field: (item, key) => {
+      if item is Object(fields) {
+        fields.get(key)
+      } else {
+        None
+      }
+    },
+    text: (item, key) => {
+      if item is Object(fields) {
+        json_text(fields, key)
+      } else {
+        None
+      }
+    },
+    number: (item, key) => {
+      if item is Object(fields) && fields.get(key) is Some(Number(n, ..)) {
+        Some(n)
+      } else {
+        None
+      }
+    },
+    valid_reference: wire_cancellation_ref_shape,
+    valid_outcome: wire_cancellation_shape,
   }
 }
 
@@ -251,44 +273,7 @@ fn same_cancellation_target(
   left : Map[String, Json],
   right : Map[String, Json],
 ) -> Bool {
-  json_text(left, "namespaceId") == json_text(right, "namespaceId") &&
-  json_text(left, "authorityScopeCid") == json_text(right, "authorityScopeCid") &&
-  json_text(left, "runDefinitionCid") == json_text(right, "runDefinitionCid")
-}
-
-///|
-fn same_cancellation_reference(value : Json, expected : Json) -> Bool {
-  guard wire_cancellation_ref_shape(value) &&
-    wire_cancellation_ref_shape(expected) &&
-    value is Object(actual) &&
-    expected is Object(requested) &&
-    actual.get("expectedRevision") is Some(Number(actual_revision, ..)) &&
-    requested.get("expectedRevision") is Some(Number(requested_revision, ..)) else {
-    return false
-  }
-  same_cancellation_target(actual, requested) &&
-  json_text(actual, "cancelId") == json_text(requested, "cancelId") &&
-  actual_revision == requested_revision
-}
-
-///|
-fn valid_cancellation_outcome(value : Json, expected : Json) -> Bool {
-  guard wire_cancellation_shape(value) &&
-    value is Object(fields) &&
-    expected is Object(requested) &&
-    fields.get("cancelRef") is Some(cancel_ref) &&
-    same_cancellation_reference(cancel_ref, expected) &&
-    fields.get("ref") is Some(Object(reference)) &&
-    same_cancellation_target(reference, requested) &&
-    fields.get("revision") is Some(Number(revision, ..)) &&
-    requested.get("expectedRevision") is Some(Number(original_revision, ..)) else {
-    return false
-  }
-  revision >= original_revision &&
-  (
-    json_text(fields, "kind") != Some("accepted") ||
-    revision > original_revision
-  )
+  cancellation_reader().same_target(Json::object(left), Json::object(right))
 }
 
 ///|
@@ -297,62 +282,25 @@ fn valid_cancellation_reply(
   request_wire : Bytes,
   lookup : Bool,
 ) -> Bool {
-  guard cancellation_reference(request_wire) is Some(expected) else {
+  guard cancellation_request(request_wire) is Some((expected, original_attempt)) else {
     return false
   }
-  if !lookup {
-    let request_text = @utf8.decode(request_wire) catch { _ => return false }
-    let request = @json.parse(request_text) catch { _ => return false }
-    guard wire_cancellation_attempt_shape(value) &&
-      value is Object(fields) &&
-      request is Object(requested) &&
-      requested.get("attemptRef") is Some(attempt) &&
-      fields.get("attemptRef") == Some(attempt) else {
-      return false
-    }
-    match json_text(fields, "kind") {
-      Some("accepted") | Some("already_satisfied") => {
-        guard fields.get("cancellation") is Some(outcome) &&
-          valid_cancellation_outcome(outcome, expected) &&
-          outcome is Object(original) else {
-          return false
-        }
-        if json_text(fields, "kind") == Some("accepted") {
-          json_text(original, "kind") == Some("accepted")
-        } else {
-          json_text(original, "kind") == Some("already_requested") ||
-          json_text(original, "kind") == Some("already_terminal")
-        }
-      }
-      Some("refused") =>
-        match fields.get("cancelRef") {
-          None => true
-          Some(reference) => same_cancellation_reference(reference, expected)
-        }
-      Some("conflict") =>
-        fields.get("cancelRef") is Some(reference) &&
-        same_cancellation_reference(reference, expected)
-      _ => false
-    }
-  } else {
-    guard wire_cancellation_lookup_shape(value) && value is Object(fields) else {
-      return false
-    }
-    match json_text(fields, "kind") {
-      Some("found") =>
-        fields.get("cancellation") is Some(outcome) &&
-        valid_cancellation_outcome(outcome, expected)
-      Some("unknown") =>
-        fields.get("cancelRef") is Some(reference) &&
-        same_cancellation_reference(reference, expected)
-      _ => false
-    }
+  let reader = cancellation_reader()
+  if lookup {
+    return wire_cancellation_lookup_shape(value) &&
+      reader.lookup(value, expected)
   }
+  guard wire_cancellation_attempt_shape(value) &&
+    original_attempt is Some(attempt) &&
+    wire_operation_attempt_ref_shape(attempt) else {
+    return false
+  }
+  reader.attempt(value, expected, attempt)
 }
 
 ///|
 fn cancellation_unknown(request_wire : Bytes) -> String {
-  guard cancellation_reference(request_wire) is Some(reference) else {
+  guard cancellation_request(request_wire) is Some((reference, _)) else {
     return "CancellationUnknown"
   }
   let writer = @encode.writer(4096, 32, 4) catch {

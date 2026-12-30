@@ -145,6 +145,48 @@ pub fn wait_after_http_read_follow_up(Int32, (Int32) -> WireValue) -> WireValue
 
 pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> WireValue
 
+pub fn wire_cancellation_attempt(WireValue, WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
+
+pub fn wire_cancellation_lookup(WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
+
+pub fn wire_cancellation_outcome(WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
+
+pub fn wire_checkpoint_page(WireValue, Double, WireValue, (WireValue) -> Bool) -> Bool
+
+pub fn wire_control_lookup(WireValue, WireValue) -> Bool
+
+pub fn wire_delivery_lookup(WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
+
+pub fn wire_epoch_order(WireValue) -> Bool
+
+pub fn wire_explanation_binding(WireValue) -> Bool
+
+pub fn wire_named_submission_attempt(SubmissionShapes, WireValue, WireValue, WireValue, WireValue, WireValue, WireValue) -> Bool
+
+pub fn wire_request_cancellation(WireValue, WireValue) -> Bool
+
+pub fn wire_resolve_results(WireValue, WireValue, (WireValue) -> Bool) -> Bool
+
+pub fn wire_resource_inspection(WireValue, WireValue, (String) -> Double, (String) -> WireValue) -> Bool
+
+pub fn wire_resource_listing(WireValue, WireValue) -> Bool
+
+pub fn wire_resource_peek(WireValue, WireValue, (String) -> Double, (String) -> WireValue) -> Bool
+
+pub fn wire_result_description(WireValue, WireValue) -> Bool
+
+pub fn wire_same_submission(WireValue, WireValue) -> Bool
+
+pub fn wire_submission_attempt(SubmissionShapes, WireValue, WireValue, WireValue, WireValue, WireValue, WireValue) -> Bool
+
+pub fn wire_submission_lookup(SubmissionShapes, WireValue, WireValue, WireValue) -> Bool
+
+pub fn wire_submission_outcome(SubmissionShapes, WireValue, WireValue, WireValue, WireValue, WireValue, Bool) -> Bool
+
+pub fn wire_submission_restart(WireValue, WireValue) -> Bool
+
+pub fn wire_submit_reply(SubmissionShapes, WireValue, WireValue, String) -> Bool
+
 // Errors
 
 // Types and methods
@@ -196,6 +238,15 @@ pub(all) struct RequestShapes {
   resolve : (WireValue) -> Bool
   cursor : (WireValue) -> Bool
   cancellation : (WireValue) -> Bool
+}
+
+pub(all) struct SubmissionShapes {
+  request : RequestShapes
+  admission : (WireValue, WireValue) -> Bool
+  held : (WireValue, String) -> Bool
+  check : (WireValue) -> Bool
+  outcome : (WireValue) -> Bool
+  lookup : (WireValue) -> Bool
 }
 
 type WireValue

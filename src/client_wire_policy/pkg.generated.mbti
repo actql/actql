@@ -35,6 +35,18 @@ pub fn workspace_matches(String?, String) -> Bool
 // Errors
 
 // Types and methods
+pub(all) struct CancellationReader[T] {
+  field : (T, String) -> T?
+  text : (T, String) -> String?
+  number : (T, String) -> Double?
+  valid_reference : (T) -> Bool
+  valid_outcome : (T) -> Bool
+}
+pub fn[T] CancellationReader::attempt(Self[T], T, T, T) -> Bool
+pub fn[T] CancellationReader::lookup(Self[T], T, T) -> Bool
+pub fn[T] CancellationReader::outcome(Self[T], T, T?) -> Bool
+pub fn[T] CancellationReader::same_target(Self[T], T, T) -> Bool
+
 pub(all) struct CheckpointLimits {
   maxPageItems : Int32
   maxCursorLength : Int32

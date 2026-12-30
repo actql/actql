@@ -4,7 +4,12 @@ import {validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRu
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  ownerWireLimits, sameControlOperationRef, clientHttpViewIssue, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
+  wireCancellationAttempt, wireCancellationLookup, wireCancellationOutcome,
+  wireResultDescription, wireExplanationBinding, wireControlLookup, wireCheckpointPage,
+  wireResolveResults, wireDeliveryLookup, wireRequestCancellation,
+  wireResourceListing, wireResourceInspection, wireResourcePeek, wireEpochOrder, wireSameSubmission,
+  wireSubmissionRestart, wireSubmitReply, wireSubmissionOutcome, wireSubmissionLookup, wireSubmissionAttempt, wireNamedSubmissionAttempt,
+  ownerWireLimits, clientHttpViewIssue, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
   clientRequestLimits, clientWorkspaceAssertion, validClientSubmissionLabel} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
   from './client-host.generated.js';
@@ -19,7 +24,6 @@ type UnionKeys<T> = T extends unknown ? keyof T : never;
 type Field<T, K extends PropertyKey> = T extends unknown ? K extends keyof T ? T[K] : never : never;
 type Fields<T> = {[K in UnionKeys<T>]: Field<T, K>};
 type RequestFields = Fields<Public.WireClientBody>;
-type SubmissionAttemptFields = Fields<Public.WireSubmissionAttempt>;
 type SnapshotObserver = Parameters<typeof Public.snapshotClientRequest>[1];
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
 export {hostObservationProfile} from './client-host.generated.js';
@@ -58,18 +62,10 @@ export {clientErrorHttpStatus, clientPublicHttpError, httpsRequestBodyBudget, ht
 // named spellings select the corresponding installed source frontend.
 const requestLimits = clientRequestLimits();
 export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([...requestLimits.formats]);
-const cid = /^sha256:[0-9a-f]{64}$/u;
-const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
-  !Array.isArray(value) && Object.keys(value).sort().join('\0') ===
-  [...keys].sort().join('\0');
 export const checkpointLimits: typeof Public.checkpointLimits = Object.freeze({...requestLimits.checkpoints});
 export const resourceLimits: typeof Public.resourceLimits = Object.freeze({...requestLimits.resources});
 export const checkpointCandidateLimits: typeof Public.checkpointCandidateLimits =
   Object.freeze({...requestLimits.checkpointCandidate});
-const boundedText = (value: unknown, maximum = 256): value is string => typeof value === 'string' &&
-  value.length > 0 && value.length <= maximum &&
-  !/[\u0000-\u001f\u007f]/u.test(value);
-
 // Whole response limits, including the envelope and nested type descriptors.
 // These are UTF-8 JSON wire bytes and structural budgets, not payload limits.
 export const resultDescriptionLimits: typeof Public.resultDescriptionLimits = Object.freeze({...requestLimits.description});
@@ -102,28 +98,16 @@ export function withinResultDescriptionLimits(value: unknown,
 export function validResultDescription(value: unknown, expected: Readonly<{ref: Public.WireRunRef; resultName: string;
     format: 'json' | 'jsonl' | 'csv'}>,
   limits: typeof resultDescriptionLimits = resultDescriptionLimits): value is Public.WireResultDescription {
-  if (!withinResultDescriptionLimits(value, limits) ||
-      !validResultDescriptionShape(value) || !validRunRef(expected?.ref) ||
-      !(['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const).every(key =>
-        value.ref[key] === expected.ref[key]) ||
-      value.resultName !== expected.resultName ||
-      value.serialization.format !== expected.format ||
-      value.serialization.version !== `actql-${expected.format}/0.1` ||
-      new Set(value.columns.map(column => column.name)).size !==
-        value.columns.length) return false;
-  return true;
+  return withinResultDescriptionLimits(value, limits) && validResultDescriptionShape(value) &&
+    validRunRef(expected?.ref) && wireResultDescription(value, expected);
 }
 
-// These are the installed submit boundary's explicit refusal contracts:
-// request validation, preparation, connection policy and admission checks.
 export function validRunRef(value: unknown): value is Public.WireRunRef {
   return validRunRefShape(value);
 }
 
 export function validSubmissionEpoch(value: unknown): value is Public.WireSubmissionEpoch {
-  return validSubmissionEpochShape(value) &&
-    !Object.is(value.notBefore, -0) && !Object.is(value.expiresAt, -0) &&
-    value.expiresAt > value.notBefore;
+  return validSubmissionEpochShape(value) && wireEpochOrder(value);
 }
 
 function submissionLabel(value: string) {
@@ -140,76 +124,32 @@ export function validSubmissionName(value: unknown): value is Public.WireSubmiss
 }
 
 export function sameSubmissionRef(left: unknown, right: unknown): boolean {
-  return validSubmissionRef(left) && validSubmissionRef(right) &&
-    left.nonce === right.nonce && (['version', 'authorityScopeCid', 'epochNonce',
-      'notBefore', 'expiresAt', 'authenticator'] as const).every(key => left.epoch[key] === right.epoch[key]);
+  return validSubmissionRef(left) && validSubmissionRef(right) && wireSameSubmission(left, right);
 }
 
 export function validSubmissionRestart(value: unknown, fresh: Public.WireSubmissionRef): value is Public.WireSubmissionRestart {
   return validSubmissionRestartShape(value) && validSubmissionRef(value.submissionRef) &&
-    validSubmissionRef(fresh) &&
-    value.submissionRef.epoch.authorityScopeCid === fresh.epoch.authorityScopeCid &&
-    value.submissionRef.epoch.expiresAt < fresh.epoch.expiresAt;
-}
-
-function restartMatches(actual: Public.WireSubmissionRestart | undefined, expected: Public.WireSubmissionRestart | undefined) {
-  if (actual === undefined || expected === undefined) return actual === expected;
-  return actual.acknowledgement === expected.acknowledgement &&
-    sameSubmissionRef(actual.submissionRef, expected.submissionRef);
-}
-
-function submissionFactsMatch(value: Public.WireSubmissionOutcome | Public.WireSubmissionLookup, expected: Public.WireSubmissionRef, intentCid?: string) {
-  if (!sameSubmissionRef(value.submissionRef, expected) ||
-      intentCid !== undefined && (value as {intentCid?: unknown}).intentCid !== intentCid ||
-      value.unresolvedHistory !== undefined && !validSubmissionRestart(value.unresolvedHistory, expected)) return false;
-  if (value.kind === 'ready') return value.admission.ref.authorityScopeCid === expected.epoch.authorityScopeCid;
-  if (value.kind === 'held') return validHeldRequest(value.held, expected.nonce);
-  return true;
+    validSubmissionRef(fresh) && wireSubmissionRestart(value.submissionRef, fresh);
 }
 
 export function validSubmissionOutcome(value: unknown, selected: Public.WireConnection, expected: Public.WireSubmissionRef, intentCid?: string, unresolvedHistory?: Public.WireSubmissionRestart): value is Public.WireSubmissionOutcome {
-  return validSubmissionOutcomeShape(value) &&
-    ((value as {checkObservation?: Public.WireCheckOutcome}).checkObservation === undefined || validCheckOutcome((value as {checkObservation?: Public.WireCheckOutcome}).checkObservation)) &&
-    (arguments.length < 5 || restartMatches(value.unresolvedHistory, unresolvedHistory)) &&
-    submissionFactsMatch(value, expected, intentCid) &&
-    (value.kind !== 'ready' || validClientAdmission(value.admission, selected)) &&
-    (value.kind !== 'held' || validSubmitReply(value.held, selected, expected.nonce));
+  return wireSubmissionOutcome(submissionShapes, value, selected, expected, intentCid, unresolvedHistory, arguments.length >= 5);
 }
 
 export function validSubmissionLookup(value: unknown, selected: Public.WireConnection, expected: Public.WireSubmissionRef): value is Public.WireSubmissionLookup {
-  return validSubmissionLookupShape(value) && submissionFactsMatch(value, expected) &&
-    (value.kind !== 'ready' || validClientAdmission(value.admission, selected)) &&
-    (value.kind !== 'held' || validSubmitReply(value.held, selected, expected.nonce));
+  return wireSubmissionLookup(submissionShapes, value, selected, expected);
 }
 
 export function validSubmissionAttempt(value: unknown, selected: Public.WireConnection, expected: Public.WireSubmissionRef, intentCid: string, attemptRef: Public.WireOperationAttemptRef, unresolvedHistory?: Public.WireSubmissionRestart): value is Public.WireSubmissionAttempt {
-  if (!validSubmissionRef(expected) || !validOperationAttemptRef(attemptRef) ||
-      attemptRef.operation !== 'submit' || !validSubmissionAttemptShape(value) ||
-      !validOperationAttemptRef(value.attemptRef) || value.attemptRef.operation !== 'submit' ||
-      value.attemptRef.attemptId !== attemptRef.attemptId) return false;
-  if (value.kind === 'recorded' || value.kind === 'already_satisfied') {
-    return validSubmissionOutcome(value.outcome, selected, expected, intentCid, unresolvedHistory) &&
-      (value.kind !== 'already_satisfied' || value.outcome.kind !== 'preparing');
-  }
-  return value.kind === 'refused' && value.reason === 'authorization' ||
-    sameSubmissionRef((value as SubmissionAttemptFields).submissionRef, expected) && (value as SubmissionAttemptFields).intentCid === intentCid;
+  return validSubmissionAttemptShape(value) &&
+    wireSubmissionAttempt(submissionShapes, value, selected, expected, intentCid, attemptRef, unresolvedHistory);
 }
 
 // A scoped name can resolve a reference issued under an earlier connection's
 // epoch. This separate envelope never relaxes explicit-epoch correlation.
 export function validNamedSubmissionAttempt(value: unknown, selected: Public.WireConnection, name: Public.WireSubmissionName, candidate: Public.WireSubmissionRef, intentCid: string, attemptRef: Public.WireOperationAttemptRef): value is Public.WireNamedSubmissionAttempt {
-  if (!validClientConnection(selected) || !validSubmissionName(name) || !validSubmissionRef(candidate) ||
-      !validOperationAttemptRef(attemptRef) || attemptRef.operation !== 'submit' ||
-      !validNamedSubmissionAttemptShape(value) || value.requestName !== name ||
-      value.intentCid !== intentCid || !validOperationAttemptRef(value.attemptRef) ||
-      value.attemptRef.operation !== 'submit' || value.attemptRef.attemptId !== attemptRef.attemptId) return false;
-  if (value.kind !== 'observed') return true;
-  const original = value.outcome.submissionRef;
-  return validSubmissionRef(original) &&
-    original.epoch.authorityScopeCid === candidate.epoch.authorityScopeCid &&
-    (value.outcome.kind === 'unresolvable'
-      ? validSubmissionLookup(value.outcome, selected, original)
-      : validSubmissionOutcome(value.outcome, selected, original, intentCid));
+  return validNamedSubmissionAttemptShape(value) &&
+    wireNamedSubmissionAttempt(submissionShapes, value, selected, name, candidate, intentCid, attemptRef);
 }
 
 // This is one existing Engine-owned Run-state component. The public Client
@@ -377,26 +317,18 @@ const requestShapes: Parameters<typeof admitClientRequest>[1] = {
   cursor: validOwnerCursorShape, cancellation: value => validCancellationRef(value),
 };
 
+const submissionShapes: Parameters<typeof wireSubmissionOutcome>[0] = {
+  request: requestShapes, admission: validAdmissionContract, held: validHeldContract,
+  check: validCheckOutcomeContract, outcome: validSubmissionOutcomeShape, lookup: validSubmissionLookupShape,
+};
+
 export function validClientBody<O extends Public.ClientHostOperation>(operation: O, body: unknown): body is Public.WireClientBodyByOperation[O] {
   return admitClientRequest(requestLimits, requestShapes, operation, body);
 }
 
 // The caller admits the closed static response before checking its original bindings.
 export function validStaticExplanationBinding(view: Public.WireStaticExplanationView): boolean {
-  const {facts, context: {binding}, plan} = view;
-  const effectful = plan.version === 'actql-effectful-static-plan-view/0.1';
-  const component = effectful ? plan.computation.plan_view : plan;
-  const map = component.logical_map;
-  return map.compiled_plan_cid === component.compiled_plan_cid &&
-    facts.program_definition_cid === map.program_definition_cid &&
-    binding.program_definition_cid === map.program_definition_cid &&
-    facts.compiled_plan_cid === component.compiled_plan_cid &&
-    binding.compiled_plan_cid === component.compiled_plan_cid &&
-    facts.logical_map_cid === map.self_cid && binding.logical_map_cid === map.self_cid &&
-    facts.parameter_values_cid === binding.parameter_values_cid &&
-    (!effectful || map.program_definition_cid === plan.program_definition_cid &&
-      facts.parameter_values_cid === plan.parameter_values_cid &&
-      binding.check_environment_cid === plan.check_environment_cid);
+  return wireExplanationBinding(view);
 }
 
 // Structural Host replies bind connection and request identity without
@@ -419,32 +351,19 @@ export const validRequestLookup: typeof Public.validRequestLookup = validRequest
 
 // A submit reply: the admitted Run, or the held request (no Run yet).
 export function validSubmitReply(value: unknown, selected: Public.WireConnection, expectedRequestId: string): value is Public.WireSubmitReply {
-  if ((value as {kind?: unknown} | null | undefined)?.kind === 'held') {
-    return validClientConnection(selected) &&
-      validHeldRequest(value, expectedRequestId);
-  }
-  return validClientAdmission(value, selected);
+  return wireSubmitReply(submissionShapes, value, selected, expectedRequestId);
 }
 
 // One authorized page of waiting Checkpoints (safe metadata only).
 export function validCheckpointPage(value: unknown, limit: number): value is Public.WireCheckpointPage {
-  if (!Number.isSafeInteger(limit) || limit < 1 ||
-      limit > checkpointLimits.maxPageItems ||
-      !shape(value, ['items'], ['next']) || !Array.isArray(value.items) ||
-      value.items.length > limit ||
-      !value.items.every(validCheckpointSummaryShape) ||
-      new Set(value.items.map(item => item.checkpointCid)).size !==
-        value.items.length) return false;
-  return value.next === undefined ||
-    boundedText(value.next, checkpointLimits.maxCursorLength);
+  return wireCheckpointPage(value, limit, undefined, validCheckpointSummaryShape);
 }
 
 // Exact pending-ID metadata only; it issues no approval or completion fact.
 export function validCheckpointLookup(value: unknown, checkpointId: string): value is Public.WireCheckpointPage {
   return clientHostRequestKeys('checkpoints', {checkpointId})!.includes('checkpointId') &&
     validClientRequestOptionalFields('checkpoints', {checkpointId}) &&
-    validCheckpointPage(value, 1) && !Object.hasOwn(value, 'next') &&
-    value.items.every(item => item.checkpointId === checkpointId);
+    wireCheckpointPage(value, 1, checkpointId, validCheckpointSummaryShape);
 }
 
 export function validResolveItem(value: unknown): value is Public.WireResolveItem {
@@ -453,15 +372,7 @@ export function validResolveItem(value: unknown): value is Public.WireResolveIte
 
 // Per-item answers, in request order, one per submitted Checkpoint.
 export function validResolveResults(value: unknown, items: readonly Readonly<{checkpointCid: string}>[]): value is Readonly<{results: readonly Public.WireResolveResult[]}> {
-  if (!Array.isArray(items) || !exact(value, ['results']) ||
-      !Array.isArray(value.results) ||
-      value.results.length !== items.length) return false;
-  return value.results.every((result, index) =>
-    validResolveResultShape(result) &&
-    result.checkpointCid === items[index].checkpointCid &&
-    (['committed', 'duplicate'].includes(result.status)
-      ? result.decision !== undefined && result.resolutionCid !== undefined
-      : result.reason !== undefined));
+  return wireResolveResults(value, items, validResolveResultShape);
 }
 
 // Generated guards validate the published shapes. These checks bind the
@@ -474,57 +385,19 @@ const shape = (value: unknown, required: readonly string[], optional: readonly s
 
 export function validDeliveryAttemptLookup(value: unknown, expected: Readonly<{attemptId: string; runDefinitionCid: string;
     resultName: string}>): value is Public.WireDeliveryAttemptLookup {
-  if (!shape(expected, ['attemptId', 'runDefinitionCid', 'resultName']) ||
-      !boundedText(expected.attemptId) ||
-      !cid.test(expected.runDefinitionCid) ||
-      !boundedText(expected.resultName)) return false;
-  if (exact(value, ['kind']) && value.kind === 'not_found') return true;
-  if (!exact(value, ['kind', 'attempt', 'record',
-    'hostReleaseReceipt']) || value.kind !== 'found' ||
-    !validDeliveryAttempt(value.attempt) ||
-    value.attempt.attempt_id !== expected.attemptId ||
-    value.attempt.run_definition_cid !== expected.runDefinitionCid ||
-    value.attempt.result_name !== expected.resultName) return false;
-  const {attempt, record, hostReleaseReceipt: receipt} = value;
-  if (record === null) return receipt === null;
-  if (!validDeliveryRecord(record) ||
-      record.delivery_attempt_cid !== attempt.delivery_attempt_cid ||
-      record.sequence === 0 && Object.hasOwn(record, 'prior_record_cid') ||
-      record.sequence > 0 && !Object.hasOwn(record, 'prior_record_cid') ||
-      record.state !== 'succeeded' &&
-        Object.hasOwn(record, 'result_delivery_receipt_cid')) {
-    return false;
-  }
-  if (record.state !== 'succeeded') return receipt === null;
-  if (!validHostReleaseReceipt(receipt) ||
-      record.result_delivery_receipt_cid !==
-        receipt.result_delivery_receipt_cid ||
-      record.confirmed_byte_count !== receipt.delivered_byte_count ||
-      record.delivered_sha256 !== receipt.delivered_sha256) return false;
-  return (['run_definition_cid', 'result_manifest_cid', 'result_name',
-    'result_artifact_cid', 'serialization_contract_cid'] as const)
-    .every(key => attempt[key] === receipt[key]);
+  return wireDeliveryLookup(value, expected, validDeliveryAttempt, validDeliveryRecord, validHostReleaseReceipt);
 }
 
 export const validCancellationRef: typeof Public.validCancellationRef = (value: unknown): value is Public.WireCancellationRef => validCancellationRefShape(value) &&
   value.namespaceId.isWellFormed() && value.cancelId.isWellFormed();
-const sameRunRef = (left: Public.WireRunRef, right: Public.WireRunRef) => (['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const)
-  .every(key => left[key] === right[key]);
-
 export const resumeControlOperationRef = (command: WireControlCommand): WireControlOperationRef => ({
   run_ref: command.run_ref, operation_id: command.operation_id, command_cid: command.self_cid,
   accepted_from_revision: command.expected_control_revision,
 });
 
 export function validControlOperationLookup(value: unknown, operationRef: WireControlOperationRef): value is WireControlOperationLookup {
-  if (!validWireControlOperationRefShape(operationRef) || !validWireControlOperationLookupShape(value)) return false;
-  if (value.state !== 'found') return true;
-  const {receipt, observation} = value;
-  const origin = receipt.observed_state.resume_origin;
-  return sameControlOperationRef(receipt.operation_ref, operationRef) &&
-    sameControlOperationRef(observation.operation_ref, operationRef) &&
-    observation.original_receipt_cid === receipt.self_cid &&
-    (receipt.outcome !== 'accepted' || origin?.kind !== 'manual' || origin.command_cid === operationRef.command_cid);
+  return validWireControlOperationRefShape(operationRef) && validWireControlOperationLookupShape(value) &&
+    wireControlLookup(value, operationRef);
 }
 
 const httpReadShapes: Parameters<typeof clientHttpViewIssue>[4] = {
@@ -546,104 +419,53 @@ export const prepareHttpReadView: typeof Public.prepareHttpReadView =
     return encode;
   };
 
-const sameCancellationRef = (left: Public.WireCancellationRef, right: Public.WireCancellationRef) => sameRunRef(left, right) &&
-  left.cancelId === right.cancelId && left.expectedRevision === right.expectedRevision;
-export const validCancellation: typeof Public.validCancellation = (value: unknown, expected?: Public.WireCancellationRef): value is Public.WireCancellation => validCancellationShape(value) &&
-  validCancellationRef(value.cancelRef) && sameRunRef(value.ref, value.cancelRef) &&
-  value.revision >= value.cancelRef.expectedRevision &&
-  (value.kind !== 'accepted' || value.revision > value.cancelRef.expectedRevision) &&
-  (expected === undefined || validCancellationRef(expected) &&
-    sameCancellationRef(value.cancelRef, expected));
+export const validCancellation: typeof Public.validCancellation = (value: unknown, expected?: Public.WireCancellationRef): value is Public.WireCancellation =>
+  wireCancellationOutcome(value, expected, validCancellationRef, validCancellationShape);
 export function validCancellationLookup(value: unknown, expected: Public.WireCancellationRef): value is Public.WireCancellationLookup {
-  return validCancellationRef(expected) && validCancellationLookupShape(value) &&
-    (value.kind === 'found' ? validCancellation(value.cancellation, expected) :
-      validCancellationRef(value.cancelRef) && sameCancellationRef(value.cancelRef, expected));
+  return validCancellationLookupShape(value) &&
+    wireCancellationLookup(value, expected, validCancellationRef, validCancellationShape);
 }
 
 export const validOperationAttemptRef: typeof Public.validOperationAttemptRef = (value: unknown): value is Public.WireOperationAttemptRef => validOperationAttemptRefShape(value) &&
   value.attemptId.isWellFormed();
 export function validCancellationAttempt(value: unknown, expected: Public.WireCancellationRef, attemptRef: Public.WireOperationAttemptRef): value is Public.WireCancellationAttempt {
-  if (!validCancellationRef(expected) || !validOperationAttemptRef(attemptRef) ||
-      attemptRef.operation !== 'cancel' || !validCancellationAttemptShape(value) ||
-      !validOperationAttemptRef(value.attemptRef) ||
-      value.attemptRef.operation !== attemptRef.operation ||
-      value.attemptRef.attemptId !== attemptRef.attemptId) return false;
-  if (value.kind === 'accepted' || value.kind === 'already_satisfied') {
-    return validCancellation(value.cancellation, expected) &&
-      (value.kind === 'accepted' ? value.cancellation.kind === 'accepted'
-        : ['already_requested', 'already_terminal'].includes(value.cancellation.kind));
-  }
-  return value.cancelRef === undefined || validCancellationRef(value.cancelRef) &&
-    sameCancellationRef(value.cancelRef, expected);
+  return validOperationAttemptRef(attemptRef) && validCancellationAttemptShape(value) &&
+    validOperationAttemptRef(value.attemptRef) &&
+    wireCancellationAttempt(value, expected, attemptRef, validCancellationRef, validCancellationShape);
 }
 
 // The reply to a request cancellation. `accepted` means the cancellation is
 // durable, not that anything stopped or was cleaned up. A reply for a
 // request whose Run exists names that Run.
 export function validRequestCancellation(value: unknown, expectedRequestId: string): value is Public.WireRequestCancellation {
-  return boundedText(expectedRequestId) &&
-    validRequestCancellationShape(value) &&
-    value.requestId === expectedRequestId &&
-    (value.ref === undefined) === (value.revision === undefined);
+  return validRequestCancellationShape(value) && wireRequestCancellation(value, expectedRequestId);
 }
 
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
-const jsonObject = (text: string) => {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value !== null && typeof value === 'object' &&
-      !Array.isArray(value) ? value : undefined;
-  } catch { return undefined; }
+const parseWireJson = (text: string): unknown => {
+  try { return JSON.parse(text); } catch { return undefined; }
 };
 
 // One page of Resource names answering the exact request. Names are unique.
 export function validResourceListing(value: unknown, expected: Readonly<{resourceConnection: string; limit: number}>): value is Public.WireResourceListing {
-  if (!shape(expected, ['resourceConnection', 'limit']) ||
-      !validResourceListingShape(value) ||
-      value.resourceConnection !== expected.resourceConnection ||
-      value.resources.length > expected.limit) return false;
-  return new Set(value.resources.map(item => item.name)).size ===
-    value.resources.length;
+  return shape(expected, ['resourceConnection', 'limit']) && validResourceListingShape(value) &&
+    wireResourceListing(value, expected);
 }
 
 // A ready inspection carries only its bounded summary object; a Resource
 // that needs Catalog evidence carries only the reason.
 export function validResourceInspection(value: unknown, expected: Readonly<{resourceConnection: string; resource: string;
     maxBytes: number}>): value is Public.WireResourceInspection {
-  if (!shape(expected, ['resourceConnection', 'resource', 'maxBytes']) ||
-      !validResourceInspectionShape(value) ||
-      value.resourceConnection !== expected.resourceConnection ||
-      value.resource !== expected.resource) return false;
-  if (value.status === 'ready') {
-    return value.reason === undefined && value.summaryJson !== undefined &&
-      utf8Bytes(value.summaryJson) <= expected.maxBytes &&
-      jsonObject(value.summaryJson) !== undefined;
-  }
-  return value.summaryJson === undefined && value.reason !== undefined;
+  return shape(expected, ['resourceConnection', 'resource', 'maxBytes']) && validResourceInspectionShape(value) &&
+    wireResourceInspection(value, expected, utf8Bytes, parseWireJson);
 }
 
 // A bounded preview: at most the requested rows, each with exactly the
 // requested fields and scalar JSON values. `limited` marks a prefix.
 export function validResourcePeek(value: unknown, expected: Readonly<{resourceConnection: string; resource: string;
     fields: readonly string[]; maxRows: number; maxBytes: number}>): value is Public.WireResourcePeek {
-  if (!shape(expected, ['resourceConnection', 'resource', 'fields',
-        'maxRows', 'maxBytes']) ||
-      !validResourcePeekShape(value) ||
-      value.resourceConnection !== expected.resourceConnection ||
-      value.resource !== expected.resource ||
-      value.fields.length !== expected.fields.length ||
-      value.fields.some((field, index) => field !== expected.fields[index]) ||
-      utf8Bytes(value.rowsJson) > expected.maxBytes) return false;
-  let rows;
-  try { rows = JSON.parse(value.rowsJson); } catch { return false; }
-  const keys = [...value.fields].sort().join('\0');
-  return Array.isArray(rows) && rows.length <= expected.maxRows &&
-    (value.limited || rows.length < expected.maxRows) &&
-    rows.every((row: unknown) => row !== null && typeof row === 'object' &&
-      !Array.isArray(row) && Object.keys(row).sort().join('\0') === keys &&
-      Object.values(row).every((cell: unknown) => cell === null ||
-        ['string', 'boolean'].includes(typeof cell) ||
-        typeof cell === 'number' && Number.isFinite(cell)));
+  return shape(expected, ['resourceConnection', 'resource', 'fields', 'maxRows', 'maxBytes']) &&
+    validResourcePeekShape(value) && wireResourcePeek(value, expected, utf8Bytes, parseWireJson);
 }
 
 export {nodeStartupFilePlatform, nodeStartupStateRoot} from './client-host.generated.js';
