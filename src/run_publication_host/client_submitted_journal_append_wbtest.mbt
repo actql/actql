@@ -617,3 +617,69 @@ test "restart premeasurement and the row writer agree at the exact byte limit" {
     Ok(()),
   )
 }
+
+///|
+test "default Journal issues 1025 under the retained byte budget and bounds cumulative issuance" {
+  let original = append_original_record()
+  let maximum = client_local_product_sdk_settings().journal_record_limit
+  let exact = 84992L + original.intent.wire_bytes.to_int64()
+  let decide = (issued : Int32, limit : Int32, budget : Int64) => {
+    let rows = [
+      (
+        "client_submitted_intent_custody",
+        inventory_row(
+          "issued",
+          @utf8.encode(issued.to_string()),
+          revision=issued.to_int64(),
+        ),
+      ),
+    ]
+    prepare_client_submitted_journal_append(
+      original.reference,
+      original.intent,
+      @request_scope.Admissible,
+      limit,
+      (_, _) => Err("indexed append must not scan"),
+      (table, key) => inventory_read(rows, table, key),
+      _ => Err("unrelated intent"),
+      _ => Err("unrelated Run"),
+      "custody",
+      usage=Some(() => {
+        Ok(Some(inventory_row("retained", b"1024:84992", revision=19L)))
+      }),
+      retired=if issued == 1024 {
+        None
+      } else {
+        let retired = issued - 1024
+        Some(
+          inventory_row(
+            "retired",
+            @utf8.encode(retired.to_string()),
+            revision=(retired - 1).to_int64(),
+          ),
+        )
+      },
+      max_retained_intent_bytes=budget,
+    )
+  }
+  for issued in [1024, 100000, @int.MAX_VALUE - 1] {
+    guard decide(issued, maximum, exact) is Ok(Append(plan)) else {
+      fail("fresh submission refused with room for its exact retained bytes")
+    }
+    let (_, body, revision, next) = client_submitted_journal_append_rows(plan)
+    assert_eq(body, @utf8.encode(saved_submission_preparing))
+    assert_eq(revision, issued.to_int64())
+    assert_eq(next, @utf8.encode((issued + 1).to_string()))
+    assert_eq(
+      client_submitted_journal_append_usage(plan),
+      Some((19L, @utf8.encode("1025:" + exact.to_string()))),
+    )
+    assert_true(decide(issued, maximum, exact - 1L) is Err(CapacityExceeded))
+    assert_true(decide(issued, issued, exact) is Err(CapacityExceeded))
+  }
+  assert_true(decide(@int.MAX_VALUE, maximum, exact) is Err(CapacityExceeded))
+  assert_eq(
+    client_journal_issuance_count(b"2147483648", maximum),
+    Err(CustodyLost),
+  )
+}

@@ -335,10 +335,10 @@ fn local_policy_legacy_admissions(
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Physical(issue))
     }
-    count += 1
-    if count > host.journal.max_records {
+    if count >= host.journal.max_records {
       return Err(CustodyLost)
     }
+    count += 1
     let decoded = match
       @host.decode_client_submitted_journal_row(
         row.body,
@@ -922,10 +922,10 @@ fn NativeLocalHostConnection::require_original_legacy_policy_locked(
       Err(@sqlite.NotFound) => return Err(CustodyLost)
       Err(issue) => return Err(Physical(issue))
     }
-    seen += 1
-    if seen > self.journal.max_records {
+    if seen >= self.journal.max_records {
       return Err(CustodyLost)
     }
+    seen += 1
     let decoded = match @host.decode_client_submitted_journal_row(row.body) {
       Ok(value) => value
       Err(_) => return Err(CustodyLost)

@@ -1178,7 +1178,7 @@ pub fn client_open_adopted_configured_https(
     capacity_policy_cid: None,
     lookup_policy_cid: None,
     ttl_ms: 604800000.0,
-    max_records: 100000,
+    max_records: @host.client_local_product_sdk_settings().journal_record_limit,
     max_snapshot_bytes: 67108864L,
     max_retained_intent_bytes: 67108864L,
   }

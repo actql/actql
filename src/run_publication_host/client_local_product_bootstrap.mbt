@@ -37,7 +37,9 @@ pub fn client_local_product_sdk_settings() -> ClientLocalProductSDKSettings {
     file_read: "file-read.json",
     store: "store.json",
     journal_ttl_ms: 86400000.0,
-    journal_record_limit: 1024,
+    // Without an operator count policy, only the persisted issuance
+    // counter's representation limits its count. Byte budgets still apply.
+    journal_record_limit: @int.MAX_VALUE,
     journal_snapshot_bytes: 8388608L,
   }
 }
