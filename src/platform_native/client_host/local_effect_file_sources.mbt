@@ -540,8 +540,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
         work.acquisition.catalog_queries.append(selected.catalog)
         work.acquisition.registered_site = selected.site
         work.acquisition.project_selection = inputs.project_selection
-        work.store_content = selected.content
-        retain(work)
+        selected.retain_work(work, retain)
       },
       body_returned,
       keyed=selected.keyed.map(site => (site, contracts)),
@@ -556,6 +555,18 @@ priv struct NativeRegisteredFileEffectPlan {
   site : NativeLocalRegisteredEffectSourcePorts?
   content : NativeFileEffectContent?
   keyed : NativeLocalSiteKeyedPlan?
+}
+
+///|
+// Keep the selected Content owner with the same Work before entering its DAG.
+// Initial admission and signed recovery both return it through Work cleanup.
+fn NativeRegisteredFileEffectPlan::retain_work(
+  self : Self,
+  work : NativeLocalFileEffectWork,
+  retain : (NativeLocalFileEffectWork) -> Unit,
+) -> Unit {
+  work.store_content = self.content
+  retain(work)
 }
 
 ///|
@@ -990,9 +1001,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
     None,
   )
   .bind(selected => {
-    guard selected.site is None && selected.content is None else {
-      return Err(Plan(ForeignOriginal))
-    }
+    guard selected.site is None else { return Err(Plan(ForeignOriginal)) }
     let work = NativeLocalFileEffectWork::new(
       first,
       materials.prepared,
@@ -1001,7 +1010,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
     )
     work.acquisition.recovery = Some((self.listings, self.inputs))
     work.resumed_model = Some((saved, continuation))
-    retain(work)
+    selected.retain_work(work, retain)
     captures.append(continuation.works)
     @local.adopt_request_recovered_effect_model_run(
       parent,
