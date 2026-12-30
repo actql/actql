@@ -646,13 +646,7 @@ pub async fn[Cause] NativeLocalJournalCapture::drive_direct_effect_http_in_origi
         self.read_direct_effect_journal_rows(observe)
       },
       commit_observation: (_, next) => {
-        let plan = next.write
-        confirm_native_effect_response_commit(
-          store,
-          host.database,
-          self.commit_direct_effect_journal_write(plan, current_observation),
-          Some(plan),
-        )
+        self.commit_direct_effect_observation(store, next, current_observation)
       },
       fund_dispatch: fund,
       fund_observation: fund,
@@ -667,6 +661,25 @@ pub async fn[Cause] NativeLocalJournalCapture::drive_direct_effect_http_in_origi
       })
     },
     max_response_bytes,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::commit_direct_effect_observation(
+  self : Self,
+  store : @publication_store.Store,
+  next : @host.ClientDirectEffectLedgerPlan,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
+  guard self.opening is JournalAcquired(host) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let plan = next.write
+  confirm_native_effect_response_commit(
+    store,
+    host.database,
+    self.commit_direct_effect_journal_write(plan, current),
+    Some(plan),
   )
 }
 
@@ -773,18 +786,14 @@ fn NativeLocalJournalCapture::record_direct_registered_outcome(
   .map_err(issue => @host.DirectHttpRecord(issue))
   .bind(staged => {
     let (terminals, successor) = staged
-    guard terminals is [terminal] && self.opening is JournalAcquired(host) else {
+    guard terminals is [terminal] else {
       return Err(@host.DirectHttpRecord(@host.DispatchOriginalChanged))
     }
     match successor {
       None => Ok((ledger, terminal))
       Some(next) =>
-        confirm_native_effect_response_commit(
-          store,
-          host.database,
-          self.commit_direct_effect_journal_write(next.write, current),
-          Some(next.write),
-        )
+        self
+        .commit_direct_effect_observation(store, next, current)
         .map(_ => (next, terminal))
         .map_err(issue => @host.DirectHttpJournal(issue))
     }
@@ -1485,8 +1494,7 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
     Err(issue) => raise DirectRegisteredApplication(issue)
   }
   let mut ledger = prepared.ledger
-  // Canonical member order is fixed by the original Preview. Only the
-  // confirmed head can expose another ordinal in the same member.
+  // The original Preview fixes member order and each member's failure policy.
   for (member_index, first) in ready {
     for ordinal in first..<registered.members[member_index].count {
       if !progress.ready_at(member_index, ordinal) {
@@ -1513,12 +1521,7 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
           stop,
           primitives,
         ) {
-        Ok((next, terminal)) => {
-          guard registered_effect_terminal_progress(terminal) is Some(state) else {
-            raise DirectRegisteredApplication(
-              SavedEffectAnswerAdoption(TransactionUnknown),
-            )
-          }
+        Ok((next, state)) => {
           if progress.settle(member_index, ordinal, state) is Err(issue) {
             raise DirectRegisteredPreparation(registered_progress_issue(issue))
           }
@@ -1528,8 +1531,7 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
           DirectRowNotSent(next, _)
           | DirectRowNeedsReconciliation(Some(next)) as stopped,
         ) =>
-          // Return the exact successor. No Prepared suffix may run after
-          // an ambiguous response or an unsent refusal.
+          // The exact successor remains available for an order-wide stop.
           return {
             ..prepared,
             ledger: next,
@@ -1689,35 +1691,38 @@ fn charge_direct_registered_exchange(
   physical : @local.ClientInstalledEffectOperationBorrow,
   transfer : Int64,
   send : @credential_resource.NativeLocalCredentialExchange[Unit],
-) -> @credential_resource.NativeLocalCredentialExchange[Unit] {
+) -> @credential_resource.NativeLocalCredentialExchange[
+  NativeDirectEffectExchangeIssue,
+] {
   async fn(request, current) noraise {
-    if @local.start_installed_effect_operation(physical) is Err(_) ||
-      @local.charge_installed_effect_operation(
-        physical,
-        request.body.length().to_int64(),
-      )
+    if @local.start_installed_effect_operation(physical).bind(_ => {
+        @local.charge_installed_effect_operation(
+          physical,
+          request.body.length().to_int64(),
+        )
+      })
       is Err(_) {
-      return Err(@effect.DefinitelyNotSent(()))
+      return Err(@effect.DefinitelyNotSent(DirectExchangeResource))
     }
-    let observed = send(request, current)
-    match observed {
+    match send(request, current) {
       Ok(response) =>
-        if @local.charge_installed_effect_operation(
-            physical,
-            response.body.length().to_int64(),
-          )
-          is Err(_) {
-          return Err(@effect.PossiblySent(()))
-        }
+        @local.charge_installed_effect_operation(
+          physical,
+          response.body.length().to_int64(),
+        )
+        .map(_ => response)
+        .map_err(_ => @effect.PossiblySent(DirectExchangeResource))
       Err(@effect.PossiblySent(_)) =>
-        ignore(
+        match
           @local.mark_installed_effect_operation_transfer_uncertain(
             physical, transfer,
-          ),
-        )
-      Err(@effect.DefinitelyNotSent(_)) => ()
+          ) {
+          Ok(_) => Err(@effect.PossiblySent(DirectExchangePhysical))
+          Err(_) => Err(@effect.PossiblySent(DirectExchangeResource))
+        }
+      Err(@effect.DefinitelyNotSent(_)) =>
+        Err(@effect.DefinitelyNotSent(DirectExchangePhysical))
     }
-    observed
   }
 }
 
@@ -1854,7 +1859,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> Result[
-  (@host.ClientDirectEffectLedgerPlan, @effect.EffectLedgerEntry),
+  (@host.ClientDirectEffectLedgerPlan, @effect.EffectItemProgress),
   NativeDirectRegisteredRowIssue,
 ] noraise {
   guard self.source_start is Some(first) &&
@@ -1894,23 +1899,29 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   let send = (owner.exchange)(ordinal, row.dispatch_key_cid, row.request_cid)
   let transfer = @local.installed_effect_operation_extent_transfer(owner.extent)
   let charged = charge_direct_registered_exchange(physical, transfer, send)
+  let authorize = capture => {
+    policy.allow_direct_effect_in_original_read(
+      capture,
+      first.request,
+      preview_cid,
+      application.account_cid,
+      row.connection,
+      row.resource,
+    )
+  }
+  let still_current = (capture : NativeLocalJournalCapture) => {
+    observe_current().bind(_ => authorize(capture))
+  }
+  let mut attempted = None
   let disposition = journal.drive_direct_effect_http_in_original_read(
     first,
     store,
     ledger,
     claim,
-    capture => {
-      policy.allow_direct_effect_in_original_read(
-        capture,
-        first.request,
-        preview_cid,
-        application.account_cid,
-        row.connection,
-        row.resource,
-      )
-    },
+    still_current,
     observe_current,
     (dispatch, current) => {
+      attempted = Some(dispatch)
       delivery.observe_direct_effect_mutation(
         operation, policy, first, invocation, row, dispatch, current, charged, stop,
         primitives,
@@ -1932,8 +1943,63 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   let (next, dispatch) = match disposition {
     Ok(@effect.Acquired((next, @host.DirectHttpSaved(dispatch)))) =>
       (next, dispatch)
+    Ok(
+      @effect.Acquired(
+        (
+          next,
+          @host.DirectHttpUnsent(
+            DirectEffectResource(
+              CredentialExchangePhysical(DirectExchangePhysical),
+            ) as issue,
+          ),
+        ),
+      ),
+    ) if attempted is Some(dispatch) => {
+      // The durable dispatch has no terminal receipt. Close it before the
+      // frontier considers another row, even when the transport proved no send.
+      guard journal.matches_direct_effect_owned_plan(
+        first,
+        next.write,
+        still_current,
+      ) else {
+        return Err(DirectRowNotSent(next, issue))
+      }
+      let fund = (bytes, nodes, depth) => {
+        journal.fund_direct_effect_journal_encoding(bytes, nodes, depth)
+      }
+      return match next.prepare_unknown([dispatch], fund) {
+        Ok(Some(unknown)) =>
+          journal
+          .commit_direct_effect_observation(store, unknown, () => {
+            still_current(journal)
+          })
+          .map(_ => (unknown, @effect.ItemUnknown))
+          .map_err(issue => DirectRowJournal(@host.DirectHttpJournal(issue)))
+        Ok(None) => Err(DirectRowNeedsReconciliation(Some(next)))
+        Err(issue) => Err(DirectRowJournal(@host.DirectHttpRecord(issue)))
+      }
+    }
     Ok(@effect.Acquired((next, @host.DirectHttpUnsent(issue)))) =>
       return Err(DirectRowNotSent(next, issue))
+    Ok(
+      @effect.Acquired(
+        (
+          next,
+          @host.DirectHttpUnknown(
+            BodyByteLimit
+            | BodyTransport(
+              DirectEffectResource(
+                CredentialExchangePhysical(DirectExchangePhysical),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ) if journal.matches_direct_effect_owned_plan(
+        first,
+        next.write,
+        still_current,
+      ) => return Ok((next, @effect.ItemUnknown))
     Ok(@effect.Acquired((next, @host.DirectHttpUnknown(_)))) =>
       return Err(DirectRowNeedsReconciliation(Some(next)))
     Ok(_) => return Err(DirectRowNeedsReconciliation(None))
@@ -2019,4 +2085,11 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     observe_current,
   )
   .map_err(issue => DirectRowJournal(issue))
+  .bind(pair => {
+    let (next, terminal) = pair
+    match registered_effect_terminal_progress(terminal) {
+      Some(state) => Ok((next, state))
+      None => Err(DirectRowNeedsReconciliation(None))
+    }
+  })
 }
