@@ -2413,6 +2413,12 @@ export declare function credentialTokenFits(token: string, maximum: number): boo
 export declare function modelHttpCredentialEnvironmentValid(name: string): boolean;
 export declare function modelHttpChatAcceptsCompletion(installation: unknown): boolean;
 export declare function registeredSdkRequestHeaderCountValid(count: number): boolean;
+export declare function modelHttpRequestLimitsFit(bodyBytes: number, headerBytes: number, headerCount: number): boolean;
+export declare function registeredSdkRequestMatches(provider: string, options: unknown, route: unknown,
+  providerOptions: unknown, compareWire: (expected: unknown) => boolean,
+  sameValue: (left: unknown, right: unknown) => boolean): boolean;
+export declare function registeredSdkFactoryRouteMatches(provider: string, modelId: string, route: unknown): boolean;
+export declare function modelHttpRequestBoundedTotal(limit: number, previous: number, incoming: number): number;
 export declare function registeredSdkCredentialWirePositionValid(header: string, prefix: string,
   placeholder: string, maximum: number): boolean;
 export declare function registeredSdkCredentialHeaderPosition(selected: number, position: number, header: string,
