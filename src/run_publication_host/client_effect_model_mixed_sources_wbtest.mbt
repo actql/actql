@@ -4,6 +4,8 @@
 fn mixed_model_source_fixture(
   following~ : Bool = false,
   live~ : Ref[Bool]? = None,
+  reversed~ : Bool = false,
+  inline_amount~ : Int32 = 7,
 ) -> (
   PreparedClientEffectComputation,
   ClientInferOccurrence,
@@ -17,7 +19,7 @@ fn mixed_model_source_fixture(
     ),
   ],
 ) raise {
-  let prepared = prepare_model_source_fixture(following, false)
+  let prepared = prepare_model_source_fixture(following, false, reversed~)
   let occurrence = prepared_client_effect_infer_occurrences(prepared).unwrap()[0]
   let imported = combined_unit_whole_capture(
     prepared,
@@ -29,14 +31,19 @@ fn mixed_model_source_fixture(
     live.unwrap_or(Ref(true)),
     0,
     stage=1,
+    amount=inline_amount,
   )
-  (prepared, occurrence, [imported, inline])
+  let originals = infer_scope_expected_sources(occurrence)
+    .unwrap()
+    .map(port => if port.0 == "rows" { imported } else { inline })
+  (prepared, occurrence, originals)
 }
 
 ///|
 fn prepare_model_source_fixture(
   following : Bool,
   direct : Bool,
+  reversed~ : Bool = false,
 ) -> PreparedClientEffectComputation raise {
   let base = admit_client_check_environment(
     bound_effect_source_environment,
@@ -47,6 +54,22 @@ fn prepare_model_source_fixture(
   let environment = client_composed_effect_test_environment(base)
   let document =
     #|{"version":"actql/0.1","id":"mixed-model-ports","stages":[{"id":"source","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"from":"remote","steps":[{"select":["id","amount"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","amount"]}}},{"id":"model","inputs":{"rows":{"result":{"stage":"source","result":"out"}},"inline":{"connector":"crm/right","resource":"r"}},"from":"rows","steps":[{"join":{"with":"inline","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"value":"left.id"}},"as":"joined"},{"derive":{"text":{"literal":"hello"},"model_key":{"literal":"original-key"}},"as":"derived"},{"assert_rows":{"unique_by":["model_key"]},"as":"keyed"},{"infer":{"contract":"model-task:risk-score.v1","key":"model_key","input":{"text":{"field":"text"}}},"as":"inferred"},{"join":{"with":"keyed","kind":"inner","on":[{"left":"model_key","right":"model_key"}],"max_output_rows":4,"select":{"value":"right.value","outcome":"left.outcome"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value","outcome"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"model","result":"out"}}}}
+  let document = if reversed {
+    guard @json.parse(document) is Object(program) &&
+      program["stages"] is Array(stages) &&
+      stages[1] is Object(model) &&
+      model["steps"] is Array(steps) &&
+      steps[0] is Object(first) &&
+      first["join"] is Object(join) else {
+      fail("original mixed JOIN")
+    }
+    model["from"] = Json::string("inline")
+    join["with"] = Json::string("rows")
+    join["select"] = @json.parse("{\"value\":\"right.id\"}")
+    Json::object(program).stringify()
+  } else {
+    document
+  }
   let document = if following {
     guard @json.parse(document) is Object(program) &&
       program["stages"] is Array(stages) &&
@@ -136,6 +159,86 @@ fn prepare_model_source_fixture(
     }
     Err(Graph(issue)) => fail("mixed fixture Graph: " + @debug.to_string(issue))
     Err(_) => fail("mixed fixture other preparation")
+  }
+}
+
+///|
+// Exercise the inventory projection on real issued Relation bodies. The
+// imported producer is held fixed while a checked inline read changes. This
+// test supplies the already-issued inputs to the projection, without making
+// an independent inline Source eligible for Native keyed Result import.
+fn assert_mixed_model_acquisition_relations(
+  imported : ClientEffectModelAcquiredEvidence,
+) -> Unit raise {
+  let inherited = effect_model_acquired_relation_cids(imported).unwrap()
+  assert_eq(inherited.length(), 1)
+  for reversed in [false, true] {
+    let snapshots = []
+    for inline_amount in [7, 8] {
+      let (prepared, occurrence, originals) = mixed_model_source_fixture(
+        reversed~,
+        inline_amount~,
+      )
+      let sources = admit_client_infer_composed_whole_sources(
+        occurrence,
+        originals.map(value => value.0),
+        originals.map(value => value.1),
+        originals.map(value => value.2),
+        originals.map(value => value.4),
+        originals.map(value => value.3),
+        "sha256:" + "a".repeat(64),
+        "2026-11-11T00:00:01.000Z",
+        "2026-11-11T00:00:02.000Z",
+      ).unwrap()
+      let inline = sources.inputs
+        .iter()
+        .find_first(input => input.name == "inline")
+        .unwrap()
+      let program = @checked.effect_program_static_checked_computation(
+        prepared.candidate,
+      )
+      let source = @publication.model_source_observation_originals(
+          inline.observation,
+        ).0
+      let unit = occurrence.stage
+      let invocation = issue_client_local_unit_invocation(
+        prepared,
+        unit,
+        @checked.unit_definition_cid(program, unit).unwrap(),
+        @checked.unit_used_values_cid(program, unit).unwrap(),
+        @checked.unit_contracts_cid(program, unit).unwrap(),
+        @checked.checked_local_policy_cid(program),
+        [@publication.run_evidence_value_identity(source)],
+        100000,
+        10000,
+        100,
+      ).unwrap()
+      let only_inline = { ..sources, inputs: [inline], }
+      let direct = build_model_effect_direct_sources(
+        invocation,
+        only_inline,
+        imported.retention,
+        100000,
+        10000,
+        100,
+      ).unwrap()
+      assert_eq(direct.length(), 1)
+      let direct_cid = @publication.publication_contract_identity(
+        direct[0].relation,
+      )
+      let expected = [inherited[0], direct_cid]
+      expected.sort_by(@canonical_value.compare_utf16)
+      for scope_imports in [imported.scope_imports, []] {
+        let acquired = { ..imported, direct, scope_imports, }
+        assert_eq(effect_model_acquired_relations(acquired).unwrap().count(), 2)
+        assert_eq(
+          effect_model_acquired_relation_cids(acquired).unwrap(),
+          expected,
+        )
+      }
+      snapshots.push(direct_cid)
+    }
+    assert_not_eq(snapshots[0], snapshots[1])
   }
 }
 

@@ -35,6 +35,7 @@ fn combined_unit_whole_capture(
   stage~ : Int32 = 0,
   availability_checks~ : Ref[Int32]? = None,
   original_catalog~ : Bool = false,
+  amount~ : Int32 = 7,
 ) -> (
   @query.CapturedInputSource,
   @query.CapturedSourceRelationIdentity,
@@ -77,7 +78,7 @@ fn combined_unit_whole_capture(
   let rows = @execution.capture_input(
     owner,
     input_slot,
-    [scalar_profile_cursor("{\"amount\":7,\"id\":1}")],
+    [scalar_profile_cursor("{\"amount\":\{amount},\"id\":1}")],
     max_rows=1,
     string_try_number_execution_limits().rows.input_values,
   ).unwrap()
@@ -1806,6 +1807,7 @@ fn combined_source_unit_completed_fixture(
           100,
         ).unwrap()
         if model_scope_imports {
+          assert_mixed_model_acquisition_relations(acquired)
           // A saved producer must lend the very same checked Result before
           // the receiving Model exists. It cannot pin the final inventory.
           let compiled = client_effect_allowed_component_run(allowed, None)
@@ -1925,13 +1927,13 @@ fn combined_source_unit_completed_fixture(
         }
         assert_true(physical_equal(acquired.call_scope, scope))
         // Both ancestors belong to the imported Unit, not to this Model.
-        assert_eq(acquired.direct.length(), 2)
+        assert_eq(sources.inputs.length(), 2)
         assert_true(
           client_effect_model_acquired_direct_sources(acquired).is_empty(),
         )
         assert_eq(acquired.scope_imports.length(), 1)
         assert_true(physical_equal(acquired.scope_imports[0].input, imported))
-        assert_eq(acquired.scope_relations.length(), 1)
+        assert_eq(acquired.import_relations.length(), 1)
         assert_eq(
           effect_model_acquired_relation_cids(acquired).unwrap().length(),
           1,

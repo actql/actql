@@ -230,7 +230,7 @@ fn issue_saved_model_acquisition(
     (kind, shape) => fund(kind, shape) && current()
   })
   let observations = [@publication.captured_effect_dependency_body_cid(model)]
-  let (imports, scope_imports, scopes, scope_relations) = match stage {
+  let (scope_imports, scopes, import_relations) = match stage {
     BoundPorts(size, port) => {
       guard size == count &&
         saved.result_inputs.length() == count &&
@@ -267,7 +267,7 @@ fn issue_saved_model_acquisition(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      (None, bound, scopes, relations)
+      (bound, scopes, relations)
     }
     PinnedImports(imports) => {
       guard physical_equal(imports.owner, owner) &&
@@ -344,7 +344,7 @@ fn issue_saved_model_acquisition(
         observations.push(observed.cid)
       }
 
-      (Some(imports), [], [imports.scope], [])
+      ([], [imports.scope], imports.relations)
     }
   }
   observations.sort_by(@canonical_value.compare_utf16)
@@ -407,8 +407,7 @@ fn issue_saved_model_acquisition(
     keyed: None,
     scope: combined,
     retention,
-    imports,
     scope_imports,
-    scope_relations,
+    import_relations,
   })
 }

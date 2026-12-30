@@ -7,13 +7,13 @@ struct ClientEffectModelAcquiredEvidence {
   call_scope : ClientInferCallScope
   model : @publication.CapturedEffectDependencyBody
   invocation : ClientEffectLocalInvocation
+  // Sources which contribute their own relation, excluding imported ancestry.
   direct : Array[ClientEffectAcquiredEvidence]
   keyed : (ClientKeyedLookupInput, ClientKeyedNativeCompletion)?
   scope : @publication.PublicationContract
   retention : @publication.PublicationContract
-  imports : ClientEffectImportedEvidence?
   scope_imports : Array[ClientScopeResultImportObservation]
-  scope_relations : Array[@publication.PublicationContract]
+  import_relations : Array[@publication.PublicationContract]
 }
 
 ///|
@@ -118,7 +118,7 @@ pub fn issue_source_free_model_client_effect_evidence(
         Invocation(if current() { issue } else { ForeignCapturedInput }),
       )
   }
-  let (scopes, scope_relations) = match
+  let (scopes, import_relations) = match
     model_scope_relations(
       scope_imports, max_bytes, max_nodes, max_depth, funded,
     ) {
@@ -144,9 +144,8 @@ pub fn issue_source_free_model_client_effect_evidence(
     keyed: None,
     scope,
     retention,
-    imports: None,
     scope_imports,
-    scope_relations,
+    import_relations,
   })
 }
 
@@ -332,12 +331,10 @@ pub fn issue_single_model_client_effect_acquired_evidence(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let mut direct_count = 0
   for index, source in direct {
     if model_effect_scope_imported_source(scope_imports, sources.inputs[index]) {
       continue
-    }
-    if !scope_imports.is_empty() {
-      scope_relations.push(source.relation)
     }
     if imports
       .map(original => {
@@ -346,10 +343,23 @@ pub fn issue_single_model_client_effect_acquired_evidence(
       .unwrap_or(false) {
       continue
     }
+    direct[direct_count] = source
+    direct_count += 1
     scopes.push(source.scope)
   }
-  if imports is Some(original) {
-    scopes.push(original.scope)
+  let direct = if direct_count == 0 {
+    []
+  } else {
+    direct.truncate(direct_count)
+    direct.release_unused(placeholder=direct[0])
+    direct
+  }
+  let import_relations = match imports {
+    Some(original) => {
+      scopes.push(original.scope)
+      original.relations
+    }
+    None => scope_relations
   }
   if keyed is Some((lookup, _)) {
     guard lookup.publication_identity is Some(identity) else {
@@ -384,9 +394,8 @@ pub fn issue_single_model_client_effect_acquired_evidence(
     keyed,
     scope,
     retention,
-    imports,
     scope_imports,
-    scope_relations,
+    import_relations,
   })
 }
 
@@ -428,16 +437,7 @@ pub fn client_effect_model_acquired_scope_json(
 pub fn client_effect_model_acquired_direct_sources(
   value : ClientEffectModelAcquiredEvidence,
 ) -> Array[ClientEffectAcquiredEvidence] {
-  if value.scope_imports.is_empty() {
-    return value.direct.copy()
-  }
-  // A prior Model can carry both imported ancestry and its own reads.
-  // Only the latter contributed their original relation to this Unit.
-  value.direct.filter(source => {
-    value.scope_relations.any(relation => {
-      physical_equal(relation, source.relation)
-    })
-  })
+  value.direct.copy()
 }
 
 ///|
@@ -578,16 +578,10 @@ fn build_model_client_effect_local_result_artifact(
   let measured_relations = match funding {
     None => None
     Some(fund) => {
-      let count = if !acquired.scope_relations.is_empty() {
-        acquired.scope_relations.length()
-      } else {
-        match acquired.imports {
-          Some(original) => original.relations.length()
-          None => acquired.direct.length()
-        }
+      let relation_count = match effect_model_acquired_relations(acquired) {
+        Ok(relations) => relations.fold(init=0L, (total, _) => total + 1L)
+        Err(issue) => return Err(issue)
       }
-      let relation_count = count.to_int64() +
-        (if acquired.keyed is Some(_) { 1L } else { 0L })
       if !(fund.reserve_measurement)(relation_count) {
         return Err(Evidence(IssuanceEncoding))
       }
@@ -735,34 +729,47 @@ fn model_result_original_export_matches(
 }
 
 ///|
+fn effect_model_acquired_source_relations(
+  acquired : ClientEffectModelAcquiredEvidence,
+) -> Iter[@publication.PublicationContract] {
+  acquired.import_relations
+  .iter()
+  .concat(acquired.direct.iter().map(source => source.relation))
+}
+
+///|
+fn effect_model_acquired_relations(
+  acquired : ClientEffectModelAcquiredEvidence,
+) -> Result[
+  Iter[@publication.PublicationContract],
+  ClientEffectLocalResultArtifactIssue,
+] {
+  let keyed = match acquired.keyed {
+    None => Iter::empty()
+    Some((lookup, completed)) => {
+      guard !lookup.closed &&
+        lookup.left.lookup_issue is None &&
+        lookup.native_completion is Some(same) &&
+        physical_equal(same, completed) else {
+        return Err(ForeignOwner)
+      }
+      Some(completed.relation).iter()
+    }
+  }
+  Ok(effect_model_acquired_source_relations(acquired).concat(keyed))
+}
+
+///|
 fn effect_model_acquired_relation_cids(
   acquired : ClientEffectModelAcquiredEvidence,
 ) -> Result[Array[String], ClientEffectLocalResultArtifactIssue] {
-  let relations = if !acquired.scope_relations.is_empty() {
-    acquired.scope_relations.map(@publication.publication_contract_identity)
-  } else {
-    match acquired.imports {
-      Some(original) =>
-        original.relations.map(@publication.publication_contract_identity)
-      None =>
-        acquired.direct.map(value => {
-          @publication.publication_contract_identity(value.relation)
-        })
-    }
-  }
-  if acquired.keyed is Some((lookup, completed)) {
-    guard !lookup.closed &&
-      lookup.left.lookup_issue is None &&
-      lookup.native_completion is Some(same) &&
-      physical_equal(same, completed) else {
-      return Err(ForeignOwner)
-    }
-    relations.push(
-      @publication.publication_contract_identity(completed.relation),
-    )
-  }
-  relations.sort_by(@canonical_value.compare_utf16)
-  Ok(relations)
+  effect_model_acquired_relations(acquired).map(originals => {
+    let cids = originals
+      .map(@publication.publication_contract_identity)
+      .collect()
+    cids.sort_by(@canonical_value.compare_utf16)
+    cids
+  })
 }
 
 ///|
@@ -805,14 +812,18 @@ pub fn client_effect_model_acquired_scope_import_bodies(
   for observed in value.scope_imports {
     bodies.push(("result_import_observation", observed.cid, observed.wire))
   }
-  for relation in value.scope_relations {
-    bodies.push(
-      (
-        "acquisition_relation",
-        @publication.publication_contract_identity(relation),
-        @publication.publication_contract_json(relation),
-      ),
-    )
+  if !value.scope_imports.is_empty() {
+    // The scoped import body projection also supplies the independent direct
+    // originals for the retained, preconsumer Model dependency closure.
+    for relation in effect_model_acquired_source_relations(value) {
+      bodies.push(
+        (
+          "acquisition_relation",
+          @publication.publication_contract_identity(relation),
+          @publication.publication_contract_json(relation),
+        ),
+      )
+    }
   }
   bodies
 }
