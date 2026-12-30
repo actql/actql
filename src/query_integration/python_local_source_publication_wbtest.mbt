@@ -37,7 +37,10 @@ test "installed Local publication binds original AQL and Program to exact Catalo
       @publication_host.client_standard_program_preparation_limits(),
     ).unwrap()
     let prepared = @local_input.local_prepared_program(original)
-    assert_eq(@publication_host.prepared_client_captured_prefix_count(prepared), 1)
+    assert_eq(
+      @publication_host.prepared_client_captured_prefix_count(prepared),
+      1,
+    )
     assert_true(
       @strategy.graph_task_count(
         @publication_host.prepared_client_graph(prepared),

@@ -142,7 +142,10 @@ test "composite Vector Source original JSON SQL and AQL reach strict preparation
     let prepared = @local_input.local_prepared_program(
       @local_input.local_submitted_preparation_input(original),
     )
-    assert_eq(@publication_host.prepared_client_captured_prefix_count(prepared), 2)
+    assert_eq(
+      @publication_host.prepared_client_captured_prefix_count(prepared),
+      2,
+    )
     assert_eq(
       @publication_host.prepared_client_result_name(prepared, 0),
       Some("answer"),

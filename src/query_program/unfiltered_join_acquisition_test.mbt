@@ -32,7 +32,10 @@ fn check_pair_acquisitions(
     Err(Graph(issue)) => fail("graph: " + @debug.to_string(issue))
     Err(_) => fail("preparation outside check/graph")
   }
-  assert_eq(@publication_host.prepared_client_captured_prefix_count(prepared), 2)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    2,
+  )
   // None of these callers authors TRUE, even when another predicate is real.
   // One Source must not regain an invented Query while the other stays Whole.
   assert_false(semantic(program).contains("\"filter\":{\"literal\":true}"))
