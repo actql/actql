@@ -198,19 +198,39 @@ priv enum ClientInstalledModelShape {
 }
 
 ///|
-priv enum ClientInstalledEffectContentShape {
+priv struct ClientInstalledModelInputContent {
+  consumer : @publication_host.ClientInferOccurrence
+  producer : (Int32, Int32)
+}
+
+///|
+priv enum ClientInstalledContentShape {
   NoEffectContent
+  CheckedModelInputContent(ClientInstalledModelInputContent)
   BoundEffectContent(ClientInstalledEffectContentPreparation)
 }
 
 ///|
 fn installed_effect_content_shape(
   content : ClientInstalledEffectContentPreparation?,
-) -> ClientInstalledEffectContentShape {
+) -> ClientInstalledContentShape {
   match content {
     None => NoEffectContent
     Some(original) => BoundEffectContent(original)
   }
+}
+
+///|
+fn installed_checked_model_input_content(
+  occurrences : Array[@publication_host.ClientInferOccurrence],
+) -> ClientInstalledContentShape {
+  for consumer in occurrences {
+    if @publication_host.client_infer_input_content_coordinates(consumer)
+      is Some(producer) {
+      return CheckedModelInputContent({ consumer, producer, })
+    }
+  }
+  NoEffectContent
 }
 
 ///|
@@ -257,7 +277,7 @@ fn installed_managed_run_purpose_supported(
 fn installed_managed_owner_shape_supported(
   owner : ClientLocalSequenceOwner,
   models : ClientInstalledModelShape,
-  content : ClientInstalledEffectContentShape,
+  content : ClientInstalledContentShape,
 ) -> Bool {
   let graph = installed_managed_owner_graph(owner)
   let captured = @strategy.graph_captured_prefix(graph)
@@ -322,6 +342,12 @@ fn installed_managed_owner_shape_supported(
     }
   }
   match (owner, content) {
+    (_, CheckedModelInputContent(original)) =>
+      models is CheckedModels(occurrences) &&
+      serialized == [original.producer] &&
+      occurrences.any(occurrence => {
+        physical_equal(occurrence, original.consumer)
+      })
     (Effect(prepared), BoundEffectContent(original)) =>
       installed_effect_content_preparation_matches(original, prepared)
     (Pure(_), BoundEffectContent(_)) => false
@@ -335,14 +361,7 @@ fn installed_managed_owner_shape_supported(
         return false
       }
       @publication_host.client_terminal_model_content_coordinates(last) ==
-      Some(point) ||
-      (
-        models is CheckedModels(_) &&
-        expected.any(occurrence => {
-          @publication_host.client_infer_input_content_coordinates(occurrence) ==
-          Some(point)
-        })
-      )
+      Some(point)
     }
   }
 }

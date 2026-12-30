@@ -119,7 +119,7 @@ test "local Mock quote does not relabel ordinary Compute or serialized Model as 
     None,
   ).unwrap()
   let plain = source_free_managed_prepared_fixture()
-  let (serialized, _, _, _) = original_prefix_execution_fixture()
+  let (serialized, _, _, graph) = original_prefix_execution_fixture()
   for prepared in [plain, serialized] {
     assert_true(
       installed_mock_model_run_requirements(
@@ -140,6 +140,35 @@ test "local Mock quote does not relabel ordinary Compute or serialized Model as 
   // The existing Compute entry is unchanged, not made dependent on a Model
   // purpose or granted one merely by this shared requirement calculation.
   assert_true(installed_managed_run_purpose_supported(plain))
+  assert_false(installed_managed_run_purpose_supported(serialized))
+  let models = @publication_host.prepared_client_composed_infer_occurrences(
+    serialized,
+  ).unwrap()
+  let (foreign, _, _, _) = original_prefix_execution_fixture()
+  let foreign_models = @publication_host.prepared_client_composed_infer_occurrences(
+    foreign,
+  ).unwrap()
+  assert_true(
+    installed_managed_owner_shape_supported(
+      Pure(serialized),
+      CheckedModels(models),
+      installed_checked_model_input_content(models),
+    ),
+  )
+  assert_false(
+    installed_managed_owner_shape_supported(
+      Pure(serialized),
+      CheckedModels(models),
+      installed_checked_model_input_content(foreign_models),
+    ),
+  )
+  assert_true(
+    installed_managed_owner_shape_supported(
+      Pure(serialized),
+      BuiltModels([graph]),
+      NoEffectContent,
+    ),
+  )
 }
 
 ///|

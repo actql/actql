@@ -230,7 +230,7 @@ pub fn[I] prepare_request_model_contract_materials(
   let material_profile = installed_managed_owner_shape_supported(
     prepared,
     CheckedModels(occurrences),
-    NoEffectContent,
+    installed_checked_model_input_content(occurrences),
   )
   guard count >= 0 &&
     container_count >= 0 &&
