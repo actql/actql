@@ -521,11 +521,10 @@ class AsyncClient:
         # The exact original summary comes from the Host/Journal, never an
         # independent Client cache, a fabricated Preview or a paging search.
         page = await self._checkpoints(body)
-        if not page['items']:
+        if (not page['items'] or any(page['items'][0]['subject'].get(key) != value
+                                     for key, value in expected_subject.items())):
             raise ClientError('CheckpointNotPending')
         checkpoint = page['items'][0]
-        if any(checkpoint['subject'].get(key) != value for key, value in expected_subject.items()):
-            raise ClientError('CheckpointRunMismatch')
         return await self.resolve_checkpoints([{'checkpoint': checkpoint,
                                                 'decision': decision}], signer=signer)
 

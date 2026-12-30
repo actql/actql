@@ -27,6 +27,10 @@ def verify(version, fixture_path, openssl='openssl'):
     fixture = runpy.run_path(fixture_path)
     operations = []
     decisions = []
+    explanation_refusals = {
+        9998: 'RunExplanationEncodingRejected',
+        9999: 'RunExplanationReadLimit',
+    }
     now = datetime.now(timezone.utc)
     review = fixture['RUN_CHECKPOINT'] | {
         'createdAt': (now - timedelta(minutes=1)).isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
@@ -52,8 +56,9 @@ def verify(version, fixture_path, openssl='openssl'):
             elif operation == 'run-explanation':
                 assert request['ref'] == fixture['RUN_REF']
                 view = fixture['RUN_EXPLANATION']
-                if request['maxNodes'] == 9999:
-                    view = view | {'explanation': {'state': 'refused', 'code': 'RunExplanationReadLimit'}}
+                if request['maxNodes'] in explanation_refusals:
+                    view = view | {'explanation': {'state': 'refused',
+                                                   'code': explanation_refusals[request['maxNodes']]}}
                 body = json.dumps(view).encode()
             elif operation == 'checkpoints':
                 checkpoint_id = request['checkpointId']
@@ -99,10 +104,13 @@ def verify(version, fixture_path, openssl='openssl'):
                 assert client.explain('SELECT 11 AS n', format='sql').to_dict() == fixture['STATIC_EXPLANATION']
                 run = client.run({}, submission_ref=fixture['reference']('sync'))
                 assert run.explain().to_dict() == fixture['RUN_EXPLANATION']
+                for max_nodes, code in explanation_refusals.items():
+                    assert run.explain(max_nodes=max_nodes).to_dict() == fixture['RUN_EXPLANATION'] | {
+                        'explanation': {'state': 'refused', 'code': code}}
                 try:
                     run.reject('foreign')
                 except actql_sdk.ClientError as error:
-                    assert error.code == 'CheckpointRunMismatch'
+                    assert error.code == 'CheckpointNotPending'
                 else:
                     raise AssertionError('Foreign Checkpoint decision reached the Host')
                 assert run.approve('review-sync')['results'][0]['decision'] == 'approved'
@@ -113,13 +121,14 @@ def verify(version, fixture_path, openssl='openssl'):
                         endpoint, 'fixture-token', verify=client_tls, signer=signer) as client:
                     assert (await client.explain({})).to_dict() == fixture['STATIC_EXPLANATION']
                     run = await client.run('SELECT 11 AS n', format='sql', submission_ref=fixture['reference']('async'))
-                    stored = (await run.explain(max_nodes=9999)).to_dict()
-                    assert stored == fixture['RUN_EXPLANATION'] | {
-                        'explanation': {'state': 'refused', 'code': 'RunExplanationReadLimit'}}
+                    assert (await run.explain()).to_dict() == fixture['RUN_EXPLANATION']
+                    for max_nodes, code in explanation_refusals.items():
+                        assert (await run.explain(max_nodes=max_nodes)).to_dict() == fixture['RUN_EXPLANATION'] | {
+                            'explanation': {'state': 'refused', 'code': code}}
                     try:
                         await run.approve('foreign')
                     except actql_sdk.ClientError as error:
-                        assert error.code == 'CheckpointRunMismatch'
+                        assert error.code == 'CheckpointNotPending'
                     else:
                         raise AssertionError('Foreign Checkpoint decision reached the Host')
                     assert (await run.reject('review-async'))['results'][0]['decision'] == 'rejected'
@@ -130,7 +139,7 @@ def verify(version, fixture_path, openssl='openssl'):
             server.shutdown()
             peer.join()
 
-    assert operations == ['connect', 'static-explanation', 'submit-intent', 'run-explanation',
+    assert operations == ['connect', 'static-explanation', 'submit-intent', *(['run-explanation'] * 3),
                           'checkpoints', 'checkpoints', 'resolve', 'read'] * 2
     assert decisions == ['approved', 'rejected']
     print(f'actql-sdk {version}: installed sync and async HTTPS run, explain, decision and Result passed', flush=True)

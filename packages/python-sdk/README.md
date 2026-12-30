@@ -170,7 +170,7 @@ with Client.connect(endpoint, token, signer=signer) as client:
 For a Checkpoint owned by an Execution, call `run.approve(checkpoint_id)` or
 `run.reject(checkpoint_id)`. These methods verify the Checkpoint's Run reference
 before invoking the configured signer. A Checkpoint for another Run or a
-preparation attempt raises `CheckpointRunMismatch`. The Client methods also
+preparation attempt raises `CheckpointNotPending`. The Client methods also
 support pre-Run Checkpoints.
 
 The convenience calls perform one exact pending-ID metadata lookup in the

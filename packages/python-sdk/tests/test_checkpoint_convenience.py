@@ -92,17 +92,16 @@ class CheckpointConvenienceTests(unittest.IsolatedAsyncioTestCase):
         client = await self.client(peer, signer=peer.signer())
         run = await client.attach(RUN_REF)
         effect = RUN_CHECKPOINT
-        for summary, code in [
-            (None, 'CheckpointNotPending'),
-            (SUMMARY | {'checkpointId': 'review'}, 'CheckpointRunMismatch'),
-            (effect | {'subject': effect['subject'] | {'runDefinitionCid': 'sha256:' + '0' * 64}},
-             'CheckpointRunMismatch'),
+        for summary in [
+            None,
+            SUMMARY | {'checkpointId': 'review'},
+            effect | {'subject': effect['subject'] | {'runDefinitionCid': 'sha256:' + '0' * 64}},
         ]:
             peer.lookup = {'items': [] if summary is None else [summary]}
             for decide in (run.approve, run.reject):
                 with self.subTest(summary=summary, decision=decide.__name__), self.assertRaises(ClientError) as failure:
                     await decide('review')
-                self.assertEqual(failure.exception.code, code)
+                self.assertEqual(failure.exception.code, 'CheckpointNotPending')
         self.assertEqual(peer.signatures, [])
         self.assertEqual([op for op, _ in peer.operations], ['connect', 'attach'] + ['checkpoints'] * 6)
 

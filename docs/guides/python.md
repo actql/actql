@@ -206,7 +206,7 @@ Failures raise `actql_sdk.ClientError` with a stable `code`.
 | `RequestConflict` | The `request_id` was used before with a different Program, parameters, inputs or scope |
 | `SubmissionUnknown` | The reply to a start was lost. Look the request up; do not start again under a new ID |
 | `ResolutionUnknown` | The reply to an approval was lost; resend the same items — the Host recognises the repeat and does not apply it twice |
-| `CheckpointRunMismatch` | The specified pending Checkpoint belongs to a different Run or precedes Run creation |
+| `CheckpointNotPending` | The Checkpoint is unavailable for the requested decision, including when it belongs to a different Run or precedes Run creation |
 | `ClientClosed` | The client was closed |
 
 A lost reply never means nothing happened. Look the request or Run up by its
