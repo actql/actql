@@ -41,7 +41,9 @@ fn published_selection_prepare(
   // The original single-member fixture remains unchanged. A two-occurrence
   // test explicitly selects two static member slots; this is not a product
   // policy change or authority, and its one-slot counter still refuses.
-  let limits = if mixed {
+  let limits = if model_content {
+    client_standard_effect_computation_limits()
+  } else if mixed {
     {
       ..limits,
       max_members: member_limit,
@@ -103,7 +105,7 @@ fn published_selection_prepare(
     let old_steps =
       #|}],"results":{"out"
     let content_steps =
-      #|},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"value"}}}},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl"}},{"derive":{"id":{"field":"name"},"value":{"field":"name"}}},{"select":["id","value"],"as":"content_output"}],"results":{"out"
+      #|},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"value"}}},"as":"classified"},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl"}},{"derive":{"id":{"field":"name"},"value":{"field":"name"}}},{"select":["id","value"],"as":"content_output"}],"results":{"out"
     let old_result =
       #|"from":"selected"
     let content_result =
