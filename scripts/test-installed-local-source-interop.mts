@@ -5484,11 +5484,9 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
   await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {flag: 'wx'});
-  const runtime = await realpath(join(localNode, '_build/local-runtime'));
   const nativeCli = join(platformPackage, 'bin/actql-native-client');
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: nativeCli};
-  const nativeEnv = {...env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
   const program = join(project, 'original.aql');
   const source = (lookup ? [
     'SELECT f.path AS id, f.path AS text, c.content AS original, f.path AS tag',
@@ -5514,12 +5512,12 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const policyInput = project + '.policy-program.json';
   await writeFile(policyInput, canonicalText({file: basename(program), format: 'aql', source}), {flag: 'wx'});
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
-    lookup ? 'lookup-file-store' : 'csv-file-store', runtime,
+    lookup ? 'lookup-file-store' : 'csv-file-store', platformPackage,
     rowLimit ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
     policyInput], {cwd: consumer, env, timeout: 30000});
-  const native = (...args: string[]) => execFileAsync(nativeCli, ['--mode', 'local', '--config-root',
+  const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
     join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
-  {cwd: project, env: nativeEnv, timeout: 30000});
+  {cwd: project, env, timeout: 30000});
   const issued = await native('new-submission', '--request-id', scenario + '-cli');
   await writeFile(join(project, 'cli-submission.json'), issued.stdout, {flag: 'wx'});
   const selector = ['--submission-ref-file', 'cli-submission.json'];
@@ -5541,12 +5539,19 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
   assert.equal(cliSaved.phase, phase);
   assert.deepEqual(cliSaved.submissionRef, JSON.parse(issued.stdout));
-  const cliStatus = async () => JSON.parse((await native('status', ...selector, '--json')).stdout);
+  const cliStatus = async () => {
+    const saved = JSON.parse((await native('status', '--ref-file', 'cli-run.json', ...selector, '--json')).stdout);
+    assert.deepEqual(saved.ref, cliSaved.ref);
+    assert.deepEqual(saved.submissionRef, cliSaved.submissionRef);
+    return saved.state;
+  };
   const assertStopped = (state: RunState) => {
     assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
       ['failed', 'confirmed', false, problem]);
   };
   if (rowLimit) {
+    assert(cliSaved.ref);
+    await writeFile(join(project, 'cli-run.json'), JSON.stringify(cliSaved.ref), {flag: 'wx'});
     assertStopped(await cliStatus());
   } else {
     assert.equal(cliSaved.ref, undefined);
