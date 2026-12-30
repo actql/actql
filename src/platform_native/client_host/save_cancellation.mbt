@@ -1089,6 +1089,7 @@ fn NativeLocalJournalCapture::select_unpublished_effect_stop_in_original_read(
           return Err(ForeignRun)
         }
         guard run.checkpoint is Some(checkpoint) &&
+          @host.client_effect_run_checkpoint(checkpoint.artifact) &&
           checkpoint.state.status == @publication.Resuming else {
           return Ok(None)
         }
