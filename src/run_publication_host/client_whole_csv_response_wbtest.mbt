@@ -169,6 +169,27 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     )
     is Err(InvalidCatalog),
   )
+  let retained_quotes : Array[Int64] = []
+  let original_check = prepare_funded_client_project_local_file_check(
+    base,
+    catalogs,
+    writer,
+    "writer",
+    units => {
+      retained_quotes.push(
+        @execution.preparation_representation_cost(units).unwrap(),
+      )
+      Ok(())
+    },
+    issue => issue,
+    store_targets=[store],
+  ).unwrap()
+  let working_quotes : Array[
+    (
+      @execution.PreparationRepresentationUnits,
+      @execution.PreparationRepresentationUnits,
+    ),
+  ] = []
   let store_check = prepare_funded_client_project_local_file_check(
     base,
     catalogs,
@@ -176,8 +197,21 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     "writer",
     _ => Ok(()),
     issue => issue,
+    prepare_working=Some((units, placement) => {
+      working_quotes.push((units, placement))
+      Ok(())
+    }),
     store_targets=[store],
   ).unwrap()
+  assert_eq(working_quotes.length(), 1)
+  let (units, placement) = working_quotes[0]
+  assert_eq(
+    @execution.preparation_representation_cost(units),
+    Some(retained_quotes[0]),
+  )
+  assert_true(placement.reference_slots < units.reference_slots)
+  assert_true(placement.owned_utf16_units < units.owned_utf16_units)
+  assert_eq(store_check.publication, original_check.publication)
   let stores = @source_publication.published_store_targets(
       store_check.environment,
       store_check.publication,

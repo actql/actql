@@ -155,7 +155,7 @@ fn[T] project_read_check_alias_inventory(
     5L * aliases +
     (if store_targets.is_empty() { 0L } else { 2L })
   guard bytes <= 4000000L && nodes <= 400000L else { return None }
-  mock_check_codec_inventory(bytes.to_int(), nodes.to_int(), aliases, 2L)
+  mock_check_repeated_codec_inventory(bytes.to_int(), nodes.to_int(), aliases)
 }
 
 ///|

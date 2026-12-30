@@ -27,13 +27,12 @@ fn MockCheckGeometry::include_wire(self : Self, wire : String) -> Bool {
 ///|
 // Fund the original bounded literal parser, canonical forest and writer,
 // including the branch which refuses after constructing its partial tree.
-fn mock_check_codec_inventory(
+fn mock_check_codec_inventories(
   bytes : Int32,
   nodes : Int32,
   bodies : Int64,
-  passes : Int64,
   normalization_text? : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> Array[@execution.PreparationRepresentationUnits]? {
   guard @source.json_literal_construction_extent(bytes, nodes, 64)
     is Some(literal) &&
     @canonical.source_conversion_construction_extent(
@@ -56,49 +55,57 @@ fn mock_check_codec_inventory(
   // aggregate literal/canonical geometry, including discarded members.
   let n = nodes.to_int64()
   let fixed = bodies + 1L
-  Some({
-    record_headers: passes *
-    (
-      literal.record_headers +
-      canonical.retained.record_headers +
-      canonical.scratch.record_headers +
-      writer.record_headers +
-      control.record_headers * fixed +
-      12L * n +
-      48L * fixed
-    ),
-    reference_slots: passes *
-    (
-      literal.reference_slots +
-      canonical.retained.reference_slots +
-      canonical.scratch.reference_slots +
-      writer.reference_slots +
-      control.reference_slots * fixed +
-      28L * n +
-      128L * fixed
-    ),
-    scalar_words: passes *
-    (
-      literal.scalar_words +
-      canonical.retained.scalar_words +
-      canonical.scratch.scalar_words +
-      writer.scalar_words +
-      control.scalar_words * fixed +
-      12L * n +
-      256L * fixed
-    ),
-    owned_utf16_units: passes *
-    (
-      literal.owned_utf16_units +
-      canonical_text +
-      canonical.scratch_utf16_units +
-      writer.owned_utf16_units +
-      control.owned_utf16_units * fixed +
+  Some([
+    {
+      record_headers: literal.record_headers,
+      reference_slots: literal.reference_slots,
+      scalar_words: literal.scalar_words,
+      owned_utf16_units: literal.owned_utf16_units,
+      owned_wire_bytes: 0L,
+    },
+    {
+      record_headers: canonical.retained.record_headers,
+      reference_slots: canonical.retained.reference_slots,
+      scalar_words: canonical.retained.scalar_words,
+      owned_utf16_units: canonical_text,
+      owned_wire_bytes: 0L,
+    },
+    {
+      record_headers: canonical.scratch.record_headers,
+      reference_slots: canonical.scratch.reference_slots,
+      scalar_words: canonical.scratch.scalar_words,
+      owned_utf16_units: canonical.scratch_utf16_units,
+      owned_wire_bytes: 0L,
+    },
+    {
+      record_headers: writer.record_headers,
+      reference_slots: writer.reference_slots,
+      scalar_words: writer.scalar_words,
+      owned_utf16_units: writer.owned_utf16_units,
+      owned_wire_bytes: 0L,
+    },
+    {
+      record_headers: control.record_headers * fixed + 12L * n + 48L * fixed,
+      reference_slots: control.reference_slots * fixed + 28L * n + 128L * fixed,
+      scalar_words: control.scalar_words * fixed + 12L * n + 256L * fixed,
+      owned_utf16_units: control.owned_utf16_units * fixed +
       96L * n +
-      128L * fixed
-    ),
-    owned_wire_bytes: passes * (bytes.to_int64() + 128L * fixed),
-  })
+      128L * fixed,
+      owned_wire_bytes: bytes.to_int64() + 128L * fixed,
+    },
+  ])
+}
+
+///|
+fn mock_check_repeated_codec_inventory(
+  bytes : Int32,
+  nodes : Int32,
+  bodies : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  guard mock_check_codec_inventories(bytes, nodes, bodies) is Some(codec) else {
+    return None
+  }
+  @execution.compose_preparation_representation([..codec, ..codec])
 }
 
 ///|
@@ -178,19 +185,17 @@ fn[T] project_check_assembly_inventory(
   }
   let bodies = 3L * geometry.bodies
   let normalization_text = geometry.largest_original_text
-  guard mock_check_codec_inventory(
+  guard mock_check_codec_inventories(
       bytes.to_int(),
       member_nodes.to_int(),
       bodies,
-      1L,
       normalization_text~,
     )
     is Some(members) &&
-    mock_check_codec_inventory(
+    mock_check_codec_inventories(
       bytes.to_int(),
       environment_nodes.to_int(),
       bodies,
-      1L,
       normalization_text~,
     )
     is Some(environment) else {
@@ -207,14 +212,33 @@ fn[T] project_check_assembly_inventory(
     owned_utf16_units: bytes + 71L,
     owned_wire_bytes: bytes,
   }
-  guard @execution.compose_preparation_representation([
-      members, environment, preimage,
-    ])
+  let inventories = [..members, ..environment, preimage]
+  guard @execution.compose_preparation_representation(inventories)
     is Some(total) else {
     return None
   }
-  // The final encoder's bound dominates the other individual allocations.
-  Some((total, environment))
+  // The parser tree, canonical forest, conversion scratch, writer and
+  // coalescing containers have separate backing. Keep their co-held costs
+  // above, but bound a single Native allocation by the largest per-component
+  // extent. Taking each field's maximum also bounds records containing both
+  // references and scalars.
+  let placement : @execution.PreparationRepresentationUnits = inventories.fold(
+    (peak, units) => {
+      record_headers: Int64::max(peak.record_headers, units.record_headers),
+      reference_slots: Int64::max(peak.reference_slots, units.reference_slots),
+      scalar_words: Int64::max(peak.scalar_words, units.scalar_words),
+      owned_utf16_units: Int64::max(
+        peak.owned_utf16_units,
+        units.owned_utf16_units,
+      ),
+      owned_wire_bytes: Int64::max(
+        peak.owned_wire_bytes,
+        units.owned_wire_bytes,
+      ),
+    },
+    init=preimage,
+  )
+  Some((total, placement))
 }
 
 ///|
@@ -277,7 +301,7 @@ pub fn mock_project_check_admission_inventory(
     is Some((pbytes, pnodes, _)) &&
     @decode.preserving_json_admission_construction_inventory(pbytes, pnodes, 64)
     is Some(pub_reader) &&
-    mock_check_codec_inventory(pbytes, pnodes, pnodes.to_int64(), 2L)
+    mock_check_repeated_codec_inventory(pbytes, pnodes, pnodes.to_int64())
     is Some(declared) else {
     return None
   }
