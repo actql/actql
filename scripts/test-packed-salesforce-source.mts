@@ -1172,7 +1172,7 @@ async function waitForCapacityThenReadStatus(execution, expectedCode) {
   return observed;
 }
 function recordRestartBoundary(boundary, ref) {
-  appendFileSync('restart-boundaries.jsonl', JSON.stringify({boundary, ref,
+  appendFileSync('restart-boundaries.jsonl', JSON.stringify({boundary, ref, pid: process.pid,
     transport: process.env.PACKED_RCE_TRANSPORT}) + '\\n');
   if (sourceObservation) appendFileSync('source-calls.jsonl', JSON.stringify(
     sourceObservation.snapshot()) + '\\n');
@@ -3310,6 +3310,9 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
+    const graphReview = graphFamily === 'node' && transport === 'local'
+      ? {...rceEnvironment, PACKED_MODEL_APPROVAL: '1',
+        ACTQL_LOCAL_STATE_DIR: join(root, 'graph-model-review')} : undefined;
     // Positive Model cases retain the original input and each settlement in
     // the same Store. Only the explicit capacity controls use the small fixture.
     const compositionStoreObjects = graphRawCapacityOnly || modelStoreCapacity ? undefined : nativeSourceResultStore.maxObjects;
@@ -4349,6 +4352,48 @@ try {
       console.log('packed composition acceptance ' + JSON.stringify(observation));
     }
     if (ordinaryLocalOnly) continue;
+    if (graphReview) {
+      server.target.name = 'prior-name';
+      const environment = await adoptComposition(graphReview, {storeObjects: compositionStoreObjects});
+      const trace = async (name: string) => (await readFile(join(root, name + '.jsonl'), 'utf8'))
+        .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+      const starts = async () => (await trace('composition-custody'))
+        .filter(row => row.name === 'physical_start_reserved').length;
+      const sourceOffset = (await trace('source-calls')).length;
+      const modelOffset = (await trace('model-calls')).length;
+      const boundaryOffset = (await trace('restart-boundaries')).length;
+      const patchOffset = patches().length;
+      const run = async (args: string[], exit = 0) =>
+        (await runChild('effect-run.mjs', environment, args, exit)).trim();
+      assert.equal(await run(['rce-submit', 'model-approval'], 77), 'held');
+      assert.equal(await run(['model-answer'], 77), 'approved');
+      assert.deepEqual(await graphModelInputScores(modelOffset), []);
+      assert.equal(await run(['model-resume'], 77), 'held');
+      assert.deepEqual(await graphModelInputScores(modelOffset), expectedModelInputs);
+      assert.equal(patches().length, patchOffset);
+      assert.equal(await run(['answer'], 77), 'approved');
+      const boundaries = (await trace('restart-boundaries')).slice(boundaryOffset);
+      assert.deepEqual(boundaries.map(row => row.boundary),
+        ['model-waiting', 'model-approval-committed', 'capture-waiting', 'approval-committed']);
+      const live = JSON.parse(await run(['rce-resume', 'resubmit', 'apply']));
+      for (const boundary of boundaries) assert.deepEqual(boundary.ref, live.ref);
+      assert.equal(live.status, 'succeeded');
+      assert.equal(live.physicalStop, 'confirmed');
+      assert.deepEqual(live.rows, expectedUpdates);
+      assert.deepEqual(patches().slice(patchOffset).map(item => ({id: item.path.split('/').at(-1),
+        body: JSON.parse(item.body!)})), expectedWrites);
+      const before = {requests: server.seen.length, starts: await starts()};
+      const cold = JSON.parse(await run(['rce-resume', 'resubmit']));
+      assert.deepEqual(cold, {...live, pid: cold.pid});
+      const pids = [...boundaries.map(row => row.pid), live.pid, cold.pid];
+      assert.equal(new Set(pids).size, 6);
+      assert.deepEqual({requests: server.seen.length, starts: await starts()}, before);
+      assert.deepEqual(await graphModelInputScores(modelOffset), expectedModelInputs);
+      assert.deepEqual((await trace('source-calls')).slice(sourceOffset).map(row => row.sourceReadSessions),
+        [0, 0, 0, 0, 0, 0]);
+      console.log('packed Graph Model approval ' + JSON.stringify({sourceRevision, transport,
+        runId: live.runId, pids, addedStarts: 0, addedRequests: 0}));
+    }
     if (graphFamily === 'node') {
       const environment: ProfileEnvironment = {...rceEnvironment, PACKED_GRAPH_POLICY: 'absent',
         ACTQL_LOCAL_STATE_DIR: join(root, 'missing-graph-policy-' + transport)};
