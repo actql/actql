@@ -384,7 +384,7 @@ pub(all) enum NativeOriginalValuesPublicationPreparationIssue {
 pub fn NativeOriginalValuesPublicationPreparationIssue::save_was_cancelled(
   self : Self,
 ) -> Bool {
-  self is Prepare(Publication(Prepare(Output(_, SaveCancelled))))
+  NativeLocalValuesExecutionPublicationIssue::Preparation(self).cancelled_save()
 }
 
 ///|

@@ -431,73 +431,119 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
 
 ///|
 /// The original Work has confirmed physical close and returned its children.
-fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
+fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
   self : Self,
-  source : NativeLocalFailedSourceWork,
+  operation : NativeLocalStoreOperation,
+  stopped : NativePureStop,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
-  stop_requested : Bool,
-  primary : NativeLocalValuesExecutionPublicationIssue?,
-  values_failure~ : NativeLocalValuesTerminalFailure? = None,
+  primary : NativeLocalValuesExecutionPublicationIssue,
+  observe : ((String) -> Unit)?,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] {
-  if source.cancel_only {
-    return match
-      self.finish_returned_source_cancellation(
-        source, publisher, reference, compiled,
-      ) {
-      Ok(Some(saved)) => Ok((saved, None))
-      Err(issue) if issue.requires_transaction_reconciliation() =>
-        Err(CancelledTerminal(issue))
-      Err(_) | Ok(None) => Err(primary.unwrap_or(CancelUnconfirmed))
-    }
-  }
-  let execution_unknown = source.failure is Some(HttpAsyncQueryUnresolved)
-  if stop_requested && !execution_unknown {
-    return self
-      .finish_original_pure_cancelled(
-        publisher,
-        reference,
-        compiled,
-        returned_source_credentials=source.returned_source_credentials,
+  let capacity = original_publication_capacity_failure(primary)
+  let (
+    start,
+    execution_unknown,
+    park,
+    source_failure,
+    values_failure,
+    credentials,
+  ) = match stopped {
+    StoppedSource(source, returned, requested) => {
+      guard finish_stopped_source_execution(operation, source.managed, returned) else {
+        return Err(primary)
+      }
+      if source.cancel_only {
+        return match
+          self.finish_returned_source_cancellation(
+            source, publisher, reference, compiled,
+          ) {
+          Ok(Some(saved)) => Ok((saved, None))
+          Err(issue) if issue.requires_transaction_reconciliation() =>
+            Err(CancelledTerminal(issue))
+          Err(_) | Ok(None) => Err(primary)
+        }
+      }
+      let unknown = source.failure is Some(HttpAsyncQueryUnresolved)
+      if requested && !unknown {
+        return self
+          .finish_original_pure_cancelled(
+            publisher,
+            reference,
+            compiled,
+            returned_source_credentials=source.returned_source_credentials,
+          )
+          .map(value => (value, None))
+      }
+      (
+        source.start,
+        unknown,
+        None,
+        source.failure,
+        capacity,
+        source.returned_source_credentials,
       )
-      .map(value => (value, None))
+    }
+    StoppedExecution(start, failure, _) =>
+      (start, false, None, None, Some(failure), [])
+    PendingCarrier(start, _) => (start, true, None, None, None, [])
+    DebugStop(start, park, interrupted) =>
+      (start, interrupted, Some(park), None, None, [])
   }
   match
     self.retain_original_work_failure_in_original_read(
-      FirstValuesStart(source.start),
+      FirstValuesStart(start),
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
       now(),
       execution_unknown~,
-      source_failure=source.failure,
+      source_failure~,
       values_failure~,
-      returned_source_credentials=source.returned_source_credentials,
+      stopped_debug_park=park,
+      returned_source_credentials=credentials,
     ) {
-    Ok(saved) =>
-      Ok((saved, if values_failure is Some(_) { None } else { primary }))
-    // A peer cancellation advances the Run beyond the failure writer's
-    // original revision. The common cancellation writer must authenticate
-    // the accepted head and witness before reclaiming or retaining anything.
-    Err(Journal(CustodyLost) as issue) if !execution_unknown =>
+    Ok(saved) => {
+      match stopped {
+        PendingCarrier(_, carrier) =>
+          carrier.carrier_reconciliation_retained = true
+        StoppedExecution(_, _, Some(detail)) =>
+          if observe is Some(emit) {
+            emit(detail)
+          }
+        _ => ()
+      }
+      // Keep the original byte refusal for the caller's diagnostic, including
+      // its balance at the failed Write. A saved source start or Store limit
+      // already has its complete terminal observation.
+      let diagnostic = match capacity {
+        Some(ResultStoreCapacityExceeded) => None
+        Some(_) if primary is SourceWork(_) => None
+        _ => Some(primary)
+      }
+      Ok((saved, diagnostic))
+    }
+    // Only a confirmed return permits reconciliation against a peer's
+    // accepted cancellation. Preserve pending Carrier and debug ownership.
+    Err(Journal(CustodyLost)) if !execution_unknown && park is None =>
       match
         self.finish_original_pure_cancelled(
           publisher,
           reference,
           compiled,
-          returned_source_credentials=source.returned_source_credentials,
+          returned_source_credentials=credentials,
         ) {
         Ok(saved) => Ok((saved, None))
         Err(CancelledTerminal(cause) as cancelled) if cause.requires_transaction_reconciliation() =>
           Err(cancelled)
-        Err(_) => Err(primary.unwrap_or(TerminalRetention(issue)))
+        Err(_) => Err(primary)
       }
-    Err(issue) => Err(primary.unwrap_or(TerminalRetention(issue)))
+    Err(_) => Err(primary)
   }
 }
 
@@ -554,8 +600,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         returned_source_credentials~,
       )
       .map(saved => {
-        if values_failure is Some(ResultStoreCapacityExceeded) &&
-          observe_capacity_failure is Some(observe) {
+        if observe_capacity_failure is Some(observe) {
           observe(saved)
         }
       })

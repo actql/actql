@@ -1275,12 +1275,17 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
 }
 
 ///|
-priv enum NativeLocalRunWork[Output, Failure] {
+priv enum NativeLocalPureInput[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
   File(
     NativeLocalFileWorkInputs[Failure],
     @host.ClientSourceDelegationOriginal?,
   )
+}
+
+///|
+priv enum NativeLocalRunWork[Output, Failure] {
+  Pure(NativeLocalPureInput[Failure])
   Special(NativeLocalAcceptedWork[Output, Failure])
 }
 
@@ -1322,14 +1327,14 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         file.original.prepared_sources() is Some(_) else {
         return Err((ports.refuse)(Publication(SourceGeometry)))
       }
-      Ok(NativeLocalRunWork::File(file, source_delegation))
+      Ok(NativeLocalRunWork::Pure(File(file, source_delegation)))
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
   } else {
     guard inputs.values is Some(values) else {
       return Err((ports.refuse)(CompiledRun(ResultPolicyUnavailable)))
     }
-    let prepare = (_, _, _, _) => Ok(NativeLocalRunWork::Values(values))
+    let prepare = (_, _, _, _) => Ok(NativeLocalRunWork::Pure(Values(values)))
     (
       OrdinaryValues(values.result_policy_cid, values.result_policy_wire),
       prepare,
@@ -1361,7 +1366,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   }
   if @host.client_submitted_intent_execution_profile(accepted.intent) is Debug &&
     policy.debug_resume is None {
-    guard work is Values(physical) else {
+    guard work is Pure(Values(physical)) else {
       return Err((ports.refuse)(CompiledRun(CompiledRunUnavailable)))
     }
     let owner = match (physical.borrow_managed)() {
@@ -1381,8 +1386,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
   let saved = match work {
     Special(execute) =>
       return execute({ run, accepted, operation, store, publisher, })
-    Values(physical) =>
-      self.publish_original_local_values(
+    Pure(input) => {
+      let published = self.publish_original_local_pure(
         host,
         policy,
         prepared,
@@ -1391,7 +1396,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         operation,
         store,
         publisher,
-        physical,
+        input,
         () => ports.authoring_evidence(prepared),
         () => ports.publication_time(),
         ports.retain,
@@ -1399,47 +1404,11 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         yield_turn=values_yield_turn,
         observe_values_failure~,
       )
-    File(file, delegation) => {
-      let authoring = match ports.authoring_evidence(prepared) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let (entry, generations) = match (file.prepare)(run, publisher) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if delegation is Some(original) &&
-        !entry.bind_row_source_delegation(original) {
-        file.original.cancel_unclaimed_entry()
-        return Err((ports.refuse)(Publication(SourceGeometry)))
-      }
-      let published = self.publish_original_local_file(
-        host,
-        entry,
-        run,
-        operation,
-        store,
-        publisher,
-        selection,
-        file.normalization,
-        generations,
-        authoring,
-        () => ports.publication_time(),
-        file.original,
-        ports.retain,
-        file.stop,
-        file.yield_turn,
-      )
-      if published is Err(_) {
-        // A refusal before the File claim can abandon the entry in its
-        // original Read. If that Read has not returned, keep the entry.
+      if published is Err(_) && input is File(file, _) {
+        // Abandon only an unclaimed entry in its original returned Read.
         file.original.cancel_unclaimed_entry()
       }
       published
-      .map(pair => {
-        (pair.0, pair.1.map(issue => (ports.refuse)(Publication(issue))))
-      })
-      .map_err(issue => (ports.refuse)(Publication(issue)))
     }
   }
   saved.bind(pair => {

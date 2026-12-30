@@ -37,28 +37,71 @@ pub(all) enum NativeLocalValuesExecutionPublicationIssue {
 }
 
 ///|
-priv enum NativeLocalValuesSave {
-  ReadyValuesSave(
+priv enum NativePreparedPureInput[E] {
+  PreparedValues(
+    NativeLocalValuesWorkInputs[E],
+    Array[@native_publication.NativeCapturedResultPublicationContext],
+  )
+  PreparedFiles(
+    NativeLocalFileWorkInputs[E],
+    NativeClientRelationFileWorkEntry,
+    Array[String],
+  )
+}
+
+///|
+priv enum NativeLocalPureSave {
+  PureReady(
     @native_publication.NativePreparedCapturedRunPublication,
     NativeAtomicValuesTerminal,
     Int32,
   )
-  CancelledBeforeValuesStart
-  CancelledValuesSave
+  CancelledBeforeStart
+  CancelledSave
+  PureRefused(NativeLocalValuesExecutionPublicationIssue)
 }
 
 ///|
-priv struct NativeStoppedValuesWork {
-  start : NativeClientWorkFirstStart
-  failure : NativeLocalValuesTerminalFailure
-  diagnostic : String?
+priv enum NativePureStop {
+  StoppedSource(
+    NativeLocalFailedSourceWork,
+    Result[Unit, @local.ClientInstalledManagedRunIssue],
+    Bool,
+  )
+  StoppedExecution(
+    NativeClientWorkFirstStart,
+    NativeLocalValuesTerminalFailure,
+    String?,
+  )
+  DebugStop(NativeClientWorkFirstStart, @host.ClientDebugPark, Bool)
+  PendingCarrier(NativeClientWorkFirstStart, NativeClientValuesWorkFailure)
 }
 
 ///|
-/// Compute, prepare and finish the ordinary Values publication under the
-/// original Store, Work and Journal. The callers retain those same handles
-/// for cleanup and project the single saved terminal into their public shapes.
-async fn[E] NativeLocalJournalCapture::publish_original_local_values(
+/// The checked inputs supply different physical Work. They borrow one
+/// publication attempt and return their original handles to this owner.
+priv struct NativePurePublication {
+  journal : NativeLocalJournalCapture
+  host : NativeLocalHostConnection
+  run : NativeLocalValuesRunDefinition
+  selection : NativeLocalValuesRunSelection
+  operation : NativeLocalStoreOperation
+  store : @publication_store.Store
+  publisher : NativeLocalPublisherBinding
+  authoring : @publication.RunEvidenceValue
+  now : () -> String
+  retain : (NativeLocalValuesPublicationStage) -> Unit
+  intent : @native_publication.NativeRunPublicationIntent
+  occurrence : @native_publication.NativeRunPublicationOccurrence
+  mut stopped : NativePureStop?
+  custody : Ref[@publication_store.CapturedContentCustody?]
+  mut credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
+}
+
+///|
+/// One Business scope, one original publication and one terminal Write.
+/// The input owner supplies the physical Work and its return evidence.
+async fn[E] NativeLocalJournalCapture::publish_original_local_pure(
   self : Self,
   host : NativeLocalHostConnection,
   policy : NativeLocalRunPolicyBinding,
@@ -68,7 +111,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   publisher : NativeLocalPublisherBinding,
-  input : NativeLocalValuesWorkInputs[E],
+  input : NativeLocalPureInput[E],
   authoring : () -> Result[@publication.RunEvidenceValue, E],
   now : () -> String,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
@@ -79,22 +122,43 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   let { compiled, definition, retention, } = run
   let { result_payload_bytes, attempt, request, .. } = selection
   let reference = selection.original.reference
-  let contexts = match
-    publisher.original_values_result_contexts(
-      compiled,
-      retention,
-      input.result_policy_cid,
-      [],
-      result_payload_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(refuse(Generation(issue)))
+  let physical = match input {
+    Values(values) => {
+      let contexts = match
+        publisher.original_values_result_contexts(
+          compiled,
+          retention,
+          values.result_policy_cid,
+          [],
+          result_payload_bytes,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(refuse(Generation(issue)))
+      }
+      retain(ResultContexts(contexts))
+      let evidence = match authoring() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      (PreparedValues(values, contexts), evidence)
+    }
+    File(file, delegation) => {
+      let evidence = match authoring() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let (entry, generations) = match (file.prepare)(run, publisher) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if delegation is Some(original) &&
+        !entry.bind_row_source_delegation(original) {
+        return Err(refuse(SourceGeometry))
+      }
+      (PreparedFiles(file, entry, generations), evidence)
+    }
   }
-  retain(ResultContexts(contexts))
-  let authoring = match authoring() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
+  let (physical, authoring) = physical
   let (intent, occurrence) = match
     publisher.original_values_publication_intent(attempt, now()) {
     Ok(value) => value
@@ -104,242 +168,51 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(refuse(BusinessEntry(issue)))
   }
-  let stopped : Ref[NativeStoppedValuesWork?] = Ref(None)
-  let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
-  let cancelled_at_turn = Ref(false)
-  let debug_stop = () => {
-    policy.debug_resume.bind(debug => debug.session.stop_reason)
+  let publication : NativePurePublication = {
+    journal: self,
+    host,
+    run,
+    selection,
+    operation,
+    store,
+    publisher,
+    authoring,
+    now,
+    retain,
+    intent,
+    occurrence,
+    stopped: None,
+    custody: Ref(None),
+    credentials: [],
   }
-  let stopped_debug : Ref[
-    (NativeClientWorkFirstStart, @host.ClientDebugPark, Bool)?,
-  ] = Ref(None)
-  // The combined Store lends its original Read to control operations while
-  // the Values scheduler is waiting. Fence the next advance on a committed stop.
-  let cooperative_turn = if store.uses_combined_publication() {
-    yield_turn
-  } else {
-    None
-  }
-  let run_observation = self.installed_run_observation()
-  let observe_task = run_observation.map(observer => {
-    let key = publisher.observation_key()
-    (ordinal, duration) => {
-      let fact = match duration {
-        None => ObservedTaskStart(ordinal)
-        Some(elapsed) => ObservedTaskCompletion(ordinal, elapsed)
-      }
-      (observer.emit)(key, fact)
-    }
-  })
-  async fn prepare_save() -> Result[NativeLocalValuesSave, E] noraise {
-    let managed = match (input.borrow_managed)() {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard input.requirements is Some(requirements) else {
-      return Err(refuse(ValuesWork(None)))
-    }
-    let (principal, connection) = policy.subjects()
-    let opened = host.open_original_values_work(
-      operation,
-      principal,
-      connection,
-      request,
-      prepared,
-      compiled,
-      definition,
-      input.installed_contracts,
-      input.values_body,
-      input.fragment_body,
-      input.ordered_body,
-      requirements,
-      managed~,
-      publisher=Some(publisher),
-      debug_start=policy.debug_resume.map(requested => {
-        live: None,
-        policy,
-        requested,
-        result_policy_cid: input.result_policy_cid,
-        retain: input.retain_work,
-      }),
-      decision_store=Some(store),
-      observe_task~,
-      schedule_clock=match run_observation {
-        Some(observer) => observer.now
-        None => () => 0.0
-      },
-      yield_turn=async fn() noraise {
-        match cooperative_turn {
-          None => true
-          Some(turn) => {
-            let (proceed, stop_requested) = operation.with_original_run_control(
-              publisher.namespace_id,
-              publisher.authority.scope,
-              @publication.publication_contract_identity(definition),
-              turn,
-            )
-            cancelled_at_turn.val = stop_requested
-            proceed && !stop_requested
-          }
-        }
-      },
-    )
-    guard opened is Some(opened) else { return Err(refuse(ValuesWork(None))) }
-    let work = match opened {
-      Ok(value) => {
-        (input.retain_work)(opened)
-        value
-      }
-      Err(issue) if issue.issue is Start(CancelledBeforeStart) && issue.close() =>
-        return Ok(CancelledBeforeValuesStart)
-      Err(issue) if cancelled_at_turn.val &&
-        issue.issue is Execution(Fenced) &&
-        issue.close() => return Ok(CancelledValuesSave)
-      Err(issue) => {
-        // A stop reason alone is not confirmation. Retain the exact
-        // parked generation only after the original driver returns cleanup.
-        if issue.issue is Execution(Fenced) &&
-          debug_stop() is Some(reason) &&
-          issue.close() {
-          match reason {
-            ClosedWhilePaused(start, park) =>
-              stopped_debug.val = Some((start, park, true))
-            ExpiredWhilePaused(start, park) =>
-              stopped_debug.val = Some((start, park, false))
-            CancelledByControl => return Ok(CancelledValuesSave)
-          }
-          return Err(refuse(ValuesWork(Some(issue.issue))))
-        }
-        let first = match issue.failed_start {
-          Some(_) as original => original
-          None => issue.carrier_start
-        }
-        if first is Some(start) && issue.close() {
-          stopped.val = Some({
-            start,
-            failure: original_values_terminal_failure(issue.issue),
-            diagnostic: observe_values_failure.bind(_ => {
-              original_values_budget_event(issue, publisher, start)
-            }),
-          })
-        } else {
-          (input.retain_work)(opened)
-          if issue.carrier_start is Some(_) {
-            pending_carrier.val = Some(issue)
-          }
-        }
-        return Err(
-          refuse(
-            ValuesWork(Some(native_client_values_work_failure_issue(issue))),
-          ),
-        )
-      }
-    }
-    match
-      work.prepare_original_values_publication(
-        publisher,
-        reference,
+  let saved = match physical {
+    PreparedValues(input, contexts) =>
+      publication.stage_values(
+        input,
         contexts,
-        authoring,
-        intent,
-        occurrence,
-        result_payload_bytes.to_int(),
-        retain_service=Some(service => retain(RetainedService(service))),
-      ) {
-      Ok((pending, terminal, evidence_entries)) => {
-        retain(PreparedSave(pending))
-        Ok(ReadyValuesSave(pending, terminal, evidence_entries))
-      }
-      Err(issue) if issue.save_was_cancelled() => Ok(CancelledValuesSave)
-      Err(issue) => {
-        if issue is Prepare(Publication(PrepareCleanup(_, failures))) &&
-          failures.any(failure => failure.return_writer is Some(_)) &&
-          work.start is FirstValuesStart(start) {
-          // The original writer can still have a partial payload. Close
-          // returns it and its Work before reopening this terminal Read.
-          operation.receiver.run_stop_after_return = Some(() => {
-            self
-            .with_original_read(_ => {
-              self.finish_returned_run_in_original_read(
-                start,
-                publisher,
-                reference,
-                compiled,
-                now(),
-                returned_source_credentials=[],
-              )
-            })
-            .bind(result => result)
-            .map(_ => None)
-          })
-        } else if original_values_publication_capacity_failure(issue)
-          is Some(failure) &&
-          work.start is FirstValuesStart(start) &&
-          work.close() {
-          stopped.val = Some({ start, failure, diagnostic: None, })
-        }
-        Err(refuse(Preparation(issue)))
-      }
+        policy,
+        prepared,
+        yield_turn,
+        observe_values_failure is Some(_),
+      )
+    PreparedFiles(file, entry, generations) =>
+      Ok(publication.stage_acquired(file, entry, generations))
+  }
+  // Only this original Business return allows a terminal Write. Preserve the
+  // primary refusal if the return itself failed, leaving ownership intact.
+  let returned = return_original_publication_to_read(Some(operation), retain)
+  let saved = match saved {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  if returned is Err(issue) {
+    return match saved {
+      PureRefused(primary) if !primary.cancelled_save() => Err(refuse(primary))
+      _ => Err(refuse(issue))
     }
   }
-  let saved = prepare_save()
-  let returned = operation
-    .return_business_to_original_read()
-    .map(_ => retain(BusinessEntered(false)))
-    .map_err(issue => refuse(BusinessReturn(issue)))
-  if returned is Ok(_) &&
-    saved is Err(work_issue) &&
-    stopped_debug.val is Some((start, park, interrupted)) &&
-    self.retain_original_work_failure_in_original_read(
-      FirstValuesStart(start),
-      publisher,
-      reference,
-      @host.client_compiled_run_result_names(compiled),
-      now(),
-      execution_unknown=interrupted,
-      stopped_debug_park=Some(park),
-      returned_source_credentials=[],
-    )
-    is Ok(confirmed) {
-    return Ok((confirmed, Some(work_issue)))
-  }
-  if returned is Ok(_) &&
-    saved is Err(work_issue) &&
-    pending_carrier.val is Some(failure) &&
-    failure.carrier_start is Some(start) &&
-    self.retain_original_work_failure_in_original_read(
-      FirstValuesStart(start),
-      publisher,
-      reference,
-      @host.client_compiled_run_result_names(compiled),
-      now(),
-      execution_unknown=true,
-      returned_source_credentials=[],
-    )
-    is Ok(observed) {
-    failure.carrier_reconciliation_retained = true
-    return Ok((observed, Some(work_issue)))
-  }
-  if returned is Ok(_) &&
-    saved is Err(work_issue) &&
-    stopped.val is Some({ start, failure, diagnostic, }) &&
-    self.retain_original_work_failure_in_original_read(
-      FirstValuesStart(start),
-      publisher,
-      reference,
-      @host.client_compiled_run_result_names(compiled),
-      now(),
-      values_failure=Some(failure),
-      returned_source_credentials=[],
-    )
-    is Ok(confirmed) {
-    if observe_values_failure is Some(observe) && diagnostic is Some(detail) {
-      observe(detail)
-    }
-    return Ok((confirmed, Some(work_issue)))
-  }
-  match saved.bind(value => returned.map(_ => value)) {
-    Ok(ReadyValuesSave(pending, terminal, evidence_entries)) =>
+  match saved {
+    PureReady(pending, terminal, evidence_entries) =>
       self
       .finish_original_local_publication(
         publisher,
@@ -349,10 +222,11 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         Atomic(terminal),
         evidence_entries,
         retain,
+        terminal_content=publication.custody.val,
       )
       .map(value => (value, None))
       .map_err(refuse)
-    Ok(CancelledBeforeValuesStart) => {
+    CancelledBeforeStart => {
       let (principal, connection) = policy.subjects()
       let authority = self
         .admit_run_read_in_original_read(principal, connection)
@@ -387,43 +261,484 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         }
       })
     }
-    Ok(CancelledValuesSave) =>
+    PureRefused(issue) if publication.stopped is Some(stopped) =>
       self
-      .finish_original_pure_cancelled(publisher, reference, compiled, returned_source_credentials=[])
+      .finish_closed_original_pure_in_original_read(
+        operation, stopped, publisher, reference, compiled, now, issue, observe_values_failure,
+      )
+      .map(pair => (pair.0, pair.1.map(refuse)))
+      .map_err(refuse)
+    PureRefused(issue) if !issue.cancelled_save() => Err(refuse(issue))
+    CancelledSave | PureRefused(_) =>
+      self
+      .finish_original_pure_cancelled(
+        publisher,
+        reference,
+        compiled,
+        terminal_content=publication.custody.val,
+        retain~,
+        returned_source_credentials=publication.credentials,
+      )
       .map(value => (value, None))
       .map_err(refuse)
-    Err(issue) => Err(issue)
   }
 }
 
 ///|
-/// These refusals are decided by the Result writer before publication. The
-/// preparation has returned its staged payloads before this failure is saved.
-fn original_values_publication_capacity_failure(
-  issue : NativeOriginalValuesPublicationPreparationIssue,
+async fn[E] NativePurePublication::stage_values(
+  self : Self,
+  input : NativeLocalValuesWorkInputs[E],
+  contexts : Array[@native_publication.NativeCapturedResultPublicationContext],
+  policy : NativeLocalRunPolicyBinding,
+  prepared : @host.PreparedClientProgram,
+  yield_turn : (async () -> Bool noraise)?,
+  diagnostics : Bool,
+) -> Result[NativeLocalPureSave, E] noraise {
+  let {
+    host,
+    run,
+    selection,
+    operation,
+    store,
+    publisher,
+    authoring,
+    now,
+    retain,
+    intent,
+    occurrence,
+    ..
+  } = self
+  let { compiled, definition, .. } = run
+  let { result_payload_bytes, request, .. } = selection
+  let reference = selection.original.reference
+  let cancelled_at_turn = Ref(false)
+  let debug_stop = () => {
+    policy.debug_resume.bind(debug => debug.session.stop_reason)
+  }
+  // The combined Store lends its original Read to control operations while
+  // the Values scheduler is waiting. Fence the next advance on a committed stop.
+  let cooperative_turn = if store.uses_combined_publication() {
+    yield_turn
+  } else {
+    None
+  }
+  let run_observation = self.journal.installed_run_observation()
+  let observe_task = run_observation.map(observer => {
+    let key = publisher.observation_key()
+    (ordinal, duration) => {
+      let fact = match duration {
+        None => ObservedTaskStart(ordinal)
+        Some(elapsed) => ObservedTaskCompletion(ordinal, elapsed)
+      }
+      (observer.emit)(key, fact)
+    }
+  })
+  let managed = match (input.borrow_managed)() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard input.requirements is Some(requirements) else {
+    return Ok(PureRefused(ValuesWork(None)))
+  }
+  let (principal, connection) = policy.subjects()
+  let opened = host.open_original_values_work(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    input.installed_contracts,
+    input.values_body,
+    input.fragment_body,
+    input.ordered_body,
+    requirements,
+    managed~,
+    publisher=Some(publisher),
+    debug_start=policy.debug_resume.map(requested => {
+      live: None,
+      policy,
+      requested,
+      result_policy_cid: input.result_policy_cid,
+      retain: input.retain_work,
+    }),
+    decision_store=Some(store),
+    observe_task~,
+    schedule_clock=match run_observation {
+      Some(observer) => observer.now
+      None => () => 0.0
+    },
+    yield_turn=async fn() noraise {
+      match cooperative_turn {
+        None => true
+        Some(turn) => {
+          let (proceed, stop_requested) = operation.with_original_run_control(
+            publisher.namespace_id,
+            publisher.authority.scope,
+            @publication.publication_contract_identity(definition),
+            turn,
+          )
+          cancelled_at_turn.val = stop_requested
+          proceed && !stop_requested
+        }
+      }
+    },
+  )
+  guard opened is Some(opened) else { return Ok(PureRefused(ValuesWork(None))) }
+  let work = match opened {
+    Ok(value) => {
+      (input.retain_work)(opened)
+      value
+    }
+    Err(issue) if issue.issue is Start(CancelledBeforeStart) && issue.close() =>
+      return Ok(CancelledBeforeStart)
+    Err(issue) if cancelled_at_turn.val &&
+      issue.issue is Execution(Fenced) &&
+      issue.close() => return Ok(CancelledSave)
+    Err(issue) => {
+      // A stop reason alone is not confirmation. Retain the exact
+      // parked generation only after the original driver returns cleanup.
+      if issue.issue is Execution(Fenced) &&
+        debug_stop() is Some(reason) &&
+        issue.close() {
+        match reason {
+          ClosedWhilePaused(start, park) =>
+            self.stopped = Some(DebugStop(start, park, true))
+          ExpiredWhilePaused(start, park) =>
+            self.stopped = Some(DebugStop(start, park, false))
+          CancelledByControl => return Ok(CancelledSave)
+        }
+        return Ok(PureRefused(ValuesWork(Some(issue.issue))))
+      }
+      let first = match issue.failed_start {
+        Some(_) as original => original
+        None => issue.carrier_start
+      }
+      if first is Some(start) && issue.close() {
+        self.stopped = Some(
+          StoppedExecution(
+            start,
+            original_values_terminal_failure(issue.issue),
+            if diagnostics {
+              original_values_budget_event(issue, publisher, start)
+            } else {
+              None
+            },
+          ),
+        )
+      } else {
+        (input.retain_work)(opened)
+        if issue.carrier_start is Some(start) {
+          self.stopped = Some(PendingCarrier(start, issue))
+        }
+      }
+      return Ok(
+        PureRefused(
+          ValuesWork(Some(native_client_values_work_failure_issue(issue))),
+        ),
+      )
+    }
+  }
+  match
+    work.prepare_original_values_publication(
+      publisher,
+      reference,
+      contexts,
+      authoring,
+      intent,
+      occurrence,
+      result_payload_bytes.to_int(),
+      retain_service=Some(service => retain(RetainedService(service))),
+    ) {
+    Ok((pending, terminal, evidence_entries)) => {
+      retain(PreparedSave(pending))
+      Ok(PureReady(pending, terminal, evidence_entries))
+    }
+    Err(issue) => {
+      let primary = NativeLocalValuesExecutionPublicationIssue::Preparation(
+        issue,
+      )
+      if primary.pending_writer() && work.start is FirstValuesStart(start) {
+        // The original writer can still have a partial payload. Close
+        // returns it and its Work before reopening this terminal Read.
+        operation.receiver.run_stop_after_return = Some(() => {
+          self.journal
+          .with_original_read(_ => {
+            self.journal.finish_returned_run_in_original_read(
+              start,
+              publisher,
+              reference,
+              compiled,
+              now(),
+              returned_source_credentials=[],
+            )
+          })
+          .bind(result => result)
+          .map(_ => None)
+        })
+      } else if original_publication_capacity_failure(primary) is Some(failure) &&
+        work.start is FirstValuesStart(start) &&
+        work.close() {
+        self.stopped = Some(StoppedExecution(start, failure, None))
+      }
+      Ok(PureRefused(primary))
+    }
+  }
+}
+
+///|
+async fn[E] NativePurePublication::stage_acquired(
+  self : Self,
+  file : NativeLocalFileWorkInputs[E],
+  entry : NativeClientRelationFileWorkEntry,
+  generations : Array[String],
+) -> NativeLocalPureSave noraise {
+  let {
+    host,
+    run,
+    selection,
+    operation,
+    store,
+    publisher,
+    authoring,
+    now,
+    retain,
+    intent,
+    occurrence,
+    custody,
+    ..
+  } = self
+  let reference = selection.original.reference
+  let original = file.original
+  let normalization = file.normalization
+  let yield_turn = file.yield_turn
+  let terminal = publisher.atomic_values_terminal(reference)
+  let (acquired, stop_requested) = operation.with_original_run_control(
+    publisher.namespace_id,
+    publisher.authority.scope,
+    @publication.publication_contract_identity(run.definition),
+    () => {
+      let opened = host.open_original_managed_relation_files_source_work(
+        operation,
+        entry,
+        selection.attempt,
+        16,
+        100000,
+        now,
+        decision_store=Some(store),
+        keyed_publisher=Some(publisher),
+        project_file_site=original.project_site,
+        yield_turn~,
+        select_placed=original.select_placed_task(publisher, intent, occurrence),
+        compute_engine=original.compute,
+      )
+      let mut stopped_source = match opened {
+        Ok(_) => None
+        Err(failure) => {
+          let stopped = failure.take_closed_acquisition()
+          if failure.failed_acquisition is Some(source) {
+            original.acquisition_failure = Some(
+              self.journal.defer_late_source_failure(
+                operation,
+                source,
+                publisher,
+                selection.original.reference,
+                run.compiled,
+                now,
+              ),
+            )
+            failure.failed_acquisition = None
+          }
+          stopped
+        }
+      }
+      if stopped_source is None {
+        original.retain_work(opened)
+      }
+      let saved = opened
+        .map_err(failure => SourceWork(failure.issue()))
+        .bind(work => {
+          if work.plan is TerminalFileExecution(_) {
+            return work.prepare_terminal_source_publication(
+              publisher,
+              run,
+              selection.result_payload_bytes,
+              normalization,
+              authoring,
+              intent,
+              occurrence,
+              terminal,
+              retain,
+              custody,
+            )
+          }
+          guard selection.result_payload_bytes > 0L &&
+            selection.result_payload_bytes <= 2147483647L &&
+            work.publication_limits(selection.result_payload_bytes.to_int())
+            is Some((_, limits)) &&
+            work.publication_entry_limits() is Some((_, evidence_entries)) else {
+            return Err(SourceGeometry)
+          }
+          work
+          .prepare_original_local_file_publication(
+            publisher,
+            normalization,
+            run,
+            generations,
+            selection.result_payload_bytes,
+            authoring,
+            intent,
+            occurrence,
+            limits,
+            retain,
+            terminal=Some(terminal),
+          )
+          .map(value => {
+            terminal.observe_source_return(
+              work,
+              work.retire_sealed_file_execution(),
+            )
+            (value, evidence_entries)
+          })
+        })
+      if saved is Err(issue) &&
+        opened is Ok(work) &&
+        work.start is FirstValuesStart(start) {
+        let start_fenced = work.access.base.primary
+          is Some(Start(NeedsOriginalReconciliation))
+        let capacity_failure = original_publication_capacity_failure(issue)
+        let needs_return = capacity_failure is Some(_) ||
+          start_fenced ||
+          issue.pending_writer()
+        let managed = match work.access.source {
+          ManagedRelationFiles(owner, _) if work.placed_execution => Some(owner)
+          ManagedRelationFiles(owner, _)
+          | ManagedWholeRelationFiles(owner, _) if needs_return => Some(owner)
+          _ => None
+        }
+        if managed is Some(managed) {
+          let source : NativeLocalFailedSourceWork = {
+            start,
+            managed,
+            failure: None,
+            placed: work.placed_execution,
+            cancel_only: false,
+            returned_source_credentials: work.returned_source_credentials,
+          }
+          if (start_fenced || capacity_failure is Some(_)) &&
+            !work.placed_execution &&
+            custody.val is None &&
+            work.close() {
+            original.work = None
+            stopped_source = Some(source)
+          } else {
+            original.acquisition_failure = Some(
+              self.journal.defer_late_source_failure(
+                operation,
+                source,
+                publisher,
+                selection.original.reference,
+                run.compiled,
+                now,
+                values_failure=capacity_failure,
+                observe_capacity_failure=capacity_failure.map(_ => {
+                  state => retain(ObservedCapacityFailure(state))
+                }),
+              ),
+            )
+          }
+        }
+      }
+
+      (saved, stopped_source)
+    },
+    stop=file.stop,
+  )
+  self.credentials = terminal.returned_source_credentials
+  let (saved, source) = acquired
+  if source is Some(source) {
+    self.stopped = Some(
+      StoppedSource(
+        source,
+        @local.retire_installed_managed_run(source.managed),
+        stop_requested,
+      ),
+    )
+  }
+  match saved {
+    Ok((pending, entries)) => PureReady(pending, terminal, entries)
+    Err(issue) => PureRefused(issue)
+  }
+}
+
+///|
+// Only the captured writer knows whether it returned a partial payload.
+// Keep that distinction for cancellation, late cleanup and capacity refusal.
+fn NativeLocalValuesExecutionPublicationIssue::captured_preparation(
+  self : Self,
+) -> @native_publication.NativeCapturedRunPublicationPreparationIssue? {
+  match self {
+    Preparation(Prepare(Publication(original)))
+    | SourceSave(Prepare(CapturedPublication(original))) => Some(original)
+    _ => None
+  }
+}
+
+///|
+fn NativeLocalValuesExecutionPublicationIssue::pending_writer(
+  self : Self,
+) -> Bool {
+  self.captured_preparation() is Some(PrepareCleanup(_, failures)) &&
+  failures.any(failure => failure.return_writer is Some(_))
+}
+
+///|
+fn NativeLocalValuesExecutionPublicationIssue::cancelled_save(
+  self : Self,
+) -> Bool {
+  self.captured_preparation() is Some(Prepare(Output(_, SaveCancelled)))
+}
+
+///|
+fn original_publication_capacity_failure(
+  issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
   match issue {
-    Prepare(Work(Export(Export(Output(Admission(CaptureLimit)))))) =>
-      Some(
+    SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))) =>
+      return Some(
+        ValuesCapacityExceeded(
+          "File publication exceeded its execution_bytes limit",
+        ),
+      )
+    Preparation(Prepare(Work(Export(Export(Output(Admission(CaptureLimit)))))))
+    | SourceSave(
+      Prepare(Work(LocalExport(Export(Output(Admission(CaptureLimit)))))),
+    ) =>
+      return Some(
         ValuesCapacityExceeded(
           "Result publication exceeded the captured output capacity.",
         ),
       )
-    Prepare(
-      Publication(
-        Prepare(Output(_, Preparation(PublicationCapacityExceeded(refusal)))),
-      ),
-    ) =>
+    _ => ()
+  }
+  // PrepareCleanup, uncertain ACKs and authority failures are not proof of
+  // refusal. Only a completed preparation return can settle the Run.
+  guard issue.captured_preparation() is Some(Prepare(primary)) else {
+    return None
+  }
+  match primary {
+    Output(_, Preparation(PublicationCapacityExceeded(refusal))) =>
       @local.publication_capacity_failure(refusal).map(problem => {
         ValuesCapacityExceeded(problem.1)
       })
-    Prepare(Publication(Prepare(Output(_, ResultByteLimit(refusal))))) =>
+    Output(_, ResultByteLimit(refusal)) =>
       Some(
         ValuesCapacityExceeded(
           "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",
         ),
       )
-    Prepare(Publication(Prepare(Output(_, Store(Database(CapacityExceeded)))))) =>
+    Output(_, Store(Database(CapacityExceeded))) =>
       Some(ResultStoreCapacityExceeded)
     _ => None
   }
@@ -791,102 +1106,6 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
 }
 
 ///|
-priv struct NativeLocalSourcePublicationWork {
-  saved : Result[
-    (@native_publication.NativePreparedCapturedRunPublication, Int32),
-    NativeLocalValuesExecutionPublicationIssue,
-  ]
-  stopped_source : NativeLocalFailedSourceWork?
-  content : @publication_store.CapturedContentCustody?
-}
-
-///|
-async fn NativeLocalJournalCapture::drive_original_local_source_publication(
-  self : Self,
-  run : NativeLocalValuesRunDefinition,
-  operation : NativeLocalStoreOperation,
-  publisher : NativeLocalPublisherBinding,
-  reference : NativeClientSubmissionReference,
-  now : () -> String,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
-  drive : async (NativeAtomicValuesTerminal) -> NativeLocalSourcePublicationWork noraise,
-  stop~ : (() -> Unit)? = None,
-) -> Result[
-  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
-  NativeLocalValuesExecutionPublicationIssue,
-] noraise {
-  let terminal = publisher.atomic_values_terminal(reference)
-  retain(BusinessEntered(true))
-  if operation.enter_business_from_original_read() is Err(issue) {
-    return Err(BusinessEntry(issue))
-  }
-  let ({ saved, stopped_source, content, }, stop_requested) = operation.with_original_run_control(
-    publisher.namespace_id,
-    publisher.authority.scope,
-    @publication.publication_contract_identity(run.definition),
-    () => drive(terminal),
-    stop~,
-  )
-  let managed_return = stopped_source.map(source => {
-    @local.retire_installed_managed_run(source.managed)
-  })
-  if operation.return_business_to_original_read() is Err(issue) {
-    return match saved {
-      Err(primary) => Err(primary)
-      Ok(_) => Err(BusinessReturn(issue))
-    }
-  }
-  retain(BusinessEntered(false))
-  if saved is Err(issue) &&
-    stopped_source is Some(source) &&
-    managed_return is Some(returned) &&
-    finish_stopped_source_execution(operation, source.managed, returned) {
-    return self.finish_closed_original_source_in_original_read(
-      source,
-      publisher,
-      reference,
-      run.compiled,
-      now,
-      stop_requested,
-      Some(issue),
-      values_failure=original_file_publication_capacity_failure(issue),
-    )
-  }
-  match saved {
-    Ok((pending, evidence_entries)) =>
-      self
-      .finish_original_local_publication(
-        publisher,
-        reference,
-        run.compiled,
-        pending,
-        Atomic(terminal),
-        evidence_entries,
-        retain,
-        terminal_content=content,
-      )
-      .map(value => (value, None))
-    Err(
-      SourceSave(
-        Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
-      )
-      | Preparation(Prepare(Publication(Prepare(Output(_, SaveCancelled))))),
-    ) =>
-      self
-      .finish_original_pure_cancelled(
-        publisher,
-        reference,
-        run.compiled,
-        terminal_content=content,
-        retain~,
-        returned_source_credentials=terminal.returned_source_credentials,
-      )
-      .map(value => (value, None))
-    Err(issue) => Err(issue)
-  }
-}
-
-///|
 fn finish_stopped_source_execution(
   operation : NativeLocalStoreOperation,
   managed : @local.ClientInstalledManagedRun,
@@ -902,225 +1121,6 @@ fn finish_stopped_source_execution(
       @local.retire_installed_managed_run(managed) is Ok(_)
     Err(_) => false
   }
-}
-
-///|
-/// The Store releases its original Read before any DuckDB callback waits.
-/// Preparation, close duties and terminal publication retain that same Run.
-fn original_file_publication_capacity_failure(
-  issue : NativeLocalValuesExecutionPublicationIssue,
-) -> NativeLocalValuesTerminalFailure? {
-  match issue {
-    SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))) =>
-      Some(
-        ValuesCapacityExceeded(
-          "File publication exceeded its execution_bytes limit",
-        ),
-      )
-    SourceSave(
-      Prepare(
-        CapturedPublication(
-          Prepare(Output(_, Store(Database(CapacityExceeded)))),
-        ),
-      ),
-    )
-    | Preparation(
-      Prepare(
-        Publication(Prepare(Output(_, Store(Database(CapacityExceeded))))),
-      ),
-    ) => Some(ResultStoreCapacityExceeded)
-    _ => None
-  }
-}
-
-///|
-async fn NativeLocalJournalCapture::publish_original_local_file(
-  self : Self,
-  host : NativeLocalHostConnection,
-  entry : NativeClientRelationFileWorkEntry,
-  run : NativeLocalValuesRunDefinition,
-  operation : NativeLocalStoreOperation,
-  store : @publication_store.Store,
-  publisher : NativeLocalPublisherBinding,
-  selection : NativeLocalValuesRunSelection,
-  normalization : @host.ClientLocalNormalization,
-  generations : Array[String],
-  authoring : @publication.RunEvidenceValue,
-  now : () -> String,
-  original : NativeLocalFileRun,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
-  stop : (() -> Unit)?,
-  yield_turn : async () -> Bool noraise,
-) -> Result[
-  (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
-  NativeLocalValuesExecutionPublicationIssue,
-] noraise {
-  let (intent, occurrence) = match
-    publisher.original_pure_publication_intent(selection.attempt, now()) {
-    Ok(value) => value
-    Err(issue) => return Err(Generation(issue))
-  }
-  self.drive_original_local_source_publication(
-    run,
-    operation,
-    publisher,
-    selection.original.reference,
-    now,
-    retain,
-    terminal => {
-      let opened = host.open_original_managed_relation_files_source_work(
-        operation,
-        entry,
-        selection.attempt,
-        16,
-        100000,
-        now,
-        decision_store=Some(store),
-        keyed_publisher=Some(publisher),
-        project_file_site=original.project_site,
-        yield_turn~,
-        select_placed=original.select_placed_task(publisher, intent, occurrence),
-        compute_engine=original.compute,
-      )
-      let mut stopped_source = match opened {
-        Ok(_) => None
-        Err(failure) => {
-          let stopped = failure.take_closed_acquisition()
-          if failure.failed_acquisition is Some(source) {
-            original.acquisition_failure = Some(
-              self.defer_late_source_failure(
-                operation,
-                source,
-                publisher,
-                selection.original.reference,
-                run.compiled,
-                now,
-              ),
-            )
-            failure.failed_acquisition = None
-          }
-          stopped
-        }
-      }
-      if stopped_source is None {
-        original.retain_work(opened)
-      }
-      let custody = Ref(None)
-      let saved = opened
-        .map_err(failure => SourceWork(failure.issue()))
-        .bind(work => {
-          if work.plan is TerminalFileExecution(_) {
-            return work.prepare_terminal_source_publication(
-              publisher,
-              run,
-              selection.result_payload_bytes,
-              normalization,
-              authoring,
-              intent,
-              occurrence,
-              terminal,
-              retain,
-              custody,
-            )
-          }
-          guard selection.result_payload_bytes > 0L &&
-            selection.result_payload_bytes <= 2147483647L &&
-            work.publication_limits(selection.result_payload_bytes.to_int())
-            is Some((_, limits)) &&
-            work.publication_entry_limits() is Some((_, evidence_entries)) else {
-            return Err(SourceGeometry)
-          }
-          work
-          .prepare_original_local_file_publication(
-            publisher,
-            normalization,
-            run,
-            generations,
-            selection.result_payload_bytes,
-            authoring,
-            intent,
-            occurrence,
-            limits,
-            retain,
-            terminal=Some(terminal),
-          )
-          .map(value => {
-            terminal.observe_source_return(
-              work,
-              work.retire_sealed_file_execution(),
-            )
-            (value, evidence_entries)
-          })
-        })
-      if saved is Err(issue) &&
-        opened is Ok(work) &&
-        work.start is FirstValuesStart(start) {
-        let start_fenced = work.access.base.primary
-          is Some(Start(NeedsOriginalReconciliation))
-        let capacity_failure = original_file_publication_capacity_failure(issue)
-        let managed = match (work.access.source, issue) {
-          (
-            ManagedRelationFiles(owner, _)
-            | ManagedWholeRelationFiles(owner, _),
-            _,
-          ) if capacity_failure is Some(_) => Some(owner)
-          (ManagedRelationFiles(owner, _), _) if work.placed_execution =>
-            Some(owner)
-          (
-            ManagedRelationFiles(owner, _)
-            | ManagedWholeRelationFiles(owner, _),
-            _,
-          ) if start_fenced => Some(owner)
-          (
-            ManagedRelationFiles(owner, _),
-            SourceSave(
-              Prepare(CapturedPublication(PrepareCleanup(_, failures))),
-            ),
-          )
-          | (
-            ManagedWholeRelationFiles(owner, _),
-            Preparation(Prepare(Publication(PrepareCleanup(_, failures)))),
-          ) if failures.any(failure => failure.return_writer is Some(_)) =>
-            Some(owner)
-          _ => None
-        }
-        if managed is Some(managed) {
-          let source : NativeLocalFailedSourceWork = {
-            start,
-            managed,
-            failure: None,
-            placed: work.placed_execution,
-            cancel_only: false,
-            returned_source_credentials: work.returned_source_credentials,
-          }
-          if (start_fenced || capacity_failure is Some(_)) &&
-            !work.placed_execution &&
-            custody.val is None &&
-            work.close() {
-            original.work = None
-            stopped_source = Some(source)
-          } else {
-            original.acquisition_failure = Some(
-              self.defer_late_source_failure(
-                operation,
-                source,
-                publisher,
-                selection.original.reference,
-                run.compiled,
-                now,
-                values_failure=capacity_failure,
-                observe_capacity_failure=capacity_failure.map(_ => {
-                  state => retain(ObservedCapacityFailure(state))
-                }),
-              ),
-            )
-          }
-        }
-      }
-      { saved, stopped_source, content: custody.val, }
-    },
-    stop~,
-  )
 }
 
 ///|
@@ -1266,7 +1266,8 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     Err(issue) => {
       let returned = return_original_read()
       if returned is Ok(_) &&
-        original_values_publication_capacity_failure(issue) is Some(failure) {
+        original_publication_capacity_failure(Preparation(issue))
+        is Some(failure) {
         self.defer_model_result_capacity_failure(
           operation,
           work.start,
@@ -1341,19 +1342,4 @@ fn NativeLocalJournalCapture::defer_model_result_capacity_failure(
     .bind(value => value)
     .map(_ => None)
   })
-}
-
-///|
-fn NativeLocalPublisherBinding::original_pure_publication_intent(
-  self : Self,
-  attempt : String,
-  now : String,
-) -> Result[
-  (
-    @native_publication.NativeRunPublicationIntent,
-    @native_publication.NativeRunPublicationOccurrence,
-  ),
-  NativeLocalPublisherBindingIssue,
-] {
-  self.original_values_publication_intent(attempt, now)
 }

@@ -272,15 +272,98 @@ test "Values terminal identifies confirmed physical quota refusals" {
   let result_capacity : NativeOriginalValuesPublicationPreparationIssue = Prepare(
     Publication(Prepare(Output(0, Store(Database(CapacityExceeded))))),
   )
-  let failure = original_values_publication_capacity_failure(result_capacity)
+  let failure = original_publication_capacity_failure(
+    Preparation(result_capacity),
+  )
   assert_true(failure is Some(ResultStoreCapacityExceeded))
   assert_eq(
     failure.unwrap().diagnostic(),
     (None, Some("Result publication exceeded the Store capacity.")),
   )
   assert_true(
-    original_values_publication_capacity_failure(
-      Prepare(Publication(Prepare(Output(0, Store(CleanupPending))))),
+    original_publication_capacity_failure(
+      Preparation(
+        Prepare(Publication(Prepare(Output(0, Store(CleanupPending))))),
+      ),
+    )
+    is None,
+  )
+}
+
+///|
+test "Pure Result publication keeps the original refusal across Values and acquired inputs" {
+  let refusal : @resources.PublicationByteRefusal = {
+    dimension: RetentionLimit,
+    requested: 31L,
+    available: 30L,
+    limit: 100L,
+  }
+  let compare = (
+    primary : @native_publication.NativeCapturedRunPublicationPrimaryIssue,
+    message : String,
+  ) => {
+    let cases : Array[
+      @native_publication.NativeCapturedRunPublicationPreparationIssue,
+    ] = [
+      Prepare(primary),
+      PrepareCleanup(primary, [
+        { result: 0, issue: CleanupPending, return_writer: Some(() => false), },
+      ]),
+    ]
+    for captured in cases {
+      let issues : Array[NativeLocalValuesExecutionPublicationIssue] = [
+        Preparation(Prepare(Publication(captured))),
+        SourceSave(Prepare(CapturedPublication(captured))),
+      ]
+      for issue in issues {
+        let failure = original_publication_capacity_failure(issue)
+        assert_eq(issue.pending_writer(), captured is PrepareCleanup(_, _))
+        if captured is Prepare(_) {
+          guard failure is Some(ValuesCapacityExceeded(actual)) else {
+            fail("missing capacity refusal")
+          }
+          assert_eq(actual, message)
+        } else {
+          assert_true(failure is None)
+        }
+      }
+    }
+  }
+  compare(
+    Output(0, Preparation(PublicationCapacityExceeded(refusal))),
+    "Publication capacity exceeded: retained_bytes limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)",
+  )
+  compare(
+    Output(0, ResultByteLimit({ requested: 31, available: 30, limit: 100, })),
+    "Result publication exceeded its byte limit of 100; requested 31 with 30 available.",
+  )
+  let capture : Array[NativeLocalValuesExecutionPublicationIssue] = [
+    Preparation(Prepare(Work(Export(Export(Output(Admission(CaptureLimit))))))),
+    SourceSave(
+      Prepare(Work(LocalExport(Export(Output(Admission(CaptureLimit)))))),
+    ),
+  ]
+  for issue in capture {
+    assert_true(
+      original_publication_capacity_failure(issue)
+      is Some(
+        ValuesCapacityExceeded(
+          "Result publication exceeded the captured output capacity.",
+        ),
+      ),
+    )
+  }
+  let cancelled : Array[NativeLocalValuesExecutionPublicationIssue] = [
+    Preparation(Prepare(Publication(Prepare(Output(0, SaveCancelled))))),
+    SourceSave(Prepare(CapturedPublication(Prepare(Output(0, SaveCancelled))))),
+  ]
+  for issue in cancelled {
+    assert_true(issue.cancelled_save())
+    assert_true(original_publication_capacity_failure(issue) is None)
+  }
+  assert_true(
+    original_publication_capacity_failure(
+      CancelledTerminal(Journal(AuthorizationDenied)),
     )
     is None,
   )
@@ -289,13 +372,13 @@ test "Values terminal identifies confirmed physical quota refusals" {
 ///|
 test "File Result capacity closes only a confirmed preparation refusal" {
   assert_true(
-    original_file_publication_capacity_failure(
+    original_publication_capacity_failure(
       SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))),
     )
     is Some(ValuesCapacityExceeded(_)),
   )
   assert_true(
-    original_file_publication_capacity_failure(
+    original_publication_capacity_failure(
       SourceWork(InstalledRun(Resource(Resource(ForeignOwner)))),
     )
     is None,
@@ -305,19 +388,19 @@ test "File Result capacity closes only a confirmed preparation refusal" {
     Store(Database(CapacityExceeded)),
   )
   assert_true(
-    original_file_publication_capacity_failure(
+    original_publication_capacity_failure(
       SourceSave(Prepare(CapturedPublication(Prepare(capacity)))),
     )
     is Some(ResultStoreCapacityExceeded),
   )
   assert_true(
-    original_file_publication_capacity_failure(
+    original_publication_capacity_failure(
       Preparation(Prepare(Publication(Prepare(capacity)))),
     )
     is Some(ResultStoreCapacityExceeded),
   )
   assert_true(
-    original_file_publication_capacity_failure(
+    original_publication_capacity_failure(
       SourceSave(
         Prepare(
           CapturedPublication(
@@ -334,11 +417,9 @@ test "File Result capacity closes only a confirmed preparation refusal" {
     )
     is None,
   )
+  assert_true(original_publication_capacity_failure(CancelUnconfirmed) is None)
   assert_true(
-    original_file_publication_capacity_failure(CancelUnconfirmed) is None,
-  )
-  assert_true(
-    original_file_publication_capacity_failure(Commit(CommitFenceUnavailable))
+    original_publication_capacity_failure(Commit(CommitFenceUnavailable))
     is None,
   )
 }

@@ -772,7 +772,7 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
     return Err(Preparation(Limits))
   }
   let (intent, occurrence) = match
-    publisher.original_pure_publication_intent(attempt, now()) {
+    publisher.original_values_publication_intent(attempt, now()) {
     Ok(value) => value
     Err(issue) => return Err(Generation(issue))
   }

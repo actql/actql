@@ -908,11 +908,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             model=Some(model),
             terminal_content=content.map(original => original.custody),
           )
-        Err(
-          SourceSave(
-            Prepare(CapturedPublication(Prepare(Output(_, SaveCancelled)))),
-          ),
-        ) =>
+        Err(issue) if issue.cancelled_save() =>
           self.finish_original_pure_cancelled(
             publisher,
             reference,
@@ -923,7 +919,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             returned_source_credentials=[],
           )
         Err(issue) => {
-          if original_file_publication_capacity_failure(issue) is Some(failure) {
+          if original_publication_capacity_failure(issue) is Some(failure) {
             // Final Content cleanup retires the Store route needed by the
             // stop Write. Return only the unpublished generation while its
             // original Read is current, and fence any unconfirmed return.
