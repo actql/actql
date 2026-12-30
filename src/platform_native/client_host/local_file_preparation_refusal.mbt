@@ -108,12 +108,29 @@ fn source_program_plan_refusal(
     Preparation(Capacity(Resource(cause)) | Initial(Resource(cause))) =>
       native_local_source_installation_problem(cause)
     Construction(TaskGraph(UnsupportedGraph))
-    | ModelGraph(UnsupportedProgram | Serialization(UnsupportedGraph))
-    | TaskCompilation(Graph(UnsupportedGraph)) => unsupported_source_plan()
-    TaskCompilation(Graph(ContractMismatch)) =>
-      Some(("ACTQL_E_PREPARATION_FAILED", "operation_failed"))
+    | ModelGraph(UnsupportedProgram | Serialization(UnsupportedGraph)) =>
+      unsupported_source_plan()
+    TaskCompilation(Graph(issue)) =>
+      checked_task_graph_preparation_refusal(issue)
     _ => None
   }
+}
+
+///|
+fn checked_task_graph_preparation_refusal(
+  issue : @host.ClientTaskPlanGraphIssue,
+) -> (String, String)? {
+  match issue {
+    UnsupportedGraph => unsupported_source_plan()
+    ContractMismatch => confirmed_compilation_failure()
+    _ => None
+  }
+}
+
+///|
+fn confirmed_compilation_failure() -> (String, String)? {
+  let code = "ACTQL_E_PREPARATION_FAILED"
+  Some((code, @host.client_submit_problem_classification(code)))
 }
 
 ///|

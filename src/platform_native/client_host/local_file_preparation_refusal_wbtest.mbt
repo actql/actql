@@ -101,6 +101,16 @@ test "checked compiler refusals exclude unknown replies and lost ownership" {
     ] {
     assert_eq(issue.submission_refusal(), None)
   }
+  let mismatch = Some(("ACTQL_E_PREPARATION_FAILED", "operation_failed"))
+  assert_eq(
+    NativeLocalEffectCompilationIssue::Compilation(Graph(ContractMismatch)).submission_refusal(),
+    mismatch,
+  )
+  assert_eq(
+    checked_source_policy_compilation_mismatch().submission_refusal(),
+    mismatch,
+  )
+  assert_eq(checked_task_graph_preparation_refusal(ContractMismatch), mismatch)
   for
     issue in [
       NativeLocalEffectCompilationIssue::Compilation(ForeignInferOwner),
@@ -108,6 +118,24 @@ test "checked compiler refusals exclude unknown replies and lost ownership" {
     ] {
     assert_eq(issue.submission_refusal(), None)
   }
+}
+
+///|
+fn checked_source_policy_compilation_mismatch() -> NativeLocalEffectCompilationIssue raise {
+  let (_, _, prepared) = source_policy_preparation()
+  let program = @strategy.graph_program(@host.prepared_client_graph(prepared))
+  // The occurrence belongs to a checked Select, so it cannot supply the
+  // Source policy for a Serialization barrier.
+  let _ = @checked.prepare_serialization_output_source_policy(
+    program, 0, 0, 8192, 65536, 8192, 64,
+  ) catch {
+    @checked.ForeignOwner as issue =>
+      return Compilation(Serialization(Generation(SourcePolicy(issue))))
+    issue => raise issue
+  }
+  fail(
+    "a non-Serialization occurrence cannot supply a Serialization Source policy",
+  )
 }
 
 ///|
@@ -121,6 +149,10 @@ test "compiled refusal is retained independently of RunRead before any Run" {
   let effect = NativeLocalEffectCompilationIssue::Compilation(
     Serialization(UnsupportedGraph),
   )
+  let graph_mismatch = NativeLocalEffectCompilationIssue::Compilation(
+    Graph(ContractMismatch),
+  )
+  let policy_mismatch = checked_source_policy_compilation_mismatch()
   let output_limit = Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
   for
     refusal in [
@@ -128,6 +160,8 @@ test "compiled refusal is retained independently of RunRead before any Run" {
       model.submission_refusal(),
       graph.submission_refusal(),
       effect.submission_refusal(),
+      graph_mismatch.submission_refusal(),
+      policy_mismatch.submission_refusal(),
       output_limit,
     ] {
     for deny_run_read in [false, true] {

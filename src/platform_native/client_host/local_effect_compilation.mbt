@@ -43,6 +43,12 @@ pub fn NativeLocalEffectCompilationIssue::submission_refusal(
     )
     | NormalizationProfileNotInstalled
     | ModelRegistrationConflict => unsupported_source_plan()
+    Compilation(Graph(issue) | Compilation(Graph(issue))) =>
+      checked_task_graph_preparation_refusal(issue)
+    // This checked Source policy walk compares immutable input edges. A
+    // mismatch here occurs before a Source borrow or transport has started.
+    Compilation(Serialization(Generation(SourcePolicy(@checked.ForeignOwner)))) =>
+      confirmed_compilation_failure()
     _ => None
   }
 }
