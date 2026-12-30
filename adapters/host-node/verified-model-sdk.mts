@@ -148,7 +148,7 @@ type PhysicalInput = Readonly<{
 }>;
 type PhysicalOriginal = ReturnType<typeof readVerifiedRegisteredSdkProvider>['routes'][number];
 type PhysicalPreparation = (input: PhysicalInput & Readonly<{
-  registered: PhysicalOriginal; credential: string; maxSecretBytes: number;
+  registered: PhysicalOriginal; maxSecretBytes: number;
 }>) => unknown;
 
 interface SharedProviderOptions {
@@ -235,12 +235,12 @@ export async function loadSharedRegisteredSdkInstallation(source: unknown, trans
   }));
   return Object.freeze({
     providerOriginal: (id: string) => originals.get(id),
-    prepare(providerId: string, selector: string, credential: string, input: PhysicalInput) {
+    prepare(providerId: string, selector: string, input: PhysicalInput) {
       const provider = providers.get(providerId);
       const route = provider?.original.routes.find(item => item.route.selector === selector);
       if (provider === undefined || route?.credential === undefined) fail(invalidSdkInstallation);
       installation.sdkImageCustody.assertCurrent();
-      return physical({...input, registered: route, credential, maxSecretBytes: provider.options.maxSecretBytes});
+      return physical({...input, registered: route, maxSecretBytes: provider.options.maxSecretBytes});
     },
   });
 }

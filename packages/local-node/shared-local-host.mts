@@ -42,7 +42,7 @@ type RegisteredSdkPort = Parameters<RegisteredSdk['loadSharedRegisteredSdkInstal
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
   clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
-    credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
+    admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
 };
 
@@ -147,9 +147,9 @@ export async function installRegisteredNodeSdk(host: RegisteredSdkPort, original
       clientProgramAdmittedStructuredSdkRouteMatches: host.clientInstalledLocalRegisteredSdkRouteMatches,
     });
     if (!host.clientInstallLocalRegisteredSdk(original, installation.providerOriginal,
-      (provider, selector, credential, admission, projection, generation, limits) => {
+      (provider, selector, admission, projection, generation, limits) => {
         try {
-          return installation.prepare(provider, selector, credential, {
+          return installation.prepare(provider, selector, {
             moon: route, admission, instructions: projection._0, inputWire: projection._1,
             schemaWire: projection._2, generation,
             request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes,

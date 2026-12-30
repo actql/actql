@@ -153,11 +153,11 @@ for (const [outcome, name] of [
     const prepare = (generation = {_0: route.selector, _1: 0, _2: 1, _3: 16n}) => prepareSharedRegisteredSdkCall({
       moon: {clientProgramAdmittedStructuredSdkRouteMatches: (...actual) =>
         isDeepStrictEqual(actual, [admission, route.selector, route.modelId, route.apiMode, endpoint])},
-      admission, credential: credentialReference, maxSecretBytes: 64,
+      admission, maxSecretBytes: 64,
       registered: {route, sdkProvider: chat.sdkProvider, providerOptions,
         createLanguageModel: fetch => chat.createLanguageModel(createOpenAI, route.modelId, fetch, route),
         verifyRequest: (body, options) => chat.verifyRequest(body, options as RegisteredOptions, route, providerOptions),
-        credential: {transport: chat.credentialBinding, profile: {reference: credentialReference}},
+        credential: {transport: chat.credentialBinding},
         readReportedUsage: chat.readReportedUsage, readReportedResponse: chat.readReportedResponse},
       instructions: 'Return the assessment.', inputWire: text, schemaWire: JSON.stringify(schema),
       generation,

@@ -21,7 +21,6 @@ pub struct InstalledRegisteredSdkHttpLimits {
 pub type InstalledRegisteredSdkPrepare = (
   String,
   String,
-  String,
   @model.AdmittedStructuredModelProvider,
   (String, String, String, String, String, String, String),
   (String, Double, Double, Int64, Int64?),
@@ -179,7 +178,6 @@ fn InstalledRegisteredSdk::bind_model_port(
   self : Self,
   provider : String,
   selector : String,
-  credential : String,
   limits : @environment.ModelResponseProfileLimits,
 ) -> @installed_host.NativeRegisteredSdkPort {
   let http_limits : InstalledRegisteredSdkHttpLimits = {
@@ -195,7 +193,7 @@ fn InstalledRegisteredSdk::bind_model_port(
   }
   (admitted, projection, policy) => {
     let attempt = (self.prepare)(
-      provider, selector, credential, admitted, projection, policy, http_limits,
+      provider, selector, admitted, projection, policy, http_limits,
     )
     if attempt.is_missing() {
       return Err(@model.InvalidProvider)
@@ -337,8 +335,8 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
   guard self.journal is Some(journal) else { return Err(ForeignOriginal) }
   let physical = self.registered_sdk.map(sdk => @installed_host.NativeRegisteredSdkPorts::{
     provider_original: sdk.provider_original,
-    model_port: (provider, selector, credential, bounds) => {
-      sdk.bind_model_port(provider, selector, credential, bounds)
+    model_port: (provider, selector, bounds) => {
+      sdk.bind_model_port(provider, selector, bounds)
     },
   })
   journal.prepare_registered_model_materials_in_original_read(

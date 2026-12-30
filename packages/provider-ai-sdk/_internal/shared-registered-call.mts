@@ -23,7 +23,7 @@ interface PhysicalRoute {
   createLanguageModel: Preparation['createLanguageModel'];
   verifyRequest(body: string, options: Preparation['options']): unknown;
   providerOptions: Preparation['options']['providerOptions'];
-  credential: Readonly<{transport: object; profile: Readonly<{reference: string}>}>;
+  credential: Readonly<{transport: object}>;
   readReportedUsage?: ReportedUsage;
   readReportedResponse?: ReportedResponse;
 }
@@ -40,14 +40,10 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
   generation: unknown;
   request: Transport['requestLimits'];
   response: Transport['responseLimits'];
-  credential: string;
   maxSecretBytes: number;
   observeAt?: Notification;
 }>) {
   const {registered, request, response} = input;
-  if (registered.credential.profile.reference !== input.credential) {
-    throw new TypeError('RegisteredSdkCredentialMismatch');
-  }
   const options = projectSdkCallOptions(input.instructions, input.inputWire, input.schemaWire,
     input.generation, registered.providerOptions);
   let wake: (() => void) | undefined;

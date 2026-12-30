@@ -3,7 +3,6 @@
 /// This owns no provider permission, delivery, or mutable executor.
 priv struct NativeRegisteredSdkSelection {
   provider : String
-  credential : String
   route : @model.ResolvedStructuredModel
   binding : @publication.RunEvidenceValue
   configuration : String
@@ -240,8 +239,7 @@ fn select_registered_sdk_model_in_original_read(
       chosen.get("endpoint") is Some(String(endpoint)) &&
       chosen.get("credential") is Some(Object(credential)) &&
       credential.get("reference") is Some(String(reference)) &&
-      task.credential(provider, selector, reference)
-      is Some((_, current_credential)) &&
+      task.credential(provider, selector, reference) is Some(_) &&
       chosen.get("sdkPackage") is Some(String(package_name)) &&
       chosen.get("sdkVersion") is Some(String(version)) &&
       chosen.get("sdkArtifactCid") is Some(String(sdk_artifact)) &&
@@ -293,7 +291,6 @@ fn select_registered_sdk_model_in_original_read(
     }
     Ok({
       provider,
-      credential: current_credential,
       route: { selector, model_id, adapter_kind: "ai-sdk", api_mode, endpoint, },
       binding: @host.client_model_provider_defaults_binding(defaults),
       configuration,
@@ -439,7 +436,6 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
         (sdk.model_port)(
           selected.provider,
           selected.route.selector,
-          selected.credential,
           @environment.model_response_profile_limits(materials.response),
         ),
       )

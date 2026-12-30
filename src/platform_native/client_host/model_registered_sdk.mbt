@@ -33,7 +33,7 @@ pub type NativeRegisteredSdkPort = (
 /// Read the installed provider original and open only its selected physical port.
 pub(all) struct NativeRegisteredSdkPorts {
   provider_original : (String) -> String?
-  model_port : (String, String, String, @environment.ModelResponseProfileLimits) -> NativeRegisteredSdkPort
+  model_port : (String, String, @environment.ModelResponseProfileLimits) -> NativeRegisteredSdkPort
 }
 
 ///|

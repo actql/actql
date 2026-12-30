@@ -20,4 +20,10 @@ test "a registered credential stays with the selected Task after another registr
   )
   assert_eq(credential(registry, selection_task("")), None)
   assert_eq(credential(registry, task), Some(("fixture", "PROJECT_KEY")))
+  assert_eq(
+    client_project_registered_model_credential(
+      selected, registry, task, "fixture", "model", "OTHER_KEY",
+    ),
+    None,
+  )
 }

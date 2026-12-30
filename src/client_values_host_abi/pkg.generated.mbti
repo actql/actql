@@ -79,7 +79,7 @@ pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, ()
 
 pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
 
-pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt) -> Bool
+pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt) -> Bool
 
 pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, String, () -> Bytes?, String, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
@@ -2328,7 +2328,7 @@ pub(all) struct InstalledProjectDirectory {
 
 pub struct InstalledRegisteredSdk {
   provider_original : (String) -> String?
-  prepare : (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt
+  prepare : (String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt
 }
 
 #external
@@ -2463,7 +2463,7 @@ pub using @client_host {type NativeLocalConfiguredHttpsOpening as InstalledLocal
 
 pub type InstalledLocalModelHttpPrepare = (Bytes?, Int32?, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
-pub type InstalledRegisteredSdkPrepare = (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt
+pub type InstalledRegisteredSdkPrepare = (String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), InstalledRegisteredSdkHttpLimits) -> InstalledRegisteredSdkAttempt
 
 pub type InstalledRestPageDecoder = (String, (String) -> Unit) -> Unit
 

@@ -5586,7 +5586,7 @@ pub(all) struct NativeRegisteredSdkModelRecovery {
 
 pub(all) struct NativeRegisteredSdkPorts {
   provider_original : (String) -> String?
-  model_port : (String, String, String, @check_environment.ModelResponseProfileLimits) -> (@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue]
+  model_port : (String, String, @check_environment.ModelResponseProfileLimits) -> (@model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?)) -> Result[NativeRegisteredSdkPreparation, @model_execution.ModelExecutionIssue]
 }
 
 pub(all) struct NativeRegisteredSdkPreparation {
