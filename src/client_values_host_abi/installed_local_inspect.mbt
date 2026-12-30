@@ -78,47 +78,77 @@ async fn inspect_installed_run(
     return Err("InvalidRunInspectRequest")
   }
   owner.with_authorized_run(run_ref, decide, installed_local_inspect_failure, owner => {
-    let (original, connection) = match owner {
-      LocalStatus(lease, _) => (lease.original, Some(lease.connection))
-      ConfiguredHttpsStatus(runtime, _, _, _) => (runtime, None)
+    let (original, connection, _) = owner.read_authorization_context()
+    let inspect = (
+      journal : @installed_host.NativeLocalJournalCapture,
+      authority,
+      selected,
+      model_store,
+    ) => {
+      journal
+      .inspect_saved_run_in_original_read(
+        authority,
+        selected,
+        limits,
+        debug_session=owner.debug_session(),
+        model_store~,
+      )
+      .map_err(issue => Adoption(issue))
+      .bind(view => view.map_err(issue => SavedState(issue)))
     }
-    let (runtime, read, store, _) = match
-      begin_saved_run_observation(original, connection, owner) {
+    let (read, _) = match original.acquire_saved_read(connection, _ => false) {
       Ok(value) => value
       Err(issue) => return Err(installed_local_inspect_failure(issue))
     }
+    let metadata = owner.with_saved_run(run_ref, (
+      journal,
+      authority,
+      selected,
+      _,
+    ) => inspect(journal, authority, selected, None))
+    match original.return_saved_read(read, metadata) {
+      Err(SavedState(ModelProofRequired)) => ()
+      result => return result.map_err(installed_local_inspect_failure)
+    }
+    // Journal-only inspection has already released its loan. If it needs
+    // Model proof, the physical Read must reselect the current exact Run.
+    if original.select_status_store_loan(run_ref) is StatusStoreOwnerPending &&
+      original.journal is Some(journal) &&
+      wait_for_saved_status_store_return(original, journal, run_ref)
+      is Err(issue) {
+      return Err(installed_local_inspect_failure(issue))
+    }
+    let (runtime, borrowed) = match
+      select_saved_run_observation_store(original, run_ref) {
+      Ok(value) => value
+      Err(issue) => return Err(installed_local_inspect_failure(issue))
+    }
+    let (read, _) = match original.acquire_saved_read(connection, _ => false) {
+      Ok(value) => value
+      Err(issue) => return Err(installed_local_inspect_failure(issue))
+    }
+    let store = borrowed.unwrap_or(read.publication_store)
     let reply = owner.with_saved_run(run_ref, (
       journal,
       authority,
       selected,
       install,
     ) => {
-      let inspect = model_store => {
-        journal
-        .inspect_saved_run_in_original_read(
+      store
+      .open_saved_run_observation(
+        runtime,
+        journal,
+        install,
+        original.root_primitives,
+      )
+      .bind(opened => {
+        inspect(
+          journal,
           authority,
           selected,
-          limits,
-          debug_session=owner.debug_session(),
-          model_store~,
+          Some((opened.0, run_ref.namespace_id, opened.1)),
         )
-        .map_err(issue => Adoption(issue))
-        .bind(view => view.map_err(issue => SavedState(issue)))
-      }
-      match inspect(None) {
-        Err(SavedState(ModelProofRequired)) =>
-          store
-          .open_saved_run_observation(
-            runtime,
-            journal,
-            install,
-            original.root_primitives,
-          )
-          .bind(opened => {
-            inspect(Some((opened.0, run_ref.namespace_id, opened.1)))
-          })
-        other => other
-      }
+      })
     })
     original
     .return_saved_read(read, reply)

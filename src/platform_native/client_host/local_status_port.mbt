@@ -899,6 +899,16 @@ fn NativeClientRunJournal::read_selected_saved_run_locked(
 ///|
 /// A control Read borrows one running publication, identified by its
 /// namespace, current authority scope and retained Run definition.
+fn NativeLocalSourceControl::matches_run(
+  self : NativeLocalSourceControl,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Bool {
+  self.key == { namespace_id, scope, definition_cid, }
+}
+
+///|
 fn NativeLocalStoreOperation::reading_run(
   self : Self,
   namespace_id : String,
@@ -907,10 +917,45 @@ fn NativeLocalStoreOperation::reading_run(
 ) -> Bool {
   self.receiver.source_control is Some(control) &&
   control.reading &&
-  namespace_id == control.key.namespace_id &&
-  scope == control.key.scope &&
-  @publication.publication_contract_identity(definition) ==
-  control.key.definition_cid
+  control.matches_run(
+    namespace_id,
+    scope,
+    @publication.publication_contract_identity(definition),
+  )
+}
+
+///|
+pub(all) enum NativeRunStatusStoreLoan {
+  StatusStoreReadable
+  StatusStoreAwaitingReturn
+  StatusStoreUnavailable
+}
+
+///|
+/// Select a physical Store before borrowing its Read. This does not authorize
+/// a Run or replace the original Store and Journal checks inside that Read.
+pub fn NativeLocalStoreOperation::status_store_loan(
+  self : Self,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> NativeRunStatusStoreLoan {
+  let receiver = self.receiver
+  guard receiver.ready &&
+    !receiver.closing &&
+    !receiver.closed &&
+    receiver.primary is None else {
+    return StatusStoreUnavailable
+  }
+  if receiver.domain is StoreRunObservationDomain ||
+    (
+      receiver.source_control is Some(control) &&
+      control.matches_run(namespace_id, scope, definition_cid)
+    ) {
+    StatusStoreReadable
+  } else {
+    StatusStoreAwaitingReturn
+  }
 }
 
 ///|

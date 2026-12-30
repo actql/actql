@@ -344,11 +344,9 @@ async fn read_authorized_installed_status(
       Err((_, issue)) => break Err(issue)
       Ok(None) => {
         let journal = contended.val.unwrap()
-        let returned = original.await_installed_original_read_return(journal, () => {
-          true
-        }) catch {
-          _ => break Err(Adoption(OriginalReadContended))
-        }
+        let returned = wait_for_saved_status_store_return(
+          original, journal, reference,
+        )
         if returned is Err(issue) {
           break Err(issue)
         }
@@ -433,7 +431,8 @@ async fn read_installed_status_step(
     if original.installed_read_return_issue(journal) is Some(issue) {
       return Err(("watch", Adoption(issue)))
     }
-    if journal.original_read_is_entered() {
+    if journal.original_read_is_entered() ||
+      original.select_status_store_loan(reference) is StatusStoreOwnerPending {
       return Ok(None)
     }
     contended.val = None
@@ -696,44 +695,76 @@ fn installed_local_status_scope_issue(
 }
 
 ///|
-fn begin_saved_run_observation(
+priv enum InstalledStatusStoreLoan {
+  ObservationReadStore
+  BorrowStatusStore(InstalledLocalStoreAccess)
+  StatusStoreOwnerPending
+  StatusStoreOwnerUnavailable
+}
+
+///|
+fn InstalledLocalRuntime::select_status_store_loan(
+  self : Self,
+  reference : InstalledLocalRunRef,
+) -> InstalledStatusStoreLoan {
+  // An existing delivery owns its own Store and decides if it can lend it.
+  if self.saved_read is Some(_) {
+    return ObservationReadStore
+  }
+  let active = match self.active_run_control_store() {
+    Some(_) as active => active
+    None => self.retained_carrier_bound_store()
+  }
+  guard active is Some(store) else { return ObservationReadStore }
+  guard store.operation is Some(operation) else {
+    return StatusStoreOwnerUnavailable
+  }
+  match
+    operation.status_store_loan(
+      reference.namespace_id,
+      reference.scope,
+      reference.definition_cid,
+    ) {
+    StatusStoreReadable => BorrowStatusStore(store)
+    StatusStoreAwaitingReturn => StatusStoreOwnerPending
+    StatusStoreUnavailable => StatusStoreOwnerUnavailable
+  }
+}
+
+///|
+fn select_saved_run_observation_store(
   original : InstalledLocalRuntime,
-  connection : @host.ClientLocalConnectionLease?,
-  owner : InstalledPublicationStatusOwner,
-  published~ : InstalledLocalRunRef? = None,
+  reference : InstalledLocalRunRef,
 ) -> Result[
-  (
-    @installed_host.NativeLocalPackagedRuntime,
-    InstalledLocalSavedRead,
-    InstalledLocalStoreAccess,
-    Bool,
-  ),
+  (@installed_host.NativeLocalPackagedRuntime, InstalledLocalStoreAccess?),
   InstalledLocalRuntimeIssue,
 ] {
   guard original.runtime is Some(runtime) && original.journal is Some(_) else {
     return Err(SavedRead(ReadPending))
   }
-  // Status may use a published Store during terminal cleanup. Its loan
-  // cannot perform a Write or return the delivery's retained Store.
-  original
-  .acquire_saved_read(connection, read => {
-    published is Some(_) && !read.running && read.terminal is Some(_)
-  })
-  .map(selection => {
-    let (read, owned) = selection
-    let store = if owned {
-      let live = match original.foreground_submission() {
-        Some(active) if owner is ConfiguredHttpsStatus(_, _, _, _) ||
-          (published is Some(_) && active.model.resume_reference == published) =>
-          Some(active.publication_store)
-        _ => original.retained_carrier_bound_store()
-      }
-      live.unwrap_or(read.publication_store)
-    } else {
-      read.publication_store
-    }
-    (runtime, read, store, owned)
-  })
+  let borrowed = match original.select_status_store_loan(reference) {
+    ObservationReadStore => None
+    BorrowStatusStore(store) => Some(store)
+    // The existing status step releases its authorization loan and lets the
+    // public wait loop observe its own deadline while the original Read returns.
+    StatusStoreOwnerPending => return Err(Adoption(OriginalReadContended))
+    StatusStoreOwnerUnavailable =>
+      return Err(Adoption(OriginalResourceScopePending))
+  }
+  Ok((runtime, borrowed))
+}
+
+///|
+async fn wait_for_saved_status_store_return(
+  original : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  reference : InstalledLocalRunRef,
+) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
+  original.await_installed_original_read_return(journal, () => {
+    !(original.select_status_store_loan(reference) is StatusStoreOwnerPending)
+  }) catch {
+    _ => Err(Adoption(OriginalReadContended))
+  }
 }
 
 ///|
@@ -768,19 +799,6 @@ fn InstalledLocalStoreAccess::open_saved_run_observation(
 }
 
 ///|
-fn InstalledModelAnswerReturn::owns_sibling_read(
-  self : Self,
-  active : InstalledLocalRunRef?,
-  published : InstalledLocalRunRef,
-) -> Bool {
-  !self.unconfirmed &&
-  active == Some(self.reference) &&
-  self.reference.namespace_id == published.namespace_id &&
-  self.reference.scope == published.scope &&
-  self.reference.definition_cid != published.definition_cid
-}
-
-///|
 fn installed_local_status_store_issue(
   issue : @host.ClientStatusIssue[@installed_host.NativeClientStatusCause],
 ) -> (String, InstalledLocalRuntimeIssue) {
@@ -808,45 +826,21 @@ async fn refresh_original_publication_status(
   published : Bool,
   observe_owner~ : (@publication.RunOwnerObservation) -> Unit,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] noraise {
-  // A resumed Model lends control for its own Run. Its Business Store
-  // cannot observe another Run's published manifest. Wait outside both
-  // loans, then let with_saved_run reselect the exact Run and current peer.
-  if published &&
-    owner is ConfiguredHttpsStatus(_, _, _, _) &&
-    original.journal is Some(journal) {
-    let busy = () => {
-      original.foreground_submission() is Some(work) &&
-      work.model.answer_return is Some(answer) &&
-      answer.owns_sibling_read(work.model.resume_reference, reference) &&
-      !original.submission_return_blocked()
-    }
-    if busy() {
-      let returned = original.await_installed_original_read_return(journal, () => {
-        !busy()
-      }) catch {
-        _ => return Err(("watch", Adoption(OriginalResourceScopePending)))
-      }
-      if returned is Err(issue) {
-        return Err(("watch", issue))
-      }
-      guard original.journal is Some(current) &&
-        physical_equal(current, journal) &&
-        !original.submission_return_blocked() &&
-        original.foreground_submission() is None else {
-        return Err(("watch", Adoption(OriginalResourceScopePending)))
-      }
-    }
-  }
-  let (runtime, read, store, owned) = match
-    begin_saved_run_observation(
-      original,
-      connection,
-      owner,
-      published=if published { Some(reference) } else { None },
-    ) {
+  let (runtime, borrowed) = match
+    select_saved_run_observation_store(original, reference) {
     Ok(value) => value
     Err(issue) => return Err(("watch", issue))
   }
+  // Status may use a published Store during terminal cleanup. Its loan
+  // cannot perform a Write or return the delivery's retained Store.
+  let (read, owned) = match
+    original.acquire_saved_read(connection, read => {
+      published && !read.running && read.terminal is Some(_)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(("watch", issue))
+  }
+  let store = borrowed.unwrap_or(read.publication_store)
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
       {

@@ -25,29 +25,3 @@ test "only confirmed Model completion reselects status under the original author
   )
   assert_eq(reads, 2)
 }
-
-///|
-test "published status waits for a sibling Model answer in the same authority scope" {
-  let run : InstalledLocalRunRef = {
-    namespace_id: "workspace",
-    scope: "scope",
-    definition_cid: "a",
-  }
-  let sibling = { ..run, definition_cid: "b", }
-  let answer : InstalledModelAnswerReturn = {
-    reference: sibling,
-    unconfirmed: false,
-  }
-  assert_true(answer.owns_sibling_read(Some(sibling), run))
-  assert_false(answer.owns_sibling_read(Some(sibling), sibling))
-  assert_false(answer.owns_sibling_read(Some(run), run))
-  assert_false(answer.owns_sibling_read(None, run))
-  assert_false(
-    answer.owns_sibling_read(Some(sibling), { ..run, scope: "other", }),
-  )
-  assert_false(
-    answer.owns_sibling_read(Some(sibling), { ..run, namespace_id: "other", }),
-  )
-  answer.unconfirmed = true
-  assert_false(answer.owns_sibling_read(Some(sibling), run))
-}

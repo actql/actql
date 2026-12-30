@@ -230,7 +230,17 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     ],
   ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
     match @installed_host.native_saved_run_status_observation(saved) {
-      Ok(observation) =>
+      Ok(observation) => {
+        if observation
+          is (@installed_host.ReadPublishedStatus(_)
+          | @installed_host.ReadModelTerminalStatus) &&
+          self.original.select_status_store_loan(reference)
+          is StatusStoreOwnerPending &&
+          self.original.journal is Some(journal) &&
+          wait_for_saved_status_store_return(self.original, journal, reference)
+          is Err(issue) {
+          return Err(issue)
+        }
         project_installed_status_observation(
           self.original,
           connection,
@@ -241,6 +251,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         )
         .map(value => value.0)
         .map_err(failure => failure.1)
+      }
       Err(issue) => Err(SavedState(issue))
     }
   }

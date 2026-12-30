@@ -4952,6 +4952,7 @@ pub fn NativeLocalStoreOperation::return_captured_observation_store(Self) -> Res
 pub fn NativeLocalStoreOperation::return_original_work_http_transport(Self, () -> Bool) -> Bool
 pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::status_store_loan(Self, String, String, String) -> NativeRunStatusStoreLoan
 pub fn NativeLocalStoreOperation::suspend_retained_carrier_journal(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::waiting_without_journal(Self) -> Bool
 pub async fn[T, Issue] NativeLocalStoreOperation::with_original_business_async(Self, async () -> Result[T, Issue] noraise, (NativeLocalStoreOperationIssue) -> Issue, entered_business? : (Bool) -> Unit) -> Result[T, Issue] noraise
@@ -5740,6 +5741,12 @@ pub(all) enum NativeRetainedCancellationRun {
   AdoptedCancellationRun(NativeLocalRunPolicyBinding)
   SubmittedCancellationRun(NativeClientSubmissionReference, Double)
   ConfiguredHttpsCancellationRun(NativeLocalPolicyAuthority)
+}
+
+pub(all) enum NativeRunStatusStoreLoan {
+  StatusStoreReadable
+  StatusStoreAwaitingReturn
+  StatusStoreUnavailable
 }
 
 pub(all) struct NativeSavedCreateTransportSizing {

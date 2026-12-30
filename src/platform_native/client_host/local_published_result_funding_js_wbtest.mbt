@@ -1,19 +1,98 @@
 ///|
 #cfg(target="js")
 async test "published Values is selected before its first Result delivery" {
-  with_published_values_for_read_test(verify_published_values_first_result_read)
+  with_published_values_for_read_test((
+    capture,
+    store,
+    operation,
+    policy,
+    reference,
+  ) => {
+    verify_published_values_first_result_read(
+      capture, store, operation, policy, reference,
+    )
+  })
+}
+
+///|
+#cfg(target="js")
+async test "a published Run cannot borrow another Run's business Store for status" {
+  with_published_values_for_read_test((
+    capture,
+    store,
+    operation,
+    policy,
+    reference,
+  ) => {
+    let namespace_id = policy.sdk_store.unwrap().namespace_id
+    let (principal, connection) = policy.subjects()
+    let now = @env.now().reinterpret_as_int64()
+    let run = capture
+      .with_original_read(_ => {
+        capture.lookup_submitted_run_original_by_reference_in_original_read(
+          principal,
+          connection,
+          policy.scope,
+          reference,
+        )
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    let definition = @publication.publication_contract_identity(
+      run.definition(),
+    )
+    let sibling = "sha256:" + @sha.hex(b"sibling-model")
+    let ((same, different, wrong_scope, wrong_namespace, refusal), _) = operation.with_original_run_control(
+      namespace_id,
+      policy.scope,
+      sibling,
+      () => {
+        let refusal = capture.with_original_read(_ => {
+          let authority = capture
+            .admit_run_read_in_original_read(principal, connection)
+            .unwrap()
+          capture.observe_status_original_in_original_read(
+            authority, run, store, namespace_id, operation, now,
+          )
+        })
+        (
+          operation.status_store_loan(namespace_id, policy.scope, sibling),
+          operation.status_store_loan(namespace_id, policy.scope, definition),
+          operation.status_store_loan(namespace_id, "foreign-scope", sibling),
+          operation.status_store_loan(
+            "foreign-namespace",
+            policy.scope,
+            sibling,
+          ),
+          refusal,
+        )
+      },
+    )
+    assert_true(same is StatusStoreReadable)
+    assert_true(different is StatusStoreAwaitingReturn)
+    assert_true(wrong_scope is StatusStoreAwaitingReturn)
+    assert_true(wrong_namespace is StatusStoreAwaitingReturn)
+    assert_true(refusal is Ok(Err(StatusForeignOriginal)))
+    // ACK for the borrowed control does not turn its business Store into a
+    // general observation Store. The caller must select a new physical Read.
+    assert_true(
+      operation.status_store_loan(namespace_id, policy.scope, definition)
+      is StatusStoreAwaitingReturn,
+    )
+  })
 }
 
 ///|
 #cfg(target="js")
 async fn with_published_values_for_read_test(
-  verify : (
+  verify : async (
     NativeLocalJournalCapture,
     @publication_store.Store,
     NativeLocalStoreOperation,
     NativeLocalRunPolicyBinding,
     NativeClientSubmissionReference,
-  ) -> Unit raise,
+  ) -> Unit,
 ) -> Unit {
   let filesystem = @node_filesystem.node_local_filesystem()
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
