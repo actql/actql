@@ -18,7 +18,7 @@ import {expected, program} from './installed-infer-fixture.mjs';
 import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
-import {assertRetainedCapacityQueryState, observeNativeSubmissions, verifyNativeModelCapacity}
+import {assertRetainedCapacityQueryState, observeNativeModelCapacity, verifyNativeModelCapacity}
   from './packed-native-model-capacity.mjs';
 import {observeModelProvider, readCommittedModelRunState, readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
   stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
@@ -61,6 +61,8 @@ const observingLiveFirstOwner = mode === 'observe-first-unknown' && input === 'c
 const liveFirstOwner = firstOwnerCompletes || observingLiveFirstOwner;
 const acquired = input === 'duckdb';
 const cliCapacity = mode === 'concurrent-capacity-cli';
+const attempts: WireSubmissionAttempt[] = [];
+const capacityObservation = cliCapacity ? observeNativeModelCapacity(attempts) : undefined;
 assert(cliCapacity ? transport === 'http' && input && !acquired :
   input === undefined || observingLiveFirstOwner || acquired && (settledCancel || settledCancelReplay));
 const httpsCut = settledCancel && transport === 'http' ? {
@@ -98,8 +100,10 @@ const beforeModelEntry = mode === 'produce-before-model-entry';
 const replayBeforeModelEntry = mode === 'replay-before-model-entry';
 assert(!(concurrentAdmission || concurrentCarrierReturn || concurrentReplay) || transport === 'http');
 const physicalStarts: RunReference[] = [];
-const observeStarts: LocalRunObserver = (event, {ref}) => {
+const observeStarts: LocalRunObserver = (event, detail) => {
+  capacityObservation?.observe(event, detail);
   if (event !== 'physical_start_reserved') return;
+  const {ref} = detail;
   physicalStarts.push(ref);
   if (beforeModelEntry) {
     assert.equal(calls, 0);
@@ -309,8 +313,7 @@ try {
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
-  const attempts: WireSubmissionAttempt[] = [];
-  const beforeRequest = cliCapacity ? observeNativeSubmissions(attempts) :
+  const beforeRequest = capacityObservation?.beforeRequest ?? (
     receiveCut !== undefined ? (request: IncomingMessage) => {
       if (request.headers['x-actql-fixture-held-body'] !== '1') return;
       const read = request.read.bind(request);
@@ -319,7 +322,7 @@ try {
         if (Buffer.isBuffer(value) && value.length !== 0) receiveCut.received.resolve();
         return value;
       };
-    } : httpsCut === undefined ? undefined : stageHttpsCancellation;
+    } : httpsCut === undefined ? undefined : stageHttpsCancellation);
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
     : {mode: 'remote', tls, beforeRequest} as const;
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
@@ -389,6 +392,9 @@ try {
       }
       finally { await client.close(); }
     });
+  } catch (failure) {
+    capacityObservation?.reportFailure(directory);
+    throw failure;
   } finally {
     if (modelCredential !== undefined && existsSync(modelCredential + '.withheld')) {
       renameSync(modelCredential + '.withheld', modelCredential);
