@@ -143,7 +143,7 @@ priv struct NativePublishedModelStop {
 /// its ordinary Store route, so its Journal loan follows Store return.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
-  observe : ((NativeStoppedPublishedRun) -> Unit)?,
+  observe : ((NativeStoppedRun) -> Unit)?,
   after_store_return~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.receiver.model_values_stop is Some(stop) &&
@@ -233,7 +233,7 @@ fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeStoppedPublishedRun, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
     self.with_current_adoption_material_in_original_read((

@@ -48,6 +48,11 @@ fn local_run_reply_after_cleanup(
       report.render(stopped~) catch {
         ClientStop(issue) => stop(issue + correlation)
       }
+    // A state alone cannot reproduce the authorized, already rendered Preview.
+    (Some(RunRenderedHuman), Some(run)) if local_waiting_effect_checkpoint(
+        run.wire,
+      )
+      is Some(_) => before
     (Some(RunHuman | RunRenderedHuman), Some(run)) =>
       local_human_run_reply(run.wire)
     (Some(RunHuman), None) => local_human_run_reply(before)

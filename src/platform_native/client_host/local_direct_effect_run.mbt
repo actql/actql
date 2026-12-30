@@ -365,15 +365,13 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     if started is Some((_, start, operation, _)) &&
       review is Some({ waiting: Some(waiting), .. }) {
       operation.receiver.run_stop_after_return = Some(() => {
-        journal
-        .retain_waiting_effect_stop_after_return(
+        journal.retain_waiting_effect_stop_after_return(
           submission.reference,
           start,
           waiting,
           policy,
           self.acquisition.returned_source_credentials,
         )
-        .map(_ => None)
       })
     }
     // A fresh Model call may disclose its selected capture only after
@@ -1130,11 +1128,12 @@ pub(all) enum NativeModelResumeReply {
 /// supply the reply, but absence of both the reply and that stop is a refusal.
 pub fn native_model_resume_observation(
   reply : NativeModelResumeReply?,
-  returned : NativeStoppedPublishedRun?,
+  returned : NativeStoppedRun?,
 ) -> (String, Bool)? {
   match (returned, reply) {
-    (Some(run), _) =>
-      Some((run.state.state_wire(), run.state.original_manifest() is Some(_)))
+    (Some(RetainedRun(_, state)), _) =>
+      Some((state.state_wire(), state.original_manifest() is Some(_)))
+    (Some(WaitingRun(wire)), _) => Some((wire, true))
     (None, Some(ResumeWaiting(wire))) => Some((wire, true))
     (None, Some(ResumeState(wire))) => Some((wire, false))
     (None, None) => None
@@ -1324,15 +1323,13 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   operation.receiver.run_stop_after_return = Some(() => {
-    journal
-    .retain_waiting_checkpoint_stop_after_return(
+    journal.retain_waiting_checkpoint_stop_after_return(
       reference,
       producer,
       policy.subjects(),
       policy.configured_https_write().map(pair => pair.1),
       self.acquisition.returned_source_credentials,
     )
-    .map(_ => None)
   })
   Some(ResumeWaiting(producer.state_wire))
 }

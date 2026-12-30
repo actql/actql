@@ -128,15 +128,16 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
         host.database.read("credential-source-read-grants-v1", dispatch)
         is Ok(_),
       )
-      journal
-      .retain_waiting_checkpoint_stop(
-        reference,
-        producer,
-        () => true,
-        operations,
-        grants,
-      )
-      .unwrap()
+      let returned = journal
+        .retain_waiting_checkpoint_stop(
+          reference,
+          producer,
+          () => true,
+          operations,
+          grants,
+        )
+        .unwrap()
+      assert_true(returned is Some(WaitingRun(_)))
       assert_true(
         host.database.read("credential-source-read-grants-v1", dispatch)
         is Err(@sqlite.NotFound),

@@ -128,8 +128,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
     .bind(waiting => {
       let reviewer = self.waiting_model_reviewer()
       operation.receiver.run_stop_after_return = Some(() => {
-        self.capture
-        .retain_waiting_checkpoint_stop_after_return(
+        self.capture.retain_waiting_checkpoint_stop_after_return(
           accepted.reference,
           {
             request: self.request,
@@ -148,7 +147,6 @@ fn NativeClientMockModelWork::original_model_wait_driver(
           [],
           configured_model_reviewer=reviewer,
         )
-        .map(_ => None)
       })
       Err(@local.ModelApprovalPending(waiting.projection.2.wire))
     })

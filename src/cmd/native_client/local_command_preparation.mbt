@@ -932,10 +932,11 @@ fn LocalCommandPreparationOriginal::close_run_work(
     self.close_business_children(
       observe_published_stop.map(observe => {
         run => {
-          observe({
-            delivery_run_id: Some(run.run_id),
-            wire: run.state.state_wire(),
-          })
+          match run {
+            RetainedRun(id, state) =>
+              observe({ delivery_run_id: Some(id), wire: state.state_wire(), })
+            WaitingRun(wire) => observe({ delivery_run_id: None, wire, })
+          }
         }
       }),
     )

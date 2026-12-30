@@ -195,14 +195,14 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
     journal.retained_submission(reference).unwrap().unwrap().run_state_original
     is None,
   )
-  retain(producer, () => true).unwrap()
+  let first = retain(producer, () => true).unwrap()
   let saved = journal.retained_submission(reference).unwrap().unwrap()
   assert_true(
     saved.restored_state_original
     is Some({ control: Some((revision, true)), .. }) &&
     revision == waiting.revision,
   )
-  retain(producer, () => true).unwrap()
+  let repeated = retain(producer, () => true).unwrap()
   assert_eq(
     journal.retained_submission(reference).unwrap().unwrap().revision,
     saved.revision,
@@ -222,6 +222,9 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
     waiting.checkpoint.unwrap().state.wire,
   )
   let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  for reply in [first, repeated] {
+    assert_true(reply is Some(WaitingRun(wire)) && wire == restored.wire())
+  }
   assert_eq(restored.control_revision(), waiting.revision)
   assert_true(restored.wire().contains("\"status\":\"waiting_checkpoint\""))
   assert_true(restored.wire().contains("\"physical_stop\":\"confirmed\""))
@@ -474,7 +477,7 @@ fn check_waiting_model_cancellation(
     [],
   )
   if committed {
-    foreign.unwrap()
+    assert_true(foreign.unwrap() is None)
   } else {
     assert_true(foreign is Err(CustodyLost))
   }

@@ -100,7 +100,7 @@ fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
 }
 
 ///|
-fn checkpoint_journal_status_wire(
+pub fn checkpoint_journal_status_wire(
   state : @checkpoint.RunStateView,
   revision : Int64,
   control~ : @publication.RunControlFacts? = None,

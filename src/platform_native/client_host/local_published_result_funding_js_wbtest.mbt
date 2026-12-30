@@ -290,7 +290,8 @@ async fn with_published_values_for_read_test(
   }
   assert_true(
     native_model_resume_observation(None, Some(returned)) is Some((wire, true)) &&
-    wire == returned.state.state_wire() &&
+    returned is RetainedRun(_, state) &&
+    wire == state.state_wire() &&
     wire.contains("\"physical_stop\":\"confirmed\""),
   )
   // The one-byte refusal fences its Read, so keep it after the stop write.

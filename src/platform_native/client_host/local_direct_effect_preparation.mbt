@@ -1181,7 +1181,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeStoppedPublishedRun, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun, NativeLocalAdoptionIssue] {
   let guards = match self.ledger.unpublished_guards(received) {
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
@@ -1339,7 +1339,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
                 is Err(issue) {
                 return Err(issue)
               }
-              Ok({ run_id, state, })
+              Ok(RetainedRun(run_id, state))
             })
           },
           reads=Some(operations.reads),

@@ -172,7 +172,7 @@ pub fn[E] close_original_local_host(() -> (NativeLocalRetainedProductOpening?, N
 
 pub fn[E] close_original_local_run_work(NativeLocalFileRun, NativeClientValuesWork?, NativeClientValuesWorkFailure?, () -> Unit, () -> Unit, () -> Result[Unit, E], (Bool) -> Result[Unit, E], E) -> Result[Unit, E]
 
-pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], operation~ : NativeLocalStoreOperation?, refuse_stop~ : (NativeLocalAdoptionIssue) -> E, observe_published_stop? : ((NativeStoppedPublishedRun) -> Unit)?, after_store? : () -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] close_original_local_values_children(() -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], () -> Result[Unit, E], operation~ : NativeLocalStoreOperation?, refuse_stop~ : (NativeLocalAdoptionIssue) -> E, observe_published_stop? : ((NativeStoppedRun) -> Unit)?, after_store? : () -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn close_original_local_values_publication(@actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication?, Bool, NativeClientValuesPublicationIssue?, @publication_store.Store?, Array[@actql/actql/platform_native/run_publication.NativeCapturedResultPublicationContext]?, operation~ : NativeLocalStoreOperation?) -> Result[Unit, NativeLocalValuesCleanupIssue]
 
@@ -496,7 +496,7 @@ pub fn native_model_output_policy_valid(Bytes, @check_environment.Limits) -> Boo
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
-pub fn native_model_resume_observation(NativeModelResumeReply?, NativeStoppedPublishedRun?) -> (String, Bool)?
+pub fn native_model_resume_observation(NativeModelResumeReply?, NativeStoppedRun?) -> (String, Bool)?
 
 pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
 
@@ -5731,9 +5731,9 @@ pub struct NativeStaticModelSettings {
   // private fields
 }
 
-pub struct NativeStoppedPublishedRun {
-  run_id : String
-  state : @run_publication_host.ClientRunStateOriginal
+pub enum NativeStoppedRun {
+  RetainedRun(String, @run_publication_host.ClientRunStateOriginal)
+  WaitingRun(String)
 }
 
 pub(all) enum NativeTerminalContentIssue {

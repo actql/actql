@@ -102,7 +102,7 @@ pub fn[E] close_original_local_values_children(
   store : () -> Result[Unit, E],
   operation~ : NativeLocalStoreOperation?,
   refuse_stop~ : (NativeLocalAdoptionIssue) -> E,
-  observe_published_stop~ : ((NativeStoppedPublishedRun) -> Unit)? = None,
+  observe_published_stop~ : ((NativeStoppedRun) -> Unit)? = None,
   after_store~ : () -> Result[Unit, E] = () => Ok(()),
 ) -> Result[Unit, E] {
   publication()
@@ -150,7 +150,7 @@ pub fn[E] close_original_local_values_children(
 ///|
 fn NativeLocalStoreOperation::finish_pending_run_stop(
   self : Self,
-  observe : ((NativeStoppedPublishedRun) -> Unit)?,
+  observe : ((NativeStoppedRun) -> Unit)?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard receiver.run_stop_after_return is Some(retain) else { return Ok(()) }

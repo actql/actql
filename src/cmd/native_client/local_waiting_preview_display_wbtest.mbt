@@ -151,6 +151,19 @@ test "waiting human Preview preserves an original with no observation revision" 
     new="\"control\":{\"revision\":9,\"cancellation_requested\":false,\"physical_stop\":\"unknown\"},\"result_available\":false",
   )
   let human = waiting_preview_fixture_display(controlled, waiting_preview_data).unwrap()
+  let confirmed = controlled.replace_all(old="unknown", new="confirmed")
+  let stopped = Some(LocalStoppedRunReply::{
+    delivery_run_id: None,
+    wire: confirmed,
+  })
+  assert_eq(
+    local_run_reply_after_cleanup(Some(RunRenderedHuman), human, stopped),
+    human,
+  )
+  assert_eq(
+    local_run_reply_after_cleanup(Some(RunJson), controlled, stopped),
+    confirmed,
+  )
   assert_true(human.contains("Control revision: 9\n"))
   assert_true(human.contains("Physical stop: \"unknown\"\n"))
   assert_false(human.contains("State revision:"))

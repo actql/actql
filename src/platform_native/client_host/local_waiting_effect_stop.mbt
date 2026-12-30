@@ -46,7 +46,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(host.journal, start.journal) &&
     NativeWaitingCheckpointProducer::from_waiting_effect(
@@ -93,7 +93,7 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
   configured_model_reviewer~ : (String, () -> Bytes?)? = None,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
     self
@@ -166,7 +166,7 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[NativeStoppedRun?, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
@@ -199,32 +199,53 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
           run.cancellation_head is Some(head) &&
           head.observed_revision == run.revision &&
           run.revision - 1L == waiting.revision {
-          return self.retain_returned_waiting_model_cancellation(
-            submitted,
-            run,
-            checkpoint,
-            waiting.revision,
-            current,
-            operations,
-            returned_source_credentials,
-          )
+          return self
+            .retain_returned_waiting_model_cancellation(
+              submitted,
+              run,
+              checkpoint,
+              waiting.revision,
+              current,
+              operations,
+              returned_source_credentials,
+            )
+            .map(_ => None)
         }
         // An intervening Write supersedes the waiting observation. The
         // physically returned grants still belong to this same Run.
-        return self.retire_returned_source_credentials_in_write(
-          returned_source_credentials, operations,
-        )
+        return self
+          .retire_returned_source_credentials_in_write(
+            returned_source_credentials, operations,
+          )
+          .map(_ => None)
       }
       guard !run.cancellation_requested() &&
         waiting_checkpoint is Some(checkpoint) else {
         return Err(CustodyLost)
       }
-      if submitted.restored_state_original
-        is Some({ control: Some((revision, true)), .. }) &&
-        revision == run.revision {
-        return self.retire_returned_source_credentials_in_write(
+      let finish = () => {
+        self
+        .retire_returned_source_credentials_in_write(
           returned_source_credentials, operations,
         )
+        .bind(_ => {
+          guard run.work_control(true) is Some(control) else {
+            return Err(CustodyLost)
+          }
+          @host.checkpoint_journal_status_wire(
+            checkpoint.state,
+            run.revision,
+            control=Some(control),
+          )
+          .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+          .map(wire => Some(NativeStoppedRun::WaitingRun(wire)))
+        })
+      }
+      if submitted.restored_state_original.bind(saved => {
+          saved.checkpoint_producer_stopped_revision(checkpoint)
+        }) ==
+        Some(run.revision) {
+        return finish()
       }
       // A resumed target read can stop again at the next preflight or
       // EffectSet. Only replace the Running observation of the archived
@@ -249,11 +270,7 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
       .retain_checkpoint_producer_stop_locked(
         submitted, run, checkpoint, at, current, operations,
       )
-      .bind(_ => {
-        self.retire_returned_source_credentials_in_write(
-          returned_source_credentials, operations,
-        )
-      })
+      .bind(_ => finish())
     },
     reads~,
   )

@@ -81,7 +81,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut return_acknowledged : Bool
   mut model_values_stop : NativePublishedModelStop?
   mut run_stop_after_return : (() -> Result[
-    NativeStoppedPublishedRun?,
+    NativeStoppedRun?,
     NativeLocalAdoptionIssue,
   ])?
   mut returned_business_stop_read : Bool

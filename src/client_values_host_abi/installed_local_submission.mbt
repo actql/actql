@@ -148,7 +148,7 @@ fn[T] require_installed_local_submission(
 ///|
 fn InstalledLocalSubmission::close(
   self : Self,
-  observe_published_stop? : (@installed_host.NativeStoppedPublishedRun) -> Unit,
+  observe_published_stop? : (@installed_host.NativeStoppedRun) -> Unit,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   @installed_host.close_original_local_values_children(
     () => self.close_publication(),
@@ -198,7 +198,7 @@ fn InstalledLocalSubmission::close(
 /// reservation and Store. A failed return leaves the same owner for retry.
 async fn InstalledLocalSubmission::close_after_physical_children(
   self : Self,
-  observe_published_stop? : (@installed_host.NativeStoppedPublishedRun) -> Unit,
+  observe_published_stop? : (@installed_host.NativeStoppedRun) -> Unit,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   if self.registered_target is Some(target) {
     if !target.return_targets() {

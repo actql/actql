@@ -463,8 +463,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
   )
   .bind(waiting => {
     operation.receiver.run_stop_after_return = Some(() => {
-      journal
-      .retain_waiting_checkpoint_stop_after_return(
+      journal.retain_waiting_checkpoint_stop_after_return(
         accepted.reference,
         {
           request: work.request,
@@ -483,7 +482,6 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
         self.acquisition.returned_source_credentials,
         configured_model_reviewer=work.waiting_model_reviewer(),
       )
-      .map(_ => None)
     })
     Err(@local.ModelApprovalPending(waiting.projection.2.wire))
   })

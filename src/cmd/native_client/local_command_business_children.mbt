@@ -238,7 +238,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
 // Read/SQL route. Their acknowledgements never substitute for each other.
 fn LocalCommandPreparationOriginal::close_business_children(
   self : LocalCommandPreparationOriginal,
-  observe_published_stop : ((@local_host.NativeStoppedPublishedRun) -> Unit)?,
+  observe_published_stop : ((@local_host.NativeStoppedRun) -> Unit)?,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   native_timing_begin(17)
   defer native_timing_end(17)

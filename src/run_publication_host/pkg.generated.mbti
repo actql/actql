@@ -559,6 +559,8 @@ pub fn[E] check_unresolved_client_submitted_restart(ClientSubmittedJournalRestar
 
 pub fn checked_placed_client_task_obligations_cid(PreparedClientProgram, Int32) -> Result[String, @execution_relation.ManagedObligationIssue]
 
+pub fn checkpoint_journal_status_wire(@checkpoint_runtime.RunStateView, Int64, control? : @run_publication.RunControlFacts?) -> Result[String, ClientCheckpointJournalIssue]
+
 pub fn claim_client_model_read_preparation(ClientModelReadPreparation, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Result[ClientModelReadConsumer, ClientModelReadPreparationIssue]
 
 pub fn claim_client_node_model_preparation_layout(ClientModelReadPreparation, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[ClientModelReadConsumer, ClientModelPreparationLayoutIssue]

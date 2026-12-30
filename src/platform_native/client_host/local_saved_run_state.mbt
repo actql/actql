@@ -256,10 +256,11 @@ fn NativeClientRunJournal::retain_observed_run_state(
 }
 
 ///|
-/// The stopped Model observation is borrowed during original cleanup.
-pub struct NativeStoppedPublishedRun {
-  run_id : String
-  state : @host.ClientRunStateOriginal
+/// A stopped producer can leave the Checkpoint in charge of the public state.
+/// Only the original published Run can also own a delivery.
+pub enum NativeStoppedRun {
+  RetainedRun(String, @host.ClientRunStateOriginal)
+  WaitingRun(String)
 }
 
 ///|
@@ -272,7 +273,7 @@ fn NativeClientRunJournal::retain_published_run_stop(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeStoppedPublishedRun, NativeClientRunJournalIssue] {
+) -> Result[NativeStoppedRun, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {
@@ -295,7 +296,7 @@ fn NativeClientRunJournal::retain_published_run_stop(
           return Err(CustodyLost)
         }
         if saved.control is Some((_, true)) {
-          return Ok({ run_id, state: saved.original, })
+          return Ok(RetainedRun(run_id, saved.original))
         }
         self
         .retain_stopped_published_state_locked(
@@ -308,7 +309,7 @@ fn NativeClientRunJournal::retain_published_run_stop(
         )
         .bind(saved => {
           guard saved.original is Some(state) else { return Err(CustodyLost) }
-          Ok({ run_id, state, })
+          Ok(RetainedRun(run_id, state))
         })
       })
     },
