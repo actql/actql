@@ -29,6 +29,8 @@ type RunObservation = Record<'status' | 'reconcile', (signal?: AbortSignal) => P
 export function createRunObservation(ref: RunReference, transport: RunObservationTransport,
   projection: Projection): RunObservation;
 
+export function selectSourceQueryResult(state: RunState, selected: string | undefined): {name: string} | {code: string};
+
 
 export function controlResponseWireLimit(): number;
 export function resourceResponseWireLimit(payloadBytes: number): number;

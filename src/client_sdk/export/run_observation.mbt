@@ -134,6 +134,38 @@ extern "js" fn NodeObservationProjection::wait_timed_out(
 ) -> NodeObservationOutcome = "project => project.waitTimedOut()"
 
 ///|
+extern "js" fn query_has_result(availability : JsonData, name : String) -> Bool = "Object.hasOwn"
+
+///|
+extern "js" fn query_result_reply(field : String, value : String) -> JsonData = "(field, value) => ({[field]: value})"
+
+///|
+#export_name("selectSourceQueryResult")
+pub fn select_source_query_result(
+  state : JsonData,
+  selected : String?,
+) -> JsonData {
+  let result = @client.select_source_query_result(
+    state.field("status").as_text(),
+    () => state.field("next_action").field("kind").as_text(),
+    selected,
+    () => state.field("result_availability").keys(),
+    name => {
+      let availability = state.field("result_availability")
+      if query_has_result(availability, name) {
+        Some(availability.field(name).field("state").as_text())
+      } else {
+        None
+      }
+    },
+  )
+  match result {
+    Ok(name) => query_result_reply("name", name)
+    Err(code) => query_result_reply("code", code)
+  }
+}
+
+///|
 fn read_abort(signal : JsonData) -> @client.ClientAbort? {
   guard !signal.absent() && signal.field("aborted").as_bool() else {
     return None

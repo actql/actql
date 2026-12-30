@@ -6,6 +6,64 @@ let reference : @client_sdk.RunReference = {
 }
 
 ///|
+test "source query selects one available Result from the admitted wait reply" {
+  let inspections = Ref(0)
+  let select = (status, action, selected, names) => {
+    @client_sdk.select_source_query_result(
+      status,
+      () => action,
+      selected,
+      () => {
+        inspections.val += 1
+        names
+      },
+      name => {
+        match name {
+          "answer" => Some("available")
+          "stale" => Some("unknown")
+          _ => None
+        }
+      },
+    )
+  }
+  assert_eq(
+    select("failed", "none", None, ["answer"]),
+    Err("ExecutionUnsuccessful"),
+  )
+  assert_eq(
+    select("running", "reconcile_run", None, ["answer"]),
+    Err("ExecutionBlocked"),
+  )
+  assert_eq(
+    select("waiting_checkpoint", "none", None, ["answer"]),
+    Err("ExecutionBlocked"),
+  )
+  assert_eq(
+    select("running", "none", None, ["answer"]),
+    Err("ExecutionPending"),
+  )
+  assert_eq(inspections.val, 0)
+  assert_eq(select("succeeded", "none", None, ["answer"]), Ok("answer"))
+  assert_eq(
+    select("succeeded", "none", None, ["answer", "stale"]),
+    Err("ResultSelectionRequired"),
+  )
+  assert_eq(
+    select("succeeded", "none", Some("answer"), ["answer", "stale"]),
+    Ok("answer"),
+  )
+  assert_eq(
+    select("succeeded", "none", Some("stale"), ["answer", "stale"]),
+    Err("ResultUnavailable"),
+  )
+  assert_eq(
+    select("succeeded", "none", Some("foreign"), ["answer"]),
+    Err("UnknownResultName"),
+  )
+  assert_eq(inspections.val, 2)
+}
+
+///|
 fn body(revision : Int64, id~ : String = "original") -> Json {
   {
     "version": "actql-run-state/0.1",

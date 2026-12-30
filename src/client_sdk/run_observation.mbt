@@ -166,3 +166,44 @@ pub async fn[Data, Cause] RunObservation::observe(
   guard self.admit(state.order()) else { return Err(StaleObservation) }
   Ok(reply.presentation)
 }
+
+///|
+/// Select a Result from one admitted wait reply. Neither a nonterminal
+/// observation nor unavailable Result evidence permits another operation.
+pub fn select_source_query_result(
+  status : String,
+  next_action : () -> String,
+  selected : String?,
+  names : () -> FixedArray[String],
+  result_state : (String) -> String?,
+) -> Result[String, String] {
+  match status {
+    "succeeded" => ()
+    "failed" | "cancelled" => return Err("ExecutionUnsuccessful")
+    "waiting_checkpoint" | "needs_reconciliation" =>
+      return Err("ExecutionBlocked")
+    _ =>
+      return Err(
+        if next_action() == "reconcile_run" {
+          "ExecutionBlocked"
+        } else {
+          "ExecutionPending"
+        },
+      )
+  }
+  let name = match selected {
+    Some(name) => name
+    None => {
+      let available = names()
+      guard available.length() == 1 else {
+        return Err("ResultSelectionRequired")
+      }
+      available[0]
+    }
+  }
+  match result_state(name) {
+    None => Err("UnknownResultName")
+    Some("available") => Ok(name)
+    Some(_) => Err("ResultUnavailable")
+  }
+}

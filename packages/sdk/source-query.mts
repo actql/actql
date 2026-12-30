@@ -1,4 +1,5 @@
 import {captureQueryResultRead, collectCapturedResult} from './internal/result-read.mjs';
+import {selectSourceQueryResult} from './internal/client-observation.generated.mjs';
 
 import type {Client, ClientError as PublicClientError, Execution,
   QueryOptions, Result, ResultPromise, RunState, SubmissionInput} from './index.mjs';
@@ -111,31 +112,11 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
       throw executionError(ClientError, retainFailure, 'QueryObservationUnknown', execution,
         requestId!, undefined, cause);
     }
-    if (state.status !== 'succeeded') {
-      const code = ['failed', 'cancelled'].includes(state.status)
-        ? 'ExecutionUnsuccessful'
-        : state.status === 'waiting_checkpoint' ||
-          state.status === 'needs_reconciliation' ||
-          state.next_action.kind === 'reconcile_run'
-        ? 'ExecutionBlocked' : 'ExecutionPending';
-      // wait may return a current nonterminal observation. It is neither
-      // success nor permission to poll, resume, or submit another request.
-      throw executionError(ClientError, retainFailure, code, execution, requestId!, state);
+    const selection = selectSourceQueryResult(state, selectedResult);
+    if ('code' in selection) {
+      throw executionError(ClientError, retainFailure, selection.code, execution, requestId!, state);
     }
-    const availability = state.result_availability;
-    const names = Object.keys(availability);
-    const name = selectedResult ?? (names.length === 1 ? names[0] : undefined);
-    const selected = name !== undefined && Object.hasOwn(availability, name) ? availability[name] : undefined;
-    if (name === undefined || selected === undefined) {
-      throw executionError(ClientError, retainFailure, name === undefined
-        ? 'ResultSelectionRequired' : 'UnknownResultName', execution,
-      requestId!, state);
-    }
-    if (selected.state !== 'available') {
-      throw executionError(ClientError, retainFailure, 'ResultUnavailable', execution,
-        requestId!, state);
-    }
-    const result = execution.result(name);
+    const result = execution.result(selection.name);
     retainResult(execution, result);
     return result;
   });
