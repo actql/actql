@@ -1485,7 +1485,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.deepEqual([originalInterop.length, cases.length - boundary], [11, 20]);
   assert.deepEqual(selected(cases, interop!), interopCases);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary));
-  assert.deepEqual(selected(addedInterop, 'all', diagnostic), addedInterop);
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
   const warehouse = cases.filter(step => /^Exercise (ordered|original) (BigQuery|Snowflake)/u.test(step.name!));
