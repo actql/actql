@@ -268,8 +268,6 @@ pub fn native_client_effect_model_publication_capacity(@client_infer_host.Limits
 
 pub fn native_client_effect_storage_limits() -> NativeClientEffectStorageLimits
 
-pub fn native_client_effect_values_work_failure_issue(NativeClientEffectValuesWorkFailure) -> NativeClientEffectValuesWorkIssue
-
 pub fn native_client_local_values_profile_supported(@run_publication_host.PreparedClientProgram, graph_storage? : Bool) -> Bool
 
 pub fn native_client_mock_model_work_construction() -> @execution_relation.PreparationRepresentationUnits
@@ -303,8 +301,6 @@ pub fn native_client_submission_epoch_wire(NativeClientSubmissionEpoch) -> Strin
 pub fn native_client_submission_reference_wire(NativeClientSubmissionReference) -> String
 
 pub fn native_client_submission_request_id(NativeClientSubmissionReference) -> String
-
-pub fn native_client_submitted_effect_values_work_failure_issue(NativeClientSubmittedEffectValuesWorkFailure) -> NativeClientSubmittedEffectValuesWorkIssue
 
 pub fn native_client_submitted_intent(NativeClientSubmittedIntentRecord) -> @run_publication_host.ClientSubmittedIntent
 
@@ -1088,26 +1084,6 @@ pub(all) struct NativeClientEffectStorageLimits {
   response_bytes : Int32
 }
 
-type NativeClientEffectValuesWork
-pub fn NativeClientEffectValuesWork::close(Self) -> Bool
-pub fn NativeClientEffectValuesWork::run_for_capture(Self) -> Result[@physical_strategy_host.CapturedEffectRunDAG, NativeClientEffectValuesWorkIssue]
-pub fn NativeClientEffectValuesWork::usage(Self) -> @physical_resources.LedgerUsage
-
-type NativeClientEffectValuesWorkFailure
-pub fn NativeClientEffectValuesWorkFailure::close(Self) -> Bool
-
-pub(all) enum NativeClientEffectValuesWorkIssue {
-  AuthorizationDenied
-  ForeignMaterials
-  Configuration
-  OriginalRunNotCurrent
-  Unavailable
-  Journal(NativeClientRunJournalIssue)
-  Start(NativeClientSourceWorkIssue)
-  Normalization(@run_publication_host.ClientEffectNormalizationIssue)
-  Execution(@client_local_host.LocalValuesExecutionIssue)
-}
-
 type NativeClientEpochAuthority
 pub fn NativeClientEpochAuthority::issue_epoch(Self, String, Bool, Double) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue]
 
@@ -1551,34 +1527,6 @@ pub(all) enum NativeClientSubmittedEffectMaterialsIssue {
   ChangedIntent
   ForeignRun
   Materials(@run_publication_host.ClientEffectRunMaterialsIssue)
-}
-
-pub(all) enum NativeClientSubmittedEffectValuesCaptureIssue {
-  Work(NativeClientSubmittedEffectValuesWorkIssue)
-  Pin(@physical_strategy_host.RunIssue)
-  Export(@client_local_host.LocalValuesEffectResultExportIssue)
-}
-
-pub(all) enum NativeClientSubmittedEffectValuesInvocationIssue {
-  Work(NativeClientSubmittedEffectValuesWorkIssue)
-  Policy(NativeClientSubmittedEffectMaterialsIssue)
-  Evidence(@actql/actql/run_publication.RunEvidenceValueIssue)
-}
-
-type NativeClientSubmittedEffectValuesWork
-pub fn NativeClientSubmittedEffectValuesWork::close(Self) -> Bool
-pub fn NativeClientSubmittedEffectValuesWork::original_invocation(Self, Int32, Int32, Int32) -> Result[(@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract), NativeClientSubmittedEffectValuesInvocationIssue]
-pub fn NativeClientSubmittedEffectValuesWork::pin_original_capture_inputs(Self, Int32, max_dependency_work? : Int32, max_dependency_depth? : Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, NativeClientSubmittedEffectValuesCaptureIssue]
-pub fn NativeClientSubmittedEffectValuesWork::prepare_original_result_export(Self, @physical_strategy_host.CapturedEffectInputs, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[@client_local_host.LocalValuesEffectResultExport, NativeClientSubmittedEffectValuesCaptureIssue]
-pub fn NativeClientSubmittedEffectValuesWork::run_for_capture(Self) -> Result[@physical_strategy_host.CapturedEffectRunDAG, NativeClientSubmittedEffectValuesWorkIssue]
-pub fn NativeClientSubmittedEffectValuesWork::usage(Self) -> @physical_resources.LedgerUsage
-
-type NativeClientSubmittedEffectValuesWorkFailure
-pub fn NativeClientSubmittedEffectValuesWorkFailure::close(Self) -> Bool
-
-pub(all) enum NativeClientSubmittedEffectValuesWorkIssue {
-  Original(NativeClientSubmittedEffectMaterialsIssue)
-  Work(NativeClientEffectValuesWorkIssue)
 }
 
 pub enum NativeClientSubmittedIntentLookup {
@@ -3080,10 +3028,8 @@ pub fn NativeLocalHostConnection::migrate_journal_append_metadata(Self, String, 
 pub fn NativeLocalHostConnection::observe_effectful_publication_run_state(Self, NativeLocalPublisherBinding, @actql/actql/platform_native/run_publication.NativePreparedEffectfulRunPublication, String, Int32, Int32, Int32) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue]
 pub fn NativeLocalHostConnection::observe_publication_run_state(Self, NativeLocalPublisherBinding, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, String, Int32, Int32, Int32) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue]
 pub fn NativeLocalHostConnection::open_effect_source_work(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue]
-pub fn NativeLocalHostConnection::open_effect_values_work(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String) -> Result[NativeClientEffectValuesWork, NativeClientEffectValuesWorkFailure]
 pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(Self, NativeLocalStoreOperation, NativeClientRelationFileWorkEntry, String, Int32, Int32, () -> String, decision_store? : @publication_store.Store?, keyed_publisher? : NativeLocalPublisherBinding?, project_file_site? : NativeLocalSiteInventory?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, retain_model_sources? : ((Array[@run_publication_host.ClientInferComposedSources], NativeClientRelationFileWork) -> Bool)?, model_results? : NativeWholeModelResults?, yield_turn? : async () -> Bool noraise, resumed? : (NativeRecoveredWholeModelFiles, String)?, select_placed? : NativeLocalFileTaskPlacement?, compute_engine? : NativeLocalFileCompute?) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] noraise
 pub async fn NativeLocalHostConnection::open_original_values_work(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @client_local_host.ClientLocalRequirements, managed? : @client_local_host.ClientInstalledManagedRun?, publisher? : NativeLocalPublisherBinding?, debug_start? : NativeLocalDebugStart?, decision_store? : @publication_store.Store?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?)?, resumed_model? : (NativeModelCompletionOwner, String, () -> String)?, observe_task? : ((Int32, Double?) -> Unit)?, schedule_clock? : () -> Double, yield_turn? : async () -> Bool noraise, retain_opened? : ((Result[NativeClientValuesWork, NativeClientValuesWorkFailure]) -> Unit)?) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure]? noraise
-pub fn NativeLocalHostConnection::open_submitted_effect_values_work(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, Int32, Int32, () -> String, () -> Double) -> Result[NativeClientSubmittedEffectValuesWork, NativeClientSubmittedEffectValuesWorkFailure]
 pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(Self, NativeClientSubmissionReference, NativeClientSubmittedPreparation, Int32) -> Result[NativeLocalRuntimeSubmission, NativeClientRunJournalIssue]
 pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, NativeLocalPublisherBinding, NativeLocalManagedFileSources, NativeLocalFileRun, (() -> Result[Unit, @installed_arena_control.InstalledArenaRetainedExecutionIssue]) -> Result[Unit, Failure], (NativeLocalFileWorkPreparationIssue) -> Failure) -> Result[(NativeClientRelationFileWorkEntry, Array[String]), Failure]
 pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_entry(Self, NativeLocalStoreOperation, String, String, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @client_local_host.ClientInstalledManagedRun, Array[NativeRelationFileQuerySource], publisher? : NativeLocalPublisherBinding?) -> Result[NativeClientRelationFileWorkEntry, NativeClientRelationFileWorkFailure]?

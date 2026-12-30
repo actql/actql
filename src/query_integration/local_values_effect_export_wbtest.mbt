@@ -396,3 +396,35 @@ test "Result exporter selection keeps Resident bridge ownership and revoked pins
   assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
   @mapped.close(captured, inputs, execution)
 }
+
+///|
+test "Effect export refuses retirement inside original availability and releases only its own pins" {
+  let mut retire : (() -> Unit)? = None
+  let (captured, inputs, execution) = values_effect_export_fixture(require_current=() => {
+    if retire is Some(release) {
+      retire = None
+      release()
+    }
+    true
+  })
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
+  let value = execution
+    .prepare_effect_result_export(
+      captured, inputs, index, rows, 100, 10000, limits,
+    )
+    .unwrap()
+  let other = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
+  let original = @strategy.captured_effect_input_at(other, 0).unwrap()
+  let mut released = false
+  retire = Some(() => {
+    released = @strategy.release_captured_effect_inputs(inputs)
+  })
+  assert_true(value.captured_export() is None)
+  assert_true(released)
+  value.close()
+  assert_false(@strategy.release_captured_effect_inputs(inputs))
+  assert_true(@strategy.captured_effect_input_retained(other, 0, original))
+  assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
+  @mapped.close(captured, other, execution)
+}
