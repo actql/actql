@@ -268,3 +268,89 @@ test "credential use binds exact scope expiry revocation and ordinal" {
     is Err(CredentialGrantInactive),
   )
 }
+
+///|
+test "credential use preparation and authorization reject each missing or foreign scope field" {
+  let grant = credential_grant()
+  let first = prepare_credential_use(
+    grant,
+    "original-use",
+    1999999999999L,
+    0,
+    false,
+    grant.principal,
+    grant.namespace_id,
+    grant.environment,
+    grant.site_key,
+    grant.site_generation,
+    grant.runtime_bundle_cid,
+    grant.connector_registration,
+    grant.connector_revision,
+    grant.resource_origin,
+    grant.operation,
+    grant.run_invocation_cid,
+    grant.task_attempt,
+    grant.dispatch_request_cid,
+  ).unwrap()
+  let foreign = [
+    { ..grant, principal: "", },
+    { ..grant, namespace_id: "", },
+    { ..grant, environment: "", },
+    { ..grant, site_key: "", },
+    { ..grant, site_generation: -1, },
+    { ..grant, runtime_bundle_cid: "", },
+    { ..grant, connector_registration: "", },
+    { ..grant, connector_revision: "", },
+    { ..grant, resource_origin: "", },
+    { ..grant, operation: "", },
+    { ..grant, run_invocation_cid: "", },
+    { ..grant, task_attempt: -1, },
+    { ..grant, dispatch_request_cid: "", },
+  ]
+  for scope in foreign {
+    assert_true(
+      prepare_credential_use(
+        grant,
+        "foreign-use",
+        1999999999999L,
+        1,
+        false,
+        scope.principal,
+        scope.namespace_id,
+        scope.environment,
+        scope.site_key,
+        scope.site_generation,
+        scope.runtime_bundle_cid,
+        scope.connector_registration,
+        scope.connector_revision,
+        scope.resource_origin,
+        scope.operation,
+        scope.run_invocation_cid,
+        scope.task_attempt,
+        scope.dispatch_request_cid,
+      )
+      is Err(CredentialGrantInactive),
+    )
+    assert_true(
+      authorize_credential_use(
+        first,
+        1999999999999L,
+        false,
+        scope.principal,
+        scope.namespace_id,
+        scope.environment,
+        scope.site_key,
+        scope.site_generation,
+        scope.runtime_bundle_cid,
+        scope.connector_registration,
+        scope.connector_revision,
+        scope.resource_origin,
+        scope.operation,
+        scope.run_invocation_cid,
+        scope.task_attempt,
+        scope.dispatch_request_cid,
+      )
+      is Err(CredentialGrantInactive),
+    )
+  }
+}

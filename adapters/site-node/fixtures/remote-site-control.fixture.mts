@@ -1,5 +1,3 @@
-import {remoteBundleControl} from '../../host-common/remote-bundle-control.mjs';
-import {remoteCredentialControl} from '../../host-common/remote-credential-control.mjs';
 import {remoteSiteControl} from '../../host-common/remote-site-control.mjs';
 import {remoteTransferControl} from '../../host-common/remote-transfer-control.mjs';
 
@@ -32,9 +30,7 @@ export type SiteBindings = {
   strategySiteStatus(site: SiteHandle): readonly bigint[];
 };
 
-type Bindings = Parameters<typeof remoteBundleControl>[0] &
-  Parameters<typeof remoteCredentialControl>[0] &
-  Parameters<typeof remoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] &
+type Bindings = Parameters<typeof remoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] &
   Pick<SiteBindings, 'strategySiteCreate'>;
 
 const moon: Bindings = await import(new URL(
@@ -49,14 +45,10 @@ function createSite(configuration: SiteConfiguration) {
 }
 
 export const remoteSiteFixtureControl: Readonly<{
-  remoteBundleControl: ReturnType<typeof remoteBundleControl>;
-  remoteCredentialControl: ReturnType<typeof remoteCredentialControl>;
   remoteSiteControl: ReturnType<typeof remoteSiteControl>;
   remoteTransferControl: ReturnType<typeof remoteTransferControl>;
   siteControl: Readonly<{create: typeof createSite}>;
 }> = {
-  remoteBundleControl: remoteBundleControl(moon),
-  remoteCredentialControl: remoteCredentialControl(moon),
   remoteSiteControl: remoteSiteControl(moon),
   remoteTransferControl: remoteTransferControl(moon),
   siteControl: {create: createSite},

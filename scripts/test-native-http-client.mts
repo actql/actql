@@ -36,8 +36,6 @@ import {
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
-import {remoteCredentialControl} from '../adapters/host-common/remote-credential-control.mjs';
 import {remoteSiteControl as bindRemoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {startNativeEffectCheckpointServer} from './fixtures/native-effect-checkpoint-server.mjs';
@@ -45,10 +43,13 @@ import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture
 import {startNativeBearerServers} from './fixtures/native-bearer-servers.mjs';
 import {startAdoptedHttpsOutboundSiteGateway} from
   '../adapters/host-node/outbound-site-gateway.mjs';
-import {signRemoteRuntimeBundle} from
-  '../adapters/site-node/remote-bundle-signature.mjs';
-import {signRemoteCredentialGrant} from
-  '../adapters/site-node/remote-credential-signature.mjs';
+import {checked} from '../adapters/host-common/runtime-result.mjs';
+import {
+  signBundleFixture,
+  signCredentialFixture,
+  type CredentialFixtureBindings,
+  type RuntimeBundleFixtureBindings,
+} from './fixtures/native-remote-signatures.mjs';
 import {sendHttpsDirectTransfer} from
   '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {canonical, hash as canonicalHash} from
@@ -1529,83 +1530,36 @@ verification: try {
     preparation: focus?.startsWith('resident-review-') ? null : process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION
   });
   const moonModule: import('./fixtures/source-program.fixture.mjs').FixtureTaskIssuer &
-    Parameters<typeof remoteBundleControl>[0] & Parameters<typeof remoteCredentialControl>[0] &
+    RuntimeBundleFixtureBindings & CredentialFixtureBindings &
     Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] =
     await import(pathToFileURL(portableCorePath).href);
-  const runtimeControl = remoteBundleControl(moonModule);
-  const credentialControl = remoteCredentialControl(moonModule);
   remoteSiteControl = bindRemoteSiteControl(moonModule);
   const transferControl = remoteTransferControl(moonModule);
   const runtimeKeys = generateKeyPairSync('ed25519');
   const credentialKeys = generateKeyPairSync('ed25519');
-  const credentialGrant = credentialControl.prepare({
-    issuerAuthority: 'credential-authority-a',
-    principal: 'principal-a',
-    namespaceId: 'namespace-a',
-    environment: 'test',
-    siteKey: 'site-a',
-    siteGeneration: 2,
-    runtimeBundleCid: `sha256:${'a'.repeat(64)}`,
-    connectorRegistration: 'http-source',
-    connectorRevision: 'http-source/1',
-    resourceOrigin: nativeHttpOrigin,
-    operation: 'records:read',
-    runInvocationCid: `sha256:${'b'.repeat(64)}`,
-    taskAttempt: 3,
-    dispatchRequestCid: `sha256:${'c'.repeat(64)}`,
-    expiresUnixMilliseconds: 2000000000000n,
-    maxUses: 1,
-  });
-  const credentialEnvelope = signRemoteCredentialGrant(
-    credentialGrant,
-    credentialControl,
-    {keyId: 'credential-key-a', privateKey: credentialKeys.privateKey},
-  );
+  const signCredentialForUseLimit = (maxUses: number) => {
+    const grant = checked(moonModule.strategyRemoteCredentialGrantPrepare(
+      'credential-authority-a', 'principal-a', 'namespace-a', 'test', 'site-a', 2,
+      `sha256:${'a'.repeat(64)}`, 'http-source', 'http-source/1',
+      nativeHttpOrigin, 'records:read', `sha256:${'b'.repeat(64)}`, 3,
+      `sha256:${'c'.repeat(64)}`, 2000000000000n, maxUses,
+    ));
+    return signCredentialFixture(moonModule, grant, 'credential-key-a', credentialKeys.privateKey);
+  };
+  const credentialEnvelope = signCredentialForUseLimit(1);
+  const productCredentialEnvelope = signCredentialForUseLimit(2);
   const credentialPublicKey = credentialKeys.publicKey.export({
     type: 'spki',
     format: 'pem',
   });
-  const productCredentialGrant = credentialControl.prepare({
-    issuerAuthority: 'credential-authority-a',
-    principal: 'principal-a',
-    namespaceId: 'namespace-a',
-    environment: 'test',
-    siteKey: 'site-a',
-    siteGeneration: 2,
-    runtimeBundleCid: `sha256:${'a'.repeat(64)}`,
-    connectorRegistration: 'http-source',
-    connectorRevision: 'http-source/1',
-    resourceOrigin: nativeHttpOrigin,
-    operation: 'records:read',
-    runInvocationCid: `sha256:${'b'.repeat(64)}`,
-    taskAttempt: 3,
-    dispatchRequestCid: `sha256:${'c'.repeat(64)}`,
-    expiresUnixMilliseconds: 2000000000000n,
-    maxUses: 2,
-  });
-  const productCredentialEnvelope = signRemoteCredentialGrant(
-    productCredentialGrant,
-    credentialControl,
-    {keyId: 'credential-key-a', privateKey: credentialKeys.privateKey},
-  );
   const runtimeComponent = Buffer.from('native-runtime');
-  const runtimeManifest = runtimeControl.prepare({
-    issuerAuthority: 'bundle-authority-a',
-    bundleName: 'native-runtime',
-    revision: 'native/1',
-    targetTriple,
-    componentCid: `sha256:${createHash('sha256')
-      .update(runtimeComponent).digest('hex')}`,
-    componentBytes: BigInt(runtimeComponent.byteLength),
-    connectorRegistration: 'local',
-    connectorRevision: 'local/1',
-    strategyRevision: 'strategy/1',
-  });
-  const runtimeEnvelope = signRemoteRuntimeBundle(
-    runtimeManifest,
-    runtimeControl,
-    {keyId: 'key-a', privateKey: runtimeKeys.privateKey},
-  );
+  const runtimeManifest = checked(moonModule.strategyRemoteBundleManifestPrepare(
+    'bundle-authority-a', 'native-runtime', 'native/1', targetTriple,
+    `sha256:${createHash('sha256').update(runtimeComponent).digest('hex')}`,
+    BigInt(runtimeComponent.byteLength),
+    'local', 'local/1', 'strategy/1',
+  ));
+  const runtimeEnvelope = signBundleFixture(moonModule, runtimeManifest, 'key-a', runtimeKeys.privateKey);
   const siteCertificate = await readFile(join(root, 'client.crt'));
   standardGateway = await startAdoptedHttpsOutboundSiteGateway({
     host: nativeHttpHost,
@@ -2296,7 +2250,7 @@ verification: try {
 
   const {applicationRuntimeEnvelope, applicationComponentCid, sizes, readReservedBytes} = await installNativeApplicationBundle({
     repositoryRoot,root,applicationExecutable,applicationRuntimeRoot,applicationBundleInputRoot,
-    runtimeControl,runtimeKeys,targetTriple,runCaptured,
+    moon: moonModule,runtimeKeys,targetTriple,runCaptured,
     publicKey:testEnvironment.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY,
   });
 

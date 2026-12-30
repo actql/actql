@@ -5,8 +5,8 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash, type KeyObject} from 'node:crypto';
 import {prepareNativeRuntimeBundle,prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
-import type {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
-import {signRemoteRuntimeBundle} from '../adapters/site-node/remote-bundle-signature.mjs';
+import {checked} from '../adapters/host-common/runtime-result.mjs';
+import {signBundleFixture, type RuntimeBundleFixtureBindings} from './fixtures/native-remote-signatures.mjs';
 
 type OriginalBundleInput = {
   repositoryRoot: string;
@@ -14,8 +14,7 @@ type OriginalBundleInput = {
   applicationExecutable: string;
   applicationRuntimeRoot: string;
   applicationBundleInputRoot: string;
-  runtimeControl: Pick<ReturnType<typeof remoteBundleControl>, 'prepare'> &
-    Parameters<typeof signRemoteRuntimeBundle>[1];
+  moon: RuntimeBundleFixtureBindings;
   runtimeKeys: {privateKey: KeyObject};
   publicKey: string | Uint8Array;
   targetTriple: string;
@@ -26,7 +25,7 @@ type OriginalBundleInput = {
 const physicalCid=(value: Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 export async function installNativeApplicationBundle({repositoryRoot,root,applicationExecutable,
-  applicationRuntimeRoot,applicationBundleInputRoot,runtimeControl,runtimeKeys,publicKey,targetTriple,runCaptured
+  applicationRuntimeRoot,applicationBundleInputRoot,moon,runtimeKeys,publicKey,targetTriple,runCaptured
 }: OriginalBundleInput) {
   const runtimeBundleExecutable = prepareNativeRuntimeBundle(repositoryRoot,
     join(root, 'runtime-bundle-producer'));
@@ -48,31 +47,20 @@ export async function installNativeApplicationBundle({repositoryRoot,root,applic
     executableBytes: applicationComponent.byteLength, duckdbBytes: duckdbComponent.byteLength,
     bundleBytes, materializedBytes,
   };
-  const applicationRuntimeManifest = runtimeControl.prepare({
-    issuerAuthority: 'bundle-authority-a',
-    bundleName: 'native-application-site',
-    revision: 'native-application/1',
-    targetTriple,
-    components: [
-      {
-        role: 'duckdb_library',
-        cid: physicalCid(duckdbComponent),
-        bytes: BigInt(duckdbComponent.byteLength),
-      },
-      {
-        role: 'runtime_executable',
-        cid: applicationComponentCid,
-        bytes: BigInt(applicationComponent.byteLength),
-      },
+  const applicationRuntimeManifest = checked(moon.strategyRemoteBundleManifestPrepareComponents(
+    'bundle-authority-a', 'native-application-site', 'native-application/1', targetTriple,
+    [
+      moon.strategyRemoteBundleComponentPrepare(
+        'duckdb_library', physicalCid(duckdbComponent), BigInt(duckdbComponent.byteLength),
+      ),
+      moon.strategyRemoteBundleComponentPrepare(
+        'runtime_executable', applicationComponentCid, BigInt(applicationComponent.byteLength),
+      ),
     ],
-    connectorRegistration: 'local',
-    connectorRevision: 'local/1',
-    strategyRevision: 'strategy/1',
-  });
-  const applicationRuntimeEnvelope = signRemoteRuntimeBundle(
-    applicationRuntimeManifest,
-    runtimeControl,
-    {keyId: 'key-a', privateKey: runtimeKeys.privateKey},
+    'local', 'local/1', 'strategy/1',
+  ));
+  const applicationRuntimeEnvelope = signBundleFixture(
+    moon, applicationRuntimeManifest, 'key-a', runtimeKeys.privateKey,
   );
   await Promise.all([
     writeFile(

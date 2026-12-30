@@ -10,14 +10,14 @@ expiry, quota and grant CID retain their separate existing Owner checks.
 | --- | --- |
 | Responsibility | `src/remote_credential/credential.mbt`: `prepare_credential_use`, `authorize_credential_use`; `adapters/host-common/owned-invocation-context.mjs`: `invocationBindingsMatch` |
 | Inputs/outputs | `src/remote_credential/credential.mbt`: `RemoteCredentialGrant`; `scripts/generate-credential-scope-binding.mjs`: `credentialInvocationFields` |
-| Identity | `src/remote_credential/credential.mbt`: `grant_cid`; `adapters/host-common/remote-credential-control.test.mjs`: `Remote Credential use admits only the exact active scope` |
+| Identity | `src/remote_credential/credential.mbt`: `grant_cid`; `src/remote_credential/credential_wbtest.mbt`: `credential use binds exact scope expiry revocation and ordinal` |
 | Ownership | `adapters/host-common/owned-invocation-context.mjs`: `ownInvocationContext`; `src/platform_native/credential_resource/remote_initial_use_native_wbtest.mbt`: `Remote original use replay skips initial claim and preserves unresolved custody` |
 | Synchronization | `src/platform_native/credential_resource/remote_use_retention_native_wbtest.mbt`: `Remote retention success cannot bypass the final current execution fence` |
 | Failure | `src/platform_native/credential_resource/resource_native_wbtest.mbt`: `Native Remote classifies unsent, interrupted and received HTTP before authorizing disclosure` |
 | Cancellation | `src/platform_native/credential_resource/remote_initial_use_native_wbtest.mbt`: `the terminal Write removes returned read grants and preserves unknown uses` |
 | Resources | `src/platform_native/credential_resource/resource.mbt`: `call_native_credential_resource_request_at_path`; `src/platform_native/credential_resource/local_scope_wbtest.mbt`: `Native typed credential adapter checks exact transport before claim` |
 | Extension | `scripts/generate-credential-scope-binding.mjs`: `checkCredentialScopeBinding`; `packages/local-node/package.json`: `prepack`; `scripts/local-node-package-inputs.mjs` |
-| Verification | `scripts/generate-credential-scope-binding.test.mjs`; `adapters/host-common/remote-credential-control.test.mjs`; `src/platform_native/credential_resource/remote_use_retention_native_wbtest.mbt` |
+| Verification | `scripts/generate-credential-scope-binding.test.mjs`; `src/remote_credential/credential_wbtest.mbt`; `src/platform_native/credential_resource/remote_use_retention_native_wbtest.mbt` |
 
 The generator reads the actual Owner declaration and refuses unsupported field
 shapes. Adding a subject field or dropping a generated comparison invalidates

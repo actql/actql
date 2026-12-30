@@ -33,6 +33,10 @@ test "runtime bundle identity and lifecycle are portable and monotonic" {
     ),
     bundle_manifest_identity(manifest),
   )
+  assert_true(
+    admit_bundle_manifest_json(body + " ", bundle_manifest_identity(manifest))
+    is Err(InvalidBundle),
+  )
   let record = open_bundle_record(manifest)
   commit_bundle_transition(prepare_bundle_activate(record).unwrap(), true).unwrap()
   |> ignore
@@ -55,6 +59,10 @@ test "runtime bundle record restores exact drain ownership" {
   let manifest = bundle_manifest()
   let restored = restore_bundle_record(manifest, 7, 2, 3).unwrap()
   assert_eq(bundle_record_projection(restored), ["7", "2", "3"])
+  assert_eq(
+    bundle_record_projection(restore_bundle_record(manifest, 4, 2, 0).unwrap()),
+    ["4", "2", "0"],
+  )
   assert_true(
     restore_bundle_record(manifest, 7, 3, 1) is Err(InvalidBundleState),
   )
