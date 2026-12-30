@@ -95,3 +95,37 @@ test "installed Model scope uses its measured checkpoint extent with 1000 ordere
     is Err(@publication.RunEvidenceEncoding),
   )
 }
+
+///|
+test "pre-Entry scope capacity refusal reaches the original saved Model diagnostic" {
+  let refusals : Array[(@resources.LedgerIssue, String)] = [
+    (@resources.RetentionLimit, "model.retention_limit"),
+    (@resources.ExecutionLimit, "model.execution_limit"),
+  ]
+  for (capacity, reason) in refusals {
+    let compute = model_capacity_compute_issue(
+      @infer.Model(@model.Ledger(capacity)),
+    ).unwrap()
+    let execution : @local.LocalValuesExecutionIssue = Driver(
+      Execution(@strategy.Compute(compute)),
+    )
+    let direct = original_values_terminal_failure(Execution(execution))
+    guard direct.diagnostic() is (Some(code), Some(message)) else {
+      fail("The original Values stop must keep its capacity failure")
+    }
+    assert_eq(code, "ACTQL_E_EXECUTION_LIMIT")
+    assert_true(message.contains(reason))
+    let effect = file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Execution(execution),
+    ).unwrap()
+    let (effect_code, effect_message) = effect.diagnostic()
+    assert_eq(effect_code, code)
+    assert_true(effect_message.contains(reason))
+  }
+  assert_true(
+    model_capacity_compute_issue(
+      @infer.Model(@model.Ledger(@resources.ForeignOwner)),
+    )
+    is None,
+  )
+}
