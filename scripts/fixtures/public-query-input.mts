@@ -23,7 +23,11 @@ export type PublicQuerySuccess<Rows = SourceRows> = FixtureInput & FixtureSource
   sourceReadCount?: number;
 };
 export type FixtureRefusal = FixtureInput & {expectedCode?: string};
-type FixtureFailure<Rows = SourceRows> = FixtureInput & FixtureSource<Rows> & {resultNames: readonly string[]};
+type FixtureFailure<Rows = SourceRows> = FixtureInput & FixtureSource<Rows> & {
+  resultNames: readonly string[];
+  sourceReadCount?: number;
+  terminal?: {code: string; cause: string};
+};
 type Counters = {acceptedRuns: number; sourceIo: number; sourceReads?: number; sourceReadSessions?: number};
 type ObservedResult = {
   rows: DynamicRow[];
@@ -1445,7 +1449,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
           'a conflicting invocation must not accept another Run or acquire source');
       }
     }
-    for (const {name, text, resultNames, sourceRows, sourceReadSessionCount, ...input} of executionFailures) {
+    for (const {name, text, resultNames, sourceRows, sourceReadCount, sourceReadSessionCount, terminal, ...input} of executionFailures) {
       await prepareCase?.(sourceRows);
       const requestId = requestPrefix + '-execution-failure-' + name;
       const submissionRef = client.newSubmission({nonce: requestId});
@@ -1453,8 +1457,16 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
       const execution = await client.startSource(text, {...input, submissionRef});
       const state = await execution.wait({signal: AbortSignal.timeout(60_000)});
       assert.equal(state.status, 'failed', JSON.stringify({name, state}));
+      if (terminal !== undefined) {
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.equal(state.terminal_error?.code, terminal.code);
+        assert.ok(state.terminal_error?.message.includes(terminal.cause));
+      }
       const beforeRead = await counters();
       assert.equal(beforeRead.acceptedRuns - beforeSubmit.acceptedRuns, 1);
+      if (sourceReadCount !== undefined) {
+        assert.equal(beforeRead.sourceReads! - beforeSubmit.sourceReads!, sourceReadCount);
+      }
       if (sourceReadSessionCount !== undefined) {
         assert.equal(beforeRead.sourceReadSessions! - beforeSubmit.sourceReadSessions!,
           sourceReadSessionCount);
@@ -1466,7 +1478,12 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
         await assert.rejects(execution.result(resultName).describe(), {code: 'ResultAccessDenied'});
       }
       const attached = await client.attach(execution.ref);
-      assert.equal((await attached.status()).status, 'failed');
+      const retainedState = await attached.status();
+      assert.equal(retainedState.status, 'failed');
+      if (terminal !== undefined) {
+        assert.equal(retainedState.control?.physical_stop, 'confirmed');
+        assert.deepEqual(retainedState.terminal_error, state.terminal_error);
+      }
       const resent = await client.startSource(text, {...input, submissionRef});
       assert.deepEqual(resent.ref, execution.ref);
       assert.equal((await resent.status()).status, 'failed');

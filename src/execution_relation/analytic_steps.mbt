@@ -342,6 +342,20 @@ fn[T] analytic_begin_measure(
 }
 
 ///|
+fn analytic_wire_issue(
+  issue : @encode.EncodeFailure,
+  scope : AnalyticEnvelopeScope,
+) -> RowIssue {
+  AnalyticEnvelope(
+    if issue is @encode.OutputLimit {
+      scope
+    } else {
+      Measurement
+    },
+  )
+}
+
+///|
 /// Called once per charged analytic advance. Small leaves keep their old
 /// finite fast path; large cells retain a shared emitter across advances.
 fn[T] analytic_emit_cell(
@@ -357,7 +371,7 @@ fn[T] analytic_emit_cell(
   if s.wire is Some(cursor) {
     match advance_stepped_runtime_wire(cursor) {
       Err(Workspace) => return Err(RowLimit)
-      Err(Encoding(_)) => return Err(AnalyticEnvelope(scope))
+      Err(Encoding(issue)) => return Err(analytic_wire_issue(issue, scope))
       Ok(false) => return Ok(false)
       Ok(true) => {
         s.wire = None
@@ -366,17 +380,17 @@ fn[T] analytic_emit_cell(
     }
   }
   @encode.key(writer, name) catch {
-    _ => return Err(AnalyticEnvelope(scope))
+    issue => return Err(analytic_wire_issue(issue, scope))
   }
   if bounded_small_output_value(cell) {
     emit_runtime_value(cell, writer) catch {
-      _ => return Err(AnalyticEnvelope(scope))
+      issue => return Err(analytic_wire_issue(issue, scope))
     }
     return Ok(true)
   }
   match start_stepped_runtime_wire(cell, writer, s.workspace) {
     Err(Workspace) => Err(RowLimit)
-    Err(Encoding(_)) => Err(AnalyticEnvelope(scope))
+    Err(Encoding(issue)) => Err(analytic_wire_issue(issue, scope))
     Ok(cursor) => {
       s.wire = Some(cursor)
       Ok(false)
@@ -400,10 +414,10 @@ fn[T : RelationRows] analytic_measure_step(
     }
     let cap = Int64::min(s.measure_ceiling, 2147483647L).to_int()
     let writer = @encode.measuring_writer(cap, 2147483647, 2147483647) catch {
-      _ => return Err(AnalyticEnvelope(scope))
+      issue => return Err(analytic_wire_issue(issue, scope))
     }
     @encode.begin_array(writer) catch {
-      _ => return Err(AnalyticEnvelope(scope))
+      issue => return Err(analytic_wire_issue(issue, scope))
     }
     s.writer = Some(writer)
     return Ok(())
@@ -414,7 +428,7 @@ fn[T : RelationRows] analytic_measure_step(
       @encode.end_array(writer)
       @encode.finish_measurement(writer) |> ignore
     } catch {
-      _ => return Err(AnalyticEnvelope(scope))
+      issue => return Err(analytic_wire_issue(issue, scope))
     }
     s.writer = None
     s.phase = s.measure_next
@@ -433,7 +447,7 @@ fn[T : RelationRows] analytic_measure_step(
       return Err(AnalyticEnvelope(Measurement))
     }
     @encode.begin_object(writer) catch {
-      _ => return Err(AnalyticEnvelope(scope))
+      issue => return Err(analytic_wire_issue(issue, scope))
     }
     s.measure_column = 0
     return Ok(())
@@ -455,7 +469,7 @@ fn[T : RelationRows] analytic_measure_step(
     return Ok(())
   }
   @encode.end_object(writer) catch {
-    _ => return Err(AnalyticEnvelope(scope))
+    issue => return Err(analytic_wire_issue(issue, scope))
   }
   s.measure_column = -1
   s.measure_position += 1
@@ -1280,10 +1294,10 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
           Some(value) => {
             let cap = Int64::min(value.output_wire_bytes, 2147483647L).to_int()
             let writer = @encode.measuring_writer(cap, 2147483647, 2147483647) catch {
-              _ => return Err(AnalyticEnvelope(OutputWireBytes))
+              issue => return Err(analytic_wire_issue(issue, OutputWireBytes))
             }
             @encode.begin_array(writer) catch {
-              _ => return Err(AnalyticEnvelope(OutputWireBytes))
+              issue => return Err(analytic_wire_issue(issue, OutputWireBytes))
             }
             s.output_writer = Some(writer)
           }
@@ -1325,7 +1339,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
           @encode.end_array(writer)
           @encode.finish_measurement(writer) |> ignore
         } catch {
-          _ => return Err(AnalyticEnvelope(OutputWireBytes))
+          issue => return Err(analytic_wire_issue(issue, OutputWireBytes))
         }
         s.output_writer = None
       }
@@ -1871,7 +1885,7 @@ fn[T : RelationRows] analytic_advance_output(
         return Err(AnalyticEnvelope(Measurement))
       }
       @encode.begin_object(writer) catch {
-        _ => return Err(AnalyticEnvelope(OutputWireBytes))
+        issue => return Err(analytic_wire_issue(issue, OutputWireBytes))
       }
     } else if cell <= width {
       match
@@ -1888,7 +1902,7 @@ fn[T : RelationRows] analytic_advance_output(
       }
     } else {
       @encode.end_object(writer) catch {
-        _ => return Err(AnalyticEnvelope(OutputWireBytes))
+        issue => return Err(analytic_wire_issue(issue, OutputWireBytes))
       }
     }
     s.inner += 1

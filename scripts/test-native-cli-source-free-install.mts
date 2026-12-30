@@ -25,6 +25,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {assertNativeCapacityFailedRun, nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {nativeFiniteRunPolicyFixture, numericPublicationCapacity, numericResultStore} from './fixtures/native-finite-run-policy.mjs';
 import {assertLargeDefaultResult, largeDefaultResultProgram} from './fixtures/large-default-result.mjs';
+import {analyticInputQuotaFailure, explicitAnalyticCapacity, fullInputWindow, leftJoinWindowRegressions} from './fixtures/order-window-source-input.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
   jsonValueOriginals,
@@ -65,6 +66,7 @@ type OperatorOptions = OperatorMaterials & {
   maxArtifactRows?: number | null;
   resultPayloadBytes?: number;
   stdoutFormats?: readonly string[];
+  analyticCapacity?: typeof explicitAnalyticCapacity;
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
 type ResourceRow = Readonly<Record<string, unknown>>;
@@ -530,6 +532,7 @@ export const nativeDefaultNumericQueries: readonly ExpectedNumeric[] = Object.fr
   {name: 'window-sum', sql: 'WITH x AS (SELECT 2 AS id, 5 AS n UNION ALL SELECT 1 AS id, 3 AS n) SELECT id, SUM(n) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM x ORDER BY id', rows: [{id: 1, total: 3}, {id: 2, total: 8}]},
   {name: 'window-row-number', sql: 'WITH x AS (SELECT 2 AS id UNION ALL SELECT 1 AS id) SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS ordinal FROM x ORDER BY id', rows: [{id: 1, ordinal: 1}, {id: 2, ordinal: 2}]},
   {name: 'window-typed-null', sql: 'WITH x AS (SELECT 3 AS id, 5 AS n UNION ALL SELECT 1 AS id, CAST(NULL AS NUMBER) AS n UNION ALL SELECT 2 AS id, 3 AS n) SELECT id, SUM(n) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS total FROM x ORDER BY id', rows: [{id: 1, total: null}, {id: 2, total: 3}, {id: 3, total: 8}]},
+  ...[...leftJoinWindowRegressions, fullInputWindow].map(({name, text, expected}) => ({name, sql: text, rows: expected})),
   {name: dateLiteralOriginal.name, sql: dateLiteralOriginal.text, rows: dateLiteralOriginal.expected},
   {name: timestampLiteralOriginal.name, sql: timestampLiteralOriginal.text, rows: timestampLiteralOriginal.expected},
   ...generateArrayOriginalCases.map(({name, text, results}) =>
@@ -915,7 +918,7 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
 export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows, maxArtifactRows = maxRows,
   journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
-  stdoutFormats = ['jsonl'], resultPayloadBytes = 16777216}: OperatorOptions) {
+  stdoutFormats = ['jsonl'], resultPayloadBytes = 16777216, analyticCapacity}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
@@ -929,7 +932,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
   const environment = JSON.parse(assets.environment) as ConfigurationEnvironment;
   delete environment.evidence_bundle_cid;
-  const capacity = Object.assign(environment.host_policy_profile.capacity, numericPublicationCapacity(maxRows));
+  const capacity = Object.assign(environment.host_policy_profile.capacity, numericPublicationCapacity(maxRows), analyticCapacity);
   if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
   else capacity.max_artifact_rows = maxArtifactRows;
   environment.evidence_bundle_cid = cid(environment);
@@ -2086,6 +2089,24 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       [item.role, join(platformRoot, item.path)]));
     const numericLibraries = installedLibraries as Record<string, string> & {sqlite: string; crypto: string};
     const runtimeWire = await readFile(join(platformRoot, artifact.localRuntime!.path), 'utf8');
+    await phase('Native explicit analytic input quota saves the returned failure', async () => {
+      const quotaProject = join(root, 'analytic-explicit-quota');
+      const {configuration} = await prepareNativeNumericOperator({
+        project: quotaProject, assets: numericAssets, libraries: numericLibraries, runtimeWire,
+        maxRows: 16, includeSqlResult: true, analyticCapacity: explicitAnalyticCapacity,
+      });
+      const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], quotaProject, code);
+      await command(['adopt', '--initialize-signing', '--json']);
+      const {name, text, terminal, resultNames} = analyticInputQuotaFailure;
+      const file = name + '.sql';
+      await writeFile(join(quotaProject, file), text);
+      const readRecords = () => nativeCapacityRunRecords(join(quotaProject, stateDirectory, journalDatabaseFile));
+      const before = readRecords();
+      const refused = await command(['run', file, '--format', 'sql', '--json'], 1);
+      const failed = await assertNativeCapacityFailedRun(refused, terminal.code, readRecords,
+        before, runId => command(['status', runId, '--json']), resultNames[0]);
+      assert.ok(failed.terminal_error.message.includes(terminal.cause));
+    });
     await phase('Native Local equal-key JOIN reports the configured Result byte limit and leaves no partial payload',
       () => observeNativeResultByteRefusal({project: join(root, 'relation-result-byte-refusal'), cli,
         assets: numericAssets, libraries: numericLibraries, runtimeWire}));

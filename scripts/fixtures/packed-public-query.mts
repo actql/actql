@@ -119,7 +119,8 @@ import {setCorrespondingSuccesses, setCorrespondingRefusals, setCorrespondingExe
 import {setJoinSuccesses, setJoinRefusals} from './set-join-source-input.mjs';
 import {setInnerByNameSuccesses, setInnerByNameRefusals} from './set-inner-by-name-source-input.mjs';
 import {shortRowsSuccesses, shortRowsRefusals} from './short-rows-source-input.mjs';
-import {orderWindowSuccesses, orderWindowRefusals} from './order-window-source-input.mjs';
+import {fullInputWindow, leftJoinWindowRegressions, orderWindowSuccesses, orderWindowRefusals,
+  orderWindowExecutionFailures} from './order-window-source-input.mjs';
 import {windowScalarSuccesses, windowScalarRefusals, windowScalarExecutionFailures}
   from './window-scalar-source-input.mjs';
 import {analyticCountifSuccesses, analyticCountifRefusals, analyticCountifExecutionFailures}
@@ -529,7 +530,8 @@ const scopeInputs = nearestOnly ? {successes: adoptedNearestSuccesses, refusals:
   : setInnerByNameOnly ? {successes: setInnerByNameSuccesses, refusals: setInnerByNameRefusals}
   : setByNameListOnly ? {successes: setByNameListSuccesses, refusals: setByNameListRefusals}
   : shortRowsOnly ? {successes: shortRowsSuccesses, refusals: shortRowsRefusals}
-  : orderWindowOnly ? {successes: orderWindowSuccesses, refusals: orderWindowRefusals}
+  : orderWindowOnly ? {successes: orderWindowSuccesses, refusals: orderWindowRefusals,
+    executionFailures: orderWindowExecutionFailures}
   : windowScalarOnly ? {successes: windowScalarSuccesses, refusals: windowScalarRefusals, executionFailures: windowScalarExecutionFailures}
   : distinctAggregateOrderOnly ? {successes: [...distinctAggregateOrderSuccesses, ...distinctSignedOrderSuccesses], refusals: [...distinctAggregateOrderRefusals, ...distinctSignedOrderRefusals]}
   : analyticStringAggOnly ? {successes: analyticStringAggSuccesses, refusals: analyticStringAggRefusals, executionFailures: analyticStringAggExecutionFailures}
@@ -816,6 +818,7 @@ if (!scopeOnly) {
   scopeInputs.refusals.push(...shortRowsRefusals);
   scopeInputs.successes.push(...orderWindowSuccesses);
   scopeInputs.refusals.push(...orderWindowRefusals);
+  scopeInputs.executionFailures.push(...orderWindowExecutionFailures);
   scopeInputs.successes.push(...windowScalarSuccesses);
   scopeInputs.refusals.push(...windowScalarRefusals);
   scopeInputs.executionFailures.push(...windowScalarExecutionFailures);
@@ -1241,14 +1244,14 @@ const cohortDirectory = (root: string, index: number) => index === 0 ? root : `$
 const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.executionFailures.length;
 const calendarProfile = profileName === 'calendar';
 const guardSourceIo = calendarProfile || profileName === 'source-free-temporal' || profileName === 'source-free-syntax' ||
-  profileName === 'source-free-nearest' ||
+  profileName === 'source-free-nearest' || profileName === 'source-free-analytic-small' ||
   sequenceSourceOnly || timeSeriesPrimaryOnly || temporalJoinOnly;
 const useAdoptedSourceFree = adoptedSourceFree || guardSourceIo;
 const realization = declaredFile ? 'https-source-query'
   : useAdoptedSourceFree ? 'source-free-values' : 'duckdb-acquired';
 const sourceFreeColdNames = new Set([
   ...calendarSourceSuccesses, ...sequenceSourceSuccesses,
-  ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses,
+  ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses, ...leftJoinWindowRegressions, fullInputWindow,
 ].map(item => item.name));
 const retainedPlannerCases = new Set([
   'joined-unnest-star-acquired-json-control', 'having-aggregate-scoped-cte-join-chain',
@@ -1298,7 +1301,10 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort) => {
 async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: Cohort) {
   const adopt = process.env.ACTQL_TEST_INPUT_STAGE_ADOPTER;
   assert(adopt, 'Source-free cases need their same-version Native adopter');
-  const names = [...new Set(cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))))];
+  const names = [...new Set([
+    ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
+    ...cohort.executionFailures.flatMap(item => item.resultNames),
+  ])];
   execFileSync(process.execPath, [adopt, directory, sourceProfilePath, JSON.stringify(names),
     ...(graphRemainingOperationsOnly || guardSourceIo ? ['--standard-result-store'] : []),
     ...(calendarProfile ? ['--calendar'] : [])], {timeout: 30000});

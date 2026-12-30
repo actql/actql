@@ -1,3 +1,4 @@
+import {explicitAnalyticCapacity} from './order-window-source-input.mjs';
 import {analyticOffsetCapacity} from './analytic-offset-source-input.mjs';
 import {calendarSourceSuccesses, calendarSourceRefusals} from './calendar-source-input.mjs';
 import {inUnnestLiteralArraySuccesses, inUnnestLiteralArrayRefusals} from './in-unnest-literal-array-source-input.mjs';
@@ -100,6 +101,7 @@ const profiles = new Map<string, Readonly<Record<string, number>>>([
   ['calendar', {}],
   ['source-free-temporal', {}],
   ['source-free-syntax', {}],
+  ['source-free-analytic-small', explicitAnalyticCapacity],
   ['file-vector', {}],
   ['file-composite-vector', {}],
   ['file-source-ranking', {}],

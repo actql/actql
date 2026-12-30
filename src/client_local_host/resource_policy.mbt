@@ -183,6 +183,14 @@ pub fn client_local_capacity_refusal(
       | @resources.TransferLimit
       | @resources.RetentionLimit
       | @resources.ExecutionLimit)
+    Configuration(
+      @connector.Execution(@execution.Rows(_, AnalyticEnvelope(scope))),
+    )
+    | Execution(
+      @strategy.Compute(
+        @connector.Execution(@execution.Rows(_, AnalyticEnvelope(scope))),
+      ),
+    ) => !(scope is Measurement)
     _ => false
   }
 }

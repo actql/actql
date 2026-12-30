@@ -336,7 +336,7 @@ test "product assembly refuses changed environment evidence and privileged asset
   for
     environment in [
       original.environment.replace(
-        old="9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
+        old="484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18",
         new="0000000000000000000000000000000000000000000000000000000000000000",
       ),
       original.environment.replace(

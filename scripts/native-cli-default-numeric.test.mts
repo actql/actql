@@ -234,7 +234,12 @@ test('default numeric oracle requires runnable checking and same Saved after ori
   const observed = await observeNativeDefaultNumericQueries(fixture);
   const names = ['sum', 'average', 'decimal', 'controls', 'where', 'grouped',
     'empty', 'nulls', 'mixed-null', 'parameters', 'window-sum',
-    'window-row-number', 'window-typed-null', 'date-literal', 'timestamp-literal',
+    'window-row-number', 'window-typed-null',
+    'join-composition-3-window-after-join', 'join-composition-4-window-after-join',
+    'join-composition-5-window-after-join', 'join-composition-6-window-after-join',
+    'join-composition-7-window-after-join', 'join-composition-8-window-after-join',
+    'join-composition-9-window-after-join', 'join-composition-10-window-after-join',
+    'window-all-input-columns-1000-rows', 'date-literal', 'timestamp-literal',
     'generate-array-signed64', 'generate-array-unnest', 'farm-fingerprint-original', 'sha256-original',
     'to-json-string-original', 'json-value-original', 'json-value-prefix', 'regexp-contains-original',
     'array-length-original', 'unix-seconds-original', 'comma-join-original'];
@@ -246,12 +251,13 @@ test('default numeric oracle requires runnable checking and same Saved after ori
   assert.deepEqual(observed[0].rows, [{total: 3}]);
   assert.deepEqual(observed[1].rows, [{total: 1.5}]);
   assert.deepEqual(observed[2].rows, [{total: '4.00'}]);
-  assert.deepEqual(observed.filter(({name}) => name.startsWith('window-')).map(({name, rows}) => ({name, rows})), [
+  const simpleWindowNames = ['window-sum', 'window-row-number', 'window-typed-null'];
+  assert.deepEqual(observed.filter(({name}) => simpleWindowNames.includes(name)).map(({name, rows}) => ({name, rows})), [
     {name: 'window-sum', rows: [{id: 1, total: 3}, {id: 2, total: 8}]},
     {name: 'window-row-number', rows: [{id: 1, ordinal: 1}, {id: 2, ordinal: 2}]},
     {name: 'window-typed-null', rows: [{id: 1, total: null}, {id: 2, total: 3}, {id: 3, total: 8}]},
   ]);
-  for (const entry of nativeDefaultNumericQueries.filter(({name}) => name.startsWith('window-'))) {
+  for (const entry of nativeDefaultNumericQueries.filter(({name}) => simpleWindowNames.includes(name))) {
     assert.match(entry.sql, / OVER \(ORDER BY id/u);
     assert.match(entry.sql, /ORDER BY id$/u);
   }
@@ -263,6 +269,10 @@ test('default numeric oracle requires runnable checking and same Saved after ori
     /ROW_NUMBER\(\) OVER \(ORDER BY id\)/u);
   assert.match(nativeDefaultNumericQueries.find(entry => entry.name === 'window-typed-null')!.sql,
     /CAST\(NULL AS NUMBER\)/u);
+  const fullWindow = observed.find(entry => entry.name === 'window-all-input-columns-1000-rows')!;
+  assert.equal(fullWindow.rows?.length, 1000);
+  assert.deepEqual(fullWindow.rows?.at(499), {id: 499, bucket: 4, score: 99, rn: 100, hits: 100});
+  assert.deepEqual(fullWindow.rows?.at(500), {id: 500, bucket: 5, score: 0, rn: 1, hits: 1});
   assert.deepEqual(observed.find(entry => entry.name === 'date-literal')!.rows, [{x: '2026-01-02'}]);
   assert.deepEqual(observed.find(entry => entry.name === 'timestamp-literal')!.rows,
     [{x: '2026-01-02T03:04:05.000Z'}]);

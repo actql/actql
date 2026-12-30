@@ -37,7 +37,7 @@ test('ordinary packed acceptance includes ORDER windows; narrow selection retain
     assert.ok(fixture.includes(`scopeInputs.${kind}.push(...${group})`));
   }
   assert.ok(fixture.match(/const scopeOnly = ([^;]+);/u)?.[1].split(' || ').includes('orderWindowOnly'));
-  assert.ok(fixture.includes('orderWindowOnly ? {successes: orderWindowSuccesses'));
+  assert.match(fixture, /orderWindowOnly \? \{\s*successes: orderWindowSuccesses/u);
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_ORDER_WINDOW_ONLY = '1'"));
   assert.ok(driver.includes("['scripts/fixtures/order-window-source-input.mjs', 'order-window-source-input.mjs']"));
   assert.ok(driver.slice(driver.indexOf('const narrowPublicQuery =')).split('];')[0].includes("'--order-window-only'"));
@@ -72,7 +72,7 @@ test('set star preserves schema-supplied private names and authored row values',
   assert.equal(lookup('order-window-set-private-duplicates').expected.length, 6);
   assert.equal(lookup('order-window-set-private-nullable-column').expected.at(-1)?.aql_order_window_0, null);
   assert.equal(orderWindowRefusals.at(-1)?.expectedCode, 'ClientProgramInvalidInput');
-  assert.equal(orderWindowSuccesses.length, 42);
+  assert.equal(orderWindowSuccesses.length, 51);
   assert.equal(orderWindowRefusals.length, 11);
 });
 
@@ -101,7 +101,7 @@ test('JOIN ORDER windows retain authored keys ceiling predicate and operand scop
   assert.deepEqual(lookup('order-window-join-typed-empty').expected, []);
   assert.equal(lookup('order-window-join-duplicates').expected.length, 6);
   assert.equal(lookup('order-window-join-left-preserved').columns[1].contract.nullable, true);
-  assert.equal(orderWindowSuccesses.length, 42);
+  assert.equal(orderWindowSuccesses.length, 51);
   assert.equal(orderWindowRefusals.length, 11);
   assert.equal(orderWindowRefusals.at(-1)?.expectedCode, 'ClientProgramInvalidInput');
 });

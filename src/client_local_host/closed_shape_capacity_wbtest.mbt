@@ -3,7 +3,7 @@ test "closed checked Values derive their row envelopes" {
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
+    "sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

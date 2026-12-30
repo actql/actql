@@ -168,3 +168,31 @@ test "saved requests use the same measured window without enlarging physical dom
     None,
   )
 }
+
+///|
+test "confirmed analytic quota refusal joins the Local terminal capacity classification" {
+  let scope = @execution.InputWireBytes
+  assert_true(
+    client_local_capacity_refusal(
+      Configuration(
+        @connector.Execution(@execution.Rows(7, AnalyticEnvelope(scope))),
+      ),
+    ),
+  )
+  assert_true(
+    client_local_capacity_refusal(
+      Execution(
+        @strategy.Compute(
+          @connector.Execution(@execution.Rows(7, AnalyticEnvelope(scope))),
+        ),
+      ),
+    ),
+  )
+  assert_false(
+    client_local_capacity_refusal(
+      Configuration(
+        @connector.Execution(@execution.Rows(7, AnalyticEnvelope(Measurement))),
+      ),
+    ),
+  )
+}
