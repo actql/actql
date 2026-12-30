@@ -893,7 +893,13 @@ test "Content output demand sizes a bounded nested schema and refuses checked sc
       })
     },
   )
-  assert_true(selected is Err(Policy))
+  guard selected is Err(SerializationOutputLimit as issue) else {
+    fail("checked output geometry did not refuse its fixed limit")
+  }
+  assert_eq(
+    ClientRequestProgramPlanIssue::Preparation(issue).model_module_preparation_refusal(),
+    Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit")),
+  )
   terminal_output_fixture_cleanup(f)
 }
 

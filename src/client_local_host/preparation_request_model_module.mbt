@@ -451,6 +451,8 @@ pub fn ClientRequestProgramPlanIssue::model_module_preparation_refusal(
       let code = "ClientProgramUnsupported"
       Some((code, @publication_host.client_submit_problem_classification(code)))
     }
+    Preparation(SerializationOutputLimit) =>
+      Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
     _ => None
   }
 }

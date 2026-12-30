@@ -150,8 +150,8 @@ pub fn[I] prepare_request_serialization_output_limits(
         client_serialization_output_limits(
           compilation, component, generation_rows, limits,
         ) {
-        Some(value) => value
-        None => return Err(Policy)
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       let workspace = match client_serialization_workspace_capacity(selected) {
         Some(value) => value

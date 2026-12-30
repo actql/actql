@@ -891,7 +891,7 @@ fn[I] prepare_request_recovered_model_plan(
         client_serialization_output_limits(
           compilation, component, rows, profile,
         )
-        is Some(limits) &&
+        is Ok(limits) &&
         client_serialization_workspace_capacity(limits) is Some(capacity) else {
         raise Installed(InsufficientCapacity)
       }

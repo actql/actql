@@ -73,7 +73,13 @@ test "compiled refusal is retained independently of RunRead before any Run" {
   let model = NativeLocalFileModelPreparationIssue::ModelFileSource(
     AcquisitionUnsupported,
   )
-  for refusal in [file.submission_refusal(), model.submission_refusal()] {
+  let output_limit = Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
+  for
+    refusal in [
+      file.submission_refusal(),
+      model.submission_refusal(),
+      output_limit,
+    ] {
     for deny_run_read in [false, true] {
       check_compiled_preparation_refusal(refusal.unwrap(), deny_run_read)
     }

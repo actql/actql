@@ -224,8 +224,10 @@ fn client_serialization_output_limits(
   component : @publication_host.ClientSerializationPlanGraph,
   generation_rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
-) -> ClientSerializationWorkspaceLimits? {
-  guard physical_equal(compilation.owner, component.owner) else { return None }
+) -> Result[ClientSerializationWorkspaceLimits, ClientRequestPreparationIssue] {
+  guard physical_equal(compilation.owner, component.owner) else {
+    return Err(ForeignOriginal)
+  }
   let schema = @pipeline.serialization_input_schema(
     @lower.serialization_checked(component.barrier),
   )
@@ -254,11 +256,11 @@ fn client_serialization_output_limits_for_fields(
   limits : ClientSerializationWorkspaceLimits,
   fields : Int32,
   nested_nodes_per_row : Int64,
-) -> ClientSerializationWorkspaceLimits? {
+) -> Result[ClientSerializationWorkspaceLimits, ClientRequestPreparationIssue] {
   if generation_rows < 0 ||
     limits.generation_bytes < 0 ||
     limits.identity_slots < 0 {
-    return None
+    return Err(Policy)
   }
   let output = limits.export_limits
   let rows = Int32::min(
@@ -267,10 +269,10 @@ fn client_serialization_output_limits_for_fields(
   )
   let bytes = Int32::min(limits.generation_bytes, component.max_bytes)
   if rows < 0 || bytes < 0 {
-    return None
+    return Err(Policy)
   }
   if fields < 0 {
-    return Some({
+    return Ok({
       ..limits,
       generation_bytes: bytes,
       export_limits: { ..output, max_rows: rows, },
@@ -296,7 +298,7 @@ fn client_serialization_output_limits_for_fields(
     is Some(logical_nodes) &&
     value_nodes <= 2147483647L &&
     logical_nodes <= 2147483647L else {
-    return None
+    return Err(SerializationOutputLimit)
   }
   let value_nodes = Int32::min(output.values.max_nodes, value_nodes.to_int())
   let wire_nodes = Int32::min(
@@ -330,9 +332,9 @@ fn client_serialization_output_limits_for_fields(
     is Some(slots) &&
     @execution.checked_preparation_add_product(slots, 4L, 1L) is Some(slots) &&
     slots <= 2147483647L else {
-    return None
+    return Err(SerializationOutputLimit)
   }
-  Some({
+  Ok({
     ..limits,
     generation_bytes: bytes,
     // The encoder rechecks a cell's type as well as its data. The same
@@ -424,7 +426,7 @@ fn client_keyed_serialization_output_demand(
     client_serialization_output_limits_for_fields(
       component, rows, limits, fields, nested_nodes,
     )
-    is Some(selected) &&
+    is Ok(selected) &&
     client_serialization_workspace_capacity(selected) is Some(workspace) &&
     client_terminal_content_result_workspace(
       limits,

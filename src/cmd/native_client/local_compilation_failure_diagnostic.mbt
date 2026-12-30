@@ -60,6 +60,7 @@ fn local_compilation_preparation_tag(
       }
     ParameterDeclarations(_) => 9L
     ParameterSource(_) => 10L
+    SerializationOutputLimit => 11L
   }
 }
 

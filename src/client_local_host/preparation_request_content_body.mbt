@@ -743,7 +743,7 @@ pub fn[I] prepare_request_terminal_serialization_plan(
       terminal=true,
     ) {
     Ok(demand) => demand
-    Err(Policy) => return Err(InsufficientCapacity)
+    Err(Policy | SerializationOutputLimit) => return Err(InsufficientCapacity)
     Err(Capacity(issue)) => return Err(Preparation(issue))
     Err(_) => return Err(ForeignOriginal)
   }

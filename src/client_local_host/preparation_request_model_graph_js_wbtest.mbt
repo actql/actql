@@ -798,8 +798,16 @@ test "source-free Model and terminal Content admit the same Request and reject m
     unsupported.model_module_preparation_refusal(),
     Some(("ClientProgramUnsupported", "implementation_limit")),
   )
-  let pending : ClientRequestProgramPlanIssue = Installed(CleanupPending)
-  assert_eq(pending.model_module_preparation_refusal(), None)
+  for
+    pending in (
+      [
+        Installed(CleanupPending),
+        Installed(InsufficientCapacity),
+        Preparation(Policy),
+        Preparation(Capacity(Resource(ExecutionLimit))),
+      ] : Array[ClientRequestProgramPlanIssue]) {
+    assert_eq(pending.model_module_preparation_refusal(), None)
+  }
 }
 
 ///|
