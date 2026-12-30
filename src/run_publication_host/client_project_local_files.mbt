@@ -49,6 +49,7 @@ pub fn ClientProjectConnections::local_files(
     max_depth,
     csv_only=false,
     entry_funding=_ => Ok(()),
+    retain_classifications=_ => Ok(()),
     issue=issue => issue,
   )
 }
@@ -150,7 +151,7 @@ fn[E] project_local_files_from_entry(
   retain_classifications~ : (Map[String, @environment.DataClassification]) -> Result[
     Unit,
     E,
-  ] = _ => Ok(()),
+  ],
   issue~ : (ClientProjectLocalFilesIssue) -> E,
 ) -> Result[ClientProjectLocalFiles, E] {
   guard project_metadata_cursor(@utf8.encode(wire)) is Ok(original) &&

@@ -801,7 +801,7 @@ test "funded Local Project selection retains every supported table" {
 ///|
 test "funded Project connection and CSV member retain only their returned representations" {
   let wire =
-    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"small":{"path":"small.csv","columns":{"id":"int64"}}}}}}
+    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","resourceClassifications":{"small":"internal"},"tables":{"small":{"path":"small.csv","columns":{"id":"int64"}}}}}}
   let connections = admit_client_project_connections(wire).unwrap()
   let outer_peak = @execution.preparation_representation_cost(
     client_project_connections_admission_construction_inventory(wire).unwrap(),
@@ -833,12 +833,18 @@ test "funded Project connection and CSV member retain only their returned repres
   guard charges
     is [
       ("working", entry_peak),
+      ("working", classifications_peak),
+      ("retained", classifications),
       ("working", overlap),
       ("retained", table),
       ("retained", wrapper),
     ] else {
-    fail("member and nested table peaks precede their retained outputs")
+    fail(
+      "the selected classifications must become retained before the CSV table begins",
+    )
   }
+  assert_true(entry_peak < classifications_peak)
+  assert_true(classifications > 0L && classifications < classifications_peak)
   assert_true(entry_peak < overlap)
   assert_true(table + wrapper < overlap)
 }
