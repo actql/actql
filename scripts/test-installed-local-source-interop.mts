@@ -83,7 +83,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || selection === '--project-model-approval-csv-int64' ||
+    selection === '--project-model-approval' || selection === '--project-model-approval-csv' ||
+    selection === '--project-model-approval-csv-int64' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' || selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates' ||
     selection === '--project-listing-union-content'),
@@ -5426,6 +5427,12 @@ type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 
   | 'csv-model-row-limit' | 'csv-store-model-row-limit';
 
 const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
+const fileModelSteps = [
+  '|> ASSERT UNIQUE BY (id)',
+  '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
+  '|> SELECT assessment.outcome AS outcome',
+];
+const csvModelProgram = [csvModelInput, ...fileModelSteps, '|> RESULT answer'].join('\n');
 
 const valuesModelStoreProgram = [
   "SELECT 'key-a' AS id, 'alpha' AS text",
@@ -5580,11 +5587,14 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
-type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store' | 'csv-int64' | 'read-only-effect';
+const csvApprovalSelections = ['csv-cli', 'csv-sdk'] as const;
+type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
+  | typeof csvApprovalSelections[number] | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = []) {
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
+  const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
   const readOnlyEffect = cases === 'read-only-effect';
   const valuesStoreOnly = cases === 'values-store' || readOnlyEffect;
@@ -5592,7 +5602,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal'
-    : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64' : 'project-model-approval');
+    : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64'
+    : csvModelEntry ? `project-model-approval-csv-${csvModelEntry}` : 'project-model-approval');
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
@@ -5628,6 +5639,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     for (const entry of ['cli', 'sdk'] as const) {
       if (readOnlyEffect && entry !== 'sdk') continue;
       if (largeFileOnly && entry !== cases) continue;
+      if (csvModelEntry && entry !== csvModelEntry) continue;
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
@@ -5642,7 +5654,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const jsonValuesStore = variant === 'json-values-file-store';
         const valuesStore = variant === 'values-file-store' || jsonValuesStore;
         if ((jsonValuesStore && readOnlyEffect) || valuesStore !== valuesStoreOnly ||
-          (largeFileOnly ? variant !== 'large-file' : cases === 'without-large-file' && variant === 'large-file')) continue;
+          (largeFileOnly && variant !== 'large-file') || (csvModelEntry && variant !== 'csv') ||
+          (cases === 'without-large-file' && (variant === 'large-file' || variant === 'csv'))) continue;
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
         const resident = variant.startsWith('resident-');
@@ -5709,8 +5722,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : csv ? csvModelInput
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
-        const infer = ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
-          ' |> SELECT assessment.outcome AS outcome';
+        const infer = ' ' + fileModelSteps.join(' ');
         const save = " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
           ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)';
         const branch = (source: string, content: boolean) =>
@@ -5731,7 +5743,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        const source = jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
+        const source = variant === 'csv' ? csvModelProgram : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
           : valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram);
@@ -5982,7 +5994,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(planPid === undefined ? {} : {planPid})});
       }
     }
-    if (largeFileOnly || valuesStoreOnly || csvInt64Only) return;
+    if (largeFileOnly || valuesStoreOnly || csvModelEntry || csvInt64Only) return;
     const project = join(root, 'unselected-execution');
     const home = join(root, 'home-unselected-execution');
     const providerBefore = {modelSends, restGets};
@@ -6496,6 +6508,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([
     checkProjectModelApproval('without-large-file'),
+    ...csvApprovalSelections.map(entry => checkProjectModelApproval(entry)),
     checkProjectModelApproval('values-store'),
     checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']),
   ]));
@@ -6638,6 +6651,10 @@ try {
     await checkProjectModelApproval(largeModelApprovalEntry);
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval('all');
+  } else if (selection === '--project-model-approval-csv') {
+    const selected = await Promise.allSettled(csvApprovalSelections.map(entry => checkProjectModelApproval(entry)));
+    const failures = selected.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, 'Installed Project CSV approval failed');
   } else if (selection === '--project-model-approval-csv-int64') {
     await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
