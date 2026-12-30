@@ -188,6 +188,7 @@ try {
           authorityScopeCid: run.ref.authorityScopeCid, sign: bytes => {signatures++; return sign(null, bytes, key);},
         };
         if (phase === 'named-control') {
+          const mark = (stage, physicalStop) => writeSync(2, JSON.stringify({namedControlStage: stage, physicalStop}) + '\n');
           const source = await readFile(document, 'utf8');
           const sibling = nonce => namedRun(source, {submissionRef: client.newSubmission({nonce}), parameters: {}});
           const waiting = async original => {
@@ -207,6 +208,7 @@ try {
             .map(item => [item.status, item.decision]), [['committed', 'rejected']]);
           assert.equal(signatures, 1);
           const rejectedState = await rejected.wait({until: 'terminal', signal: signal()});
+          mark('rejected-terminal', rejectedState.control?.physical_stop);
           await assert.rejects(rejected.approve(rejectedId, {signer: ownSigner, signal: signal()}), {code: 'CheckpointUnavailable'});
           assert.equal(signatures, 1);
           if (entry === 'https') {
@@ -226,12 +228,16 @@ try {
           }
           const cancelled = await sibling('naming-cancel');
           await waiting(cancelled);
+          mark('cancel-waiting');
           assert.equal((await cancelled.cancel({signal: signal()})).kind, 'accepted');
+          mark('cancel-accepted');
           const cancelledState = await cancelled.wait({until: 'terminal', signal: signal()});
+          mark('cancelled-terminal', cancelledState.control?.physical_stop);
           // A terminal reply can precede the physical stop receipt. Keep the
           // existing child deadline while reading the same originals.
           const stopSignal = signal();
-          const stopped = await Promise.all([[rejected, rejectedState], [cancelled, cancelledState]].map(async ([original, first]) => {
+          const stopped = await Promise.all([[rejected, rejectedState, 'rejected-stopped'],
+            [cancelled, cancelledState, 'cancelled-stopped']].map(async ([original, first, stage]) => {
             let state = first;
             assert.equal(state.status, 'cancelled');
             while (state.control?.physical_stop === 'unknown') {
@@ -242,10 +248,12 @@ try {
             assert.equal(state.control?.physical_stop, 'confirmed');
             assert.equal(state.result_available, false);
             assert.equal(state.run_id, first.run_id);
+            mark(stage, state.control.physical_stop);
             return {ref: original.ref, state};
           }));
           assert.equal((await run.status()).status, 'waiting_checkpoint');
           value = {stopped, revoked};
+          mark('original-still-waiting');
         } else {
           let resolution;
           if (phase === 'named-approve') {
