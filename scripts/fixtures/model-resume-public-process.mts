@@ -317,6 +317,7 @@ let deniedModelAccount: Buffer | undefined;
 let deniedModelAccountReads = 0;
 let answerAccountReads: number | undefined;
 const observations: Observation[] = [];
+let batchTerminalWaitFailure: unknown;
 let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
@@ -984,12 +985,10 @@ const execute = async () => { try {
       assert.deepEqual((await client!.checkpoints()).items, []);
       const states = await Promise.all(runs.map(run => run.status()));
       const statuses = states.map(state => state.status);
-      let reconciliation: unknown;
-      if (statuses.includes('needs_reconciliation')) {
-        // Diagnose the original claims before the connection closes and the
-        // first batch's queued Work can advance. Publish metadata from the
-        // selected original rows and equality checks for the signed answer.
-        const summaries = states.map(state => ({
+      const batchObservation = (observed: typeof states) => {
+        // Capture only the last public states and the original saved evidence
+        // before closing this host. No retry or provider operation is needed.
+        const summaries = observed.map(state => ({
           status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
         }));
         try {
@@ -1005,10 +1004,20 @@ const execute = async () => { try {
               WHERE entry.namespace = 'client_model_call_originals'
                 AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
               ORDER BY slot`);
-            reconciliation = summaries.map((summary, index) => {
+            const originalState = database.prepare(`
+              SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS state
+              FROM actql_records
+              WHERE namespace = 'client_submitted_intents'
+                AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?
+            `);
+            return summaries.map((summary, index) => {
               const saved = checkpoints[index];
               const claim = saved.resume_intent === null ? null : JSON.parse(saved.resume_intent);
+              const wire = originalState.get(references[index].runDefinitionCid)?.state;
+              const original: (typeof states)[number] | undefined = typeof wire === 'string' ? JSON.parse(wire) : undefined;
               return {...summary, claim: claim?.state, generation: claim?.generation,
+                originalStatus: original?.status, originalRevision: original?.revision,
+                originalPhysicalStop: original?.control?.physical_stop,
                 leaseExpiresMs: claim?.lease_expires_ms,
                 claimUnchanged: saved.resume_intent === after[index].intent,
                 signatureUnchanged: saved.verified_wire === after[index].verified,
@@ -1017,16 +1026,28 @@ const execute = async () => { try {
                 sends: calls().filter(value => value.text === batchInputs[index]).length};
             });
           } finally {database.close();}
-        } catch {reconciliation = {states: summaries, snapshotUnavailable: true};}
-      }
+        } catch {return {states: summaries, snapshotUnavailable: true};}
+      };
+      const reconciliation = statuses.includes('needs_reconciliation') ? batchObservation(states) : undefined;
       const approvedTerminal = [];
       if (statuses[0] === 'resuming' && statuses[1] === 'resuming' && statuses[2] === 'cancelled') {
+        const polled = states.slice();
         for (const [index, approved] of runs.slice(0, 2).entries()) {
+          const pollStartedAt = wallClockNow();
           const terminal = await until(async () => {
             const state = await approved.status();
+            polled[index] = state;
             if (state.status === 'failed' || state.status === 'needs_reconciliation' ||
                 state.status === 'cancelled' ||
                 (state.status === 'succeeded' && state.control?.physical_stop === 'confirmed')) return state;
+          }).catch(error => {
+            batchTerminalWaitFailure = {
+              waitingFor: index === 0 ? 'A' : 'B',
+              remainingAtWaitMs: deadline - pollStartedAt,
+              remainingAtFailureMs: deadline - wallClockNow(),
+              original: batchObservation(polled),
+            };
+            throw error;
           });
           assert.equal(terminal.run_id, states[index].run_id);
           approvedTerminal.push({status: terminal.status, physicalStop: terminal.control?.physical_stop});
@@ -2269,7 +2290,9 @@ const execute = async () => { try {
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   }));
   const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
-  output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
+  output({state,
+    ...(batchTerminalWaitFailure === undefined ? {} : {batchTerminalWaitFailure}),
+    error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
     cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
     ...(submission?.kind === 'preparation_failed' || submission?.kind === 'not_accepted'
       ? {problem: submission.problem.code} : {})}});
