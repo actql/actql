@@ -618,6 +618,53 @@ fn keyed_source_result_prefix_end(
 }
 
 ///|
+/// Follow the encoder's checked inputs across original Result edges. A Model
+/// elsewhere in the graph does not give this encoder a selected input.
+fn serialization_follows_imported_model(
+  graph : CheckedDAG,
+  stage : Int32,
+  serialization : @lower.PreparedNode,
+  work : Ref[Int32],
+) -> Bool raise CarrierWorkStop {
+  guard !graph.data.is_empty() &&
+    @lower.node_input_target(serialization, 0) is Some(input) else {
+    return false
+  }
+  let pending = [(stage, input)]
+  let visited : Map[(Int32, Int32), Bool] = Map([])
+  while pending.pop() is Some((owner, target)) {
+    carrier_work(work)
+    match target {
+      @pipeline.Input(index) =>
+        if original_data_edge(graph, owner, index, work) is Some(edge) {
+          carrier_work(work)
+          pending.push((edge.producer, edge.target))
+        }
+      @pipeline.Step(step) => {
+        let coordinate = (owner, step)
+        if visited.contains(coordinate) {
+          continue
+        }
+        visited[coordinate] = true
+        let prepared = @lower.bound_preparation(graph.owners[owner])
+        guard @lower.node_at(prepared, step) is Some(node) else { return false }
+        if owner != stage && @lower.payload(node) is @lower.Infer(_) {
+          return true
+        }
+        for index in 0..<@lower.node_input_count(node) {
+          carrier_work(work)
+          guard @lower.node_input_target(node, index) is Some(parent) else {
+            return false
+          }
+          pending.push((owner, parent))
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
 /// Split a mixed sequence at checked managed read boundaries. A prefix without
 /// standalone providers remains one fused task through its Relation bridge;
 /// later row operations use their own selected tasks.
@@ -696,8 +743,9 @@ fn carrier_segment_prefix_end(
           if infer is Some(original) {
             return infer_graph_prefix_end(graph, stage, original, work)
           }
-          // A preceding Unit may already own this Content input. Leave its
-          // checked Relation edges to the general selection below.
+          if !serialization_follows_imported_model(graph, stage, node, work) {
+            return None
+          }
           break
         }
         _ => ()
