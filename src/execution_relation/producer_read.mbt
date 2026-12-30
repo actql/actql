@@ -213,6 +213,27 @@ pub fn producer_read_matches_operation_input(
 }
 
 ///|
+/// Match the live staged operation port after managed dispatch has admitted
+/// its own representation of the same completed producer occurrence.
+pub fn producer_read_matches_original_operation(
+  actual : ProducerRead,
+  original : ProducerRead,
+) -> Bool {
+  original.bound.consumer_step is Some(step) &&
+  completed_output_occurrences_same(
+    producer_read_source_occurrence(actual),
+    producer_read_source_occurrence(original),
+  ) &&
+  producer_read_matches_operation_input(
+    actual,
+    original.bound.receiver,
+    step,
+    original.bound.input_index,
+  ) &&
+  producer_read_available(original)
+}
+
+///|
 pub fn producer_read_schema(value : ProducerRead) -> @schema.Schema {
   value.schema
 }

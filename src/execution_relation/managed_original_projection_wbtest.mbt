@@ -342,6 +342,96 @@ fn managed_projection_copy(
 }
 
 ///|
+test "managed bridge keeps the staged producer occurrence at the same live operation port" {
+  let operations =
+    #|,{"from":"seed","select":["a","b"],"as":"first"},{"from":"seed","select":["a","b"],"as":"second"}
+  let owner = row_owner(operations)
+  let original_live = Ref(true)
+  let original = restrict_completed_output(managed_projection_original(owner), () => {
+    original_live.val
+  })
+  let stage_read = (receiver, step, output) => {
+    prepare_producer_read(
+      receiver,
+      bind_completed_operation_input(receiver, step, 0, receiver, output).unwrap(),
+      1000,
+      10000,
+    ).unwrap()
+  }
+  let staged = stage_read(owner, 1, original)
+  let other_operation = stage_read(owner, 2, original)
+  let equal_rows = stage_read(owner, 1, managed_projection_original(owner))
+  let other_owner = row_owner(operations)
+  let foreign = stage_read(
+    other_owner,
+    1,
+    managed_projection_original(other_owner),
+  )
+  assert_true(
+    bind_completed_operation_input(other_owner, 1, 0, owner, original)
+    is Err(ProducerBindingMismatch),
+  )
+  let values = managed_projection_stream(owner, original)
+  let retention = prepare_managed_output_retention_port(values, receipt => {
+    Some((receipt, 7, 128L, () => true))
+  }).unwrap()
+  for row in 0..<2 {
+    managed_projection_copy(values, original, row).unwrap()
+  }
+  let material = retain_managed_output(
+    retention,
+    finish_managed_output_values(values).unwrap(),
+  ).unwrap()
+  let generated = prepare_generated_sequence(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    [],
+    ["values_0"],
+    100000,
+    10000,
+  ).unwrap()
+  let selected = select_generated_sequence_step(generated, 0).unwrap()
+  let output_port = prepare_managed_completion_port(
+    selected_managed_execution_profile(),
+    generated_completion_preparation(selected),
+    Step(0),
+    1000,
+    10000,
+    (_ : Unit) => Some(material),
+  ).unwrap()
+  let managed = complete_managed_output(output_port, ()).unwrap()
+  let input = prepare_managed_operation_read(owner, 1, 0, owner, managed, 1000).unwrap()
+  let bridge = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  for row in 0..<2 {
+    let wire = completed_output_row_wire(original, row, 13, 3, 1).unwrap()
+    append_managed_producer_bridge_wire(
+      bridge,
+      wire,
+      retained_row_test_limits(),
+    ).unwrap()
+  }
+  let actual = finish_managed_producer_bridge(bridge, 1000, 10000).unwrap()
+  assert_false(physical_equal(staged, actual))
+  assert_true(producer_read_matches_original_operation(actual, staged))
+  assert_false(
+    producer_read_matches_original_operation(actual, other_operation),
+  )
+  assert_false(producer_read_matches_original_operation(actual, equal_rows))
+  assert_false(producer_read_matches_original_operation(actual, foreign))
+  original_live.val = false
+  assert_false(producer_read_matches_original_operation(actual, staged))
+  original_live.val = true
+  close_managed_producer_bridge(bridge)
+  assert_false(producer_read_matches_original_operation(actual, staged))
+}
+
+///|
 test "managed completed projection refuses partial and reordered copy provenance" {
   let owner = row_owner("")
   let original = managed_projection_original(owner)

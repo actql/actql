@@ -1563,6 +1563,8 @@ pub fn producer_read_matches_completed_output(ProducerRead, CompletedOutput) -> 
 
 pub fn producer_read_matches_operation_input(ProducerRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
+pub fn producer_read_matches_original_operation(ProducerRead, ProducerRead) -> Bool
+
 pub fn producer_read_original_output(ProducerRead) -> CompletedOutput?
 
 pub fn producer_read_preparation_is_small(ProducerReadPreparation) -> Bool

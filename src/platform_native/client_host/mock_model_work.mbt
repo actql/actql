@@ -630,8 +630,7 @@ fn NativeClientMockModelWork::original_model_task_ports(
           InternalModelInput(_, edge, read) =>
             inputs.get(@strategy.data_edge_input(edge))
             is Some(@compute_local.RelationInput(actual)) &&
-            physical_equal(read, actual) &&
-            @execution.producer_read_available(read)
+            @execution.producer_read_matches_original_operation(actual, read)
           _ => true
         }
       }) else {
