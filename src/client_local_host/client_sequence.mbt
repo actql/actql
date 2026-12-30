@@ -353,9 +353,11 @@ fn prepare_client_serialization_prefix_from_input(
   }
   guard barrier is Ok(barrier) else { return None }
   let selected = @strategy.graph_task_selected_step(graph, task)
-  if (selected is Some(index) && index != step) ||
-    @pipeline.serialization_order_input(@lower.serialization_order(barrier)) !=
-    @pipeline.Step(step - 1) {
+  guard !(selected is Some(index) && index != step) &&
+    @pipeline.serialization_order_input(@lower.serialization_order(barrier))
+    is @pipeline.Step(source) &&
+    source >= 0 &&
+    source < step else {
     return None
   }
   let terminal = if @pipeline.serialization_sort(
@@ -364,7 +366,7 @@ fn prepare_client_serialization_prefix_from_input(
     is Some(_) {
     step
   } else {
-    step - 1
+    source
   }
   let producer = match input {
     CompletedRelationPort =>

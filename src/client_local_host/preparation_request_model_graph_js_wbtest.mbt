@@ -955,25 +955,86 @@ test "a supplied Values stage keeps its original Model and terminal Content thro
 
 ///|
 test "a later Join retains its original Values and selected Model through Request adoption" {
-  let document =
+  assert_join_selected_model_input(false)
+}
+
+///|
+test "a selected Model reads its original nonadjacent input zero" {
+  assert_join_selected_model_input(true)
+}
+
+///|
+test "a checked serializer keeps its nonadjacent input zero" {
+  let (environment, _) = effect_model_plan_source()
+  let authored =
+    #|{"version":"actql/0.1","id":"original-nonadjacent-serializer","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":1,"text":"original"}]},"as":"seed"},{"from":"seed","select":["id"],"as":"projected"},{"from":"seed","serialize":{"format":"jsonl","fields":["text"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"}],"results":{"rows":{"from":"projected","fields":["id"]},"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}},"content":{"from":{"stage":"main","result":"content"}}}}
+  let prepared = @publication_host.prepare_effect_free_client_program(
+    authored,
+    Json,
+    environment,
+    None,
+    @publication_host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let (task, step) = @publication_host.prepared_client_serialization_occurrences(
+      prepared,
+    )[0]
+  assert_eq(step, 2)
+  let barrier = @publication_host.prepare_client_serialization(
+    prepared,
+    task,
+    step,
+    max_work=10000,
+  ).unwrap()
+  assert_true(
+    @pipeline.serialization_order_input(@lower.serialization_order(barrier))
+    is @pipeline.Step(0),
+  )
+  let contracts = request_program_module_contracts()
+  let prefix = prepare_client_serialization_prefix(
+    prepared,
+    task,
+    step,
+    contracts,
+    contracts.original.values_body,
+    contracts.original.fragment_body,
+    contracts.original.ordered_body,
+  ).unwrap()
+  assert_eq(@execution.generated_sequence_step_count(prefix), 1)
+  assert_eq(@execution.generated_sequence_step_index_at(prefix, 0), Some(0))
+}
+
+///|
+fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
+  let original =
     #|{"version":"actql/0.1","id":"f20-14-i-m1-w0","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed"},{"values":{"schema":{"id":{"type":"string","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":"one","label":"matched"}]},"as":"labels"},{"from":"seed","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","join":{"with":"labels","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"outcome":"left.outcome","label":"right.label"}},"as":"joined"},{"from":"joined","select":["outcome","label"],"as":"projected"}],"results":{"answer":{"from":"projected","fields":["outcome","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let document = if nonadjacent {
+    original
+    .replace(
+      old="{\"from\":\"keyed\",\"infer\"",
+      new="{\"from\":\"labels\",\"select\":[\"id\",\"label\"],\"as\":\"projected_labels\"},{\"from\":\"keyed\",\"infer\"",
+    )
+    .replace(old="\"with\":\"labels\"", new="\"with\":\"projected_labels\"")
+  } else {
+    original
+  }
   let f = request_serialized_model_fixture(
     serialized=false,
     authored=Some(document),
   )
+  let model_step = if nonadjacent { 4 } else { 3 }
   assert_eq(
     @publication_host.client_infer_occurrence_coordinates(f.occurrence),
-    (3, 0, 3),
+    (model_step, 0, model_step),
   )
   let checked = @publication_host.prepared_client_graph(f.prepared)
   let producers = []
   for index in 0..<@strategy.graph_data_count(checked) {
     let edge = @strategy.graph_data_at(checked, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == 4 {
+    if @strategy.data_edge_consumer(edge) == model_step + 1 {
       producers.push(@strategy.data_edge_producer(edge))
     }
   }
-  assert_eq(producers, [3, 1])
+  assert_eq(producers, [model_step, if nonadjacent { 3 } else { 1 }])
   let selected = prepare_request_model_source_free_module(
     f.parent,
     f.input,

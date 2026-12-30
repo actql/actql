@@ -224,31 +224,14 @@ pub fn[I] prepare_request_model_contract_materials(
   // A serialized input prefix is material for its checked Model, before
   // the same Request can borrow the actual serialization Graph.
   guard installed_owner_model_occurrences(prepared) is Some(occurrences) &&
-    occurrences.last() is Some(last) else {
+    !occurrences.is_empty() else {
     raise Installed(Unsupported)
   }
-  let serialized = match prepared {
-    Pure(original) =>
-      @publication_host.prepared_client_serialization_occurrences(original)
-    Effect(original) =>
-      @publication_host.prepared_client_effect_serialization_occurrences(
-        original,
-      )
-  }
   let material_profile = installed_managed_owner_shape_supported(
-      prepared,
-      CheckedModels(occurrences),
-      NoEffectContent,
-    ) ||
-    (match serialized {
-      [(task, step)] => {
-        let (_, stage, model_step) = @publication_host.client_infer_occurrence_coordinates(
-          last,
-        )
-        task == stage && step < model_step
-      }
-      _ => false
-    })
+    prepared,
+    CheckedModels(occurrences),
+    NoEffectContent,
+  )
   guard count >= 0 &&
     container_count >= 0 &&
     count.to_int64() + container_count.to_int64() <= 2147483647L &&

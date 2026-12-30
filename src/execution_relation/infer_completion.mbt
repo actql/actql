@@ -13,7 +13,8 @@ pub fn prepare_infer_completion(
   let count = generated_sequence_step_count(prefix)
   guard step > 0 &&
     count > 0 &&
-    generated_sequence_step_index_at(prefix, count - 1) == Some(step - 1) &&
+    rows.input.target is @pipeline.Step(producer) &&
+    generated_sequence_step_index_at(prefix, count - 1) == Some(producer) &&
     physical_equal(rows.input.expected, owner) else {
     return None
   }
@@ -31,7 +32,7 @@ pub fn prepare_completed_infer_completion(
 ) -> CompletionPreparation? {
   let owner = rows.input.expected
   guard step > 0 &&
-    rows.input.target == @pipeline.Step(step - 1) &&
+    rows.input.target is @pipeline.Step(_) &&
     rows.input.source is CompletedInput(input) &&
     !rows.reclaimed &&
     infer_rows_available(rows.input) &&
@@ -63,7 +64,7 @@ pub fn infer_completion_matches_rows(
   let owner = completion_preparation_owner(value)
   guard !rows.reclaimed &&
     physical_equal(rows.input.expected, owner) &&
-    rows.input.target == @pipeline.Step(step - 1) &&
+    rows.input.target is @pipeline.Step(_) &&
     @lower.infer_output_binding(
       owner,
       step,

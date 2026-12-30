@@ -1296,6 +1296,8 @@ pub fn client_infer_egress_matches(ClientInferEgressAdmission, PreparedClientPro
 
 pub fn client_infer_egress_matches_scope(ClientInferEgressAdmission, ClientInferCallScope) -> Bool
 
+pub fn client_infer_input_content_coordinates(ClientInferOccurrence) -> (Int32, Int32)?
+
 pub fn client_infer_internal_output_reader_cid(ClientInferInternalOutputReaderOriginal) -> String
 
 pub fn client_infer_internal_output_reader_retained(ClientInferInternalOutputReaderOriginal) -> Bool

@@ -710,12 +710,7 @@ pub fn client_serialization_relation_producer(
 pub fn client_infer_relation_producer(
   occurrence : ClientInferOccurrence,
 ) -> Int32? {
-  guard @lower.node_at(
-      @lower.bound_preparation(occurrence.preparation),
-      occurrence.step,
-    )
-    is Some(node) &&
-    @lower.node_input_target(node, 0) is Some(target) else {
+  guard client_infer_original_input_target(occurrence) is Some(target) else {
     return None
   }
   client_selected_relation_producer(
@@ -725,6 +720,44 @@ pub fn client_infer_relation_producer(
     occurrence.step,
     target,
   )
+}
+
+///|
+/// Resolve the original serializer on this Model's unary input path. Crossing
+/// a selected task requires the original Relation edge, even in the same Stage.
+pub fn client_infer_input_content_coordinates(
+  occurrence : ClientInferOccurrence,
+) -> (Int32, Int32)? {
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    client_infer_original_input_target(occurrence) is Some(input) else {
+    return None
+  }
+  let graph = occurrence.owner.graph
+  let owner = occurrence.preparation
+  let prepared = @lower.bound_preparation(owner)
+  for task = occurrence.task, step = occurrence.step, target = input {
+    guard target is @pipeline.Step(producer) &&
+      producer < step &&
+      @lower.node_at(prepared, producer) is Some(node) &&
+      @strategy.graph_stage_operation_task(graph, occurrence.stage, producer)
+      is Some(original) &&
+      (
+        original == task ||
+        client_selected_relation_producer(graph, task, owner, step, target) ==
+        Some(original)
+      ) else {
+      return None
+    }
+    if @lower.payload(node) is @lower.Serialize(_) {
+      return Some((original, producer))
+    }
+    guard !(@lower.payload(node) is @lower.Infer(_)) &&
+      @lower.node_input_count(node) == 1 &&
+      @lower.node_input_target(node, 0) is Some(previous) else {
+      return None
+    }
+    continue original, producer, previous
+  }
 }
 
 ///|

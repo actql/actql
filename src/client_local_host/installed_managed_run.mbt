@@ -299,6 +299,8 @@ fn installed_managed_owner_shape_supported(
         if selected.serialization is Some(component) {
           guard prefix is None &&
             serialized == [(component.task, component.step)] &&
+            @publication_host.client_infer_input_content_coordinates(original) ==
+            Some((component.task, component.step)) &&
             (match (owner, content) {
               (Pure(prepared), NoEffectContent) =>
                 physical_equal(component.owner, prepared)
@@ -333,7 +335,14 @@ fn installed_managed_owner_shape_supported(
         return false
       }
       @publication_host.client_terminal_model_content_coordinates(last) ==
-      Some(point)
+      Some(point) ||
+      (
+        models is CheckedModels(_) &&
+        expected.any(occurrence => {
+          @publication_host.client_infer_input_content_coordinates(occurrence) ==
+          Some(point)
+        })
+      )
     }
   }
 }

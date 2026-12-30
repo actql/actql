@@ -224,11 +224,7 @@ fn prepare_client_infer_result_artifact_input_original(
       @execution.generated_sequence_owner(sequence),
       occurrence.preparation,
     ) ||
-    !@execution.completed_output_matches_port(
-      input,
-      occurrence.preparation,
-      @pipeline.Step(occurrence.step - 1),
-    ) ||
+    !client_infer_original_input_matches_output(occurrence, input) ||
     !client_effect_local_artifact_matches_computation(artifact, owner) ||
     !client_effect_local_manifest_matches(
       manifest,
@@ -361,11 +357,7 @@ pub fn prepare_client_infer_whole_result_artifact_input(
       occurrence, plan, import_index, artifact, manifest,
     )
     is Some(interface) &&
-    @execution.completed_output_matches_port(
-      input,
-      occurrence.preparation,
-      @pipeline.Step(occurrence.step - 1),
-    ) &&
+    client_infer_original_input_matches_output(occurrence, input) &&
     @execution.completed_fixed_segment_inputs_output(
       completed, sequence, bindings,
     )

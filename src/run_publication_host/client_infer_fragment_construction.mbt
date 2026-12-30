@@ -2,8 +2,15 @@
 fn client_infer_selected_input(
   occurrence : ClientInferOccurrence,
 ) -> @pipeline.Target? {
-  guard client_infer_occurrence_is_selected(occurrence) &&
-    @lower.node_at(
+  guard client_infer_occurrence_is_selected(occurrence) else { return None }
+  client_infer_original_input_target(occurrence)
+}
+
+///|
+fn client_infer_original_input_target(
+  occurrence : ClientInferOccurrence,
+) -> @pipeline.Target? {
+  guard @lower.node_at(
       @lower.bound_preparation(occurrence.preparation),
       occurrence.step,
     )
@@ -13,6 +20,20 @@ fn client_infer_selected_input(
     return None
   }
   @lower.node_input_target(node, 0)
+}
+
+///|
+fn client_infer_original_input_matches_output(
+  occurrence : ClientInferOccurrence,
+  output : @execution.CompletedOutput,
+) -> Bool {
+  client_infer_original_input_target(occurrence) is Some(target) &&
+  target is @pipeline.Step(_) &&
+  @execution.completed_output_matches_port(
+    output,
+    occurrence.preparation,
+    target,
+  )
 }
 
 ///|

@@ -402,6 +402,95 @@ test "serialized Model material originals grow on the same Request before Graph 
 }
 
 ///|
+test "only the first Model borrows its original Content with zero one or two acquisitions" {
+  for captures in 0..<=2 {
+    let mut stages = ""
+    for source in 0..<captures {
+      stages = stages +
+        (
+          #|{"id":"source_NUMBER","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","select":["id","amount"],"as":"rows"}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}},
+        ).replace_all(old="NUMBER", new=source.to_string())
+    }
+    let (inputs, rows) = match captures {
+      0 =>
+        (
+          "{}",
+          (
+            #|{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"items"},
+          ),
+        )
+      1 =>
+        (
+          (
+            #|{"left":{"result":{"stage":"source_0","result":"rows"}}}
+          ),
+          (
+            #|{"from":"left","select":["id"],"as":"items"},
+          ),
+        )
+      _ =>
+        (
+          (
+            #|{"left":{"result":{"stage":"source_0","result":"rows"}},"right":{"result":{"stage":"source_1","result":"rows"}}}
+          ),
+          (
+            #|{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}},"as":"items"},
+          ),
+        )
+    }
+    let first =
+      #|{"id":"first","inputs":INPUTS,"steps":[ROWS{"serialize":{"format":"jsonl","fields":["id"],"order_by":[{"id":"asc"}],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["name","outcome"]}}},
+    let second =
+      #|{"id":"second","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"second_items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["id","outcome"]}}}],"results":{"first":{"from":{"stage":"first","result":"answer"}},"second":{"from":{"stage":"second","result":"answer"}}}}
+    let authored =
+      #|{"version":"actql/0.1","id":"original-upstream-content","stages":[
+    let authored = authored +
+      stages +
+      first.replace(old="INPUTS", new=inputs).replace(old="ROWS", new=rows) +
+      second
+    let (parent, input, prepared) = request_model_input_fixture(
+      authored=Some(authored),
+      model_copies=2,
+      declaration=Some(request_model_module_declaration()),
+    )
+    assert_eq(
+      @publication_host.prepared_client_acquisition_count(prepared),
+      captures,
+    )
+    let models = installed_owner_model_occurrences(Pure(prepared)).unwrap()
+    assert_eq(models.length(), 2)
+    let serialized = @publication_host.prepared_client_serialization_occurrences(
+      prepared,
+    )
+    assert_eq(serialized.length(), 1)
+    assert_eq(
+      @publication_host.client_infer_input_content_coordinates(models[0]),
+      serialized.get(0),
+    )
+    assert_eq(
+      @publication_host.client_infer_input_content_coordinates(models[1]),
+      None,
+    )
+    let holder = borrow_request_model_plan_input(parent, input).unwrap()
+    let reads = Ref(0)
+    prepare_request_model_contract_materials(
+      parent,
+      input,
+      2,
+      _ => {
+        reads.val += 1
+        "{}"
+      },
+      2,
+    )
+    assert_eq(reads.val, 2)
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "serialized Model material current refusal precedes original reader and keeps same parent abort" {
   let armed = Ref(false)
   let (parent, input, _) = request_model_input_fixture(

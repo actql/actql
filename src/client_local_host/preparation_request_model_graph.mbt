@@ -208,10 +208,8 @@ pub fn[I] prepare_request_model_graph(
             ) &&
             physical_equal(component.owner, occurrence.owner)
         }) &&
-        component.task ==
-        @publication_host.client_infer_occurrence_coordinates(occurrence).1 &&
-        component.step <
-        @publication_host.client_infer_occurrence_coordinates(occurrence).2 else {
+        @publication_host.client_infer_input_content_coordinates(occurrence) ==
+        Some((component.task, component.step)) else {
         raise Preparation(ForeignOriginal)
       }
     }
