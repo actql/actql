@@ -842,10 +842,21 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   ).unwrap()
   let control = owner.effect_operation_controls.unwrap()
   let before = @resources.ledger_usage(ledger)
+  let replacement = @strategy.pin_captured_effect_sources(captured, 64).unwrap()
+  let with_replacement = @resources.ledger_usage(ledger)
+  let body = @execution.execution_capacity(64L, 8192L).unwrap()
+  assert_true(
+    reserve_installed_effect_registered_capture_capacity(
+      owner, prepared, request, plan, replacement, body,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_eq(@resources.ledger_usage(ledger), with_replacement)
+  assert_true(@strategy.release_captured_effect_inputs(replacement))
+  assert_eq(@resources.ledger_usage(ledger), before)
   reserve_installed_effect_registered_capture_result(
     owner, prepared, request, plan, inputs, 0, limits,
   ).unwrap()
-  let body = @execution.execution_capacity(64L, 8192L).unwrap()
   reserve_installed_effect_registered_capture_capacity(
     owner, prepared, request, plan, inputs, body,
   ).unwrap()
