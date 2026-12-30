@@ -1474,7 +1474,10 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
   const reports = cases.filter(step => step.with?.name === 'phase2-source-listing-and-lease-${{ github.sha }}');
   assert.deepEqual([listing.length, lease.length, reports.length], [1, 1, 1]);
-  const addedInterop = [...listing, ...lease, ...reports];
+  const geometry = cases.filter(step => step.run?.trimEnd().endsWith(' --saved-result-read-geometry'));
+  const unusedModel = cases.filter(step => step.run?.trimEnd().endsWith(' --file-effect-with-unused-model'));
+  assert.deepEqual([geometry.length, unusedModel.length], [1, 1]);
+  const addedInterop = [...geometry, ...listing, ...lease, ...reports, ...unusedModel];
   assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
   assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
