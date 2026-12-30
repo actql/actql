@@ -4,6 +4,7 @@ import {mkdtemp, readdir, rename, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {getSubmissionAttempt, getSubmissionInput} from '@actql/sdk';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {open} from '../../packages/node/index.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
@@ -160,7 +161,7 @@ test('Node inline VALUES saves the funded terminal row and refuses a Manifest th
   });
 });
 
-test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async t => {
+test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async () => {
   const input = program([{id: 7}, {id: 11}], [], ['id']);
   let expected;
   let acceptedDecisions;
@@ -184,27 +185,37 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     }), refusesSameReference);
     assert.deepEqual(records(directory), before);
 
-    // Start both SDK calls together. Order only the delivery of their real
-    // intent digests so the oversized submission reaches the Host first.
-    const digest = crypto.subtle.digest;
-    let firstDigest;
-    const orderedDigests = t.mock.method(crypto.subtle, 'digest', function (...args) {
-      const computed = Reflect.apply(digest, this, args);
-      if (firstDigest === undefined) {
-        firstDigest = computed;
-        return computed;
-      }
-      return Promise.all([firstDigest, computed]).then(([, value]) => value);
-    });
+    // Submit both originals through the current Local Host in one turn.
+    // Observe the real attempt replies while the second call waits on the
+    // first one's use of the same reference.
+    const replies = [];
     const refused = assert.rejects(client.startSource(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-first',
-    }), refusesSameReference);
-    const firstCalls = orderedDigests.mock.callCount();
-    const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
-    orderedDigests.mock.restore();
+    }), error => {
+      refusesSameReference(error);
+      assert.deepEqual(getSubmissionAttempt(error)?.attemptRef,
+        {operation: 'submit', attemptId: 'capacity-first'});
+      const captured = getSubmissionInput(error);
+      assert.equal(captured?.kind, 'aql');
+      assert.equal(captured?.input.text, overflow);
+      replies.push('refused');
+      return true;
+    });
+    const waiting = client.start(input, {
+      submissionRef, attemptId: 'capacity-waiting',
+    }).then(run => {
+      assert.deepEqual(getSubmissionAttempt(run)?.attemptRef,
+        {operation: 'submit', attemptId: 'capacity-waiting'});
+      const captured = getSubmissionInput(run);
+      assert.equal(captured?.kind, 'program');
+      assert.deepEqual(captured?.submissionRef, submissionRef);
+      assert.deepEqual(captured?.input, input);
+      replies.push('accepted');
+      return run;
+    });
+    assert.deepEqual(replies, [], 'both real calls are outstanding');
     const [, run] = await Promise.all([refused, waiting]);
-    assert.equal(firstCalls, 1);
-    assert.equal(orderedDigests.mock.callCount(), 2);
+    assert.deepEqual(replies, ['refused', 'accepted']);
     assert.equal((await run.wait()).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), expected);
     const after = records(directory);
@@ -216,7 +227,10 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     const intent = JSON.parse(JSON.parse(after.submissions[0].body).intent);
     assert.equal(intent.kind, 'program');
     assert.deepEqual(intent.input, input);
-    assert.deepEqual((await client.lookupSubmission(submissionRef)).admission.ref, run.ref);
+    const saved = await client.lookupSubmission(submissionRef);
+    assert.equal(saved.kind, 'ready');
+    assert.deepEqual(saved.submissionRef, submissionRef);
+    assert.deepEqual(saved.admission.ref, run.ref);
   });
 });
 
