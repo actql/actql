@@ -304,6 +304,34 @@ test "Source Compute retains the confirmed request memory refusal" {
 }
 
 ///|
+test "File Effect stores the exact serialization bound refusal and leaves InputSet unclassified" {
+  let (database, start) = file_effect_test_first_start(
+    "file-content-bound-refusal",
+  )
+  defer database.close_checked().unwrap()
+  let bounds : Array[(@connector.FixedComputeIssue, String)] = [
+    (@connector.SerializationRowLimit, "serialization.row_limit"),
+    (@connector.SerializationByteLimit, "serialization.byte_limit"),
+  ]
+  for (issue, reason) in bounds {
+    let cause = NativeLocalDirectFileEffectIssue::Execution(
+      Driver(Configuration(issue)),
+    )
+    assert_eq(
+      file_effect_terminal_failure(cause, start~).unwrap().diagnostic(),
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Run ended before publication: cause=" + reason + ".",
+      ),
+    )
+  }
+  let cause = NativeLocalDirectFileEffectIssue::Execution(
+    Driver(Configuration(@connector.Execution(@execution.InputSet))),
+  )
+  assert_true(file_effect_terminal_failure(cause, start~) is None)
+}
+
+///|
 test "Original publication cleanup waits for the failed staged writer to return" {
   let mut calls = 0
   let cleanup : @publication_store.NativePublicationStoreIssue = Filesystem(

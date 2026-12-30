@@ -1752,6 +1752,8 @@ fn installed_original_filter_driver_case(
             GraphDuplicateEdgeKey => "FixedCompute.GraphDuplicateEdgeKey"
             Cost(_) => "FixedCompute.Cost"
             Guard(_) => "FixedCompute.Guard"
+            SerializationRowLimit => "FixedCompute.SerializationRowLimit"
+            SerializationByteLimit => "FixedCompute.SerializationByteLimit"
           }
         Driver(Preparation(_)) => "Driver.Preparation"
         Driver(Execution(_)) => "Driver.Execution"

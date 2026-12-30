@@ -58,6 +58,8 @@ pub(all) enum FixedComputeIssue {
   GraphSubgraphSelectionRejected
   GraphDuplicateNodeKey
   GraphDuplicateEdgeKey
+  SerializationRowLimit
+  SerializationByteLimit
 }
 
 ///|

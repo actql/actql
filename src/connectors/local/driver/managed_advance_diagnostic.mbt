@@ -197,6 +197,10 @@ fn local_managed_compute_failure_diagnostic(
       ("Configuration:GraphWorkspaceLimit", 58, "compute.graph_workspace_limit")
     @connector.GraphOutputLimit =>
       ("Configuration:GraphOutputLimit", 59, "compute.graph_output_limit")
+    @connector.SerializationRowLimit =>
+      ("Configuration:SerializationRowLimit", 64, "serialization.row_limit")
+    @connector.SerializationByteLimit =>
+      ("Configuration:SerializationByteLimit", 65, "serialization.byte_limit")
     @connector.Guard(_) => ("Configuration:Guard", 53, "compute.guard")
     @connector.ControlWorkLimit =>
       ("Configuration:ControlWorkLimit", 54, "compute.control_work_limit")

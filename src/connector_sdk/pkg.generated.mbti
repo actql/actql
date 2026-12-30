@@ -393,6 +393,8 @@ pub(all) enum FixedComputeIssue {
   GraphSubgraphSelectionRejected
   GraphDuplicateNodeKey
   GraphDuplicateEdgeKey
+  SerializationRowLimit
+  SerializationByteLimit
 }
 pub fn FixedComputeIssue::is_data_rejection(Self) -> Bool
 

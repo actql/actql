@@ -3,6 +3,7 @@ fn installed_effect_content_fixture(
   rows~ : String = "[{\"id\":1}]",
   keep_content~ : Bool = false,
   suffix~ : String = "",
+  max_content_bytes~ : Int32 = 32,
 ) -> ClientInstalledEffectContentPreparation {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -42,6 +43,10 @@ fn installed_effect_content_fixture(
   } else {
     document.replace(old="\"from\":\"attachment\"", new="\"from\":\"altered\"")
   }
+  let document = document.replace(
+    old="\"max_bytes\":32",
+    new="\"max_bytes\":" + max_content_bytes.to_string(),
+  )
   let prepared = @publication_host.prepare_client_effect_computation(
     Unsubmitted,
     document,
@@ -409,8 +414,14 @@ fn serialization_fixture_input_rows(
 }
 
 ///|
-test "buffered Effect measures the completed input inside the original task before holding its Content" {
-  let content = installed_effect_content_fixture(keep_content=true)
+fn start_buffered_effect_content_fixture(
+  content : ClientInstalledEffectContentPreparation,
+  max_input_rows : Int32,
+) -> (
+  ClientSerializationPrefix,
+  Ref[ClientLocalContentStep?],
+  @resources.Ledger,
+) {
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
@@ -441,7 +452,7 @@ test "buffered Effect measures the completed input inside the original task befo
   ).unwrap()
   let sequence = sequences[content.component.task]
   let (_, execution, measurement) = client_local_execution_limits(
-    max_rows=content.component.max_rows,
+    max_rows=max_input_rows,
   )
   let provider = @local.local_bounded_relation_provider(
     execution,
@@ -461,6 +472,16 @@ test "buffered Effect measures the completed input inside the original task befo
     ledger,
     None,
   ).unwrap()
+  (prefix, active, ledger)
+}
+
+///|
+test "buffered Effect measures the completed input inside the original task before holding its Content" {
+  let content = installed_effect_content_fixture(keep_content=true)
+  let (prefix, active, ledger) = start_buffered_effect_content_fixture(
+    content,
+    content.component.max_rows,
+  )
   let before = @resources.ledger_usage(ledger)
   let completed = for _ in 0..<1000 {
     match advance_client_serialization_prefix(prefix, 16).unwrap() {
@@ -494,4 +515,37 @@ test "buffered Effect measures the completed input inside the original task befo
   assert_true(stopped)
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+test "buffered Effect preserves explicit serialization row and byte refusals and returns the original reservation" {
+  for byte_limit in [false, true] {
+    let content = installed_effect_content_fixture(
+      rows=if byte_limit { "[{\"id\":1}]" } else { "[{\"id\":1},{\"id\":2}]" },
+      keep_content=true,
+      max_content_bytes=if byte_limit { 1 } else { 32 },
+    )
+    let (prefix, active, ledger) = start_buffered_effect_content_fixture(
+      content, 3,
+    )
+    let failure = for _ in 0..<1000 {
+      match advance_client_serialization_prefix(prefix, 16).unwrap() {
+        @local.Continue(..) | @local.Waiting(..) => ()
+        @local.Failed(issue, ..) => break issue
+        _ => fail("Serialization must stop before yielding a generated holding")
+      }
+    } nobreak {
+      fail("Serialization did not settle its refusal")
+    }
+    if byte_limit {
+      assert_true(failure is @connector.SerializationByteLimit)
+    } else {
+      assert_true(failure is @connector.SerializationRowLimit)
+    }
+    assert_true(
+      client_local_content_step_generation(active.val.unwrap()) is None,
+    )
+    assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
 }

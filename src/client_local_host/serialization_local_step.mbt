@@ -397,6 +397,30 @@ fn fail_client_content_step(
 }
 
 ///|
+/// Only confirmed encoder bounds are output quota failures. A bad or retired
+/// input still has the original InputSet refusal.
+fn client_content_encoding_failure(
+  issue : @publication.ContentSerializationIssue,
+) -> @connector.FixedComputeIssue {
+  match issue {
+    ContentRowLimit => @connector.SerializationRowLimit
+    ContentByteLimit => @connector.SerializationByteLimit
+    _ => @connector.Execution(@execution.InputSet)
+  }
+}
+
+///|
+fn client_content_input_failure(
+  issue : @publication_host.ClientSerializationInputIssue,
+) -> @connector.FixedComputeIssue {
+  match issue {
+    RowLimit => @connector.SerializationRowLimit
+    Encoding(cause) => client_content_encoding_failure(cause)
+    _ => @connector.Execution(@execution.InputSet)
+  }
+}
+
+///|
 fn advance_client_content_measurement(
   active : ClientLocalContentStep,
   output : @execution.CompletedOutput,
@@ -446,10 +470,10 @@ fn advance_client_content_measurement(
       producer=active.producer,
     ) {
     Ok(value) => value
-    Err(_) =>
+    Err(issue) =>
       return fail_client_content_step(
         active,
-        @connector.Execution(@execution.InputSet),
+        client_content_input_failure(issue),
         work,
       )
   }
@@ -623,10 +647,10 @@ fn advance_client_content_step(
             @publication_host.client_serialization_input_rows(input) {
             match @publication.finish_content_bytes(active.encoder) {
               Ok(value) => active.bytes = Some(value)
-              Err(_) =>
+              Err(issue) =>
                 return fail_client_content_step(
                   active,
-                  @connector.Execution(@execution.InputSet),
+                  client_content_encoding_failure(issue),
                   0L,
                 )
             }
@@ -637,10 +661,10 @@ fn advance_client_content_step(
               input,
               active.row,
             )
-            is Err(_) {
+            is Err(issue) {
             return fail_client_content_step(
               active,
-              @connector.Execution(@execution.InputSet),
+              client_content_input_failure(issue),
               0L,
             )
           }
@@ -652,10 +676,10 @@ fn advance_client_content_step(
           Some(backing) =>
             match backing.advance(granted) {
               (Ok(ready), work) => ("", work, ready)
-              (Err(_), work) =>
+              (Err(issue), work) =>
                 return fail_client_content_step(
                   active,
-                  @connector.Execution(@execution.InputSet),
+                  client_content_encoding_failure(issue),
                   work.to_int64(),
                 )
             }
@@ -665,10 +689,10 @@ fn advance_client_content_step(
                 (piece, work, false)
               @publication.ContentBytesReady(piece, work~) =>
                 (piece, work, true)
-              @publication.ContentBytesFailed(_, work~) =>
+              @publication.ContentBytesFailed(issue, work~) =>
                 return fail_client_content_step(
                   active,
-                  @connector.Execution(@execution.InputSet),
+                  client_content_encoding_failure(issue),
                   work.to_int64(),
                 )
             }

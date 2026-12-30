@@ -318,6 +318,30 @@ fn begin_content_wire(
 }
 
 ///|
+/// The same writer owns the remaining UTF-8 bytes for keys and values.
+/// A byte refusal is distinguishable from its structural and encoding errors.
+fn advance_content_wire_piece(
+  owner : ContentByteEncoder,
+  cursor : @admitted.WireEmitCursor,
+) -> Result[(String, Bool), ContentSerializationIssue] {
+  let writer = owner.writer.unwrap()
+  let done = @admitted.advance_wire_emit(cursor) catch {
+    @encode.OutputLimit if @encode.observed_writer_byte_refusal(writer)
+      is Some(_) => return Err(ContentByteLimit)
+    _ => return Err(ContentValueEncoding)
+  }
+  try {
+    let piece = @encode.drain_hash_output(writer)
+    if done {
+      ignore(@encode.finish_hash(writer))
+    }
+    Ok((piece, done))
+  } catch {
+    _ => Err(ContentValueEncoding)
+  }
+}
+
+///|
 // The existing checked scalar owner supplies exact decimal/number spelling.
 // Text cells use the bounded shared quote cursor; structured and reference
 // cells use the existing canonical typed wire emitter, never dereference I/O.
@@ -588,20 +612,9 @@ fn advance_content_byte_output(
           !@admitted.reference_available(reference) {
           fail_content_bytes(owner, ContentReferenceUnavailable)
         } else {
-          let progress = try {
-            let done = @admitted.advance_wire_emit(cursor)
-            let writer = owner.writer.unwrap()
-            let piece = @encode.drain_hash_output(writer)
-            if done {
-              ignore(@encode.finish_hash(writer))
-            }
-            Some((piece, done))
-          } catch {
-            _ => None
-          }
-          match progress {
-            None => fail_content_bytes(owner, ContentValueEncoding)
-            Some((piece, done)) => {
+          match advance_content_wire_piece(owner, cursor) {
+            Err(issue) => fail_content_bytes(owner, issue)
+            Ok((piece, done)) => {
               if done {
                 owner.wire = None
                 owner.writer = None
@@ -686,21 +699,10 @@ fn advance_content_byte_output(
           owner.phase = 17
         }
       }
-      17 => {
-        let progress = try {
-          let done = @admitted.advance_wire_emit(owner.wire.unwrap())
-          let writer = owner.writer.unwrap()
-          let piece = @encode.drain_hash_output(writer)
-          if done {
-            ignore(@encode.finish_hash(writer))
-          }
-          Some((piece, done))
-        } catch {
-          _ => None
-        }
-        match progress {
-          None => fail_content_bytes(owner, ContentValueEncoding)
-          Some((piece, done)) => {
+      17 =>
+        match advance_content_wire_piece(owner, owner.wire.unwrap()) {
+          Err(issue) => fail_content_bytes(owner, issue)
+          Ok((piece, done)) => {
             ignore(append_content_piece(owner, emit, piece))
             if done && owner.phase < 90 {
               owner.wire = None
@@ -709,7 +711,6 @@ fn advance_content_byte_output(
             }
           }
         }
-      }
       18 =>
         if append_content_piece(owner, emit, ":") {
           begin_content_wire(owner, owner.cell.unwrap().value)
