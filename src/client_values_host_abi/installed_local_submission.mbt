@@ -2048,6 +2048,8 @@ async fn submit_installed_local(
     original.static_check is None else {
     return Err(stopped)
   }
+  let remove_abort_wakeup = wake_installed_submission_on_abort(signal)
+  defer remove_abort_wakeup()
   let admitted = @js_async.Promise::from_async(abort_signal=signal, () => {
     let returned = original.await_installed_original_read_return(journal, () => {
       let body_available = match (original.https_body, request_body) {
@@ -2067,6 +2069,7 @@ async fn submit_installed_local(
     }
     // Cancellation stops an unadmitted waiter. An entered submission returns
     // its own Read and physical children through the existing operation ports.
+    remove_abort_wakeup()
     entered = true
     @async.protect_from_cancel(() => {
       let clock = now()
