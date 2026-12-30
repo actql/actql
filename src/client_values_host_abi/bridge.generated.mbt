@@ -4788,71 +4788,6 @@ pub fn strategy_host_task_success_action(
 }
 
 ///|
-#export_name("strategyRemoteDispatchPrepare")
-pub fn strategy_remote_dispatch_prepare(
-  coordinator_authority : String,
-  run_definition_cid : String,
-  task_key : String,
-  task_attempt : Int32,
-  dispatch_id : String,
-  site_key : String,
-  site_generation : Int32,
-  runtime_bundle_cid : String,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
-  input_binding_cid : String,
-  obligations_cid : String,
-  budget_cid : String,
-  evidence_issuer_capability_cid : String,
-  grant_cid : String,
-) -> @remote.DispatchRequest raise NodeHostFailure {
-  match
-    @remote.prepare_dispatch_request(
-      coordinator_authority, run_definition_cid, task_key, task_attempt, dispatch_id,
-      site_key, site_generation, runtime_bundle_cid, connector_registration, connector_revision,
-      strategy_revision, input_binding_cid, obligations_cid, budget_cid, evidence_issuer_capability_cid,
-      grant_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteDispatchAdmit")
-pub fn strategy_remote_dispatch_admit(
-  coordinator_authority : String,
-  run_definition_cid : String,
-  task_key : String,
-  task_attempt : Int32,
-  dispatch_id : String,
-  claimed_request_cid : String,
-  site_key : String,
-  site_generation : Int32,
-  runtime_bundle_cid : String,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
-  input_binding_cid : String,
-  obligations_cid : String,
-  budget_cid : String,
-  evidence_issuer_capability_cid : String,
-  grant_cid : String,
-) -> @remote.DispatchRequest raise NodeHostFailure {
-  match
-    @remote.admit_dispatch_request(
-      coordinator_authority, run_definition_cid, task_key, task_attempt, dispatch_id,
-      claimed_request_cid, site_key, site_generation, runtime_bundle_cid, connector_registration,
-      connector_revision, strategy_revision, input_binding_cid, obligations_cid,
-      budget_cid, evidence_issuer_capability_cid, grant_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteDispatchIdentity")
 pub fn strategy_remote_dispatch_identity(
   request : @remote.DispatchRequest,
@@ -4861,43 +4796,11 @@ pub fn strategy_remote_dispatch_identity(
 }
 
 ///|
-#export_name("strategyRemoteBudgetPrepare")
-pub fn strategy_remote_budget_prepare(
-  retained_bytes : Int64,
-  execution_bytes : Int64,
-) -> @remote.RemoteDispatchBudget raise NodeHostFailure {
-  match
-    @remote.prepare_remote_dispatch_budget(retained_bytes, execution_bytes) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteBudgetIdentity")
-pub fn strategy_remote_budget_identity(
-  budget : @remote.RemoteDispatchBudget,
-) -> String {
-  @remote.remote_dispatch_budget_cid(budget)
-}
-
-///|
 #export_name("strategyRemoteBudgetCapacity")
 pub fn strategy_remote_budget_capacity(
   budget : @remote.RemoteDispatchBudget,
 ) -> (Int64, Int64) {
   @remote.remote_dispatch_budget_capacity(budget)
-}
-
-///|
-#export_name("strategyRemoteDispatchJson")
-pub fn strategy_remote_dispatch_json(
-  request : @remote.DispatchRequest,
-) -> String raise NodeHostFailure {
-  match @remote.dispatch_request_json(request) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
 }
 
 ///|
@@ -4937,54 +4840,6 @@ pub fn strategy_remote_poll_output_plan_json(
 }
 
 ///|
-#export_name("strategyRemoteOutputIntentPrepare")
-pub fn strategy_remote_output_intent_prepare(
-  request : @remote.DispatchRequest,
-  store_authority_cid : String,
-  publication_attempt_cid : String,
-  result_definition_cid : String,
-  ordering_evidence_cid : String,
-  coordinator_authority : String,
-  transfer_attempt : String,
-  transfer_route : Int32,
-  destination_site_key : String,
-  destination_site_generation : Int32,
-  transfer_max_bytes : Int64,
-  transfer_expires_unix_ms : Int64,
-  source_grant_cid : String,
-  destination_grant_cid : String,
-  route_capability_cid : String,
-  transfer_origin : String,
-) -> @remote.RemoteOutputIntent raise NodeHostFailure {
-  let route = match transfer_route {
-    0 => @transfer.DirectStream
-    1 => @transfer.TransferStore
-    _ => raise InvalidCommand
-  }
-  match
-    @remote.prepare_remote_output_intent(request, {
-      store_authority_cid,
-      publication_attempt_cid,
-      result_definition_cid,
-      ordering_evidence_cid,
-      coordinator_authority,
-      transfer_attempt,
-      transfer_route: route,
-      destination_site_key,
-      destination_site_generation,
-      transfer_max_bytes,
-      transfer_expires_unix_ms,
-      source_grant_cid,
-      destination_grant_cid,
-      route_capability_cid,
-      transfer_origin,
-    }) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemotePollOutputRequest")
 pub fn strategy_remote_poll_output_request(
   output : @remote.RemotePollOutput,
@@ -5006,31 +4861,6 @@ pub fn strategy_host_managed_execution_profile_cid() -> String {
   @execution.managed_execution_profile_cid(
     @execution.selected_managed_execution_profile(),
   )
-}
-
-///|
-#export_name("strategyRemotePublicationPayloadPrepare")
-pub fn strategy_remote_publication_payload_prepare(
-  store_authority_cid : String,
-  publication_attempt_cid : String,
-  material_generation_cid : String,
-  result_definition_cid : String,
-  logical_relation_cid : String,
-  result_schema_cid : String,
-  ordering_evidence_cid : String,
-  durable_codec_cid : String,
-  max_bytes : Int64,
-  row_count : Int64,
-) -> @payload.PublicationPayloadRequest raise NodeHostFailure {
-  match
-    @payload.prepare_publication_payload_request(
-      store_authority_cid, publication_attempt_cid, material_generation_cid, result_definition_cid,
-      logical_relation_cid, result_schema_cid, ordering_evidence_cid, durable_codec_cid,
-      max_bytes, row_count,
-    ) {
-    Ok(value) => value
-    Err(_) => raise InvalidCommand
-  }
 }
 
 ///|
@@ -5069,34 +4899,6 @@ pub fn strategy_remote_output_plan_admit(
     @remote.admit_remote_output_plan_json(
       body, output, subject, max_chunks, max_manifest_bytes, max_referenced_bytes,
     ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteOutputPlanPrepare")
-pub fn strategy_remote_output_plan_prepare(
-  output : @remote.RemotePollOutput,
-  subject : @remote.RemoteManagedOutputSubject,
-  payload_request : @payload.PublicationPayloadRequest,
-  transfer_request : @transfer.RemoteTransferRequest,
-) -> @remote.RemoteOutputPlan raise NodeHostFailure {
-  match
-    @remote.prepare_remote_output_plan(
-      output, subject, payload_request, transfer_request,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteOutputPlanJson")
-pub fn strategy_remote_output_plan_json(
-  plan : @remote.RemoteOutputPlan,
-) -> String raise NodeHostFailure {
-  match @remote.remote_output_plan_json(plan) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
@@ -5208,14 +5010,6 @@ pub fn strategy_remote_input_binding_prepare(
 }
 
 ///|
-#export_name("strategyRemoteInputBindingIdentity")
-pub fn strategy_remote_input_binding_identity(
-  binding : @remote.RemoteInputBinding,
-) -> String {
-  @remote.remote_input_binding_cid(binding)
-}
-
-///|
 #export_name("strategyRemoteInputBindingMatchesDispatch")
 pub fn strategy_remote_input_binding_matches_dispatch(
   binding : @remote.RemoteInputBinding,
@@ -5281,67 +5075,6 @@ pub fn strategy_remote_poll_release_json(
   request : @remote.DispatchRequest,
 ) -> String raise NodeHostFailure {
   match @remote.remote_poll_release_json(request) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePollNotSeenJson")
-pub fn strategy_remote_poll_not_seen_json(
-  request : @remote.DispatchRequest,
-) -> String raise NodeHostFailure {
-  match @remote.remote_poll_not_seen_json(request) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePollNotSeenAdmit")
-pub fn strategy_remote_poll_not_seen_admit(
-  body : String,
-  request : @remote.DispatchRequest,
-) -> Bool raise NodeHostFailure {
-  match @remote.admit_remote_poll_not_seen_json(body, request) {
-    Ok(_) => true
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteDispatchReplyJson")
-pub fn strategy_remote_dispatch_reply_json(
-  record : @remote.DispatchRecord,
-) -> String raise NodeHostFailure {
-  match @remote.remote_dispatch_reply_json(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteDispatchStatusJson")
-pub fn strategy_remote_dispatch_status_json(
-  record : @remote.DispatchRecord,
-  evidence : @remote.RemoteExecutionEvidence?,
-  subject : @remote.RemoteManagedOutputSubject?,
-  measurement : @remote.RemoteManagedOutputMeasurement?,
-) -> String raise NodeHostFailure {
-  match
-    @remote.remote_dispatch_status_json(record, evidence, subject, measurement) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteDispatchAdmitJson")
-pub fn strategy_remote_dispatch_admit_json(
-  body : String,
-  claimed_request_cid : String,
-) -> @remote.DispatchRequest raise NodeHostFailure {
-  match @remote.admit_dispatch_request_json(body, claimed_request_cid) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
@@ -5430,15 +5163,6 @@ pub fn strategy_remote_dispatch_budget_identity(
 }
 
 ///|
-#export_name("strategyRemoteRecordMatchesDispatch")
-pub fn strategy_remote_record_matches_dispatch(
-  record : @remote.DispatchRecord,
-  request : @remote.DispatchRequest,
-) -> Bool {
-  @remote.dispatch_record_matches_request(record, request)
-}
-
-///|
 #export_name("strategyRemoteCoordinatorJournalCreate")
 pub fn strategy_remote_coordinator_journal_create(
   authority : String,
@@ -5459,14 +5183,6 @@ pub fn strategy_remote_coordinator_intent_prepare(
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
-}
-
-///|
-#export_name("strategyRemoteCoordinatorIntentIsNew")
-pub fn strategy_remote_coordinator_intent_is_new(
-  admission : @remote.CoordinatorDispatchIntentAdmission,
-) -> Bool {
-  @remote.coordinator_dispatch_intent_kind(admission) == @remote.NewDispatch
 }
 
 ///|
@@ -5999,29 +5715,6 @@ pub fn strategy_remote_coordinator_completion_evidence_available(
 }
 
 ///|
-#export_name("strategyRemoteJournalCreate")
-pub fn strategy_remote_journal_create(
-  site : @site.ExecutionSite,
-) -> @remote.SiteDispatchJournal raise NodeHostFailure {
-  match @remote.create_site_dispatch_journal(site, "actql-remote-site/0.1") {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteAdmissionPrepare")
-pub fn strategy_remote_admission_prepare(
-  journal : @remote.SiteDispatchJournal,
-  request : @remote.DispatchRequest,
-) -> @remote.DispatchAdmission raise NodeHostFailure {
-  match @remote.prepare_dispatch_acceptance(journal, request) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteAdmissionIsNew")
 pub fn strategy_remote_admission_is_new(
   admission : @remote.DispatchAdmission,
@@ -6041,30 +5734,6 @@ pub fn strategy_remote_admission_json(
 }
 
 ///|
-#export_name("strategyRemoteAdmissionCommit")
-pub fn strategy_remote_admission_commit(
-  admission : @remote.DispatchAdmission,
-  durable : Bool,
-) -> @remote.DispatchRecord raise NodeHostFailure {
-  match @remote.commit_dispatch_acceptance(admission, durable) {
-    Ok((_, record)) => record
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareProvisioning")
-pub fn strategy_remote_prepare_provisioning(
-  record : @remote.DispatchRecord,
-  capability : @remote.RemoteExecutionCapability,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_begin_provisioning(record, capability) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemotePrepareManagedProvisioning")
 pub fn strategy_remote_prepare_managed_provisioning(
   record : @remote.DispatchRecord,
@@ -6078,101 +5747,11 @@ pub fn strategy_remote_prepare_managed_provisioning(
 }
 
 ///|
-#export_name("strategyRemotePrepareExecution")
-pub fn strategy_remote_prepare_execution(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_begin_remote_execution(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareSettled")
-pub fn strategy_remote_prepare_settled(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_confirm_native_settled(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareCancelled")
-pub fn strategy_remote_prepare_cancelled(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_confirm_execution_cancelled(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemotePrepareReconciledFailure")
 pub fn strategy_remote_prepare_reconciled_failure(
   record : @remote.DispatchRecord,
 ) -> @remote.DispatchTransition raise NodeHostFailure {
   match @remote.prepare_reconcile_failed_execution(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareRetained")
-pub fn strategy_remote_prepare_retained(
-  record : @remote.DispatchRecord,
-  material_generation : String,
-  holding_evidence_cid : String,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match
-    @remote.prepare_retain_remote_output(
-      record, material_generation, holding_evidence_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteRegisterEvidenceIssuer")
-pub fn strategy_remote_register_evidence_issuer(
-  site : @site.ExecutionSite,
-  runtime_bundle_cid : String,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
-  evidence_kind : String,
-  issuer_capability_cid : String,
-) -> @remote.RemoteEvidenceIssuer raise NodeHostFailure {
-  match
-    @remote.register_remote_evidence_issuer(
-      site, runtime_bundle_cid, connector_registration, connector_revision, strategy_revision,
-      evidence_kind, issuer_capability_cid,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteRegisterExecutionCapability")
-pub fn strategy_remote_register_execution_capability(
-  site : @site.ExecutionSite,
-  runtime_bundle_cid : String,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
-  operation_capability_cid : String,
-) -> @remote.RemoteExecutionCapability raise NodeHostFailure {
-  match
-    @remote.register_remote_execution_capability(
-      site, runtime_bundle_cid, connector_registration, connector_revision, strategy_revision,
-      operation_capability_cid,
-    ) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
@@ -6192,54 +5771,6 @@ pub fn strategy_remote_issue_execution_evidence(
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
-}
-
-///|
-#export_name("strategyRemoteOutputHoldingEvidenceIdentity")
-pub fn strategy_remote_output_holding_evidence_identity(
-  request : @remote.DispatchRequest,
-  material_generation : String,
-  retained_bytes : Int64,
-) -> String raise NodeHostFailure {
-  match
-    @remote.remote_output_holding_evidence_cid(
-      request, material_generation, retained_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteManagedOutputSubjectPrepare")
-pub fn strategy_remote_managed_output_subject_prepare(
-  dispatch_request_cid : String,
-  material_generation : String,
-  holding_evidence_cid : String,
-  managed_profile_cid : String,
-  result_schema_cid : String,
-  logical_view_cid : String,
-  representation_codec_cid : String,
-  physical_manifest_cid : String,
-  measurement_evidence_cid : String,
-  row_count : Int32,
-  retained_bytes : Int64,
-) -> @remote.RemoteManagedOutputSubject raise NodeHostFailure {
-  match
-    @remote.prepare_remote_managed_output_subject(
-      dispatch_request_cid, material_generation, holding_evidence_cid, managed_profile_cid,
-      result_schema_cid, logical_view_cid, representation_codec_cid, physical_manifest_cid,
-      measurement_evidence_cid, row_count, retained_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteManagedOutputEvidenceKind")
-pub fn strategy_remote_managed_output_evidence_kind() -> String {
-  @remote.remote_managed_output_evidence_kind()
 }
 
 ///|
@@ -6272,36 +5803,6 @@ pub fn strategy_remote_managed_output_subject_json(
   subject : @remote.RemoteManagedOutputSubject,
 ) -> String raise NodeHostFailure {
   match @remote.remote_managed_output_subject_json(subject) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-pub fn strategy_remote_managed_output_subject_projection(
-  subject : @remote.RemoteManagedOutputSubject,
-) -> Array[String] {
-  @remote.remote_managed_output_subject_projection(subject)
-}
-
-///|
-pub fn strategy_remote_managed_output_measurement_prepare(
-  row_count : Int32,
-  admission_nodes : Int32,
-  admission_text_bytes : Int32,
-  admission_work : Int32,
-  column_rows : Array[Int32],
-  column_bytes : Array[Int32],
-  column_nodes : Array[Int32],
-  column_max_value_bytes : Array[Int32],
-  column_null_rows : Array[Int32],
-  column_admitted_depths : Array[Int32],
-) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
-  match
-    @remote.prepare_remote_managed_output_measurement(
-      row_count, admission_nodes, admission_text_bytes, admission_work, column_rows,
-      column_bytes, column_nodes, column_max_value_bytes, column_null_rows, column_admitted_depths,
-    ) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
@@ -6353,19 +5854,6 @@ pub fn strategy_remote_managed_output_subject_matches_measurement(
 }
 
 ///|
-#export_name("strategyRemoteIssueManagedOutputEvidence")
-pub fn strategy_remote_issue_managed_output_evidence(
-  issuer : @remote.RemoteEvidenceIssuer,
-  record : @remote.DispatchRecord,
-  subject : @remote.RemoteManagedOutputSubject,
-) -> @remote.RemoteExecutionEvidence raise NodeHostFailure {
-  match @remote.issue_remote_managed_output_evidence(issuer, record, subject) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteManagedOutputSubjectMatchesEvidence")
 pub fn strategy_remote_managed_output_subject_matches_evidence(
   subject : @remote.RemoteManagedOutputSubject,
@@ -6413,18 +5901,6 @@ pub fn strategy_remote_execution_evidence_json(
 }
 
 ///|
-#export_name("strategyRemotePrepareEvidence")
-pub fn strategy_remote_prepare_evidence(
-  record : @remote.DispatchRecord,
-  evidence : @remote.RemoteExecutionEvidence,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_durable_execution_evidence(record, evidence) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteRuntimeStartable")
 pub fn strategy_remote_runtime_startable(
   record : @remote.DispatchRecord,
@@ -6439,56 +5915,11 @@ pub fn strategy_remote_runtime_custody_create() -> @remote.RemoteRuntimeCustody 
 }
 
 ///|
-#export_name("strategyRemoteRuntimeRestoreFailedPartialCustody")
-pub fn strategy_remote_runtime_restore_failed_partial_custody(
-  record : @remote.DispatchRecord,
-  expected_revision : Int32,
-  source_request_cid : String,
-  source_wire : String,
-  material_generation : String,
-  source_measurement_cid : String,
-  measurement : @remote.RemoteManagedOutputMeasurement,
-  source_owner : String,
-  source_generation : String,
-  process_request_cid : String,
-  process_material_generation : String,
-  process_owner : String,
-  process_generation : String,
-) -> @remote.RemoteRuntimeCustody raise NodeHostFailure {
-  match
-    @remote.restore_remote_runtime_failed_partial_custody(
-      record, expected_revision, source_request_cid, source_wire, material_generation,
-      source_measurement_cid, measurement, source_owner, source_generation, process_request_cid,
-      process_material_generation, process_owner, process_generation,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteRuntimeCustodyAcquireOperation")
 pub fn strategy_remote_runtime_custody_acquire_operation(
   custody : @remote.RemoteRuntimeCustody,
 ) -> Bool {
   @remote.remote_runtime_custody_acquire_operation(custody)
-}
-
-///|
-#export_name("strategyRemoteRuntimeRestoreCompletedCleanupCustody")
-pub fn strategy_remote_runtime_restore_completed_cleanup_custody(
-  record : @remote.DispatchRecord,
-  evidence : @remote.RemoteExecutionEvidence,
-  subject : @remote.RemoteManagedOutputSubject,
-  measurement : @remote.RemoteManagedOutputMeasurement,
-) -> @remote.RemoteRuntimeCustody raise NodeHostFailure {
-  match
-    @remote.restore_remote_runtime_completed_cleanup_custody(
-      record, evidence, subject, measurement,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
 }
 
 ///|
@@ -6669,18 +6100,6 @@ pub fn strategy_remote_runtime_owned_failure_plan(
 }
 
 ///|
-#export_name("strategyRemoteRuntimeOwnedCleanupPlan")
-pub fn strategy_remote_runtime_owned_cleanup_plan(
-  record : @remote.DispatchRecord,
-  custody : @remote.RemoteRuntimeCustody,
-) -> @remote.RemoteRuntimeStep raise NodeHostFailure {
-  match @remote.prepare_owned_remote_runtime_cleanup(record, custody) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 #export_name("strategyRemoteRuntimeReclaimUnknownPlan")
 pub fn strategy_remote_runtime_reclaim_unknown_plan(
   record : @remote.DispatchRecord,
@@ -6722,52 +6141,6 @@ pub fn strategy_remote_prepare_unknown(
 }
 
 ///|
-#export_name("strategyRemotePrepareRelease")
-pub fn strategy_remote_prepare_release(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_begin_remote_release(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareReleased")
-pub fn strategy_remote_prepare_released(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_confirm_remote_release(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareLossRecovery")
-pub fn strategy_remote_prepare_loss_recovery(
-  record : @remote.DispatchRecord,
-) -> @remote.DispatchTransition raise NodeHostFailure {
-  match @remote.prepare_reconcile_cleanup_after_loss(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemotePrepareForceLoss")
-pub fn strategy_remote_prepare_force_loss(
-  journal : @remote.SiteDispatchJournal,
-  record : @remote.DispatchRecord,
-  authorized : Bool,
-) -> @remote.ForceLossTransition raise NodeHostFailure {
-  match @remote.prepare_force_loss(journal, record, authorized) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
 pub fn strategy_remote_force_loss_projection(
   transition : @remote.ForceLossTransition,
 ) -> Array[String] {
@@ -6779,18 +6152,6 @@ pub fn strategy_remote_force_loss_key(
   transition : @remote.ForceLossTransition,
 ) -> Array[String] {
   @remote.force_loss_journal_key(transition)
-}
-
-///|
-#export_name("strategyRemoteForceLossCommit")
-pub fn strategy_remote_force_loss_commit(
-  transition : @remote.ForceLossTransition,
-  durable : Bool,
-) -> Unit raise NodeHostFailure {
-  match @remote.commit_force_loss(transition, durable) {
-    Ok(_) => ()
-    Err(issue) => raise RemoteDispatch(issue)
-  }
 }
 
 ///|
@@ -6845,68 +6206,10 @@ pub fn strategy_remote_restart_commit(
 }
 
 ///|
-pub fn strategy_remote_transition_projection(
-  transition : @remote.DispatchTransition,
-) -> Array[String] {
-  @remote.dispatch_transition_projection(transition)
-}
-
-///|
 pub fn strategy_remote_transition_key(
   transition : @remote.DispatchTransition,
 ) -> Array[String] {
   @remote.dispatch_transition_journal_key(transition)
-}
-
-///|
-#export_name("strategyRemoteTransitionCommit")
-pub fn strategy_remote_transition_commit(
-  transition : @remote.DispatchTransition,
-  durable : Bool,
-) -> Unit raise NodeHostFailure {
-  match @remote.commit_dispatch_transition(transition, durable) {
-    Ok(_) => ()
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-pub fn strategy_remote_record_status(
-  record : @remote.DispatchRecord,
-) -> Array[Int32] {
-  @remote.dispatch_record_state_codes(record)
-}
-
-///|
-#export_name("strategyRemoteRecordRevision")
-pub fn strategy_remote_record_revision(
-  record : @remote.DispatchRecord,
-) -> Int32 {
-  @remote.dispatch_record_revision(record)
-}
-
-///|
-#export_name("strategyRemoteRecordRestore")
-pub fn strategy_remote_record_restore(
-  record : @remote.DispatchRecord,
-  revision : Int32,
-  execution : Int32,
-  evidence : Int32,
-  cleanup : Int32,
-  material_available : Bool,
-  quarantined_capacity : Bool,
-  material_generation : String,
-  holding_evidence_cid : String,
-  execution_evidence_cid : String,
-) -> Unit raise NodeHostFailure {
-  match
-    @remote.restore_dispatch_record(
-      record, revision, execution, evidence, cleanup, material_available, quarantined_capacity,
-      material_generation, holding_evidence_cid, execution_evidence_cid,
-    ) {
-    Ok(_) => ()
-    Err(issue) => raise RemoteDispatch(issue)
-  }
 }
 
 ///|
@@ -6939,28 +6242,6 @@ pub fn strategy_remote_durable_record_restore(
   durable : @remote.DurableDispatchRecord,
 ) -> @remote.DispatchRecord raise NodeHostFailure {
   match @remote.restore_durable_dispatch_record(journal, durable) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteRecordDurableJson")
-pub fn strategy_remote_record_durable_json(
-  record : @remote.DispatchRecord,
-) -> String raise NodeHostFailure {
-  match @remote.dispatch_record_durable_json(record) {
-    Ok(value) => value
-    Err(issue) => raise RemoteDispatch(issue)
-  }
-}
-
-///|
-#export_name("strategyRemoteAdmissionDurableJson")
-pub fn strategy_remote_admission_durable_json(
-  admission : @remote.DispatchAdmission,
-) -> String raise NodeHostFailure {
-  match @remote.dispatch_admission_durable_json(admission) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
   }
@@ -10130,14 +9411,6 @@ pub fn strategy_remote_gateway_replay_ack(
 }
 
 ///|
-#export_name("strategyRemoteDispatchResponseCanRetireCancellationDelivery")
-pub fn strategy_remote_dispatch_response_can_retire_cancellation_delivery(
-  response : @remote.RemoteDispatchResponse,
-) -> Bool {
-  @remote.remote_dispatch_response_can_retire_cancellation_delivery(response)
-}
-
-///|
 #export_name("strategyRemoteCoordinatorCanRetireCancellationDelivery")
 pub fn strategy_remote_coordinator_can_retire_cancellation_delivery(
   record : @remote.CoordinatorDispatchIntentRecord,
@@ -11505,46 +10778,6 @@ pub fn strategy_remote_coordinator_output_record_result_projection__js(
 }
 
 ///|
-#export_name("strategyRemoteManagedOutputSubjectProjection")
-pub fn strategy_remote_managed_output_subject_projection__js(
-  js_arg_0 : @remote.RemoteManagedOutputSubject,
-) -> FixedArray[String] {
-  let js_boundary_export_result = strategy_remote_managed_output_subject_projection(
-    js_arg_0,
-  )
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("strategyRemoteManagedOutputMeasurementPrepare")
-pub fn strategy_remote_managed_output_measurement_prepare__js(
-  js_arg_0 : Int32,
-  js_arg_1 : Int32,
-  js_arg_2 : Int32,
-  js_arg_3 : Int32,
-  js_arg_4 : FixedArray[Int32],
-  js_arg_5 : FixedArray[Int32],
-  js_arg_6 : FixedArray[Int32],
-  js_arg_7 : FixedArray[Int32],
-  js_arg_8 : FixedArray[Int32],
-  js_arg_9 : FixedArray[Int32],
-) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
-  let js_boundary_export_result = strategy_remote_managed_output_measurement_prepare(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    Array::from_fixed_array(js_arg_4),
-    Array::from_fixed_array(js_arg_5),
-    Array::from_fixed_array(js_arg_6),
-    Array::from_fixed_array(js_arg_7),
-    Array::from_fixed_array(js_arg_8),
-    Array::from_fixed_array(js_arg_9),
-  )
-  js_boundary_export_result
-}
-
-///|
 #export_name("strategyRemoteForceLossProjection")
 pub fn strategy_remote_force_loss_projection__js(
   js_arg_0 : @remote.ForceLossTransition,
@@ -11574,31 +10807,11 @@ pub fn strategy_remote_restart_metadata__js(
 }
 
 ///|
-#export_name("strategyRemoteTransitionProjection")
-pub fn strategy_remote_transition_projection__js(
-  js_arg_0 : @remote.DispatchTransition,
-) -> FixedArray[String] {
-  let js_boundary_export_result = strategy_remote_transition_projection(
-    js_arg_0,
-  )
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
 #export_name("strategyRemoteTransitionKey")
 pub fn strategy_remote_transition_key__js(
   js_arg_0 : @remote.DispatchTransition,
 ) -> FixedArray[String] {
   let js_boundary_export_result = strategy_remote_transition_key(js_arg_0)
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("strategyRemoteRecordStatus")
-pub fn strategy_remote_record_status__js(
-  js_arg_0 : @remote.DispatchRecord,
-) -> FixedArray[Int32] {
-  let js_boundary_export_result = strategy_remote_record_status(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }
 

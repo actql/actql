@@ -13,7 +13,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 type RunHost = ReturnType<typeof import('./resident-program-issuer.mjs')['residentProgramIssuer']> &
   ReturnType<typeof import('./resident-retained-issuer.mjs')['residentRetainedIssuer']>;
 type Coordinator = typeof import('./resident-host.mjs')['residentHost'];
-type SiteControl = ReturnType<typeof import('../../adapters/host-common/remote-site-control.mjs')['remoteSiteControl']>;
+type SiteControl = Awaited<ReturnType<typeof import('../../adapters/site-node/fixtures/remote-site-bindings.fixture.mjs')['bindRemoteSiteFixture']>>;
 type Dispatch = ReturnType<SiteControl['admitJson']>;
 type Scope = Parameters<RunHost['prepareRetainedTaskInput']>[3];
 type QueryReply = {state: readonly number[]; subject?: Parameters<SiteControl['managedOutputSubjectProjection']>[0]};

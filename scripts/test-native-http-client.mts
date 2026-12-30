@@ -36,7 +36,7 @@ import {
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {remoteSiteControl as bindRemoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
+import {bindRemoteSiteFixture} from '../adapters/site-node/fixtures/remote-site-bindings.fixture.mjs';
 import {bindTransferFixture} from '../adapters/site-node/fixtures/transfer.fixture.mjs';
 import {startNativeEffectCheckpointServer} from './fixtures/native-effect-checkpoint-server.mjs';
 import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture.mjs';
@@ -57,7 +57,7 @@ import {canonical, hash as canonicalHash} from
 import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 
-type RemoteSiteControl = ReturnType<typeof bindRemoteSiteControl>;
+type RemoteSiteControl = Awaited<ReturnType<typeof bindRemoteSiteFixture>>;
 type TransferControl = ReturnType<typeof bindTransferFixture>;
 type TransferChunk = {cid: string; byte_length: number};
 type CapturedExit = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string};
@@ -1523,6 +1523,7 @@ verification: try {
     break verification;
   }
   const portableCorePath = prepareNativeResidentPortableCore(fileURLToPath(new URL('../', import.meta.url)), {
+    coordinator: true,
     prepare: () => execFileSync(moon, [
       ...nativeResidentPortableCoreBuildArgs,
       ...(focus?.startsWith('resident-review-') ? ['--jobs', '2'] : []),
@@ -1531,9 +1532,9 @@ verification: try {
   });
   const moonModule: import('./fixtures/source-program.fixture.mjs').FixtureTaskIssuer &
     RuntimeBundleFixtureBindings & CredentialFixtureBindings &
-    Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof bindTransferFixture>[0] =
+    Parameters<typeof bindRemoteSiteFixture>[0] & Parameters<typeof bindTransferFixture>[0] =
     await import(pathToFileURL(portableCorePath).href);
-  remoteSiteControl = bindRemoteSiteControl(moonModule);
+  remoteSiteControl = await bindRemoteSiteFixture(moonModule);
   const transferControl = bindTransferFixture(moonModule);
   const runtimeKeys = generateKeyPairSync('ed25519');
   const credentialKeys = generateKeyPairSync('ed25519');

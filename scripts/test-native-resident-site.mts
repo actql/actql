@@ -31,7 +31,7 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
   residentEffectSourceContractCid} from
   './fixtures/resident-effect-computation.mjs';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
-import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
+import {bindRemoteSiteFixture} from '../adapters/site-node/fixtures/remote-site-bindings.fixture.mjs';
 import {bindTransferFixture} from '../adapters/site-node/fixtures/transfer.fixture.mjs';
 import {exchangeGatewayOutput, startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
@@ -69,7 +69,7 @@ type ProxyTransform = NonNullable<Parameters<typeof observationAckLossProxy>[0][
 type UpstreamReply = Parameters<ProxyTransform>[1];
 type InvalidAck = {name: string; reply: (upstream: UpstreamReply) => Exclude<Awaited<ReturnType<ProxyTransform>>, undefined>};
 type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
-type SiteControl = ReturnType<typeof remoteSiteControl>;
+type SiteControl = Awaited<ReturnType<typeof bindRemoteSiteFixture>>;
 type GatewayOptions = Parameters<typeof startAdoptedHttpsOutboundSiteGateway>[1];
 type GatewayObservation = Parameters<NonNullable<GatewayOptions['receiveObservation']>>[0];
 type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
@@ -250,7 +250,7 @@ try {
       return host;
     })();
   const runHost: RunHost = {...residentProgramIssuer(issuer), ...residentRetainedIssuer(issuer)};
-  const siteControl = remoteSiteControl(moonModule);
+  const siteControl = await bindRemoteSiteFixture(moonModule);
 
   // The Gateway authenticates the control peer separately from Direct Transfer.
   openssl('genrsa', '-out', 'ca.key', '2048');

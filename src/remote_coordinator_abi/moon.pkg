@@ -9,6 +9,7 @@ import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/remote_bundle" @bundle,
   "actql/actql/checkpoint_runtime" @checkpoint,
+  "actql/actql/execution_site" @site,
   "actql/actql/physical_resources" @resources,
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/retained_task_file" @retained,

@@ -2,6 +2,7 @@
 package "actql/actql/remote_coordinator_abi"
 
 import {
+  "actql/actql/execution_site",
   "actql/actql/platform_native/filesystem",
   "actql/actql/publication_payload",
   "actql/actql/remote_bundle",
@@ -334,7 +335,91 @@ pub fn coordinator_transition_expected_revision(@remote_site_protocol.Coordinato
 
 pub fn coordinator_transition_is_replay(@remote_site_protocol.CoordinatorDispatchTransition) -> Bool
 
+pub fn strategy_remote_admission_commit(@remote_site_protocol.DispatchAdmission, Bool) -> @remote_site_protocol.DispatchRecord raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_admission_durable_json(@remote_site_protocol.DispatchAdmission) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_admission_prepare(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchAdmission raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_budget_identity(@remote_site_protocol.RemoteDispatchBudget) -> String
+
+pub fn strategy_remote_budget_prepare(Int64, Int64) -> @remote_site_protocol.RemoteDispatchBudget raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_coordinator_intent_is_new(@remote_site_protocol.CoordinatorDispatchIntentAdmission) -> Bool
+
+pub fn strategy_remote_dispatch_reply_json(@remote_site_protocol.DispatchRecord) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_dispatch_response_can_retire_cancellation_delivery(@remote_site_protocol.RemoteDispatchResponse) -> Bool
+
+pub fn strategy_remote_dispatch_status_json(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence?, @remote_site_protocol.RemoteManagedOutputSubject?, @remote_site_protocol.RemoteManagedOutputMeasurement?) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_force_loss_commit(@remote_site_protocol.ForceLossTransition, Bool) -> Unit raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_input_binding_identity(@remote_site_protocol.RemoteInputBinding) -> String
+
+pub fn strategy_remote_issue_managed_output_evidence(@remote_site_protocol.RemoteEvidenceIssuer, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteManagedOutputSubject) -> @remote_site_protocol.RemoteExecutionEvidence raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_journal_create(@execution_site.ExecutionSite) -> @remote_site_protocol.SiteDispatchJournal raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_managed_output_evidence_kind() -> String
+
+pub fn strategy_remote_managed_output_measurement_prepare__js(Int32, Int32, Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_managed_output_subject_prepare(String, String, String, String, String, String, String, String, String, Int32, Int64) -> @remote_site_protocol.RemoteManagedOutputSubject raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_managed_output_subject_projection__js(@remote_site_protocol.RemoteManagedOutputSubject) -> FixedArray[String]
+
+pub fn strategy_remote_output_holding_evidence_identity(@remote_site_protocol.DispatchRequest, String, Int64) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_output_intent_prepare(@remote_site_protocol.DispatchRequest, String, String, String, String, String, String, Int32, String, Int32, Int64, Int64, String, String, String, String) -> @remote_site_protocol.RemoteOutputIntent raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_output_plan_json(@remote_site_protocol.RemoteOutputPlan) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_output_plan_prepare(@remote_site_protocol.RemotePollOutput, @remote_site_protocol.RemoteManagedOutputSubject, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> @remote_site_protocol.RemoteOutputPlan raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_poll_not_seen_json(@remote_site_protocol.DispatchRequest) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_cancelled(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_evidence(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_execution(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_force_loss(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRecord, Bool) -> @remote_site_protocol.ForceLossTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_loss_recovery(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_provisioning(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionCapability) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_release(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_released(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_retained(@remote_site_protocol.DispatchRecord, String, String) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_prepare_settled(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_publication_payload_prepare(String, String, String, String, String, String, String, String, Int64, Int64) -> @publication_payload.PublicationPayloadRequest raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_record_durable_json(@remote_site_protocol.DispatchRecord) -> String raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_record_matches_dispatch(@remote_site_protocol.DispatchRecord, @remote_site_protocol.DispatchRequest) -> Bool
+
+pub fn strategy_remote_record_revision(@remote_site_protocol.DispatchRecord) -> Int32
+
+pub fn strategy_remote_record_status__js(@remote_site_protocol.DispatchRecord) -> FixedArray[Int32]
+
+pub fn strategy_remote_register_evidence_issuer(@execution_site.ExecutionSite, String, String, String, String, String, String) -> @remote_site_protocol.RemoteEvidenceIssuer raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_register_execution_capability(@execution_site.ExecutionSite, String, String, String, String, String) -> @remote_site_protocol.RemoteExecutionCapability raise RemoteSiteFixtureIssue
+
+pub fn strategy_remote_transition_commit(@remote_site_protocol.DispatchTransition, Bool) -> Unit raise RemoteSiteFixtureIssue
+
 // Errors
+pub(all) suberror RemoteSiteFixtureIssue {
+  RemoteDispatch(@remote_site_protocol.DispatchIssue)
+  InvalidCommand
+}
 
 // Types and methods
 pub(all) struct CoordinatorBundleFixture {

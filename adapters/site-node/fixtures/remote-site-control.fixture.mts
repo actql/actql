@@ -1,4 +1,4 @@
-import {remoteSiteControl} from '../../host-common/remote-site-control.mjs';
+import {bindRemoteSiteFixture} from './remote-site-bindings.fixture.mjs';
 import {bindTransferFixture} from './transfer.fixture.mjs';
 
 declare const coreBrand: unique symbol;
@@ -30,7 +30,7 @@ export type SiteBindings = {
   strategySiteStatus(site: SiteHandle): readonly bigint[];
 };
 
-type Bindings = Parameters<typeof remoteSiteControl>[0] & Parameters<typeof bindTransferFixture>[0] &
+type Bindings = Parameters<typeof bindRemoteSiteFixture>[0] & Parameters<typeof bindTransferFixture>[0] &
   Pick<SiteBindings, 'strategySiteCreate'>;
 
 const moon: Bindings = await import(new URL(
@@ -45,11 +45,11 @@ function createSite(configuration: SiteConfiguration) {
 }
 
 export const remoteSiteFixtureControl: Readonly<{
-  remoteSiteControl: ReturnType<typeof remoteSiteControl>;
+  remoteSiteControl: Awaited<ReturnType<typeof bindRemoteSiteFixture>>;
   remoteTransferControl: ReturnType<typeof bindTransferFixture>;
   siteControl: Readonly<{create: typeof createSite}>;
 }> = {
-  remoteSiteControl: remoteSiteControl(moon),
+  remoteSiteControl: await bindRemoteSiteFixture(moon),
   remoteTransferControl: bindTransferFixture(moon),
   siteControl: {create: createSite},
 };
