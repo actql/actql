@@ -339,6 +339,12 @@ pub(all) enum NativeLocalEffectProposalProducer {
 }
 
 ///|
+priv enum NativeLocalEffectProposalUnit {
+  EffectMembers
+  ImportedProducer(@strategy.CapturedEffectResultImport)
+}
+
+///|
 pub(all) suberror NativeLocalEffectProposalStop {
   Unavailable
   ResultUnavailable
@@ -656,11 +662,17 @@ pub fn prepare_native_local_direct_effect_proposals(
     false
   }
   let materialize = fn(
-    stage : Int32,
-    edge : @strategy.CapturedEffectResultImport?,
+    original_unit : NativeLocalEffectProposalUnit,
   ) -> (@host.ClientEffectLocalManifest, @host.ClientEffectLocalInvocation) raise NativeLocalEffectProposalStop {
+    let stage = match original_unit {
+      EffectMembers => unit
+      ImportedProducer(edge) =>
+        @strategy.captured_effect_local_result_stage(
+          @strategy.captured_effect_result_import_producer(edge),
+        )
+    }
     let direct_unit = if origin is CombinedSources(publication, sources) &&
-      !(stage == unit && count > 0) &&
+      !(original_unit is EffectMembers && count > 0) &&
       has_direct_source(stage) {
       let combined = @local.prepare_installed_effect_combined_source_unit(
           run, plan, request, publication, stage, retention, 16384, 1024, 20,
@@ -674,7 +686,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     }
     let local_invocation = if origin is KeyedSource(source) {
       @host.client_effect_keyed_source_unit_invocation(source)
-    } else if stage == unit && count > 0 {
+    } else if original_unit is EffectMembers && count > 0 {
       let evidence = prepare_native_local_effect_result_imports(
         held,
         prepared,
@@ -695,14 +707,15 @@ pub fn prepare_native_local_direct_effect_proposals(
             native_local_effect_invocation_metadata_capacity(),
           )
           .require_native_local_effect_proposal(report)
-          let original = if edge is Some(imported) {
-            @host.issue_source_free_effect_dependency_invocation(
-              prepared, inputs, imported, 16384, 1024, 20,
-            )
-          } else {
-            @host.issue_source_free_captured_client_effect_local_invocation(
-              prepared, inputs, 0, 16384, 1024, 20,
-            )
+          let original = match original_unit {
+            ImportedProducer(edge) =>
+              @host.issue_source_free_effect_dependency_invocation(
+                prepared, inputs, edge, 16384, 1024, 20,
+              )
+            EffectMembers =>
+              @host.issue_source_free_captured_client_effect_local_invocation(
+                prepared, inputs, 0, 16384, 1024, 20,
+              )
           }
           original
           .map_err(issue => {
@@ -1054,7 +1067,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         }
       }
     }
-    if stage == unit {
+    if original_unit is EffectMembers {
       for proposal in held.members {
         guard proposal._retained_artifact is Some(_) else {
           raise NativeLocalEffectProposalStop::ResultUnavailable
@@ -1109,9 +1122,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         (manifest, artifact)
       }
       None => {
-        let producer = @strategy.captured_effect_result_import_producer(edge)
-        let stage = @strategy.captured_effect_local_result_stage(producer)
-        let (manifest, _) = materialize(stage, Some(edge))
+        let (manifest, _) = materialize(ImportedProducer(edge))
         let artifact = held.import_artifact(edge, unit, effect_limits.max_work)
         held._retained_direct_source_manifests.push(manifest)
         (manifest, artifact)
@@ -1127,7 +1138,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       report,
     )
   }
-  let (manifest, local_invocation) = materialize(unit, None)
+  let (manifest, local_invocation) = materialize(EffectMembers)
   held._retained_local_manifest = Some(manifest)
   held.invocation = Some(local_invocation)
   if registered {
