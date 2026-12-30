@@ -5606,7 +5606,9 @@ type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number] | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
-  refusalCases: ModelPreparationRefusalCase[] = [], textScale?: 1 | 2 | 4) {
+  refusalCases: ModelPreparationRefusalCase[] = [],
+  csvSizing?: {textScale?: 1 | 2 | 4; observeBytes: (bytes: number) => void}) {
+  const textScale = csvSizing?.textScale;
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const csvModelEntry = cases === 'csv-cli' ? 'cli' : cases === 'csv-sdk' ? 'sdk' : undefined;
   const csvInt64Only = cases === 'csv-int64';
@@ -6051,7 +6053,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
     }
     if (csvModelEntry) {
       assert(savedMaterialBytes !== undefined);
-      return savedMaterialBytes;
+      csvSizing?.observeBytes(savedMaterialBytes);
+      return;
     }
     if (largeFileOnly || valuesStoreOnly || csvInt64Only || valuesResultEntry) return;
     const project = join(root, 'unselected-execution');
@@ -6155,12 +6158,15 @@ async function checkProjectCsvModelApproval() {
   const previous = new Map<typeof csvApprovalSelections[number], number>();
   // Keep the original fixture, then grow only one stored literal at a time.
   for (const scale of [undefined, 1, 2, 4] as const) {
-    const results = await Promise.allSettled(csvApprovalSelections.map(async entry => {
-      const bytes = await checkProjectModelApproval(entry, [], scale);
-      assert(bytes !== undefined);
-      assert(bytes > (previous.get(entry) ?? 0), `${entry} saved material did not grow at ${scale}x: ${bytes} bytes`);
-      previous.set(entry, bytes);
-    }));
+    const results = await Promise.allSettled(csvApprovalSelections.map(entry =>
+      checkProjectModelApproval(entry, [], {
+        ...(scale === undefined ? {} : {textScale: scale}),
+        observeBytes(bytes) {
+          assert(bytes > (previous.get(entry) ?? 0), `${entry} saved material did not grow at ${scale}x: ${bytes} bytes`);
+          previous.set(entry, bytes);
+        },
+      }),
+    ));
     for (const result of results) {
       if (result.status === 'rejected') failures.push(result.reason);
     }
