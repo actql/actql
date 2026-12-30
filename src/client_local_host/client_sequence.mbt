@@ -797,18 +797,11 @@ fn prepare_client_local_sequences_owned(
               @lower.prepare_serialization_input_sequence(
                 barrier,
                 task_limits,
-                producer=composed_original.bind(occurrence => {
-                  if @publication_host.client_terminal_model_content_coordinates(
-                      occurrence,
-                    ) ==
-                    Some((task, @lower.serialization_step(barrier))) {
-                    @publication_host.client_infer_occurrence_output_step(
-                      occurrence,
-                    )
-                  } else {
-                    None
-                  }
-                }),
+                producer=@publication_host.client_serialization_model_producer(
+                  composed_boundaries,
+                  task,
+                  @lower.serialization_step(barrier),
+                ),
               )
             _ =>
               match infer_prefix {

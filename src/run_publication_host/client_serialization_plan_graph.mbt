@@ -441,8 +441,7 @@ pub fn client_terminal_model_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
   let graph = occurrence.owner.graph
-  guard !@strategy.graph_source_free_inputs_complete(graph) &&
-    client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+  guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     client_infer_occurrence_output_step(occurrence) is Some(output) &&
     output >= occurrence.step &&
     @strategy.graph_stage_target_task(
@@ -471,7 +470,33 @@ pub fn client_terminal_model_content_coordinates(
     @lower.node_input_target(content, 0) == Some(@pipeline.Step(output)) else {
     return None
   }
-  Some((task, step))
+  for index in 0..<@strategy.graph_data_count(graph) {
+    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
+      return None
+    }
+    if @strategy.data_edge_producer(edge) == occurrence.task &&
+      @strategy.data_edge_target(edge) == @pipeline.Step(output) &&
+      @strategy.data_edge_consumer(edge) == task &&
+      @strategy.data_edge_operation_input(edge) == Some((step, 0)) {
+      return Some((task, step))
+    }
+  }
+  None
+}
+
+///|
+/// Return the original checked producer only for the selected Content edge.
+/// Other serialization prefixes must still prepare their owned operations.
+pub fn client_serialization_model_producer(
+  occurrences : Array[ClientInferOccurrence],
+  task : Int32,
+  step : Int32,
+) -> Int32? {
+  guard occurrences is [occurrence] &&
+    client_terminal_model_content_coordinates(occurrence) == Some((task, step)) else {
+    return None
+  }
+  client_infer_occurrence_output_step(occurrence)
 }
 
 ///|

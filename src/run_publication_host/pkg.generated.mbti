@@ -2264,6 +2264,8 @@ pub fn client_serialization_generation_source_observations_for(ClientSerializati
 
 pub fn client_serialization_input_rows(ClientSerializationInput) -> Int32
 
+pub fn client_serialization_model_producer(Array[ClientInferOccurrence], Int32, Int32) -> Int32?
+
 pub fn client_serialization_plan_direct_occurrences(ClientSerializationPlanGraph, PreparedClientProgram) -> ClientDirectAcquisitionOccurrences?
 
 pub fn client_serialization_plan_graph_coordinates(ClientSerializationPlanGraph) -> (Int32, Int32)

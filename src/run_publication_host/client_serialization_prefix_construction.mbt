@@ -60,7 +60,16 @@ pub fn measure_prepared_client_serialization_prefix_construction(
       Some(end_step),
       true,
       sequence_limits,
-      serialization_input~,
+      serialization_input=serialization_input.map(barrier => {
+        (
+          barrier,
+          client_serialization_model_producer(
+            prepared_client_composed_infer_occurrences(owner).unwrap_or([]),
+            task,
+            step,
+          ),
+        )
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Fragment(Pipeline(issue)))

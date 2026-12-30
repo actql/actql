@@ -320,7 +320,16 @@ pub fn issue_prepared_client_serialization_prefix_fragment(
         max_wire_bytes,
         max_nodes,
         max_depth,
-        serialization_input=Some(barrier),
+        serialization_input=Some(
+          (
+            barrier,
+            client_serialization_model_producer(
+              prepared_client_composed_infer_occurrences(owner).unwrap_or([]),
+              task,
+              step,
+            ),
+          ),
+        ),
       ) {
       Ok(value) => value
       Err(issue) => return Err(Fragment(Pipeline(issue)))

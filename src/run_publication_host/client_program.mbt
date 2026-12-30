@@ -1161,7 +1161,7 @@ fn prepare_client_task_pipeline_input(
   limits : @lower.SequenceLimits,
   original_input~ : Int32? = None,
   infer_boundary~ : Int32? = None,
-  serialization_input~ : @lower.PreparedSerialization? = None,
+  serialization_input~ : (@lower.PreparedSerialization, Int32?)? = None,
   completed_serialization~ : (Int32, Int32)? = None,
   serialization_boundary~ : Int32? = None,
   preparation~ : (PreparedClientProgram, Int32)? = None,
@@ -1179,7 +1179,7 @@ fn prepare_client_task_pipeline_input(
     @lower.prepare_serialization_consumer_sequence(
       owner, producer, terminal, limits,
     )
-  } else if serialization_input is Some(barrier) {
+  } else if serialization_input is Some((barrier, producer)) {
     if !physical_equal(@lower.serialization_owner(barrier), owner) ||
       @lower.serialization_step(barrier) != end_step ||
       @pipeline.serialization_sort(@lower.serialization_checked(barrier))
@@ -1188,7 +1188,7 @@ fn prepare_client_task_pipeline_input(
       (selected is Some(step) && step != end_step) {
       return Err(Encoding)
     }
-    @lower.prepare_serialization_input_sequence(barrier, limits)
+    @lower.prepare_serialization_input_sequence(barrier, limits, producer~)
   } else if infer_boundary is Some(step) {
     @lower.prepare_sequence_with_infer_boundary(
       owner,
@@ -1253,7 +1253,7 @@ fn construct_client_task_pipeline_prefix(
   max_nodes : Int32,
   max_depth : Int32,
   infer_boundary~ : Int32? = None,
-  serialization_input~ : @lower.PreparedSerialization? = None,
+  serialization_input~ : (@lower.PreparedSerialization, Int32?)? = None,
   completed_serialization~ : (Int32, Int32)? = None,
   serialization_boundary~ : Int32? = None,
   preparation~ : (PreparedClientProgram, Int32)? = None,

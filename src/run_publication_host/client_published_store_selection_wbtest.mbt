@@ -24,8 +24,14 @@ fn published_selection_prepare(
   selected~ : Bool = true,
   foreign_publication~ : Bool = false,
   member_limit~ : Int32 = 2,
+  model_content~ : Bool = false,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] raise {
-  let environment = published_selection_environment()
+  let base = published_selection_environment()
+  let environment = if model_content {
+    client_composed_effect_test_environment(base)
+  } else {
+    base
+  }
   let publication_environment = if foreign_publication {
     published_selection_environment()
   } else {
@@ -93,6 +99,21 @@ fn published_selection_prepare(
   }
   let document =
     #|{"version":"actql/0.1","id":"published-store-selection","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"string","nullable":false}},"rows":[{"id":"one","value":"original"}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["id","value"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"out"},"input":{"id":{"field":"id"},"value":{"field":"value"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
+  let document = if model_content {
+    let old_steps =
+      #|}],"results":{"out"
+    let content_steps =
+      #|},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"value"}}}},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl"}},{"derive":{"id":{"field":"name"},"value":{"field":"name"}}},{"select":["id","value"],"as":"content_output"}],"results":{"out"
+    let old_result =
+      #|"from":"selected"
+    let content_result =
+      #|"from":"content_output"
+    document
+    .replace(old=old_steps, new=content_steps)
+    .replace(old=old_result, new=content_result)
+  } else {
+    document
+  }
   let document = if mixed {
     document.replace(
       old="\"effects\":{\"save\":",
@@ -110,6 +131,45 @@ fn published_selection_prepare(
     limits,
     update_targets~,
     store_targets~,
+  )
+}
+
+///|
+test "source-free published STORE selects the same checked Model to Content edge" {
+  let prepared = published_selection_prepare(model_content=true).unwrap()
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  assert_true(@strategy.graph_source_free_inputs_complete(graph))
+  assert_true(prepared_client_effect_published_store_selected(prepared))
+  let occurrence = prepared_client_effect_infer_occurrence(prepared).unwrap()
+  let (task, step) = client_terminal_model_content_coordinates(occurrence).unwrap()
+  assert_eq(prepared_client_effect_serialization_occurrences(prepared), [
+    (task, step),
+  ])
+  let producer = client_serialization_model_producer([occurrence], task, step)
+  assert_eq(producer, client_infer_occurrence_output_step(occurrence))
+  assert_true(producer is Some(_))
+  assert_true(
+    client_serialization_model_producer([occurrence], task, step - 1) is None,
+  )
+  let barrier = prepare_client_effect_serialization(
+    prepared,
+    task,
+    step,
+    max_work=10000,
+  ).unwrap()
+  let sequence = @lower.prepare_serialization_input_sequence(
+    barrier,
+    run_materials_limits().sequence,
+    producer~,
+  ).unwrap()
+  assert_true(@lower.sequence_matches_serialization_sort(sequence, barrier))
+  let (model_task, _, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_true(model_task != task)
+  assert_true(
+    @lower.sequence_step(sequence, model_step)
+    is Some(@lower.CompletedProducerBoundary(_)),
   )
 }
 

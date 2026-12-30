@@ -169,22 +169,15 @@ pub fn prepare_sequence_prefix(
 pub fn prepare_serialization_input_sequence(
   barrier : PreparedSerialization,
   limits : SequenceLimits,
-  producer~ : Int32? = None,
+  producer~ : Int32?,
 ) -> Result[PreparedSequence, SequenceIssue] {
   let input = @pipeline.serialization_order_input(barrier.order)
   if producer is Some(index) &&
     (index < 0 || index >= barrier.step || input != Step(index)) {
     return Err(KernelFailure(barrier.step, InvalidKernelWiring))
   }
-  let borrowed = match (producer, input) {
-    (Some(index), _) => Some(index)
-    (None, Step(index)) if index == barrier.step - 1 &&
-      barrier.owner.prepared.nodes.get(index) is Some({ payload: Infer(_), .. }) =>
-      Some(index)
-    _ => None
-  }
   if @pipeline.serialization_sort(barrier.checked) is None {
-    if borrowed is Some(index) {
+    if producer is Some(index) {
       // Execution must borrow the original checked producer at this edge.
       // The prefix consists only of non-executable producer boundaries.
       return prepare_sequence_count(
@@ -205,7 +198,7 @@ pub fn prepare_serialization_input_sequence(
     barrier.step + 1,
     limits,
     serialization_input=Some(barrier.step),
-    completed_producer=borrowed,
+    completed_producer=producer,
   )
 }
 

@@ -392,11 +392,7 @@ fn select_infer_relation_suffix(
   content : Int32?,
   work : Ref[Int32],
 ) -> Int32? raise CarrierWorkStop {
-  if content is Some(step) &&
-    (
-      step <= infer ||
-      (graph.source_free_root && graph_program_has_effects(graph))
-    ) {
+  if content is Some(step) && step <= infer {
     return None
   }
   let count = @lower.node_count(prepared)
@@ -601,7 +597,6 @@ fn carrier_segment_prefix_end(
   let owner = @lower.bound_preparation(graph.owners[stage])
   let last = @pipeline.step_count(@lower.pipeline(owner)) - 1
   if last > 1 &&
-    !graph_program_has_effects(graph) &&
     @lower.node_at(owner, last) is Some(content) &&
     @lower.payload(content) is @lower.Serialize(_) &&
     @lower.node_at(owner, last - 1) is Some(producer) &&

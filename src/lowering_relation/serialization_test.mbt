@@ -88,6 +88,7 @@ test "serialize internal sort prepares the common kernel and keeps input schema"
   let sequence = @lowering_relation.prepare_serialization_input_sequence(
     barrier,
     sequence_limits(),
+    producer=None,
   ).unwrap()
   assert_true(
     physical_equal(@lowering_relation.sequence_owner(sequence), owner),
@@ -124,17 +125,19 @@ test "serialize internal sort prepares the common kernel and keeps input schema"
     is Err(KernelFailure(1, MissingKernelNode)),
   )
   assert_true(
-    @lowering_relation.prepare_serialization_input_sequence(barrier, {
-      ..sequence_limits(),
-      max_bindings: 0,
-    })
+    @lowering_relation.prepare_serialization_input_sequence(
+      barrier,
+      { ..sequence_limits(), max_bindings: 0, },
+      producer=None,
+    )
     is Err(KernelFailure(1, KernelBudgetExceeded)),
   )
   assert_true(
-    @lowering_relation.prepare_serialization_input_sequence(barrier, {
-      ..sequence_limits(),
-      max_name_bytes: 1,
-    })
+    @lowering_relation.prepare_serialization_input_sequence(
+      barrier,
+      { ..sequence_limits(), max_name_bytes: 1, },
+      producer=None,
+    )
     is Err(KernelFailure(1, KernelBudgetExceeded)),
   )
 }
@@ -149,6 +152,7 @@ test "resolved serialization sort binding rejects another invocation and unsorte
   let sequence = @lowering_relation.prepare_serialization_input_sequence(
     barrier,
     sequence_limits(),
+    producer=None,
   ).unwrap()
   assert_true(
     @lowering_relation.sequence_matches_serialization_sort(

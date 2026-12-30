@@ -920,7 +920,7 @@ pub fn prepare_serialization_consumer_sequence(BoundPrepared, Int32, Int32, Sequ
 
 pub fn prepare_serialization_infer_input_sequence(BoundPrepared, Int32, Int32, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_serialization_input_sequence(PreparedSerialization, SequenceLimits, producer? : Int32?) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_serialization_input_sequence(PreparedSerialization, SequenceLimits, producer~ : Int32?) -> Result[PreparedSequence, SequenceIssue]
 
 pub fn prepare_serialization_sort_kernel(PreparedSerialization, max_bindings~ : Int32, max_name_bytes~ : Int32, max_work~ : Int32) -> Result[PreparedKernel, KernelIssue]
 

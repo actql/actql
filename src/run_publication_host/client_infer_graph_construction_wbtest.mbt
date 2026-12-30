@@ -295,7 +295,15 @@ fn assert_terminal_model_content_input_evidence(
     fail("borrow the original Model output at Serialize")
   }
   let sort = prepare(
-    @lower.prepare_serialization_input_sequence(barrier, limits).unwrap(),
+    @lower.prepare_serialization_input_sequence(
+      barrier,
+      limits,
+      producer=client_serialization_model_producer(
+        [model.occurrence],
+        content.task,
+        content.step,
+      ),
+    ).unwrap(),
     content.step,
   )
   guard @execution.start_bounded_binding_rows(
@@ -421,6 +429,7 @@ fn assert_terminal_model_content_edge(
   let order = @lower.prepare_serialization_input_sequence(
     barrier,
     client_standard_values_sequence_limits(),
+    producer=client_serialization_model_producer([occurrence], 1, content_step),
   ).unwrap()
   assert_true(@lower.sequence_matches_serialization_sort(order, barrier))
   for index in 0..<=model_step {

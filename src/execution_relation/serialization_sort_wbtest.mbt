@@ -70,7 +70,11 @@ test "serialization sort runs inside the existing generated sequence" {
       max_literal_text_bytes: 10000,
     },
   }
-  let sequence = @lower.prepare_serialization_input_sequence(barrier, limits).unwrap()
+  let sequence = @lower.prepare_serialization_input_sequence(
+    barrier,
+    limits,
+    producer=None,
+  ).unwrap()
   let output_id = @lower.node_id(
     @lower.node_at(@lower.bound_preparation(owner), 1).unwrap(),
   )
