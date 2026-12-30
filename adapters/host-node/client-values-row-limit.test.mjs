@@ -221,20 +221,30 @@ test('public open runs a source-free Task and reads the same Run after reopening
 });
 
 test('an adopted Result payload limit retains a failed Run for cold reads', async () => {
+  const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
+  await checkPayloadRefusal(`WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c`, 'sql', 'main');
+});
+
+test('a single oversized cell retains the same byte refusal for cold reads', async () => {
+  await checkPayloadRefusal(`SELECT 42 AS id, '${'x'.repeat(2048)}' AS note
+|> RESULT answer;`, 'aql-text', 'answer');
+});
+
+async function checkPayloadRefusal(source, format, resultName) {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-values-payload-limit-',
     label: 'installed Result payload limit'});
   const directory = join(scratch.path, 'host');
-  adopt(directory, {resultNames: ['main'], maxArtifactRows: 10000, resultBytes: 1024});
-  const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
-  const source = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c`;
+  adopt(directory, {resultNames: [resultName], maxArtifactRows: 10000, resultBytes: 1024});
   let client = await open({stateDir: directory});
   let ref, finalStatus;
   try {
-    const run = await client.startSource(source, {format: 'sql'});
+    const run = await client.startSource(source, {format});
     ref = run.ref;
     finalStatus = await run.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(finalStatus.status, 'failed');
     assert.equal(finalStatus.control.physical_stop, 'confirmed');
+    assert.equal(finalStatus.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+    assert.equal(finalStatus.result_availability[resultName].state, 'unavailable');
     assert.match(finalStatus.terminal_error?.message ?? '', /byte limit of 1024/u);
   } finally {
     await client.close();
@@ -243,12 +253,12 @@ test('an adopted Result payload limit retains a failed Run for cold reads', asyn
   try {
     const saved = await client.attach(ref);
     assert.deepEqual(await saved.status(), finalStatus);
-    await assert.rejects(saved.result('main').all(), {code: 'ResultUnavailable'});
+    await assert.rejects(saved.result(resultName).all(), {code: 'ResultUnavailable'});
   } finally {
     await client.close();
   }
   scratch.passed();
-});
+}
 
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: installed 121-row Run keeps a 120-row prefix distinct from its original Delivery receipt across process restart`,

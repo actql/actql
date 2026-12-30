@@ -1553,12 +1553,31 @@ async function unchangedDirectory(path: string) {
 
 export async function observeNativeResultByteRefusal({project, cli, assets, libraries, runtimeWire}:
   OperatorMaterials & ProjectCli) {
-  const resultPayloadBytes = 65_536;
+  const program = relationEqualityCapacityProgram(10000);
+  const stage = program.stages[0]!;
+  // The equal-key JOIN still reaches 10,000 matches. Keep the named Result
+  // within its installed row allowance and exceed its separate wire budget.
+  const source = (count: number) => ({...program, stages: [{...stage, steps: [...stage.steps,
+    {as: 'bounded', from: 'matched', take: {offset: 0, count}},
+    {as: 'payload', from: 'bounded', derive: {p: {literal: 'x'.repeat(128)}}},
+  ], results: {rows: {from: 'payload', fields: ['k', 'v', 's', 'p']}}}]});
+  const materials = {project, cli, assets, libraries, runtimeWire};
+  await checkResultByteRefusal(materials, {resultPayloadBytes: 65_536, format: 'json',
+    control: JSON.stringify(source(10)), oversized: JSON.stringify(source(800)), attempts: 3});
+  const cell = (length: number) => `SELECT 42 AS id, '${'x'.repeat(length)}' AS note\n|> RESULT answer;`;
+  await checkResultByteRefusal({...materials, project: project + '-cell'}, {resultPayloadBytes: 1024,
+    format: 'aql', control: cell(10), oversized: cell(2048), attempts: 1});
+}
+
+async function checkResultByteRefusal({project, cli, assets, libraries, runtimeWire}: OperatorMaterials & ProjectCli,
+  {resultPayloadBytes, format, control, oversized, attempts}: {
+    resultPayloadBytes: number; format: 'json' | 'aql'; control: string; oversized: string; attempts: number;
+  }) {
   const {configuration} = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire,
     maxRows: 10_000, maxArtifactRows: 1_000, additionalResultNames: ['answer'], resultPayloadBytes});
   const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], project, code);
   await command(['adopt', '--initialize-signing', '--json']);
-  const file = 'relation-equality-capacity.json';
+  const file = `relation-equality-capacity.${format}`;
   const programPath = join(project, file);
   const resultDirectory = join(project, 'results');
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
@@ -1593,22 +1612,14 @@ export async function observeNativeResultByteRefusal({project, cli, assets, libr
       journal.close();
     }
   };
-  const program = relationEqualityCapacityProgram(10000);
-  const stage = program.stages[0]!;
-  // The equal-key JOIN still reaches 10,000 matches. Keep the named Result
-  // within its installed row allowance and exceed its separate wire budget.
-  const source = (count: number) => ({...program, stages: [{...stage, steps: [...stage.steps,
-    {as: 'bounded', from: 'matched', take: {offset: 0, count}},
-    {as: 'payload', from: 'bounded', derive: {p: {literal: 'x'.repeat(128)}}},
-  ], results: {rows: {from: 'payload', fields: ['k', 'v', 's', 'p']}}}]});
-  const runProgram = ['run', file, '--format', 'json', '--json'];
-  await writeFile(programPath, JSON.stringify(source(10)));
+  const runProgram = ['run', file, '--format', format, '--json'];
+  await writeFile(programPath, control);
   const published = JSON.parse((await command(runProgram)).stdout) as NativeRunState;
   assert.equal(published.status, 'succeeded');
   const before = await snapshot();
   const readRecords = () => nativeCapacityRunRecords(databasePath);
-  await writeFile(programPath, JSON.stringify(source(800)));
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  await writeFile(programPath, oversized);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const records = readRecords();
     const refused = await command(runProgram, 1);
     const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
