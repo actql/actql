@@ -5352,7 +5352,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [project, program, receipt, phase] = process.argv.slice(1);
+const [project, program, receipt, phase, code, outcomeKind] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
@@ -5361,8 +5361,29 @@ const client = await connect({mode: 'local', owner: 'local', durability: 'durabl
   }},
 }});
 try {
-  const expected = {code: 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN', classification: 'operation_failed'};
-  if (phase === 'submit') {
+  const expected = {code, classification: 'operation_failed'};
+  if (outcomeKind === 'ready') {
+    const source = await readFile(program, 'utf8');
+    const submissionRef = phase === 'submit'
+      ? client.newSubmission({nonce: 'csv-row-limit-sdk'})
+      : JSON.parse(await readFile(receipt, 'utf8'));
+    let run;
+    if (phase === 'submit') {
+      run = await client.startSource(source, {format: 'aql', submissionRef});
+      await writeFile(receipt, JSON.stringify(submissionRef), {flag: 'wx'});
+    } else {
+      const saved = await client.lookupSubmission(submissionRef);
+      assert.equal(saved.kind, 'ready');
+      run = await client.attach(saved.admission.ref);
+    }
+    const state = await run.status();
+    assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
+      ['failed', 'confirmed', false, code]);
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    if (phase === 'cold') assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({phase: 'ready', runId: state.run_id, ref: run.ref,
+      revision: state.control.revision, problem: state.terminal_error}));
+  } else if (phase === 'submit') {
     const submissionRef = client.newSubmission({nonce: 'lookup-model-egress-sdk'});
     const source = await readFile(program, 'utf8');
     await assert.rejects(client.startSource(source, {format: 'aql', submissionRef}), error => {
@@ -5382,15 +5403,22 @@ try {
     assert.deepEqual(outcome.problem, expected);
     assert.deepEqual(outcome.submissionRef, reference);
     assert.equal(outcome.admission, undefined);
+    const source = await readFile(program, 'utf8');
+    await assert.rejects(client.startSource(source, {format: 'aql', submissionRef: reference}), error => {
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      assert.deepEqual(error.outcome, outcome);
+      return true;
+    });
     console.log(JSON.stringify({phase: outcome.kind, problem: outcome.problem}));
   }
-  assert.equal(physicalStarts, 0);
+  if (outcomeKind !== 'ready') assert.equal(physicalStarts, 0);
 } finally {
   await client.close();
 }
 `;
 
-type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress';
+type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress' | 'csv-model-policy-mismatch'
+  | 'csv-model-row-limit' | 'csv-store-model-row-limit';
 
 const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
 
@@ -5409,6 +5437,12 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const project = join(root, scenario);
   const home = join(root, 'home-' + scenario);
   const lookup = scenario === 'lookup-model-egress';
+  const mismatch = scenario === 'csv-model-policy-mismatch';
+  const rowLimit = scenario.endsWith('-row-limit');
+  const store = scenario.startsWith('csv-store-');
+  const phase = rowLimit ? 'ready' : 'preparation_failed';
+  const problem = rowLimit ? 'ACTQL_E_EXECUTION_LIMIT'
+    : mismatch ? 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE' : 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
   await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {flag: 'wx'});
@@ -5417,11 +5451,8 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: nativeCli};
   const nativeEnv = {...env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
-  await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
-    lookup ? 'lookup-file-store' : 'csv-file-store', runtime, '--omit-resource-classifications'],
-  {cwd: consumer, env, timeout: 30000});
   const program = join(project, 'original.aql');
-  await writeFile(program, (lookup ? [
+  const source = (lookup ? [
     'SELECT f.path AS id, f.path AS text, c.content AS original, f.path AS tag',
     'FROM LIST_FILES(local) AS f',
     'JOIN local.contents AS c USING (resource, version)',
@@ -5434,14 +5465,20 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     '|> ASSERT UNIQUE BY (id)',
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
     '|> SELECT assessment.outcome AS outcome',
-    ...(scenario === 'csv-store-model-egress'
+    ...(store
       ? ["|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)"]
       : []),
     '|> RESULT answer',
-    ...(scenario === 'csv-store-model-egress'
+    ...(store
       ? ['|> EFFECT STORE destination.files SET (path = name, content = content)']
       : []),
-  ]).join('\n'));
+  ]).join('\n');
+  const policyInput = project + '.policy-program.json';
+  await writeFile(policyInput, canonicalText({file: basename(program), format: 'aql', source}), {flag: 'wx'});
+  await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
+    lookup ? 'lookup-file-store' : 'csv-file-store', runtime,
+    rowLimit ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
+    policyInput], {cwd: consumer, env, timeout: 30000});
   const native = (...args: string[]) => execFileAsync(nativeCli, ['--mode', 'local', '--config-root',
     join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
   {cwd: project, env: nativeEnv, timeout: 30000});
@@ -5452,38 +5489,63 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     ...selector, '--operation-attempt-id', scenario + '-cli');
   await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
     assert.equal(error.code, 1);
-    assert.equal(error.stdout, '');
-    assert.match(error.stderr, /ACTQL_E_EGRESS_PROVENANCE_UNKNOWN/u);
+    if (rowLimit && store) {
+      const stopped = JSON.parse(error.stdout);
+      assert.equal(stopped.terminal_error?.code, problem);
+    } else {
+      assert.equal(error.stdout, '');
+      assert(error.stderr.includes(problem), error.stderr);
+    }
     return true;
   });
   const cliCold = native('lookup-submission', ...selector);
   const cliSaved = JSON.parse((await cliCold).stdout);
   assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
-  assert.equal(cliSaved.phase, 'preparation_failed');
+  assert.equal(cliSaved.phase, phase);
   assert.deepEqual(cliSaved.submissionRef, JSON.parse(issued.stdout));
-  assert.equal(cliSaved.ref, undefined);
+  const cliStatus = async () => JSON.parse((await native('status', ...selector, '--json')).stdout);
+  const assertStopped = (state: RunState) => {
+    assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
+      ['failed', 'confirmed', false, problem]);
+  };
+  if (rowLimit) {
+    assertStopped(await cliStatus());
+  } else {
+    assert.equal(cliSaved.ref, undefined);
+    assert.equal(cliSaved.problem.code, problem);
+  }
 
   const sdkReceipt = join(project, 'sdk-submission.json');
-  const sdk = (phase: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
-    installedModelPreparationRefusalSdk, project, program, sdkReceipt, phase], {cwd: consumer, env, timeout: 30000});
+  const sdk = (step: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
+    installedModelPreparationRefusalSdk, project, program, sdkReceipt, step, problem, phase], {cwd: consumer, env, timeout: 30000});
   const sdkStart = sdk('submit');
-  await sdkStart;
+  const sdkStarted = await sdkStart;
   const sdkCold = sdk('cold');
   const sdkSaved = JSON.parse((await sdkCold).stdout);
   assert(sdkStart.child.pid && sdkCold.child.pid && sdkStart.child.pid !== sdkCold.child.pid);
   assert.equal(cliSaved.phase, sdkSaved.phase);
-  assert.deepEqual(cliSaved.problem, sdkSaved.problem);
+  if (rowLimit) {
+    const cliStopped = await cliStatus();
+    assertStopped(cliStopped);
+    assert.deepEqual(cliStopped.terminal_error, sdkSaved.problem);
+    assert.deepEqual(sdkSaved, JSON.parse(sdkStarted.stdout));
+  } else {
+    assert.deepEqual(cliSaved.problem, sdkSaved.problem);
+  }
   assert.deepEqual(await readdir(join(project, 'destination')), []);
 
   const database = new DatabaseSync(join(project, localSqliteFormat.storeLocation.stateDirectory,
     localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
   try {
+    assert.equal(database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()?.n,
+      rowLimit ? 2 : 0);
     assert.deepEqual(database.prepare(`SELECT namespace FROM actql_records
-      WHERE namespace IN ('client_runs','client_model_call_originals','client_model_call_settlements','client_effect_row_receipt')`).all(), []);
+      WHERE namespace IN ('public_index','committed_result','client_model_call_originals',
+        'client_model_call_settlements','client_effect_row_receipt')`).all(), []);
   } finally {
     database.close();
   }
-  return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: 0,
+  return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: rowLimit ? 2 : 0,
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
@@ -5540,7 +5602,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
       const variants = csvInt64Only ? ['csv-int64'] as const : [
-        'none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
+        'none', 'unused-declared', 'file', 'file-rest', 'listing', 'file-store', 'large-file-store', 'large-file',
         'values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
         'resident-first-lookup-file-store', 'resident-last-lookup-file-store',
@@ -5560,7 +5622,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
         const sources = valuesStore ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
-          : lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
+          : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
@@ -5596,24 +5658,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}),
             {mode: 0o600, flag: 'wx'});
         }
-        const fixtureArguments = valuesStore
-          ? [await realpath(entry === 'cli' ? platformPackage : join(localNode, '_build/local-runtime')), '--omit-resource-classifications']
-          : runtimeArguments;
-        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
-          sources, ...fixtureArguments],
-          {cwd: consumer, env, timeout: 30000});
         const store = variant.endsWith('file-store');
-        const format = valuesStore || signed64 ? 'aql' : store || large || declared || csv ? 'sql' : 'json';
+        const format = valuesStore || csv ? 'aql'
+          : store || large || declared || variant === 'listing' ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
-        if (large) {
-          // The adopted directory already contains events.csv and first.
-          // Keep all 256 physical observations but only one Model call.
-          const data = join(project, 'data');
-          for (let i = 0; i < 254; i++) await writeFile(join(data, 'empty-' + i), '', {flag: 'wx'});
-          assert.equal((await readdir(data)).length, 256);
-        }
         const select = lookup
           ? declared
             ? 'SELECT f.name AS id, f.name AS text FROM drive.files AS f JOIN drive.contents AS c USING (resource, version)'
@@ -5649,9 +5699,21 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        await writeFile(program, valuesStore ? valuesModelStoreProgram : format !== 'json'
+        const source = valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
-          : canonicalText(adoptedDirectModelProgram));
+          : canonicalText(adoptedDirectModelProgram);
+        const policyInput = project + '.policy-program.json';
+        await writeFile(policyInput, canonicalText({file: basename(program), format, source}), {flag: 'wx'});
+        const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
+        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
+          sources, runtime, csv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
+        if (large) {
+          // The adopted directory already contains events.csv and first.
+          // Keep all 256 physical observations but only one Model call.
+          const data = join(project, 'data');
+          for (let i = 0; i < 254; i++) await writeFile(join(data, 'empty-' + i), '', {flag: 'wx'});
+          assert.equal((await readdir(data)).length, 256);
+        }
         if (readOnlyEffect) {
           await checkReadOnlyEffect(project, project, 'ordinary', program, 'ordinary', env);
           await checkReadOnlyEffect(project, project, 'https', program, 'https', env, [key, certificate]);
@@ -6402,7 +6464,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await Promise.allSettled([
     checkProjectModelApproval('without-large-file'),
     checkProjectModelApproval('values-store'),
-    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress']),
+    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']),
   ]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
@@ -6536,7 +6598,7 @@ try {
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
   } else if (selection === '--lookup-model-egress') {
-    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress']);
+    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']);
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
   } else if (largeModelApprovalEntry !== undefined) {

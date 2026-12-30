@@ -8,6 +8,7 @@ import {join, resolve} from 'node:path';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
+import {adoptedSourcePolicy, modelObservationPolicy} from './native-file-model-effect-policy.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
@@ -18,6 +19,9 @@ const json = async (name: string) => JSON.parse(await readFile(name, 'utf8'));
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
 const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
+
+type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string};
+type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
   resource: {any_of: [resource]}, operation: {any_of: operations}, exclusions: [],
@@ -25,7 +29,8 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
   caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store' | 'lookup-file-store' | 'resident-lookup-file-store' | 'declared-lookup-file-store',
-  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false, omitResourceClassifications = false) {
+  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', selection?: '--omit-execution-selection' | '--omit-resource-classifications' | '--mismatched-model-policy' | '--eight-row-source',
+  modelProgram?: ProjectModelProgram) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -51,8 +56,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const names = ['environment', 'fragment', 'ordered', 'registry', 'result-policy', 'values'] as const;
   const assets = Object.fromEntries(await Promise.all(names.map(async name =>
     [name, await readFile(join(runtime, 'data', name + '.json'), 'utf8')]))) as Record<typeof names[number], string>;
+  const eightRows = selection === '--eight-row-source';
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
-    runtimeWire, maxRows: 32, additionalResultNames: ['answer']});
+    runtimeWire, maxRows: 32,
+    maxArtifactRows: 32, additionalResultNames: ['answer']});
   const directory = join(project, 'source');
   await mkdir(directory, {mode: 0o700});
   for (const name of await readdir(project)) {
@@ -93,7 +100,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const configuration = await json(join(directory, 'config.json'));
   configuration.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
   const {execution_file, ...withoutExecution} = configured.installation;
-  const installation = omitExecutionSelection ? withoutExecution : {...withoutExecution, execution_file};
+  const installation = selection === '--omit-execution-selection' ? withoutExecution : {...withoutExecution, execution_file};
   Object.assign(configuration.native.local, {model_http_installations: [installation],
     model_authorization_file: authorization.file});
   configuration.native.local.installation_files.push(...configured.files, ...authorization.files);
@@ -117,6 +124,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     Object.assign(configuration.native.local, {reviewer_file: effectReviewer, effect_review_readers: metadataPeers});
     configuration.native.local.installation_files.push(effectReviewer);
   }
+  const declaredPolicies = new Map<string, ReturnType<typeof adoptedSourcePolicy>>();
+  const sourceKey = (connector: string, resource: string) => `${connector}/${resource}`;
   if (sources !== undefined) {
     assert.equal(caseId, 'direct-project');
     const withStore = sources.endsWith('file-store');
@@ -134,6 +143,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         const document = JSON.parse(template[name]);
         return canonicalText({...document, connections: {drive: document.connections.drive}});
       };
+      for (const {resource, data_classification} of JSON.parse(template['mock/catalog.json']).connections.drive.views) {
+        declaredPolicies.set(sourceKey('drive', resource), adoptedSourcePolicy(
+          'drive', resource, 'declared_file/0.1', data_classification));
+      }
       const {drive} = JSON.parse(template['mock/data.json']);
       const [row] = drive.files.rows;
       if (sources === 'declared-lookup-file-store') account.entries.push(permit('ph1-lookup', 'contents', ['read'], 'drive'));
@@ -150,9 +163,16 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       ? {events: 'internal'}
       : sources === 'lookup-file-store' || resident
         ? {files: 'internal', contents: 'internal'}
-        : sources === 'file-store' ? {files: 'internal'} : undefined;
+        : sources === 'file-store' ? {files: 'internal'} : {};
+    if (selection !== '--omit-resource-classifications') {
+      for (const [resource, classification] of Object.entries(resourceClassifications)) {
+        const connector = resource === 'events' ? 'local' : 'files';
+        declaredPolicies.set(sourceKey(connector, resource),
+          adoptedSourcePolicy(connector, resource, 'local/0.1', classification));
+      }
+    }
     const connections = {local: {connector: 'local', root: '../data',
-      ...(!omitResourceClassifications && resourceClassifications ? {resourceClassifications} : {}), tables: {events: {
+      ...(declaredPolicies.size > 0 && selection !== '--omit-resource-classifications' ? {resourceClassifications} : {}), tables: {events: {
       format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
     }}}, ...(withStore ? {destination: {connector: 'local', root: '../destination'}} : {}),
       ...(sources === 'file-rest' ? {unused_calendar: {
@@ -165,8 +185,11 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     await writeFile(join(project, 'data/events.csv'), 'id,name\n1,A\n', {mode: 0o600});
     if (sources === 'csv' || sources === 'csv-file-store') {
       account.entries.push(permit('ph1-file-table', 'events', ['read'], 'local'));
-      const rows = Array.from({length: 256}, (_, i) => [i + 1, i === 0 ? 'first' : 'other-' + i].join(','));
-      await writeFile(join(project, 'data/events.csv'), ['id,name', ...rows, ''].join('\n'));
+      const rows = Array.from({length: eightRows ? 8 : 256}, (_, i) =>
+        [i + 1, i === 0 ? 'first' : 'other-' + i + (eightRows ? 'x'.repeat(244) : '')].join(','));
+      const csv = ['id,name', ...rows, ''].join('\n');
+      if (eightRows) assert.equal(Buffer.byteLength(csv), 1794);
+      await writeFile(join(project, 'data/events.csv'), csv);
     }
     if (withStore) {
       await mkdir(join(project, 'destination'), {mode: 0o700});
@@ -200,17 +223,59 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const env = installedLocalRuntimeEnvironment({root: runtime,
     expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
     metadata: localRuntime, platformFacts: {macOS, glibc: header.glibcVersionRuntime}, environment: process.env});
-  const adopted = execFileSync(cli, ['--mode', 'local', '--config-root', directory, '--config-file', 'config.json',
-    'adopt', '--initialize-signing', '--json'], {cwd: project, env, timeout: 15000, encoding: 'utf8'});
-  assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
+  const cliOptions = {cwd: project, env, timeout: 15000, encoding: 'utf8'} as const;
+  const call = (...args: string[]) => JSON.parse(execFileSync(cli,
+    ['--mode', 'local', '--config-root', directory, '--config-file', 'config.json', ...args], cliOptions));
+  const adopt = () => assert.equal(call('adopt', '--initialize-signing', '--json').kind, 'local_host_adopted');
+
+  if (modelProgram) {
+    await writeFile(join(project, modelProgram.file), modelProgram.source, {mode: 0o600, flag: 'wx'});
+    if (selection !== '--mismatched-model-policy' && selection !== '--omit-resource-classifications') {
+      // Explain in a disposable Journal with the same inputs and configuration
+      // root. The accepted fixture is signed only after its policy is written.
+      const probe = join(project, 'policy-observation');
+      await mkdir(probe, {mode: 0o700});
+      const probeConfiguration = structuredClone(configuration);
+      probeConfiguration.native.local.state_parent = probe;
+      await write(join(directory, 'config.json'), probeConfiguration);
+      adopt();
+      const plan = call('--input-root', project, 'explain', '--format', modelProgram.format,
+        '--program-file', modelProgram.file, '--explanation-json');
+      assert.equal(plan.plan.provider_io, 0);
+      const views: SourceView[] = plan.context.items.filter((item: {kind: string}) => item.kind === 'source')
+        .map((item: {source_view: SourceView}) => item.source_view);
+      const admitted = views.map(view => {
+        const snapshot = resident?.environment.schema_snapshots.find((value: {
+          source_view_contract_cid: string;
+        }) => value.source_view_contract_cid === view.contract_cid);
+        const original = snapshot ? {
+          sourceRef: snapshot.source_ref, dataPolicyCid: snapshot.source_data_policy_cid,
+          classification: snapshot.data_classification,
+        } : declaredPolicies.get(sourceKey(view.connector, view.resource));
+        assert(original, `Missing fixture policy for ${view.connector}/${view.resource}`);
+        return {...original, viewCid: view.contract_cid};
+      });
+      const policy = modelObservationPolicy(admitted);
+      await writeFile(join(directory, 'model-data.json'), policy, {mode: 0o600});
+      if (views.length > 0 && configuration.native.local.read_file) {
+        const read = await json(join(directory, 'read.json'));
+        delete read.native.result_read.data_policy_cids;
+        read.native.result_read.accepted_run_policy = true;
+        await write(join(directory, 'read.json'), read);
+      }
+      await write(join(directory, 'config.json'), configuration);
+    }
+  }
+  adopt();
 }
 
-const [project, endpoint, sha, caseId, certificate = 'provider.crt', sourceArgument, runtimeDirectory, selection] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt', sourceArgument, runtimeDirectory, selection, modelProgram] = process.argv.slice(2);
 const sources = sourceArgument === 'none' ? undefined : sourceArgument;
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store' ||
   sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store' ||
   sources === 'lookup-file-store' || sources === 'resident-lookup-file-store' || sources === 'declared-lookup-file-store');
-assert(selection === undefined || selection === '--omit-execution-selection' || selection === '--omit-resource-classifications');
+assert(selection === undefined || selection === '--match-model-policy' || selection === '--omit-execution-selection' ||
+  selection === '--omit-resource-classifications' || selection === '--mismatched-model-policy' || selection === '--eight-row-source');
 await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
-  selection === '--omit-execution-selection', selection === '--omit-resource-classifications');
+  selection === '--match-model-policy' ? undefined : selection, modelProgram === undefined ? undefined : await json(modelProgram));
