@@ -177,11 +177,11 @@ test "published Content cleanup returns only the selected holding of equal outpu
       sibling.persist_generated_backing(equal_output).unwrap()
       selected.confirm(4).unwrap()
       sibling.confirm(4).unwrap()
-      return_terminal_content_generation(selected, true).unwrap()
-      return_terminal_content_generation(selected, true).unwrap()
+      return_terminal_content_generation(selected, true, operation=None).unwrap()
+      return_terminal_content_generation(selected, true, operation=None).unwrap()
       assert_true(sibling.matches_generated_confirmed(equal_candidate))
       assert_true(store.close() is Err(CleanupPending))
-      return_terminal_content_generation(sibling, true).unwrap()
+      return_terminal_content_generation(sibling, true, operation=None).unwrap()
       assert_true(store.close().unwrap())
     },
   )
@@ -304,7 +304,7 @@ test "published Content keeps its original Store available for terminal Journal 
         route.return_business_journal_route()
         is Err(OriginalResourceScopePending),
       )
-      return_terminal_content_generation(content, true).unwrap()
+      return_terminal_content_generation(content, true, operation=Some(route)).unwrap()
       assert_true(route.receiver.ready)
       assert_true(host.database.matches_original_store_operation(bridge))
       route

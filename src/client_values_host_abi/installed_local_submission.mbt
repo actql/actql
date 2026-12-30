@@ -270,6 +270,7 @@ fn InstalledLocalSubmission::close_publication(
         @installed_host.return_terminal_content_generation(
           content,
           self.terminal_save is PublishedContent,
+          operation=self.publication_store.operation,
         ).map(_ => self.terminal_content = None)
     }
   })

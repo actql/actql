@@ -56,22 +56,32 @@ pub fn close_original_local_values_publication(
     Ok(())
   }
   if pending is None &&
-    operation is Some(operation) &&
     failures.any(failure => failure.return_writer is Some(_)) {
+    return with_live_publication_cleanup_read(operation, reclaim)
+  }
+  reclaim()
+}
+
+///|
+// An idle Store flight cannot acquire the Journal it must audit on entry.
+// Give the live publication child the original Read before the Store flight.
+fn[T] with_live_publication_cleanup_read(
+  operation : NativeLocalStoreOperation?,
+  cleanup : () -> Result[T, NativeLocalValuesCleanupIssue],
+) -> Result[T, NativeLocalValuesCleanupIssue] {
+  if operation is Some(operation) {
     let receiver = operation.receiver
     let capture = receiver.capture
-    // An idle Store flight would need to borrow the same Journal to audit
-    // itself during entry. Give the pending writer the original Read first.
     if receiver.ready &&
       !receiver.closing &&
       !capture.read_operation.is_entered() {
       return capture
-        .with_original_read(_ => reclaim())
+        .with_original_read(_ => cleanup())
         .map_err(issue => NativeLocalValuesCleanupIssue::Journal(issue))
         .bind(result => result)
     }
   }
-  reclaim()
+  cleanup()
 }
 
 ///|
@@ -79,16 +89,24 @@ pub fn close_original_local_values_publication(
 pub fn return_terminal_content_generation(
   custody : @publication_store.CapturedContentCustody,
   published : Bool,
+  operation~ : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalValuesCleanupIssue] {
-  let returned = if published {
-    custody.finish_published_generated()
-  } else {
-    custody.abandon_unpublished_generated()
+  let retire = fn() -> Result[Unit, NativeLocalValuesCleanupIssue] {
+    let returned = if published {
+      custody.finish_published_generated()
+    } else {
+      custody.abandon_unpublished_generated()
+    }
+    match returned {
+      Ok(true) => Ok(())
+      Ok(false) => Err(Pending)
+      Err(issue) => Err(Store(issue))
+    }
   }
-  match returned {
-    Ok(true) => Ok(())
-    Ok(false) => Err(Pending)
-    Err(issue) => Err(Store(issue))
+  if published {
+    with_live_publication_cleanup_read(operation, retire)
+  } else {
+    retire()
   }
 }
 

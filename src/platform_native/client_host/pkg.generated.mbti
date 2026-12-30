@@ -640,7 +640,7 @@ pub fn[I] retire_original_local_values_request_payload(@client_local_host.Client
 
 pub fn return_native_client_submitted_request_body(NativeClientSubmittedRequestBody) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
-pub fn return_terminal_content_generation(@publication_store.CapturedContentCustody, Bool) -> Result[Unit, NativeLocalValuesCleanupIssue]
+pub fn return_terminal_content_generation(@publication_store.CapturedContentCustody, Bool, operation~ : NativeLocalStoreOperation?) -> Result[Unit, NativeLocalValuesCleanupIssue]
 
 pub fn saved_effect_file_application_capacity(Int32, @execution_relation.ExecutionCapacity, Int64) -> @execution_relation.ExecutionCapacity?
 

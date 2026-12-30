@@ -54,7 +54,12 @@ fn LocalCommandBusinessOriginal::close_publication_children(
   // failure; a confirmed Result keeps its original physical holding.
   if self.terminal_content_custody is Some(child) {
     let published = self.publication_result is Some(result) && result.committed
-    match @local_host.return_terminal_content_generation(child, published) {
+    match
+      @local_host.return_terminal_content_generation(
+        child,
+        published,
+        operation=self.operation,
+      ) {
       Ok(_) => self.terminal_content_custody = None
       Err(Store(issue)) => return Err(CommandBusinessStore(issue))
       Err(Journal(issue)) => return Err(CommandAdoption(issue))
