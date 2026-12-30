@@ -82,6 +82,10 @@ export declare function modelHttpChatAcceptsCompletion(installation: unknown): b
 export declare function registeredSdkRequestHeaderCountValid(count: number): boolean;
 export declare function registeredSdkCredentialWirePositionValid(header: string, prefix: string,
   placeholder: string, maximum: number): boolean;
+export declare function registeredSdkCredentialHeaderPosition(selected: number, position: number, header: string,
+  marker: string, name: string, value: string): number;
+export declare function registeredSdkCredentialReplacement(token: string, tokenMaximum: number, marker: string,
+  prefix: string, headerBytes: number, headerMaximum: number): string | undefined;
 export declare function validCredentialGrantCid(cid: string): boolean;
 export declare function effectHttpReadLimits(): Readonly<{
   response_read_quantum: number; max_reads: number;

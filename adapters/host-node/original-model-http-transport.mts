@@ -1,11 +1,19 @@
-import {credentialTokenFits, effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline, registeredSdkCredentialWirePositionValid,
+import {effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline, registeredSdkCredentialWirePositionValid,
   registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
+import {createRequire} from 'node:module';
 import type {LookupFunction, Socket} from 'node:net';
+import {dirname, join} from 'node:path';
 import {types} from 'node:util';
 import {fixedInferResponseLimits} from '../host-common/model-response-reader.mjs';
+
+type CredentialWire = typeof import('../../packages/client-wire/client-host.generated.js');
+const requireInstalledWire = createRequire(import.meta.url);
+const {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement} = requireInstalledWire(
+  join(dirname(requireInstalledWire.resolve('@actql/client-wire')), 'client-host.generated.js'),
+) as Pick<CredentialWire, 'registeredSdkCredentialHeaderPosition' | 'registeredSdkCredentialReplacement'>;
 
 export {registeredSdkRequestHeaderCountValid};
 
@@ -355,27 +363,26 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   const credential = original.credential;
   let headerBytes = 0;
   const headers: string[] = [];
-  let credentialIndex: number | undefined;
+  let credentialIndex = -1;
   for (const pair of init.headers as unknown[]) {
     if (!Array.isArray(pair) || pair.length !== 2 || pair.some(value => typeof value !== 'string')) {
       throw issue('UndiciOriginalRequestMismatch');
     }
     headerBytes += Buffer.byteLength(pair[0]) + Buffer.byteLength(pair[1]);
     if (headerBytes > original.maxHeaderBytes) throw issue('UndiciOriginalRequestMismatch');
-    if (credential !== undefined && pair[0].toLowerCase() === credential.header) {
-      if (credentialIndex !== undefined || pair[1] !== credential.marker) {
-        throw issue('UndiciOriginalRequestMismatch');
-      }
-      credentialIndex = headers.length + 1;
+    if (credential !== undefined) {
+      credentialIndex = registeredSdkCredentialHeaderPosition(credentialIndex, headers.length + 1,
+        credential.header, credential.marker, pair[0], pair[1]);
+      if (credentialIndex < -1) throw issue('UndiciOriginalRequestMismatch');
     }
     headers.push(pair[0], pair[1]);
   }
-  if (credential !== undefined && credentialIndex === undefined) {
+  if (credential !== undefined && credentialIndex === -1) {
     throw issue('UndiciOriginalRequestMismatch');
   }
   return prepareOriginalUndiciTransport(original, {
     body: requestBody as string | undefined, signal: init.signal, controller, headers, sourceDeadline,
-    ...(credentialIndex === undefined ? {} : {credential: {
+    ...(credentialIndex === -1 ? {} : {credential: {
       index: credentialIndex, headerBytes, maxHeaderBytes: original.maxHeaderBytes,
     }}),
   });
@@ -539,12 +546,11 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
     // The SDK has already supplied the exact placeholder in its selected
     // header. The suspended SDK never sees the value read for this Call.
     const key = process.env[credential!.reference];
-    if (typeof key !== 'string' || !credentialTokenFits(key, credential!.maxBytes) ||
-        credentialHeader.headerBytes - credential!.marker.length + credential!.prefix.length + key.length >
-          credentialHeader.maxHeaderBytes) {
-      throw issue(credential!.missing);
-    }
-    headers[credentialHeader.index] = credential!.prefix + key;
+    const value = typeof key !== 'string' ? undefined : registeredSdkCredentialReplacement(key,
+      credential!.maxBytes, credential!.marker, credential!.prefix, credentialHeader.headerBytes,
+      credentialHeader.maxHeaderBytes);
+    if (value === undefined) throw issue(credential!.missing);
+    headers[credentialHeader.index] = value;
     Object.freeze(headers);
     headers = undefined;
   };

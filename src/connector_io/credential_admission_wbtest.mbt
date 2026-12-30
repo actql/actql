@@ -364,6 +364,46 @@ test "Model credential reference and registered request header ceiling keep thei
 
 ///|
 test "registered SDK credential positions retain distinct authorization and exact field limits" {
+  let selected = registered_sdk_credential_header_position(
+    -1, 1, "authorization", "Bearer placeholder", "Authorization", "Bearer placeholder",
+  )
+  assert_eq(selected, 1)
+  assert_eq(
+    registered_sdk_credential_header_position(
+      selected, 3, "authorization", "Bearer placeholder", "AUTHORIZATION", "Bearer placeholder",
+    ),
+    -2,
+  )
+  assert_eq(
+    registered_sdk_credential_header_position(
+      -1, 1, "authorization", "Bearer placeholder", "Authorization", "Bearer other",
+    ),
+    -2,
+  )
+  assert_eq(
+    registered_sdk_credential_header_position(
+      -1, 1, "authorization", "Bearer placeholder", "accept", "text/plain",
+    ),
+    -1,
+  )
+  assert_eq(
+    registered_sdk_credential_replacement(
+      "secret", 6.0, "Bearer x", "Bearer ", 25.0, 30.0,
+    ),
+    Some("Bearer secret"),
+  )
+  assert_eq(
+    registered_sdk_credential_replacement(
+      "secret", 6.0, "Bearer x", "Bearer ", 25.0, 29.0,
+    ),
+    None,
+  )
+  assert_eq(
+    registered_sdk_credential_replacement(
+      "secret", 5.0, "Bearer x", "Bearer ", 25.0, 30.0,
+    ),
+    None,
+  )
   let last_header = "x" + "-".repeat(63)
   let last_prefix = "A" + "_0-".repeat(5) + " "
   let last_placeholder = "~".repeat(64)

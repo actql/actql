@@ -51,6 +51,36 @@ pub fn registered_sdk_credential_wire_position_valid(
 }
 
 ///|
+#export_name("registeredSdkCredentialHeaderPosition")
+pub fn registered_sdk_credential_header_position(
+  selected : Int32,
+  position : Int32,
+  header : String,
+  marker : String,
+  name : String,
+  value : String,
+) -> Int32 {
+  @http.registered_sdk_credential_header_position(
+    selected, position, header, marker, name, value,
+  )
+}
+
+///|
+#export_name("registeredSdkCredentialReplacement")
+pub fn registered_sdk_credential_replacement(
+  token : String,
+  token_maximum : Double,
+  marker : String,
+  prefix : String,
+  header_bytes : Double,
+  header_maximum : Double,
+) -> String? {
+  @http.registered_sdk_credential_replacement(
+    token, token_maximum, marker, prefix, header_bytes, header_maximum,
+  )
+}
+
+///|
 #export_name("validCredentialGrantCid")
 pub fn valid_credential_grant_cid(cid : String) -> Bool {
   @policy.wire_cid(cid)

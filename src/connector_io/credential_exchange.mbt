@@ -86,6 +86,46 @@ pub fn registered_sdk_credential_wire_position_valid(
 }
 
 ///|
+/// Fold the original request header into the selected placeholder position.
+/// A negative one is unselected. A negative two is a foreign or duplicate
+/// placeholder, after which the transport must refuse the original request.
+pub fn registered_sdk_credential_header_position(
+  selected : Int32,
+  position : Int32,
+  header : String,
+  marker : String,
+  name : String,
+  value : String,
+) -> Int32 {
+  if name.to_lower() != header {
+    selected
+  } else if selected == -1 && value == marker {
+    position
+  } else {
+    -2
+  }
+}
+
+///|
+/// The original marker and replacement are ASCII. The transport measures
+/// the other headers in wire bytes before lending this one credential.
+pub fn registered_sdk_credential_replacement(
+  token : String,
+  token_maximum : Double,
+  marker : String,
+  prefix : String,
+  header_bytes : Double,
+  header_maximum : Double,
+) -> String? {
+  guard credential_token_fits(token, token_maximum) &&
+    header_bytes - marker.length().to_double() + prefix.length().to_double() +
+    token.length().to_double() <= header_maximum else {
+    return None
+  }
+  Some(prefix + token)
+}
+
+///|
 /// Preserve declared order. An explicit Accept replaces the default. The
 /// installed operation owns the JSON media type for methods with a body.
 pub fn credential_exchange_headers(
