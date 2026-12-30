@@ -9,9 +9,9 @@ import {CLIENT_PACKAGES, checkoutState, normalNpmPackJsonArgs, packClientPackage
   packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
-import {nodeTestArguments, assertAllTestsPassed, countRegisteredNodeTests} from './test-execution.mjs';
+import {nodeTestArguments, assertAllTestsPassed, registeredNodeTestNames} from './test-execution.mjs';
 import {admitCompositionRelease} from './composition-release-input.mjs';
-import {sheetsPackedSelection, sheetsPackedFixturePaths, sheetsPackedTestFile, sheetsPackedRangePattern}
+import {sheetsPackedSelection, sheetsPackedFixturePaths, sheetsPackedTestFile, sheetsPackedGroups}
   from './sheets-packed-cases.mjs';
 
 type PackManifest = Readonly<{revision: string; tarballs: Readonly<Record<string, string>>}>;
@@ -79,17 +79,31 @@ const directory = await withPackedQueryEvidence({
   }
   const options = {cwd: root, env: {...environment,
     ACTQL_TEST_SHEETS_SITE_ADOPTER: join(repository, 'scripts/fixtures/native-https-site-adoption.mjs')}};
-  const args = nodeTestArguments(selection.testArguments);
-  const stdout = run(process.execPath, args, {...options, timeout: 180_000});
-  const checked = assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
-  if (selection.rangeOnly) {
-    const expected = countRegisteredNodeTests([sheetsPackedTestFile], sheetsPackedRangePattern,
-      options);
-    assert.equal(checked.counts!.tests, expected, 'All registered Sheets range Command cases must run');
+  const registered = registeredNodeTestNames([sheetsPackedTestFile], options);
+  const topLevel = new Set(registered);
+  const groups = sheetsPackedGroups(registered, selection.rangeOnly);
+  const failures: unknown[] = [];
+  let passed = 0;
+  for (const group of groups) {
+    try {
+      const args = nodeTestArguments(group.args);
+      const stdout = run(process.execPath, args, {...options, timeout: 180_000});
+      const checked = assertAllTestsPassed('node', process.execPath, args, {status: 0, stdout});
+      const marker = 'ACTQL_TEST_CASE ';
+      const executed = stdout.split('\n').filter(line => line.startsWith(marker))
+        .map(line => (JSON.parse(line.slice(marker.length)) as {name: string}).name)
+        .filter(name => topLevel.has(name));
+      assert.deepEqual(executed, group.names, 'Sheets tests must run once in registration order');
+      passed += checked.counts!.passed;
+    } catch (error) {
+      failures.push(error);
+    }
   }
+  if (failures.length > 0) throw new AggregateError(failures, 'Packed Sheets acceptance failed');
   await normalRelease?.verifyUnchanged();
   assert.deepEqual(checkoutState(repository), state);
   console.log('PACKED_SHEETS_VERIFIED', JSON.stringify({revision: state.revision,
-    rangeOnly: selection.rangeOnly, counts: checked.counts}));
+    rangeOnly: selection.rangeOnly,
+    counts: {tests: passed, passed, failed: 0, cancelled: 0, skipped: 0, todo: 0}}));
 });
 console.log(`Packed Sheets evidence: ${directory}`);

@@ -6,22 +6,41 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import type {ExportNamedDeclaration, ImportDeclaration, ExportAllDeclaration} from 'acorn';
 type SourceDeclaration = ImportDeclaration | ExportNamedDeclaration | ExportAllDeclaration;
-import {sheetsPackedSelection, sheetsPackedFixturePaths} from './sheets-packed-cases.mjs';
+import {sheetsPackedSelection, sheetsPackedFixturePaths, sheetsPackedGroups, sheetsPackedTestFile}
+  from './sheets-packed-cases.mjs';
+
+const registrations = ['Sheets clear (Local)', 'Sheets clear (HTTPS)', 'Sheets range Command [read]',
+  'Sheets range Command [apply]', 'Sheets append across restart'];
+
+function selectNames(args: readonly string[]) {
+  const [pattern, file] = args;
+  assert.equal(file, sheetsPackedTestFile);
+  const selected = new RegExp(pattern.slice('--test-name-pattern='.length), 'u');
+  return registrations.filter(name => selected.test(name));
+}
 
 test('Sheets release keeps the complete public acceptance suite by default', () => {
   const selection = sheetsPackedSelection([]);
   assert.equal(selection.directory, undefined);
   assert.equal(selection.rangeOnly, false);
-  assert.deepEqual(selection.testArguments,
-    ['adapters/connectors/sheets/test/sheets-packed.fixture.mjs']);
-  assert(Object.isFrozen(selection)); assert(Object.isFrozen(selection.testArguments));
+  const groups = sheetsPackedGroups(registrations, selection.rangeOnly);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups.map(group => selectNames(group.args)), groups.map(group => group.names));
+  assert.deepEqual(groups.flatMap(group => group.names), registrations);
 });
 
 test('Sheets release narrows only the two existing range Commands with a supplied normal cohort', () => {
   const selection = sheetsPackedSelection(['--range-command-only', '--release-dir', '/fixture/release']);
   assert.equal(selection.directory, '/fixture/release');
-  assert.deepEqual(selection.testArguments, ['--test-name-pattern=^Sheets range Command',
-    'adapters/connectors/sheets/test/sheets-packed.fixture.mjs']);
+  const [group] = sheetsPackedGroups(registrations, selection.rangeOnly);
+  assert.deepEqual(selectNames(group.args), [registrations[2], registrations[3]]);
+});
+
+test('Sheets release refuses missing or duplicate test registrations', () => {
+  assert.throws(() => sheetsPackedGroups([], false), /Empty Sheets/u);
+  assert.throws(() => sheetsPackedGroups(['only one case'], false), /Empty Sheets/u);
+  assert.throws(() => sheetsPackedGroups(['no range commands'], true), /Empty Sheets/u);
+  assert.throws(() => sheetsPackedGroups(['duplicate', 'duplicate'], false), /Duplicate Sheets/u);
 });
 
 test('Sheets release refuses ambiguous selectors instead of starting another producer or widening cases', () => {
