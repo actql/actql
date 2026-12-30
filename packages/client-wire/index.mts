@@ -35,19 +35,18 @@ import {validDeliveryAttempt, validDeliveryRecord,
   validHostReleaseReceipt} from './publication.generated.js';
 import {clientHostRequestKeys, validClientRequestOptionalFields,
   validProfileContract, validAdmissionContract, validCancellationShape,
-  validCancellationRefShape, validCancellationLookupShape, validCheckpointReviewShape,
+  validCancellationRefShape, validCancellationLookupShape,
   validCheckpointSummaryShape, validConnectionShape, validHeldContract,
   validRequestLookupContract,
   validRequestCancellationShape, validResultDescriptionShape, validResolveItemShape,
   validResolveResultShape, validResourceInspectionShape,
   validResourceListingShape, validResourcePeekShape,
-  validRunRefShape, validCheckOutcomeContract,
-  validSubmitPreparationErrorShape} from './client-host.generated.js';
+  validRunRefShape, validCheckOutcomeContract} from './client-host.generated.js';
 import {validSubmissionEpochShape, validSubmissionRefShape,
   validSubmissionOutcomeShape, validSubmissionLookupShape, validSubmissionRestartShape} from './client-host.generated.js';
 import {validOperationAttemptRefShape, validCancellationAttemptShape, validSubmissionAttemptShape} from './client-host.generated.js';
 import {validSubmissionNameShape, validNamedSubmissionAttemptShape} from './client-host.generated.js';
-import {validOwnerRefShape, validOwnerCursorShape, validOwnerObservationsShape} from './client-host.generated.js';
+import {validOwnerCursorShape, validOwnerObservationsShape} from './client-host.generated.js';
 export {clientHostOperations} from './client-host.generated.js';
 export {originalHttpDeadline} from './client-host.generated.js';
 export {ownCredentialResponseHeaderNames} from './client-host.generated.js';
@@ -117,26 +116,6 @@ export function validResultDescription(value: unknown, expected: Readonly<{ref: 
 
 // These are the installed submit boundary's explicit refusal contracts:
 // request validation, preparation, connection policy and admission checks.
-// A technical delegation failure is here only when the installed Host stops
-// before creating a Run; inside a Run it is an observed Run outcome instead.
-// A public-looking code, exception class, or an arbitrary 4xx response is not
-// evidence of refusal. In particular, journal and start uncertainty are absent.
-const submitRejections = new Set<unknown>([
-  'InvalidClientRequest', 'ClientRequestTooLarge',
-  'ClientProgramInvalidInput', 'ClientParametersInvalid',
-  'ClientParametersTooLarge', 'ClientProgramNeedsInputs',
-  'ClientProgramRejected', 'ClientProgramUnsupported', 'ClientProgramAnalysisLimit',
-  'ClientProgramImplementationLimit',
-  'ClientAuthenticationDenied', 'ClientConnectionDenied',
-  'ClientRunStartDenied', 'ClientEffectRunExpired', 'ClientRequestIntentConflict',
-  'ACTQL_E_ACCOUNT_DENIED', 'ACTQL_E_ACCOUNT_NO_MATCH',
-  'ACTQL_E_ACCOUNT_CONFIG_INVALID',
-  'ACTQL_E_DELEGATION_REJECTED',
-  'ACTQL_E_DELEGATION_UNAVAILABLE',
-]);
-export function isClientSubmitRejection(code: unknown): boolean {
-  return submitRejections.has(code);
-}
 export function validRunRef(value: unknown): value is Public.WireRunRef {
   return validRunRefShape(value);
 }
@@ -188,14 +167,6 @@ function submissionFactsMatch(value: Public.WireSubmissionOutcome | Public.WireS
   return true;
 }
 
-// Durable journal facts have no negotiated transport connection. Their Run
-// binding is checked by the journal; a received reply additionally needs the
-// selected connection below.
-export function validStoredSubmissionOutcome(value: unknown, expected: Public.WireSubmissionRef, intentCid: string): value is Public.WireSubmissionOutcome {
-  return validSubmissionOutcomeShape(value) && (value as {checkObservation?: Public.WireCheckOutcome}).checkObservation === undefined && submissionFactsMatch(value, expected, intentCid) &&
-    (value.kind !== 'ready' || value.admission.durability === 'durable');
-}
-
 export function validSubmissionOutcome(value: unknown, selected: Public.WireConnection, expected: Public.WireSubmissionRef, intentCid?: string, unresolvedHistory?: Public.WireSubmissionRestart): value is Public.WireSubmissionOutcome {
   return validSubmissionOutcomeShape(value) &&
     ((value as {checkObservation?: Public.WireCheckOutcome}).checkObservation === undefined || validCheckOutcome((value as {checkObservation?: Public.WireCheckOutcome}).checkObservation)) &&
@@ -244,8 +215,6 @@ export function validNamedSubmissionAttempt(value: unknown, selected: Public.Wir
 // This is one existing Engine-owned Run-state component. The public Client
 // snapshot must also carry publication, cancellation and physical stop facts.
 export const ownerObservationLimits: typeof Public.ownerObservationLimits = ownerWireLimits();
-export const validOwnerRef: typeof Public.validOwnerRef = validOwnerRefShape;
-export const validOwnerCursor: typeof Public.validOwnerCursor = validOwnerCursorShape;
 export const validOwnerObservations: typeof Public.validOwnerObservations = (value, ref, limits = ownerObservationLimits) =>
   validOwnerWireReply(value, ref, limits, validRunRef,
     (data, maxWireBytes) => withinResultDescriptionLimits(data, {...resultDescriptionLimits, maxWireBytes}),
@@ -255,10 +224,6 @@ export const validOwnerObservations: typeof Public.validOwnerObservations = (val
 // consistency as well as shape, without enumerating reason codes.
 export function validCheckOutcome(value: unknown): value is Public.WireCheckOutcome {
   return validCheckOutcomeContract(value);
-}
-
-export function validSubmitPreparationError(value: unknown): value is Public.WireSubmitPreparationError {
-  return validSubmitPreparationErrorShape(value);
 }
 
 export const validClientConnection: typeof Public.validClientConnection = validConnectionShape as typeof Public.validClientConnection;
@@ -480,19 +445,6 @@ export function validCheckpointLookup(value: unknown, checkpointId: string): val
     validClientRequestOptionalFields('checkpoints', {checkpointId}) &&
     validCheckpointPage(value, 1) && !Object.hasOwn(value, 'next') &&
     value.items.every(item => item.checkpointId === checkpointId);
-}
-
-// The exact review projection a Checkpoint names, within the requested
-// bound. The caller still checks the decoded bytes against `artifactCid`.
-export function validCheckpointReview(value: unknown, expected: Readonly<{checkpointCid: string; maxBytes: number}>): value is Public.WireCheckpointReview {
-  if (!shape(expected, ['checkpointCid', 'maxBytes']) ||
-      !validCheckpointReviewShape(value) ||
-      value.checkpointCid !== expected.checkpointCid ||
-      value.byteLength > expected.maxBytes) return false;
-  const padding = value.contentBase64.endsWith('==') ? 2
-    : value.contentBase64.endsWith('=') ? 1 : 0;
-  return value.contentBase64.length % 4 === 0 &&
-    value.contentBase64.length / 4 * 3 - padding === value.byteLength;
 }
 
 export function validResolveItem(value: unknown): value is Public.WireResolveItem {

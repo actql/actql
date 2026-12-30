@@ -325,9 +325,9 @@ test('listing and review are bounded and the review bytes are verified',
     await assert.rejects(client.checkpoints({limit: 101}),
       {code: 'InvalidCheckpointPage'});
     const review = await client.reviewCheckpoint(
-      {...summary, reviewProjectionCid: artifactCid}, {maxBytes: 1024});
+      {...summary, reviewProjectionCid: artifactCid}, {maxBytes: content.byteLength});
     assert.equal(Buffer.from(review.bytes).equals(content), true);
-    assert.equal(requests.at(-1)!.body.maxBytes, 1024);
+    assert.equal(requests.at(-1)!.body.maxBytes, content.byteLength);
     // Bytes that do not match the named artifact are refused.
     reply = () => Response.json({kind: 'review',
       checkpointCid: summary.checkpointCid, artifactCid: cid('9'),
@@ -342,6 +342,14 @@ test('listing and review are bounded and the review bytes are verified',
       contentBase64: content.toString('base64')});
     await assert.rejects(client.reviewCheckpoint(summary.checkpointCid,
       {maxBytes: 4}), {code: 'InvalidHostCheckpointReview'});
+    for (const foreign of [{checkpointCid: cid('f')}, {byteLength: content.byteLength + 1}]) {
+      reply = () => Response.json({kind: 'review',
+        checkpointCid: summary.checkpointCid, artifactCid,
+        byteLength: content.byteLength,
+        contentBase64: content.toString('base64'), ...foreign});
+      await assert.rejects(client.reviewCheckpoint(summary.checkpointCid,
+        {maxBytes: 1024}), {code: 'InvalidHostCheckpointReview'});
+    }
     reply = () => new Response(JSON.stringify(
       {code: 'CheckpointReviewDenied'}), {status: 403});
     await assert.rejects(client.reviewCheckpoint(summary.checkpointCid),

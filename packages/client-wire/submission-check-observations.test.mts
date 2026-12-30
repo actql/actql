@@ -1,7 +1,7 @@
 import test from 'node:test';
 import type {WireConnection, WireSubmissionRef} from './index.js';
 import assert from 'node:assert/strict';
-import {validSubmissionOutcome, validStoredSubmissionOutcome, validSubmissionLookup} from './index.mjs';
+import {validSubmissionOutcome, validSubmissionLookup} from './index.mjs';
 import {submissionCheckWireCorpus} from '../../scripts/fixtures/submission-check-wire-corpus.mjs';
 
 // Independent negative-response fixture; neither Host nor SDK produces it.
@@ -26,11 +26,9 @@ for (const kind of ['not_accepted', 'preparation_failed']) {
       problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}};
     const response = {...base, checkObservation: observation};
     assert.equal(validSubmissionOutcome(response, {} as WireConnection, submissionRef, intentCid), true);
-    assert.equal(validStoredSubmissionOutcome(base, submissionRef, intentCid), true);
-    assert.equal(validStoredSubmissionOutcome(response, submissionRef, intentCid), false,
-      '[check-mutation:submission-check-persistence]');
     assert.equal(validSubmissionLookup(base, {} as WireConnection, submissionRef), true);
-    assert.equal(validSubmissionLookup(response, {} as WireConnection, submissionRef), false);
+    assert.equal(validSubmissionLookup(response, {} as WireConnection, submissionRef), false,
+      '[check-mutation:submission-check-persistence]');
     const malformed = structuredClone(response);
     malformed.checkObservation.report.reasons[0].location.revision = 'rev:' + '5'.repeat(64);
     assert.equal(validSubmissionOutcome(malformed, {} as WireConnection, submissionRef, intentCid), false,
@@ -45,7 +43,7 @@ test('query alias absence wire enforces independent closed facts and current pin
     const response = {...entry.value, submissionRef, intentCid};
     assert.equal(validSubmissionOutcome(response, {} as WireConnection, submissionRef, intentCid), entry.expected,
       entry.name + ' [check-mutation:namespace-wire]');
-    assert.equal(validStoredSubmissionOutcome(response, submissionRef, intentCid), false);
+    assert.equal(validSubmissionLookup(response, {} as WireConnection, submissionRef), false);
   }
 });
 
@@ -70,11 +68,11 @@ test('current submission checking refuses the previous outcome pin and absent ru
     const response = current();
     change(response.checkObservation);
     assert.equal(validSubmissionOutcome(response, {} as WireConnection, submissionRef, intentCid), false);
-    assert.equal(validStoredSubmissionOutcome(response, submissionRef, intentCid), false);
+    assert.equal(validSubmissionLookup(response, {} as WireConnection, submissionRef), false);
   }
 });
 
-test('volatile Run admission is scoped to the connection and cannot be a stored durable reply', () => {
+test('volatile Run admission is scoped to its selected connection', () => {
   const selected: WireConnection = {mode: 'local', owner: 'local', consentRefs: [], runners: [], durability: 'volatile'};
   const ready = {kind: 'ready', submissionRef, intentCid, admission: {
     ref: {namespaceId: 'scope', authorityScopeCid: submissionRef.epoch.authorityScopeCid,
@@ -82,7 +80,6 @@ test('volatile Run admission is scoped to the connection and cannot be a stored 
   }};
   assert.equal(validSubmissionOutcome(ready, selected, submissionRef, intentCid), true);
   assert.equal(validSubmissionLookup(ready, selected, submissionRef), true);
-  assert.equal(validStoredSubmissionOutcome(ready, submissionRef, intentCid), false);
   for (const connection of [{...selected, durability: 'durable'},
     {...selected, mode: 'remote', owner: 'remote', durability: 'durable'}] as const) {
     assert.equal(validSubmissionOutcome(ready, connection, submissionRef, intentCid), false);

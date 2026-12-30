@@ -4,14 +4,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {admitAttachedRun, effectHttpOriginal, effectHttpReadLimits, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
-  checkpointLimits, checkpointCandidateLimits, originalHttpDeadline, resultDescriptionLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
+  checkpointLimits, checkpointCandidateLimits, originalHttpDeadline, resultDescriptionLimits, clientHostOperations, clientSourceFormats,
   validCheckpointPage, validCheckOutcome,
-  validCheckpointReview, validClientAdmission, validClientBody,
+  validClientAdmission, validClientBody,
   validClientConnection, validClientProfile, validDeliveryAttemptLookup,
   validHeldRequest, validRequestCancellation, validRequestLookup, validResolveResults, validRunRef,
   resourceLimits, validResourceInspection, validResourceListing,
   validResourcePeek,
-  validSubmitPreparationError,
   validSubmitReply, validWireRunExplanationViewShape,
   waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './index.mjs';
 import type {
@@ -440,28 +439,6 @@ test('independent template scope admits only execution-value Requirements with c
   }
 });
 
-test('submit preparation errors follow the public Host contract', () => {
-  for (const code of ['ClientProgramInvalidInput',
-    'ClientParametersInvalid', 'ClientParametersTooLarge',
-    'ClientProgramUnsupported', 'ClientProgramAnalysisLimit', 'ClientProgramImplementationLimit', 'ClientProgramNeedsInputs',
-    'ClientProgramRejected']) {
-    assert.equal(validSubmitPreparationError({code}), true);
-  }
-  assert.equal(validSubmitPreparationError({code: 'ClientHostFailure'}),
-    false);
-  assert.equal(validSubmitPreparationError({code: 'ClientProgramRejected',
-    diagnostics: []}), false);
-});
-
-test('technical delegation failure before Run creation is known non-admission',
-  () => {
-    assert.equal(isClientSubmitRejection('ACTQL_E_DELEGATION_UNAVAILABLE'),
-      true);
-    assert.equal(isClientSubmitRejection('ClientAdmissionJournalUnavailable'),
-      false);
-    assert.equal(isClientSubmitRejection('ClientHostFailure'), false);
-  });
-
 test('public wire rejects extra fields and unscoped or implicit movement', () => {
   assert.equal(validClientBody('connect', {connection, token: 'secret'}), false);
   assert.equal(validClientBody('connect', {connection: {...connection,
@@ -720,7 +697,7 @@ test('Checkpoint operations carry bounded, exact request shapes', () => {
   false);
 });
 
-test('Checkpoint replies bind page bounds, exact review bytes and each item',
+test('Checkpoint replies bind page bounds and each answer item',
   () => {
     assert.equal(validCheckpointPage({items: [summary]}, 1), true);
     assert.equal(validCheckpointPage({items: [summary], next: 'a|b'}, 1),
@@ -729,17 +706,6 @@ test('Checkpoint replies bind page bounds, exact review bytes and each item',
     assert.equal(validCheckpointPage({items: [summary]}, 0), false);
     assert.equal(validCheckpointPage({items: [{...summary,
       review: 'private'}]}, 1), false);
-    const review = {kind: 'review', checkpointCid,
-      artifactCid: `sha256:${'e'.repeat(64)}`, byteLength: 5,
-      contentBase64: Buffer.from('hello').toString('base64')};
-    assert.equal(validCheckpointReview(review, {checkpointCid,
-      maxBytes: 5}), true);
-    assert.equal(validCheckpointReview(review, {checkpointCid,
-      maxBytes: 4}), false);
-    assert.equal(validCheckpointReview({...review, byteLength: 6},
-      {checkpointCid, maxBytes: 8}), false);
-    assert.equal(validCheckpointReview(review, {checkpointCid:
-      `sha256:${'f'.repeat(64)}`, maxBytes: 8}), false);
     const items = [{checkpointCid}, {checkpointCid:
       `sha256:${'f'.repeat(64)}`}];
     assert.equal(validResolveResults({results: [

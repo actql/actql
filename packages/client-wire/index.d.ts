@@ -44,7 +44,6 @@ export type WireExplanationNarrative = Readonly<{
 export declare function validStaticExplanationBinding(view: WireStaticExplanationView): boolean;
 export declare const clientHostOperations: readonly ClientHostOperation[];
 /** Explicit submit refusal contracts, not generic public error codes. */
-export declare function isClientSubmitRejection(code: unknown): boolean;
 
 type WireConnectionBase = Pick<WireConnectionShape,
   'durability' | 'consentRefs' | 'runners' | 'workspaceId'>;
@@ -79,8 +78,6 @@ export declare function validSubmissionRestart(value: unknown,
 export declare function validSubmissionEpoch(value: unknown): value is WireSubmissionEpoch;
 export declare function validSubmissionRef(value: unknown): value is WireSubmissionRef;
 export declare function sameSubmissionRef(left: unknown, right: unknown): boolean;
-export declare function validStoredSubmissionOutcome(value: unknown,
-  expected: WireSubmissionRef, intentCid: string): value is WireSubmissionOutcome;
 export declare function validSubmissionOutcome(value: unknown, selected: WireConnection,
   expected: WireSubmissionRef, intentCid?: string,
   unresolvedHistory?: WireSubmissionRestart): value is WireSubmissionOutcome;
@@ -91,8 +88,6 @@ export type WireOwnerRef = WireOwnerRefShape;
 export type WireOwnerCursor = WireOwnerCursorShape;
 export type WireOwnerObservations = WireOwnerObservationsShape;
 export declare const ownerObservationLimits: Readonly<{maxEntries:number;maxWireBytes:number}>;
-export declare function validOwnerRef(value:unknown): value is WireOwnerRef;
-export declare function validOwnerCursor(value:unknown): value is WireOwnerCursor;
 export declare function validOwnerObservations(value:unknown, ref:WireRunRef,
   limits?: typeof ownerObservationLimits & Readonly<{cursors?:readonly WireOwnerCursor[]}>): value is WireOwnerObservations;
 export type WireResultDescription = WireResultDescriptionShape;
@@ -218,8 +213,6 @@ export type WireClientBody =
 export declare function validRunRef(value: unknown): value is WireRunRef;
 export declare function validCheckOutcome(value: unknown):
   value is WireCheckOutcome;
-export declare function validSubmitPreparationError(value: unknown):
-  value is WireSubmitPreparationError;
 export declare function validClientConnection(value: unknown):
   value is WireConnection;
 /** Equality with a trusted Host binding only; grants no operation permission. */
@@ -298,9 +291,6 @@ export declare function validCheckpointPage(value: unknown, limit: number):
   value is WireCheckpointPage;
 export declare function validCheckpointLookup(value: unknown, checkpointId: string):
   value is WireCheckpointPage;
-export declare function validCheckpointReview(value: unknown,
-  expected: Readonly<{checkpointCid: string; maxBytes: number}>):
-  value is WireCheckpointReview;
 export declare function validResolveItem(value: unknown):
   value is WireResolveItem;
 export declare function validResolveResults(value: unknown,
