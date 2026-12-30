@@ -1,5 +1,4 @@
 import {checked} from './runtime-result.mjs';
-import {tuplePair} from './runtime-tuple.mjs';
 
 type Quantity = number | bigint;
 type DispatchDeclaration = Readonly<{
@@ -50,13 +49,6 @@ type PublicationPayload = Readonly<{
   durableCodecCid: string;
   maxBytes: Quantity;
   rowCount: Quantity;
-}>;
-type DeliveryContext = Readonly<{
-  coordinatorAuthority: string;
-  siteKey: string;
-  siteGeneration: number;
-  authorizationCurrent: boolean;
-  cancellationRequested: boolean;
 }>;
 type RuntimeRegistration = Readonly<{
   site: unknown;
@@ -132,13 +124,10 @@ type CommonSiteBindings = {
   strategyRemoteDispatchIdentity(request: unknown): string;
   strategyRemoteBudgetPrepare(retainedBytes: bigint, executionBytes: bigint): unknown;
   strategyRemoteBudgetIdentity(budget: unknown): string;
-  strategyRemoteBudgetCapacity(budget: unknown): readonly [bigint, bigint];
-  strategyRemoteDispatchBudgetIdentity(request: unknown): string;
   strategyRemoteRecordMatchesDispatch(record: unknown, request: unknown): boolean;
   strategyRemoteDispatchJson(request: unknown): unknown;
   strategyRemoteInputBindingPrepare(body: string, maxBytes: number): unknown;
   strategyRemoteInputBindingIdentity(binding: unknown): string;
-  strategyRemoteInputBindingMatchesDispatch(binding: unknown, request: unknown): boolean;
   strategyRemotePollDispatchJson(request: unknown, binding: unknown): unknown;
   strategyRemoteOutputIntentPrepare(
     request: unknown, storeAuthorityCid: string, publicationAttemptCid: string,
@@ -149,7 +138,6 @@ type CommonSiteBindings = {
     transferOrigin: string,
   ): unknown;
   strategyRemotePollOutputRequest(output: unknown): unknown;
-  strategyRemotePollOutputIntent(output: unknown): unknown;
   strategyRemotePublicationPayloadPrepare(
     storeAuthorityCid: string, publicationAttemptCid: string, materialGenerationCid: string,
     resultDefinitionCid: string, logicalRelationCid: string, resultSchemaCid: string,
@@ -172,8 +160,6 @@ type CommonSiteBindings = {
   strategyRemoteOutputResultAdmit(
     body: string, output: unknown, payloadRequest: unknown, transferRequest: unknown,
   ): unknown;
-  strategyRemoteOutputResultJson(result: unknown): unknown;
-  strategyRemoteCoordinatorOutputReportAckJson(record: unknown, body: string): unknown;
   strategyRemoteOutputReportReplyAdmit(body: string, result: unknown): unknown;
   strategyRemoteOutputResultProjection(result: unknown, transferRequest: unknown): unknown;
   strategyRemoteOutputExpectedIdentity(payloadRequest: unknown, transferRequest: unknown): unknown;
@@ -193,46 +179,28 @@ type CommonSiteBindings = {
   strategyRemoteDispatchResponseAdmitJson(body: string, request: unknown, statusReply: boolean): unknown;
   strategyRemoteDispatchResponseProjection(response: unknown): readonly number[];
   strategyRemoteDispatchResponseCanRetireCancellationDelivery(response: unknown): boolean;
-  strategyRemoteCoordinatorCanRetireCancellationDelivery(record: unknown): boolean;
   strategyRemoteDispatchResponseEvidence(response: unknown): unknown;
   strategyRemoteDispatchResponseSubject(response: unknown): unknown;
   strategyRemoteDispatchResponseMeasurement(response: unknown): unknown;
   strategyRemoteDispatchJournalKey(request: unknown): readonly string[];
-  strategyRemoteDispatchExecutionScope(request: unknown): unknown;
-  strategyRemoteManagedRuntimeRegistrationScope(capability: unknown, issuer: unknown): unknown;
   strategyRemoteCoordinatorIntentIsNew(admission: unknown): boolean;
-  strategyRemoteCoordinatorDeliveryEnvelopeJson(request: unknown, body: string): unknown;
-  strategyRemoteCoordinatorRedeliveryEligible(
-    record: unknown, request: unknown, notSeenBody: string, expectedAuthority: string,
-    expectedSite: string, expectedGeneration: number, authorizationCurrent: boolean,
-    cancellationRequested: boolean,
-  ): unknown;
-  strategyRemoteCoordinatorTransitionIsReplay(transition: unknown): boolean;
-  strategyRemoteCoordinatorOutputRecordStatus(record: unknown): unknown;
   strategyRemoteJournalCreate(site: unknown): unknown;
   strategyRemoteAdmissionPrepare(journal: unknown, request: unknown): unknown;
-  strategyRemoteAdmissionIsNew(admission: unknown): boolean;
-  strategyRemoteAdmissionJson(admission: unknown): unknown;
   strategyRemoteAdmissionCommit(admission: unknown, durable: boolean): unknown;
   strategyRemoteRegisterExecutionCapability(
     site: unknown, runtimeBundleCid: string, connectorRegistration: string, connectorRevision: string,
     strategyRevision: string, operationCapabilityCid: string,
   ): unknown;
   strategyRemotePrepareProvisioning(record: unknown, capability: unknown): unknown;
-  strategyRemotePrepareManagedProvisioning(record: unknown, capability: unknown, issuer: unknown): unknown;
   strategyRemotePrepareExecution(record: unknown): unknown;
   strategyRemotePrepareSettled(record: unknown): unknown;
   strategyRemotePrepareCancelled(record: unknown): unknown;
-  strategyRemotePrepareReconciledFailure(record: unknown): unknown;
   strategyRemotePrepareRetained(
     record: unknown, materialGeneration: string, holdingEvidenceCid: string,
   ): unknown;
   strategyRemoteRegisterEvidenceIssuer(
     site: unknown, runtimeBundleCid: string, connectorRegistration: string, connectorRevision: string,
     strategyRevision: string, evidenceKind: string, issuerCapabilityCid: string,
-  ): unknown;
-  strategyRemoteIssueExecutionEvidence(
-    issuer: unknown, record: unknown, evidenceSubjectCid: string,
   ): unknown;
   strategyRemoteManagedOutputMeasurementPrepare(
     rowCount: number, admissionNodes: number, admissionTextBytes: number, admissionWork: number,
@@ -242,7 +210,6 @@ type CommonSiteBindings = {
   ): unknown;
   strategyRemoteManagedOutputMeasurementIdentity(measurement: unknown): string;
   strategyRemoteManagedOutputMeasurementJson(measurement: unknown): unknown;
-  strategyRemoteManagedOutputMeasurementAdmitJson(body: string, claimedMeasurementCid: string): unknown;
   strategyRemoteOutputHoldingEvidenceIdentity(
     request: unknown, materialGeneration: string, retainedBytes: bigint,
   ): unknown;
@@ -253,30 +220,13 @@ type CommonSiteBindings = {
     rowCount: number, retainedBytes: bigint,
   ): unknown;
   strategyRemoteManagedOutputEvidenceKind(): string;
-  strategyRemoteManagedOutputSubjectAdmitJson(
-    body: string, claimedSubjectCid: string, request: unknown,
-  ): unknown;
   strategyRemoteManagedOutputSubjectIdentity(subject: unknown): string;
   strategyRemoteManagedOutputSubjectJson(subject: unknown): unknown;
   strategyRemoteManagedOutputSubjectProjection(subject: unknown): unknown;
-  strategyRemoteManagedOutputSubjectMatchesMeasurement(subject: unknown, measurement: unknown): boolean;
   strategyRemoteIssueManagedOutputEvidence(issuer: unknown, record: unknown, subject: unknown): unknown;
-  strategyRemoteManagedOutputSubjectMatchesEvidence(
-    subject: unknown, evidence: unknown, request: unknown,
-  ): boolean;
-  strategyRemoteExecutionEvidenceAdmitJson(
-    body: string, claimedEvidenceCid: string, request: unknown,
-  ): unknown;
   strategyRemoteExecutionEvidenceIdentity(evidence: unknown): string;
   strategyRemoteExecutionEvidenceJson(evidence: unknown): unknown;
   strategyRemotePrepareEvidence(record: unknown, evidence: unknown): unknown;
-  strategyRemoteRuntimeAdmission(
-    runtimeClosed: boolean, recordMatches: boolean, registrationAvailable: boolean,
-    budgetAvailable: boolean, activeDispatch: boolean, siteAvailable: boolean,
-    capacitySupported: boolean, recordStartable: boolean,
-  ): number;
-  strategyRemoteRuntimeStartable(record: unknown): boolean;
-  strategyRemoteRuntimeCustodyCreate(): unknown;
   strategyRemoteRuntimeRestoreFailedPartialCustody(
     record: unknown, expectedRevision: number, sourceRequestCid: string, sourceWire: string,
     materialGeneration: string, sourceMeasurementCid: string, measurement: unknown, sourceOwner: string,
@@ -286,46 +236,13 @@ type CommonSiteBindings = {
   strategyRemoteRuntimeRestoreCompletedCleanupCustody(
     record: unknown, evidence: unknown, subject: unknown, measurement: unknown,
   ): unknown;
-  strategyRemoteRuntimeCustodyAcquireOperation(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodySettleOperation(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyOperationSettled(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyAcquireOutput(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyReleaseOutput(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyOutputReleased(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyOutputAcquired(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyAcquireHolding(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyReleaseHolding(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyHoldingReleased(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyAcquireBundle(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyReleaseBundle(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyBundleReleased(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyRecordFailure(
-    custody: unknown, cancelled: boolean, stopRequired: boolean, stopConfirmed: boolean,
-  ): boolean;
-  strategyRemoteRuntimeCustodyConfirmStop(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyStopPending(custody: unknown): boolean;
-  strategyRemoteRuntimeCustodyResourcesReclaimed(custody: unknown): boolean;
-  strategyRemoteRuntimeSuccessAction(record: unknown, custody: unknown): unknown;
-  strategyRemoteRuntimeOwnedFailurePlan(record: unknown, custody: unknown): unknown;
   strategyRemoteRuntimeOwnedCleanupPlan(record: unknown, custody: unknown): unknown;
-  strategyRemoteRuntimeReclaimUnknownPlan(record: unknown): unknown;
-  strategyRemoteRuntimeStepAction(step: unknown): number;
-  strategyRemoteRuntimeStepTransition(step: unknown): unknown;
-  strategyRemotePrepareUnknown(record: unknown): unknown;
   strategyRemotePrepareRelease(record: unknown): unknown;
   strategyRemotePrepareReleased(record: unknown): unknown;
   strategyRemotePrepareLossRecovery(record: unknown): unknown;
   strategyRemotePrepareForceLoss(journal: unknown, record: unknown, authorized: boolean): unknown;
-  strategyRemoteForceLossProjection(transition: unknown): unknown;
-  strategyRemoteForceLossKey(transition: unknown): unknown;
   strategyRemoteForceLossCommit(transition: unknown, durable: boolean): unknown;
-  strategyRemotePrepareRestart(journal: unknown, replacement: unknown): unknown;
-  strategyRemoteRestartCount(restart: unknown): number;
-  strategyRemoteRestartAt(restart: unknown, index: number): unknown;
-  strategyRemoteRestartMetadata(restart: unknown): unknown;
-  strategyRemoteRestartCommit(restart: unknown, durable: boolean): unknown;
   strategyRemoteTransitionProjection(transition: unknown): unknown;
-  strategyRemoteTransitionKey(transition: unknown): unknown;
   strategyRemoteTransitionCommit(transition: unknown, durable: boolean): unknown;
   strategyRemoteRecordStatus(record: unknown): unknown;
   strategyRemoteRecordRevision(record: unknown): number;
@@ -334,17 +251,8 @@ type CommonSiteBindings = {
     materialAvailable: boolean, quarantinedCapacity: boolean, materialGeneration: string,
     holdingEvidenceCid: string, executionEvidenceCid: string,
   ): unknown;
-  strategyRemoteDurableRecordAdmitJson(body: string): unknown;
-  strategyRemoteDurableRecordRestore(journal: unknown, durable: unknown): unknown;
   strategyRemoteRecordDurableJson(record: unknown): unknown;
   strategyRemoteAdmissionDurableJson(admission: unknown): unknown;
-  strategyRemoteTransitionDurableJson(transition: unknown): unknown;
-  strategyRemoteTransitionExpectedRevision(transition: unknown): number;
-  strategyRemoteDurableRecordJson(record: unknown): string;
-  strategyRemoteDurableRecordRevision(record: unknown): number;
-  strategyRemoteDurableRecordKey(record: unknown): unknown;
-  strategyRemoteDurableRecordIdentity(record: unknown): string;
-  strategyRemoteHistoricalRestore(journal: unknown, request: unknown): unknown;
 };
 
 type Tail<Values extends readonly unknown[]> = Values extends readonly [unknown, ...infer Rest] ? Rest : never;
@@ -411,18 +319,12 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       ),
     ),
     budgetIdentity: moon.strategyRemoteBudgetIdentity,
-    budgetCapacity: (value: unknown) => tuplePair(
-      moon.strategyRemoteBudgetCapacity(value),
-    ) as ReturnType<CommonSiteBindings['strategyRemoteBudgetCapacity']> | undefined,
-    dispatchBudgetIdentity: moon.strategyRemoteDispatchBudgetIdentity,
     recordMatchesDispatch: moon.strategyRemoteRecordMatchesDispatch,
     requestJson: (value: unknown) => checked(moon.strategyRemoteDispatchJson(value)) as string,
     prepareInputBinding: (body: string, maxBytes: number = 1_048_576) => checked(
       moon.strategyRemoteInputBindingPrepare(body, maxBytes),
     ),
     inputBindingIdentity: moon.strategyRemoteInputBindingIdentity,
-    inputBindingMatchesDispatch:
-      moon.strategyRemoteInputBindingMatchesDispatch,
     pollJson: (value: unknown, binding: unknown) => checked(
       moon.strategyRemotePollDispatchJson(value, binding),
     ) as string,
@@ -454,7 +356,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       ));
     },
     pollOutputRequest: moon.strategyRemotePollOutputRequest,
-    pollOutputIntent: moon.strategyRemotePollOutputIntent,
     preparePublicationPayload(configuration: PublicationPayload) {
       if (configuration === null || typeof configuration !== 'object') {
         throw new TypeError('Invalid remote publication payload');
@@ -521,11 +422,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       payloadRequest,
       transferRequest,
     )),
-    outputResultJson: (result: unknown) => checked(
-      moon.strategyRemoteOutputResultJson(result),
-    ) as string,
-    coordinatorOutputReportAckJson: (record: unknown, body: string) => checked(
-      moon.strategyRemoteCoordinatorOutputReportAckJson(record, body)) as string,
     admitOutputReportReply: (body: string, result: unknown) => checked(
       moon.strategyRemoteOutputReportReplyAdmit(body, result)) as boolean,
     outputResultProjection: (result: unknown, transferRequest: unknown) => checked(
@@ -600,42 +496,15 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     },
     responseCanRetireCancellationDelivery:
       moon.strategyRemoteDispatchResponseCanRetireCancellationDelivery,
-    coordinatorCanRetireCancellationDelivery:
-      moon.strategyRemoteCoordinatorCanRetireCancellationDelivery,
     responseEvidence: moon.strategyRemoteDispatchResponseEvidence,
     responseSubject: moon.strategyRemoteDispatchResponseSubject,
     responseMeasurement: moon.strategyRemoteDispatchResponseMeasurement,
     journalKey: moon.strategyRemoteDispatchJournalKey,
-    executionScope: moon.strategyRemoteDispatchExecutionScope,
-    managedRuntimeRegistrationScope: (capability: unknown, issuer: unknown) => checked(
-      moon.strategyRemoteManagedRuntimeRegistrationScope(capability, issuer),
-    ),
     coordinatorIntentIsNew: moon.strategyRemoteCoordinatorIntentIsNew,
-    coordinatorDeliveryEnvelopeJson: (request: unknown, body: string) => checked(
-      moon.strategyRemoteCoordinatorDeliveryEnvelopeJson(request, body),
-    ) as string,
-    coordinatorRedeliveryEligible: (
-      record: unknown,
-      request: unknown,
-      notSeenBody: string,
-      context: DeliveryContext,
-    ) => checked(
-      moon.strategyRemoteCoordinatorRedeliveryEligible(record, request,
-        notSeenBody, context.coordinatorAuthority, context.siteKey,
-        context.siteGeneration, context.authorizationCurrent,
-        context.cancellationRequested),
-    ) as boolean,
-    coordinatorTransitionIsReplay: moon.strategyRemoteCoordinatorTransitionIsReplay,
-    coordinatorOutputRecordStatus:
-      moon.strategyRemoteCoordinatorOutputRecordStatus,
     createJournal: (value: unknown) => checked(moon.strategyRemoteJournalCreate(value)),
     prepareAdmission: (journal: unknown, request: unknown) => checked(
       moon.strategyRemoteAdmissionPrepare(journal, request),
     ),
-    admissionIsNew: moon.strategyRemoteAdmissionIsNew,
-    admissionJson: (value: unknown) => checked(
-      moon.strategyRemoteAdmissionJson(value),
-    ) as string,
     commitAdmission: (value: unknown, durable: boolean) => checked(
       moon.strategyRemoteAdmissionCommit(value, durable),
     ),
@@ -652,9 +521,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     prepareProvisioning: (value: unknown, capability: unknown) => checked(
       moon.strategyRemotePrepareProvisioning(value, capability),
     ),
-    prepareManagedProvisioning: (value: unknown, capability: unknown, issuer: unknown) => checked(
-      moon.strategyRemotePrepareManagedProvisioning(value, capability, issuer),
-    ),
     prepareExecution: (value: unknown) => checked(
       moon.strategyRemotePrepareExecution(value),
     ),
@@ -663,9 +529,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     ),
     prepareCancelled: (value: unknown) => checked(
       moon.strategyRemotePrepareCancelled(value),
-    ),
-    prepareReconciledFailure: (value: unknown) => checked(
-      moon.strategyRemotePrepareReconciledFailure(value),
     ),
     prepareRetained: (value: unknown, material: string, holding: string) => checked(
       moon.strategyRemotePrepareRetained(value, material, holding),
@@ -679,13 +542,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
         configuration.strategyRevision,
         configuration.evidenceKind,
         configuration.issuerCapabilityCid,
-      ),
-    ),
-    issueExecutionEvidence: (issuer: unknown, record: unknown, evidenceSubjectCid: string) => checked(
-      moon.strategyRemoteIssueExecutionEvidence(
-        issuer,
-        record,
-        evidenceSubjectCid,
       ),
     ),
     prepareManagedOutputMeasurement: (measurement: OutputMeasurement) => checked(
@@ -707,12 +563,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     managedOutputMeasurementJson: (value: unknown) => checked(
       moon.strategyRemoteManagedOutputMeasurementJson(value),
     ) as string,
-    admitManagedOutputMeasurementJson: (body: string, claimedMeasurementCid: string) => checked(
-      moon.strategyRemoteManagedOutputMeasurementAdmitJson(
-        body,
-        claimedMeasurementCid,
-      ),
-    ),
     outputHoldingEvidenceIdentity: (dispatch: unknown, materialGeneration: string, retainedBytes: bigint) => checked(
       moon.strategyRemoteOutputHoldingEvidenceIdentity(
         dispatch,
@@ -742,13 +592,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     ),
     managedOutputEvidenceKind:
       moon.strategyRemoteManagedOutputEvidenceKind(),
-    admitManagedOutputSubjectJson: (body: string, claimedSubjectCid: string, dispatch: unknown) => checked(
-      moon.strategyRemoteManagedOutputSubjectAdmitJson(
-        body,
-        claimedSubjectCid,
-        dispatch,
-      ),
-    ),
     managedOutputSubjectIdentity:
       moon.strategyRemoteManagedOutputSubjectIdentity,
     managedOutputSubjectJson: (value: unknown) => checked(
@@ -756,22 +599,11 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     ) as string,
     managedOutputSubjectProjection:
       moon.strategyRemoteManagedOutputSubjectProjection,
-    managedOutputSubjectMatchesMeasurement:
-      moon.strategyRemoteManagedOutputSubjectMatchesMeasurement,
     issueManagedOutputEvidence: (issuer: unknown, record: unknown, subject: unknown) => checked(
       moon.strategyRemoteIssueManagedOutputEvidence(
         issuer,
         record,
         subject,
-      ),
-    ),
-    managedOutputSubjectMatchesEvidence:
-      moon.strategyRemoteManagedOutputSubjectMatchesEvidence,
-    admitExecutionEvidenceJson: (body: string, claimedEvidenceCid: string, dispatch: unknown) => checked(
-      moon.strategyRemoteExecutionEvidenceAdmitJson(
-        body,
-        claimedEvidenceCid,
-        dispatch,
       ),
     ),
     evidenceIdentity: moon.strategyRemoteExecutionEvidenceIdentity,
@@ -781,9 +613,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     prepareEvidence: (value: unknown, evidence: unknown) => checked(
       moon.strategyRemotePrepareEvidence(value, evidence),
     ),
-    runtimeAdmission: moon.strategyRemoteRuntimeAdmission,
-    runtimeStartable: moon.strategyRemoteRuntimeStartable,
-    createRuntimeCustody: moon.strategyRemoteRuntimeCustodyCreate,
     restoreFailedPartialRuntimeCustody(
       record: unknown,
       expectedRevision: number,
@@ -813,58 +642,8 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       return checked(moon.strategyRemoteRuntimeRestoreCompletedCleanupCustody(
         record, evidence, subject, measurement));
     },
-    runtimeCustodyAcquireOperation:
-      moon.strategyRemoteRuntimeCustodyAcquireOperation,
-    runtimeCustodySettleOperation:
-      moon.strategyRemoteRuntimeCustodySettleOperation,
-    runtimeCustodyOperationSettled:
-      moon.strategyRemoteRuntimeCustodyOperationSettled,
-    runtimeCustodyAcquireOutput:
-      moon.strategyRemoteRuntimeCustodyAcquireOutput,
-    runtimeCustodyReleaseOutput:
-      moon.strategyRemoteRuntimeCustodyReleaseOutput,
-    runtimeCustodyOutputReleased:
-      moon.strategyRemoteRuntimeCustodyOutputReleased,
-    runtimeCustodyOutputAcquired:
-      moon.strategyRemoteRuntimeCustodyOutputAcquired,
-    runtimeCustodyAcquireHolding:
-      moon.strategyRemoteRuntimeCustodyAcquireHolding,
-    runtimeCustodyReleaseHolding:
-      moon.strategyRemoteRuntimeCustodyReleaseHolding,
-    runtimeCustodyHoldingReleased:
-      moon.strategyRemoteRuntimeCustodyHoldingReleased,
-    runtimeCustodyAcquireBundle:
-      moon.strategyRemoteRuntimeCustodyAcquireBundle,
-    runtimeCustodyReleaseBundle:
-      moon.strategyRemoteRuntimeCustodyReleaseBundle,
-    runtimeCustodyBundleReleased:
-      moon.strategyRemoteRuntimeCustodyBundleReleased,
-    runtimeCustodyRecordFailure:
-      moon.strategyRemoteRuntimeCustodyRecordFailure,
-    runtimeCustodyConfirmStop:
-      moon.strategyRemoteRuntimeCustodyConfirmStop,
-    runtimeCustodyStopPending:
-      moon.strategyRemoteRuntimeCustodyStopPending,
-    runtimeCustodyResourcesReclaimed:
-      moon.strategyRemoteRuntimeCustodyResourcesReclaimed,
-    runtimeSuccessAction: (record: unknown, custody: unknown) => checked(
-      moon.strategyRemoteRuntimeSuccessAction(record, custody),
-    ) as number,
-    prepareOwnedRuntimeFailure: (value: unknown, custody: unknown) => checked(
-      moon.strategyRemoteRuntimeOwnedFailurePlan(value, custody),
-    ),
     prepareOwnedRuntimeCleanup: (value: unknown, custody: unknown) => checked(
       moon.strategyRemoteRuntimeOwnedCleanupPlan(value, custody),
-    ),
-    prepareRuntimeReclaimUnknown: (value: unknown) => checked(
-      moon.strategyRemoteRuntimeReclaimUnknownPlan(value),
-    ),
-    runtimeStepAction: moon.strategyRemoteRuntimeStepAction,
-    runtimeStepTransition: (value: unknown) => checked(
-      moon.strategyRemoteRuntimeStepTransition(value),
-    ),
-    prepareUnknown: (value: unknown) => checked(
-      moon.strategyRemotePrepareUnknown(value),
     ),
     prepareRelease: (value: unknown) => checked(
       moon.strategyRemotePrepareRelease(value),
@@ -878,24 +657,10 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     prepareForceLoss: (journal: unknown, value: unknown, authorized: boolean) => checked(
       moon.strategyRemotePrepareForceLoss(journal, value, authorized),
     ),
-    forceLossProjection: moon.strategyRemoteForceLossProjection,
-    forceLossKey: moon.strategyRemoteForceLossKey,
     commitForceLoss: (value: unknown, durable: boolean) => checked(
       moon.strategyRemoteForceLossCommit(value, durable),
     ) as undefined,
-    prepareRestart: (journal: unknown, replacement: unknown) => checked(
-      moon.strategyRemotePrepareRestart(journal, replacement),
-    ),
-    restartCount: moon.strategyRemoteRestartCount,
-    restartAt: (restart: unknown, index: number) => checked(
-      moon.strategyRemoteRestartAt(restart, index),
-    ),
-    restartMetadata: moon.strategyRemoteRestartMetadata,
-    commitRestart: (restart: unknown, durable: boolean) => checked(
-      moon.strategyRemoteRestartCommit(restart, durable),
-    ) as number,
     transitionProjection: moon.strategyRemoteTransitionProjection,
-    transitionKey: moon.strategyRemoteTransitionKey,
     commitTransition: (value: unknown, durable: boolean) => checked(
       moon.strategyRemoteTransitionCommit(value, durable),
     ) as undefined,
@@ -907,20 +672,8 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       }
       return checked(moon.strategyRemoteRecordRestore(record, ...state as Tail<Parameters<CommonSiteBindings['strategyRemoteRecordRestore']>>));
     },
-    admitDurableRecordJson: (body: string) => checked(moon.strategyRemoteDurableRecordAdmitJson(body)),
-    restoreDurableRecord: (journal: unknown, durable: unknown) => checked(
-      moon.strategyRemoteDurableRecordRestore(journal, durable)),
     recordDurableJson: (record: unknown) => checked(moon.strategyRemoteRecordDurableJson(record)) as string,
     admissionDurableJson: (admission: unknown) => checked(moon.strategyRemoteAdmissionDurableJson(admission)) as string,
-    transitionDurableJson: (transition: unknown) => checked(moon.strategyRemoteTransitionDurableJson(transition)) as string,
-    transitionExpectedRevision: moon.strategyRemoteTransitionExpectedRevision,
-    durableRecordJson: moon.strategyRemoteDurableRecordJson,
-    durableRecordRevision: moon.strategyRemoteDurableRecordRevision,
-    durableRecordKey: moon.strategyRemoteDurableRecordKey,
-    durableRecordIdentity: moon.strategyRemoteDurableRecordIdentity,
-    restoreHistorical: (journal: unknown, request: unknown) => checked(
-      moon.strategyRemoteHistoricalRestore(journal, request),
-    ),
   });
   control = site;
   return site;

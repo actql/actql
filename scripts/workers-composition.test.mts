@@ -6,6 +6,7 @@ import type {SiteBindings} from '../adapters/site-node/fixtures/remote-site-cont
 
 type RemoteBindings = Parameters<typeof remoteSiteControl>[0];
 type RemoteControls = ReturnType<typeof remoteSiteControl>;
+type FreshCustodyTripwire = {strategyRemoteRuntimeCustodyCreate(): void};
 const ok = (value: object) => Object.freeze({$tag: 1, _0: value});
 
 test('the common Site ABI restores the original holding after revocation with exact bytes', async () => {
@@ -42,8 +43,8 @@ test('failed partial controller forwards the same original physical tuple withou
     original.generation, original.requestCid, original.material, original.owner, original.generation];
   const custody = Object.freeze({originalCustody: true}), result = ok(custody);
   let calls = 0, fresh = 0;
-  const moon: Pick<RemoteBindings, 'strategyRemoteRuntimeCustodyCreate' |
-    'strategyRemoteManagedOutputEvidenceKind' | 'strategyRemoteRuntimeRestoreFailedPartialCustody'> = {
+  const moon: Pick<RemoteBindings, 'strategyRemoteManagedOutputEvidenceKind' |
+    'strategyRemoteRuntimeRestoreFailedPartialCustody'> & FreshCustodyTripwire = {
     strategyRemoteRuntimeCustodyCreate() {fresh++;},
     strategyRemoteManagedOutputEvidenceKind: () => 'actql.remote.managed-output/0.1',
     strategyRemoteRuntimeRestoreFailedPartialCustody(...actual) {
@@ -68,8 +69,7 @@ test('completed cleanup controller retains the exact original completion tuple a
   const record = Object.freeze({}), evidence = Object.freeze({}), subject = Object.freeze({}), measurement = Object.freeze({});
   const custody = Object.freeze({}), result = ok(custody), step = Object.freeze({}), calls: string[] = [];
   const moon: Pick<RemoteBindings, 'strategyRemoteManagedOutputEvidenceKind' |
-    'strategyRemoteRuntimeCustodyCreate' | 'strategyRemoteRuntimeRestoreCompletedCleanupCustody' |
-    'strategyRemoteRuntimeOwnedCleanupPlan'> = {
+    'strategyRemoteRuntimeRestoreCompletedCleanupCustody' | 'strategyRemoteRuntimeOwnedCleanupPlan'> & FreshCustodyTripwire = {
     strategyRemoteManagedOutputEvidenceKind: () => 'actql.remote.managed-output/0.1',
     strategyRemoteRuntimeCustodyCreate() {assert.fail('A fresh custody cannot replace the original completion');},
     strategyRemoteRuntimeRestoreCompletedCleanupCustody(...args) {
