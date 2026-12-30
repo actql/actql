@@ -9378,7 +9378,6 @@ pub fn ClientSourceDelegationOriginal::mutation_for(Self, ClientRequestIdentity,
 pub fn ClientSourceDelegationOriginal::permits_current_read(Self, ClientRequestIdentity, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, (String) -> Array[String]?) -> Bool
 
 type ClientSourceFreeProjectBindings
-pub fn ClientSourceFreeProjectBindings::has_connectors_file(Self) -> Bool
 pub fn ClientSourceFreeProjectBindings::has_model_tasks_file(Self) -> Bool
 
 type ClientSourceInput

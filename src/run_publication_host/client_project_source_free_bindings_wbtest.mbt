@@ -5,13 +5,12 @@ let empty_project_connectors = "{\"version\":\"actql-connectors/0.1\",\"connecti
 let empty_project_model_tasks = "{\"version\":\"actql-model-tasks/0.1\",\"tasks\":{},\"providers\":{}}"
 
 ///|
-test "plain project declaration admission preserves each actual selected file fact" {
+test "empty connector declarations do not substitute for an original Model declaration" {
   for connectors in [None, Some(empty_project_connectors)] {
     for model_tasks in [None, Some(empty_project_model_tasks)] {
       let admitted = admit_client_source_free_project_bindings(
         connectors, model_tasks,
       ).unwrap()
-      assert_eq(admitted.has_connectors_file(), connectors is Some(_))
       assert_eq(admitted.has_model_tasks_file(), model_tasks is Some(_))
       if model_tasks is Some(wire) {
         let original = admit_client_project_model_registry(wire).unwrap()
@@ -20,7 +19,6 @@ test "plain project declaration admission preserves each actual selected file fa
           None,
           model_registry=Some(original),
         ).unwrap()
-        assert_eq(ready.has_connectors_file(), admitted.has_connectors_file())
         assert_true(ready.has_model_tasks_file())
         assert_true(
           admit_client_source_free_project_bindings(

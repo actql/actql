@@ -569,7 +569,6 @@ test "plain project execution leaves Source selection to the adopted Store" {
     .unwrap()
     .unwrap()
   let facts = selected.source_free_bindings.unwrap()
-  assert_false(facts.has_connectors_file())
   assert_true(facts.has_model_tasks_file())
   assert_eq(selected.state_directory, project.state_directory)
   let matches = command().parse(argv=["check", "never-read.aql"])
@@ -740,7 +739,6 @@ test "connector declaration facts cannot supply a selected Model declaration" {
     Some("{\"version\":\"actql-connectors/0.1\",\"connections\":{}}"),
     None,
   ).unwrap()
-  assert_true(wrong.has_connectors_file())
   let selected = { ..project, source_free_bindings: Some(wrong), }
   assert_true(
     try {

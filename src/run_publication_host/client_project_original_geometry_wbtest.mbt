@@ -97,7 +97,6 @@ test "Project original geometry admits complete empty declarations past the form
       padding,
     ),
   ).unwrap()
-  assert_true(selected.has_connectors_file())
   assert_true(selected.has_model_tasks_file())
 }
 

@@ -2,7 +2,6 @@
 /// Admitted project declaration facts only. This is not a CheckEnvironment,
 /// installed Source/Model, Account decision, physical grant, or Run permission.
 struct ClientSourceFreeProjectBindings {
-  connectors_present : Bool
   model_tasks_present : Bool
 }
 
@@ -109,17 +108,7 @@ pub fn admit_client_source_free_project_bindings(
     ) {
     return Err(BindingsUnavailable)
   }
-  Ok({
-    connectors_present: connectors is Some(_),
-    model_tasks_present: selected is Some(_),
-  })
-}
-
-///|
-pub fn ClientSourceFreeProjectBindings::has_connectors_file(
-  self : Self,
-) -> Bool {
-  self.connectors_present
+  Ok({ model_tasks_present: selected is Some(_), })
 }
 
 ///|
