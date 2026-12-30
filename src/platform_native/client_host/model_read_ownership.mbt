@@ -283,23 +283,6 @@ pub enum NativeModelInputRefusal {
 }
 
 ///|
-// Only the stopped, unpublished Run returned by the original writer can
-// replace the dispatch error. A pending stop or an unknown is not a reply.
-fn confirmed_model_dispatch_refusal(
-  issue : @local.LocalValuesExecutionIssue,
-  saved : NativeClientSavedRunState?,
-) -> NativeClientSavedRunState? {
-  guard issue is ModelDispatchRefused(_) &&
-    saved is Some(state) &&
-    state.is_unpublished_terminal() &&
-    state.owner_observation()
-    is Some({ status: Failed, physical_stop_confirmed: true, .. }) else {
-    return None
-  }
-  Some(state)
-}
-
-///|
 /// The original Values start already owns this refusal. Obtain the same
 /// Model and Compute cleanup acknowledgements before recording a stopped Run.
 pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
@@ -312,23 +295,6 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   observed_at : () -> String,
   retain_stage : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise {
-  if failure.issue is Execution(ModelDispatchRefused(_) as issue) {
-    let (attempted, owner) = unsettled_model_owner(works, work => {
-      work.dispatch_terminal is Some(_)
-    })
-    if attempted {
-      guard owner is Some(work) &&
-        work.dispatch_terminal is Some((submitted, Ok(saved))) &&
-        submitted == reference.wire &&
-        work.capture.read_operation_issue is None &&
-        physical_equal(work.capture, operation.receiver.capture) &&
-        work.matches_model_publisher(publisher) &&
-        confirmed_model_dispatch_refusal(issue, Some(saved)) is Some(state) else {
-        return Ok(NoModelInputRefusal)
-      }
-      return Ok(RecordedModelInputRefusal(state))
-    }
-  }
   let (_, overrun) = unsettled_model_owner(works, work => {
     original_overrun_failure(failure.issue, work.closed_http_failure())
   })

@@ -1013,32 +1013,32 @@ test "original Source response refusal gives the command the saved diagnostic" {
 }
 
 ///|
-test "only a confirmed saved Model dispatch refusal supplies the failed Run reply" {
-  let reason = @local.CredentialUnavailable
-  let issue = @local.ModelDispatchRefused(reason)
-  let (code, message) = ModelDispatchFailure(reason).diagnostic()
-  let saved = check_saved_work_diagnostic(
-    "original-model-credential-refusal",
-    Some((code.unwrap(), message.unwrap())),
-  )
-  let reply = confirmed_model_dispatch_refusal(issue, Some(saved)).unwrap()
-  assert_eq(reply.wire(), saved.wire())
-  assert_true(confirmed_model_dispatch_refusal(Fenced, Some(saved)) is None)
-  assert_true(confirmed_model_dispatch_refusal(issue, None) is None)
-  let original = saved.owner_observation().unwrap()
+test "the returned Model dispatch refusal supplies the original failed Run reply" {
   for
-    other in [
-      { ..original, physical_stop_confirmed: false, },
-      { ..original, status: NeedsReconciliation, },
-      { ..original, status: Cancelled, },
+    (reason, name) in [
+      (@local.AuthorizationRefused, "original-model-authorization-refusal"),
+      (@local.CredentialUnavailable, "original-model-credential-refusal"),
     ] {
-    assert_true(
-      confirmed_model_dispatch_refusal(
-        issue,
-        Some({ ..saved, owner_observation: Some(other), }),
-      )
-      is None,
+    let (code, message) = original_values_terminal_failure(
+      Execution(ModelDispatchRefused(reason)),
+    ).diagnostic()
+    let saved = check_saved_work_diagnostic(
+      name,
+      Some((code.unwrap(), message.unwrap())),
     )
+    let stopped = NativeStoppedRun::ReturnedUnpublished(saved)
+    assert_eq(stopped.returned_unpublished().unwrap().wire(), saved.wire())
+    assert_eq(
+      native_model_resume_observation(None, Some(stopped)),
+      Some((saved.wire(), false)),
+    )
+    let original = saved.owner_observation().unwrap()
+    let unconfirmed = NativeStoppedRun::ReturnedUnpublished({
+      ..saved,
+      owner_observation: Some({ ..original, physical_stop_confirmed: false, }),
+    })
+    assert_true(unconfirmed.returned_unpublished() is None)
+    assert_eq(native_model_resume_observation(None, Some(unconfirmed)), None)
   }
 }
 

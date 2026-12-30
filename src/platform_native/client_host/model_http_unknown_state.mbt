@@ -24,10 +24,8 @@ fn NativeClientMockModelWork::observe_scheduled_model_terminal(
 }
 
 ///|
-/// Observe the physical terminal once on the original Work. Its writer runs
-/// under the returned publication Read and rechecks the original evidence.
-/// A failed observation keeps the original physical evidence and reports the
-/// recording issue to the same owner.
+/// Observe a stopped HTTP response while the original Work still holds it.
+/// Dispatch refusals use the terminal writer after their original Work returns.
 pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   self : Self,
   publisher : NativeLocalPublisherBinding?,
@@ -45,8 +43,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   match evidence {
     Some(UnknownResponse) =>
       retain_issue(Model(@infer.Model(@model.UnknownCalls)))
-    Some(SettledFailure(_) | DispatchRefusal(_)) if physical_stop_confirmed =>
-      ()
+    Some(SettledFailure(_)) if physical_stop_confirmed => ()
     _ => return None
   }
   Some(
@@ -65,13 +62,6 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
             returned_source_credentials=[],
           )
         None => Err(Encoding)
-      }
-      // The original terminal transaction has already been attempted. Keep
-      // its acknowledgement (or refusal) rather than issuing another Write.
-      if evidence is Some(DispatchRefusal(_)) && self.resumption is None {
-        self.dispatch_terminal = Some(
-          (reference.wire, observed.map(pair => pair.1)),
-        )
       }
       observed
       .map(pair => pair.0)
