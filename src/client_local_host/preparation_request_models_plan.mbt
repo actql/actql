@@ -366,26 +366,9 @@ fn[I] prepare_request_models_plan_owned(
   }
   // One module demand, every original concurrent child, one bootstrap.
   guard installed_model_demand_limits(models, r, e, bootstrap~) is Some(models) &&
-    @resources.add_ledger_limits(compute_limits, models) is Some(limits) else {
+    checked_model_plan_demand(compute_limits, models, count, None) is Some(_) else {
     return Err(InsufficientCapacity)
   }
-  guard installed_model_selection_layout(count)
-    is Some((selection_r, selection_e)) &&
-    @execution.checked_preparation_add_product(
-      limits.retained_bytes,
-      selection_r,
-      1L,
-    )
-    is Some(retained_bytes) &&
-    @execution.checked_preparation_add_product(
-      limits.execution_bytes,
-      selection_e,
-      1L,
-    )
-    is Some(execution_bytes) else {
-    return Err(InsufficientCapacity)
-  }
-  let limits = { ..limits, retained_bytes, execution_bytes, }
   let partitions : Array[ClientInstalledModelReadPartition] = []
   for index, graph in retained_graphs {
     partitions.push({
@@ -411,7 +394,6 @@ fn[I] prepare_request_models_plan_owned(
     captured,
     content_prefix: None,
     model_limits: models,
-    limits,
     max_reservations,
     max_holdings,
     max_delegations,

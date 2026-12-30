@@ -60,10 +60,26 @@ test "same Request Model Scope uses configured planning demand and keeps origina
     client_local_resource_policy(),
   ).unwrap()
   assert_true(selected_module.limits.planning_work == ordinary.planning_work)
-  assert_true(
-    plan.limits.planning_work > effect_model_plan_limits.planning_work,
-  )
-  assert_true(plan.limits.planning_work < ordinary.planning_work)
+  assert_true(physical_equal(plan.model_limits, effect_model_plan_limits))
+  let compute = installed_mock_model_compute_limits(
+    selected_module.configuration.unwrap(),
+    selected_module.limits,
+    f.occurrence,
+  ).unwrap()
+  let component = installed_model_demand_limits(
+    plan.model_limits,
+    layout.retained_bytes,
+    layout.execution_bytes,
+    bootstrap=Some((31L, 37L)),
+  ).unwrap()
+  let demand = checked_model_plan_demand(
+    compute,
+    component,
+    1,
+    plan.content_prefix,
+  ).unwrap()
+  assert_true(demand.planning_work > plan.model_limits.planning_work)
+  assert_true(demand.planning_work < ordinary.planning_work)
   assert_true(physical_equal(plan.source_free.unwrap(), selected_module))
   assert_true(physical_equal(plan.content_prefix.unwrap(), prefix))
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
@@ -121,7 +137,12 @@ test "Node Model Plan keeps the exact physical component limits on its same clai
     20,
   ).unwrap()
   assert_true(physical_equal(plan.model_limits, physical))
-  assert_true(plan.limits.retained_bytes > physical.retained_bytes)
+  let component = installed_model_demand_limits(
+    plan.model_limits,
+    layout.retained_bytes,
+    layout.execution_bytes,
+  ).unwrap()
+  assert_true(component.retained_bytes > physical.retained_bytes)
   assert_eq(plan.model_limits.attempts, effect_model_plan_limits.attempts)
   assert_eq(
     plan.model_limits.transfer_bytes,
@@ -272,23 +293,39 @@ test "Model Plan borrowed limit field is funded before Plan retention on the ori
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(parent.program_model is None)
+  let usage = @resources.ledger_usage(parent.ledger)
   let model = borrow_request_model_plan_input(parent, input).unwrap()
+  let charged = @resources.ledger_usage(parent.ledger)
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let record = @execution.preparation_representation_cost(
     installed_model_plan_record,
   ).unwrap()
   assert_eq(after.0 - before.0, record)
   assert_eq(after.1 - before.1, record)
+  assert_eq(
+    charged.reserved_retention_bytes - usage.reserved_retention_bytes,
+    record,
+  )
+  assert_eq(
+    charged.reserved_execution_bytes - usage.reserved_execution_bytes,
+    record,
+  )
+  assert_eq(charged.attempts, usage.attempts)
+  assert_eq(charged.planning_work, usage.planning_work)
   // One borrowed immutable component ceiling adds one logical reference word;
   // it does not own/copy the LedgerLimits tree or alter the Request root layout.
   let prior = @execution.preparation_representation_cost({
     ..installed_model_plan_record,
-    reference_slots: 11L,
+    reference_slots: 10L,
   }).unwrap()
+  assert_eq(installed_model_plan_record.reference_slots, 11L)
   assert_eq(record - prior, 8L)
   assert_true(parent.program_model is None)
   @resources.return_preparation_body_borrow(model).unwrap() |> ignore
   @resources.return_preparation_body_borrow(ordinary).unwrap() |> ignore
   abort_request_preparation_after_cleanup(parent).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  let settled = @resources.ledger_usage(parent.ledger)
+  assert_eq(settled.live_reservations, 0)
+  assert_eq(settled.reserved_retention_bytes, 0L)
+  assert_eq(settled.reserved_execution_bytes, 0L)
 }

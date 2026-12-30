@@ -391,7 +391,15 @@ test "captured Model adopts the ordinary finite parent without requiring the who
   )
   let ledger = parent.ledger
   let limits = @resources.ledger_limits(ledger)
-  assert_false(installed_effect_limits_fit(plan.limits, limits))
+  let captured = plan.captured.unwrap()
+  let compute = installed_mock_model_compute_limits(
+    captured.configuration.unwrap(),
+    captured.limits,
+    plan._occurrence,
+  ).unwrap()
+  let model = installed_model_demand_limits(plan.model_limits, 500L, 700L).unwrap()
+  let demand = checked_model_plan_demand(compute, model, 1, plan.content_prefix).unwrap()
+  assert_false(installed_effect_limits_fit(demand, limits))
   let scope = prepare_request_model_read_scope(parent, input, plan).unwrap()
   complete_request_model_preparation(parent, input, plan).unwrap()
   @resources.return_preparation_body_borrow(construction).unwrap() |> ignore

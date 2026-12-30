@@ -226,31 +226,52 @@ struct ClientInstalledManagedModelPlan {
   captured : ClientInstalledManagedCapturePlan?
   content_prefix : ClientInstalledManagedSerializationPreparation?
   model_limits : @resources.LedgerLimits
-  limits : @resources.LedgerLimits
   max_reservations : Int32
   max_holdings : Int32
   max_delegations : Int32
 }
 
 ///|
-// This exact record above: one header, twelve retained references and three
+// This exact record above: one header, eleven retained references and three
 // scalar inventory words. The selected module/compiler, Option carriers,
 // Model Scope, provider and all nested construction frames are separate.
 let installed_model_plan_record : @execution.PreparationRepresentationUnits = {
   record_headers: 1L,
-  reference_slots: 12L,
+  reference_slots: 11L,
   scalar_words: 3L,
   owned_utf16_units: 0L,
   owned_wire_bytes: 0L,
 }
 
 ///|
-/// Read the original completed demand through the shared limits projection.
-/// No sequence, Model bound selection, Plan or current callback runs again.
-pub fn prepared_installed_managed_model_requirements(
-  original : ClientInstalledManagedModelPlan,
-) -> Array[Int64] {
-  installed_effect_requirements(original.limits)
+// Check simultaneous demand without retaining a second ceiling on the Plan.
+// Only the original component limits are lent to the Model read scope.
+fn checked_model_plan_demand(
+  compute : @resources.LedgerLimits,
+  model : @resources.LedgerLimits,
+  count : Int32,
+  prefix : ClientInstalledManagedSerializationPreparation?,
+) -> @resources.LedgerLimits? {
+  guard @resources.add_ledger_limits(compute, model) is Some(total) else {
+    return None
+  }
+  let limits = match prefix {
+    None => total
+    Some(original) => {
+      guard @resources.add_ledger_limits(total, original.limits) is Some(all) else {
+        return None
+      }
+      all
+    }
+  }
+  guard installed_model_selection_layout(count) is Some((r, e)) &&
+    @execution.checked_preparation_add_product(limits.retained_bytes, r, 1L)
+    is Some(retained_bytes) &&
+    @execution.checked_preparation_add_product(limits.execution_bytes, e, 1L)
+    is Some(execution_bytes) else {
+    return None
+  }
+  Some({ ..limits, retained_bytes, execution_bytes, })
 }
 
 ///|
@@ -423,9 +444,6 @@ fn prepare_installed_mock_model_plan_owned(
     Some(value) => value
     None => return Err(InsufficientCapacity)
   }
-  // Keep the exact supplied component allowance before the whole-Run fold.
-  // A combined Compute/read total cannot reconstruct this Model ceiling.
-  let selected_model_limits = model_limits
   guard max_reservations >= 0 &&
     max_holdings >= 0 &&
     max_delegations >= 0 &&
@@ -436,33 +454,10 @@ fn prepare_installed_mock_model_plan_owned(
       bootstrap~,
     )
     is Some(model) &&
-    @resources.add_ledger_limits(compute_limits, model) is Some(model_limits) else {
+    checked_model_plan_demand(compute_limits, model, 1, content_prefix)
+    is Some(_) else {
     return Err(InsufficientCapacity)
   }
-  let limits = match content_prefix {
-    None => model_limits
-    Some(prefix) =>
-      match @resources.add_ledger_limits(model_limits, prefix.limits) {
-        Some(limits) => limits
-        None => return Err(InsufficientCapacity)
-      }
-  }
-  guard installed_model_selection_layout(1) is Some((selection_r, selection_e)) &&
-    @execution.checked_preparation_add_product(
-      limits.retained_bytes,
-      selection_r,
-      1L,
-    )
-    is Some(retained_bytes) &&
-    @execution.checked_preparation_add_product(
-      limits.execution_bytes,
-      selection_e,
-      1L,
-    )
-    is Some(execution_bytes) else {
-    return Err(InsufficientCapacity)
-  }
-  let limits = { ..limits, retained_bytes, execution_bytes, }
   Ok({
     prepared,
     request,
@@ -474,8 +469,7 @@ fn prepare_installed_mock_model_plan_owned(
     source_free,
     captured,
     content_prefix,
-    model_limits: selected_model_limits,
-    limits,
+    model_limits,
     max_reservations,
     max_holdings,
     max_delegations,

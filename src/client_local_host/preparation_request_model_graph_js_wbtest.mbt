@@ -3239,8 +3239,19 @@ test "two Model Request adopts one module and all original scopes with one aggre
   assert_true(selected_module.limits.planning_work > 166)
   // One configured module demand, two Model demands, total read partitions,
   // and the independent same-parent bootstrap exactly once.
-  assert_eq(plan.limits.planning_work, 2 * (3 * 17 + 32 + 2) + 34)
-  assert_eq(plan.limits.attempts, selected_module.limits.attempts + 8)
+  let compute = installed_mock_models_compute_limits(
+    configured,
+    selected_module.limits,
+    2L,
+  ).unwrap()
+  let demand = checked_model_plan_demand(
+    compute,
+    plan.model_limits,
+    plan.models.unwrap().length(),
+    plan.content_prefix,
+  ).unwrap()
+  assert_eq(demand.planning_work, 2 * (3 * 17 + 32 + 2) + 34)
+  assert_eq(demand.attempts, selected_module.limits.attempts + 8)
   // The exact two-Model selection array/records also coexist with the module
   // and child read partitions. Its constructor is not paid by bootstrap.
   assert_eq(plan.models.unwrap().length(), 2)
@@ -3248,7 +3259,7 @@ test "two Model Request adopts one module and all original scopes with one aggre
     2,
   ).unwrap()
   assert_eq(
-    plan.limits.retained_bytes,
+    demand.retained_bytes,
     selected_module.limits.retained_bytes +
     2000L +
     16L +
@@ -3256,7 +3267,7 @@ test "two Model Request adopts one module and all original scopes with one aggre
     selection_retained,
   )
   assert_eq(
-    plan.limits.execution_bytes,
+    demand.execution_bytes,
     selected_module.limits.execution_bytes +
     4000L +
     11L +
@@ -4046,14 +4057,25 @@ fn request_captured_models_original_case(
     plan.captured is Some(original) && physical_equal(original, selected),
   )
   assert_true(plan.source_free is None)
-  assert_eq(plan.limits.attempts, selected.limits.attempts + 8)
+  let compute = installed_mock_models_compute_limits(
+    selected.configuration.unwrap(),
+    selected.limits,
+    2L,
+  ).unwrap()
+  let demand = checked_model_plan_demand(
+    compute,
+    plan.model_limits,
+    plan.models.unwrap().length(),
+    plan.content_prefix,
+  ).unwrap()
+  assert_eq(demand.attempts, selected.limits.attempts + 8)
   if native {
     let initial = client_local_preparation_initial_limits(
       client_local_resource_policy(),
     ).unwrap()
     // The same finite Local charge path must serve a complete Model group;
     // its whole-Run policy ceiling is not a per-binding work requirement.
-    assert_true(plan.limits.planning_work <= initial.planning_work)
+    assert_true(demand.planning_work <= initial.planning_work)
   }
   let scopes = prepare_request_models_read_scopes(parent, input, plan).unwrap()
   let capacity = parent.program_capacity.unwrap()

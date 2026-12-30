@@ -173,11 +173,23 @@ test "same checked Content input shape selects original row and column demand be
     20,
     content_prefix=Some(prefix),
   ).unwrap()
+  let compute = installed_mock_model_compute_limits(
+    selected_module.configuration.unwrap(),
+    selected_module.limits,
+    model._occurrence,
+  ).unwrap()
+  let component = installed_model_demand_limits(model.model_limits, 500L, 700L).unwrap()
+  let demand = checked_model_plan_demand(
+    compute,
+    component,
+    1,
+    model.content_prefix,
+  ).unwrap()
   println(
     "CONTENT_MODEL_DEMAND module_execution=" +
     selected_module.limits.execution_bytes.to_string() +
     " plan_execution=" +
-    model.limits.execution_bytes.to_string(),
+    demand.execution_bytes.to_string(),
   )
   // The actual installed contract quantities now share the original proof
   // codec bound. Enter the SAME Scope, adopt once and retire its originals.
@@ -204,5 +216,5 @@ test "same checked Content input shape selects original row and column demand be
     ordinary.execution_bytes,
   )
   assert_true(prefix.limits.execution_bytes < ordinary.execution_bytes)
-  assert_true(model.limits.execution_bytes < ordinary.execution_bytes)
+  assert_true(demand.execution_bytes < ordinary.execution_bytes)
 }
