@@ -2067,12 +2067,13 @@ fn local_file_row_failure_message(issue : @execution.RowIssue) -> String {
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-invalid-limits"
     MissingOrderedResourceContext =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-ordered-context-missing"
-    RowLimit | LogicalRows(_) =>
+    RowLimit | LogicalRows(_) | JoinInputRowsLimit(..) =>
       if @execution.row_failure_is_row_limit(issue) {
         @local_host.native_local_compute_row_limit_diagnostic().0
       } else {
         "LocalOriginalSourceWorkUnavailable:compute-driver-row-logical-budget-unclassified"
       }
+    AggregateArrayItemsLimit(..) => "ACTQL_E_EXECUTION_LIMIT"
     Evaluation(_, _, original) =>
       local_file_evaluation_kind_failure_message(original.kind)
     Comparison(original) | Aggregation(original) =>

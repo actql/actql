@@ -137,6 +137,8 @@ import {typedJsonLiteralSuccesses, typedJsonLiteralRefusals}
 import {analyticOffsetSuccesses, analyticOffsetRefusals}
   from './analytic-offset-source-input.mjs';
 // Copied unchanged into the external tarball installation by the driver.
+import {aggregateArrayCapacitySuccesses, aggregateArrayCapacityFailures}
+  from './aggregate-array-capacity.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -839,6 +841,8 @@ if (!scopeOnly) {
   scopeInputs.successes.push(...analyticOrderInputs);
   scopeInputs.refusals.push(...analyticOrderRefusals);
   scopeInputs.executionFailures.push(...analyticOrderExecutionFailures);
+  scopeInputs.successes.push(...aggregateArrayCapacitySuccesses);
+  scopeInputs.executionFailures.push(...aggregateArrayCapacityFailures);
   scopeInputs.successes.push(...joinPropertySuccesses);
   scopeInputs.refusals.push(...joinPropertyRefusals);
   scopeInputs.successes.push(...analyticFrameParameterSuccesses);
@@ -1245,6 +1249,7 @@ const cohortRunCount = (cohort: Cohort) => cohort.successes.length + cohort.exec
 const calendarProfile = profileName === 'calendar';
 const guardSourceIo = calendarProfile || profileName === 'source-free-temporal' || profileName === 'source-free-syntax' ||
   profileName === 'source-free-nearest' || profileName === 'source-free-analytic-small' ||
+  profileName === 'source-free-array-small' ||
   sequenceSourceOnly || timeSeriesPrimaryOnly || temporalJoinOnly;
 const useAdoptedSourceFree = adoptedSourceFree || guardSourceIo;
 const realization = declaredFile ? 'https-source-query'
@@ -1252,6 +1257,7 @@ const realization = declaredFile ? 'https-source-query'
 const sourceFreeColdNames = new Set([
   ...calendarSourceSuccesses, ...sequenceSourceSuccesses,
   ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses, ...leftJoinWindowRegressions, fullInputWindow,
+  ...aggregateArrayCapacitySuccesses,
 ].map(item => item.name));
 const retainedPlannerCases = new Set([
   'joined-unnest-star-acquired-json-control', 'having-aggregate-scoped-cte-join-chain',

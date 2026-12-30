@@ -5,7 +5,7 @@ fn select_infer_execution_limits(
   occurrence : @publication_host.ClientInferOccurrence,
   plan : @publication_host.ClientInferPlanGraph?,
   limits : Limits,
-  physical : Bool,
+  source : Source,
 ) -> Result[Limits, Issue] {
   let (ceiling, request_ceiling) = match
     @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
@@ -27,7 +27,7 @@ fn select_infer_execution_limits(
     },
   }
   Ok(
-    if physical && plan is Some(graph) {
+    if source is Physical(_) && plan is Some(graph) {
       {
         ..limits,
         model: {
@@ -53,7 +53,62 @@ pub fn prepared_composed_bounds(
   if !@publication_host.client_infer_occurrence_matches_plan(occurrence, plan) {
     return Err(OriginalCapacity(@publication_host.ForeignInput))
   }
-  select_infer_execution_limits(occurrence, Some(plan), standard_limits(), true)
+  let (host_items, request_bytes) = match
+    @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
+    Ok(ceiling) => ceiling
+    Err(issue) => return Err(Capacity(issue))
+  }
+  let policy = @input.client_local_resource_policy()
+  guard @input.client_local_materialized_row_ceiling(policy) is Some(input_rows) else {
+    return Err(Model(@model.InvalidLimits))
+  }
+  let contract = @publication_host.client_infer_plan_graph_execution_contract(
+    plan,
+  )
+  let attempts = Int64::min(
+    2147483647L,
+    @environment.model_execution_ceiling(contract, TotalAttempts),
+  ).to_int()
+  let items = Int64::min(
+    Int64::min(host_items, input_rows.to_int64()),
+    Int64::min(
+      @publication_host.client_infer_plan_graph_item_maximum(plan),
+      attempts.to_int64(),
+    ),
+  ).to_int()
+  let request_bytes = Int64::min(request_bytes, standard_model_request_bytes)
+  let limits = infer_execution_limits(
+    input_rows,
+    items,
+    attempts,
+    request_bytes,
+    @environment.model_execution_ceiling(contract, TotalWireBytes),
+  )
+  let component = limits.model.ledger
+  let task = @environment.model_execution_task(contract)
+  guard @input.client_local_preparation_initial_limits(policy) is Some(physical) &&
+    @model.durable_model_attempt_retained_bytes(
+      task,
+      request_bytes + limits.model.max_response_bytes,
+    )
+    is Some(per_item_retained) &&
+    @model.durable_model_attempt_proof_retained_bytes(task)
+    is Some(per_item_proof) else {
+    return Err(Model(@model.InvalidLimits))
+  }
+  let retained_bytes = Int64::min(
+    physical.retained_bytes,
+    component.retained_bytes +
+    items.to_int64() * (per_item_retained + per_item_proof),
+  )
+  Ok({
+    ..limits,
+    model: {
+      ..limits.model,
+      max_work: limits.input.max_work,
+      ledger: { ..component, retained_bytes, },
+    },
+  })
 }
 
 ///|
@@ -84,14 +139,9 @@ pub fn check_original_composed_preparation(
 }
 
 ///|
-/// Independently allocated records of the existing prepared-bounds selection.
-/// Standard Limits constructs fifteen records (sixteen references and fifty-
-/// eight scalar fields). The Host clamp creates two outer/Model pairs and
-/// one Ledger: five headers, sixteen references and twenty scalar fields.
-/// Nested immutable values remain aliases; this inventories no payload copy,
-/// Scope, authorization, provider, or engine/GC heap policy.
-/// The installing caller admits these units on its SAME Request before calling
-/// prepared_composed_bounds; fixed VM/getter frames retain their Host baseline.
+/// Keep the installed preparation envelope for the selected bounds, including
+/// the immutable Local resource-policy projection. This does not allocate a
+/// Scope, provider or Run Ledger.
 pub fn prepared_composed_bounds_construction() -> @relation.PreparationRepresentationUnits {
   {
     record_headers: 20L,

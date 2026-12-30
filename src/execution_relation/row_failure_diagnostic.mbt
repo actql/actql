@@ -49,6 +49,8 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
     Aggregation(ComparisonDomainNotImplemented) =>
       Some("aggregation.comparison_domain_not_implemented")
     RowLimit => Some("rows.row_limit")
+    JoinInputRowsLimit(..) => Some("join.input_rows_limit")
+    AggregateArrayItemsLimit(..) => Some("aggregate.array_items_limit")
     InvalidRowLimits => Some("rows.invalid_limits")
     AssertionPredicate(_) => Some("assertion.predicate_failed")
     AssertionNullKey(_, _) => Some("assertion.null_key")
@@ -115,7 +117,7 @@ pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
 /// A logical input count is a row refusal. Failed budget state, invalid
 /// limits and other dimensions do not establish an exceeded row count.
 pub fn row_failure_is_row_limit(issue : RowIssue) -> Bool {
-  issue is (RowLimit | LogicalRows(InputRowLimit))
+  issue is (RowLimit | LogicalRows(InputRowLimit) | JoinInputRowsLimit(..))
 }
 
 ///|

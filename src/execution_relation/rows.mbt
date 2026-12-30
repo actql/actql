@@ -36,6 +36,8 @@ pub(all) enum RowIssue {
   NestItemLimit(Int32)
   NestEnvelope(NestEnvelopeScope)
   TemporalPrecisionUnavailable
+  JoinInputRowsLimit(actual~ : Int32, limit~ : Int32)
+  AggregateArrayItemsLimit(actual~ : Int64, limit~ : Int64)
 }
 
 ///|

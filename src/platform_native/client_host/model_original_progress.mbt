@@ -55,7 +55,8 @@ fn model_item_limit_compute_issue(
   issue : @infer.Issue,
 ) -> @connector.FixedComputeIssue? {
   match issue {
-    Model(@model.ItemLimit) => Some(@connector.ModelItemLimit)
+    Input(@local.Mapping(@execution.ItemLimit)) | Model(@model.ItemLimit) =>
+      Some(@connector.ModelItemLimit)
     _ => None
   }
 }

@@ -62,3 +62,23 @@ test "Local analytic retains all columns over one thousand original row occurren
   })
   assert_eq(rows.map(row => @json.parse(row)), expected)
 }
+
+///|
+test "packaged ARRAY_AGG item default matches the materializing Local row ceiling" {
+  let value = @json.parse(
+    @publication_host.client_local_product_assets().environment,
+  )
+  guard value is Object(environment) &&
+    environment.get("host_policy_profile") is Some(Object(host)) &&
+    host.get("capacity") is Some(Object(capacity)) else {
+    fail("packaged CheckEnvironment policy")
+  }
+  let rows = client_local_materialized_row_ceiling(
+    client_local_resource_policy(),
+  ).unwrap()
+  assert_eq(
+    capacity.get("max_aggregate_array_items"),
+    Some(Json::number(rows.to_double())),
+  )
+  assert_eq(capacity.get("max_nested_value_bytes"), Some(Json::number(1000)))
+}

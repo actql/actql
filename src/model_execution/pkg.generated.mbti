@@ -129,6 +129,10 @@ pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relati
 
 pub fn default_portable_generation_http() -> @wire.PortableGenerationHttp
 
+pub fn durable_model_attempt_proof_retained_bytes(@check_environment.ModelTaskContract) -> Int64?
+
+pub fn durable_model_attempt_retained_bytes(@check_environment.ModelTaskContract, Int64) -> Int64?
+
 pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
 
 pub fn encode_model_call_settlement_index(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32, settled_at? : String?, collect? : (String, @run_publication.RunEvidenceValue) -> Unit) -> Result[Bytes, ModelCallEntryJournalIssue]

@@ -19,6 +19,8 @@ fn row_issue_label(issue : RowIssue) -> String {
     InputMismatch => "InputMismatch"
     InvalidRows => "InvalidRows"
     RowLimit => "RowLimit"
+    JoinInputRowsLimit(..) => "JoinInputRowsLimit"
+    AggregateArrayItemsLimit(..) => "AggregateArrayItemsLimit"
     InvalidRowLimits => "InvalidRowLimits"
     MissingOrderedResourceContext => "MissingOrderedResourceContext"
     LogicalRows(_) => "LogicalRows"

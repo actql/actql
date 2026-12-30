@@ -218,6 +218,14 @@ pub fn client_infer_plan_graph_item_limit(
 }
 
 ///|
+/// The checked ceiling combines the original Host, Task, row proof and MAX ITEMS.
+pub fn client_infer_plan_graph_item_maximum(
+  value : ClientInferPlanGraph,
+) -> Int64 {
+  @checked.infer_item_limit_maximum(value.item_limit)
+}
+
+///|
 /// The exact checked execution contract retained by this selected graph.
 /// Reading it grants neither dependency admission nor provider authority.
 pub fn client_infer_plan_graph_execution_contract(

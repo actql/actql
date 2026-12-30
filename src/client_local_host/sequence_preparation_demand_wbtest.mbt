@@ -19,13 +19,13 @@ fn sequence_demand_fixture(
       new="\"max_artifact_rows\":" + selected_rows,
     )
     .replace(
-      old="sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18",
-      new="sha256:9d444e11f22b1aae40f99d6a556065d10bbd9b4285e87d8c0fa736de06ee3dc1",
+      old="sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6",
+      new="sha256:5e425b7904eeac7d32acdd7ed1c900f65b6eaf8d3989d1b9cbe33f0e3afbc0b8",
     )
   assert_true(environment_wire != assets.environment)
   let environment = @publication_host.admit_client_check_environment(
     environment_wire,
-    "sha256:9d444e11f22b1aae40f99d6a556065d10bbd9b4285e87d8c0fa736de06ee3dc1",
+    "sha256:5e425b7904eeac7d32acdd7ed1c900f65b6eaf8d3989d1b9cbe33f0e3afbc0b8",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

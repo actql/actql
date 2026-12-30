@@ -181,6 +181,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/analytic-distinct-frame-source-input.mjs', 'analytic-distinct-frame-source-input.mjs'],
   ['scripts/fixtures/short-rows-source-input.mjs', 'short-rows-source-input.mjs'],
   ['scripts/fixtures/order-window-source-input.mjs', 'order-window-source-input.mjs'],
+  ['scripts/fixtures/aggregate-array-capacity.mjs', 'aggregate-array-capacity.mjs'],
   ['scripts/fixtures/set-by-name-list-source-input.mjs', 'set-by-name-list-source-input.mjs'],
   ['scripts/fixtures/set-corresponding-source-input.mjs', 'set-corresponding-source-input.mjs'],
   ['scripts/fixtures/set-join-source-input.mjs', 'set-join-source-input.mjs'],

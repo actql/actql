@@ -867,3 +867,49 @@ test "Native Local Values retains the supplied Ledger and never replaces an exha
     database.close_checked().unwrap()
   }
 }
+
+///|
+test "Values confirms typed JOIN, array and Model item limits while preserving uncertain ownership failures" {
+  for
+    cause in [
+      @connector.Execution(
+        @execution.Rows(0, JoinInputRowsLimit(actual=1001, limit=1000)),
+      ),
+      @connector.Execution(
+        @execution.Rows(0, AggregateArrayItemsLimit(actual=1001L, limit=1000L)),
+      ),
+      @connector.ModelItemLimit,
+    ] {
+    for
+      driver in [
+        @local_driver.LocalDispatchIssue::Configuration(cause),
+        Execution(@strategy.Compute(cause)),
+      ] {
+      let terminal = original_values_terminal_failure(Execution(Driver(driver)))
+      assert_true(terminal is ValuesCapacityExceeded(_))
+      assert_eq(terminal.diagnostic().0, Some("ACTQL_E_EXECUTION_LIMIT"))
+    }
+  }
+  assert_true(
+    original_values_terminal_failure(Execution(Fenced))
+    is UnclassifiedValuesFailure,
+  )
+  assert_true(
+    original_values_terminal_failure(
+      Execution(Driver(Configuration(ComputeUnsupported))),
+    )
+    is UnclassifiedValuesFailure,
+  )
+  for
+    driver in [
+      @local_driver.LocalDispatchIssue::Configuration(
+        Execution(Rows(0, OwnerMismatch)),
+      ),
+      Execution(@strategy.Compute(Execution(Rows(0, OwnerMismatch)))),
+    ] {
+    assert_true(
+      original_values_terminal_failure(Execution(Driver(driver)))
+      is UnclassifiedValuesFailure,
+    )
+  }
+}

@@ -1155,8 +1155,13 @@ fn original_source_compute_refusal(
         Configuration(@connector.ModelItemLimit)
         | Execution(@strategy.Compute(@connector.ModelItemLimit)),
       ),
-    ) if first_model_start is Some(FirstValuesStart(start)) &&
-      start.first_physical_start_revision() is Some(_) => Some(ModelItemLimit)
+    ) =>
+      if first_model_start is Some(FirstValuesStart(start)) &&
+        start.first_physical_start_revision() is Some(_) {
+        Some(ModelItemLimit)
+      } else {
+        None
+      }
     LocalExecution(Driver(driver)) if native_local_driver_row_limit(driver) =>
       Some(ComputeRowLimit)
     LocalExecution(

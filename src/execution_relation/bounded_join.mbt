@@ -693,8 +693,9 @@ pub fn start_bounded_join(
   }
   let left_count = fixed_relation_read_row_count(left)
   let right_count = fixed_relation_read_row_count(right)
-  if left_count > max_rows || right_count > max_rows {
-    return Err(Rows(RowLimit))
+  let actual = Int32::max(left_count, right_count)
+  if actual > max_rows {
+    return Err(Rows(JoinInputRowsLimit(actual~, limit=max_rows)))
   }
   let profile = @lower.join_kernel_profile(kernel)
   let mut ceiling = max_rows

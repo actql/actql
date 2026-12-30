@@ -8,17 +8,31 @@ priv struct ModelAttemptProofCapacity {
 }
 
 ///|
+priv enum ModelAttemptProofReport {
+  BaseProof
+  WithProviderReport
+}
+
+///|
+pub fn durable_model_attempt_proof_retained_bytes(
+  task : @environment.ModelTaskContract,
+) -> Int64? {
+  model_attempt_proof_construction(task, WithProviderReport).map(parts => {
+    parts.0
+  })
+}
+
+///|
 // The three existing flat codecs are attempt/accounting/outcome. They own
 // fixed keys, SHA256 IDs, scalar quantities and a closed failure vocabulary;
 // no response/input tree or maximum permitted call inventory is copied here.
 fn model_attempt_proof_construction(
-  state : ModelState,
-  slot_cid : String,
-  reported_response~ : Bool = false,
+  task : @environment.ModelTaskContract,
+  report : ModelAttemptProofReport,
 ) -> (Int64, Int64)? {
   let names = "actql-model-call-attempt/0.1actql-model-attempt-accounting/0.1actql-model-attempt-outcome/0.1versionattempt_cidslot_cidrun_definition_cidmodel_task_cidfixed_request_cidauthority_evidence_cidprovider_idattemptcumulative_workuncertain_wire_bytesinput_tokensoutput_tokenscost_unitsduration_msreservationtokenscategoryfailure"
   let report_keys = "reported_responseraw_response_artifact_cidresponse_profile_cidobserved_atprovider_reported_model_idprovider_request_idfinish_reasonresponse_completeprovider_metadata"
-  let report_text = if reported_response {
+  let report_text = if report is WithProviderReport {
     report_keys.length().to_int64() +
     2L * 71L +
     64L +
@@ -31,12 +45,10 @@ fn model_attempt_proof_construction(
   }
   let text = names.length().to_int64() +
     report_text +
-    @environment.model_task_connector(state.task).length().to_int64() +
-    slot_cid.length().to_int64() +
-    state.fixed_request_cid.length().to_int64() +
-    // Four protocol-sized CID fields and closed outcome/failure tags. The
+    @environment.model_task_connector(task).length().to_int64() +
+    // Six protocol-sized CID fields and closed outcome/failure tags. The
     // quantities use at most20 decimal units in these SAME fixed codecs.
-    4L * 71L +
+    6L * 71L +
     "result_unknownokprovider_failurecontract_violationcancelleddeadlineoutput_identityoutput_valuebudget_exceeded"
     .length()
     .to_int64() +
@@ -44,7 +56,7 @@ fn model_attempt_proof_construction(
   let wire = Int64::min(16384L, 6L * text)
   // Count the closed report fields plus its optional one-pair metadata.
   // Include their parser/converter records and writer key/value tuples.
-  let report_fields = if reported_response { 9L } else { 0L }
+  let report_fields = if report is WithProviderReport { 9L } else { 0L }
   guard @shape.collection_construction_extent({
       records: 96L + 8L * report_fields,
       record_references: 256L + 16L * report_fields,
@@ -53,14 +65,14 @@ fn model_attempt_proof_construction(
       reference_items: 192L + 8L * report_fields,
       scalar_arrays: 0L,
       scalar_items: 0L,
-      maps: if reported_response {
+      maps: if report is WithProviderReport {
         5L
       } else {
         3L
       },
       map_entries: 48L +
       report_fields +
-      (if reported_response { 1L } else { 0L }),
+      (if report is WithProviderReport { 1L } else { 0L }),
     })
     is Some(tree) &&
     @encode.text_writer_construction_inventory(wire.to_int(), 256, 8)
@@ -140,7 +152,7 @@ fn prepare_original_model_attempt_proof(
     state.call_scope is Some(scope) &&
     startup.scope is Some(original) &&
     physical_equal(scope, original) &&
-    model_attempt_proof_construction(state, slot_cid) is Some((r, e)) else {
+    model_attempt_proof_construction(state.task, BaseProof) is Some((r, e)) else {
     return Err(OutputIdentity)
   }
   grow_original_model_attempt_proof(state, r, e)
@@ -160,12 +172,8 @@ fn prepare_original_model_attempt_report(
   guard request.slot == state.physical_next_slot &&
     model_slot_send_eligible(state, request.slot) &&
     original_model_attempt_proof_capacity_current(state) &&
-    model_attempt_proof_construction(state, request.slot_cid) is Some((base, _)) &&
-    model_attempt_proof_construction(
-      state,
-      request.slot_cid,
-      reported_response=true,
-    )
+    model_attempt_proof_construction(state.task, BaseProof) is Some((base, _)) &&
+    model_attempt_proof_construction(state.task, WithProviderReport)
     is Some((retained, workspace)) &&
     retained >= base else {
     return Err(OutputIdentity)

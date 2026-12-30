@@ -191,6 +191,14 @@ pub fn client_local_capacity_refusal(
         @connector.Execution(@execution.Rows(_, AnalyticEnvelope(scope))),
       ),
     ) => !(scope is Measurement)
+    Configuration(
+      @connector.Execution(@execution.Rows(_, AggregateArrayItemsLimit(..))),
+    )
+    | Execution(
+      @strategy.Compute(
+        @connector.Execution(@execution.Rows(_, AggregateArrayItemsLimit(..))),
+      ),
+    ) => true
     _ => false
   }
 }

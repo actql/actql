@@ -638,12 +638,7 @@ fn start_occurrence(
     return Err(Model(@model.RequestIdentity))
   }
   let limits = match
-    select_infer_execution_limits(
-      occurrence,
-      plan,
-      limits,
-      source is Physical(_),
-    ) {
+    select_infer_execution_limits(occurrence, plan, limits, source) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1912,19 +1907,34 @@ pub fn standard_model_attempt_transfer_bytes() -> Int64 {
 }
 
 ///|
-/// Existing installed Local bounds for the initial source-free configuration.
-/// This preset does not resolve model policy, dependencies or authorization.
+/// Small standalone preset used by execution fixtures. Installed execution
+/// derives its bounds from the checked Plan.
 pub fn standard_limits() -> Limits {
+  infer_execution_limits(100, 100, 100, standard_model_request_bytes, 13107200L)
+}
+
+///|
+fn infer_execution_limits(
+  input_rows : Int32,
+  items : Int32,
+  attempts : Int32,
+  request_bytes : Int64,
+  transfer_bytes : Int64,
+) -> Limits {
   let values : @relation.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 500000,
     max_depth: 100,
     max_work: 20000000,
   }
+  let max_mapped_value_bytes = 10000L
+  let retained_bytes = @input.client_local_preparation_initial_limits(
+      @input.client_local_resource_policy(),
+    ).unwrap().retained_bytes
   {
     input: {
       rows: {
-        max_rows: 100,
+        max_rows: input_rows,
         metadata_entries: 10000,
         retained_entries: 10000,
         operation_entries: 10000,
@@ -1941,7 +1951,7 @@ pub fn standard_limits() -> Limits {
       max_depth: values.max_depth,
     },
     mapping: {
-      max_items: 100,
+      max_items: items,
       max_work: values.max_work,
       max_frames: 100,
       max_workspace_slots: 10000,
@@ -1951,33 +1961,36 @@ pub fn standard_limits() -> Limits {
         max_text_bytes: values.max_text_bytes,
       },
       logical: {
-        max_input_rows: 100L,
-        max_value_bytes: 10000L,
-        max_live_value_bytes: 100000L,
+        max_input_rows: items.to_int64(),
+        max_value_bytes: max_mapped_value_bytes,
+        max_live_value_bytes: Int64::min(
+          retained_bytes,
+          Int64::max(100000L, max_mapped_value_bytes * items.to_int64()),
+        ),
         max_work: values.max_work.to_int64(),
       },
     },
     model: {
-      max_items: 100,
+      max_items: items,
       max_work: 10000,
-      max_request_bytes: standard_model_request_bytes,
+      max_request_bytes: request_bytes,
       max_response_bytes: standard_model_response_bytes,
       value_limits: { max_nodes: 10000, max_depth: 64, max_text_bytes: 65536, },
       ledger: {
         planning_work: 10000,
-        attempts: 100,
-        holdings: 100,
-        transfer_bytes: 13107200L,
+        attempts,
+        holdings: items,
+        transfer_bytes,
         retained_bytes: 6553600L,
         execution_bytes: 6553600L,
       },
     },
-    output_rows: 100,
+    output_rows: items,
     output_values: values,
     output_work: values.max_work,
     output_workspace: 10000,
     identity: {
-      rows: 100,
+      rows: items,
       wire: {
         max_columns: 100,
         max_order_work: 10000,

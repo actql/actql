@@ -467,15 +467,19 @@ fn advance_model_step(
         state.reservation_next_slot += 1
         return @bounded.Continue(1, 1)
       }
-      let transfer = state.limits.max_request_bytes +
+      let transfer = original_model_attempt_transfer(state).bytes()
+      let body_bytes = state.limits.max_request_bytes +
         state.limits.max_response_bytes
-      let retention = state.limits.max_request_bytes +
-        state.limits.max_response_bytes +
-        (if state.dispatch_admission is Some(_) || state.durable_calls {
-          81920L + model_attachment_evidence_bytes(state.task)
-        } else {
-          0L
-        })
+      let retention = if state.dispatch_admission is Some(_) ||
+        state.durable_calls {
+        guard durable_model_attempt_retained_bytes(state.task, body_bytes)
+          is Some(retention) else {
+          return @bounded.Failed(InvalidLimits, 1, 1)
+        }
+        retention
+      } else {
+        body_bytes
+      }
       let execution = if state.physical_preflight is Some(_) {
         physical_preflight_metadata_bytes
       } else {
@@ -1078,8 +1082,11 @@ fn start_model_owned(
     return Err(InvalidLimits)
   }
   if (dispatch_admission is Some(_) || durable_calls) &&
-    limits.max_request_bytes + limits.max_response_bytes >
-    9223372036854775807L - 81920L - model_attachment_evidence_bytes(task) {
+    durable_model_attempt_retained_bytes(
+      task,
+      limits.max_request_bytes + limits.max_response_bytes,
+    )
+    is None {
     return Err(InvalidLimits)
   }
   if call_scope is Some(scope) &&
@@ -1739,14 +1746,53 @@ fn mark_model_attempt_entered(
   state : ModelState,
   reservation : @resources.Reservation,
 ) -> Result[Unit, @resources.LedgerIssue] {
-  if state.source is Provider(provider) &&
-    provider.invocation is OriginalMock(_) {
-    @resources.consume_reserved_attempt(state.ledger, reservation)
+  match original_model_attempt_transfer(state) {
+    NoTransport =>
+      @resources.consume_reserved_attempt(state.ledger, reservation)
+    TransportAttempt(bytes) =>
+      @resources.mark_transfer_uncertain(state.ledger, reservation, bytes)
+  }
+}
+
+///|
+priv enum ModelAttemptTransfer {
+  NoTransport
+  TransportAttempt(Int64)
+}
+
+///|
+fn ModelAttemptTransfer::bytes(self : Self) -> Int64 {
+  match self {
+    NoTransport => 0L
+    TransportAttempt(bytes) => bytes
+  }
+}
+
+///|
+/// The same original installed invocation determines transport reservation,
+/// entry accounting and saved-attempt census. Typed answer custody and the
+/// attempt still count even when the installed operation has no transport.
+fn original_model_attempt_transfer(state : ModelState) -> ModelAttemptTransfer {
+  match state.source {
+    Provider({ invocation: OriginalMock(_), .. }) => NoTransport
+    _ =>
+      TransportAttempt(
+        state.limits.max_request_bytes + state.limits.max_response_bytes,
+      )
+  }
+}
+
+///|
+/// Retained envelope for an existing durable request and response. The
+/// attached evidence comes from the checked Task, never a provider guess.
+pub fn durable_model_attempt_retained_bytes(
+  task : @environment.ModelTaskContract,
+  body_bytes : Int64,
+) -> Int64? {
+  let evidence_bytes = 81920L + model_attachment_evidence_bytes(task)
+  if body_bytes < 0L || body_bytes > 9223372036854775807L - evidence_bytes {
+    None
   } else {
-    @resources.mark_transfer_uncertain(
-      state.ledger,
-      reservation,
-      state.limits.max_request_bytes + state.limits.max_response_bytes,
-    )
+    Some(body_bytes + evidence_bytes)
   }
 }

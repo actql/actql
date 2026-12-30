@@ -26,6 +26,10 @@ import {assertNativeCapacityFailedRun, nativeCapacityRunRecords} from './fixture
 import {nativeFiniteRunPolicyFixture, numericPublicationCapacity, numericResultStore} from './fixtures/native-finite-run-policy.mjs';
 import {assertLargeDefaultResult, largeDefaultResultProgram} from './fixtures/large-default-result.mjs';
 import {analyticInputQuotaFailure, explicitAnalyticCapacity, fullInputWindow, leftJoinWindowRegressions} from './fixtures/order-window-source-input.mjs';
+import {aggregateArrayCapacityFailure, aggregateArrayCapacitySuccess, explicitAggregateArrayCapacity}
+  from './fixtures/aggregate-array-capacity.mjs';
+import {assertMockInferItemRows, mockInferItemCases, mockInferItemJournal, prepareMockInferItemCase}
+  from './fixtures/mock-infer-item-capacity.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
   jsonValueOriginals,
@@ -66,7 +70,7 @@ type OperatorOptions = OperatorMaterials & {
   maxArtifactRows?: number | null;
   resultPayloadBytes?: number;
   stdoutFormats?: readonly string[];
-  analyticCapacity?: typeof explicitAnalyticCapacity;
+  capacity?: typeof explicitAnalyticCapacity | typeof explicitAggregateArrayCapacity;
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
 type ResourceRow = Readonly<Record<string, unknown>>;
@@ -760,6 +764,44 @@ async function observeNativeMockLargeDefaultResult({root, cli}: RootCli) {
   console.log(JSON.stringify({fixture: 'mock-large-default-result', runId: state.run_id, ...result}));
 }
 
+async function observeNativeMockInferItemCapacity({root, cli}: RootCli) {
+  for (const testCase of mockInferItemCases) {
+    const project = join(root, 'mock-items-' + testCase.name);
+    await cli(['init', '--template', 'churn-risk-mock', project], root);
+    const {format, text} = await prepareMockInferItemCase(project, testCase);
+    const file = 'infer.' + format;
+    await writeFile(join(project, file), text);
+    const expectedStatus = testCase.sent > 0 ? 'succeeded' : 'failed';
+    const execution = await cli(['run', file, '--format', format === 'aql' ? 'aql-text' : format, '--json'],
+      project, testCase.sent > 0 ? 0 : 1);
+    const state = JSON.parse(execution.stdout) as NativeRunState & {terminal_error?: {code: string}};
+    assert.equal(state.status, expectedStatus, JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    const beforeCold = mockInferItemJournal(project);
+    assert.equal(beforeCold.runs, 1);
+    assert.equal(beforeCold.entries, testCase.sent);
+    assert.equal(beforeCold.settlements, testCase.sent);
+    await unlink(join(project, file));
+    const cold = await cli(['status', state.run_id, '--json'], project);
+    assert(execution.pid && cold.pid);
+    assert.notEqual(execution.pid, cold.pid);
+    const saved = JSON.parse(cold.stdout) as typeof state;
+    assert.equal(saved.run_id, state.run_id);
+    assert.equal(saved.status, expectedStatus);
+    assert.equal(saved.control?.physical_stop, 'confirmed');
+    if (testCase.sent > 0) {
+      const result = await cli(['result', state.run_id, '--result', 'updates', '--format', 'jsonl'], project);
+      const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+      assertMockInferItemRows(rows, testCase.sent);
+    } else {
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+      assert.deepEqual(saved.terminal_error, state.terminal_error);
+      assert.equal(beforeCold.publications, 0);
+    }
+    assert.deepEqual(mockInferItemJournal(project), beforeCold);
+  }
+}
+
 export async function observeNativeFileSourceNumeric({root, cli}: RootCli) {
   const project = join(root, 'numeric-file-source');
   await cli(['init', '--template', 'churn-risk-mock', project], root);
@@ -918,7 +960,7 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
 export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows, maxArtifactRows = maxRows,
   journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
-  stdoutFormats = ['jsonl'], resultPayloadBytes = 16777216, analyticCapacity}: OperatorOptions) {
+  stdoutFormats = ['jsonl'], resultPayloadBytes = 16777216, capacity: capacityOverrides}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
@@ -932,7 +974,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
   const environment = JSON.parse(assets.environment) as ConfigurationEnvironment;
   delete environment.evidence_bundle_cid;
-  const capacity = Object.assign(environment.host_policy_profile.capacity, numericPublicationCapacity(maxRows), analyticCapacity);
+  const capacity = Object.assign(environment.host_policy_profile.capacity, numericPublicationCapacity(maxRows), capacityOverrides);
   if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
   else capacity.max_artifact_rows = maxArtifactRows;
   environment.evidence_bundle_cid = cid(environment);
@@ -1967,6 +2009,8 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
     await phase('Mock default Result capacity', () => observeNativeMockLargeDefaultResult({root, cli}));
+    await phase('Native Mock INFER plans item capacity before dispatch and reopens the original Run',
+      () => observeNativeMockInferItemCapacity({root, cli}));
     const fileSourceNumeric = await phase('file-numeric', () => observeNativeFileSourceNumeric({root, cli}));
     const fileTaskBoundary = await phase('file-task-boundary', () => observeNativeFileTaskBoundary({root, cli, environment: env}));
     await writeFile(join(project, 'query.sql'), 'SELECT 1 AS n\n');
@@ -2093,7 +2137,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const quotaProject = join(root, 'analytic-explicit-quota');
       const {configuration} = await prepareNativeNumericOperator({
         project: quotaProject, assets: numericAssets, libraries: numericLibraries, runtimeWire,
-        maxRows: 16, includeSqlResult: true, analyticCapacity: explicitAnalyticCapacity,
+        maxRows: 16, includeSqlResult: true, capacity: explicitAnalyticCapacity,
       });
       const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], quotaProject, code);
       await command(['adopt', '--initialize-signing', '--json']);
@@ -2105,6 +2149,46 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const refused = await command(['run', file, '--format', 'sql', '--json'], 1);
       const failed = await assertNativeCapacityFailedRun(refused, terminal.code, readRecords,
         before, runId => command(['status', runId, '--json']), resultNames[0]);
+      assert.ok(failed.terminal_error.message.includes(terminal.cause));
+    });
+    await phase('Native packaged ARRAY_AGG returns 1,001 items on the original cold Run', async () => {
+      const configuredProject = join(root, 'array-packaged-capacity');
+      await cli(['init', '--template', 'source-free', configuredProject], root);
+      const command = (args: readonly string[]) => cli(args, configuredProject);
+      const {name, text, expected, resultName} = aggregateArrayCapacitySuccess;
+      const file = name + '.json';
+      await writeFile(join(configuredProject, file), text);
+      const state = JSON.parse((await command(['run', file, '--format', 'json', '--json'])).stdout) as NativeRunState;
+      assert.equal(state.status, 'succeeded');
+      const database = join(configuredProject, '.actql', stateDirectory, journalDatabaseFile);
+      const before = nativeCapacityRunRecords(database);
+      await unlink(join(configuredProject, file));
+      const found = JSON.parse((await command(['status', state.run_id, '--json'])).stdout) as NativeRunState;
+      assert.equal(found.run_id, state.run_id);
+      assert.equal(found.status, 'succeeded');
+      assert.equal(found.control?.physical_stop, 'confirmed');
+      const result = await command(['result', state.run_id, '--result', resultName, '--format', 'jsonl']);
+      assert.deepEqual(rows(result.stdout), expected);
+      const committedWork = (entries: ReturnType<typeof nativeCapacityRunRecords>) =>
+        entries.filter(item => item.namespace !== 'client_submitted_intents');
+      assert.deepEqual(committedWork(nativeCapacityRunRecords(database)), committedWork(before));
+    });
+    await phase('Native explicit ARRAY_AGG item quota saves the returned failure', async () => {
+      const configuredProject = join(root, 'array-explicit-quota');
+      const {configuration} = await prepareNativeNumericOperator({
+        project: configuredProject, assets: numericAssets, libraries: numericLibraries, runtimeWire,
+        maxRows: 1001, capacity: explicitAggregateArrayCapacity,
+      });
+      const command = (args: readonly string[], code = 0) => cli([...configuration, ...args], configuredProject, code);
+      await command(['adopt', '--initialize-signing', '--json']);
+      const {name, text, terminal, resultNames: [resultName]} = aggregateArrayCapacityFailure;
+      const file = name + '.json';
+      await writeFile(join(configuredProject, file), text);
+      const readRecords = () => nativeCapacityRunRecords(join(configuredProject, stateDirectory, journalDatabaseFile));
+      const before = readRecords();
+      const refused = await command(['run', file, '--format', 'json', '--json'], 1);
+      const failed = await assertNativeCapacityFailedRun(refused, terminal.code, readRecords,
+        before, runId => command(['status', runId, '--json']), resultName);
       assert.ok(failed.terminal_error.message.includes(terminal.cause));
     });
     await phase('Native Local equal-key JOIN reports the configured Result byte limit and leaves no partial payload',

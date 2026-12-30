@@ -219,7 +219,7 @@ fn local_product_policy_originals(
   guard @run_host.client_local_product_default_environment(
       environment,
       ordinary~,
-      model_request_bytes=@infer.standard_limits().model.max_request_bytes,
+      model_request_bytes=@run_host.STANDARD_MODEL_REQUEST_BYTES,
     )
     is Ok((environment, cid)) else {
     stop("LocalProductDefaultsNotAdmitted")

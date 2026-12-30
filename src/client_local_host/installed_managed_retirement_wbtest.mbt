@@ -1,7 +1,7 @@
 ///|
 test "installed managed retirement tombstone rejects new borrows" {
   let assets = @publication_host.client_local_product_assets()
-  let cid = "sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18"
+  let cid = "sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6"
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
     cid,

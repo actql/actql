@@ -395,6 +395,6 @@ fn check_original_mock_saved_attempt(
     } else {
       state.unknown_calls.length()
     },
-    state.limits.max_request_bytes + state.limits.max_response_bytes,
+    original_model_attempt_transfer(state).bytes(),
   )
 }

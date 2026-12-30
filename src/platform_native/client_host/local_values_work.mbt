@@ -240,25 +240,9 @@ fn NativeClientValuesWork::execution_failure(
   )
   // Only an entered kernel rejection or a confirmed quota refusal can
   // terminalize this Run after the publication owner acknowledges cleanup.
-  let definite = match issue {
-    Execution(ModelActivationRefused | ModelDispatchRefused(_)) => true
-    Execution(Driver(driver)) =>
-      @local.client_local_capacity_refusal(driver) ||
-      driver
-      is (CaptureWorkRefusal(_, _, _, _)
-      | Configuration(
-        Execution(InputLimit | Rows(_, RowLimit | Evaluation(_, _, _))),
-      )
-      | Configuration(ModelItemLimit)) ||
-      (
-        driver is Configuration(cause) &&
-        !(cause is @connector.Execution(@execution.InputSet)) &&
-        cause.is_data_rejection()
-      )
-    _ => false
-  }
   let failed_start = match self.start {
-    FirstValuesStart(start) if definite => Some(start)
+    FirstValuesStart(start) if !(original_values_terminal_failure(issue)
+      is UnclassifiedValuesFailure) => Some(start)
     _ => None
   }
   local_values_work_failure(
@@ -809,6 +793,7 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 
 ///|
 priv enum NativeLocalValuesTerminalFailure {
+  UnclassifiedValuesFailure
   UnpublishedValues(String?)
   Signed64SumOutOfRange
   ValuesCapacityExceeded(String)
@@ -821,6 +806,7 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
   self : Self,
 ) -> (String?, String?) {
   match self {
+    UnclassifiedValuesFailure => (None, None)
     UnpublishedValues(message) => (None, message)
     Signed64SumOutOfRange => {
       let (code, message) = @execution.signed64_sum_overflow_diagnostic()
@@ -876,16 +862,20 @@ fn original_values_terminal_failure(
     Execution(ModelDispatchRefused(refusal)) =>
       return ModelDispatchFailure(refusal)
     Execution(Driver(issue)) => issue
-    _ => return UnpublishedValues(None)
+    _ => return UnclassifiedValuesFailure
   }
-  // A logical input count identifies the exhausted resource. The generic
-  // RowLimit below can also describe a workspace or control limit.
-  if driver_row_limit(issue) is Some(LogicalRows(InputRowLimit)) {
+  // A logical input count identifies the exhausted resource. Generic RowLimit
+  // retains the existing bounded-run outcome without claiming a resource.
+  if driver_row_limit(issue)
+    is Some(LogicalRows(InputRowLimit) | JoinInputRowsLimit(..)) {
     return ValuesCapacityExceeded(native_local_compute_row_limit_diagnostic().1)
   }
   match issue {
     Configuration(@connector.Execution(@execution.InputLimit)) =>
       return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
+    Configuration(@connector.ModelItemLimit)
+    | Execution(@strategy.Compute(@connector.ModelItemLimit)) =>
+      return ValuesCapacityExceeded("Model input exceeded its item limit")
     Configuration(@connector.Execution(@execution.Rows(_, row)))
     | Execution(
       @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),
@@ -928,7 +918,8 @@ fn original_values_terminal_failure(
         @local_driver.local_managed_failure_cause(issue).unwrap() +
         ".",
       )
-    _ => UnpublishedValues(None)
+    Some(CaptureWork(Unspecified, ..)) => UnpublishedValues(None)
+    _ => UnclassifiedValuesFailure
   }
 }
 

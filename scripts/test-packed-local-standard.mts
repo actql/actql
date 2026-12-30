@@ -13,6 +13,7 @@ import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
 import {lockedClientDuckDB, lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
+import {mockInferItemCases} from './fixtures/mock-infer-item-capacity.mjs';
 
 type InstalledManifest = NonNullable<Parameters<typeof inspectInstalledConnectorBins>[1]> & {
   dependencies: Record<string, string>; peerDependencies?: Record<string, unknown>;
@@ -138,6 +139,24 @@ delete mockInferEnvironment.OPENAI_API_KEY;
 delete mockInferEnvironment.OPENAI_BASE_URL;
 for (const phase of ['fresh', 'cold', 'edited', 'cold-edited']) {
   console.log(run(process.execPath, [mockInferFixture, phase], mockInferProject, mockInferEnvironment).trimEnd());
+}
+const itemCapacityFixture = join(root, 'packed-mock-infer-item-capacity.mjs');
+for (const name of ['mock-infer-item-capacity.mjs', 'packed-mock-infer-item-capacity.mjs']) {
+  await copyFile(join(repository, 'scripts/fixtures', name), join(root, name));
+}
+for (const testCase of mockInferItemCases) {
+  const project = join(root, 'mock-items-' + testCase.name);
+  const home = join(project, 'home');
+  await mkdir(home, {recursive: true, mode: 0o700});
+  for (const [name, contents] of Object.entries(mockTemplate)) {
+    const path = join(project, name);
+    await mkdir(dirname(path), {recursive: true});
+    await writeFile(path, contents, {flag: 'wx', mode: 0o600});
+  }
+  for (const phase of ['fresh', 'cold']) {
+    console.log(run(process.execPath, [itemCapacityFixture, phase, testCase.name], project,
+      {...mockInferEnvironment, HOME: home}).trimEnd());
+  }
 }
 const namedFixture = join(root, 'packed-named-infer-evidence.mjs');
 await copyFile(join(repository, 'scripts/fixtures', 'packed-named-infer-evidence.mjs'), namedFixture);

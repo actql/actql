@@ -22,7 +22,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18",
+    "sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
@@ -55,7 +55,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       Some(
         @frontend.bind_query_context(
           [],
-          "sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18",
+          "sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6",
         ).unwrap(),
       ),
       public_primary=true,
@@ -291,7 +291,7 @@ test "scalar wire capacity byte proof bounds empty rows and checked arithmetic" 
 ///|
 test "capacity plan derives task inventory from charged graph work beyond thirty two" {
   let assets = @publication_host.client_local_product_assets()
-  let evidence = "sha256:484ebbe6ec7a8e864c0d5c96d85015098061183af305c11876bfef2f70a92e18"
+  let evidence = "sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6"
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
     evidence,

@@ -386,6 +386,11 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       Execution(_) | Export(_) => ()
       _ => return Ok(NoModelInputRefusal)
     }
+    let terminal = original_values_terminal_failure(failure.issue)
+    if terminal is UnclassifiedValuesFailure &&
+      failure.issue is Execution(Driver(_)) {
+      return Ok(NoModelInputRefusal)
+    }
     if operation.receiver.capture.defer_returned_model_result_failure(
         operation,
         start,
@@ -393,7 +398,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         reference,
         self.compiled,
         works,
-        original_values_terminal_failure(failure.issue),
+        terminal,
         retain_capacity,
         returned_source_credentials=[],
       ) {

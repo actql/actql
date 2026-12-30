@@ -276,8 +276,9 @@ fn[R] aggregate_direct_start_finish(
         is Some(maximum) else {
         return Err(InvalidRows)
       }
-      if values.length().to_int64() > maximum {
-        return Err(RowLimit)
+      let actual = values.length().to_int64()
+      if actual > maximum {
+        return Err(AggregateArrayItemsLimit(actual~, limit=maximum))
       }
       let state = start_aggregate_array(values, s.control, s.workspace)
       return aggregate_direct_finish_with(

@@ -286,10 +286,12 @@ test('full corpus registration is internally consistent independently of worker 
   const kinds = ['successes', 'executionFailures', 'refusals'] as const;
   assert.deepEqual(new Set(actual.profiles.map(profile => profile.name)),
     new Set(['standard', 'analytic-offset', 'analytic-property', 'analytic-order',
-      'calendar', 'source-free-temporal', 'source-free-syntax', 'source-free-analytic-small', 'file-vector',
+      'calendar', 'source-free-temporal', 'source-free-syntax', 'source-free-analytic-small', 'source-free-array-small', 'file-vector',
       'file-composite-vector', 'file-source-ranking', 'file-nearest', 'file-nearest-ties',
       'file-nearest-empty', 'file-nearest-required', 'file-carrier-peer-scope', 'source-free-nearest']));
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'source-free-analytic-small')?.counts,
+    {successes: 0, executionFailures: 1, refusals: 0});
+  assert.deepEqual(actual.profiles.find(profile => profile.name === 'source-free-array-small')?.counts,
     {successes: 0, executionFailures: 1, refusals: 0});
   assert.deepEqual(actual.profiles.find(profile => profile.name === 'calendar')?.counts,
     {successes: 6, executionFailures: 0, refusals: 3});

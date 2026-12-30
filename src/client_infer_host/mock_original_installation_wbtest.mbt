@@ -430,10 +430,17 @@ fn original_mock_fixture(
 ///|
 test "actual original mock uses same Run entry typed enum output and child-first cleanup" {
   let calls = Ref(0)
+  let transfer_free = {
+    ..standard_limits().model.ledger,
+    attempts: 1,
+    transfer_bytes: 0L,
+  }
   let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
     calls,
+    purpose_ledger=Some(transfer_free),
   )
   let before = @resources.ledger_usage(ledger)
+  assert_eq(before.reserved_transfer_bytes, 0L)
   let work = match fixture_finish(active, initial_work=active.work) {
     Settling(_, work~) => work
     Failed(Model(issue), ..) => {
@@ -460,6 +467,7 @@ test "actual original mock uses same Run entry typed enum output and child-first
   assert_eq(@model.retire_original_model_mock(installation), Ok(false))
   assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts + 1)
   assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)
+  assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
   assert_eq(
     @resources.ledger_usage(ledger).uncertain_transfer_bytes,
     before.uncertain_transfer_bytes,
