@@ -325,12 +325,16 @@ fn capture_returned_work_model_scopes(
   }
   for work in works {
     let refused = work.closed_http_dispatch_refusal()
+    // An acknowledged Entry still has its persistence-attempt flag set.
+    // The terminal Write must check that Entry and its settlement again.
+    let entry_acknowledged = work.entry_recorded &&
+      work.entry_attempt is Some(_)
     guard publisher.authority.capture is Some(capture) &&
       physical_equal(work.capture, capture) &&
       physical_equal(work.definition, publisher.definition) &&
       @host.client_request_identity_relation(work.request, publisher.request)
       is @host.SameRequest &&
-      (!work.entry_recording || refused is Some(_)) &&
+      (!work.entry_recording || entry_acknowledged || refused is Some(_)) &&
       work.entry_issue is None &&
       !(work.active is Some(active) && @infer.unknown_calls(active)) else {
       return None
