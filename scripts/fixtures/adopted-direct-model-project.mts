@@ -167,9 +167,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         : sources === 'file-store' ? {files: 'internal'} : {};
     if (selection !== '--omit-resource-classifications') {
       for (const [resource, classification] of Object.entries(resourceClassifications)) {
-        const connector = resource === 'events' ? 'local' : 'files';
-        declaredPolicies.set(sourceKey(connector, resource),
-          adoptedSourcePolicy(connector, resource, 'local/0.1', classification));
+        const policyConnector = resource === 'events' ? 'local' : 'files';
+        // Explain names the installed connection; the policy uses the provider identity.
+        declaredPolicies.set(sourceKey('local', resource),
+          adoptedSourcePolicy(policyConnector, resource, 'local/0.1', classification));
       }
     }
     const connections = {local: {connector: 'local', root: '../data',
@@ -232,16 +233,34 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   if (modelProgram) {
     await writeFile(join(project, modelProgram.file), modelProgram.source, {mode: 0o600, flag: 'wx'});
     if (selection !== '--mismatched-model-policy' && selection !== '--omit-resource-classifications') {
-      // Explain in a disposable Journal with the same inputs and configuration
-      // root. The accepted fixture is signed only after its policy is written.
+      // Explain against the same Source inputs in a disposable Journal and Store.
       const probe = join(project, 'policy-observation');
       await mkdir(probe, {mode: 0o700});
       const probeConfiguration = structuredClone(configuration);
-      probeConfiguration.native.local.state_parent = probe;
-      await write(join(directory, 'config.json'), probeConfiguration);
-      adopt();
-      const plan = call('--input-root', project, 'explain', '--format', modelProgram.format,
-        '--program-file', modelProgram.file, '--explanation-json');
+      Object.assign(probeConfiguration.native.local, {state_parent: probe, managed_root: probe});
+      const configPath = join(directory, 'config.json');
+      const runPath = join(directory, 'run.json');
+      const storePath = join(directory, 'store.json');
+      const [originalConfig, originalRun, originalStore] = await Promise.all([
+        readFile(configPath, 'utf8'), readFile(runPath, 'utf8'), readFile(storePath, 'utf8'),
+      ]);
+      const probeRun = JSON.parse(originalRun);
+      const probeStore = JSON.stringify({...JSON.parse(originalStore), root: join(probe, 'results')});
+      probeRun.native.run.store_authority_cid = 'sha256:' + createHash('sha256').update(probeStore).digest('hex');
+      await mkdir(join(probe, 'results'), {mode: 0o700});
+      let plan;
+      try {
+        await write(configPath, probeConfiguration);
+        await write(runPath, probeRun);
+        await writeFile(storePath, probeStore, {mode: 0o600});
+        adopt();
+        plan = call('--input-root', project, 'explain', '--format', modelProgram.format,
+          '--program-file', modelProgram.file, '--explanation-json');
+      } finally {
+        await writeFile(configPath, originalConfig);
+        await writeFile(runPath, originalRun);
+        await writeFile(storePath, originalStore);
+      }
       assert.equal(plan.plan.provider_io, 0);
       const views: SourceView[] = plan.context.items.filter((item: {kind: string}) => item.kind === 'source')
         .map((item: {source_view: SourceView}) => item.source_view);
@@ -264,7 +283,6 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         read.native.result_read.accepted_run_policy = true;
         await write(join(directory, 'read.json'), read);
       }
-      await write(join(directory, 'config.json'), configuration);
     }
   }
   adopt();
