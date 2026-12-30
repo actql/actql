@@ -1985,6 +1985,8 @@ try {
       await terminate('capture-waiting', ref);
     }
   } else if (step === 'application-capacity-answer' || step === 'application-capacity-reopen') {
+    const expected = process.argv[3];
+    assert.ok(expected === 'succeeded' || expected === 'failed');
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
@@ -1997,7 +1999,17 @@ try {
         userInfo().username, ref.authorityScopeCid);
       const answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-      state = await waitForCapacityThenReadStatus(execution, 'ACTQL_E_EXECUTION_LIMIT');
+      if (expected === 'failed') {
+        state = await waitForCapacityThenReadStatus(execution, 'ACTQL_E_EXECUTION_LIMIT');
+      } else {
+        const signal = AbortSignal.timeout(observationPolls * observationIntervalMs);
+        const terminal = await execution.wait({until: 'terminal', signal});
+        assert.equal(terminal.status, 'succeeded');
+        state = await execution.status({signal});
+        assert.equal(state.run_id, terminal.run_id);
+        assert.equal(state.revision, terminal.revision);
+        assert.deepEqual(state.control, terminal.control);
+      }
       assert.equal(state.run_id, checkpoint.subject.runId);
     } else {
       state = await waitFor(async () => {
@@ -2006,12 +2018,20 @@ try {
           && status.control?.physical_stop === 'confirmed' ? status : undefined;
       });
     }
-    assert.equal(state.status, 'failed');
-    assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-    assert.equal(state.result_available, false);
-    assert.equal(physicalStarts, 0);
+    assert.equal(state.status, expected);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    if (expected === 'failed') {
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+      assert.equal(state.result_available, false);
+      assert.equal(physicalStarts, 0);
+    } else {
+      assert.equal(state.result_available, true);
+      assert.deepEqual(await execution.result('answer').all(), [{id: 'a00000000000001'}]);
+    }
+    if (step === 'application-capacity-reopen') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({ref, pid: process.pid, id: state.run_id, status: state.status,
-      error: state.terminal_error.code, physicalStop: state.control.physical_stop, physicalStarts}));
+      revision: state.revision, error: state.terminal_error?.code,
+      physicalStop: state.control.physical_stop, physicalStarts}));
   } else if (step === 'answer') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const [checkpoint] = (await client.checkpoints()).items;
@@ -2716,9 +2736,10 @@ try {
         join(root, 'package.json'), artifactDirectory)).configurationDirectory
       : await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
         directory: effectDirectory, configuredHttps: true, resultName: 'answer', storeObjects,
-        // The measured retained requirement of the single PATCH application is 96,784,456 B.
-        ...(environment.PACKED_EFFECT_APPLICATION_CAPACITY === '1'
-          ? {requestMemory: {retainedBytes: 96_784_455, executionBytes: 536_870_912}} : {}),
+        ...(environment.PACKED_EFFECT_APPLICATION_RETAINED_BYTES === undefined ? {} : {
+          requestMemory: {retainedBytes: Number(environment.PACKED_EFFECT_APPLICATION_RETAINED_BYTES),
+            executionBytes: 536_870_912},
+        }),
         ...(modelFixture ? {resultNames: modelFixture.resultNames} :
           graph || siteModel ? {resultNames: ['classified', 'updates']} : {})});
     // A declared File supplies its own View at Check. Only an installed
@@ -2952,18 +2973,21 @@ try {
       }, model ? duckDbComposition.sourceDataPolicy(mixed, selected) : undefined, mixed);
   }
 
-  if (effectApplicationCapacityOnly) {
+  async function checkEffectApplicationCapacity(scenario: 'exact' | 'short', retainedBytes: number) {
+    const expected = scenario === 'exact' ? 'succeeded' : 'failed';
+    const expectedPatches = scenario === 'exact' ? 1 : 0;
     const profile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
     const writes = profile.writes.filter((write: {resource: string}) =>
       write.resource === 'Test_Record__c');
     assert.equal(writes.length, 1);
-    const directory = join(root, 'application-capacity-effect');
-    const publicationPath = join(root, 'application-capacity-publication.json');
-    const profilePath = join(root, 'application-capacity-effect.json');
+    const directory = join(root, `application-capacity-${scenario}`);
+    const publicationPath = join(root, `application-capacity-${scenario}-publication.json`);
+    const profilePath = join(root, `application-capacity-${scenario}-effect.json`);
     const selectedProfile = {...profile, writes, publicationPath};
     await writeFile(profilePath, canonicalJson(selectedProfile));
     const environment: ProfileEnvironment = {...effectEnvironment, ACTQL_LOCAL_STATE_DIR: directory,
-      PACKED_EFFECT_APPLICATION_CAPACITY: '1', PACKED_EFFECT_PUBLICATION: publicationPath,
+      PACKED_EFFECT_APPLICATION_RETAINED_BYTES: String(retainedBytes),
+      PACKED_EFFECT_PUBLICATION: publicationPath,
       ACTQL_LOCAL_EFFECT_PROFILE: profilePath};
     await runChild('publish-effect.mjs', environment);
     const adopted = await adoptPackedEffect(environment, selectedProfile, publicationPath, effectAccount);
@@ -2972,12 +2996,12 @@ try {
     assert.equal((await runChild('effect-run.mjs', adopted, ['application-capacity-submit'])).trim(),
       'held');
     assert.equal(patches(), 0);
-    const live = JSON.parse(await runChild('effect-run.mjs', adopted, ['application-capacity-answer']));
-    assert.equal(patches(), 0);
+    const live = JSON.parse(await runChild('effect-run.mjs', adopted, ['application-capacity-answer', expected]));
+    assert.equal(patches(), expectedPatches);
     const after = server.seen.length;
-    const cold = JSON.parse(await runChild('effect-run.mjs', adopted, ['application-capacity-reopen']));
+    const cold = JSON.parse(await runChild('effect-run.mjs', adopted, ['application-capacity-reopen', expected]));
     assert.notEqual(live.pid, cold.pid);
-    assert.deepEqual(cold, {...live, pid: cold.pid});
+    assert.deepEqual(cold, {...live, pid: cold.pid, physicalStarts: 0});
     assert.equal(server.seen.length, after);
     const db = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
     try {
@@ -2988,13 +3012,21 @@ try {
       assert.equal(typeof checkpoint.resolution_cid, 'string');
       assert.equal(JSON.parse(checkpoint.resume_intent).state, 'completed');
       assert.equal(JSON.parse(checkpoint.verified_wire).resolution.resolution_cid, checkpoint.resolution_cid);
-      const dispatchesOrReceipts = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_row_receipt')").get();
-      assert.equal(dispatchesOrReceipts?.count, 0);
+      if (scenario === 'short') {
+        const dispatchesOrReceipts = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace IN ('client_effect_ledger_entries', 'client_effect_row_receipt')").get();
+        assert.equal(dispatchesOrReceipts?.count, 0);
+      }
     } finally {
       db.close();
     }
-    console.log('packed Effect application capacity refusal survives cold attach: ' +
-      'same Run, stopped, PATCH 0, cold requests and starts 0');
+    console.log(`packed Effect application capacity ${scenario}: ${retainedBytes} B, ` +
+      `same Run, stopped, PATCH ${expectedPatches}, cold requests and starts 0`);
+  }
+  if (effectApplicationCapacityOnly) {
+    // The single PATCH application needs this retained capacity including its original parent.
+    const retainedBytes = 30_540_938;
+    await checkEffectApplicationCapacity('exact', retainedBytes);
+    await checkEffectApplicationCapacity('short', retainedBytes - 1);
     if (normalRelease !== undefined) {
       await normalRelease.verifyUnchanged();
       auditPackedPackages(root, normalRelease.manifest.cohort.packages);
