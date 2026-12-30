@@ -1047,8 +1047,9 @@ fn model_conformance_root() -> @filesystem.Root {
 ///|
 #cfg(target="native")
 fn model_conformance_root() -> @filesystem.Root {
-  @filesystem.open_root_in_current_read_context_with_custody(
+  // The checkout fixture is loaded before any Host Read exists.
+  @filesystem.open_root(
     @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli",
-    128,
+    diagnostic_ceiling=Some(128),
   ).unwrap()
 }
