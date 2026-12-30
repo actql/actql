@@ -32,13 +32,15 @@ export const adoptedDirectModelProgram = {version: 'actql/0.1', id: 'installed-t
 export const directProviderRefusalBody = 'Controlled provider unavailable';
 export const directPartialResponseBody = 'Controll';
 
-export const directChatRequest = JSON.stringify({max_tokens: 100, messages: [
+const directChatRequestFor = (text: string) => JSON.stringify({max_tokens: 100, messages: [
   {content: 'Return the exact boolean.', role: 'system'},
-  {content: '{"text":"first"}', role: 'user'},
+  {content: JSON.stringify({text}), role: 'user'},
 ], model: 'fixture-chat', n: 1, response_format: {
   json_schema: {name: 'actql_output', schema: {additionalProperties: false, properties: {answer: {type: 'boolean'}},
     required: ['answer'], type: 'object'}, strict: true}, type: 'json_schema',
 }, stream: false, temperature: 0, top_p: 1});
+
+export const directChatRequest = directChatRequestFor('first');
 
 export const directChatResponse = JSON.stringify({id: 'installed-1', object: 'chat.completion', created: 1,
   model: 'fixture-chat', choices: [{index: 0, message: {role: 'assistant', content: '{"answer":true}'},
@@ -123,23 +125,23 @@ export function adoptedDirectModelProfile(caseId: typeof adoptedDirectModelCases
 }
 
 export function checkAdoptedDirectModelRequest(profile: ReturnType<typeof adoptedDirectModelProfile>,
-  headers: Readonly<Record<string, readonly string[] | undefined>>, wire: string) {
+  headers: Readonly<Record<string, readonly string[] | undefined>>, wire: string, expectedText = 'first') {
   for (const {credentialHeader} of Object.values(adoptedDirectModelProfiles)) {
     assert.deepEqual(headers[credentialHeader], credentialHeader === profile.credentialHeader
       ? [profile.credentialPrefix + adoptedDirectModelCredential] : undefined, credentialHeader);
   }
   assert.deepEqual(headers['anthropic-version'], profile.apiMode === 'anthropic-messages' ? ['2023-06-01'] : undefined);
   if (profile.apiMode === 'chat-completions') {
-    assert.equal(wire, directChatRequest);
+    assert.equal(wire, directChatRequestFor(expectedText));
     return;
   }
 
   const request = JSON.parse(wire);
   assert.equal(request.tools, undefined);
   assert.notEqual(request.stream, true);
-  const system = 'Return the exact boolean.', input = '{"text":"first"}';
+  const system = 'Return the exact boolean.', input = JSON.stringify({text: expectedText});
   if (profile.apiMode === 'typesafe-decision') {
-    checkDecisionRequest(request, profile.model, 'first');
+    checkDecisionRequest(request, profile.model, expectedText);
   } else if (profile.apiMode === 'responses') {
     assert.deepEqual(request, {model: profile.model,
       input: [{role: 'system', content: system}, {role: 'user', content: [{type: 'input_text', text: input}]}],
