@@ -341,6 +341,9 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   storage?: ReturnType<typeof journalCounts>;
   failedModelApproval?: {before: ReturnType<typeof observeModelApproval>; after: ReturnType<typeof observeModelApproval>};
   namingControls?: {stopped: {ref: Ref; state: State}[]; revoked?: string};
+  modelHandoff?: {
+    submittedBy: Entry; signedAndSettledBy: 'sdk'; reconciledBy?: 'cli' | 'sdk';
+  };
   crossCheck?: {
     kind: CrossCheck['cause']; stop?: string; status?: string; revision?: number;
     sent: number; entries: number; settlements: number; extraSends: number;
@@ -513,6 +516,21 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   const runSelection = ['--ref-file', runFile, ...selection];
   async function retainReference(ref: Ref) {
     await writeFile(join(project, runFile), canonicalText(ref), {flag: 'wx'});
+  }
+  async function rejectForeignReconciliation(ref: Ref, runId: string) {
+    const unrelated = 'unrelated-run-reference.json';
+    await writeFile(join(project, unrelated),
+      canonicalText({...ref, namespaceId: ref.namespaceId + '-unrelated'}), {flag: 'wx'});
+    const before = savedRunState(journal, runId);
+    const counts = journalCounts(journal);
+    const requests = report.requests;
+    await assert.rejects(native('reconcile-unrelated', 'reconcile', '--ref-file', unrelated, '--json'),
+      (error: {code?: number; stdout?: string; stderr?: string}) =>
+        error.code === 1 && error.stdout?.trim() === '' &&
+        /\bLocalOriginalRunReferenceMismatch\b/u.test(error.stderr ?? ''));
+    assert.deepEqual(savedRunState(journal, runId), before);
+    assert.deepEqual(journalCounts(journal), counts);
+    assert.equal(report.requests, requests);
   }
   async function nativeStopped(phase: string, expectedExit: number, ...args: string[]): Promise<State | undefined> {
     const wire = (await child(phase, [...nativeArgs, ...args], project, expectedExit)).trim();
@@ -781,6 +799,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
       assert.equal(cut.slot, 0);
       assert.equal(report.requests, 1);
+      const modelHandoff: NonNullable<Report['modelHandoff']> = {submittedBy: entry, signedAndSettledBy: 'sdk'};
+      report.modelHandoff = modelHandoff;
       assert.equal(journalCounts(journal).public_index, 0);
       const before = readOriginalModelCalls(journal, ref.runDefinitionCid, 1);
       assert.equal(before.runId, state.run_id);
@@ -789,6 +809,12 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(lease.resolution, cut.resolutionCid);
       assert.deepEqual(lease.settlements, [cut.attemptCid]);
       await rename(join(project, 'data', 'events.csv'), join(project, 'data', 'withheld-events.csv'));
+      if (entry === 'cli' && crossCheck.recoverWith === 'cli') {
+        const joined = observeModelApproval(journal, ref, checkpoint, report.requests);
+        await rejectForeignReconciliation(ref, state.run_id);
+        assert.deepEqual(observeModelApproval(journal, ref, checkpoint, report.requests), joined);
+        assert.deepEqual(readJoinedModelLease(project, ref), lease);
+      }
       await retainReference(ref);
       const remaining = lease.expires - Date.now();
       assert(remaining < deadline, 'The original lease must fit the test boundary');
@@ -812,14 +838,19 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(recovered.status, 'succeeded');
       assert.equal(recovered.control?.physical_stop, 'confirmed');
       assert.equal(recovered.result_available, true);
+      modelHandoff.reconciledBy = crossCheck.recoverWith;
       const rows = crossCheck.recoverWith === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : reconciliation.rows;
       assert.deepEqual(rows, testCase.expectedRows);
       const cold = crossCheck.recoverWith === 'cli' ? await native('cold', 'status', ...runSelection, '--json') : await sdk('cold');
       assert.deepEqual(cold.ref, ref);
       assert.deepEqual(terminal(cold.state), terminal(recovered));
+      if (entry === 'cli' && crossCheck.recoverWith === 'cli') {
+        assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
+      }
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
       assert.equal(report.requests, 1);
       assert.deepEqual(await readdir(destination), []);
+      assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
       assert.ifError(peerError);
       assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
       report.storage = journalCounts(journal);
@@ -897,6 +928,15 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     if (entry === 'cli') rows = await nativeRows('first-published-result', state.run_id);
     const cold = entry === 'cli' ? {state: await native('cold', 'status', state.run_id, '--json'),
       rows: await nativeRows('cold-result', state.run_id)} : await sdk(naming ? 'named-cold' : 'cold', 'cold');
+    if (entry === 'cli' && testCase.name === 'c-m0-w0' && !crossCheck) {
+      await retainReference(ref);
+      await rejectForeignReconciliation(ref, state.run_id);
+      const reconciled = await native('reconcile', 'reconcile', '--ref-file', runFile, '--json');
+      const observed = reconciled.state ?? reconciled;
+      assert.deepEqual(terminal(observed), terminal(cold.state));
+      assert.equal(observed.revision, cold.state.revision);
+      assert.deepEqual(await nativeRows('reconciled-result', state.run_id), cold.rows);
+    }
     const saved = await lookup('cold-lookup');
     assert.equal(lookupPhase(saved), 'ready');
     assert.deepEqual(saved.admission?.ref ?? saved.ref, ref);
@@ -1003,7 +1043,9 @@ const cases = selection === '--additional-model-imports' ? matrix.modelImports :
 const reports: Report[] = [];
 const failures: Error[] = [];
 async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck) {
-  const name = [entry, testCase.name, crossCheck?.cause].filter(Boolean).join('-');
+  const cliReconcile = entry === 'cli' && crossCheck?.cause === 'saved-response' && crossCheck.recoverWith === 'cli';
+  const name = [entry, testCase.name, crossCheck?.cause, cliReconcile ? 'cli-reconcile' : undefined]
+    .filter(Boolean).join('-');
   const report: Report = {name, phase: 'prepare', pids: {}, requests: 0};
   reports.push(report);
   try {
@@ -1047,11 +1089,12 @@ if (selection === '--additional-model-imports' || selection === '--terminal-pari
   const [result] = programs;
   await Promise.all([
     observeCase('cli', result, {cause: 'saved-response', recoverWith: 'sdk'}),
+    observeCase('cli', result, {cause: 'saved-response', recoverWith: 'cli'}),
     observeCase('sdk', result, {cause: 'saved-response', recoverWith: 'cli'}),
     observeCase('cli', result, {cause: 'preparation', code: 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE'}),
     observeCase('sdk', result, {cause: 'preparation', code: 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE'}),
   ]);
-  assert.equal(reports.length - start, 28);
+  assert.equal(reports.length - start, 29);
 }
 if (selection === '--additional-model-imports' || selection === '--public-run-naming') {
   const runNaming = {cause: 'public-run-naming'} as const;
