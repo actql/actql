@@ -5149,6 +5149,8 @@ try {
 
 type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress';
 
+const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
+
 const valuesModelStoreProgram = [
   "SELECT 'key-a' AS id, 'alpha' AS text",
   '|> ASSERT UNIQUE BY (id)',
@@ -5185,7 +5187,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     '|> SELECT id, tag, original, assessment.outcome AS outcome, assessment.value AS value',
     '|> RESULT answer;',
   ] : [
-    'SELECT id, name AS text FROM local.events WHERE id = 1',
+    csvModelInput,
     '|> ASSERT UNIQUE BY (id)',
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
     '|> SELECT assessment.outcome AS outcome',
@@ -5371,7 +5373,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f ") +
               'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version'
           : declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
-          : csv ? 'SELECT name AS id, name AS text FROM local.events WHERE id = 1'
+          : csv ? csvModelInput
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
         const infer = ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
