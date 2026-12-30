@@ -236,6 +236,25 @@ test "cold plan rejects a valid resealed foreign logical map through binding" {
 }
 
 ///|
+test "cold explanation preflight distinguishes empty encoding from original failure" {
+  let reserve = (_, _, _) => Ok(())
+  assert_true(
+    native_cold_plan_preflight("", reserve) is Err(InvalidStoredEncoding),
+  )
+  assert_true(
+    native_cold_run_plan_input("plan_view", "", reserve) is Err(CustodyLost),
+  )
+  assert_true(
+    native_cold_plan_preflight("", (_, _, _) => Err(CapacityExceeded))
+    is Err(Original(CapacityExceeded)),
+  )
+  assert_true(
+    native_cold_plan_preflight("", (_, _, _) => Err(CustodyLost))
+    is Err(Original(CustodyLost)),
+  )
+}
+
+///|
 fn native_run_plan_original_wire(
   original : @host.ClientRunObservationPlan,
 ) -> Result[String, NativeClientRunJournalIssue] {

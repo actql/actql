@@ -172,7 +172,9 @@ for (const entrance of ['local', 'https'] as const) {
     };
     try {
       for (const [body, code] of [
-        [Buffer.from('{'), 'RunExplanationEncodingRejected'],
+        [Buffer.alloc(0), 'RunExplanationEncodingRejected'],
+        [originalFacts.body.subarray(0, -1), 'RunExplanationEncodingRejected'],
+        [Buffer.from('{}'), 'RunExplanationEncodingRejected'],
         [Buffer.alloc(explanationLimits.maxWireBytes + 1, 0x20), 'RunExplanationReadLimit'],
         [Buffer.alloc(1_000_001, 0x20), 'RunExplanationReadLimit'],
       ] as const) {

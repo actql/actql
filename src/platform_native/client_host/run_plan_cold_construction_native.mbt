@@ -1,4 +1,10 @@
 ///|
+priv enum NativeColdPlanPreflightIssue {
+  InvalidStoredEncoding
+  Original(NativeClientRunJournalIssue)
+}
+
+///|
 // Arbitrary persisted bytes use their measured extent, never the fresh typed
 // issuer's assumptions. The preflight itself is funded before it starts; its
 // parser is taken once only after the complete codec recipe is reserved.
@@ -7,15 +13,16 @@ fn native_cold_plan_preflight(
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[
   (@source.JsonSourcePreflight, (Int32, Int32, Int32)),
-  NativeClientRunJournalIssue,
+  NativeColdPlanPreflightIssue,
 ] {
   match native_prepare_static_plan_quote_controls(reserve) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Original(issue))
     Ok(_) => ()
   }
   let bytes = match @scalar.admit_utf8_length(wire, 2147483518) {
     Ok(value) if value > 0 => value
-    _ => return Err(CustodyLost)
+    Ok(_) | Err(MalformedUtf16(_)) => return Err(InvalidStoredEncoding)
+    Err(_) => return Err(Original(CustodyLost))
   }
   let control = @source.json_source_preflight_control_extent()
   guard @execution.preparation_representation_cost({
@@ -26,7 +33,7 @@ fn native_cold_plan_preflight(
       owned_wire_bytes: 0L,
     })
     is Some(cost) else {
-    return Err(CapacityExceeded)
+    return Err(Original(CapacityExceeded))
   }
   match
     reserve(
@@ -37,7 +44,7 @@ fn native_cold_plan_preflight(
         control.scalar_words,
       ),
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Original(issue))
     Ok(_) => ()
   }
   // A JSON node consumes at least one input byte. Keep the established depth
@@ -49,7 +56,7 @@ fn native_cold_plan_preflight(
       data_keys=true,
     ) {
     Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+    Err(_) => return Err(Original(CustodyLost))
   }
   while true {
     match @source.advance_json_source_preflight(preflight, 4096) {
@@ -65,13 +72,19 @@ fn native_cold_plan_preflight(
             ),
           ),
         )
-      _ => {
+      Ok(
+        @source.JsonSourceFailed({ issue: InvalidUtf8 | InvalidUtf16, .. }, ..),
+      ) => {
         @source.cancel_json_source_preflight(preflight)
-        return Err(CustodyLost)
+        return Err(InvalidStoredEncoding)
+      }
+      Ok(@source.JsonSourceFailed(_, ..)) | Err(_) => {
+        @source.cancel_json_source_preflight(preflight)
+        return Err(Original(CustodyLost))
       }
     }
   } nobreak {
-    Err(CustodyLost)
+    Err(Original(CustodyLost))
   }
 }
 
@@ -183,7 +196,8 @@ fn native_cold_run_plan_input(
 ] {
   let (preflight, g) = match native_cold_plan_preflight(wire, reserve) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(InvalidStoredEncoding) => return Err(CustodyLost)
+    Err(Original(issue)) => return Err(issue)
   }
   defer @source.cancel_json_source_preflight(preflight)
   guard native_cold_plan_codec(kind, g) is Some(layout) else {

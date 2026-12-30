@@ -172,7 +172,16 @@ fn native_saved_run_explanation(
       if wire is Some(wire) {
         let (measurement, geometry) = match
           native_cold_plan_preflight(wire, reserve) {
-          Err(issue) => return Err(issue)
+          Err(InvalidStoredEncoding) => {
+            // Facts may fail on their own. Plan and Context still require
+            // the complete original, including when Facts are malformed.
+            guard kind == "explanation_facts" && !context else {
+              return Err(CustodyLost)
+            }
+            facts = Refused(EncodingRejected)
+            continue
+          }
+          Err(Original(issue)) => return Err(issue)
           Ok(value) => value
         }
         @source.cancel_json_source_preflight(measurement)
