@@ -9,6 +9,8 @@ const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonica
 
 type ObjectSchema = {type: 'object'; additional_properties: false; nullable: boolean; fields: Record<string, unknown>};
 type ModelOriginal = {task: string; profile: string; binding: string; outputSchema: string};
+type ModelPosition = {stage: number; step: number};
+export type ModelDependencyPositions = {producer: ModelPosition; receiver: ModelPosition};
 type ProviderOriginals = {installationRevision: {cid: string}; configurationContract: {cid: string}};
 
 export function nativeDependentModelInput(outputSchema: ObjectSchema) {
@@ -27,19 +29,29 @@ export function nativeDependentModelDocument(document: string, schema: ReturnTyp
 
 // Both the authorized receiver and its producer are selected before adoption.
 // These identities are preimages we authored into the local settings files.
-export function nativeDependentModelOutputPolicy(producer: ModelOriginal, receiver: ModelOriginal) {
+export function nativeDependentModelOutputPolicy(producer: ModelOriginal, receiver: ModelOriginal,
+  {producer: originalPosition, receiver: receivingPosition}: ModelDependencyPositions) {
   for (const original of [producer, receiver]) {
     for (const property of ['task', 'profile', 'binding', 'outputSchema'] as const) {
       assert.match(original[property], /^sha256:[0-9a-f]{64}$/u);
     }
   }
-  assert.notEqual(producer.task, receiver.task);
+  for (const {stage, step} of [originalPosition, receivingPosition]) {
+    assert([stage, step].every(index => Number.isInteger(index) && index >= 0 && index <= 2147483647));
+  }
+  assert(originalPosition.stage < receivingPosition.stage ||
+    (originalPosition.stage === receivingPosition.stage && originalPosition.step < receivingPosition.step));
+  // Distinct occurrences of the same adopted Task share its original evidence.
+  if (producer.task === receiver.task) {
+    assert.deepEqual([receiver.profile, receiver.binding, receiver.outputSchema],
+      [producer.profile, producer.binding, producer.outputSchema]);
+  }
   return {
     version: 'actql-local-model-output-policy/0.1',
     receiving_profile_cid: receiver.profile,
     receiving_task_cid: receiver.task,
     inputs: [{
-      input_index: 0, producer_stage: 1, producer_step: 1,
+      input_index: 0, producer_stage: originalPosition.stage, producer_step: originalPosition.step,
       producer_task_cid: producer.task, producer_binding_cid: producer.binding,
       producer_profile_cid: producer.profile, producer_schema_cid: producer.outputSchema,
       receiving_binding_cid: receiver.binding, classification: 'internal',

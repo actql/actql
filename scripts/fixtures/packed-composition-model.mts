@@ -56,12 +56,15 @@ export async function preparePackedCompositionModel({
     const [first, second] = models.map(({task, installation, binding}) => ({
       task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
     }));
-    const upstream = nativeDependentModelOutputPolicy(first, second);
     const {stages} = siteApprovalProgram('mapping:fixture', true, inlineSource);
-    const producer = stages.findIndex(stage => stage.id === 'first_pass');
-    const step = stages[producer].steps.findIndex(item => 'infer' in item);
-    assert(producer >= 0 && step >= 0);
-    Object.assign(upstream.inputs[0], {producer_stage: producer, producer_step: step});
+    const position = (id: string) => {
+      const stage = stages.findIndex(item => item.id === id);
+      assert(stage >= 0);
+      return {stage, step: stages[stage].steps.findIndex(item => 'infer' in item)};
+    };
+    const upstream = nativeDependentModelOutputPolicy(first, second, {
+      producer: position('first_pass'), receiver: position('classify'),
+    });
     const path = join(project, receiver.installation.run_policy_file);
     const policy = JSON.parse(await readFile(path, 'utf8'));
     await writeFile(path, canonicalJson({...policy, upstream_model_outputs: upstream}));

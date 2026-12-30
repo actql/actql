@@ -23,8 +23,9 @@ const deadline = 90_000;
 const prior = 'submission.json';
 const reviewer = 'direct-model-reviewer';
 const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
-const [consumer, platformPackage, sourceSha, ...extra] = process.argv.slice(2);
+const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
+  (selection === undefined || selection === '--additional-model-imports') &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -72,14 +73,26 @@ try {
     assert.equal(physicalStarts, 0);
   } else {
     const submissionRef = await read(reference);
-    let submitted;
-    if (phase === 'submit') {
+    let submitted, refusal;
+    if (phase === 'submit' || phase === 'submit-refusal') {
       const source = await readFile(document, 'utf8');
-      submitted = format === 'json' ? await client.start(JSON.parse(source), {submissionRef})
-        : await client.startSource(source, {format, submissionRef});
+      try {
+        submitted = format === 'json' ? await client.start(JSON.parse(source), {submissionRef})
+          : await client.startSource(source, {format, submissionRef});
+      } catch (error) {
+        if (phase !== 'submit-refusal') throw error;
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        assert.equal(error.outcome.kind, 'preparation_failed');
+        assert.deepEqual(error.outcome.submissionRef, submissionRef);
+        refusal = error.outcome;
+      }
     }
     const lookup = await client.lookupSubmission(submissionRef);
-    if (phase === 'lookup') {
+    if (phase === 'submit-refusal') {
+      assert(refusal);
+      assert.deepEqual(lookup, refusal);
+      value = refusal;
+    } else if (phase === 'lookup') {
       value = lookup;
     } else {
       assert.equal(lookup.kind, 'ready', JSON.stringify(lookup));
@@ -107,17 +120,18 @@ try {
 console.log(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item));
 `;
 
-type Case = typeof matrix.cases[number];
+type Case = typeof matrix.cases[number] | typeof matrix.modelImports[number];
 type State = {run_id: string; status: string; control?: {physical_stop: string};
   checkpoint?: {id?: string; checkpoint_id?: string; kind?: string};
   result_available: boolean; terminal_error?: {code: string; message: string}};
 type Ref = {runDefinitionCid: string};
 type Lookup = {kind?: string; phase?: string; requestId?: string; ref?: Ref;
-  admission?: {ref: Ref}; problem?: unknown; outcome?: {problem?: unknown}};
+  submissionRef?: unknown; admission?: {ref: Ref}; problem?: unknown; outcome?: {problem?: unknown}};
 type Check = {outcome: string; report: {verdict: string; runnable: {verdict: string; reasons: unknown[]}}};
 type Report = {name: string; phase: string; pids: Record<string, number>; requests: number; runId?: string;
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   storage?: ReturnType<typeof journalCounts>;
+  verifiedRefusal?: {problem: unknown; coldLookup: Lookup; coldAdditionalRequests: number};
   verified?: {approvals: number; cold: ReturnType<typeof terminal>; rows: unknown;
     writes: number; coldAdditionalRequests: number}};
 
@@ -172,9 +186,10 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
   const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
+  const expectedRefusal = 'expectedPreparationRefusal' in testCase ? testCase.expectedPreparationRefusal : undefined;
   const document = {file: testCase.program, format: testCase.format, source: testCase.source,
     fixture: {
-      modelItems: testCase.expectedPosts.length === 2 && !dependentModel ? 2 : 1,
+      modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
       ...(dependentModel ? {dependentModel} : {}),
       ...(testCase.csv ? {
         resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
@@ -254,6 +269,39 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     assert.deepEqual(await readdir(destination), []);
     const issued = entry === 'cli' ? await native('issue', 'new-submission', '--request-id', 'installed-shape') : await sdk('issue');
     await writeFile(refFile, canonicalText(issued), {flag: 'wx'});
+    if (expectedRefusal) {
+      let refusal: Lookup | undefined;
+      if (entry === 'cli') {
+        await assert.rejects(native('submit', 'run', ...input, ...selection, '--operation-attempt-id', 'installed-shape'),
+          (error: {code?: number; stdout?: string; stderr?: string}) => {
+            assert.equal(error.code, 1);
+            assert.equal(error.stdout, '');
+            assert(error.stderr?.includes(expectedRefusal), error.stderr);
+            return true;
+          });
+      } else {
+        refusal = await sdk('submit-refusal', 'submit');
+      }
+      const beforeCold = journalCounts(journal);
+      assert.equal(report.requests, 0);
+      assert.ifError(peerError);
+      assert(Object.values(beforeCold).every(count => count === 0), JSON.stringify(beforeCold));
+      const saved = await lookup('cold-lookup');
+      assert.equal(saved.kind ?? saved.phase, 'preparation_failed');
+      assert.deepEqual(saved.submissionRef, issued);
+      assert.deepEqual(saved.problem, {code: expectedRefusal, classification: 'operation_failed'});
+      assert.equal(saved.ref ?? saved.admission, undefined);
+      if (refusal) assert.deepEqual(saved, refusal);
+      assert.notEqual(report.pids.submit, report.pids['cold-lookup']);
+      assert.deepEqual(journalCounts(journal), beforeCold);
+      assert.deepEqual(await readdir(destination), []);
+      assert.equal(report.requests, 0);
+      assert.ifError(peerError);
+      report.storage = beforeCold;
+      report.verifiedRefusal = {problem: saved.problem, coldLookup: saved, coldAdditionalRequests: report.requests};
+      report.phase = 'complete';
+      return;
+    }
     const submitted = entry === 'cli' ? await native('submit', 'run', ...input, ...selection,
       '--operation-attempt-id', 'installed-shape') : await sdk('submit');
     let state: State = entry === 'cli' ? submitted : submitted.state;
@@ -388,11 +436,14 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
 }
 
 assert.equal(matrix.cases.length, 26);
-assert.equal(new Set(matrix.cases.map(attempt => attempt.name)).size, matrix.cases.length);
+assert.equal(matrix.modelImports.length, 10);
+const allCases = [...matrix.cases, ...matrix.modelImports];
+assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
+const cases = selection === '--additional-model-imports' ? matrix.modelImports : matrix.cases;
 const reports: Report[] = [];
 const failures: Error[] = [];
 await Promise.all((['cli', 'sdk'] as const).map(async entry => {
-  for (const testCase of matrix.cases) {
+  for (const testCase of cases) {
     const report: Report = {name: `${entry}-${testCase.name}`, phase: 'prepare', pids: {}, requests: 0};
     reports.push(report);
     try {
@@ -405,5 +456,5 @@ await Promise.all((['cli', 'sdk'] as const).map(async entry => {
 }));
 await writeFile(join(scratch.path, 'report.json'), JSON.stringify({sourceSha, reports}, null, 2) + '\n');
 if (failures.length) throw new AggregateError(failures, 'Installed Run shapes did not all complete');
-assert.equal(reports.length, matrix.cases.length * 2);
+assert.equal(reports.length, cases.length * 2);
 scratch.passed();

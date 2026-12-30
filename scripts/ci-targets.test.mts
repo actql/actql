@@ -1474,10 +1474,10 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     }));
   assert.equal(job.strategy['fail-fast'], false);
   assert.equal(job['timeout-minutes'], 30);
-  assert.deepEqual(select(), ['interop', 'connectors', 'acceptance']);
+  assert.deepEqual(select(), ['interop', 'connectors', 'acceptance', 'acceptance-model-imports']);
   const diagnostic = 'phase2-source-run';
   assert.deepEqual(select(diagnostic), ['all']);
-  const [interop, connectors, acceptance] = select();
+  const [interop, connectors, acceptance, modelImports] = select();
   const interopCases = cases.slice(0, boundary);
   const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
@@ -1544,7 +1544,8 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     assert(evaluate(step.if!, {...previousFailure, matrix: {scope: acceptance}}));
     assert(!step['continue-on-error']);
     const argv = acceptanceArgv[index]!;
-    const observed = shell.run(step.run!, {stdout: {git: revision}, refuse: ['node', ...argv].join(' ')});
+    const observed = shell.run(step.run!, {env: {SOURCE_RUN_SCOPE: acceptance!}, stdout: {git: revision},
+      refuse: ['node', ...argv].join(' ')});
     assert.deepEqual(observed.calls.map(({command, argv: args}) => [command, ...args]),
       [['git', 'rev-parse', 'HEAD'], ['node', ...argv]]);
     assert.equal(observed.status, 7, observed.stderr);
@@ -1553,10 +1554,25 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const shapeReport = additional[4]!;
   assert.equal(shapeMatrix.id, 'installed-run-shapes');
   assert.equal(shapeMatrix.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
-  assert.equal(shapeReport.with?.name, 'phase2-installed-run-shapes-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  assert.equal(shapeMatrix.env.SOURCE_RUN_SCOPE, '${{ matrix.scope }}');
+  assert.deepEqual(selected(cases, modelImports!), [shapeMatrix, shapeReport]);
+  assert.deepEqual(selected(cases, modelImports!, diagnostic), []);
+  const modelImportsArgv = ['node', ...acceptanceArgv[3]!, '--additional-model-imports'];
+  const modelImportsRun = shell.run(shapeMatrix.run!, {env: {SOURCE_RUN_SCOPE: modelImports!},
+    stdout: {git: revision}, refuse: modelImportsArgv.join(' ')});
+  assert.deepEqual(modelImportsRun.calls.map(({command, argv}) => [command, ...argv]),
+    [['git', 'rev-parse', 'HEAD'], modelImportsArgv]);
+  assert.equal(modelImportsRun.status, 7, modelImportsRun.stderr);
+  for (const [scope, suffix] of [[acceptance, ''], [modelImports, '-model-imports']]) {
+    const name = shapeReport.with?.name?.replace(/\$\{\{[^}]+\}\}/u, expression => evaluate(expression, {matrix: {scope}}) as string);
+    assert.equal(name, 'phase2-installed-run-shapes' + suffix + '-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  }
   assert.equal(shapeReport.with?.path, `${shapeMatrix.env.TMPDIR}/actql-installed-run-shapes-*/report.json`);
   assert.equal(shapeReport.with?.['if-no-files-found'], 'error');
-  assert(evaluate(shapeReport.if!, {...previousFailure, matrix: {scope: acceptance}}));
+  for (const scope of [acceptance, modelImports]) {
+    assert(evaluate(shapeMatrix.if!, {...previousFailure, matrix: {scope}}));
+    assert(evaluate(shapeReport.if!, {...previousFailure, matrix: {scope}}));
+  }
   assert.equal(additional[1]!.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);

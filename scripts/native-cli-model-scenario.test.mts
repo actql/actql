@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
+import installedRunShapes from './fixtures/installed-run-shape-cases.json' with {type: 'json'};
 import {test, type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -203,22 +204,61 @@ test('Native dependent policy binds the produced Schema and both exact original 
     binding: nativeModelBindingIdentity('models/http', vendor, firstConfig)};
   const second = {task: identity('Task B'), profile: identity('Profile B'), outputSchema: identity('Schema B'),
     binding: nativeModelBindingIdentity('models/http', vendor, secondConfig)};
+  const positions = {producer: {stage: 1, step: 1}, receiver: {stage: 2, step: 1}};
   assert.equal(first.binding, identity({configuration_cid, provider_id: 'models/http',
     installation_revision_cid: vendor.installationRevision.cid, configuration_contract_cid: vendor.configurationContract.cid,
     version: 'actql-model-provider-binding/0.1'}));
-  assert.deepEqual(nativeDependentModelOutputPolicy(first, second), {
+  assert.deepEqual(nativeDependentModelOutputPolicy(first, second, positions), {
     version: 'actql-local-model-output-policy/0.1', receiving_profile_cid: second.profile,
     receiving_task_cid: second.task, inputs: [{input_index: 0, producer_stage: 1, producer_step: 1,
       producer_task_cid: first.task, producer_binding_cid: first.binding, producer_schema_cid: first.outputSchema,
       producer_profile_cid: first.profile, receiving_binding_cid: second.binding, classification: 'internal'}],
   });
   // Ordered Mock Tasks share one adopted binding while retaining distinct Task identities.
-  const shared = nativeDependentModelOutputPolicy(first, {...second, binding: first.binding});
+  const shared = nativeDependentModelOutputPolicy(first, {...second, binding: first.binding}, positions);
   assert.equal(shared.receiving_task_cid, second.task);
   assert.equal(shared.inputs[0].producer_task_cid, first.task);
   assert.equal(shared.inputs[0].producer_binding_cid, first.binding);
   assert.equal(shared.inputs[0].receiving_binding_cid, first.binding);
-  assert.throws(() => nativeDependentModelOutputPolicy(first, {...second, task: first.task}), {code: 'ERR_ASSERTION'});
+  assert.throws(() => nativeDependentModelOutputPolicy(first, {...second, task: first.task}, positions), {code: 'ERR_ASSERTION'});
+});
+
+test('Native dependent policy distinguishes the two occurrences of the same adopted Task in F20-14 j', () => {
+  const original = {task: identity('same Task'), profile: identity('same Profile'),
+    binding: identity('same Binding'), outputSchema: identity('same Schema')};
+  const cases = installedRunShapes.cases.filter(item => 'dependentModel' in item);
+  assert.deepEqual(cases.map(item => item.name), ['f20-14-j-m1-w0', 'f20-14-j-m1-w1']);
+  for (const item of cases) {
+    assert('dependentModel' in item && item.dependentModel);
+    const positions = item.dependentModel;
+    assert.deepEqual(positions, {producer: {stage: 1, step: 1}, receiver: {stage: 1, step: 3}});
+    const {stages} = JSON.parse(item.source);
+    assert.equal(stages[positions.producer.stage].steps[positions.producer.step].infer.contract, 'model-task:first.v1');
+    assert.deepEqual(stages[positions.receiver.stage].steps[positions.receiver.step].infer, {
+      contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'outcome'}},
+    });
+    assert.deepEqual(nativeDependentModelOutputPolicy(original, original, positions), {
+      version: 'actql-local-model-output-policy/0.1', receiving_profile_cid: original.profile,
+      receiving_task_cid: original.task, inputs: [{input_index: 0, producer_stage: 1, producer_step: 1,
+        producer_task_cid: original.task, producer_binding_cid: original.binding, producer_schema_cid: original.outputSchema,
+        producer_profile_cid: original.profile, receiving_binding_cid: original.binding, classification: 'internal'}],
+    });
+    assert.throws(() => nativeDependentModelOutputPolicy(original, original, {
+      ...positions, receiver: positions.producer,
+    }), {code: 'ERR_ASSERTION'});
+    assert.throws(() => nativeDependentModelOutputPolicy(original, original, {
+      producer: positions.receiver, receiver: positions.producer,
+    }), {code: 'ERR_ASSERTION'});
+    for (const property of ['profile', 'binding', 'outputSchema'] as const) {
+      assert.throws(() => nativeDependentModelOutputPolicy(original, {...original, [property]: identity('foreign')}, positions),
+        {code: 'ERR_ASSERTION'});
+    }
+    const undeclared = installedRunShapes.modelImports.find(candidate => candidate.name === item.name + '-undeclared');
+    assert(undeclared);
+    assert.equal(undeclared.source, item.source);
+    assert(!Object.hasOwn(undeclared, 'dependentModel'));
+    assert.deepEqual(undeclared.expectedPosts, []);
+  }
 });
 
 test('Native File and Model named Results select two different checked producer ports', () => {

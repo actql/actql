@@ -435,7 +435,9 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
   if (dependent) {
     const path = join(project, configured[1].installation.run_policy_file);
     await write(path, {...await json<Record<string, unknown>>(path),
-      upstream_model_outputs: nativeDependentModelOutputPolicy(originals[0], originals[1])}, 'w');
+      upstream_model_outputs: nativeDependentModelOutputPolicy(originals[0], originals[1], {
+        producer: {stage: 1, step: 1}, receiver: {stage: 2, step: 1},
+      })}, 'w');
   }
   if (fileEffect || adoptedTasks || decision) {
     environment.model_task_contracts = configured.map(({task}) => task)

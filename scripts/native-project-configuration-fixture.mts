@@ -64,13 +64,20 @@ export function nativeOrderedMockModelDeleteFixture(modelCount: 2 | 3 = 2) {
     task: 'sha256:a2e6d0fb65739f1a0a9fe6b26c1017e6350e28067d22d170c0bddb1ef0bcb450'};
   const second = {...mockOriginal,
     task: 'sha256:cb49368fde554c3c86e777fdbcd8dafe0ac7fd55915da24d6b0504751880c062'};
-  const {version, ...receiver} = nativeDependentModelOutputPolicy(first, second);
-  files[outputPolicyFile] = wire(modelCount === 2 ? {version, ...receiver} : {version, receivers: [
-    {...receiver, receiving_stage: 2, receiving_step: 1},
-    {...receiver, receiving_stage: 3, receiving_step: 1, inputs: receiver.inputs.map(input => ({
-      ...input, producer_stage: 2, producer_task_cid: second.task,
-    }))},
-  ]});
+  const {version, ...receiver} = nativeDependentModelOutputPolicy(first, second, {
+    producer: {stage: 1, step: 1}, receiver: {stage: 2, step: 1},
+  });
+  if (modelCount === 2) {
+    files[outputPolicyFile] = wire({version, ...receiver});
+  } else {
+    const {version, ...final} = nativeDependentModelOutputPolicy(second, second, {
+      producer: {stage: 2, step: 1}, receiver: {stage: 3, step: 1},
+    });
+    files[outputPolicyFile] = wire({version, receivers: [
+      {...receiver, receiving_stage: 2, receiving_step: 1},
+      {...final, receiving_stage: 3, receiving_step: 1},
+    ]});
+  }
   files['actql.config.json'] = wire(config);
   files['model-tasks.json'] = wire(registry);
   files['model-tasks/churn-confirm.v1.yaml'] =

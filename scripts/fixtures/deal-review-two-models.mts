@@ -1,6 +1,7 @@
 // A test-only continuation of the unchanged public deal-review Project.
 // Both original Mock Tasks run through the installed Host; this fixture only
 // authors their inputs and answers, never invokes a Model or an Effect itself.
+import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {canonicalJson} from './configuration-wire.mjs';
 import {nativeDependentModelOutputPolicy} from './native-dependent-model-run.mjs';
@@ -69,6 +70,9 @@ export function signedTwoModelDealReviewFiles(variant = 'two-models'): ProjectFi
     profile: 'sha256:edadf04e63295c8f8212755301ed48e1ee7b060ec91b4d2519dbc512d5905ff7',
     binding: 'sha256:83ee4689dc8e2955091645d7d2e07dc821ce93fe453dac76ac4a81e37b8decbe',
   };
+  const {stages} = JSON.parse(files['deal-review.program.json']) as FixtureProgram;
+  const receiver = stages.findIndex(item => item.id === 'confirm');
+  assert(receiver >= 0);
   const policy = nativeDependentModelOutputPolicy({...typedAnswers,
     task: variant === 'two-models-joined-inputs'
       ? 'sha256:d4db9c13954e9eb8f501447f8881bb6b3eb46d1248cb38d6e142765fe46f1855'
@@ -77,9 +81,10 @@ export function signedTwoModelDealReviewFiles(variant = 'two-models'): ProjectFi
   }, {...typedAnswers,
     task: 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a',
     outputSchema: 'sha256:1e88e9649644836cfc51f9697eee96199e9cfe03455ff5eae0cdddded286273c',
+  }, {
+    producer: {stage, step},
+    receiver: {stage: receiver, step: stages[receiver].steps.findIndex(item => item.infer !== undefined)},
   });
-  policy.inputs[0].producer_stage = stage;
-  policy.inputs[0].producer_step = step;
   const config = JSON.parse(files['actql.config.json']) as MockConfig;
   const path = 'mock/upstream-model-outputs.json';
   files[path] = JSON.stringify(policy, null, 2) + '\n';

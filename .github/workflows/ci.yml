@@ -1233,11 +1233,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Keep diagnostics on one runner in their original order. Give additional
-    # installed acceptance its own ordinary runner within the same deadline.
+    # installed acceptance separate ordinary runners within the same deadline.
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors","acceptance"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors","acceptance","acceptance-model-imports"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1738,22 +1738,27 @@ jobs:
           node scripts/test-native-cli-source-free-install.mjs --wide-result-capacity "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$RUNNER_TEMP/phase2-source-wide-result-capacity"
-      - name: Exercise 26 Run shapes through each installed CLI and SDK
+      - name: Exercise Run shapes through each installed CLI and SDK
         id: installed-run-shapes
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'acceptance' || matrix.scope == 'acceptance-model-imports') }}
         env:
           TMPDIR: ${{ runner.temp }}/installed-run-shapes
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          SOURCE_RUN_SCOPE: ${{ matrix.scope }}
         run: |
           mkdir -p "$RUNNER_TEMP/installed-run-shapes"
           consumer="$RUNNER_TEMP/phase2-source-consumer"
+          selection=()
+          if [[ "$SOURCE_RUN_SCOPE" == acceptance-model-imports ]]; then
+            selection+=(--additional-model-imports)
+          fi
           node scripts/test-installed-run-shapes.mjs "$consumer" \
-            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)"
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" "${selection[@]}"
       - name: Retain installed Run shape results
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'acceptance' || matrix.scope == 'acceptance-model-imports') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: phase2-installed-run-shapes-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: phase2-installed-run-shapes${{ matrix.scope == 'acceptance-model-imports' && '-model-imports' || '' }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/installed-run-shapes/actql-installed-run-shapes-*/report.json
           if-no-files-found: error
           retention-days: 7
