@@ -1070,7 +1070,8 @@ pub fn read_client_infer_saved_call_scope(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-        _ => []
+        Ok(_) => []
+        Err(_) => return Err(ForeignInput)
       }
     }
   } else {
