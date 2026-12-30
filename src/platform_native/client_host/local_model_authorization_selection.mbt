@@ -219,11 +219,10 @@ pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_re
   self : Self,
   environment : @checked.CheckEnvironment,
   first : NativeLocalEffectCompilation,
-  selected : NativeRegisteredEffectInputs?,
+  inputs : NativeRegisteredEffectInputs,
   recovery : NativeLocalTargetReadRecovery?,
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
   guard recovery is None &&
-    selected is Some(inputs) &&
     !first._retained_models.is_empty() &&
     first._retained_models.all(selected => selected.provider is HttpModel(_)) else {
     return Ok(None)

@@ -10,6 +10,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import localSqliteFormat from '../local-sqlite-format.json' with {type: 'json'};
 import {effectTargetSnapshot, observeInstalledModel} from '../native-cli-model-scenario.mjs';
 import {adoptInstalledModelClient, installedModelInputs} from './installed-file-model-effect.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {requireDeclaredModelResultPort} from './native-model-custody-observation.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -151,8 +152,29 @@ try {
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
     assert(checkpoint);
-    await originalModelCheckpoint(checkpoint);
-    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: waiting.run_id, status: waiting.status, checkpoint}));
+    const original = await originalModelCheckpoint(checkpoint);
+    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: waiting.run_id,
+      status: waiting.status, checkpoint, checkpointCid: original.checkpointCid}));
+  } else if (phase === 'review-saved-model') {
+    const state = await run.status({signal: signal()});
+    assert.equal(state.status, 'waiting_checkpoint');
+    assert.equal(state.run_id, inputValue.runId);
+    const summary = await originalModelCheckpoint(inputValue.checkpoint);
+    assert.equal(summary.checkpointCid, inputValue.checkpointCid);
+    assert.equal(summary.subject.runId, state.run_id);
+    assert.equal(summary.subject.runDefinitionCid, run.ref.runDefinitionCid);
+    assert.equal(summary.requiredArtifact.type, 'model_invocation_scope');
+    assert.deepEqual(summary.requirements, ['invocation_scope_approved']);
+    const {bytes} = await client.reviewCheckpoint(summary, {signal: signal()});
+    const review = JSON.parse(new TextDecoder().decode(bytes));
+    assert.match(summary.preparedInvocationCid, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(review.prepared_invocation_cid, summary.preparedInvocationCid);
+    const scope = review.displayed_scope;
+    assert.equal(scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
+    assert.equal(scope.model_call_slot_cids.length, 1);
+    assert.match(scope.model_call_slot_cids[0], /^sha256:[0-9a-f]{64}$/u);
+    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: state.run_id,
+      status: state.status, scope}));
   } else {
     let next;
     const approved = [];
@@ -164,7 +186,8 @@ try {
       assert.equal(resumed.run_id, pending.run_id);
       console.error(JSON.stringify({phase, point: 'after-reconcile', ...observeRunState(resumed)}));
     }
-    if (phase === 'approve-saved' || phase === 'approve-saved-lease' || phase === 'approve-saved-first') {
+    if (phase === 'approve-saved' || phase === 'approve-saved-lease' ||
+        phase === 'approve-saved-first' || phase === 'approve-saved-model') {
       const signer = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
       let waiting = await run.status();
       assert.equal(waiting.status, 'waiting_checkpoint');
@@ -205,6 +228,7 @@ try {
             checkpoint: waiting.checkpoint.id};
           break;
         }
+        if (phase === 'approve-saved-model') assert.equal(waiting.status, 'succeeded');
       } while (waiting.status === 'waiting_checkpoint');
       assert.notEqual(phase, 'approve-saved-lease', 'The second Model settlement must cross the existing crash boundary');
     }
@@ -217,14 +241,14 @@ try {
       assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
       assert.equal(state.result_available, !denied);
       if (!denied) assert.equal(state.control?.physical_stop, 'confirmed');
-      const result = run.result('answer');
+      const result = run.result(effectResult ?? 'answer');
       const original = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status};
       if (denied) {
         await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
         console.log(JSON.stringify(original));
       } else {
         console.log(JSON.stringify({...original, rows: await result.all(),
-          ...(phase === 'approve-saved' ? {approved, approvalMilliseconds} : {})}));
+          ...(phase === 'approve-saved' || phase === 'approve-saved-model' ? {approved, approvalMilliseconds} : {})}));
       }
     }
   }
@@ -292,7 +316,8 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
 
 export type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
   'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved' |
-  'approve-saved-first' | 'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease';
+  'approve-saved-first' | 'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease' |
+  'review-saved-model' | 'approve-saved-model';
 
 function readJoinedModelRun(database: DatabaseSync, ref: RunReference) {
   return database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
@@ -380,10 +405,111 @@ export async function invokeJoinedModelClient(consumer: string, project: string,
   const original = JSON.parse(stdout) as {
     ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
     rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
+    checkpointCid?: string;
     clientClose?: 'returned'; hostClose?: {pending: false};
     boundary?: string; detail?: {attemptCid: string; runDefinitionCid: string}; resultAvailable?: boolean;
   };
   return {pid: child.child.pid, original};
+}
+
+export async function checkProjectFileModelApproval(
+  context: Parameters<typeof installedModelInputs>[0], entry: 'cli' | 'sdk',
+) {
+  const {consumer, platformPackage, report} = context;
+  const name = 'project-file-model-approval-' + entry;
+  const inputs = await installedModelInputs(context, name, 16, []);
+  const evidence = await observeInstalledModel({...inputs, fileModelEffect: true,
+    installedClientEffect: {
+      sourceResultImport: true,
+      adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, false,
+        {fileEffect: true, requireModelApproval: true, accountAllow: true}),
+      async verify(project, certificate, fixture, providerCalls) {
+        assert.equal(fixture.format, 'json');
+        const handoff = join(project, 'model-approval-original.json');
+        const target = join(project, 'mock/data.json');
+        const before = await effectTargetSnapshot(target);
+        assert.equal(before.bytes, fixture.before);
+        const invoke = (phase: JoinedModelPhase, path: string) =>
+          invokeJoinedModelClient(consumer, project, 'local', certificate, inputs.environment,
+            phase, path, fixture.resultName);
+        const runtime = entry === 'cli' ? await nativeLocalAdoptionRuntimeForTest(platformPackage) : undefined;
+        const native = async (args: string[], selectProject = true) => {
+          assert(runtime);
+          const child = execFileAsync(inputs.binary, [
+            '--mode', 'local', '--config-root', join(project, 'source'), '--config-file', 'config.json',
+            '--input-root', project, ...(selectProject ? ['--config', 'actql.config.json'] : []), ...args,
+          ], {cwd: project, timeout: 90000, env: {...inputs.environment,
+            ACTQL_NATIVE_LOCAL_RUNTIME: runtime, NODE_EXTRA_CA_CERTS: certificate}});
+          const {stdout} = await child;
+          assert(child.child.pid);
+          return {stdout, pid: child.child.pid};
+        };
+        const reference = 'model-approval-submission.json';
+        let waiting;
+        if (entry === 'cli') {
+          const issued = await native(['new-submission', '--request-id', name], false);
+          const submissionRef = JSON.parse(issued.stdout);
+          await writeFile(join(project, reference), JSON.stringify(submissionRef), {flag: 'wx'});
+          const {stdout, pid} = await native(['run', '--format', 'json', '--program-file', fixture.document,
+            '--submission-ref-file', reference, '--operation-attempt-id', name, '--json']);
+          const state = JSON.parse(stdout);
+          assert.equal(state.checkpoint?.kind, 'model_invocation');
+          const lookedUp = await native(['lookup-submission', '--submission-ref-file', reference], false);
+          const lookup = JSON.parse(lookedUp.stdout);
+          assert.equal(lookup.phase, 'ready');
+          assert.deepEqual(lookup.submissionRef, submissionRef);
+          waiting = {pid, original: {submissionRef, ref: lookup.ref, runId: state.run_id,
+            status: state.status, checkpoint: state.checkpoint.checkpoint_id,
+            checkpointCid: state.checkpoint.checkpoint_cid}};
+        } else {
+          waiting = await invoke('submit-for-approval', join(project, fixture.document));
+        }
+        const {runId, ref, checkpoint, checkpointCid, status} = waiting.original;
+        assert.equal(status, 'waiting_checkpoint');
+        assert(checkpoint);
+        assert(checkpointCid);
+        assert.equal(providerCalls(), 0);
+        assert.deepEqual(await effectTargetSnapshot(target), before);
+        await writeFile(handoff, canonicalText(waiting.original), {flag: 'wx'});
+
+        // The installed SDK review reader can inspect the same authorized Checkpoint from either submitter.
+        const reviewed = await invoke('review-saved-model', handoff);
+        assert.equal(reviewed.original.runId, runId);
+        assert.deepEqual(reviewed.original.ref, ref);
+        assert.equal(providerCalls(), 0);
+        assert.deepEqual(await effectTargetSnapshot(target), before);
+        let approvalPid;
+        if (entry === 'cli') {
+          const final = await native(['approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json']);
+          approvalPid = final.pid;
+          const state = JSON.parse(final.stdout);
+          assert.equal(state.run_id, runId);
+          assert.equal(state.status, 'succeeded');
+          assert.equal(state.control?.physical_stop, 'confirmed');
+        } else {
+          const final = await invoke('approve-saved-model', handoff);
+          approvalPid = final.pid;
+          assert.deepEqual(final.original.approved, [checkpoint]);
+          assert.equal(final.original.runId, runId);
+          assert.deepEqual(final.original.ref, ref);
+          assert.deepEqual(final.original.rows, fixture.rows);
+        }
+        assert.equal(providerCalls(), 1);
+        const applied = await effectTargetSnapshot(target);
+        assert.equal(applied.bytes, fixture.after);
+        assert.notEqual(applied.inode, before.inode);
+        const cold = await invoke('saved', handoff);
+        assert.equal(cold.original.runId, runId);
+        assert.deepEqual(cold.original.ref, ref);
+        assert.deepEqual(cold.original.rows, fixture.rows);
+        assert.equal(providerCalls(), 1);
+        assert.deepEqual(await effectTargetSnapshot(target), applied);
+        assert.equal(new Set([waiting.pid, reviewed.pid, approvalPid, cold.pid]).size, 4);
+        return {entry, runId, ref, checkpointCid, calls: 1, submissionPid: waiting.pid,
+          reviewPid: reviewed.pid, approvalPid, coldPid: cold.pid};
+      },
+    }});
+  report.push({name, evidence});
 }
 
 export async function checkJoinedHttpsSecondLease(context: Parameters<typeof installedModelInputs>[0]) {

@@ -537,7 +537,7 @@ export async function adoptInstalledModelClient(project: string, runtime: string
   }
   if (requireModelApproval) {
     const modeled = account.entries.filter((entry: {operation: {any_of: string[]}}) => entry.operation.any_of.includes('infer'));
-    assert.equal(modeled.length, 2);
+    assert.equal(modeled.length, local.model_http_installations.length);
     for (const entry of modeled) {
       entry.operation.any_of = entry.operation.any_of.filter((operation: string) => operation !== 'infer');
       account.entries.push({...entry, entry_id: entry.entry_id + '-approval', outcome: 'delegate', operation: {any_of: ['infer']}});

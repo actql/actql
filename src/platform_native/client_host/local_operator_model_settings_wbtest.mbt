@@ -346,7 +346,7 @@ test "no approval loan cannot bypass conflicting HTTP and Mock Effect registrati
         journal.submitted_effect_model_approval_in_original_read(
           environment,
           first,
-          Some(inputs),
+          inputs,
           None,
         )
       })

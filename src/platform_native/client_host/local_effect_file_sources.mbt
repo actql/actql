@@ -706,7 +706,7 @@ fn check_effect_catalog_plan(
 }
 
 ///|
-pub(all) enum NativeRegisteredModelEffectSelectionIssue {
+pub(all) enum NativeLocalModelEffectSelectionIssue {
   ResumeEffectConfiguration
   ResumeEffectFile(NativeLocalFilePreparationIssue)
   ResumeEffectUnsupported
@@ -715,8 +715,8 @@ pub(all) enum NativeRegisteredModelEffectSelectionIssue {
 }
 
 ///|
-pub struct NativeRegisteredModelEffectSelection {
-  plan : NativeRegisteredEffectPlan
+pub struct NativeLocalModelEffectSelection {
+  priv writers : NativeLocalSelectedEffectWriters
   priv inputs : NativeRegisteredEffectInputs
   priv listings : NativeLocalListingOrigins
   installation : @local.ClientLocalRunInstallationData
@@ -725,7 +725,7 @@ pub struct NativeRegisteredModelEffectSelection {
 ///|
 /// Prepare the original installed Effect and its checked Query readers while
 /// the Journal Read is still entered. The frontend lends the physical reader.
-pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_read(
+pub fn NativeLocalJournalCapture::select_model_effect_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   policy : NativeLocalRunPolicyBinding,
@@ -740,8 +740,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   project_workspace~ : Int64 = 0L,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[
-  NativeRegisteredModelEffectSelection,
-  NativeRegisteredModelEffectSelectionIssue,
+  NativeLocalModelEffectSelection,
+  NativeLocalModelEffectSelectionIssue,
 ] {
   let model = continuation.claimed()
   guard saved.retention is Some(retention) &&
@@ -758,51 +758,60 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   )
   .map_err(issue => ResumeEffectJournal(issue))
   .bind(plan => {
-    guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
-    let inputs = match
+    let selected_inputs = match
       select_native_local_registered_effect_inputs(materials.prepared) {
       Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
-      Ok(NoAcquisitions(inputs)) => {
-        guard saved.project_source_selection is None else {
-          return Err(ResumeEffectConfiguration)
-        }
-        inputs
-      }
-      Ok(Acquisitions(acquisitions)) => {
-        guard physical_equal(model.capture, self) &&
-          @host.client_request_identity_relation(model.request, saved.request)
-          is SameRequest &&
-          policy.scope ==
-          @host.client_request_authority_scope_cid(saved.request) else {
-          return Err(ResumeEffectConfiguration)
-        }
-        let expected = saved.project_source_selection
-        let context = match self.adopted_sdk_source_in_original_read() {
-          Ok(Some(context)) => context
+      Ok(value) => value
+    }
+    let expected = saved.project_source_selection
+    guard !(selected_inputs is NoAcquisitions(_) && expected is Some(_)) else {
+      return Err(ResumeEffectConfiguration)
+    }
+    guard physical_equal(model.capture, self) &&
+      @host.client_request_identity_relation(model.request, saved.request)
+      is SameRequest &&
+      policy.scope == @host.client_request_authority_scope_cid(saved.request) else {
+      return Err(ResumeEffectConfiguration)
+    }
+    // A Project writer and a recovered acquisition borrow the same adopted
+    // declarations. Registered writers with no acquisitions already hold all
+    // the originals required by this preparation.
+    let context = match (plan, selected_inputs) {
+      (Some(_), NoAcquisitions(_)) => None
+      _ =>
+        match self.adopted_sdk_source_in_original_read() {
+          Ok(Some(context)) => Some(context)
           Ok(None) if expected is Some(_) =>
             match self.request_environment_without_installed_source(policy) {
-              Ok(context) => context
+              Ok(context) => Some(context)
               Err(issue) => return Err(ResumeEffectJournal(issue))
             }
           Ok(None) => return Err(ResumeEffectUnsupported)
           Err(issue) => return Err(ResumeEffectJournal(issue))
         }
-        let files = if context.source is Some(installed) {
-          match
-            file.prepare_installed_declarations(
-              self,
-              installed,
-              principal,
-              (retained, working) => {
-                self.fund_saved_result_read_metadata(retained, working)
-              },
-              effect_runtime=Some(runtime),
-            ) {
-            Ok(files) => files
-            Err(issue) => return Err(ResumeEffectFile(issue))
-          }
-        } else {
-          None
+    }
+    let files = match context {
+      Some({ source: Some(installed), .. }) =>
+        match
+          file.prepare_installed_declarations(
+            self,
+            installed,
+            principal,
+            (retained, working) => {
+              self.fund_saved_result_read_metadata(retained, working)
+            },
+            effect_runtime=Some(runtime),
+          ) {
+          Ok(files) => files
+          Err(issue) => return Err(ResumeEffectFile(issue))
+        }
+      _ => None
+    }
+    let inputs = match selected_inputs {
+      NoAcquisitions(inputs) => inputs
+      Acquisitions(acquisitions) => {
+        guard context is Some(context) else {
+          return Err(ResumeEffectConfiguration)
         }
         let checked = match
           self.registered_effect_request_environment_in_original_read(
@@ -856,8 +865,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           Ok(selected) => selected
           Err(issue) => return Err(ResumeEffectSelection(issue))
         }
-        // The signed target is validated by the registered plan. Only the
-        // ordered inputs of this Work participate in its source selection.
+        // Only the ordered inputs of this Work participate in its Source
+        // selection. The writer is selected from its own adopted originals.
         if verify_recovered_project_selection(
             expected,
             selected.project_selection,
@@ -914,8 +923,21 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         selected
       }
     }
+    let writers = match plan {
+      Some(original) => RegisteredEffectWriters(original)
+      None => {
+        guard files is Some(declarations) &&
+          native_local_file_effect_writers_match(
+            materials.prepared,
+            declarations.effect_writes,
+          ) else {
+          return Err(ResumeEffectUnsupported)
+        }
+        ProjectEffectWriters(declarations.effect_writes)
+      }
+    }
     Ok({
-      plan,
+      writers,
       inputs,
       listings: file.recovered_listing_origins(),
       installation: { ..installation, retention, },
@@ -953,9 +975,32 @@ fn authorize_recovered_effect_inputs(
 }
 
 ///|
+pub(all) enum NativeLocalResumedEffectWriters {
+  ProjectResumeWriters(Array[LocalProjectMockWriteInstallation])
+  RegisteredResumeWriters(NativeLocalRegisteredEffectPorts)
+}
+
+///|
+/// Lend only the physical transport for the original registered writer.
+/// Project writers are already adopted and carry no transport callback.
+pub fn[Issue] NativeLocalModelEffectSelection::bind_resumed_writers(
+  self : Self,
+  bind : (NativeRegisteredEffectPlan) -> Result[
+    NativeLocalRegisteredEffectPorts,
+    Issue,
+  ],
+) -> Result[NativeLocalResumedEffectWriters, Issue] {
+  match self.writers {
+    RegisteredEffectWriters(original) =>
+      bind(original).map(ports => RegisteredResumeWriters(ports))
+    ProjectEffectWriters(original) => Ok(ProjectResumeWriters(original))
+  }
+}
+
+///|
 /// Adopt the selected installed Effect Plan on the Model's original
 /// recovery Request. Catalog selection lends checked input capacity only.
-pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
+pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
   self : Self,
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
@@ -987,27 +1032,44 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
     ) else {
     return Err(ModelBounds)
   }
-  // The registered scheduler binds each slot before any Work opens.
+  // The scheduler binds each slot before any Work opens.
   // Supply the same ordered originals only after Plan selection.
   let captures : Array[NativeClientMockModelWork] = Array(
     capacity=continuation.works.length(),
   )
-  self.plan
-  .prepare_registered_file_effect_plan(
-    first,
-    self.inputs,
-    contracts,
-    self.installation.source_free,
-    captures,
-    None,
-  )
-  .bind(selected => {
+  let capture_recipes = []
+  let planned = match self.writers {
+    RegisteredEffectWriters(original) =>
+      original.prepare_registered_file_effect_plan(
+        first,
+        self.inputs,
+        contracts,
+        self.installation.source_free,
+        captures,
+        None,
+      )
+    ProjectEffectWriters(installations) => {
+      let plan = first.prepare_project_file_effect_plan(
+        self.inputs,
+        installations,
+        contracts,
+        self.installation.store_record_bytes.to_int(),
+        self.installation.source_free,
+        captures,
+        capture_recipes,
+      ) catch {
+        issue => return Err(ProjectPlan(issue))
+      }
+      Ok({ plan, catalog: [], site: None, content: None, keyed: None, })
+    }
+  }
+  planned.bind(selected => {
     guard selected.site is None else { return Err(Plan(ForeignOriginal)) }
     let work = NativeLocalFileEffectWork::new(
       first,
       materials.prepared,
       selected.plan,
-      [],
+      capture_recipes,
     )
     work.acquisition.recovery = Some((self.listings, self.inputs))
     work.resumed_model = Some((saved, continuation))

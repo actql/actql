@@ -360,7 +360,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       .submitted_effect_model_approval_in_original_read(
         environment,
         work.first,
-        registered_plan.map(_ => source_inputs),
+        source_inputs,
         target_recovery,
       )
       .map_err(issue => ModelApproval(issue)),

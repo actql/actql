@@ -176,7 +176,7 @@ fn native_file_effect_model_demand_fixture(
     "2099-01-01T00:00:00.000Z",
     infers=models.map(model => model.graph),
     models~,
-    registered_mapping=true,
+    writers=NoEffectWriters,
     values=Some(values),
   )
   (result.unwrap(), calls)

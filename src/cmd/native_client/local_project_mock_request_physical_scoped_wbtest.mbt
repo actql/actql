@@ -2497,6 +2497,9 @@ fn native_shared_file_effect_observes_and_previews(
     "2099-01-01T00:00:00.000Z",
     request=Some(request),
     source_inputs=inputs.files(),
+    writers=SelectedEffectWriters(
+      ProjectEffectWriters(project.write_installations.unwrap()),
+    ),
   )
   assert_true(original.model_compiled is None)
   let file_limits = @local_host.local_project_mock_file_limits()
@@ -3418,6 +3421,9 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     source_inputs=inputs.files(),
+    writers=SelectedEffectWriters(
+      ProjectEffectWriters(project.write_installations.unwrap()),
+    ),
   )
   assert_true(
     @local_values.select_installed_effect_source_input(
@@ -4488,7 +4494,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     sources[0]._retained_coordinates != sources[1]._retained_coordinates,
   )
   let graphs = models.map(model => model.graph)
-  let first = fn(graphs, sources) raise ClientStop {
+  let first = fn(graphs, sources, writers) raise ClientStop {
     local_effect_first_compilation(
       preparation,
       "sha256:" + "a".repeat(64),
@@ -4500,16 +4506,28 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
       infers=graphs,
       models~,
       source_inputs=sources,
+      writers~,
     )
   }
-  for (supplied_graphs, supplied_sources) in [(graphs, []), ([], sources)] {
-    try first(supplied_graphs, supplied_sources) catch {
+  let writers : @local_host.NativeLocalEffectWriters = SelectedEffectWriters(
+    ProjectEffectWriters(project.write_installations.unwrap()),
+  )
+  // A missing Model binding or writer must still refuse before execution.
+  for
+    (supplied_graphs, supplied_writers) in [
+      ([], writers),
+      (graphs, NoEffectWriters),
+      (graphs, SelectedEffectWriters(ProjectEffectWriters([]))),
+    ] {
+    try first(supplied_graphs, sources, supplied_writers) catch {
       ClientStop(reason) => assert_eq(reason, "ClientProgramUnsupported")
     } noraise {
-      _ => fail("missing original must refuse before Effect compilation")
+      _ => fail("missing target or Model must refuse before Effect compilation")
     }
   }
-  let compiled = first(graphs, sources)
+  let compiled = first(graphs, sources, writers)
+  let no_file_reader = first(graphs, [], writers)
+  assert_eq(compiled.materials_wire, no_file_reader.materials_wire)
   assert_true(physical_equal(compiled._retained_models, models))
   assert_true(physical_equal(compiled._retained_sources, sources))
   assert_true(

@@ -672,7 +672,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
   let policy = local_registered_checkpoint_policy(capture, configuration)
   let selection = command_preparation_result(
     capture
-    .select_registered_model_effect_in_original_read(
+    .select_model_effect_in_original_read(
       runtime,
       policy,
       installation,
@@ -708,19 +708,33 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       request.contracts,
       work => business.effect_model = Some(work),
     )
-    guard adopted is Ok((work, managed)) else {
-      stop("LocalOriginalEffectPlanUnavailable")
+    let (work, managed) = match adopted {
+      Ok(value) => value
+      Err(ProjectPlan(issue)) => {
+        self.effect_preparation_stop(Construction(issue))
+        stop("LocalOriginalEffectPlanUnavailable")
+      }
+      Err(_) => stop("LocalOriginalEffectPlanUnavailable")
     }
     business.request_run = Some(managed)
     business.request_parent = None
     (work, managed)
   })
-  let target = self.bind_file_effect_target(
-    selection.plan,
-    capture,
-    runtime,
-    request.operation,
-  )
+  let selected_writers = selection.bind_resumed_writers(plan => {
+    let target = self.bind_file_effect_target(
+      plan,
+      capture,
+      runtime,
+      request.operation,
+    ) catch {
+      ClientStop(message) => return Err(message)
+    }
+    Ok({ target, stop: () => (), })
+  })
+  let writers = match selected_writers {
+    Ok(writers) => writers
+    Err(message) => stop(message)
+  }
   let ports = self.borrow_file_effect_ports(
     capture,
     work,
@@ -743,7 +757,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       saved,
       model,
       ports,
-      { target, stop: () => (), },
+      writers,
       reference,
       original_installation.store_record_bytes.to_int(),
       fn(work, _, store) raise Error {

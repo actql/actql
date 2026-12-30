@@ -220,26 +220,23 @@ async fn local_effect_prepare_start_with_clocks(
     EffectComputation(prepared) => business.select_effect_inputs(prepared)
     _ => Err(Original)
   }
-  let (prepared_effect, registered_inputs) = match selection {
-    Ok(inputs) =>
-      (
-        business.prepare_effect_first(
-          configuration_cid,
-          now,
-          until,
-          request,
-          utc_now,
-          settings.model_http_installations,
-          registered_effect,
-          inputs,
-          run,
-        ),
-        registered_effect.map(_ => inputs),
-      )
-    Err(issue) => (Err(issue), None)
-  }
-  match prepared_effect {
-    Ok(_) => ()
+  let prepared_effect = selection.bind(inputs => {
+    business
+    .prepare_effect_first(
+      configuration_cid,
+      now,
+      until,
+      request,
+      utc_now,
+      settings.model_http_installations,
+      registered_effect,
+      inputs,
+      run,
+    )
+    .map(_ => inputs)
+  })
+  let selected_inputs = match prepared_effect {
+    Ok(inputs) => inputs
     Err(issue) => {
       let origin : @local_host.NativeLocalEffectPreparationSubmission = if target_recovery
         is Some(_) {
@@ -265,7 +262,10 @@ async fn local_effect_prepare_start_with_clocks(
             SourceRefusalWrite(failure),
             ordinary_values=false,
           )
-        Ok(None) => business.original.effect_preparation_stop(issue)
+        Ok(None) => {
+          business.original.effect_preparation_stop(issue)
+          return
+        }
       }
     }
   }
@@ -282,8 +282,8 @@ async fn local_effect_prepare_start_with_clocks(
     run,
     binding,
     submission,
+    selected_inputs,
     registered_effect~,
-    registered_inputs~,
     target_recovery~,
   )
 }

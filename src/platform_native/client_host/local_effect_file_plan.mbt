@@ -9,6 +9,54 @@ pub(all) suberror NativeLocalFileEffectPlanIssue {
 }
 
 ///|
+fn select_native_local_file_effect_writer(
+  prepared : @host.PreparedClientEffectComputation,
+  header : @syntax.EffectHeader,
+  installations : Array[LocalProjectMockWriteInstallation],
+  max_work : Int32,
+) -> (String, LocalProjectMockWriteInstallation, LocalProjectMockRowBinding)? {
+  guard @host.client_effect_member_descriptor(
+      prepared,
+      @syntax.effect_header_stage(header),
+      @syntax.effect_header_id(header),
+      max_work,
+    )
+    is Ok((_, _, kind, target, mapping_ref, mapping_cid, _, _, _)) &&
+    select_native_local_file_effect_installation(
+      installations, kind, target, mapping_ref, mapping_cid,
+    )
+    is Some(installation) &&
+    installation.target_row() is Some(binding) &&
+    (kind != "upsert" || binding.provider.has_ordered_key()) else {
+    return None
+  }
+  Some((kind, installation, binding))
+}
+
+///|
+fn native_local_file_effect_writers_match(
+  prepared : @host.PreparedClientEffectComputation,
+  installations : Array[LocalProjectMockWriteInstallation],
+) -> Bool {
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  let count = @syntax.effect_header_count(headers)
+  let max_work = @host.client_standard_effect_computation_limits().effects.max_work
+  guard count > 0 && count <= max_work else { return false }
+  for index in 0..<count {
+    guard @syntax.effect_header_at(headers, index) is Some(header) &&
+      select_native_local_file_effect_writer(
+        prepared, header, installations, max_work,
+      )
+      is Some(_) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Prepare the member and row operation budgets for the checked file Effect.
 /// Physical file opens, authorization and start claims belong to execution.
 pub fn prepare_native_local_file_effect_operation_demand(
@@ -26,33 +74,20 @@ pub fn prepare_native_local_file_effect_operation_demand(
   let imports = native_local_effect_import_construction(prepared, wire)
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
+    guard select_native_local_file_effect_writer(
+        prepared,
+        header,
+        installations,
+        policy.effects.max_work,
+      )
+      is Some((kind, installation, binding)) else {
+      raise NativeLocalFileEffectPlanIssue::TargetUnavailable
+    }
     let stage = @syntax.effect_header_stage(header)
     let id = @syntax.effect_header_id(header)
-    let descriptor = @host.client_effect_member_descriptor(
-      prepared,
-      stage,
-      id,
-      policy.effects.max_work,
-    ).unwrap_or_else(() => {
-      raise NativeLocalFileEffectPlanIssue::TargetUnavailable
-    })
-    guard select_native_local_file_effect_installation(
-        installations,
-        descriptor.2,
-        descriptor.3,
-        descriptor.4,
-        descriptor.5,
-      )
-      is Some(installation) &&
-      installation.target_row() is Some(binding) else {
-      raise NativeLocalFileEffectPlanIssue::TargetUnavailable
-    }
-    let deleting = descriptor.2 == "delete"
-    let creating = descriptor.2 == "create"
-    let upserting = descriptor.2 == "upsert"
-    if upserting && !binding.provider.has_ordered_key() {
-      raise NativeLocalFileEffectPlanIssue::TargetUnavailable
-    }
+    let deleting = kind == "delete"
+    let creating = kind == "create"
+    let upserting = kind == "upsert"
     if creating {
       let program = @checked.effect_program_static_checked_computation(
         @host.prepared_client_effect_computation_candidate(prepared),
@@ -796,6 +831,7 @@ fn NativeLocalEffectCompilation::prepare_checked_file_effect_plan(
 
 ///|
 pub(all) enum NativeLocalFileEffectAdoptionIssue {
+  ProjectPlan(NativeLocalFileEffectPlanIssue)
   Plan(@local.ClientInstalledManagedRunIssue)
   Body(@resources.PreparationCapacityIssue)
   ModelBounds

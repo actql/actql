@@ -280,6 +280,20 @@ pub fn native_local_effect_request_identity(
 }
 
 ///|
+/// The adopted target originals used to select a normalization profile.
+/// The checked Source inventory never authorizes a mutation profile.
+pub(all) enum NativeLocalEffectWriters {
+  SelectedEffectWriters(NativeLocalSelectedEffectWriters)
+  NoEffectWriters
+}
+
+///|
+pub(all) enum NativeLocalSelectedEffectWriters {
+  RegisteredEffectWriters(NativeRegisteredEffectPlan)
+  ProjectEffectWriters(Array[LocalProjectMockWriteInstallation])
+}
+
+///|
 /// Issue the selected normalization, definition and material from a single
 /// checked Request. The caller owns admission and the subsequent Work.
 pub fn compile_native_local_effect(
@@ -295,7 +309,7 @@ pub fn compile_native_local_effect(
   infers~ : Array[@host.ClientInferPlanGraph] = [],
   models~ : Array[NativeLocalEffectModelInput] = [],
   source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
-  registered_mapping~ : Bool = false,
+  writers~ : NativeLocalEffectWriters,
   values~ : @local.ClientLocalValuesInstallationData? = None,
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
   guard native_client_submitted_preparation(preparation)
@@ -319,14 +333,19 @@ pub fn compile_native_local_effect(
     } nobreak {
       true
     })
-  let allow_file_mutation = matching_models &&
-    (registered_mapping || !source_inputs.is_empty())
+  let registered = writers is SelectedEffectWriters(RegisteredEffectWriters(_))
+  let file_mutation = match writers {
+    SelectedEffectWriters(RegisteredEffectWriters(_)) => true
+    SelectedEffectWriters(ProjectEffectWriters(installations)) =>
+      native_local_file_effect_writers_match(prepared, installations)
+    NoEffectWriters => false
+  }
   let normalization = match
     @host.issue_prepared_client_effect_selected_normalization(
       prepared,
       allow_source_completion=true,
-      allow_file_mutation~,
-      allow_registered_command=registered_mapping && matching_models,
+      allow_file_mutation=file_mutation && matching_models,
+      allow_registered_command=registered && matching_models,
     ) {
     Ok(selected) => selected
     Err(Inventory(ProfileNotInstalled | CompletionObserved)) =>

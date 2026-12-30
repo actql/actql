@@ -38,8 +38,8 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   installation : LocalRunInstallation,
   policy : @local_host.NativeLocalRunPolicyBinding,
   submission : @local_host.NativeLocalFileEffectSubmission,
+  selected_inputs : @local_host.NativeRegisteredEffectInputs,
   registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
-  registered_inputs~ : @local_host.NativeRegisteredEffectInputs? = None,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -80,7 +80,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     .submitted_effect_model_approval_in_original_read(
       self.environment,
       state.first,
-      registered_inputs,
+      selected_inputs,
       target_recovery,
     )
     .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))

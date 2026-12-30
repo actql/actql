@@ -589,6 +589,32 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
 }
 
 ///|
+/// The fresh and recovered Project use the same checked writer and plan.
+fn NativeLocalEffectCompilation::prepare_project_file_effect_plan(
+  self : Self,
+  inputs : NativeRegisteredEffectInputs,
+  installations : Array[LocalProjectMockWriteInstallation],
+  contracts : @local.ClientInstalledSequenceContracts,
+  max_bytes : Int32,
+  values : @local.ClientLocalValuesInstallationData?,
+  model_work : Array[NativeClientMockModelWork],
+  capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
+  let model = self.prepare_effect_model_plan(model_work)
+  self.prepare_file_plan(
+    inputs,
+    installations,
+    contracts,
+    self.file_effect_capture_wire(),
+    max_bytes,
+    capture_recipes,
+    values~,
+    model=model.demand,
+    provider_factory=model.provider_factory,
+  )
+}
+
+///|
 /// Prepare and adopt the checked Plan in its existing Request scope. Retain
 /// the same Work before returning the borrowed body or entering the DAG.
 fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
@@ -613,17 +639,8 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
     return Err(Body(BorrowReturned))
   }
   let capture_recipes = []
-  let model = self.prepare_effect_model_plan(model_work)
-  let plan = self.prepare_file_plan(
-    selected,
-    installations,
-    contracts,
-    self.file_effect_capture_wire(),
-    max_bytes,
-    capture_recipes,
-    values~,
-    model=model.demand,
-    provider_factory=model.provider_factory,
+  let plan = self.prepare_project_file_effect_plan(
+    selected, installations, contracts, max_bytes, values, model_work, capture_recipes,
   )
   let catalog = selected.catalog()
   let site = selected.sites.bind(site => selected.site_ports(site, live))
@@ -1219,7 +1236,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   saved : @host.ClientModelResumePreparationOriginal,
   continuation : NativeEffectModelResume,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  registered : NativeLocalRegisteredEffectPorts,
+  writers : NativeLocalResumedEffectWriters,
   reference : NativeClientSubmissionReference,
   record_bytes : Int32,
   await_io : async (
@@ -1230,6 +1247,10 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
 ) -> NativeModelResumeReply? raise Error {
   let work = continuation.claimed()
   let models = continuation.works
+  let (installations, registered) = match writers {
+    ProjectResumeWriters(original) => (original, None)
+    RegisteredResumeWriters(original) => ([], Some(original))
+  }
   guard self.source_start is None &&
     self.resumed_model is Some((original, group)) &&
     physical_equal(group, continuation) &&
@@ -1266,16 +1287,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     })
     self
     .finish_failed_file_effect_in_original_read(
-      journal,
-      policy,
-      reference,
-      operation,
-      store,
-      start,
-      run,
-      models,
-      ports,
-      Some(registered),
+      journal, policy, reference, operation, store, start, run, models, ports, registered,
       failure,
     )
     .map(state => ResumeState(state.wire()))
@@ -1351,18 +1363,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       retention, record_bytes, await_io, ports, capture_keyed, waiting,
     )
     self.complete_model_effect_after_managed_in_original_read(
-      journal,
-      run,
-      policy,
-      operation,
-      store,
-      installation,
-      models,
-      [],
-      record_bytes,
-      ports,
-      Some(registered),
-      reference,
+      journal, run, policy, operation, store, installation, models, installations,
+      record_bytes, ports, registered, reference,
     )
   } catch {
     NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(wire)) if waiting

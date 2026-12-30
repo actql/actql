@@ -90,10 +90,18 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
     return Err(Original)
   }
   let request = material.request
-  let (source_inputs, registered_mapping) = match route {
-    RegisteredFileEffect(original) => (original.inputs.files(), true)
-    ProjectFileEffect(original, _, _) | EffectPreflightOnly(original) =>
-      (original.files(), false)
+  let (source_inputs, writers) = match route {
+    RegisteredFileEffect(original) =>
+      (
+        original.inputs.files(),
+        SelectedEffectWriters(RegisteredEffectWriters(original.plan)),
+      )
+    ProjectFileEffect(original, installations, _) =>
+      (
+        original.files(),
+        SelectedEffectWriters(ProjectEffectWriters(installations)),
+      )
+    EffectPreflightOnly(original) => (original.files(), NoEffectWriters)
   }
   let compiled = @local.construct_request_effect_materials(
     parent,
@@ -114,7 +122,7 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
           infers=material.models.map(value => value.graph),
           models=material.models,
           source_inputs~,
-          registered_mapping~,
+          writers~,
           values=material.values,
         ),
       )

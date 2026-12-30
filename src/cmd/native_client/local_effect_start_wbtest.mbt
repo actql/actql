@@ -11,7 +11,7 @@ fn local_effect_first_compilation(
   models~ : Array[@local_host.NativeLocalEffectModelInput] = [],
   request~ : @run_host.ClientRequestIdentity? = None,
   source_inputs~ : Array[@local_host.LocalProjectMockEffectSourceInput] = [],
-  registered_mapping~ : Bool = false,
+  writers~ : @local_host.NativeLocalEffectWriters = NoEffectWriters,
   values~ : @local_values.ClientLocalValuesInstallationData? = None,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   local_effect_compilation_result(
@@ -27,7 +27,7 @@ fn local_effect_first_compilation(
       infers~,
       models~,
       source_inputs~,
-      registered_mapping~,
+      writers~,
       values~,
       before_body=(_, _, _, _) => true,
     ),

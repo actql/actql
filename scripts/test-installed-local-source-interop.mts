@@ -42,7 +42,7 @@ import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/moc
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
-import {checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
+import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
@@ -6844,6 +6844,8 @@ async function checkInstalledSourceInterop() {
   checks.push(...await Promise.allSettled([
     checkDirectFileModelEffect(modelContext, 'local'), checkDirectFileModelEffect(modelContext, 'remote'),
     checkDirectFileModelEffect(modelContext, 'local', 'allow'),
+    checkProjectFileModelApproval(modelContext, 'cli'),
+    checkProjectFileModelApproval(modelContext, 'sdk'),
   ]));
   const failures = checks.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   const [duckdb, file] = checks;

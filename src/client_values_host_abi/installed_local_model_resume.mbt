@@ -493,7 +493,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
     None
   }
   let selection = match
-    journal.select_registered_model_effect_in_original_read(
+    journal.select_model_effect_in_original_read(
       runtime,
       self.policy,
       self.installation,
@@ -536,6 +536,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
         match issue {
           Plan(cause) | ModelScope(cause) => Managed(cause)
           Body(cause) => RequestBody(cause)
+          ProjectPlan(cause) => EffectPreparation(Construction(cause))
           _ => PublicationUnavailable
         }
       })
@@ -543,15 +544,16 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
     Ok(adopted) => adopted
     Err(issue) => return Err(issue)
   }
-  let target = match
-    submission.bind_file_effect_target(
-      selection.plan,
-      ports.site,
-      runtime,
-      journal,
-      owner,
-    ) {
-    Ok(target) => target
+  let writers = match
+    selection.bind_resumed_writers(plan => {
+      submission
+      .bind_file_effect_target(plan, ports.site, runtime, journal, owner)
+      .map(target => {
+        target,
+        stop: ports.site.stop_port().unwrap_or(() => ()),
+      })
+    }) {
+    Ok(writers) => writers
     Err(issue) => return Err(issue)
   }
   let installation = selection.installation
@@ -577,7 +579,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       saved,
       model,
       physical,
-      { target, stop: ports.site.stop_port().unwrap_or(() => ()), },
+      writers,
       selected.reference(),
       installation.store_record_bytes.to_int(),
       async fn(model, operation, _) raise Error {
