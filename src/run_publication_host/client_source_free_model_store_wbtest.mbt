@@ -255,6 +255,8 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         limits,
         expected_request=Some(request),
         graph=true,
+        before_typed_environment=None,
+        before_compilation=None,
       )
     }
     let restored_effect = restore_effect_run(effect_wire).unwrap()
@@ -363,6 +365,8 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
         manifests,
         restore_limits,
         graph=true,
+        before_typed_environment=None,
+        before_compilation=None,
       )
     }
     let restored_pure = restore_pure(saved).unwrap()

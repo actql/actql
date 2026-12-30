@@ -81,6 +81,8 @@ fn infer_run_materials_admit(
     run_materials_manifests(),
     run_materials_limits(),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   )
 }
 
@@ -650,6 +652,8 @@ test "saved plural INFER remains bounded and refuses ordinary Task Source and Ef
       explicit_client_effect_material_limits(run_materials_limits()),
       client_standard_effect_computation_limits(),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(Input(MaterialsEvidence("infer_execution_contracts"))),
   )

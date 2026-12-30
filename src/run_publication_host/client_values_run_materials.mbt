@@ -508,8 +508,15 @@ let client_run_materials_json_children : Array[String] = [
 /// by that same envelope reader on the normal admission path.
 pub fn[E] visit_client_run_materials_json_children(
   wire : String,
+  bytes : Int32,
+  refused_extent : E,
   visit : (String, String) -> Result[Unit, E],
 ) -> Result[Unit, E] {
+  // The same limit bounds the saved chunk total before custody and this
+  // decoder. A larger wire cannot bypass measuring its embedded payloads.
+  guard bytes > 0 && bytes <= @remote.REMOTE_RUN_MATERIALS_MAX_BYTES else {
+    return Err(refused_extent)
+  }
   guard read_client_run_materials_envelope(wire, None) is Ok(envelope) else {
     return Ok(())
   }

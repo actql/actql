@@ -341,6 +341,8 @@ test "Effect material binding uses the supplied original compilation without rec
     original_compilation=Some(allowed.compilation),
     expected_request=Some(request),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
   assert_true(physical_equal(restored.prepared, prepared))
   assert_true(physical_equal(restored.compilation, allowed.compilation))
@@ -384,6 +386,8 @@ test "Effect material binding rejects changed authored input without a second Pr
       original_compilation=Some(allowed.compilation),
       expected_request=Some(request),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(RunMismatch),
   )
@@ -429,6 +433,8 @@ test "Effect material binding requires the independently selected original Reque
         original_compilation=Some(allowed.compilation),
         expected_request=expected,
         graph=false,
+        before_typed_environment=None,
+        before_compilation=None,
       )
       is Err(Request(IdentityMismatch)),
     )
@@ -463,6 +469,8 @@ test "Effect material binding rejects a different original compiler without rebu
       original_compilation=Some(foreign.compilation),
       expected_request=Some(request),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(Binding(_)),
   )
@@ -512,6 +520,8 @@ test "Effect material binding reuses live custody and never displaces it with an
     original_materials=Some(issued),
     expected_request=Some(request),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -537,6 +547,8 @@ test "Effect material binding reuses live custody and never displaces it with an
       original_compilation=Some(allowed.compilation),
       expected_request=Some(foreign),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(Normalization(ForeignMaterials)),
   )
@@ -664,6 +676,8 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
       expected_request=Some(expected),
       retained_submission_input=submitted_input,
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
   }
   assert_true(admit(wire, run, request, None) is Err(Request(IdentityMismatch)))

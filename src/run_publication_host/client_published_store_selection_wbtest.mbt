@@ -237,6 +237,8 @@ fn published_selection_mixed_materials_admit(
     limits,
     expected_request=Some(request),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   )
 }
 

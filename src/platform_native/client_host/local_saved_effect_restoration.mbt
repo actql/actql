@@ -991,7 +991,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
         limits,
         effect_limits,
         graph=self.capture.graph_snapshot_store_selected(),
-        before_typed_environment=Some(inventory => {
+        before_typed_environment=inventory => {
           reserve_saved_effect_constructor_inventory(
             entry,
             current_capacity(),
@@ -1000,8 +1000,8 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
             report_placement,
           )
           is Ok(_)
-        }),
-        before_compilation=Some(input => {
+        },
+        before_compilation=input => {
           prepare_saved_effect_compiler_placement(
             entry,
             current_capacity(),
@@ -1010,7 +1010,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
             limits,
             report_placement,
           )
-        }),
+        },
         request_value_policies=verify_request_value_policy.map(verify => {
           candidate => {
             verify_saved_effect_request_value_policies(

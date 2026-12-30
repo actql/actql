@@ -1,4 +1,66 @@
 ///|
+/// Restore only the original journal-selected packet through the existing
+/// bounded material Owner. Its saved invocation/profile is rechecked against
+/// the independently retained Run and request. This explicit restoration is
+/// separate from first live binding: it cannot displace that physical Owner,
+/// issue a replacement journal, claim work or send a Provider request.
+/// Current Run read authority is required again after the bounded restore.
+#cfg(target="native")
+fn NativeLocalHostConnection::restore_submitted_effect_material_original(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+  expressions : @context.ExpressionProfiles,
+  operations : @context.PureOperationProfiles,
+  manifests : @host.ClientCompilationManifests,
+  limits : @host.ClientValuesRunMaterialsLimits,
+  effect_limits : @host.ClientEffectComputationLimits,
+) -> Result[
+  @host.ClientEffectRunMaterials,
+  NativeClientSubmittedEffectMaterialsIssue,
+] {
+  let original = match
+    self.lookup_submitted_effect_material_original(
+      crypto, principal, connection, reference, request, now,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let materials = restore_original_effect_material_packet(
+    original,
+    expressions,
+    operations,
+    manifests,
+    limits,
+    effect_limits,
+    graph=self.graph_snapshot_store_selected(),
+    before_typed_environment=_ => true,
+    before_compilation=_ => Ok(()),
+  )
+  // Recheck current original Host/adoption/Account and immutable custody after
+  // the pure restore, including before returning a material refusal. Control
+  // revision changes alone do not replace packet
+  // identity and do not turn a read into execution or a new admission.
+  match
+    self.require_original_effect_material_current(
+      crypto, principal, connection, reference, request, now, original,
+    ) {
+    Ok(_) => ()
+    Err(issue) => {
+      if materials is Ok(value) {
+        @host.clear_prepared_client_effect_custody_after_cleanup(value.prepared)
+      }
+      return Err(issue)
+    }
+  }
+  materials.map_err(issue => Materials(issue))
+}
+
+///|
 #cfg(target="native")
 fn effect_original_restore_limits() -> @host.ClientValuesRunMaterialsLimits {
   {

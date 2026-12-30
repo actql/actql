@@ -17,6 +17,8 @@ fn normalization_materials_admit(
     original_materials=original,
     expected_request~,
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
 }
 
@@ -248,6 +250,8 @@ fn normalization_materials_untrusted_admission(
     original_materials=original,
     expected_request~,
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   )
 }
 

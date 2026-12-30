@@ -11,8 +11,12 @@ pub fn admit_client_infer_run_materials(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
-  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
-  before_compilation~ : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)? = None,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)?,
+  before_compilation~ : ((
+    PreparedClientProgram,
+    Array[ClientInferPlanGraph],
+    Bool,
+  ) -> Bool)?,
   graph~ : Bool,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
@@ -35,7 +39,7 @@ pub fn admit_client_infer_run_materials(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
+    if before_compilation is Some(fund) && !fund(input.prepared, graphs, true) {
       return Err(Input(MaterialsConstructionRefused("model_compilation")))
     }
     let compilation = match
@@ -144,7 +148,11 @@ fn infer_run_materials_compilation(
   composed : Bool,
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
-  before_compilation : ((PreparedClientProgram, Array[ClientInferPlanGraph]) -> Bool)?,
+  before_compilation : ((
+    PreparedClientProgram,
+    Array[ClientInferPlanGraph],
+    Bool,
+  ) -> Bool)?,
 ) -> Result[ClientTaskCompilation, ClientTaskRunMaterialsIssue] {
   let graph = match
     infer_run_materials_installed_graph(
@@ -157,7 +165,7 @@ fn infer_run_materials_compilation(
     Err(_) => return Err(Input(MaterialsEvidence("infer_execution_contract")))
   }
   let graphs = [graph]
-  if before_compilation is Some(fund) && !fund(input.prepared, graphs) {
+  if before_compilation is Some(fund) && !fund(input.prepared, graphs, composed) {
     return Err(Input(MaterialsConstructionRefused("model_compilation")))
   }
   let result = if composed {

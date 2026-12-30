@@ -333,6 +333,8 @@ fn retained_compute_effect_materials(
     },
     limits,
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
   assert_eq(materials.request, Some(caller))
   (materials, caller)

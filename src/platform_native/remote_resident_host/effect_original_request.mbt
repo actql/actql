@@ -95,6 +95,8 @@ fn retained_effect_consumer_materials(
       limits,
       expected_request~,
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     ).map_err(issue => ResidentRetainedExecutionIssue::EffectMaterials(issue))
   }
   let original = match read(original_wire) {

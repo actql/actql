@@ -205,8 +205,8 @@ pub fn admit_client_effect_run_materials(
   before_compilation~ : ((ClientEffectCompilationConstructionInput) -> Result[
     Unit,
     ClientEffectRunMaterialsIssue,
-  ])? = None,
-  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
+  ])?,
+  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)?,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
   retained_submission_input~ : ClientEffectRetainedSubmissionInput? = None,

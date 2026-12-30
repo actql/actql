@@ -123,6 +123,8 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
       bounds.with_sequence(CheckedValues),
       { ..limits, program: client_standard_program_preparation_limits(), },
       graph~,
+      before_typed_environment=None,
+      before_compilation=None,
     )
   }
   assert_true(restore(false) is Err(Program(_)))

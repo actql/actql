@@ -197,6 +197,8 @@ test "funded material projection and inverse retain the complete large original 
       true
     }),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
   assert_true(physical_equal(restored.prepared, prepared))
   assert_true(physical_equal(restored.compilation, allowed.compilation))
@@ -221,6 +223,8 @@ test "funded material projection and inverse retain the complete large original 
         purpose != "environment_read"
       }),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(Input(MaterialsConstructionRefused("environment_read"))),
   )
@@ -368,6 +372,8 @@ test "nominal material inverse compares full original Environment before borrowi
         true
       }),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
   }
   let restored = restore(wire, environment).unwrap()
@@ -450,6 +456,8 @@ test "nominal material inverse rejects equal ModelTask bodies from another admit
         true
       }),
       graph=false,
+      before_typed_environment=None,
+      before_compilation=None,
     )
     is Err(Input(MaterialsEnvironment)),
   )

@@ -775,7 +775,7 @@ fn[Input] prepare_native_saved_effect_model_request(
           effects,
           graph=journal.graph_snapshot_store_selected(),
           retained_submission_input=saved.effect_retained_input,
-          before_typed_environment=Some(inventory => {
+          before_typed_environment=inventory => {
             record(
               charge(
                 @execution.preparation_representation_cost(inventory).bind(bytes => {
@@ -783,8 +783,8 @@ fn[Input] prepare_native_saved_effect_model_request(
                 }),
               ),
             )
-          }),
-          before_compilation=Some(construction => {
+          },
+          before_compilation=construction => {
             let funded = @local.measure_model_recovery_compiler(
               EffectArtifact(construction),
               manifests,
@@ -805,7 +805,7 @@ fn[Input] prepare_native_saved_effect_model_request(
             } else {
               Err(Compilation(Encoding))
             }
-          }),
+          },
         )
         match construction_issue.val {
           Some(issue) => Err(issue)

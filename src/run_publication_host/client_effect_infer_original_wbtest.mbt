@@ -512,6 +512,7 @@ test "serialized Model original reconstruction retains the Content component" {
       Err(Binding(ForeignCompilation))
     }),
     graph=false,
+    before_typed_environment=None,
   )
   assert_true(refused is Err(Binding(ForeignCompilation)))
   assert_eq(calls.val, 1)
@@ -552,6 +553,7 @@ test "serialized Model original reconstruction retains the Content component" {
       }
     }),
     graph=false,
+    before_typed_environment=None,
   ).unwrap()
   assert_eq(calls.val, 2)
   let measured = construction.val.unwrap()

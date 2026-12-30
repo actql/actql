@@ -117,6 +117,8 @@ fn native_completion_free_effect_fixture(
     original_materials=Some(original),
     expected_request=Some(caller),
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
   assert_eq(materials.request, Some(caller))
   let restored = @host.restore_client_effect_run_normalization(materials).unwrap()

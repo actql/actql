@@ -1,63 +1,4 @@
 ///|
-/// Restore only the original journal-selected packet through the existing
-/// bounded material Owner. Its saved invocation/profile is rechecked against
-/// the independently retained Run and request. This explicit restoration is
-/// separate from first live binding: it cannot displace that physical Owner,
-/// issue a replacement journal, claim work or send a Provider request.
-/// Current Run read authority is required again after the bounded restore.
-pub fn NativeLocalHostConnection::restore_submitted_effect_material_original(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  now : Double,
-  expressions : @context.ExpressionProfiles,
-  operations : @context.PureOperationProfiles,
-  manifests : @host.ClientCompilationManifests,
-  limits : @host.ClientValuesRunMaterialsLimits,
-  effect_limits : @host.ClientEffectComputationLimits,
-) -> Result[
-  @host.ClientEffectRunMaterials,
-  NativeClientSubmittedEffectMaterialsIssue,
-] {
-  let original = match
-    self.lookup_submitted_effect_material_original(
-      crypto, principal, connection, reference, request, now,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let materials = restore_original_effect_material_packet(
-    original,
-    expressions,
-    operations,
-    manifests,
-    limits,
-    effect_limits,
-    graph=self.graph_snapshot_store_selected(),
-  )
-  // Recheck current original Host/adoption/Account and immutable custody after
-  // the pure restore, including before returning a material refusal. Control
-  // revision changes alone do not replace packet
-  // identity and do not turn a read into execution or a new admission.
-  match
-    self.require_original_effect_material_current(
-      crypto, principal, connection, reference, request, now, original,
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      if materials is Ok(value) {
-        @host.clear_prepared_client_effect_custody_after_cleanup(value.prepared)
-      }
-      return Err(issue)
-    }
-  }
-  materials.map_err(issue => Materials(issue))
-}
-
-///|
 // SAME original material Owner, independent of a particular Native allocator
 // scope. The caller must fund these pure checker/Graph/compiler constructors;
 // original current Journal/custody is checked before and after by the Host.
@@ -73,11 +14,11 @@ fn restore_original_effect_material_packet(
     Array[@checked.HostRequestValuePolicyEvidence],
     @host.ClientEffectComputationIssue,
   ])? = None,
-  before_typed_environment~ : ((@execution.PreparationRepresentationUnits) -> Bool)? = None,
-  before_compilation~ : ((@host.ClientEffectCompilationConstructionInput) -> Result[
+  before_typed_environment~ : (@execution.PreparationRepresentationUnits) -> Bool,
+  before_compilation~ : (@host.ClientEffectCompilationConstructionInput) -> Result[
     Unit,
     @host.ClientEffectRunMaterialsIssue,
-  ])? = None,
+  ],
   retained_submission_input~ : @host.ClientEffectRetainedSubmissionInput? = None,
 ) -> Result[@host.ClientEffectRunMaterials, @host.ClientEffectRunMaterialsIssue] {
   let materials = match
@@ -92,8 +33,8 @@ fn restore_original_effect_material_packet(
       graph~,
       expected_request=Some(original.request),
       retained_submission_input~,
-      before_typed_environment~,
-      before_compilation~,
+      before_typed_environment=Some(before_typed_environment),
+      before_compilation=Some(before_compilation),
       request_value_policies~,
     ) {
     Ok(value) => value

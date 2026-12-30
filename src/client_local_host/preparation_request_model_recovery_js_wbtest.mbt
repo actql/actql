@@ -821,6 +821,29 @@ test "equal saved material envelopes account for different embedded node counts 
 }
 
 ///|
+test "saved recovery measures embedded structure up to the same journal material limit" {
+  let cap = @remote_site.REMOTE_RUN_MATERIALS_MAX_BYTES
+  let floor = saved_model_geometry_material("[0,0]").length()
+  let wire = (extra : Int32) => {
+    saved_model_geometry_material(
+      "[0,0" + " ".repeat(cap - floor + extra) + "]",
+    )
+  }
+  let measured = (extra : Int32) => {
+    measure_model_recovery_capacity(
+      TaskMaterial,
+      1,
+      _ => wire(extra),
+      1,
+      _ => Ok(()),
+      (),
+    )
+  }
+  assert_true(measured(0) is Ok(_))
+  assert_true(measured(1) is Err(_))
+}
+
+///|
 test "saved recovery preflight leaves incomplete syntax to the original decoder" {
   let (_, request, definition) = model_recovery_effect_originals()
   let input = [193]
@@ -857,6 +880,8 @@ test "saved recovery preflight leaves incomplete syntax to the original decoder"
         ),
         @publication_host.client_standard_effect_computation_limits(),
         graph=false,
+        before_typed_environment=None,
+        before_compilation=None,
       ).map_err(issue => Some(issue))
     },
     _ => (),

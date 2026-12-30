@@ -262,6 +262,8 @@ fn effect_source_restored_materials(
     @host.explicit_client_effect_material_limits(fixture.admission.limits),
     fixture.limits,
     graph=false,
+    before_typed_environment=None,
+    before_compilation=None,
   ).unwrap()
 }
 

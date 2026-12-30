@@ -54,86 +54,88 @@ pub fn[E] measure_model_recovery_capacity(
     }
     match
       fund_probe(probe).bind(_ => {
-        @publication_host.visit_client_run_materials_json_children(wire, (
-          field,
-          body,
-        ) => {
-          // The Task's measured normalization admission pays for this
-          // journal in prepare_request_program_normalization_owned. Effect
-          // admits its retained journal under this measured material owner.
-          if field == "normalization_journal_json" &&
-            material_kind is TaskMaterial {
-            return Ok(())
-          }
-          guard request_model_material_json_geometry(body) is Some(inner) else {
-            return Err(unknown_geometry)
-          }
-          if field == "check_environment" {
-            // The initial wire reader's inventory already pays for this JSON
-            // parser and index as well as typed wire admission. Do not also
-            // apply the generic material node inventory to this same tree.
-            let shape = @publication_host.client_project_wire_source_geometry(
-              inner,
-            )
-            guard @environment.wire_admission_construction_extent(shape)
-              is Some(peak) &&
-              @environment.wire_admission_retained_extent(shape)
-              is Some(retained) &&
-              @execution.preparation_representation_cost(
-                recovery_environment_units(peak),
-              )
-              is Some(e) &&
-              @execution.preparation_representation_cost(
-                recovery_environment_units(retained),
-              )
-              is Some(r) &&
-              @execution.execution_capacity(r, e) is Some(capacity) else {
+        @publication_host.visit_client_run_materials_json_children(
+          wire,
+          geometry.input_bytes,
+          unknown_geometry,
+          (field, body) => {
+            // The Task's measured normalization admission pays for this
+            // journal in prepare_request_program_normalization_owned. Effect
+            // admits its retained journal under this measured material owner.
+            if field == "normalization_journal_json" &&
+              material_kind is TaskMaterial {
+              return Ok(())
+            }
+            guard request_model_material_json_geometry(body) is Some(inner) else {
               return Err(unknown_geometry)
             }
-            environment_capacity = Some(capacity)
-          } else {
-            nodes += inner.node_upper.to_int64()
-            bytes += inner.input_bytes.to_int64()
-            if field == "infer_execution_contracts_json" {
-              // The plural contract index contains distinct quoted contracts.
-              // Its temporary index overlaps the already funded outer envelope.
-              guard request_model_recovery_layout(
-                  inner.node_upper.to_int64(),
-                  inner.input_bytes.to_int64(),
-                  1,
+            if field == "check_environment" {
+              // The initial wire reader's inventory already pays for this JSON
+              // parser and index as well as typed wire admission. Do not also
+              // apply the generic material node inventory to this same tree.
+              let shape = @publication_host.client_project_wire_source_geometry(
+                inner,
+              )
+              guard @environment.wire_admission_construction_extent(shape)
+                is Some(peak) &&
+                @environment.wire_admission_retained_extent(shape)
+                is Some(retained) &&
+                @execution.preparation_representation_cost(
+                  recovery_environment_units(peak),
                 )
-                is Some(inventory) &&
-                @execution.checked_preparation_add_product(
-                  probe,
-                  @execution.execution_capacity_execution_bytes(inventory),
-                  1L,
+                is Some(e) &&
+                @execution.preparation_representation_cost(
+                  recovery_environment_units(retained),
                 )
-                is Some(peak) else {
+                is Some(r) &&
+                @execution.execution_capacity(r, e) is Some(capacity) else {
                 return Err(unknown_geometry)
               }
-              return fund_probe(peak).bind(_ => {
-                @publication_host.visit_client_infer_contract_inventory_json_children(
-                  body,
-                  {
-                    max_input_bytes: inner.input_bytes,
-                    max_nodes: inner.node_upper,
-                    max_depth: Int32::max(inner.depth_upper, 1),
-                  },
-                  child => {
-                    guard request_model_material_json_geometry(child)
-                      is Some(geometry) else {
-                      return Err(unknown_geometry)
-                    }
-                    nodes += geometry.node_upper.to_int64()
-                    bytes += geometry.input_bytes.to_int64()
-                    Ok(())
-                  },
-                )
-              })
+              environment_capacity = Some(capacity)
+            } else {
+              nodes += inner.node_upper.to_int64()
+              bytes += inner.input_bytes.to_int64()
+              if field == "infer_execution_contracts_json" {
+                // The plural contract index contains distinct quoted contracts.
+                // Its temporary index overlaps the already funded outer envelope.
+                guard request_model_recovery_layout(
+                    inner.node_upper.to_int64(),
+                    inner.input_bytes.to_int64(),
+                    1,
+                  )
+                  is Some(inventory) &&
+                  @execution.checked_preparation_add_product(
+                    probe,
+                    @execution.execution_capacity_execution_bytes(inventory),
+                    1L,
+                  )
+                  is Some(peak) else {
+                  return Err(unknown_geometry)
+                }
+                return fund_probe(peak).bind(_ => {
+                  @publication_host.visit_client_infer_contract_inventory_json_children(
+                    body,
+                    {
+                      max_input_bytes: inner.input_bytes,
+                      max_nodes: inner.node_upper,
+                      max_depth: Int32::max(inner.depth_upper, 1),
+                    },
+                    child => {
+                      guard request_model_material_json_geometry(child)
+                        is Some(geometry) else {
+                        return Err(unknown_geometry)
+                      }
+                      nodes += geometry.node_upper.to_int64()
+                      bytes += geometry.input_bytes.to_int64()
+                      Ok(())
+                    },
+                  )
+                })
+              }
             }
-          }
-          Ok(())
-        })
+            Ok(())
+          },
+        )
       }) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
@@ -1186,6 +1188,7 @@ pub(all) enum ModelRecoveryCompilerInput {
   TaskArtifact(
     @publication_host.PreparedClientProgram,
     Array[@publication_host.ClientInferPlanGraph],
+    Bool,
   )
   EffectArtifact(@publication_host.ClientEffectCompilationConstructionInput)
 }
@@ -1217,7 +1220,7 @@ pub fn[E] measure_model_recovery_compiler(
     max_depth: limits.max_evidence_depth,
   }
   let storage = match original {
-    TaskArtifact(prepared, graphs) =>
+    TaskArtifact(prepared, graphs, _) =>
       @publication_host.prepared_client_model_measurement_storage(
         prepared, graphs, bounds,
       ).to_option()
@@ -1232,7 +1235,11 @@ pub fn[E] measure_model_recovery_compiler(
     Ok(_) => ()
   }
   let measured = match original {
-    TaskArtifact(prepared, graphs) =>
+    TaskArtifact(prepared, [graph], false) =>
+      @publication_host.measure_prepared_client_whole_infer_compilation_construction(
+        prepared, graph, manifests, bounds,
+      ).to_option()
+    TaskArtifact(prepared, graphs, _) =>
       @publication_host.measure_prepared_client_model_compilation_construction(
         prepared,
         graphs,
@@ -1736,10 +1743,10 @@ pub fn[I] admit_request_model_recovery_materials(
         ),
       )
     }),
-    before_compilation=Some((prepared, graphs) => {
+    before_compilation=Some((prepared, graphs, composed) => {
       note(
         measure_model_recovery_compiler(
-          TaskArtifact(prepared, graphs),
+          TaskArtifact(prepared, graphs, composed),
           manifests,
           limits,
           storage => {
