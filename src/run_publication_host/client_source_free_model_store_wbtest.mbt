@@ -65,6 +65,8 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     #|{"version":"actql/0.1","id":"values-infer-store-local-https","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first"}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:first.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}}}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
   let postposed =
     #|{"version":"actql/0.1","id":"values-infer-store-local-https","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first"}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:first.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"}],"results":{"reviewed":{"from":"inferred","fields":["outcome"]}}},{"id":"store","inputs":{"reviewed":{"result":{"stage":"main","result":"reviewed"}}},"steps":[{"from":"reviewed","select":["outcome"],"as":"rows"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","order_by":[{"outcome":"asc"}],"bounds":{"max_rows":1,"max_bytes":512}}}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}}],"results":{"answer":{"from":{"stage":"store","result":"answer"}}}}
+  let original_two_unit =
+    #|{"version":"actql/0.1","id":"f20-09-b-m1-w1","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first"}]},"as":"input"},{"from":"input","assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:first.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred","from":"unique"},{"from":"inferred","select":[{"outcome":"outcome"}],"as":"projected"}],"results":{"rows":{"from":"projected","fields":["outcome"]}}},{"id":"publish","inputs":{"previous":{"result":{"stage":"main","result":"rows"}}},"steps":[{"from":"previous","select":["outcome"],"as":"projected"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"order_by":[{"field":"outcome","dir":"asc","nulls":"last"}]},"from":"projected"}],"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}},"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"publish","result":"answer"}}}}
   let text =
     #|SELECT 'key-a' AS id, 'alpha' AS text
     #||> ASSERT UNIQUE BY (id)
@@ -109,6 +111,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     (document, format) in [
       (structured, @source_frontend.Json),
       (postposed, @source_frontend.Json),
+      (original_two_unit, @source_frontend.Json),
       (text, @source_frontend.Text),
     ] {
     let lowered = @source_frontend.lower(
@@ -195,6 +198,44 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       @publication.captured_effect_dependency_body_cid(content.policy),
       @publication.captured_effect_dependency_body_cid(policy),
     )
+    if document == original_two_unit {
+      let graph = @strategy.checked_effect_computation_graph(original.graph)
+      let (model_task, model_unit, _) = client_infer_occurrence_coordinates(
+        occurrence,
+      )
+      assert_eq(model_unit, 0)
+      let (content_task, content_step) = client_serialization_plan_graph_coordinates(
+        content,
+      )
+      assert_eq(@strategy.graph_task_unit_index(graph, content_task), Some(1))
+      assert_eq(
+        @strategy.graph_task_selected_step(graph, content_task),
+        Some(content_step),
+      )
+      let serialization_input = graph
+        .data_iter()
+        .find_first(edge => {
+          edge.consumer == content_task &&
+          edge.operation_input == Some((content_step, 0))
+        })
+        .unwrap()
+      let projected = serialization_input.producer
+      assert_eq(@strategy.graph_task_unit_index(graph, projected), Some(1))
+      assert_eq(serialization_input.target, @pipeline.Step(0))
+      let imports = Array::makei(@strategy.graph_data_count(graph), index => {
+        let edge = @strategy.graph_data_at(graph, index).unwrap()
+        (index, edge)
+      })
+      let (index, _) = imports
+        .iter()
+        .find_first(entry => {
+          entry.1.consumer == projected && entry.1.producer == model_task
+        })
+        .unwrap()
+      assert_true(
+        @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_)),
+      )
+    }
     let cid = @publication.publication_contract_identity(
       client_effect_compilation_compiled_plan(compiled),
     )

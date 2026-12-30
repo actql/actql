@@ -692,12 +692,14 @@ fn carrier_segment_prefix_end(
           }
           infer = Some(step)
         }
-        @lower.Serialize(_) =>
-          return match infer {
-            Some(original) =>
-              infer_graph_prefix_end(graph, stage, original, work)
-            None => None
+        @lower.Serialize(_) => {
+          if infer is Some(original) {
+            return infer_graph_prefix_end(graph, stage, original, work)
           }
+          // A preceding Unit may already own this Content input. Leave its
+          // checked Relation edges to the general selection below.
+          break
+        }
         _ => ()
       }
     }
