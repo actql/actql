@@ -87,17 +87,11 @@ pub fn completed_output_has_original_operation_input(
   original : CompletedOutput,
   input_index : Int32,
 ) -> Bool {
-  guard !output.completion.readmitted &&
-    output.target is @pipeline.Step(step) &&
-    output.completion.input_bindings.get(input_index) is Some(identity) else {
-    return false
-  }
-  let receiver = @lower.sequence_owner(output.completion.sequence)
+  guard output.target is @pipeline.Step(step) else { return false }
   for anchor in output.completion._producer_inputs {
-    if physical_equal(anchor.identity, identity) &&
-      physical_equal(anchor.receiver, receiver) &&
-      anchor.consumer_step == Some(step) &&
+    if anchor.consumer_step == Some(step) &&
       anchor.input_index == input_index &&
+      completed_operation_consumed_anchor(output.completion, anchor) &&
       bound_producer_input_has_original_completion(anchor, original) {
       return true
     }
@@ -132,14 +126,35 @@ pub fn managed_input_binding_has_original_completion(
 }
 
 ///|
-/// Verify the actual single-input completion chain. The immutable anchors of
-/// each completed operation, rather than matching rows, identify the producer.
-pub fn completed_output_has_original_single_input_ancestor(
+fn completed_operation_consumed_anchor(
+  completion : CompletedSequence,
+  anchor : BoundProducerInput,
+) -> Bool {
+  !completion.readmitted &&
+  completion.input_bindings.get(anchor.input_index) is Some(identity) &&
+  physical_equal(anchor.identity, identity) &&
+  physical_equal(anchor.receiver, @lower.sequence_owner(completion.sequence))
+}
+
+///|
+/// Follow the sealed consumed reads of the actual completion. A supplied
+/// input, reconstructed result, or unconsumed anchor cannot supply ancestry.
+pub fn completed_output_has_original_input_ancestor(
   output : CompletedOutput,
   original : CompletedOutput,
   max_depth : Int32,
+  max_work : Int32,
 ) -> Bool {
-  for current = output, depth = 0; depth <= max_depth; {
+  if max_depth < 0 || max_work <= 0 {
+    return false
+  }
+  let pending = [(output, 0)]
+  let mut work = max_work
+  while pending.pop() is Some((current, depth)) {
+    if work == 0 {
+      return false
+    }
+    work -= 1
     if current.target == original.target &&
       physical_equal(
         current.completion.result_identity,
@@ -147,15 +162,19 @@ pub fn completed_output_has_original_single_input_ancestor(
       ) {
       return true
     }
-    let completed = current.completion
-    guard !completed.readmitted &&
-      completed._producer_inputs is [anchor] &&
-      completed.input_bindings is [identity] &&
-      physical_equal(anchor.identity, identity) &&
-      physical_equal(anchor.receiver, @lower.sequence_owner(completed.sequence)) else {
-      return false
+    let completion = current.completion
+    if depth == max_depth || completion.readmitted {
+      continue
     }
-    continue anchor.output, depth + 1
+    for anchor in completion._producer_inputs {
+      if work == 0 {
+        return false
+      }
+      work -= 1
+      if completed_operation_consumed_anchor(completion, anchor) {
+        pending.push((anchor.output, depth + 1))
+      }
+    }
   }
   false
 }

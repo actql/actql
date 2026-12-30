@@ -142,8 +142,8 @@ pub fn bind_client_model_serialization_input_identity(
   let original : ClientSerializationInputOriginal = ModelOutput(output)
   guard client_serialization_model_component_matches(run, plan) &&
     input.producer is Some(producer) &&
-    @execution.completed_output_has_original_single_input_ancestor(
-      producer, output, max_depth,
+    @execution.completed_output_has_original_input_ancestor(
+      producer, output, max_depth, max_nodes,
     ) &&
     original.current() else {
     return Err(

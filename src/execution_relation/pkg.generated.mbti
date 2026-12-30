@@ -597,9 +597,9 @@ pub fn completed_output_export_rows_complete(CompletedOutputExport) -> Result[Bo
 
 pub fn completed_output_export_workspace_slots(ValueLimits, RowWireLimits) -> Int32?
 
-pub fn completed_output_has_original_operation_input(CompletedOutput, CompletedOutput, Int32) -> Bool
+pub fn completed_output_has_original_input_ancestor(CompletedOutput, CompletedOutput, Int32, Int32) -> Bool
 
-pub fn completed_output_has_original_single_input_ancestor(CompletedOutput, CompletedOutput, Int32) -> Bool
+pub fn completed_output_has_original_operation_input(CompletedOutput, CompletedOutput, Int32) -> Bool
 
 pub fn completed_output_has_row_table(CompletedOutput) -> Bool
 

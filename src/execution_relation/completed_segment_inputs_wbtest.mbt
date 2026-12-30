@@ -37,6 +37,19 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
   let exact = completed_segment_inputs_has_exact_pipeline_input
   assert_true(exact(value, owner, 0, original))
   assert_false(exact(value, owner, 1, original))
+  let other = producer_read_original_output(reads[1]).unwrap()
+  assert_true(
+    completed_output_has_original_input_ancestor(borrowed, original, 1, 8),
+  )
+  assert_true(
+    completed_output_has_original_input_ancestor(borrowed, other, 1, 8),
+  )
+  assert_false(
+    completed_output_has_original_input_ancestor(borrowed, original, 0, 8),
+  )
+  assert_false(
+    completed_output_has_original_input_ancestor(borrowed, other, 1, 1),
+  )
   let different_borrow = restrict_completed_output(original, () => true)
   assert_true(
     completed_segment_inputs_has_original_pipeline_input(
@@ -82,6 +95,19 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
     is None,
   )
   let (_, foreign_execution, foreign_reads) = bounded_join_fixture()
+  let foreign = producer_read_original_output(foreign_reads[0]).unwrap()
+  let (original_receipt, original_rows) = export_relation_all(original)
+  let (foreign_receipt, foreign_rows) = export_relation_all(foreign)
+  assert_eq(original_rows, foreign_rows)
+  assert_eq(
+    logical_relation_cid(completed_relation_export_identity(original_receipt)),
+    logical_relation_cid(completed_relation_export_identity(foreign_receipt)),
+  )
+  cancel_completed_relation_export_receipt(original_receipt)
+  cancel_completed_relation_export_receipt(foreign_receipt)
+  assert_false(
+    completed_output_has_original_input_ancestor(borrowed, foreign, 1, 8),
+  )
   assert_true(
     retain_completed_segment_inputs(
       output,
@@ -146,6 +172,10 @@ test "completed segment view preserves readmission and the exact terminal repres
   let value = retain_completed_segment_inputs(readmitted, sequence, inputs, 100).unwrap()
   let borrowed = completed_segment_inputs_output(value, sequence, inputs).unwrap()
   assert_true(borrowed.completion.readmitted)
+  let original = producer_read_original_output(reads[0]).unwrap()
+  assert_false(
+    completed_output_has_original_input_ancestor(borrowed, original, 2, 8),
+  )
   assert_true(
     physical_equal(
       borrowed.completion.result_identity,
