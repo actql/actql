@@ -8,12 +8,11 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {setImmediate as turn} from 'node:timers/promises';
 import {readBoundedInferResponse as common} from '../adapters/host-common/model-response-reader.mjs';
 import {readBoundedInferResponse as ai} from '../packages/provider-ai-sdk/_internal/bounded-response.mjs';
-import {readBoundedInferResponse as http} from '../packages/provider-http/_internal/bounded-response.mjs';
 
 // Direct physical reader conformance, not SDK/Core/Store/public admission.
 // Every fixture settles its original operations in teardown, never pretending
 // that a permanently unresponsive implementation has physically retired.
-for (const [name, read] of [['Common', common], ['AI SDK copy', ai], ['independent HTTP copy', http]] as const) {
+for (const [name, read] of [['Common', common], ['AI SDK copy', ai]] as const) {
   const limits = {maxBytes: 8, maxChunkBytes: 4, maxChunks: 2, maxHeaderBytes: 16};
 
   test(`${name} retires an errored stream and preserves the accepted prefix`, async () => {
@@ -145,8 +144,8 @@ test('physical reader generator checks authored Source and both output kinds wit
   const directory = scratch.path;
   const inputs = ['tsconfig.base.json', 'scripts/generate-model-response-reader.mjs',
     'scripts/typescript-interface-emit.mjs', 'adapters/host-common/model-response-reader.mts'];
-  const outputs = ['provider-ai-sdk', 'provider-http'].flatMap(name =>
-    ['mjs', 'd.mts'].map(extension => `packages/${name}/_internal/bounded-response.${extension}`));
+  const outputs = ['mjs', 'd.mts'].map(extension =>
+    `packages/provider-ai-sdk/_internal/bounded-response.${extension}`);
   for (const path of [...inputs, ...outputs]) {
     mkdirSync(dirname(join(directory, path)), {recursive: true});
     copyFileSync(join(originalRoot, path), join(directory, path));
@@ -162,7 +161,7 @@ test('physical reader generator checks authored Source and both output kinds wit
   assert.equal(clean.error, undefined); assert.equal(clean.signal, null);
   assert.equal(clean.status, 0, clean.stderr);
   const originals = new Map(outputs.map(path => [path, readFileSync(join(directory, path))]));
-  for (const path of [outputs[0]!, outputs[3]!]) {
+  for (const path of outputs) {
     writeFileSync(join(directory, path), Buffer.concat([originals.get(path)!, Buffer.from('\n// stale fixture output\n')]));
     const changed = readFileSync(join(directory, path));
     const stale = run('--check');
@@ -170,7 +169,7 @@ test('physical reader generator checks authored Source and both output kinds wit
     assert.notEqual(stale.status, 0);
     assert.match(stale.stderr, /Model response reader drift/u);
     for (const other of outputs) assert.deepEqual(readFileSync(join(directory, other)),
-      other === path ? changed : originals.get(other), 'read-only refusal must not rewrite either package');
+      other === path ? changed : originals.get(other), 'read-only refusal must not rewrite either output');
     writeFileSync(join(directory, path), originals.get(path)!);
   }
   const authored = join(directory, 'adapters/host-common/model-response-reader.mts');

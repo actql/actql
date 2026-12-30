@@ -968,7 +968,7 @@ jobs:
         run: |
           npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
           node scripts/build-local-node-adapters.mjs --stage-host-model-http-test
-          node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/request-preparation.test.mjs packages/provider-ai-sdk/response-transport.test.mjs packages/provider-ai-sdk/original-body-decode-boundary.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-ai-sdk/request-preparation.test.mjs packages/provider-ai-sdk/response-transport.test.mjs packages/provider-ai-sdk/original-body-decode-boundary.test.mjs
       - name: Test bounded retained storage and publication
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
@@ -2204,7 +2204,6 @@ jobs:
           packages/sdk/submission-identity.test.mjs
           packages/sdk/submission-attempt.test.mjs
           scripts/fixtures/external-rest/marker-publication.test.mjs
-          packages/provider-http/*.test.mjs
           adapters/host-node/client-run-explanation-sdk.test.mjs
   client-distribution-native:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}

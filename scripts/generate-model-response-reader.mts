@@ -5,17 +5,13 @@ import {emitInterfaceTypeScript} from './typescript-interface-emit.mjs';
 // come from the same strict compilation, never an ignored bootstrap output.
 const root = new URL('../', import.meta.url);
 const source = new URL('adapters/host-common/model-response-reader.mts', root);
-const targets = ['provider-ai-sdk', 'provider-http'] as const;
 if (process.argv.length !== 3 || !['--check', '--write'].includes(process.argv[2]!)) {
   throw new Error('Usage: generate-model-response-reader.mjs --check|--write');
 }
 const outputs = emitInterfaceTypeScript(root, source);
-const generated: [URL, string][] = [];
-for (const name of targets) for (const [extension, body] of outputs) {
-  generated.push([new URL(`packages/${name}/_internal/bounded-response${extension}`, root), body]);
-}
-// Compilation of both outputs succeeds before any package copy is published.
-for (const [target, body] of generated) {
+// Compilation of both outputs succeeds before either file is written.
+for (const [extension, body] of outputs) {
+  const target = new URL(`packages/provider-ai-sdk/_internal/bounded-response${extension}`, root);
   let actual: string | undefined;
   try { actual = readFileSync(target, 'utf8'); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

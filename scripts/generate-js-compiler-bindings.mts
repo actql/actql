@@ -7,7 +7,6 @@ import {emitInterfaceTypeScript} from './typescript-interface-emit.mjs';
 export const compilerBindingTargets = Object.freeze([
   'adapters/host-common/compiler-binding.generated.mjs',
   'packages/provider-ai-sdk/_internal/compiler-binding.generated.mjs',
-  'packages/provider-http/_internal/compiler-binding.generated.mjs',
 ]);
 
 export function generateCompilerBindings(root: URL, write = false): void {

@@ -33,7 +33,7 @@ const unknown = responseLost || partial;
 const peerHost = responseLost ? '127.0.0.1' : 'localhost';
 const expectedStatus = rawDenied ? 'failed' : unknown ? 'needs_reconciliation' : 'succeeded';
 assert.equal(realpathSync(modules), modules);
-for (const name of ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai']) {
+for (const name of ['@actql/provider-ai-sdk', 'ai', '@ai-sdk/openai']) {
   assert.throws(() => import.meta.resolve(name), {code: 'ERR_MODULE_NOT_FOUND'});
 }
 const entry = realpathSync(fileURLToPath(import.meta.resolve('@actql/node')));

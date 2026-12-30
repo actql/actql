@@ -33,7 +33,6 @@ test('normal package roots include every current product entrance', () => {
     '@actql/node',
     '@actql/otel-node',
     '@actql/provider-ai-sdk',
-    '@actql/provider-http',
     '@actql/sdk',
     'actql',
   ]);

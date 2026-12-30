@@ -291,8 +291,6 @@
   "packages/provider-ai-sdk/selected-service-generation.test.mts": 2,
   "packages/provider-ai-sdk/selected-service-retention.test.mts": 1,
   "packages/provider-ai-sdk/shared-registration.test.mts": 4,
-  "packages/provider-http/entry.typecheck.mts": 2,
-  "packages/provider-http/original-materials.test.mts": 1,
   "packages/python-local-runtime/native/crypto-component/source.json": 1,
   "src/benchmark_obligations/comparison.mbt": 13,
   "src/benchmark_obligations/moon.pkg": 2,

@@ -75,7 +75,7 @@ assert.equal(realpathSync(modules), modules, 'The fresh node_modules must not re
 const providerPackage = directHttp ? '@actql/local-node' : '@actql/provider-ai-sdk';
 const publicModules = new Map(['@actql/node', '@actql/sdk', providerPackage, '@actql/local-node/observation']
   .map(name => [name, import.meta.resolve(name)]));
-const standaloneProviderPackages = ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai'];
+const standaloneProviderPackages = ['@actql/provider-ai-sdk', 'ai', '@ai-sdk/openai'];
 
 
 let directDependencyClosure;

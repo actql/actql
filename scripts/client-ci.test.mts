@@ -106,7 +106,7 @@ for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'cont
 
 test('the Model HTTP and saved response suites run after their shared Host and SDK preparation', t => {
   const steps = jobs.host.steps;
-  const suites = ['packages/provider-http/model-port.test.mjs', 'packages/provider-ai-sdk/request-preparation.test.mjs',
+  const suites = ['packages/provider-ai-sdk/request-preparation.test.mjs',
     'packages/provider-ai-sdk/response-transport.test.mjs', 'packages/provider-ai-sdk/original-body-decode-boundary.test.mjs'];
   const selected = steps.filter(step => suites.every(suite => step.run?.split(/\s+/u).includes(suite)));
   const [gate] = selected;
