@@ -109,15 +109,6 @@ pub fn NativeClientValuesWorkFailure::retained_carrier_run_definition(
 pub fn NativeClientValuesWorkFailure::close(
   self : NativeClientValuesWorkFailure,
 ) -> Bool {
-  if !self.cleaned &&
-    self.carrier_start is Some(_) &&
-    self.original_access is Some(access) &&
-    !access.operation.receiver.capture.read_operation.is_entered() {
-    // The submission returned its Read after the original failed task. A
-    // bare execution scope has no Journal Read to lend to the Store retry.
-    self.cleaned = access.retry_carrier_cleanup_in_original_read(self.cleanup)
-    return self.cleaned
-  }
   if !self.cleaned {
     if self.requires_execution_scope &&
       !values_original_cleanup_entered(self.original_access) {
@@ -564,7 +555,11 @@ fn prepare_native_client_local_values_work(
       () => {
         access.cleanup_entered() &&
         samples.map(driver => driver.return_sample()).unwrap_or(true) &&
-        snapshots.map(ports => (ports.1)()).unwrap_or(true)
+        snapshots
+        .map(ports => {
+          ports.1.retry_cleanup_in_original_operation(access.operation)
+        })
+        .unwrap_or(true)
       }
     }),
   )

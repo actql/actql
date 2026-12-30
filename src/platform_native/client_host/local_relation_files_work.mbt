@@ -853,7 +853,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let cleanup_ready = Some(() => {
     access.base.cleanup_entered() &&
     close_physical_children() &&
-    snapshots.map(ports => (ports.1)()).unwrap_or(true) &&
+    snapshots
+    .map(ports => {
+      ports.1.retry_cleanup_in_original_operation(access.base.operation)
+    })
+    .unwrap_or(true) &&
     retire.map(close => close()).unwrap_or(true)
   })
   let refuse_capture = (issue : @local.ClientInstalledPendingCaptureIssue) => {

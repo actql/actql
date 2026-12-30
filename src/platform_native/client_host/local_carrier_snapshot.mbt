@@ -22,7 +22,10 @@ fn native_local_carrier_snapshot_ports(
   local_module : @local_driver.LocalDispatchModule?,
   graph_snapshots : Bool,
   relation_snapshots : @set.Set[Int32],
-) -> ((Int32) -> @local.LocalCarrierSnapshotStorage?, () -> Bool)? {
+) -> (
+  (Int32) -> @local.LocalCarrierSnapshotStorage?,
+  NativeLocalCarrierSnapshots,
+)? {
   guard store is Some(store) && store.uses_combined_publication() else {
     return None
   }
@@ -49,7 +52,7 @@ fn native_local_carrier_snapshot_ports(
           None
         }
       },
-      () => snapshots.retry_cleanup(),
+      snapshots,
     ),
   )
 }
@@ -124,6 +127,43 @@ pub fn NativeLocalCarrierSnapshots::retry_cleanup(self : Self) -> Bool {
     self.pending.clear()
   }
   returned
+}
+
+///|
+/// Return the physical stages on their existing Store. A work that has
+/// already returned its Journal Read lends only the returned-execution Read
+/// for that return, then restores the same cleanup frame for its other children.
+fn NativeLocalCarrierSnapshots::retry_cleanup_in_original_operation(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+) -> Bool {
+  if self.pending.is_empty() {
+    return true
+  }
+  let receiver = operation.receiver
+  guard operation.bridge is Some(bridge) &&
+    self.store.matches_original_operation(bridge) else {
+    return false
+  }
+  let capture = receiver.capture
+  if capture.original_read_is_entered() {
+    return self.retry_cleanup()
+  }
+  guard receiver.domain is StoreBusinessDomain(execution) &&
+    receiver.original is Some(original) &&
+    operation.pending_scope() is Ok(false) &&
+    original.host.observe_domain_retained_execution_cleanup_scope(execution)
+    is Ok(@resources.RetainedReadEntered) &&
+    original.host.leave_domain_retained_execution(execution) is Ok(_) else {
+    return false
+  }
+  let returned = operation.with_returned_business_stop_read(() => {
+    capture.with_original_read(_ => self.retry_cleanup())
+  })
+  let (active, resumed) = original.host.resume_domain_retained_execution_cleanup(
+    execution,
+  )
+  active && resumed is Ok(_) && returned is Ok(true)
 }
 
 ///|

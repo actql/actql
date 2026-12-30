@@ -85,6 +85,89 @@ async test "a published Run cannot borrow another Run's business Store for statu
 
 ///|
 #cfg(target="js")
+async test "carrier cleanup returns the original Store stage before resuming child cleanup" {
+  with_published_values_for_read_test((
+    capture,
+    store,
+    operation,
+    policy,
+    reference,
+  ) => {
+    let (principal, connection) = policy.subjects()
+    let run = capture
+      .with_original_read(_ => {
+        capture.lookup_submitted_run_original_by_reference_in_original_read(
+          principal,
+          connection,
+          policy.scope,
+          reference,
+        )
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+    let snapshots = NativeLocalCarrierSnapshots::new(store, run.definition())
+    let stage = store
+      .prepare_carrier_snapshot_stage(run.definition(), 0, 64)
+      .unwrap()
+    let body = b"original carrier"
+    capture
+    .with_original_read(_ => {
+      operation.enter_business_from_original_read().unwrap()
+      stage.open().unwrap()
+      stage.append(body).unwrap()
+      stage.seal("sha256:" + @sha.hex(body), body.length()).unwrap()
+      operation.return_business_to_original_read().unwrap()
+    })
+    .unwrap()
+    snapshots.pending[0] = stage
+    let resources = capture.original_resources.unwrap()
+    guard operation.receiver.domain is StoreBusinessDomain(execution) else {
+      fail("carrier requires its original execution")
+    }
+    let arena = resources.host
+    let observed = () => {
+      operation
+      .with_returned_business_stop_read(() => {
+        capture.with_original_read(_ => store.capacity_usage())
+      })
+      .unwrap()
+      .unwrap()
+    }
+    let before = observed()
+    operation.suspend_retained_carrier_journal().unwrap()
+    assert_false(snapshots.retry_cleanup_in_original_operation(operation))
+    assert_false(stage.release_confirmed())
+    operation.resume_retained_carrier_journal().unwrap()
+    assert_eq(observed().reserved_bytes, before.reserved_bytes)
+    let (active, cleanup) = arena.resume_domain_retained_execution_cleanup(
+      execution,
+    )
+    assert_true(active)
+    cleanup.unwrap()
+    assert_true(snapshots.retry_cleanup_in_original_operation(operation))
+    assert_true(stage.release_confirmed())
+    assert_true(snapshots.pending.is_empty())
+    assert_true(snapshots.retry_cleanup_in_original_operation(operation))
+    assert_true(
+      arena.observe_domain_retained_execution_cleanup_scope(execution)
+      is Ok(@resources.RetainedReadEntered),
+    )
+    assert_true(
+      arena.require_domain_retained_execution_current(execution) is Err(_),
+    )
+    arena.leave_domain_retained_execution(execution).unwrap()
+    let after = observed()
+    assert_eq(
+      before.reserved_bytes - after.reserved_bytes,
+      body.length().to_int64(),
+    )
+    assert_eq(before.reserved_objects - after.reserved_objects, 1L)
+  })
+}
+
+///|
+#cfg(target="js")
 async fn with_published_values_for_read_test(
   verify : async (
     NativeLocalJournalCapture,

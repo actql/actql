@@ -173,12 +173,11 @@ fn NativeLocalStoreOperation::finish_pending_run_stop(
 }
 
 ///|
-// Lend the still-bound Journal only to a pending stop observation. Request
-// retirement can stop the Read before the execution owner begins closing.
-// Require the original physical frame to have returned in either order.
+// Lend the still-bound Journal to a pending stop or physical child return
+// after the original business frame has actually returned.
 fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
   self : Self,
-  observe : () -> Result[T, NativeLocalAdoptionIssue],
+  operation : () -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard !receiver.returned_business_stop_read else {
@@ -201,7 +200,7 @@ fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
   defer {
     receiver.returned_business_stop_read = false
   }
-  observe()
+  operation()
 }
 
 ///|

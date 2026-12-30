@@ -200,7 +200,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         models.all(work => {
           work.effect_model_output is None && work.terminal_evidence() is None
         }) &&
-        snapshots.map(ports => (ports.1)()).unwrap_or(true)
+        snapshots
+        .map(ports => ports.1.retry_cleanup_in_original_operation(operation))
+        .unwrap_or(true)
       }),
     ) {
     Ok(value) => value

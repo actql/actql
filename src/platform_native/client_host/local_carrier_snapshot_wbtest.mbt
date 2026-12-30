@@ -158,7 +158,7 @@ test "Node common Graph DAG transfers a carrier through its original SQLite Stor
     ordered_body=assets.ordered,
     provider_factory=native_local_request_provider_factory(),
   ).unwrap()
-  let (storage, cleanup) = native_local_carrier_snapshot_ports(
+  let (storage, snapshots) = native_local_carrier_snapshot_ports(
     Some(store),
     run,
     @builtin.configured_local_module(@builtin.configured_host_modules(setup)),
@@ -171,7 +171,7 @@ test "Node common Graph DAG transfers a carrier through its original SQLite Stor
     32,
     10000,
     () => true,
-    cleanup_ready=Some(cleanup),
+    cleanup_ready=Some(() => snapshots.retry_cleanup()),
     carrier_storage=Some(task => {
       storage(task).map(physical => {
         ..physical,
