@@ -34,6 +34,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
       raise NativeLocalFileEffectModelIssue::Work(Start(InstalledRun(issue)))
     Ok(value) => value
   }
+  let dag = @strategy.captured_effect_run_dag(captured)
   let (inputs, completions) = ports.with_request(journal, () => {
     let count = pending.policy.declarations.length().to_int64()
     guard @execution.preparation_array_representation(
@@ -79,11 +80,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
     (
       require_model_effect_step(
         work.prepare_model_dependency_inputs(
-          models,
-          declared,
-          @strategy.captured_effect_run_dag(captured),
-          borrowed,
-          funding,
+          models, declared, dag, borrowed, funding,
         ),
       ),
       models.map(model => model.effect_model_output),
@@ -102,7 +99,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   ports.with_request(journal, () => {
     require_model_effect_step(
       work.finish_model_output_dependencies_after_original_read(
-        models, completions, inputs, funding,
+        models, completions, inputs, dag, funding,
       ),
     )
   })

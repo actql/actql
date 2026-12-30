@@ -51,6 +51,7 @@ pub fn client_infer_call_scope_matches_internal_output_reader(
 /// checked receiving read. The output receipt supplies only the logical CID
 /// of that completion. Its admission contributes the already verified floor.
 pub fn verify_client_infer_internal_output_dependency(
+  captured : @strategy.CapturedDAG,
   occurrence : ClientInferOccurrence,
   dependency : ClientInferDependencyEdge,
   read : @execution.ProducerRead,
@@ -86,8 +87,13 @@ pub fn verify_client_infer_internal_output_dependency(
       producer.plan.occurrence.preparation,
       @pipeline.Step(producer.source_ordinal),
     ) &&
-    @execution.completed_output_has_original_input_ancestor(
-      receiving_input,
+    @strategy.captured_operation_input_matches_model(
+      captured,
+      graph,
+      occurrence.task,
+      (step, input),
+      @execution.producer_read_source_occurrence(read),
+      producer.plan.occurrence.task,
       output,
       occurrence.step,
       max_work,

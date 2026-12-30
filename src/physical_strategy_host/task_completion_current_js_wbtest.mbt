@@ -45,6 +45,7 @@ let task_completion_fixture_program : String =
 fn task_completion_fixture_graph(
   program~ : String = task_completion_fixture_program,
   stages~ : Int32 = 1,
+  tasks~ : Int32? = None,
 ) -> @graph.CheckedDAG raise {
   let wire =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
@@ -129,7 +130,13 @@ fn task_completion_fixture_graph(
     ).unwrap()
     @lower.bind_parameters(lowered, None, max_parameters=4, max_name_bytes=4096).unwrap()
   })
-  prepare_checked_dag(checked, owners, stages, 10000, source_free_root=true).unwrap()
+  prepare_checked_dag(
+    checked,
+    owners,
+    tasks.unwrap_or(stages),
+    10000,
+    source_free_root=true,
+  ).unwrap()
 }
 
 ///|
@@ -610,6 +617,149 @@ test "completed JOIN keeps both exact producer ports through the same proof" {
   assert_false(captured_completion_derives_from(run, 2, 1, second, last, 1, 1))
   assert_true(retire_captured_task_outputs(run))
   assert_false(captured_completion_derives_from(run, 2, 1, second, last, 1, 4))
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+}
+
+///|
+test "ready and active operations prove model lineage from the exact DAG ports" {
+  let program =
+    #|{"version":"actql/0.1","id":"boundary.ready-operation-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let graph = task_completion_fixture_graph(program~, tasks=Some(3))
+  assert_eq(graph_task_selected_step(graph, 2), Some(2))
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 3,
+    holdings: 3,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_source_free_dag(graph, ledger).unwrap()
+  let targets = [@pipeline.Step(0), @pipeline.Step(1)]
+  let completion = task_completion_fixture_sequence(load, graph, 0, [], targets)
+  // The two producer ports contain equal rows and share the same execution.
+  // The DAG must still distinguish the exact output target for each port.
+  let outputs = targets.map(target => {
+    @execution.completed_output(completion, target).unwrap()
+  })
+  let foreign_graph = task_completion_fixture_graph(program~, tasks=Some(3))
+  let foreign_completion = task_completion_fixture_sequence(
+    load,
+    foreign_graph,
+    0,
+    [],
+    targets,
+  )
+  let foreign = @execution.completed_output(foreign_completion, targets[0]).unwrap()
+  for task, output in outputs {
+    let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
+    let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+    @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+    commit_materialized_task_output(
+      run,
+      task,
+      output,
+      holding,
+      ForeignCandidate,
+      reservation,
+      64L,
+      0L,
+    ).unwrap()
+  }
+  let proves = (slot, source, task, original, work) => {
+    captured_operation_input_matches_model(
+      run,
+      graph,
+      2,
+      (2, slot),
+      source,
+      task,
+      original,
+      2,
+      work,
+    )
+  }
+  let first = @execution.completed_output_original_occurrence(outputs[0])
+  let second = @execution.completed_output_original_occurrence(outputs[1])
+  assert_eq(next_captured_task(run), Some(2))
+  assert_true(run.running is None)
+  assert_false(proves(0, first, 0, outputs[0], 8))
+  let left = captured_task_input(run, 2, 16, 4096, input_index=0).unwrap()
+  assert_true(
+    proves(
+      0,
+      @execution.producer_read_source_occurrence(left),
+      0,
+      outputs[0],
+      8,
+    ),
+  )
+  assert_false(proves(0, second, 1, outputs[1], 8))
+  assert_false(proves(0, first, 0, outputs[1], 8))
+  assert_false(proves(1, first, 0, outputs[0], 8))
+  let right = captured_task_input(run, 2, 16, 4096, input_index=1).unwrap()
+  assert_true(
+    proves(
+      1,
+      @execution.producer_read_source_occurrence(right),
+      1,
+      outputs[1],
+      8,
+    ),
+  )
+  assert_false(proves(1, second, 1, outputs[1], 0))
+  let check_originals = () => {
+    assert_true(proves(0, first, 0, outputs[0], 8))
+    assert_true(proves(1, second, 1, outputs[1], 8))
+    assert_false(proves(0, first, 0, foreign, 8))
+    assert_false(proves(0, second, 1, outputs[1], 8))
+    assert_false(proves(0, first, 0, outputs[1], 8))
+    assert_false(
+      captured_operation_input_matches_model(
+        run,
+        foreign_graph,
+        2,
+        (2, 0),
+        first,
+        0,
+        outputs[0],
+        2,
+        8,
+      ),
+    )
+  }
+  check_originals()
+  let reservation = @resources.reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
+  @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+  // Register the checked fixture inputs at the scheduler boundary. No
+  // physical provider is needed to exercise the active-input proof.
+  let execution = register_captured_managed_execution(
+    run,
+    2,
+    "lineage-fixture",
+    reservation,
+    0L,
+    [left, right].map(@execution.ordinary_relation_input_binding),
+    [],
+    {
+      cancel: () => (),
+      dispose: () => (),
+      settled: () => (),
+      retention_released: () => true,
+      scratch_released: () => true,
+      released: () => (),
+      ready: () => Ok(()),
+    },
+    () => Ok(0L),
+  )
+  assert_true(run.running is Some((2, _)))
+  check_originals()
+  close_task_execution(run, execution)
+  settle_task_execution(run, execution, true).unwrap()
+  assert_true(retire_captured_task_outputs(run))
+  assert_false(proves(0, first, 0, outputs[0], 8))
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
 }

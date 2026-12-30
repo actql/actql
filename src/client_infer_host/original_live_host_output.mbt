@@ -209,6 +209,7 @@ pub fn original_internal_model_egress(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
+  captured : @strategy.CapturedDAG,
   occurrence : @publication_host.ClientInferOccurrence,
   dependency : @publication_host.ClientInferDependencyEdge,
   read : @relation.ProducerRead,
@@ -233,7 +234,7 @@ pub fn original_internal_model_egress(
     return Err(ForeignOwner)
   }
   @publication_host.verify_client_infer_internal_output_dependency(
-    occurrence, dependency, read, scope, admission, output, receipt, restored_input,
+    captured, occurrence, dependency, read, scope, admission, output, receipt, restored_input,
     declared, max_work,
   ).bind(original => {
     if original_host_output_matches(held, compiled, definition, plan) &&

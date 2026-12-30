@@ -166,8 +166,6 @@ pub fn captured_completed_unit_results_match(CapturedCompletedUnitResults, Captu
 
 pub fn captured_compute_first_task(CapturedDAG) -> Int32
 
-pub fn captured_content_producer_matches_model(CapturedDAG, @physical_strategy.CheckedDAG, Int32, Int32, @execution_relation.CompletedOutputOccurrence, Int32, @execution_relation.CompletedOutput, Int32, Int32) -> Bool
-
 pub fn captured_coordinator_file_execution_supported(CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32]) -> Bool
 
 pub fn captured_dag_cleanup_complete(CapturedDAG) -> Bool
@@ -417,6 +415,8 @@ pub fn captured_next_managed_producers(CapturedDAG) -> Array[Int32]
 pub fn captured_next_managed_producers_fixed(CapturedDAG) -> FixedArray[Int32]
 
 pub fn captured_next_task_has_prepared_input(CapturedDAG, Int32) -> Bool
+
+pub fn captured_operation_input_matches_model(CapturedDAG, @physical_strategy.CheckedDAG, Int32, (Int32, Int32), @execution_relation.CompletedOutputOccurrence, Int32, @execution_relation.CompletedOutput, Int32, Int32) -> Bool
 
 pub fn captured_output_pin_materialized(CapturedOutputPin) -> @execution_relation.CompletedOutput
 

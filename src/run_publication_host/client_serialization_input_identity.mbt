@@ -151,11 +151,11 @@ pub fn bind_client_model_serialization_input_identity(
     )
   }
   let (model_task, _, _) = client_infer_occurrence_coordinates(plan.occurrence)
-  if !@strategy.captured_content_producer_matches_model(
+  if !@strategy.captured_operation_input_matches_model(
       captured,
       run.owner.graph,
       content.task,
-      content.step,
+      (content.step, 0),
       producer,
       model_task,
       output,

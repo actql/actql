@@ -533,7 +533,7 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
     )
     .bind(_ => {
       self.finish_model_output_dependencies_after_original_read(
-        works, completions, originals, funding,
+        works, completions, originals, dag, funding,
       )
     })
   })
@@ -563,6 +563,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
+  dag : @strategy.CapturedDAG,
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) &&
@@ -597,7 +598,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
     return Err(Egress(ForeignOwner))
   }
   let resolved = self.resolve_model_output_dependencies(
-    pending, staged, funding,
+    pending, staged, dag, funding,
   )
   guard resolved is Ok(egress) else { return resolved.map(_ => ()) }
   guard self.model_dependency_boundaries_current(pending) &&
@@ -616,6 +617,7 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependencies(
   self : Self,
   pending : NativeModelPendingEgress,
   staged : NativeRetainedModelDependencies,
+  dag : @strategy.CapturedDAG,
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
   let members = Array(capacity=staged.ports.length())
@@ -628,7 +630,7 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependencies(
       return Err(Egress(ForeignOwner))
     }
     let (reader, proof, classification) = match
-      self.resolve_model_output_dependency(port, funding) {
+      self.resolve_model_output_dependency(port, dag, funding) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -651,6 +653,7 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependencies(
 fn[P] NativeClientMockModelWork::resolve_model_output_dependency(
   self : Self,
   port : NativeRetainedModelDependencyPort,
+  dag : @strategy.CapturedDAG,
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[
   (
@@ -790,6 +793,7 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependency(
         producer.compiled,
         producer.definition,
         producer.graph,
+        dag,
         occurrence,
         InternalOperation(index, edge),
         read,

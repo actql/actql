@@ -37,24 +37,6 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
   let exact = completed_segment_inputs_has_exact_pipeline_input
   assert_true(exact(value, owner, 0, original))
   assert_false(exact(value, owner, 1, original))
-  let other = producer_read_original_output(reads[1]).unwrap()
-  let anchored = anchor_completed_output_fixed_inputs(
-    borrowed,
-    None,
-    reads.map(fixed_completed_relation_read),
-  ).unwrap()
-  assert_true(
-    completed_output_has_original_input_ancestor(anchored, original, 1, 32),
-  )
-  assert_true(
-    completed_output_has_original_input_ancestor(anchored, other, 1, 32),
-  )
-  assert_false(
-    completed_output_has_original_input_ancestor(anchored, original, 0, 32),
-  )
-  assert_false(
-    completed_output_has_original_input_ancestor(anchored, other, 1, 1),
-  )
   let different_borrow = restrict_completed_output(original, () => true)
   assert_true(
     completed_segment_inputs_has_original_pipeline_input(
@@ -110,9 +92,6 @@ test "completed segment inventory keeps both original JOIN ports and rejects sub
   )
   cancel_completed_relation_export_receipt(original_receipt)
   cancel_completed_relation_export_receipt(foreign_receipt)
-  assert_false(
-    completed_output_has_original_input_ancestor(anchored, foreign, 1, 32),
-  )
   assert_true(
     retain_completed_segment_inputs(
       output,
@@ -177,10 +156,6 @@ test "completed segment view preserves readmission and the exact terminal repres
   let value = retain_completed_segment_inputs(readmitted, sequence, inputs, 100).unwrap()
   let borrowed = completed_segment_inputs_output(value, sequence, inputs).unwrap()
   assert_true(borrowed.completion.readmitted)
-  let original = producer_read_original_output(reads[0]).unwrap()
-  assert_false(
-    completed_output_has_original_input_ancestor(borrowed, original, 2, 32),
-  )
   assert_true(
     physical_equal(
       borrowed.completion.result_identity,
@@ -212,75 +187,4 @@ test "completed segment inventory includes pinned copied array backing" {
   assert_eq(value.scalar_words, 2L)
   assert_eq(value.owned_wire_bytes, 0L)
   assert_eq(value.owned_utf16_units, 0L)
-}
-
-///|
-test "completed input lineage excludes a sibling output of the same completion" {
-  let producer = row_owner("")
-  let source_run = evaluate_sequence_components(
-    registered_relation_contracts(),
-    prepared_sequence(producer),
-    [],
-    ["values_0"],
-    run_limits(),
-    { remaining: 10000, max_frames: 100, },
-  ).unwrap()
-  let source = completed_output(source_run, Step(0)).unwrap()
-  let interface = @pipeline.produced_input(
-    @lower.pipeline(@lower.bound_preparation(producer)),
-    Step(0),
-  ).unwrap()
-  let checked = @pipeline.check_with_evidence(
-    input_cursor(
-      (
-        #|[{"values":{"schema":{"a":{"type":"number","nullable":false}},"rows":[{"a":1},{"a":0}]},"as":"independent"},{"from":"prior","select":["a"],"as":"dependent"}]
-      ),
-    ),
-    [("prior", @pipeline.ProducedInput(interface))],
-    None,
-    None,
-    {
-      max_steps: 100,
-      max_work: 10000,
-      max_text_bytes: 10000,
-      max_nodes: 1000,
-      max_tokens: 1000,
-      max_depth: 100,
-    },
-  ).unwrap()
-  let receiver = @lower.bind_parameters(
-    @lower.prepare(checked, {
-      max_nodes: 100,
-      max_references: 100,
-      max_work: 1000,
-      max_identifier_bytes: 1000,
-    }).unwrap(),
-    None,
-    max_parameters=0,
-    max_name_bytes=0,
-  ).unwrap()
-  let bound = bind_completed_input(receiver, 0, producer, source).unwrap()
-  let completed = evaluate_sequence_components(
-    registered_relation_contracts(),
-    prepared_sequence(receiver),
-    [],
-    ["values_0", "select_1"],
-    run_limits(),
-    { remaining: 10000, max_frames: 100, },
-    produced=[bound],
-  ).unwrap()
-  let independent = completed_output(completed, Step(0)).unwrap()
-  let dependent = completed_output(completed, Step(1)).unwrap()
-  assert_true(physical_equal(independent.completion, dependent.completion))
-  let (independent_receipt, independent_rows) = export_relation_all(independent)
-  let (dependent_receipt, dependent_rows) = export_relation_all(dependent)
-  assert_eq(independent_rows, dependent_rows)
-  cancel_completed_relation_export_receipt(independent_receipt)
-  cancel_completed_relation_export_receipt(dependent_receipt)
-  assert_true(
-    completed_output_has_original_input_ancestor(dependent, source, 1, 32),
-  )
-  assert_false(
-    completed_output_has_original_input_ancestor(independent, source, 1, 32),
-  )
 }
