@@ -55,8 +55,9 @@ async fn LocalCommandBusinessPreparation::open_values_work(
   request : @run_host.ClientRequestIdentity,
   reference : @local_host.NativeClientSubmissionReference,
   publisher : @local_host.NativeLocalPublisherBinding,
+  result_policy : String,
   model_wait_driver~ : @local_values.LocalScheduledModelDriver? = None,
-) -> Result[@local_host.NativeClientValuesWork, String] raise ClientStop {
+) -> @local_host.NativeCompletedOriginalModelWork raise ClientStop {
   guard self.original.business is Some(business) &&
     business.operation is Some(operation) &&
     business.values_work is None &&
@@ -117,7 +118,7 @@ async fn LocalCommandBusinessPreparation::open_values_work(
         }
       }),
     ) {
-    Some(Ok(work)) => Ok(work)
+    Some(Ok(work)) => CompletedOriginalModelValues(work, result_policy)
     None => stop("LocalValuesExecutionProfileNotSupported")
     Some(Err(failure)) => {
       let observed = @local_host.native_client_values_work_failure_issue(
@@ -132,11 +133,14 @@ async fn LocalCommandBusinessPreparation::open_values_work(
             failure,
             business.model_work,
             local_utc_now,
+            stage => {
+              business.retain_original_values_publication_stage(stage, () => ())
+            },
           ) {
-          Ok(RecordedModelInputRefusal(state)) if observed
-            is Execution(ModelDispatchRefused(_)) =>
-            return Err(local_saved_run_reply(state))
-          Ok(_) => observed
+          Ok(RecordedModelInputRefusal(state)) =>
+            return ObservedOriginalModelRefusal(state)
+          Ok(DeferredModelInputRefusal) => return DeferredOriginalModelRefusal
+          Ok(NoModelInputRefusal) => observed
           Err(issue) =>
             @local_host.NativeClientValuesWorkIssue::OriginalOperation(
               Some(observed),
@@ -147,7 +151,7 @@ async fn LocalCommandBusinessPreparation::open_values_work(
         observed
       }
       if issue is Execution(ModelApprovalPending(wire)) {
-        return Err(wire)
+        return WaitingOriginalModel(wire)
       }
       local_values_command_diagnostic(issue)
       local_values_failure_tags(issue, native_timing_amount)

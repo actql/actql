@@ -119,7 +119,10 @@ fn local_original_publication_issue(
     SourceWork(original) => local_file_open_failure_message(original)
     SourceSave(ResultContexts(Retention(_))) =>
       "LocalSourceResultRetentionUnavailable"
-    SourceSave(ResultContexts(_)) => "LocalSourcePublicationEvidenceUnavailable"
+    SourceSave(ResultContexts(original)) => {
+      business.file_publication_failure = Some(original)
+      "LocalSourcePublicationEvidenceUnavailable"
+    }
     SourceSave(PublicationService(_)) => "LocalPublicationAuthorityUnavailable"
     SourceSave(Prepare(original)) => {
       business.file_publication_failure = Some(original)
@@ -634,19 +637,16 @@ async fn local_publish_original_model_execution(
       }
     }
     Values(policy) =>
-      match
-        selection.open_values_work(
-          run,
-          compiled,
-          definition,
-          request,
-          reference,
-          publisher,
-          model_wait_driver~,
-        ) {
-        Ok(work) => @local_host.CompletedOriginalModelValues(work, policy)
-        Err(waiting) => @local_host.WaitingOriginalModel(waiting)
-      }
+      selection.open_values_work(
+        run,
+        compiled,
+        definition,
+        request,
+        reference,
+        publisher,
+        policy,
+        model_wait_driver~,
+      )
   }
   if work is @local_host.WaitingOriginalModel(waiting) {
     command_preparation_result(
@@ -654,7 +654,13 @@ async fn local_publish_original_model_execution(
     )
     return waiting
   }
-  if work is @local_host.DeferredOriginalFileModelRefusal {
+  if work is @local_host.ObservedOriginalModelRefusal(saved) {
+    command_preparation_result(
+      return_business().map_err(issue => CommandStoreOperation(issue)),
+    )
+    return local_saved_run_reply(saved)
+  }
+  if work is @local_host.DeferredOriginalModelRefusal {
     command_preparation_result(
       return_business().map_err(issue => CommandStoreOperation(issue)),
     )
@@ -662,16 +668,6 @@ async fn local_publish_original_model_execution(
       AwaitingFailure("LocalOriginalModelWorkUnavailable"),
     )
     return ""
-  }
-  let prepared_normalization = if inputs is Files(_, _) {
-    local_values_publication_payload_limit(run) |> ignore
-    Some(
-      selection.normalization.unwrap_or_else(() => {
-        stop("LocalOriginalNormalizationNotInstalled")
-      }),
-    )
-  } else {
-    None
   }
   let commit_timed = Ref(false)
   defer (if commit_timed.val { native_timing_end(4) })
@@ -716,14 +712,6 @@ async fn local_publish_original_model_execution(
           local_original_publication_issue(selection, settings, business, issue)
       }
     },
-    refuse_file_binding=Some(issue => {
-      business.file_publication_failure = Some(issue)
-      ClientStop("LocalSourcePublicationEvidenceUnavailable")
-    }),
-    prepared_normalization~,
-    saved_read=prepared_normalization.map(_ => {
-      (local_utc_now, () => @env.now().to_double())
-    }),
   )
   match published {
     Ok(saved) => local_saved_run_reply(saved)

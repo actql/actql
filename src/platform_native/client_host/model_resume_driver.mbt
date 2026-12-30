@@ -665,7 +665,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalEffectModel(NativeModelResumeReply?)
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
-  DeferredOriginalFileModelRefusal
+  DeferredOriginalModelRefusal
   DeferredOriginalFileSourceRefusal(NativeClientSourceWorkIssue)
   UnresolvedOriginalModel
   ObservedOriginalModelRefusal(NativeClientSavedRunState)
@@ -804,8 +804,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
                 failure,
                 self.works,
                 self.clock,
-                model_issue=original_model_issue(),
-                retain_capacity=Some(retain_publication),
+                retain_publication,
               ) {
               Ok(RecordedModelInputRefusal(state)) =>
                 return Ok(ObservedOriginalModelRefusal(state))

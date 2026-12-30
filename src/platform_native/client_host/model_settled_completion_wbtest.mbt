@@ -398,21 +398,14 @@ test "saved Model Allow requires the original Account entry and a live scope" {
 }
 
 ///|
-test "a retained initial overrun cannot mask a distinct observation or driver failure" {
+test "a retained original overrun cannot mask a distinct observation or driver failure" {
   let driver = NativeClientValuesWorkIssue::Execution(
     Driver(Configuration(ComputeUnsupported)),
   )
-  let issue = Some(
-    NativeClientMockModelIssue::Model(@infer.Model(@model.Ledger(TokenLimit))),
-  )
+  let issue : @model.ModelExecutionIssue? = Some(Ledger(TokenLimit))
   assert_true(original_overrun_failure(driver, issue))
   assert_false(original_overrun_failure(driver, None))
-  assert_false(
-    original_overrun_failure(
-      driver,
-      Some(Model(@infer.Model(@model.UnknownCalls))),
-    ),
-  )
+  assert_false(original_overrun_failure(driver, Some(@model.UnknownCalls)))
   assert_false(original_overrun_failure(Execution(Fenced), issue))
   assert_false(original_overrun_failure(Journal(CustodyLost), issue))
 }

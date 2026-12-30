@@ -856,11 +856,13 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
     Ok(value) => value
     Err(issue) => return finish_failure(TerminalContent(issue))
   }
-  let terminal = if publisher.store.uses_combined_publication() {
-    Some(publisher.atomic_values_terminal(reference))
-  } else {
-    None
-  }
+  let observation = publisher.original_publication_observation(
+    reference,
+    now,
+    clock,
+    [],
+  )
+  let terminal = observation.atomic_terminal()
   let custody = Ref(None)
   let save = work.prepare_terminal_save(
     run.retention,
@@ -882,10 +884,7 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         reference,
         run.compiled,
         pending,
-        match terminal {
-          Some(original) => Atomic(original)
-          None => SavedRead(now, clock)
-        },
+        observation,
         entries,
         retain,
         operation=Some(operation),

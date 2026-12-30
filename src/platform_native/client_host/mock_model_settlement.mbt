@@ -46,7 +46,7 @@ priv struct NativeMockModelSettlement {
   mut store_complete : Bool
   mut journal_attempted : Bool
   mut journal_recorded : Bool
-  mut overrun_terminal : NativeClientSavedRunState?
+  mut overrun_terminal : (String, NativeClientSavedRunState)?
   mut refusal : (NativeModelSettlementRefusalReason, String)?
   mut evaluation_wire : String?
 }

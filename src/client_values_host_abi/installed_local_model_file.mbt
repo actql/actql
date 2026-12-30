@@ -180,7 +180,7 @@ async fn InstalledLocalSubmission::run_original_file_model(
       _,
       _,
       Ok(
-        @installed_host.DeferredOriginalFileModelRefusal
+        @installed_host.DeferredOriginalModelRefusal
         | @installed_host.DeferredOriginalFileSourceRefusal(_) as completed,
       ),
     ) => Ok(completed)

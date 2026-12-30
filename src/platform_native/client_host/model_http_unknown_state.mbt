@@ -1384,10 +1384,9 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
     // Only the original confirmed terminal Write can supply the public
     // response. A budget error by itself says nothing about publication.
     if proof is Some(_) &&
-      self.resumption is None &&
       self.closed_http_failure() is Some(Ledger(TokenLimit)) &&
       self.settlement is Some(saved) {
-      saved.overrun_terminal = Some(state)
+      saved.overrun_terminal = Some((reference.wire, state))
     }
     pair
   })

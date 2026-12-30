@@ -1382,6 +1382,11 @@ test "Model evidence refusal cannot establish a returned stop from a lost owner"
     ),
   )
   assert_false(returned_model_observation_refusal(Model(Model(UnknownCalls))))
+  assert_false(returned_model_observation_refusal(Model(Model(Cancelled))))
+  assert_false(returned_model_observation_refusal(Model(Model(Deadline))))
+  assert_false(
+    returned_model_observation_refusal(Model(Model(CallEntryRefused))),
+  )
   assert_false(returned_model_observation_refusal(Original(TransactionUnknown)))
   assert_true(
     returned_model_observation_refusal(Model(Model(Ledger(ExecutionLimit)))),

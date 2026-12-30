@@ -434,11 +434,7 @@ async fn InstalledLocalSubmission::run_original_model(
                 stopped,
                 self.model.work,
                 clock,
-                model_issue=if failure is None {
-                  self.model.issue
-                } else {
-                  None
-                },
+                stage => self.retain_publication_stage(stage),
               ) {
               Ok(RecordedModelInputRefusal(state)) =>
                 return Ok(ModelStateObserved(state))

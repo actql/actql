@@ -870,33 +870,28 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
-  refuse_binding : (NativeClientSourcePublicationIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-  prepared_normalization~ : @host.ClientLocalNormalization? = None,
-  saved_read~ : (() -> String, () -> Double)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
-  guard result_payload_bytes > 0L &&
-    result_payload_bytes <= 2147483647L &&
-    work.publication_limits(result_payload_bytes.to_int()) is Some((_, limits)) &&
+  guard result_payload_bytes > 0L && result_payload_bytes <= 2147483647L else {
+    return Err(refuse(Preparation(Limits)))
+  }
+  guard work.publication_limits(result_payload_bytes.to_int())
+    is Some((_, limits)) &&
     work.publication_entry_limits() is Some((_, evidence_entries)) else {
     return Err(refuse(SourceGeometry))
   }
-  let normalization = match prepared_normalization {
-    Some(normalization) => normalization
-    None =>
-      match @host.issue_prepared_client_local_normalization(work.prepared) {
-        Ok(value) => value
-        Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
-      }
+  let normalization = match
+    @host.issue_prepared_client_local_normalization(work.prepared) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(SourceWork(Normalization(issue))))
   }
-  let observation : NativeLocalPublicationObservation = match saved_read {
-    Some((clock, time)) => SavedRead(clock, time)
-    None => Atomic(publisher.atomic_values_terminal(reference))
-  }
-  let terminal = match observation {
-    Atomic(value) => Some(value)
-    SavedRead(_, _) => None
-  }
+  let observation = publisher.original_publication_observation(
+    reference,
+    work.start.publication_clock(),
+    () => @env.now().to_double(),
+    work.returned_source_credentials,
+  )
+  let terminal = observation.atomic_terminal()
   if !operation.receiver.borrowed_read || operation.receiver.business_pending {
     if work.start
       .journal()
@@ -920,14 +915,23 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     Some(generation) => [generation]
     None => []
   }
-  let prepared = model
-    .finish_model_run_observation(
-      models,
-      graphs,
-      generations=content_generations,
-    )
+  let observed = model.finish_model_run_observation(
+    models,
+    graphs,
+    generations=content_generations,
+  )
+  let prepared = observed
     .map_err(refuse_model)
-    .bind(_ => work.bind_model_publication(model).map_err(refuse_binding))
+    .bind(_ => {
+      work
+      .bind_model_publication(model)
+      .map_err(issue => {
+        match issue {
+          Work(cause) => refuse(SourceWork(cause))
+          _ => refuse(SourceSave(ResultContexts(issue)))
+        }
+      })
+    })
     .map(_ => {
       work.prepare_original_local_file_publication(
         publisher,
@@ -948,6 +952,20 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
+  if returned is Ok(_) && observed is Err(cause) {
+    self.defer_returned_model_evidence_refusal(
+      operation,
+      work.start,
+      publisher,
+      reference,
+      run.compiled,
+      models,
+      cause,
+      content.bind(original => original.custody),
+      retain,
+      work.returned_source_credentials,
+    )
+  }
   prepared.bind(saved => {
     returned.bind(_ => {
       let result = match saved {
@@ -971,7 +989,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             model=Some(model),
             terminal_content=content.bind(original => original.custody),
             retain~,
-            returned_source_credentials=[],
+            returned_source_credentials=work.returned_source_credentials,
           )
         Err(issue) => {
           if original_publication_capacity_failure(issue) is Some(failure) {
@@ -1190,7 +1208,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               retain_capacity~,
             )
           ) {
-          return Ok(DeferredOriginalFileModelRefusal)
+          return Ok(DeferredOriginalModelRefusal)
         }
       }
       match failure.issue() {
@@ -1217,7 +1235,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               Some(retain_stage),
               returned_source_credentials=[],
             ) {
-            return Ok(DeferredOriginalFileModelRefusal)
+            return Ok(DeferredOriginalModelRefusal)
           }
           if failure.model_start
             is Some(
@@ -1234,7 +1252,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               ) {
               // Retain the original waiting-producer proof until the same
               // File and Model children have returned.
-              return Ok(DeferredOriginalFileModelRefusal)
+              return Ok(DeferredOriginalModelRefusal)
             }
           }
           if failure.model_start is Some(FirstValuesStart(start)) &&
@@ -1265,7 +1283,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
                 publisher,
                 reference,
               ) {
-              return Ok(DeferredOriginalFileModelRefusal)
+              return Ok(DeferredOriginalModelRefusal)
             }
             let (_, settled) = unsettled_model_owner(works, work => {
               work.terminal_evidence() is Some(SettledFailure(_))
@@ -1276,7 +1294,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               operation.defer_settled_http_failure(
                 work, start, publisher, reference,
               ) {
-              return Ok(DeferredOriginalFileModelRefusal)
+              return Ok(DeferredOriginalModelRefusal)
             }
             for work in works {
               work.retain_scheduled_http_terminal(
