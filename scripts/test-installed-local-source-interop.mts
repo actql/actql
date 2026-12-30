@@ -4516,6 +4516,33 @@ async function checkProjectRequestLookup() {
     assertProjectRequestAvailability(retained, refreshed, positive.requestId);
     assertProjectRequestDelivery(refreshed, delivered, positive.ref.runDefinitionCid);
     assert.deepEqual(saved(), delivered);
+
+    const nonce = 'same-source-different-format';
+    await issue(nonce, 'same-source.json');
+    const selection = ['--request-id', nonce, '--submission-ref-file', 'same-source.json',
+      '--operation-attempt-id', 'same-source-submit', '--json'];
+    const file = cliCall('same-source-file', ['run', 'success.sql', ...selection]);
+    const originalRun = JSON.parse(file.stdout);
+    assert.equal(originalRun.status, 'succeeded');
+    assert.equal(originalRun.control?.physical_stop, 'confirmed');
+    const afterFile = saved();
+    const equivalent = cliCall('same-source-inline', ['run', '--source', files['success.sql'],
+      '--format', 'aql-text', ...selection]);
+    assert.notEqual(equivalent.pid, file.pid);
+    const replayed = JSON.parse(equivalent.stdout);
+    assert.equal(replayed.run_id, originalRun.run_id);
+    assert.equal(replayed.status, originalRun.status);
+    const afterReplay = saved();
+    assert.deepEqual(afterReplay.filter(row => row.namespace === 'client_runs'),
+      afterFile.filter(row => row.namespace === 'client_runs'));
+    const conflict = cliCall('same-source-conflict', ['run', '--source', files['success.sql'],
+      '--format', 'aql', ...selection], 1);
+    assert.equal(conflict.stdout, '');
+    assert.match(conflict.stderr, /\bLocalSubmissionIntentConflict\b/u);
+    assert.deepEqual(saved(), afterReplay);
+    const cold = JSON.parse(cliCall('same-source-cold', ['status', originalRun.run_id, '--json']).stdout);
+    assert.equal(cold.run_id, originalRun.run_id);
+    assert.equal(cold.status, 'succeeded');
   } finally {database.close();}
 }
 

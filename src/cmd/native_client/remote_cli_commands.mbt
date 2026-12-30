@@ -19,11 +19,12 @@ priv struct RemoteCliCommand {
 
 ///|
 fn remote_source_input(
+  source : NativeProgramSource,
   child : @argparse.Matches,
   root : String,
   maximum : Int32,
 ) -> Json raise ClientStop {
-  let format = required(child, "format")
+  let format = source.format
   if !["json", "yaml", "aql-json", "aql-yaml", "aql", "aql-text", "sql"].contains(
       format,
     ) {
@@ -33,7 +34,7 @@ fn remote_source_input(
     (
       "text",
       Json::string(
-        text_file(root, required(child, "program-file"), maximum.to_int64()),
+        source.read(path => text_file(root, path, maximum.to_int64()), _ => ()),
       ),
     ),
     ("format", Json::string(format)),
@@ -144,7 +145,7 @@ fn prepare_remote_cli_command(
         normalize_native_program_arguments(matches)
         if operation == "run" {
           local_result_stdout_only_remote(child)
-          return None // Send the same lookup-first submission as explicit aql.
+          return None // The existing lookup-first submission uses request_body.
         }
         fields["kind"] = Json::string(
           if operation == "check" {
@@ -153,7 +154,12 @@ fn prepare_remote_cli_command(
             "aql"
           },
         )
-        let input = remote_source_input(child, root, request_max)
+        let input = remote_source_input(
+          native_program_source(operation, child),
+          child,
+          root,
+          request_max,
+        )
         fields["input"] = input
         fields["parameters"] = remote_parameters(child, root, request_max)
         if operation == "check" {

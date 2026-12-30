@@ -1,4 +1,63 @@
 ///|
+priv enum NativeProgramInput {
+  ProgramFile(String)
+  InlineProgram(String)
+}
+
+///|
+priv struct NativeProgramSource {
+  input : NativeProgramInput
+  format : String
+  read_only : Bool
+}
+
+///|
+fn native_program_source(
+  operation : String,
+  child : @argparse.Matches,
+) -> NativeProgramSource raise ClientStop {
+  if local_quick_query_operation(operation) {
+    return {
+      input: InlineProgram(required(child, "query")),
+      format: if operation == "sql" {
+        "sql"
+      } else {
+        "aql-text"
+      },
+      read_only: true,
+    }
+  }
+  let input = match
+    (optional(child, "program-file"), optional(child, "source")) {
+    (Some(_), Some(_)) => stop("ConflictingProgramInputs")
+    (Some(path), None) => ProgramFile(path)
+    (None, Some(source)) => InlineProgram(source)
+    (None, None) => stop("ProgramFileRequired")
+  }
+  let format = optional(child, "format").unwrap_or_else(() => {
+    stop("ProgramSourceFormatRequired")
+  })
+  { input, format, read_only: false, }
+}
+
+///|
+// File reads keep their existing Local or Remote physical owner. The
+// already-decoded inline text takes the same submitted-document path.
+fn NativeProgramSource::read(
+  self : Self,
+  read_file : (String) -> String raise ClientStop,
+  reserve_inline : (Int64) -> Unit raise ClientStop,
+) -> String raise ClientStop {
+  match self.input {
+    ProgramFile(path) => read_file(path)
+    InlineProgram(source) => {
+      reserve_inline(source.length().to_int64() * 3L)
+      source
+    }
+  }
+}
+
+///|
 // Public command spellings select the existing input fields only. No Program,
 // Submission, authorization or execution state is issued by argument parsing.
 fn normalize_native_program_arguments(
@@ -48,25 +107,19 @@ fn normalize_native_program_arguments(
     }
     return // Saved bytes never resolve another Program or current parameters.
   }
-  match (optional(child, "program"), optional(child, "program-file")) {
-    (Some(_), Some(_)) => stop("ConflictingProgramInputs")
-    (Some(path), None) => {
-      // Programs are GoogleSQL/Pipe text by default. A filename suffix is not
-      // a parser, and never silently selects a JSON/YAML representation.
-      child.values["program-file"] = [path]
-      ignore(child.values.remove("program"))
-      if optional(child, "format") is None {
-        child.values["format"] = ["aql-text"]
-      }
+  if optional(child, "program") is Some(path) {
+    if optional(child, "program-file") is Some(_) ||
+      optional(child, "source") is Some(_) {
+      stop("ConflictingProgramInputs")
     }
-    (None, Some(_)) =>
-      // Preserve explicit legacy source interpretation, including its exact
-      // submitted intent bytes; do not reinterpret an old JSON/YAML input.
-      if optional(child, "format") is None {
-        stop("ProgramSourceFormatRequired")
-      }
-    (None, None) => stop("ProgramFileRequired")
+    // An implicit positional format preserves its original aql-text wire tag.
+    child.values["program-file"] = [path]
+    ignore(child.values.remove("program"))
+    if optional(child, "format") is None {
+      child.values["format"] = ["aql-text"]
+    }
   }
+  ignore(native_program_source(operation, child))
   match (optional(child, "params"), optional(child, "parameters-file")) {
     (Some(_), Some(_)) => stop("ConflictingParameterInputs")
     (Some(path), None) => {

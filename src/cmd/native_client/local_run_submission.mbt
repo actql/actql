@@ -181,12 +181,6 @@ priv enum LocalRunSubmissionPreflight {
 }
 
 ///|
-fn local_named_submission_requested(matches : @argparse.Matches) -> Bool {
-  matches.subcommand is Some(("aql" | "start" | "run", child)) &&
-  child.values.contains("request-name")
-}
-
-///|
 fn local_named_submission_policy(
   configuration : LocalCommandConfiguration,
 ) -> @local_host.NativeLocalRunPolicyBinding raise ClientStop {

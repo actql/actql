@@ -25,6 +25,8 @@ type NamedAnswer = {kind: string; requestName: string; attemptRef: unknown; inte
 type NamedInput = {programFile: string; requestName: string; submissionFile: string;
   requestId: string; attemptId: string};
 type NamedAttempt = {answer?: NamedAnswer; unknownPid?: number | null};
+type RunReply = {ref: RunReference; state: {status: string; run_id: string}};
+const namedHostReplies = new Map<string, NamedAnswer>();
 type Actor = NamedInput & {name: string; sql: string; rows: {id: number}[]; refFile: string;
   submission?: Submission; outcome?: Ready; admission?: Ready['admission']; unknownPid?: number | null};
 type OriginalHostReceipt = {ownerPid: number; actors: Actor[]};
@@ -155,6 +157,15 @@ function observeNamedReply(request: IncomingMessage, response: ServerResponse) {
         response.destroy();
         return response;
       };
+    } else {
+      const end = response.end.bind(response);
+      response.end = ((chunk: string | Buffer, ...args: unknown[]) => {
+        const reply: NamedAnswer = JSON.parse(chunk.toString());
+        assert(reply.attemptRef && typeof reply.attemptRef === 'object' && 'attemptId' in reply.attemptRef);
+        assert.equal(typeof reply.attemptRef.attemptId, 'string');
+        namedHostReplies.set(reply.attemptRef.attemptId as string, reply);
+        return Reflect.apply(end, response, [chunk, ...args]);
+      }) as typeof response.end;
     }
   }
   host.handler(request, response);
@@ -233,7 +244,7 @@ const namedReceipt = 'native-shared-host-acceptance.json';
 const restartReceipt = 'native-shared-host-restart-acceptance.json';
 
 async function submitSharedNamed({programFile, requestName, submissionFile, requestId, attemptId}: NamedInput, mayLoseReply = false): Promise<NamedAttempt> {
-  const args = ['aql', '--program-file', programFile, '--format', 'sql',
+  const args = ['run', '--json', '--program-file', programFile, '--format', 'sql',
     '--request-name', requestName, '--submission-ref-file', submissionFile, '--request-id', requestId,
     '--operation-attempt-id', attemptId];
   const record = await capture(executable!, [...common, ...args], args);
@@ -243,8 +254,19 @@ async function submitSharedNamed({programFile, requestName, submissionFile, requ
     assert.doesNotMatch(record.stderr, /CleanupPending/u);
     return {unknownPid: record.pid};
   }
-  assert.equal(record.code, 0, `${args[0]}: ${record.stderr}`);
-  const answer: NamedAnswer = JSON.parse(record.stdout);
+  const answer = namedHostReplies.get(attemptId);
+  assert(answer, `${args[0]}: ${record.stderr}`);
+  namedHostReplies.delete(attemptId);
+  const output: RunReply | NamedAnswer = JSON.parse(record.stdout);
+  if (answer.kind === 'observed' && answer.outcome.kind === 'ready') {
+    assert.equal(record.code, 0, record.stderr);
+    assert('state' in output);
+    assert.deepEqual(output.ref, answer.outcome.admission.ref);
+    assert.equal(output.state.status, 'succeeded');
+  } else {
+    assert.equal(record.code, answer.kind === 'conflict' ? 1 : 0, record.stderr);
+    assert.deepEqual(output, answer);
+  }
   assert.equal(answer.requestName, requestName);
   assert.deepEqual(answer.attemptRef, {operation: 'submit', attemptId});
   return {answer};
@@ -443,10 +465,11 @@ async function pythonSdkCase() {
   const submission = JSON.parse(await native('new-submission', '--request-id', 'python-native-native-submit'));
   await save('native-submission.json', submission);
   await writeFile(join(nativeDirectory, 'native-query.sql'), 'SELECT 17 AS id UNION ALL SELECT 29 AS id ORDER BY id', {flag: 'wx'});
-  const accepted = JSON.parse(await native('aql', '--program-file', 'native-query.sql', '--format', 'sql',
+  const accepted = JSON.parse(await native('run', '--json', '--program-file', 'native-query.sql', '--format', 'sql',
     '--submission-ref-file', 'native-submission.json', '--request-id', 'python-native-native-submit',
     '--operation-attempt-id', 'python-native-native-original'));
   assert(accepted.ref);
+  assert.equal(accepted.state.status, 'succeeded');
   assert.notDeepEqual(accepted.ref, pythonRef);
   await save('native-run.json', accepted.ref);
   assert.equal(JSON.parse(await native('wait', '--ref-file', 'native-run.json')).status, 'succeeded');
@@ -473,7 +496,7 @@ async function verifyMissingAccountSubmission() {
     const authorizationArgs = remoteArguments(root, missingEndpoint);
     for (const args of [
       ['new-submission', '--request-id', 'native-release-missing-account'],
-      ['aql', '--program-file', 'query.sql', '--format', 'sql',
+      ['run', '--json', '--program-file', 'query.sql', '--format', 'sql',
         '--submission-ref-file', 'submission.json', '--request-id', 'native-release-query',
         '--operation-attempt-id', 'native-release-missing-account'],
     ]) {

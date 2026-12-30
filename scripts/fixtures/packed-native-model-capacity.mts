@@ -9,10 +9,10 @@ import type {WireRunRef, WireRunState, WireSubmissionAttempt, WireSubmissionLook
 import {nativeRemoteConnectionArguments} from './native-remote-connection.mjs';
 
 type Ready = Extract<WireSubmissionLookup, {kind: 'ready'}>;
-type Admission = Ready['admission'];
+type RunReply = {ref: Ready['admission']['ref']; state: WireRunState};
 const execFileAsync = promisify(execFile);
 
-// The CLI prints the admission. Observe the original reply sent to it to
+// The CLI waits on the original Run. Observe the original submission reply to
 // verify the attempt outcome using the same wire contract as the SDK.
 export function observeNativeSubmissions(attempts: WireSubmissionAttempt[]) {
   return (request: IncomingMessage, response: ServerResponse) => {
@@ -80,12 +80,12 @@ export async function verifyNativeModelCapacity({binary, directory, endpoint, to
   }));
   const querySubmission = await newSubmission('query-while-two-models-wait');
   const queryInput = await save('query.aql', query);
-  const submitQuery = (attempt: string) => json<Admission>('aql', '--format', 'aql-text',
+  const submitQuery = (attempt: string) => json<RunReply>('run', '--json', '--format', 'aql-text',
     '--program-file', queryInput, '--submission-ref-file', querySubmission.file, '--operation-attempt-id', attempt);
-  const pending: ReturnType<typeof json<Admission>>[] = [];
+  const pending: ReturnType<typeof json<RunReply>>[] = [];
   try {
     for (const [index, model] of models.entries()) {
-      const submitting = json<Admission>('start', '--program-file', model.input,
+      const submitting = json<RunReply>('run', '--json', '--program-file', model.input, '--format', 'json',
         '--submission-ref-file', model.submission.file, '--operation-attempt-id', `${model.nonce}-start`);
       pending.push(submitting);
       await Promise.race([providerEntries[index], submitting.then(() =>
@@ -106,6 +106,8 @@ export async function verifyNativeModelCapacity({binary, directory, endpoint, to
     const refFile = await save('query-run.json', JSON.stringify(accepted.value.ref));
     const {value: state} = await json<WireRunState>('wait', '--ref-file', refFile, '--until', 'terminal');
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(accepted.value.state.run_id, state.run_id);
+    assert.equal(accepted.value.state.status, state.status);
     assert.equal(state.control?.physical_stop, 'confirmed');
     const {stdout} = await run('read', '--ref-file', refFile, '--result-name', 'answer', '--attempt-id', 'query-read');
     assert.deepEqual(stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 17}]);
@@ -113,12 +115,17 @@ export async function verifyNativeModelCapacity({binary, directory, endpoint, to
     releaseProvider();
     const completed = await Promise.all(pending);
     await Promise.all(waiting.map(async (model, index) => {
-      assert.deepEqual(completed[index]?.value.ref, model.ref);
+      const {ref, state} = completed[index]!.value;
+      assert.deepEqual(ref, model.ref);
+      assert.equal(state.status, 'succeeded');
       const {value} = await json<WireRunState>('wait', '--ref-file', model.refFile, '--until', 'terminal');
       assert.equal(value.status, 'succeeded');
+      assert.equal(value.run_id, state.run_id);
     }));
     const replay = await submitQuery('query-retry');
     assert.deepEqual(replay.value.ref, accepted.value.ref);
+    assert.equal(replay.value.state.run_id, state.run_id);
+    assert.equal(replay.value.state.status, state.status);
     assertRetainedCapacityQueryState(state, (await json<WireRunState>('status', '--ref-file', refFile)).value);
     const queryAttempts = attempts.filter(attempt =>
       attempt.attemptRef.attemptId === 'query-start' || attempt.attemptRef.attemptId === 'query-retry');

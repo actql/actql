@@ -81,7 +81,8 @@ fn local_explain_for_environment(
 ) -> String raise ClientStop {
   native_timing_begin(2)
   defer native_timing_end(2)
-  let format = match @frontend.select_format(required(child, "format")) {
+  let source = native_program_source("explain", child)
+  let format = match @frontend.select_format(source.format) {
     Ok(value) => value
     Err(_) => stop("UnsupportedLocalSourceFormat")
   }
@@ -122,7 +123,9 @@ fn local_explain_for_environment(
   let prepared = match
     @local_host.prepare_native_client_program(
       Unsubmitted,
-      local_input_text_file(input_root, required(child, "program-file"), 65536L),
+      source.read(path => local_input_text_file(input_root, path, 65536L), _ => {
+        ()
+      }),
       format,
       environment,
       supplied,

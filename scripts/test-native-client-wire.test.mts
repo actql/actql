@@ -52,8 +52,8 @@ for (const entry of corpus) {
     assert.equal(typeof entry.requestId, 'string');
     assert.ok(!entry.requestId!.includes('\0'),
       'NUL belongs in response JSON, never a process argument');
-    assert.ok(['lookup-request', 'start'].includes(entry.operation!));
-    assert.equal(entry.failureCode, entry.operation === 'start'
+    assert.ok(['lookup-request', 'run'].includes(entry.operation!));
+    assert.equal(entry.failureCode, entry.operation === 'run'
       ? 'SubmissionUnknown' : 'InvalidHostRequestLookup');
   }
 }
@@ -82,18 +82,20 @@ await writeFile(join(root, 'token.txt'), 'scoped-token');
 let reply: unknown = profile;
 let active: CorpusCase;
 let reviewReply: unknown;
+const completedState = {version: 'actql-run-state/0.1', run_id: 'wire-corpus-run',
+  revision: 4, status: 'succeeded', updated_at: '2026-10-01T00:00:00.000Z',
+  result_available: false, result_availability: {}, next_action: {kind: 'none'},
+  control: {revision: 4, cancellation_requested: false, physical_stop: 'confirmed'}};
 const requests: CapturedRequest[] = [];
 function responseValue(entry: CorpusCase, body: RequestBody) {
   const submitted = entry.value as SubmissionResponse;
-  if (entry.kind === 'submission' && entry.operation === 'start' &&
+  if (entry.kind === 'submission' && entry.operation === 'run' &&
       ['not_accepted', 'preparation_failed'].includes(submitted.kind)) return {...submitted,
     submissionRef: body.submissionRef, intentCid: body.intentCid};
-  if (entry.kind === 'submission' && entry.operation === 'start') return {
+  if (entry.kind === 'submission' && entry.operation === 'run') return {
     ...readySubmission(body, submitted.admission), unresolvedHistory: submitted.unresolvedHistory};
-  if (entry.kind === 'submission' && entry.operation === 'aql') return {...submitted,
-    submissionRef: body.submissionRef, intentCid: body.intentCid};
   if (entry.kind === 'admission') return readySubmission(body, entry.value);
-  if (entry.operation === 'start' && entry.kind === 'held') return heldSubmission(body, entry.value);
+  if (entry.operation === 'run' && entry.kind === 'held') return heldSubmission(body, entry.value);
   return entry.kind === 'run_ref'
     ? {kind: 'found', requestId: 'fixed-request', ref: entry.value,
       durability: 'durable', lookupExpiresAt: '2026-10-04T10:00:00Z'}
@@ -112,7 +114,8 @@ const server = createServer({
   response.writeHead(200, {'content-type': 'application/json'});
   const body = JSON.parse(raw);
   const original = request.url!.endsWith('/connect') ? reply
-    : request.url!.endsWith('/checkpoint-review') ? reviewReply : responseValue(active, body);
+    : request.url!.endsWith('/checkpoint-review') ? reviewReply
+      : request.url!.endsWith('/wait') ? completedState : responseValue(active, body);
   response.end(JSON.stringify(request.url!.endsWith('/submit-intent')
     ? submissionAttempt(body, original) : original));
 });
@@ -149,7 +152,7 @@ function runProcess(command: string, commandArgs: string[]) {
   });
 }
 const run = async (...args: string[]) => {
-  if (args[0] === 'start' || args[0] === 'aql') {
+  if (args[0] === 'run') {
     const nonce = args[args.indexOf('--request-id') + 1];
     await writeFile(join(root, 'submission.json'), JSON.stringify(originalSubmission(nonce)));
     args.push('--submission-ref-file', 'submission.json', '--operation-attempt-id', 'wire-corpus-invocation');
@@ -164,7 +167,7 @@ function jsOutcomes(entry: CorpusCase, selected: WireConnection): [string, boole
       ? 'validSubmissionLookup' : 'validSubmissionOutcome', entry.operation === 'lookup-submission'
       ? validSubmissionLookup(value, selected, originalSubmission(requestId!))
       : validSubmissionOutcome(value, selected, originalSubmission(requestId!),
-        entry.operation === 'aql' ? (value as SubmissionResponse).intentCid : undefined, undefined)]];
+        entry.source !== undefined ? (value as SubmissionResponse).intentCid : undefined, undefined)]];
     case 'profile': return [['validClientProfile',
       validClientProfile(value, selected)]];
     case 'admission': return [['validClientAdmission',
@@ -176,7 +179,7 @@ function jsOutcomes(entry: CorpusCase, selected: WireConnection): [string, boole
       validRequestLookup(value, requestId!)]];
     case 'held': return [
       ['validHeldRequest', validHeldRequest(value, requestId!)],
-      entry.operation === 'start'
+      entry.operation === 'run'
         ? ['validSubmitReply', validSubmitReply(value, selected, requestId!)]
         : ['validRequestLookup', validRequestLookup(value, requestId!)],
     ];
@@ -186,11 +189,11 @@ function jsOutcomes(entry: CorpusCase, selected: WireConnection): [string, boole
 function commandArgs(entry: CorpusCase) {
   const requestId = entry.requestId ?? 'fixed-request';
   if (entry.operation === 'lookup-submission') return ['lookup-submission', '--submission-ref-file', 'submission.json'];
-  if (entry.operation === 'aql') return ['aql', '--program-file', 'source.sql', '--format', 'sql',
+  if (entry.source !== undefined) return ['run', '--json', '--program-file', 'source.sql', '--format', 'sql',
     '--request-id', requestId, ...(entry.declarations ? ['--parameter-declarations-file', 'declarations.json'] : [])];
   if (entry.operation === 'attach') return ['attach', '--ref-file', 'ref.json'];
-  if (entry.operation === 'start' || entry.kind === 'admission') {
-    return ['start', '--program-file', 'program.json', '--request-id', requestId];
+  if (entry.operation === 'run' || entry.kind === 'admission') {
+    return ['run', '--json', '--program-file', 'program.json', '--format', 'json', '--request-id', requestId];
   }
   if (entry.operation === 'lookup-request' || entry.kind === 'run_ref') {
     return ['lookup-request', '--request-id', requestId];
@@ -198,11 +201,16 @@ function commandArgs(entry: CorpusCase) {
   return ['connect'];
 }
 function assertResponseBoundary(entry: CorpusCase, selected: WireConnection, actual: CommandResult) {
-  const route = ['start', 'aql'].includes(entry.operation!) ? 'submit-intent'
-    : entry.operation === 'lookup-submission' ? 'lookup-submission' : 'lookup-request';
+  const route = entry.operation === 'run' ? 'submit-intent'
+    : entry.kind === 'admission' ? 'submit-intent'
+      : entry.operation === 'lookup-submission' ? 'lookup-submission' : 'lookup-request';
+  const waits = entry.expected && route === 'submit-intent' &&
+    (entry.kind === 'admission' ||
+      (entry.kind === 'submission' && (entry.value as SubmissionResponse).kind === 'ready'));
   assert.equal(actual.signal, null, 'Native must finish normally');
   assert.deepEqual(requests.map(request => request.url),
-    ['/actql/client/0.1/connect', `/actql/client/0.1/${route}`],
+    ['/actql/client/0.1/connect', `/actql/client/0.1/${route}`,
+      ...(waits ? ['/actql/client/0.1/wait'] : [])],
     'the exact response endpoint must be reached after valid negotiation');
   for (const request of requests) {
     assert.equal(request.method, 'POST');
@@ -210,10 +218,12 @@ function assertResponseBoundary(entry: CorpusCase, selected: WireConnection, act
     assert.deepEqual(request.body.connection, selected);
   }
   assert.equal(route === 'submit-intent' || route === 'lookup-submission'
-    ? requests[1].body.submissionRef!.nonce : requests[1].body.requestId, entry.requestId,
+    ? requests[1].body.submissionRef!.nonce : requests[1].body.requestId, entry.requestId ?? 'fixed-request',
     'the requested identity must reach the response endpoint unchanged');
   if (route === 'submit-intent') {
-    assert.equal(requests[1].body.kind, entry.operation === 'aql' ? 'aql' : 'program');
+    assert.equal(requests[1].body.kind, 'aql');
+    assert.equal((requests[1].body.input as {format: string}).format,
+      entry.source !== undefined ? 'sql' : 'json');
     assert.deepEqual(requests[1].body.attemptRef,
       {operation:'submit', attemptId:'wire-corpus-invocation'});
   }
@@ -229,9 +239,15 @@ function assertResponseBoundary(entry: CorpusCase, selected: WireConnection, act
     assert.equal(actual.code, 0,
       `Native must accept the independent positive control: ${actual.stderr}`);
     assert.equal(actual.stderr, '');
-    assert.deepEqual(JSON.parse(actual.stdout), entry.kind === 'submission'
-      ? responseValue(entry, requests[1].body) : entry.value,
-      'Native must return the admitted response unchanged');
+    if (waits) {
+      const admission = (entry.kind === 'admission' ? entry.value : submitted.admission) as {ref: unknown};
+      assert.deepEqual(requests[2].body, {connection: selected, ref: admission.ref, until: null, since: null});
+      assert.deepEqual(JSON.parse(actual.stdout), {ref: admission.ref, state: completedState});
+    } else {
+      assert.deepEqual(JSON.parse(actual.stdout), entry.kind === 'submission'
+        ? responseValue(entry, requests[1].body) : entry.value,
+        'Native must return the retained non-waiting response unchanged');
+    }
   } else {
     assert.equal(actual.code, 1,
       `[check-mutation:submission-semantic-native] Native must reject at response validation: ${actual.stderr}`);
@@ -269,7 +285,7 @@ try {
     const selected = (entry.kind === 'connection'
       ? entry.value : entry.selected ?? connection) as WireConnection;
     const command = commandArgs(entry);
-    const submits = command[0] === 'start' || command[0] === 'aql';
+    const submits = command[0] === 'run';
     reply = entry.kind === 'profile' ? entry.value
       : {...profile, mode: selected?.mode, owner: selected?.owner,
         ...(submits ? {submissionEpoch} : {})};
@@ -277,7 +293,7 @@ try {
     await writeFile(join(root, 'ref.json'),
       JSON.stringify(entry.kind === 'run_ref' ? entry.value : ref));
     if (entry.program) await writeFile(join(root, 'program.json'), JSON.stringify(entry.program));
-    if (entry.operation === 'aql') {
+    if (entry.source !== undefined) {
       await writeFile(join(root, 'source.sql'), entry.source!);
       if (entry.declarations) await writeFile(join(root, 'declarations.json'), JSON.stringify(entry.declarations));
     }
@@ -291,11 +307,12 @@ try {
       assert.equal(accepted, entry.expected,
         `${validator} matches the independent expected outcome`);
     }
-    if (entry.operation === 'start' && !validSubmissionRef(originalSubmission(entry.requestId))) {
+    if (entry.operation === 'run' && !validSubmissionRef(originalSubmission(entry.requestId))) {
       assert.equal(actual.code, 1, actual.stderr);
       assert.match(actual.stderr, /InvalidSubmissionRef/);
       assert.equal(requests.length, 0, 'the new nonce contract rejects before I/O; historical held observation remains on lookup-request');
-    } else if (entry.kind === 'lookup' || entry.kind === 'held' || entry.kind === 'submission') {
+    } else if (entry.kind === 'lookup' || entry.kind === 'held' || entry.kind === 'submission' ||
+        (entry.kind === 'admission' && entry.expected)) {
       assertResponseBoundary(entry, selected, actual);
     } else {
       assert.equal(actual.code === 0, entry.expected,
@@ -307,7 +324,7 @@ try {
     }
     if (entry.kind === 'profile' && !entry.expected) {
       requests.length = 0;
-      const subsequent = await run('start', '--program-file', 'program.json',
+      const subsequent = await run('run', '--json', '--program-file', 'program.json', '--format', 'json',
         '--request-id', 'blocked-request');
       assert.notEqual(subsequent.code, 0);
       assert.deepEqual(requests.map(request => request.url),

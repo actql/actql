@@ -18,7 +18,7 @@ test "public Run file options retain input interpretation and separate receipt p
   assert_eq(selected.receipt, Some("/project/run.json"))
   assert_true(selected.json)
   let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
-  let input = local_intent_wire(root, local_run_original_operation(), child)
+  let input = local_intent_wire(root, "run", child)
   let original = @run_host.prepare_client_submitted_intent(
     input, 65536, 8192, 64,
   ).unwrap()

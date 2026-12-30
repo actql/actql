@@ -107,12 +107,11 @@ fn local_command_preparation_selected(
   }
   if !(matches.subcommand is Some(("check", _)) ||
     (
-      matches.subcommand is Some((operation, child)) &&
-      local_quick_query_requested(operation, child)
+      matches.subcommand is Some((operation, _)) &&
+      local_quick_query_operation(operation)
     ) ||
     matches.subcommand is Some(("explain", _)) ||
     matches.subcommand is Some(("run", _)) ||
-    local_named_submission_requested(matches) ||
     matches.subcommand
     is Some(
       (
@@ -163,7 +162,6 @@ fn local_command_profile_selection(
   matches : @argparse.Matches,
 ) -> (LocalCommandPreparationProfile, LocalCommandBusinessProfile?) raise ClientStop {
   if matches.subcommand is Some(("run", _)) ||
-    local_named_submission_requested(matches) ||
     // Only the Operator configuration can provide a retained HTTP Model.
     // Actual backing still requires an admitted, unpublished original.
     (
@@ -176,8 +174,8 @@ fn local_command_profile_selection(
       optional(child, "run") is None
     ) ||
     (
-      matches.subcommand is Some((operation, child)) &&
-      local_quick_query_requested(operation, child)
+      matches.subcommand is Some((operation, _)) &&
+      local_quick_query_operation(operation)
     ) {
     let (profile, business) = local_command_source_free_business_profile(
       static_profile,
@@ -214,6 +212,7 @@ fn local_sdk_product_command_requested(
     "check"
     | "explain"
     | "sql"
+    | "aql"
     | "run"
     | "status"
     | "attach"
@@ -226,10 +225,6 @@ fn local_sdk_product_command_requested(
     | "lookup-cancellation"
     | "reconcile" => true
     "approve" | "reject" => local_checkpoint_action_selected(matches, operation)
-    "aql" =>
-      local_quick_query_requested(operation, child) ||
-      local_named_submission_requested(matches)
-    "start" => local_named_submission_requested(matches)
     _ => false
   }
 }
@@ -263,11 +258,10 @@ fn prepare_native_command_invocation(
   }
   let explicit_operational = (
       matches.subcommand is Some(("run", _)) ||
-      local_named_submission_requested(matches) ||
       (retained_stream_selected && matches.subcommand is Some(("read", _))) ||
       (
-        matches.subcommand is Some((operation, child)) &&
-        local_quick_query_requested(operation, child)
+        matches.subcommand is Some((operation, _)) &&
+        local_quick_query_operation(operation)
       ) ||
       local_command_status_selected(matches) ||
       matches.subcommand is Some(("approve" | "reject" | "reconcile", _)) ||

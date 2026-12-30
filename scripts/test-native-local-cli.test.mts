@@ -346,6 +346,19 @@ for (const [operation, query, id] of [
   });
 }
 
+test('Native Local rejects retired Program command lines before opening a Host', () => {
+  for (const args of [
+    ['start', '--program-file', 'values.json'],
+    ['aql', '--program-file', 'literal.sql', '--format', 'sql'],
+    ['aql', 'SELECT 1', '--request-name', 'retired-submission'],
+  ]) {
+    const result = runNative(args);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /start|program-file|request-name/u);
+  }
+});
+
 // These are the independently authored 101/1000-row controls used by the
 // compilation/explain whitebox case, now driven through the actual CLI Host.
 for (const count of [101,1000]) {

@@ -55,7 +55,7 @@ test "public quick queries select literal SQL and Pipe inputs without reading a 
       "--mode", "local", operation, text, "--format", "jsonl",
     ])
     let (_, child) = selected.subcommand.unwrap()
-    assert_true(local_quick_query_requested(operation, child))
+    assert_true(local_quick_query_operation(operation))
     assert_eq(optional(child, "program-file"), None)
     let wire = local_intent_wire("/never-open-this-root", operation, child)
     let original = quick_query_intent_original(wire)
@@ -266,7 +266,11 @@ test "quick query grammar refuses ambiguous original and output selections" {
   for
     args in [
       ["sql", "SELECT 1", "SELECT 2"],
+      ["aql"],
+      ["aql", "--program-file", "other.sql"],
       ["aql", "SELECT 1", "--program-file", "other.sql"],
+      ["aql", "SELECT 1", "--request-name", "old-name"],
+      ["aql", "SELECT 1", "--operation-attempt-id", "old-attempt"],
       ["sql", "SELECT 1", "--params", "a.json", "--parameters-file", "b.json"],
       ["aql", "SELECT 1", "--stop-before", "commit"],
       ["aql", "SELECT 1", "--submission-ref-file", "original.json"],
@@ -283,28 +287,6 @@ test "quick query grammar refuses ambiguous original and output selections" {
       },
     )
   }
-}
-
-///|
-test "the existing file-backed AQL route retains original format and correlation" {
-  let parsed = quick_query_arguments([
-    "aql", "--program-file", "literal.sql", "--format", "sql", "--submission-ref-file",
-    "original-submission.json", "--operation-attempt-id", "original-attempt", "--request-id",
-    "original-nonce",
-  ])
-  let (_, child) = parsed.subcommand.unwrap()
-  assert_false(local_quick_query_requested("aql", child))
-  assert_eq(optional(child, "query"), None)
-  let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
-  let expected =
-    #|{"kind":"aql","input":{"text":"SELECT 1 AS id\n","format":"sql"},"parameters":null}
-  assert_eq(
-    @json.parse(local_intent_wire(root, "aql", child)),
-    @json.parse(expected),
-  )
-  assert_eq(required(child, "submission-ref-file"), "original-submission.json")
-  assert_eq(required(child, "operation-attempt-id"), "original-attempt")
-  assert_eq(optional(child, "request-id"), Some("original-nonce"))
 }
 
 ///|
@@ -335,9 +317,8 @@ test "quick query payload routes do not append a second response or newline" {
     ])
     assert_false(local_payload_already_streamed(remote))
   }
-  let legacy = quick_query_arguments([
-    "--mode", "local", "aql", "--program-file", "literal.sql", "--format", "sql",
-    "--submission-ref-file", "original.json", "--operation-attempt-id", "original",
+  let run = public_program_arguments("run", [
+    "--program-file", "literal.sql", "--format", "sql",
   ])
-  assert_false(local_payload_already_streamed(legacy))
+  assert_false(local_payload_already_streamed(run))
 }

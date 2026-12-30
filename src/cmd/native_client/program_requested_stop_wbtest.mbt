@@ -1,22 +1,9 @@
 ///|
-fn requested_stop_arguments(
-  operation : String,
-  boundary : String?,
-) -> @argparse.Matches raise {
-  let args = [operation, "--program-file", "literal.sql"]
-  if operation != "start" {
-    args.push("--format")
-    args.push("sql")
-  }
-  if operation != "run" {
-    for
-      value in [
-        "--submission-ref-file", "original-submission.json", "--operation-attempt-id",
-        "original-attempt",
-      ] {
-      args.push(value)
-    }
-  }
+fn requested_stop_arguments(boundary : String?) -> @argparse.Matches raise {
+  let args = [
+    "run", "--program-file", "literal.sql", "--format", "sql", "--submission-ref-file",
+    "original-submission.json", "--operation-attempt-id", "original-attempt",
+  ]
   if boundary is Some(value) {
     args.push("--stop-before")
     args.push(value)
@@ -28,12 +15,10 @@ fn requested_stop_arguments(
 
 ///|
 test "Native requested stop is an explicit closed option without a default" {
-  for operation in ["run", "aql", "start"] {
-    let absent = requested_stop_arguments(operation, None).subcommand.unwrap().1
-    let selected = requested_stop_arguments(operation, Some("commit")).subcommand.unwrap().1
-    assert_eq(native_requested_stop_before(absent), None)
-    assert_eq(native_requested_stop_before(selected), Some("commit"))
-  }
+  let absent = requested_stop_arguments(None).subcommand.unwrap().1
+  let selected = requested_stop_arguments(Some("commit")).subcommand.unwrap().1
+  assert_eq(native_requested_stop_before(absent), None)
+  assert_eq(native_requested_stop_before(selected), Some("commit"))
 }
 
 ///|
@@ -60,26 +45,21 @@ async test "Native requested stop rejects unsupported boundaries before project 
       ClientStop(message) => message
     }
     assert_eq(issue, expected_issue)
-    for operation in ["start", "aql"] {
-      let parsed = requested_stop_arguments(operation, Some(boundary))
-      let child = parsed.subcommand.unwrap().1
-      let local_issue = try {
-        ignore(local_intent_wire("never-open-root", operation, child))
-        "unexpected success"
-      } catch {
-        ClientStop(message) => message
-      }
-      let remote_issue = try {
-        ignore(
-          request_body(operation, child, "never-open-root", Json::null(), 65536),
-        )
-        "unexpected success"
-      } catch {
-        ClientStop(message) => message
-      }
-      assert_eq(local_issue, expected_issue)
-      assert_eq(remote_issue, expected_issue)
+    let child = matches.subcommand.unwrap().1
+    let local_issue = try {
+      ignore(local_intent_wire("never-open-root", "run", child))
+      "unexpected success"
+    } catch {
+      ClientStop(message) => message
     }
+    let remote_issue = try {
+      ignore(request_body("run", child, "never-open-root", Json::null(), 65536))
+      "unexpected success"
+    } catch {
+      ClientStop(message) => message
+    }
+    assert_eq(local_issue, expected_issue)
+    assert_eq(remote_issue, expected_issue)
   }
 }
 
@@ -88,13 +68,13 @@ test "Native requested stop binds the original intent with independent canonical
   let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
   let absent = local_intent_wire(
     root,
-    "aql",
-    requested_stop_arguments("run", None).subcommand.unwrap().1,
+    "run",
+    requested_stop_arguments(None).subcommand.unwrap().1,
   )
   let selected = local_intent_wire(
     root,
-    "aql",
-    requested_stop_arguments("run", Some("commit")).subcommand.unwrap().1,
+    "run",
+    requested_stop_arguments(Some("commit")).subcommand.unwrap().1,
   )
   let original = @run_host.prepare_client_submitted_intent(
     absent, 65536, 8192, 64,
@@ -153,13 +133,17 @@ test "Native requested stop remote packet and intent CID retain the same origina
     _ => fail("stop.connection")
   }
   assert_true(wire_connection_shape(connection))
-  for operation in ["aql", "start"] {
+  for (file, format) in [("literal.sql", "sql"), ("program.json", "json")] {
     for boundary in [None, Some("commit")] {
-      let child = requested_stop_arguments(operation, boundary).subcommand.unwrap().1
-      if operation == "start" {
-        child.values["program-file"] = ["program.json"]
+      let selected = requested_stop_arguments(boundary)
+      let child = selected.subcommand.unwrap().1
+      child.values["program-file"] = [file]
+      child.values["format"] = [format]
+      if format == "json" {
+        child.values["request-name"] = ["named-program"]
+        child.values["request-id"] = ["original-request"]
       }
-      let remote_bytes = request_body(operation, child, root, connection, 65536)
+      let remote_bytes = request_body("run", child, root, connection, 65536)
       let remote = @json.parse(
         @utf8.decode(remote_bytes) catch {
           _ => fail("stop.remote.utf8")
@@ -168,7 +152,7 @@ test "Native requested stop remote packet and intent CID retain the same origina
         _ => fail("stop.remote.json")
       }
       let original_intent = @run_host.prepare_client_submitted_intent(
-        local_intent_wire(root, operation, child),
+        local_intent_wire(root, "run", child),
         65536,
         8192,
         64,
@@ -178,12 +162,19 @@ test "Native requested stop remote packet and intent CID retain the same origina
         Json::string(@run_host.client_submitted_intent_cid(original_intent)),
       )
       guard remote is Object(fields) else { fail("stop.remote.object") }
+      assert_eq(fields.get("kind"), Some(Json::string("aql")))
+      if format == "json" {
+        assert_eq(
+          fields.get("requestName"),
+          Some(Json::string("named-program")),
+        )
+      }
       assert_eq(fields.get("stopBefore"), boundary.map(Json::string))
       assert_eq(
         @run_host.client_submitted_intent_requests_commit_stop(original_intent),
         boundary is Some(_),
       )
-      if operation == "aql" && boundary is Some(_) {
+      if format == "sql" && boundary is Some(_) {
         assert_eq(
           fields.get("intentCid"),
           Some(
@@ -195,5 +186,14 @@ test "Native requested stop remote packet and intent CID retain the same origina
       }
     }
   }
+  let inline = public_program_arguments("run", [
+    "--source", "SELECT 1 AS id\n", "--format", "sql", "--stop-before", "commit",
+  ])
+  normalize_native_program_arguments(inline)
+  let file = requested_stop_arguments(Some("commit")).subcommand.unwrap().1
+  assert_eq(
+    request_body("run", inline.subcommand.unwrap().1, root, connection, 65536),
+    request_body("run", file, root, connection, 65536),
+  )
   effect_finite_cli_ok(context.host.close(), "stop.host.close")
 }

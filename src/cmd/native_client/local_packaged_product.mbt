@@ -58,8 +58,8 @@ fn local_product_operation(operation : String) -> Bool {
     "adopt", "connect", "upgrade-policy", "lookup-policy-upgrade", "check", "explain",
     "new-submission", "lookup-submission", "lookup-request", "checkpoint-state",
     "lookup-preparation-grant", "lookup-preparation-raw", "lookup-cancellation",
-    "cancel", "delivery-attempt", "read", "result", "start", "aql", "sql", "run",
-    "status", "attach", "wait", "approve", "reject", "reconcile",
+    "cancel", "delivery-attempt", "read", "result", "aql", "sql", "run", "status",
+    "attach", "wait", "approve", "reject", "reconcile",
   ].contains(operation)
 }
 

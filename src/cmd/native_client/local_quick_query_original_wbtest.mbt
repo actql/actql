@@ -23,7 +23,7 @@ test "Ordinary literal queries select Local preparation without a project or a r
 }
 
 ///|
-test "Literal query discovery preserves explicit Remote and legacy file backed selection" {
+test "Literal query discovery preserves explicit Remote and named Program selection" {
   for operation in ["sql", "aql"] {
     for
       prefix in [
@@ -41,13 +41,12 @@ test "Literal query discovery preserves explicit Remote and legacy file backed s
       assert_false(local_payload_already_streamed(selected))
     }
   }
-  let legacy = quick_query_arguments([
-    "aql", "--program-file", "original.sql", "--format", "sql", "--submission-ref-file",
-    "original.json", "--operation-attempt-id", "original",
+  let named = public_program_arguments("run", [
+    "--program-file", "original.sql", "--format", "sql", "--request-name", "original-name",
   ])
-  local_project_apply_selection(legacy, None)
-  assert_eq(required(legacy, "mode"), "remote")
-  assert_false(local_command_preparation_selected(legacy))
+  local_project_apply_selection(named, None)
+  assert_eq(required(named, "mode"), "remote")
+  assert_false(local_command_preparation_selected(named))
 }
 
 ///|

@@ -142,7 +142,7 @@ const common = await nativeRemoteConnectionArguments({directory: installation, e
 const log: CommandObservation[] = [];
 const submissions = new Map<string, {filename: string; attemptId: string}>();
 const run = async (...args: string[]) => {
-  if (['aql', 'start', 'lookup-submission'].includes(args[0])) {
+  if (['run', 'lookup-submission'].includes(args[0])) {
     const nonce = args[args.indexOf('--request-id') + 1];
     if (!submissions.has(nonce)) {
       assert.notEqual(args[0], 'lookup-submission', 'lookup requires saved original');
@@ -177,7 +177,7 @@ try {
   const beforeLoss = observe();
   assert.equal(beforeLoss.acceptedRuns, 0);
   loseSubmitReply = true;
-  await assert.rejects(run('aql', '--program-file', retainedFile,
+  await assert.rejects(run('run', '--json', '--program-file', retainedFile,
     '--format', retained.format, '--request-id', retainedRequest), /SubmissionUnknown/u);
   assert.equal(lostSubmit?.status, 200, 'Only the completed Host reply is lost');
   assert(lostSubmit.body);
@@ -214,9 +214,10 @@ try {
     const requestId = `sga-native-${name}-${randomUUID()}`;
     const beforeSubmit = observe();
     assert.equal(beforeSubmit.acceptedRuns, 0, name);
-    const accepted = JSON.parse(await run('aql', '--program-file',
+    const accepted = JSON.parse(await run('run', '--json', '--program-file',
       sourceFile, '--format', format, '--request-id', requestId));
     assert.ok(accepted.ref, name);
+    assert.equal(accepted.state.status, 'succeeded', name);
     const refFile = `${name}.native-ref.json`;
     await writeFile(join(installation, refFile), JSON.stringify(accepted.ref));
     const state = JSON.parse(await run('wait', '--ref-file', refFile));
@@ -247,7 +248,7 @@ try {
       assert.deepEqual((await attached.result(resultName).describe()).columns,
         result.columns, `${name}.${resultName} declared columns/types/nullability`);
     }
-    assert.deepEqual(JSON.parse(await run('aql', '--program-file', sourceFile,
+    assert.deepEqual(JSON.parse(await run('run', '--json', '--program-file', sourceFile,
       '--format', format, '--request-id', requestId)).ref, accepted.ref);
     assert.deepEqual(JSON.parse(await run('lookup-submission', '--request-id', requestId)).admission.ref, accepted.ref);
     assert.deepEqual(observe(), beforeRead, 'read/describe/identical resubmit must not start execution again');
@@ -263,9 +264,9 @@ try {
     const requestId = `sga-native-refuse-${name}-${randomUUID()}`;
     const before = observe();
     assert.equal(before.acceptedRuns, 0, name);
-    await assert.rejects(run('aql', '--program-file', sourceFile, '--format', format,
+    await assert.rejects(run('run', '--json', '--program-file', sourceFile, '--format', format,
       '--request-id', requestId), error => {
-      const code = /^aql: actql-native-client: (\w+)\s*$/u.exec(String((error as Error).message))?.[1];
+      const code = /^run: actql-native-client: (\w+)\s*$/u.exec(String((error as Error).message))?.[1];
       assert.ok(expectedCode === undefined ? inputCodes.has(code) : code === expectedCode,
         `confirmed typed preparation refusal: ${code}`);
       return true;

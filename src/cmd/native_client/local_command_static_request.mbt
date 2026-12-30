@@ -135,10 +135,10 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
   )
   self.begin_business_request(capture)
   self.with_business_request(capture, () => {
-    let format = @frontend.select_format(required(child, "format")).unwrap_or_else(() => {
-        stop("UnsupportedLocalSourceFormat")
-      },
-    )
+    let source = native_program_source("check", child)
+    let format = @frontend.select_format(source.format).unwrap_or_else(() => {
+      stop("UnsupportedLocalSourceFormat")
+    })
     // Raw malformed Parameters and Programs belong to the checker report.
     // The Reader observes each generation before its original construction;
     // there is no JSON precheck, whole-intent capture or fixed64KiB support gate.
@@ -152,10 +152,9 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
       stop("external declarations require aql-text or sql")
     }
     {
-      document: self.business_input_text(
-        producer,
-        required(child, "program-file"),
-        false,
+      document: source.read(
+        path => self.business_input_text(producer, path, false),
+        units => self.reserve_business_intake(units),
       ),
       format,
       declarations,

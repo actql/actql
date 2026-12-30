@@ -20,26 +20,6 @@ test "public Native run accepts a Program without private correlation files" {
   assert_eq(optional(child, "submission-ref-file"), None)
   assert_eq(optional(child, "operation-attempt-id"), None)
   assert_eq(optional(child, "request-id"), None)
-  // An explicitly referenced start requires the complete original pair.
-  for operation in ["start"] {
-    let original = [operation, "--program-file", "literal.sql"]
-    let complete = original.copy()
-    for
-      value in [
-        "--submission-ref-file", "original.json", "--operation-attempt-id", "original-attempt",
-      ] {
-      complete.push(value)
-    }
-    ignore(command().parse(argv=complete[:], env=Map([])))
-    assert_true(
-      try {
-        command().parse(argv=original[:], env=Map([])) |> ignore
-        false
-      } catch {
-        _ => true
-      },
-    )
-  }
 }
 
 ///|
@@ -49,6 +29,7 @@ test "public Native run never fills an incomplete original or reinterprets a non
       ["--submission-ref-file", "original.json"],
       ["--operation-attempt-id", "original-attempt"],
       ["--request-id", "original-nonce"],
+      ["--request-name", "original-name"],
     ] {
     assert_true(
       try {
@@ -61,11 +42,12 @@ test "public Native run never fills an incomplete original or reinterprets a non
   }
   let child = public_run_arguments(extra=[
       "--submission-ref-file", "original.json", "--operation-attempt-id", "original-attempt",
-      "--request-id", "original-nonce",
+      "--request-id", "original-nonce", "--request-name", "original-name",
     ]).subcommand.unwrap().1
   assert_eq(required(child, "submission-ref-file"), "original.json")
   assert_eq(required(child, "operation-attempt-id"), "original-attempt")
   assert_eq(optional(child, "request-id"), Some("original-nonce"))
+  assert_eq(optional(child, "request-name"), Some("original-name"))
 }
 
 ///|

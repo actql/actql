@@ -261,7 +261,7 @@ fn local_project_read(
 
 ///|
 fn local_project_execution_operation(operation : String) -> Bool {
-  ["check", "explain", "run", "sql", "aql", "start", "new-submission"].contains(
+  ["check", "explain", "run", "sql", "aql", "new-submission"].contains(
     operation,
   )
 }
@@ -556,9 +556,9 @@ fn local_project_apply_selection(
       matches.values["state-dir"] = [project.state_directory]
     }
   } else if local_project_default_local_candidate(matches) &&
-    matches.subcommand is Some((operation, child)) &&
+    matches.subcommand is Some((operation, _)) &&
     (
-      local_quick_query_requested(operation, child) ||
+      local_quick_query_operation(operation) ||
       local_project_saved_run_requested(matches)
     ) {
     // Literal queries may initialize only under their existing first-use rule.

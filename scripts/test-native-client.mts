@@ -237,6 +237,10 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
         namedRunReply = {...original, kind: 'observed', outcome: {kind: 'preparation_failed', submissionRef, intentCid,
           problem: {code: 'OriginalPreparationFailure', classification: 'operation_failed'}}};
         break;
+      case 'named-program':
+        namedRunReply = {...original, kind: 'observed',
+          outcome: {kind: 'ready', submissionRef, intentCid, admission: {ref, durability: 'durable', revision: 1}}};
+        break;
       case 'run-held':
         namedRunReply = {...original, kind: 'observed',
           outcome: {kind: 'held', submissionRef, intentCid, held: {...heldBase, requestId}}};
@@ -370,7 +374,7 @@ function runProcess(command: string, commandArgs: string[]) {
   });
 }
 const runWith = async (commonArgs: string[], ...args: string[]) => {
-  if (['aql', 'start', 'run'].includes(args[0])) {
+  if (args[0] === 'run') {
     const nonce = args[args.indexOf('--request-id') + 1];
     const filename = `submission-${nonce}.json`;
     await writeFile(join(root, filename), JSON.stringify(originalSubmission(nonce)));
@@ -446,12 +450,17 @@ try {
   const downgraded = await runWith(durableArgs, 'connect');
   assert.notEqual(downgraded.code, 0);
   assert.match(downgraded.stderr, /requested durable profile is unavailable/);
-  const submitted = await run('aql', '--program-file', 'program.json',
+  const completedRun = {version: 'actql-run-state/0.1', run_id: 'saved-run',
+    revision: 4, status: 'succeeded', updated_at: '2026-10-01T00:00:00.000Z',
+    result_available: false, result_availability: {}, next_action: {kind: 'none'},
+    control: {revision: 6, cancellation_requested: false, physical_stop: 'confirmed'}};
+  runStateReply = completedRun;
+  const submitted = await run('run', '--json', '--program-file', 'program.json',
     '--parameters-file', 'parameters.json', '--format', 'json',
     '--request-id', 'saved-id');
   assert.equal(submitted.code, 0, submitted.stderr);
   assert.deepEqual(JSON.parse(submitted.stdout),
-    {ref, durability: 'durable', revision: 1});
+    {ref, state: completedRun});
   const sent = requests.find(item => item.operation === 'submit-intent');
   assert.equal(sent!.body.submissionRef!.nonce, 'saved-id');
   assert.equal(sent!.body.kind, 'aql');
@@ -459,11 +468,13 @@ try {
   assert.deepEqual(sent!.body.parameters, {minimum: 1});
   assert.deepEqual(JSON.parse(sent!.body.input!.text),
     JSON.parse(await readFile(join(root, 'program.json'), 'utf8')));
-  const query = await run('aql', '--program-file', 'query.sql',
+  const query = await run('run', '--json', '--program-file', 'query.sql',
     '--parameter-declarations-file', 'parameter-declarations.json',
     '--parameters-file', 'parameters.json', '--format', 'sql',
     '--request-id', 'saved-query-id');
   assert.equal(query.code, 0, query.stderr);
+  assert.deepEqual(JSON.parse(query.stdout), {ref, state: completedRun});
+  runStateReply = undefined;
   const querySubmit = requests.find(item => item.operation === 'submit-intent' &&
     item.body.submissionRef!.nonce === 'saved-query-id');
   assert.deepEqual(querySubmit!.body.input, {
@@ -481,7 +492,7 @@ try {
     ['parameter-depth-limit', 'budget-depth.json'],
   ]) {
     const before = requests.length;
-    const rejected = await run('aql', '--program-file', 'query.sql', '--format', 'sql',
+    const rejected = await run('run', '--json', '--program-file', 'query.sql', '--format', 'sql',
       '--request-id', nonce, '--parameters-file', parameters);
     assert.notEqual(rejected.code, 0, nonce);
     assert.equal(requests.length, before, `${nonce}: no connection or submission before refusal`);
@@ -493,7 +504,7 @@ try {
   }
   const beforeInvalid = requests.filter(item =>
     item.operation === 'submit-intent').length;
-  const invalid = await run('aql', '--program-file', 'program.json',
+  const invalid = await run('run', '--json', '--program-file', 'program.json',
     '--parameter-declarations-file', 'parameter-declarations.json',
     '--format', 'json', '--request-id', 'invalid-query-id');
   assert.notEqual(invalid.code, 0);
@@ -502,7 +513,7 @@ try {
     item.operation === 'submit-intent').length, beforeInvalid);
   for (const code of [...preparationCodes, 'UnregisteredInputFailure']) {
     const requestId = 'input-refusal-' + code;
-    const rejected = await run('aql', '--program-file', 'query.sql',
+    const rejected = await run('run', '--json', '--program-file', 'query.sql',
       '--format', 'sql', '--request-id', requestId);
     assert.notEqual(rejected.code, 0);
     if (preparationCodes.includes(code)) {
@@ -518,13 +529,13 @@ try {
     ['typed-attempt-conflict', 'conflict'],
     ['typed-attempt-foreign-invocation', undefined],
   ] as const) {
-    const result = await run('aql', '--program-file', 'query.sql',
+    const result = await run('run', '--json', '--program-file', 'query.sql',
       '--format', 'sql', '--request-id', requestId);
     if (kind === undefined) {
       assert.notEqual(result.code, 0);
       assert.match(result.stderr, /SubmissionUnknown/);
     } else {
-      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.code, 1, result.stderr);
       const fact = JSON.parse(result.stdout);
       assert.equal(fact.kind, kind);
       assert.deepEqual(fact.attemptRef,
@@ -541,9 +552,9 @@ try {
     // Compare native transport validation with the shared wire contract.
     assert.equal(validHeldRequest(JSON.parse(JSON.stringify(reply)),
       requestId), accepted, requestId);
-    for (const operation of ['aql', 'lookup-request']) {
+    for (const operation of ['run', 'lookup-request']) {
       const result = await run(operation, '--request-id', requestId,
-        ...(operation === 'aql'
+        ...(operation === 'run'
           ? ['--program-file', 'query.sql', '--format', 'sql'] : []));
       if (accepted) {
         assert.equal(result.code, 0, result.stderr);
@@ -552,7 +563,7 @@ try {
         assert.equal(JSON.parse(result.stdout).ref, undefined);
       } else {
         assert.notEqual(result.code, 0);
-        assert.ok(result.stderr.includes(operation === 'aql'
+        assert.ok(result.stderr.includes(operation === 'run'
           ? 'SubmissionUnknown submission-ref-file=submission-' + requestId
           : 'InvalidHostRequestLookup'), result.stderr);
       }
@@ -823,30 +834,54 @@ try {
     assert.deepEqual(requests.slice(before).map(item => item.operation), ['connect', 'read']);
     assert.equal(requests[before + 1]!.body.attemptId, attempt);
   }
-  const started = await run('start', '--program-file', 'program.json',
+  const storedProgram = await readFile(join(root, 'program.json'), 'utf8');
+  runStateReply = completedRun;
+  const begin = requests.length;
+  const submittedProgram = await run('run', '--json', '--source', storedProgram, '--format', 'json',
     '--request-id', 'program-id');
-  assert.equal(started.code, 0, started.stderr);
-  assert.deepEqual(JSON.parse(started.stdout),
-    {ref, durability: 'durable', revision: 1});
-  assert.equal(requests.find(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef!.nonce === 'program-id')!.body.kind, 'program');
-  const malformed = await run('aql', '--program-file', 'program.json',
+  assert.equal(submittedProgram.code, 0, submittedProgram.stderr);
+  assert.deepEqual(JSON.parse(submittedProgram.stdout), {ref, state: completedRun});
+  const fileReplay = await run('run', '--json', '--program-file', 'program.json', '--format', 'json',
+    '--request-id', 'program-id');
+  assert.equal(fileReplay.code, 0, fileReplay.stderr);
+  assert.deepEqual(JSON.parse(fileReplay.stdout), {ref, state: completedRun});
+  assert.deepEqual(requests.slice(begin).map(item => item.operation),
+    ['connect', 'submit-intent', 'wait', 'connect', 'submit-intent', 'wait']);
+  const submissions = [requests[begin + 1]!.body, requests[begin + 4]!.body];
+  assert.deepEqual(submissions[0], submissions[1]);
+  assert.equal(submissions[0]!.kind, 'aql');
+  assert.deepEqual(submissions[0]!.input, {text: storedProgram, format: 'json'});
+  assert.equal(submissions[0]!.submissionRef!.nonce, 'program-id');
+  const namedStart = requests.length;
+  const namedProgram = await run('run', '--program-file', 'program.json', '--format', 'json',
+    '--request-id', 'named-program-nonce', '--request-name', 'named-program', '--stop-before', 'commit', '--json');
+  assert.equal(namedProgram.code, 0, namedProgram.stderr);
+  assert.deepEqual(JSON.parse(namedProgram.stdout), {ref, state: completedRun});
+  assert.deepEqual(requests.slice(namedStart).map(item => item.operation), ['connect', 'submit-named-intent', 'wait']);
+  assert.deepEqual(requests[namedStart + 1]!.body.input, {text: storedProgram, format: 'json'});
+  assert.equal(requests[namedStart + 1]!.body.stopBefore, 'commit');
+  assert.equal(requests[namedStart + 1]!.body.requestName, 'named-program');
+  assert.equal(requests[namedStart + 1]!.body.submissionRef!.nonce, 'named-program-nonce');
+  assert.deepEqual(requests[namedStart + 1]!.body.attemptRef,
+    {operation: 'submit', attemptId: 'native-submit-named-program-nonce'});
+  runStateReply = undefined;
+  const malformed = await run('run', '--json', '--program-file', 'program.json',
     '--format', 'json', '--request-id', 'malformed-ack');
   assert.notEqual(malformed.code, 0);
   assert.match(malformed.stderr,
     /SubmissionUnknown submission-ref-file=submission-malformed-ack/);
-  const invalidUtf8 = await run('aql', '--program-file', 'query.sql',
+  const invalidUtf8 = await run('run', '--json', '--program-file', 'query.sql',
     '--format', 'sql', '--request-id', 'invalid-utf8-ack');
   assert.notEqual(invalidUtf8.code, 0);
   assert.match(invalidUtf8.stderr,
     /SubmissionUnknown submission-ref-file=submission-invalid-utf8-ack/);
   assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
     item.body.submissionRef!.nonce === 'invalid-utf8-ack').length, 1);
-  const uncertain = await run('aql', '--program-file', 'program.json',
+  const uncertain = await run('run', '--json', '--program-file', 'program.json',
     '--format', 'json', '--request-id', 'lost-ack');
   assert.notEqual(uncertain.code, 0);
   assert.match(uncertain.stderr, /SubmissionUnknown submission-ref-file=submission-lost-ack/);
-  const redirected = await run('start', '--program-file', 'program.json',
+  const redirected = await run('run', '--json', '--program-file', 'program.json', '--format', 'json',
     '--request-id', 'redirect-ack');
   assert.notEqual(redirected.code, 0);
   assert.match(redirected.stderr,

@@ -55,6 +55,33 @@ Use `actql --help` for command descriptions and `actql <command> --help`
 for argument descriptions. On `check`, `explain`, and `run`, `--format` selects
 Program syntax rather than Result row encoding.
 
+### Run inline source
+
+```sh
+actql run --source 'SELECT 42 AS n' --format sql --json
+actql run --source 'FROM crm.accounts |> LIMIT 10' --format aql
+```
+
+Use `--source` with an explicit `--format` in place of a positional file or
+`--program-file`. The same `run` options apply, including `--params`,
+`--stop-before commit`, and Local output and receipts. Inline Programs can
+propose Effects under the current Host policy. The `sql` and `aql` quick-query
+commands remain read-only.
+
+File and inline submissions with the same text, format tag, parameters, and
+stop boundary have the same input identity. A positional file with no
+`--format` uses `aql-text`. Passing identical text inline with `--format aql` gives a
+different submission CID. Reusing the same request ID and original submission
+reference for that input causes a conflict. Use `--format aql-text` to replay
+the original file input inline.
+
+Use `run --program-file program.json --format json` for a structured Program.
+Use `run` for any file, named submission, caller-saved reference or stop
+boundary. For a Run already accepted by an earlier version, keep using
+`lookup-submission` or `status` with the original reference. An older
+structured submission can have a different intent CID from an identical
+document submitted through `run --format json`.
+
 ## Starting a project
 
 Embedded Local state has one active Host owner. A second Embedded Local command
@@ -90,12 +117,14 @@ connection, token and mTLS options on each command. See the
 1. Before sending input, use `new-submission --request-id <nonce>` and save
    the returned candidate Submission reference. Save an invocation attempt ID
    for the command as well.
-2. Submit with Remote `start` or `aql`, `--request-name <name>`,
-   `--submission-ref-file <file>`, `--operation-attempt-id <id>` and the
-   program's input format. Save the response. On `observed`, retain
-   `outcome.submissionRef`, which is the Host's original and may have an
-   earlier epoch. A ready outcome also carries the Run reference for later
-   reads. A name already bound to different input returns `conflict`.
+2. Submit with Remote `run --program-file program.json --format json`,
+   `--request-name <name>`, `--submission-ref-file <file>` and
+   `--operation-attempt-id <id>`. You can add `--request-id <nonce>` to
+   assert the saved nonce. On a ready response, save `ref` for later reads.
+   The response also includes the observed Run `state`. A held response
+   carries the Host's original Submission reference in
+   `outcome.submissionRef`, which may have an earlier epoch. A name already
+   bound to different input returns `conflict` and exits with status 1.
 3. If the response is lost, use `lookup-submission --submission-ref-file <file>`
    with the saved original when you have it. Otherwise, look up the candidate.
    A candidate for an already-bound name can remain `unresolvable` if you
@@ -163,6 +192,8 @@ Checkpoint is a stable observation. `status --watch --until final` follows
 the same Run until a final outcome and accepts a `--timeout` such as `30s`.
 Keep the original Submission reference if a reply is lost. Use
 `lookup-submission` with that reference before taking further action.
+For inline execution, replace `query.sql` with `--source '<SQL text>'` and
+retain the explicit format and original references.
 
 `result` writes the named saved Result to stdout as JSON Lines by default.
 Use `--format json` or `--format csv` when the Host grants that format.

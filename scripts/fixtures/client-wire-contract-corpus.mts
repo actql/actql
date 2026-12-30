@@ -92,7 +92,7 @@ for (const [label, link, expected] of [
   value: {...restartReady, unresolvedHistory: link}, expected,
   failureCode: 'InvalidHostSubmissionLookup'});
 corpus.push({name: 'submission restart:unsolicited link in ordinary submit',
-  kind: 'submission', operation: 'start', requestId: restartFresh.nonce,
+  kind: 'submission', operation: 'run', requestId: restartFresh.nonce,
   value: restartReady, expected: false, failureCode: 'SubmissionUnknown'});
 
 // These outcomes are authored from the public contract, not from validator or
@@ -128,7 +128,7 @@ function addHeld(name: string, value: unknown, expected: boolean, requestId = fi
   // Both public routes must make the same held-response admission decision.
   for (const [route, operation, failureCode] of [
     ['lookup', 'lookup-request', 'InvalidHostRequestLookup'],
-    ['submit', 'start', 'SubmissionUnknown'],
+    ['submit', 'run', 'SubmissionUnknown'],
   ]) {
     corpus.push({name: `held:${route}:${name}`, kind: 'held', value,
       expected, selected: connection, requestId, operation, failureCode});

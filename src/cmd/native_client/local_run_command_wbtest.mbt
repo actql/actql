@@ -21,7 +21,6 @@ test "Native Local run retains the original reference nonce and explicit attempt
   assert_eq(required(child, "operation-attempt-id"), "original-attempt")
   assert_eq(optional(child, "request-id"), Some("original-nonce"))
   assert_eq(required(child, "format"), "sql")
-  assert_eq(local_run_original_operation(), "aql")
   assert_true(local_product_operation("run"))
 }
 
@@ -73,7 +72,7 @@ test "Native Local run uses the existing exact AQL submitted intent bytes" {
   let parsed = run_command_fixture(true)
   let (_, child) = parsed.subcommand.unwrap()
   let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
-  let input = local_intent_wire(root, local_run_original_operation(), child)
+  let input = local_intent_wire(root, "run", child)
   let original = @run_host.prepare_client_submitted_intent(
     input, 65536, 8192, 64,
   ).unwrap()

@@ -76,7 +76,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       (operation == "approve" || operation == "reconcile") else {
       stop("LocalBusinessOriginalReferenceRequired")
     }
-  } else if operation != "aql" && operation != "sql" && operation != "start" {
+  } else if operation != "run" && !local_quick_query_operation(operation) {
     stop("LocalBusinessProgramUnavailable")
   }
   // The explicit path supplies its already read original reference and input

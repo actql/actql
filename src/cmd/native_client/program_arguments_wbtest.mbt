@@ -185,6 +185,13 @@ async test "missing Program or legacy format is rejected before project or input
         ],
         "ProgramSourceFormatRequired",
       ),
+      (
+        [
+          "--mode", "local", "--config", "never-open.json", "run", "--program-file",
+          "never-open.json",
+        ],
+        "ProgramSourceFormatRequired",
+      ),
     ] {
     let matches = command().parse(argv=args[:], env=Map([]))
     let issue = try {
@@ -224,11 +231,7 @@ test "public Program syntax produces the exact original submitted intent bytes" 
   ])
   normalize_native_program_arguments(public)
   let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
-  let wire = local_intent_wire(
-    root,
-    local_run_original_operation(),
-    public.subcommand.unwrap().1,
-  )
+  let wire = local_intent_wire(root, "run", public.subcommand.unwrap().1)
   assert_eq(
     @run_host.client_submitted_intent_wire(
       @run_host.prepare_client_submitted_intent(wire, 65536, 8192, 64).unwrap(),
@@ -237,4 +240,74 @@ test "public Program syntax produces the exact original submitted intent bytes" 
       #|{"input":{"format":"sql","text":"SELECT 1 AS id\n"},"kind":"aql","parameters":null}
     ),
   )
+}
+
+///|
+test "inline run preserves the exact file input and quick queries retain read-only intent" {
+  let literal = "SELECT 1 AS id\n"
+  let file = public_program_arguments("run", [
+    "literal.sql", "--format", "sql", "--stop-before", "commit",
+  ])
+  let inline = public_program_arguments("run", [
+    "--source", literal, "--format", "sql", "--stop-before", "commit",
+  ])
+  normalize_native_program_arguments(file)
+  normalize_native_program_arguments(inline)
+  let file_args = file.subcommand.unwrap().1
+  let inline_args = inline.subcommand.unwrap().1
+  let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
+  let wire = local_intent_wire(root, "run", inline_args)
+  assert_eq(wire, local_intent_wire(root, "run", file_args))
+  assert_true(wire.contains("\"stopBefore\":\"commit\""))
+  assert_false(wire.contains("readOnly"))
+  let (remote_file, remote_inline) = (
+    remote_source_input(
+      native_program_source("run", file_args),
+      file_args,
+      root,
+      65536,
+    ),
+    remote_source_input(
+      native_program_source("run", inline_args),
+      inline_args,
+      root,
+      65536,
+    ),
+  )
+  assert_eq(remote_inline, remote_file)
+  for (command, format) in [("sql", "sql"), ("aql", "aql-text")] {
+    let quick = public_program_arguments(command, [literal, "--format", "jsonl"])
+    normalize_native_query_arguments(quick)
+    let args = quick.subcommand.unwrap().1
+    let source = native_program_source(command, args)
+    assert_eq(source.format, format)
+    assert_true(source.read_only)
+    assert_true(
+      local_intent_wire(root, command, args).contains("\"readOnly\":true"),
+    )
+    assert_eq(local_quick_query_format(args), "jsonl")
+  }
+}
+
+///|
+test "inline run requires its format and excludes both kinds of file selection" {
+  for
+    args in [
+      ["--source", "SELECT 42"],
+      ["literal.sql", "--source", "SELECT 42", "--format", "sql"],
+      [
+        "--program-file", "literal.sql", "--source", "SELECT 42", "--format", "sql",
+      ],
+    ] {
+    assert_true(
+      try {
+        normalize_native_program_arguments(
+          public_program_arguments("run", args[:]),
+        )
+        false
+      } catch {
+        _ => true
+      },
+    )
+  }
 }

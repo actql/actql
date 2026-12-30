@@ -544,7 +544,7 @@ fn request_body(
   connection : Json,
   maximum : Int32,
 ) -> Bytes raise ClientStop {
-  let stop_before = if operation == "aql" || operation == "start" {
+  let stop_before = if operation == "run" {
     native_requested_stop_before(child)
   } else {
     None
@@ -552,32 +552,20 @@ fn request_body(
   let fields : Map[String, Json] = Map([("connection", connection)])
   match operation {
     "connect" | "new-submission" => ()
-    "aql" => {
+    "run" => {
       fields["submissionRef"] = json_file(
         root,
         required(child, "submission-ref-file"),
         8192L,
       )
       fields["kind"] = Json::string("aql")
-      fields["input"] = remote_source_input(child, root, maximum)
+      fields["input"] = remote_source_input(
+        native_program_source(operation, child),
+        child,
+        root,
+        maximum,
+      )
       fields["parameters"] = remote_parameters(child, root, maximum)
-    }
-    "start" => {
-      fields["submissionRef"] = json_file(
-        root,
-        required(child, "submission-ref-file"),
-        8192L,
-      )
-      fields["kind"] = Json::string("program")
-      fields["input"] = json_file(
-        root,
-        required(child, "program-file"),
-        maximum.to_int64(),
-      )
-      fields["parameters"] = match optional(child, "parameters-file") {
-        Some(name) => json_file(root, name, maximum.to_int64())
-        None => Json::null()
-      }
     }
     "lookup-submission" =>
       fields["submissionRef"] = json_file(
@@ -656,9 +644,7 @@ fn request_body(
   if stop_before is Some(boundary) {
     fields["stopBefore"] = Json::string(boundary)
   }
-  if operation == "aql" ||
-    operation == "start" ||
-    operation == "lookup-submission" {
+  if operation == "run" || operation == "lookup-submission" {
     guard fields.get("submissionRef") is Some(original) &&
       valid_submission_ref(original) else {
       stop("InvalidSubmissionRef")
@@ -1102,7 +1088,7 @@ fn command() -> @argparse.Command {
       ),
       @argparse.Command(
         "aql",
-        about="Run a Pipe query or submit a Program file",
+        about="Run a read-only inline Pipe query",
         flags=[
           @argparse.FlagArg(
             "json",
@@ -1110,18 +1096,13 @@ fn command() -> @argparse.Command {
           ),
         ],
         positionals=[
-          @argparse.PositionArg("query", about="Query text", conflicts_with=[
-            "program-file",
-          ]),
+          @argparse.PositionArg(
+            "query",
+            about="Query text",
+            num_args=@argparse.ValueRange::single(),
+          ),
         ],
         options=[
-          @argparse.OptionArg("program-file", about="Path to a Program file", conflicts_with=[
-            "query",
-          ]),
-          @argparse.OptionArg(
-            "stop-before",
-            about="Stop at a Checkpoint before the commit boundary",
-          ),
           @argparse.OptionArg("params", about="JSON file of parameter values", conflicts_with=[
             "parameters-file",
           ]),
@@ -1142,23 +1123,6 @@ fn command() -> @argparse.Command {
             "output",
             about="Write Result rows to a new file instead of stdout",
           ),
-          @argparse.OptionArg(
-            "request-name",
-            about="Submit under an original scoped request name",
-            requires=["submission-ref-file", "operation-attempt-id"],
-          ),
-          @argparse.OptionArg(
-            "request-id",
-            about="Request ID used to identify a submission",
-          ),
-          @argparse.OptionArg(
-            "submission-ref-file",
-            about="Submission reference JSON file",
-          ),
-          @argparse.OptionArg(
-            "operation-attempt-id",
-            about="Operation attempt ID",
-          ),
         ],
       ),
       @argparse.Command(
@@ -1174,13 +1138,19 @@ fn command() -> @argparse.Command {
           @argparse.PositionArg(
             "program",
             about="Path to the Program to check, explain, or run",
-            conflicts_with=["program-file"],
+            conflicts_with=["program-file", "source"],
           ),
         ],
         options=[
           @argparse.OptionArg("program-file", about="Path to a Program file", conflicts_with=[
-            "program",
+            "program", "source",
           ]),
+          @argparse.OptionArg(
+            "source",
+            about="Inline Program text (requires an explicit --format)",
+            conflicts_with=["program", "program-file"],
+            requires=["format"],
+          ),
           @argparse.OptionArg(
             "stop-before",
             about="Stop at a Checkpoint before the commit boundary",
@@ -1243,44 +1213,6 @@ fn command() -> @argparse.Command {
             "operation-attempt-id",
             about="Operation attempt ID",
             requires=["submission-ref-file"],
-          ),
-        ],
-      ),
-      @argparse.Command(
-        "start",
-        about="Start a submission with explicit operation references",
-        options=[
-          @argparse.OptionArg(
-            "program-file",
-            about="Path to a Program file",
-            required=true,
-          ),
-          @argparse.OptionArg(
-            "stop-before",
-            about="Stop at a Checkpoint before the commit boundary",
-          ),
-          @argparse.OptionArg(
-            "parameters-file",
-            about="JSON file of parameter values (alias: --params)",
-          ),
-          @argparse.OptionArg(
-            "request-name",
-            about="Submit under an original scoped request name",
-            requires=["submission-ref-file", "operation-attempt-id"],
-          ),
-          @argparse.OptionArg(
-            "request-id",
-            about="Request ID used to identify a submission",
-          ),
-          @argparse.OptionArg(
-            "submission-ref-file",
-            about="Submission reference JSON file",
-            required=true,
-          ),
-          @argparse.OptionArg(
-            "operation-attempt-id",
-            about="Operation attempt ID",
-            required=true,
           ),
         ],
       ),
@@ -1775,8 +1707,8 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   if optional(matches, "state-dir") is Some(_) {
     stop("Local installation directory is unavailable in Remote mode")
   }
-  if matches.subcommand is Some((operation, child)) &&
-    local_quick_query_requested(operation, child) {
+  if matches.subcommand is Some((operation, _)) &&
+    local_quick_query_operation(operation) {
     stop("QuickQueryRequiresLocalHost")
   }
   if optional(matches, "input-root") is Some(_) {
@@ -1846,11 +1778,9 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   let selected = prepare_remote_cli_command(
     matches, operation, child, root, connection, request_max, response_max,
   )
-  let request_operation = if operation == "run" { "aql" } else { operation }
   let body = match selected {
     Some(command) => command.body
-    None =>
-      request_body(request_operation, child, root, connection, request_max)
+    None => request_body(operation, child, root, connection, request_max)
   }
   let connect_body = request_body(
     "connect", child, root, connection, request_max,
@@ -1858,13 +1788,8 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   let transport = begin_remote_http_transport(matches, response_max)
   defer transport.finish_compatibility()
   let named = optional(child, "request-name") is Some(_)
-  let route = match request_operation {
-    "aql" | "start" =>
-      if named {
-        "submit-named-intent"
-      } else {
-        "submit-intent"
-      }
+  let route = match operation {
+    "run" => if named { "submit-named-intent" } else { "submit-intent" }
     _ => operation
   }
   let submitting = route == "submit-intent" || named

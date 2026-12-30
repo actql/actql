@@ -62,32 +62,17 @@ test "Both preparation carriers select only the supplied exact public Run operat
     "--mode", "local", "run", "program.aql",
   ])
   assert_true(
-    local_command_preparation_operation_selected(
-      local_command,
-      local_run_original_operation(),
-      true,
-    ),
+    local_command_preparation_operation_selected(local_command, "run", true),
   )
   assert_false(
-    local_command_preparation_operation_selected(
-      local_command,
-      local_run_original_operation(),
-      false,
-    ),
+    local_command_preparation_operation_selected(local_command, "run", false),
   )
   assert_false(
     local_command_preparation_operation_selected(local_command, "result", true),
   )
-  let private = command().parse(argv=[
-    "--mode", "local", "start", "--program-file", "program.sql", "--submission-ref-file",
-    "original.json", "--operation-attempt-id", "original-attempt",
-  ])
+  let private = command().parse(argv=["--mode", "local", "aql", "SELECT 1"])
   assert_false(
-    local_command_preparation_operation_selected(
-      private,
-      local_run_original_operation(),
-      true,
-    ),
+    local_command_preparation_operation_selected(private, "run", true),
   )
   for operation in ["check", "explain", "adopt"] {
     assert_true(
@@ -107,11 +92,6 @@ test "Selected public Run chooses its operational preparation before any physica
   assert_true(command_preparation_invocation.val is None)
   let remote = command().parse(argv=["--mode", "remote", "run", "program.aql"])
   assert_false(local_command_preparation_selected(remote))
-  let private = command().parse(argv=[
-    "--mode", "local", "start", "--program-file", "program.sql", "--submission-ref-file",
-    "original.json", "--operation-attempt-id", "original-attempt",
-  ])
-  assert_false(local_command_preparation_selected(private))
 }
 
 ///|
@@ -165,11 +145,7 @@ test "Saved status selects the same static original without selecting a business
     local_command_preparation_operation_selected(parsed, "status", false),
   )
   assert_false(
-    local_command_preparation_operation_selected(
-      parsed,
-      local_run_original_operation(),
-      true,
-    ),
+    local_command_preparation_operation_selected(parsed, "run", true),
   )
   normalize_native_status_arguments(parsed)
   assert_true(
@@ -233,11 +209,7 @@ test "Public Result selects original preparation only with its business Store su
     local_command_preparation_operation_selected(parsed, "result", false),
   )
   assert_false(
-    local_command_preparation_operation_selected(
-      parsed,
-      local_run_original_operation(),
-      true,
-    ),
+    local_command_preparation_operation_selected(parsed, "run", true),
   )
   let child = parsed.subcommand.unwrap().1
   child.values["submission-ref-file"] = ["foreign.json"]

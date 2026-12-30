@@ -307,8 +307,6 @@ async fn execute_native_local_adoption(
     additional,
     input_root,
     child,
-    public_run=matches.subcommand is Some(("run", _)) ||
-      local_named_submission_requested(matches),
     preparation_runtime~,
   )
 }

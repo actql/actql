@@ -190,7 +190,7 @@ test('Native Graph submission retains its original reference and bounded submit 
       assert.deepEqual(args.slice(0, 2), ['--endpoint', 'https://fixture.invalid/']);
       assert.deepEqual(options, {cwd: 'fixture-root', timeout: 60000, maxBuffer: 1024 * 1024});
       const argv = args.slice(2), kind = argv[0];calls.push(argv);
-      if (kind === 'aql' || kind === 'start') {
+      if (kind === 'run') {
         assert.equal(argv.filter(value => value === '--submission-ref-file').length, 1);
         assert.equal(argv.filter(value => value === '--operation-attempt-id').length, 1);
         const nonce = argv[argv.indexOf('--request-id') + 1];
@@ -216,12 +216,12 @@ test('Native Graph submission retains its original reference and bounded submit 
   });
   const nonce = 'original-' + 'n'.repeat(110);
   for (let index = 0; index < 2; index++) {
-    assert.equal(await run('aql', '--program-file', 'original.aql', '--format', 'aql-text',
+    assert.equal(await run('run', '--json', '--program-file', 'original.aql', '--format', 'aql-text',
       '--request-id', nonce), 'original reply');
   }
   await run('lookup-submission', '--request-id', nonce);
   await run('read', '--ref-file', 'original-ref.json', '--attempt-id', 'original-read-attempt');
-  await run('start', '--program-file', 'original.json', '--request-id', 'second-original');
+  await run('run', '--json', '--program-file', 'original.json', '--format', 'json', '--request-id', 'second-original');
   assert.equal(submissions, 2);assert.equal(writes.size, 2);assert.equal(uuids, 2);
   assert.equal(new Set(attempts.values()).size, 2);
   assert.deepEqual(calls[0], calls[1]);
@@ -237,7 +237,7 @@ test('Native Graph submission failures preserve the original error without retry
     async writeFile() {writes++;}, randomUUID: () => '00000000-0000-4000-8000-000000000001',
     execFile(command, args, options, callback) {
       calls++;
-      if (args.includes('aql')) {
+      if (args.includes('run')) {
         assert.equal(args.filter(value => value === '--operation-attempt-id').length, 2);
         callback(original, '', 'duplicate operation attempt option');
       } else {
@@ -249,7 +249,7 @@ test('Native Graph submission failures preserve the original error without retry
   });
   await assert.rejects(run('lookup-submission', '--request-id', 'never-submitted'), /lookup requires saved original/u);
   assert.equal(calls + writes + submissions, 0);
-  await assert.rejects(run('aql', '--program-file', 'original.aql', '--format', 'aql-text',
+  await assert.rejects(run('run', '--json', '--program-file', 'original.aql', '--format', 'aql-text',
     '--request-id', 'original', '--operation-attempt-id', 'foreign-attempt'), error => (error as Error).cause === original);
   assert.equal(calls, 1);
   assert.equal(await run('lookup-submission', '--request-id', 'original'), 'same original lookup');
@@ -291,7 +291,7 @@ test('Native Graph refusals preserve exact authored codes and closed fallback', 
         acceptedRuns: changed && observations > 1 ? 1 : 0};},
       async run(...args) {
         calls.push(args);
-        if (args[0] === 'aql') throw new Error(message);
+        if (args[0] === 'run') throw new Error(message);
         assert.equal(args[0], 'lookup-submission');
         assert.deepEqual(args.slice(1), ['--request-id', calls[0].at(-1)]);
         return JSON.stringify(admitted ? {kind: 'not_accepted', admission: {}} : {kind: 'not_accepted'});
@@ -299,11 +299,11 @@ test('Native Graph refusals preserve exact authored codes and closed fallback', 
     });
     return {result, calls, writes, logs, observations: () => observations};
   }
-  const refusal = (code: string) => `aql: actql-native-client: ${code}\n`;
+  const refusal = (code: string) => `run: actql-native-client: ${code}\n`;
   const explicit = await execute({expectedCode: 'ClientProgramImplementationLimit',
     message: refusal('ClientProgramImplementationLimit')});
   await explicit.result;
-  assert.deepEqual(explicit.calls.map(args => args[0]), ['aql', 'lookup-submission']);
+  assert.deepEqual(explicit.calls.map(args => args[0]), ['run', 'lookup-submission']);
   assert.deepEqual(explicit.writes, [{path: 'fixture-root/original-refusal.native-source', body: 'original source'}]);
   assert.equal(explicit.observations(), 2); assert.equal(explicit.logs.length, 1);
   for (const code of ['ClientProgramInvalidInput', 'ClientParametersInvalid', 'ClientParametersTooLarge',

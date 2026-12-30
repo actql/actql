@@ -627,7 +627,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
     }
     const submission = success<JsonObject>(invoke(['new-submission', '--request-id', 'original-source-result']));
     await writeFile(join(root, 'original-submission.json'), JSON.stringify(submission));
-    const command = multipleResults ? ['run', '--format', 'aql-json', '--json'] : ['start'];
+    const command = ['run', '--format', multipleResults ? 'aql-json' : 'json', '--json'];
     const executionArgs = [...command, '--program-file', selected.programName, '--submission-ref-file',
       'original-submission.json', '--operation-attempt-id', 'first-start'];
     if (distinctSources === 'deny-right') {
@@ -644,7 +644,7 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       return;
     }
     let committedTerminal: string | undefined;
-    let published: {kind: string; ref: JsonObject; resultNames: string[]} | undefined;
+    let published: {run_id: string; status: string; control?: {physical_stop: string}} | undefined;
     if (multipleResults) {
       const stopped = await stopNativePublicationAtCommit(executable, localArgs(executionArgs), root, environment,
         15000, () => { committedTerminal = inspectCommittedSourceRun(hostJournal); });
@@ -658,14 +658,23 @@ export async function runNativeLocalSourceResult({artifactDirectory, sourceSha,
       const first = invoke(executionArgs);
       assert.equal(first.status, 0, first.stderr);
       published = JSON.parse(first.stdout) as NonNullable<typeof published>;
-      assert.equal(published.kind, 'local_run_published');
-      assert.deepEqual([...published.resultNames].sort(), [...resultNames].sort());
+      assert.equal(published.status, 'succeeded');
+      assert.equal(published.control?.physical_stop, 'confirmed');
+      committedTerminal = inspectCommittedSourceRun(hostJournal);
+      assert.equal(JSON.parse(JSON.parse(committedTerminal).state).run_id, published.run_id);
     }
     // Look up the actual Run with its original Submission reference alone.
     for (const name of databaseNames) await rename(join(managed, name), join(managed, name + '.retained'));
     await unlink(join(root, selected.programName));
     const original = lookup();
-    if (published) assert.deepEqual(original.ref, published.ref);
+    if (published) {
+      const retained = success<typeof published>(invoke(['status', '--run-id', published.run_id, '--json']));
+      assert.equal(retained.run_id, published.run_id);
+      assert.equal(retained.status, published.status);
+      assert.equal(retained.control?.physical_stop, published.control?.physical_stop);
+      const publishedManifest = inspectNamedResultManifest(hostJournal, original.runDefinitionCid);
+      assert.deepEqual(Object.keys(publishedManifest.results).sort(), [...resultNames].sort());
+    }
     if (committedTerminal !== undefined) assert.equal(inspectCommittedSourceRun(hostJournal), committedTerminal);
     assert.deepEqual(original.submissionRef, submission);
     assert.equal(original.history, 'retained');

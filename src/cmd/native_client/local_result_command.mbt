@@ -178,10 +178,7 @@ fn LocalCommandResultOriginal::deliver(
 fn local_payload_already_streamed(matches : @argparse.Matches) -> Bool {
   match matches.subcommand {
     Some(("result", child)) if child.flags.get("json").unwrap_or(false) => false
-    Some(("read", _)) | Some(("result", _)) | Some(("sql", _)) =>
-      matches.values.get("mode") == Some(["local"])
-    Some(("aql", child)) =>
-      child.values.contains("query") &&
+    Some(("read" | "result" | "sql" | "aql", _)) =>
       matches.values.get("mode") == Some(["local"])
     _ => false
   }

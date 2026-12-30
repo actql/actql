@@ -151,8 +151,7 @@ test "uninstalled project bindings cannot silently run live or fabricate a mock 
       "/project",
       "{\"version\":\"actql-config/0.1\"," + field + "}",
     )
-    for
-      operation in ["check", "explain", "run", "aql", "start", "new-submission"] {
+    for operation in ["check", "explain", "run", "aql", "new-submission"] {
       let rejected = try {
         local_project_require_execution_bindings(project, operation)
         false

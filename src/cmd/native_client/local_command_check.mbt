@@ -254,9 +254,9 @@ fn local_command_preparation_operation_selected(
     )
   ) ||
   (
-    matches.subcommand is Some((selected, child)) &&
+    matches.subcommand is Some((selected, _)) &&
     selected == operation &&
-    local_quick_query_requested(selected, child) &&
+    local_quick_query_operation(selected) &&
     business_selected
   ) ||
   local_checkpoint_action_selected(matches, operation) ||
@@ -282,17 +282,8 @@ fn local_command_preparation_operation_selected(
   ) ||
   (
     business_selected &&
-    (
-      (
-        operation == local_run_original_operation() &&
-        matches.subcommand is Some(("run", _))
-      ) ||
-      (
-        matches.subcommand is Some((selected, _)) &&
-        selected == operation &&
-        local_named_submission_requested(matches)
-      )
-    )
+    operation == "run" &&
+    matches.subcommand is Some(("run", _))
   )
 }
 
@@ -453,7 +444,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
     declared_mock &&
     operation != "adopt" &&
     (
-      local_quick_query_requested(operation, selected_child) ||
+      local_quick_query_operation(operation) ||
       matches.subcommand is Some(("run", _))
     ) {
     stop("ExplicitLocalAdoptionRequired")
@@ -837,7 +828,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   selected_additional : Array[(String, Bytes)],
   input_root : String,
   child : @argparse.Matches,
-  public_run~ : Bool = false,
   preparation_runtime~ : LocalPackagedRuntime? = None,
 ) -> String raise ClientStop {
   let settings = configuration.settings
@@ -933,9 +923,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("journal-open"),
   )
   |> ignore
-  let retained_run_entrance = public_run &&
-    local_retained_run_entrance(operation, child)
-  if local_cli_publication_work(operation, child, public_run) {
+  let retained_run_entrance = local_retained_run_entrance(operation, child)
+  let running_program = operation == "run"
+  if local_cli_publication_work(operation) {
     self.prepare_publication_entrance(
       settings.state_parent,
       allow_journal_status=retained_run_entrance,
@@ -949,7 +939,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     operation == "approve" ||
     operation == "reject" ||
     operation == "reconcile" ||
-    (public_run && !child.flags.get("json").unwrap_or(false)) {
+    (running_program && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())
   }
   let require_configuration = fn(
@@ -1070,8 +1060,8 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       delivery,
     )
   }
-  let quick_query = local_quick_query_requested(operation, child)
-  if quick_query || public_run {
+  let quick_query = local_quick_query_operation(operation)
+  if quick_query || running_program {
     return self.present_command((host, capture) => {
       require_configuration(capture)
       let runtime = preparation_runtime.unwrap_or_else(() => {
@@ -1350,7 +1340,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
           body
         }
         Ok(
-          if public_run && !child.flags.get("json").unwrap_or(false) {
+          if running_program && !child.flags.get("json").unwrap_or(false) {
             self.prepare_human_run_reply(settings, body)
           } else {
             body

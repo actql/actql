@@ -36,7 +36,7 @@ const observation: Observation & {report: Report} = {version: 'actql-check-outco
 const fixed = (name: string, expected: boolean, change: Change = () => {}, options: TextOptions = {}) => {
   const checked = structuredClone(observation);
   change(checked.report, checked);
-  return {name: `submission check: ${name}`, expected, kind: 'submission' as const, operation: 'aql' as const,
+  return {name: `submission check: ${name}`, expected, kind: 'submission' as const, operation: 'run' as const,
     failureCode: 'SubmissionUnknown', source: 'SELECT', ...options,
     value: {kind: options.phase ?? 'not_accepted', problem: options.problem ??
       {code: 'ClientProgramInvalidInput', classification: 'invalid_input'},
@@ -148,7 +148,7 @@ const programFixed = (name: string, expected: boolean, change: Change = () => {}
     location: {kind: 'structured', document_id: 'program', revision, pointer: ''}}];
   checked.report.runnable = {verdict: 'no', reasons: [{code: 'program_structure_invalid'}]};
   change(checked.report, checked);
-  return {name: `submission Program check: ${name}`, expected, kind: 'submission' as const, operation: 'start' as const,
+  return {name: `submission Program check: ${name}`, expected, kind: 'submission' as const, operation: 'run' as const,
     failureCode: 'SubmissionUnknown', program,
     value: {kind: options.phase ?? 'not_accepted', problem:
       {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}, checkObservation: checked}};

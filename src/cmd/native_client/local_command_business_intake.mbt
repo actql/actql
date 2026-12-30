@@ -183,44 +183,20 @@ fn construct_local_business_intent(
   reserve_inline : (Int64) -> Unit raise ClientStop,
 ) -> @run_host.ClientSubmittedIntent raise ClientStop {
   let requested_stop = native_requested_stop_before(child)
-  let query = local_quick_query_requested(operation, child)
-  let program = if operation == "start" {
-    read(required(child, "program-file"), true)
-  } else {
-    let format = if query {
-      if operation == "sql" {
-        "sql"
-      } else {
-        "aql-text"
+  let source = native_program_source(operation, child)
+  let format = source.format
+  guard @frontend.select_format(format) is Ok(_) else {
+    stop("UnsupportedLocalSourceFormat")
+  }
+  let text = source.read(path => read(path, false), reserve_inline)
+  let declarations = match optional(child, "parameter-declarations-file") {
+    None => ""
+    Some(file) => {
+      if format != "aql-text" && format != "sql" {
+        stop("external declarations require aql-text or sql")
       }
-    } else {
-      required(child, "format")
+      ",\"parameterDeclarations\":" + read(file, true)
     }
-    guard @frontend.select_format(format) is Ok(_) else {
-      stop("UnsupportedLocalSourceFormat")
-    }
-    let text = if query {
-      let text = required(child, "query")
-      reserve_inline(text.length().to_int64() * 3L)
-      text
-    } else {
-      read(required(child, "program-file"), false)
-    }
-    let declarations = match optional(child, "parameter-declarations-file") {
-      None => ""
-      Some(file) => {
-        if format != "aql-text" && format != "sql" {
-          stop("external declarations require aql-text or sql")
-        }
-        ",\"parameterDeclarations\":" + read(file, true)
-      }
-    }
-    "{\"text\":" +
-    local_business_quote_input(text) +
-    ",\"format\":" +
-    local_business_quote_input(format) +
-    declarations +
-    "}"
   }
   let parameters = match optional(child, "parameters-file") {
     Some(file) => read(file, true)
@@ -230,14 +206,16 @@ fn construct_local_business_intent(
     Some(value) => ",\"stopBefore\":" + local_business_quote_input(value)
     None => ""
   }
-  let wire = "{\"kind\":\"" +
-    (if operation == "start" { "program" } else { "aql" }) +
-    "\",\"input\":" +
-    program +
+  let wire = "{\"kind\":\"aql\",\"input\":{\"text\":" +
+    local_business_quote_input(text) +
+    ",\"format\":" +
+    local_business_quote_input(format) +
+    declarations +
+    "}" +
     ",\"parameters\":" +
     parameters +
     stop_before +
-    (if query { ",\"readOnly\":true}" } else { "}" })
+    (if source.read_only { ",\"readOnly\":true}" } else { "}" })
   let bound = wire.length().to_int64() * 3L
   if bound >= 2147483519L {
     stop("LocalInputExtentUnavailable")

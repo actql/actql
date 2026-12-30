@@ -1,12 +1,6 @@
 ///|
-// Literal public queries remain distinct from the original file-backed AQL
-// protocol command. Neither command spelling nor an output format selects a
-// different parser, Host, submission owner or retry policy.
-fn local_quick_query_requested(
-  operation : String,
-  child : @argparse.Matches,
-) -> Bool {
-  operation == "sql" || (operation == "aql" && child.values.contains("query"))
+fn local_quick_query_operation(operation : String) -> Bool {
+  operation == "sql" || operation == "aql"
 }
 
 ///|
@@ -44,26 +38,8 @@ fn normalize_native_query_arguments(
   matches : @argparse.Matches,
 ) -> Unit raise ClientStop {
   guard matches.subcommand is Some((operation, child)) else { return }
-  if !local_quick_query_requested(operation, child) {
-    if operation == "aql" {
-      // Keep the original required fields before any project or credential I/O.
-      for
-        name in [
-          "program-file", "format", "submission-ref-file", "operation-attempt-id",
-        ] {
-        ignore(required(child, name))
-      }
-    }
+  if !local_quick_query_operation(operation) {
     return
-  }
-  ignore(required(child, "query"))
-  for
-    name in [
-      "program-file", "stop-before", "request-id", "submission-ref-file", "operation-attempt-id",
-    ] {
-    if child.values.contains(name) {
-      stop("ConflictingQuickQuerySelection")
-    }
   }
   match (optional(child, "params"), optional(child, "parameters-file")) {
     (Some(_), Some(_)) => stop("ConflictingParameterInputs")
@@ -89,7 +65,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   child : @argparse.Matches,
   first : Bool,
 ) -> String raise ClientStop {
-  let quick_query = local_quick_query_requested(operation, child)
+  let quick_query = local_quick_query_operation(operation)
   let retained_run_entrance = local_retained_run_entrance(operation, child)
   let checking = operation == "check"
   let status = local_run_observation_operation(operation)

@@ -32,6 +32,11 @@ through the existing Native frontend/checker. External parameter declarations
 are allowed only for `aql-text` and `sql`; parameter values remain separate.
 Remote endpoint and authentication flags are refused in this mode.
 
+`run` accepts a file or `--source <text> --format <format>`. It submits both
+through the same original Program path, including parameters and
+`--stop-before commit`. Use the same explicit format when replaying a file
+submission inline. See [inline execution](../../../docs/cli.md#run-inline-source).
+
 Human output states that no Run was admitted. `check --json` returns
 `kind: prepared`; it is not a verified public diagnostics report. Unsupported
 inputs or operations are refused. Source alias discovery,
@@ -220,7 +225,7 @@ The source-free installed baseline confirms original Submission lookup after
 execution and publication in a different process. This does not establish
 Source/Effect continuation or all attach/failure-recovery profiles.
 
-The current source connects `start` and `aql` to the same original
+The `run` command uses the original
 Submission journal, ordinary frontend/compiler, Native Source/Compute Work,
 original Local normalization audit and Native Result publication Store. It is
 verified with the fresh installed cohort above for source-free SQL and its
@@ -470,25 +475,24 @@ Hybrid also requires a registered `cloudConnectionRef`; Cloud-owned Hybrid
 requires at least one selected Runner. The CLI
 negotiates that exact connection before each operation and rejects a Host
 profile with a different mode or owner, or a downgrade from requested durable
-to volatile. The `aql` command takes an explicit `--format`: `json`, `yaml`,
+to volatile. For a structured or textual Program, `run` accepts an explicit `--format`: `json`, `yaml`,
 `aql-json`, `aql-yaml`, `aql-text`, or `sql`. It sends the bounded source to the
 Host without inferring its language from a filename. The installed Host must
 provide the selected frontend and admits the generated Program through the
 ordinary checker. Query-only source can take a JSON
 `--parameter-declarations-file` in the existing Program `params` shape; values
 remain separate in `--parameters-file`. JSON/YAML Program documents cannot
-take external declarations. `start` takes a JSON Program object. Both
-commands require a caller-saved `--submission-ref-file` and an explicit
-`--operation-attempt-id` for the invocation. Allocate deliberate new
-work with `new-submission --request-id <nonce>` and save its full epoch/nonce
-JSON before sending input. `--request-id` on `start` or `aql` only asserts that
-saved nonce. For a scoped name shared by Remote clients, add
-`--request-name <name>` to `aql` or `start` and retain the candidate reference
-and attempt ID as usual. Save the complete named response. An `observed` response
-carries the Host's original Submission reference, which can have an earlier
-epoch. A `conflict` means that the name already identifies a different intent.
-A lost response remains unresolved until the original reference can be looked
-up. The CLI never automatically resends it.
+take external declarations. Use `run --program-file program.json --format json`
+for a structured Program, or use `--source` with the same explicit format for
+inline input. Remote `run` takes a caller-saved `--submission-ref-file` and
+`--operation-attempt-id`. Allocate deliberate new work with
+`new-submission --request-id <nonce>` and save its full epoch/nonce JSON.
+`--request-id` on `run` asserts that saved nonce. For a scoped name shared by
+Remote clients, add `--request-name <name>`. A ready reply contains the original
+Run `ref` and observed `state`; a held response retains the Host's original
+Submission reference. A `conflict` means the name already identifies a
+different intent. After an uncertain reply, use the saved reference for
+`lookup-submission` before taking further action.
 
 `lookup-submission --submission-ref-file <file>` observes the
 original identity, including after a reconnect or epoch expiry; it never
@@ -580,7 +584,7 @@ bearer token; keep it and the client key readable only by their owner.
   --token-root "$PWD" --token-file token.txt \
   --http-library /usr/lib/libcurl.4.dylib \
   --ca ca.crt --cert client.crt --key client.key \
-  aql --program-file query.sql --format sql \
+  run --program-file query.sql --format sql \
   --submission-ref-file saved-query-submission.json \
   --operation-attempt-id saved-query-submit-001 \
   --parameter-declarations-file declarations.json \
@@ -589,8 +593,7 @@ bearer token; keep it and the client key readable only by their owner.
 
 The example library path is for macOS; select the installed libcurl library
 for the target platform. For Pipe, change the source and explicitly select
-`--format aql-text`. File extensions never select a parser. A successful Run
-admission prints an object containing `ref`; save that exact object member
+`--format aql-text`. File extensions never select a parser. A ready `run` reply contains `ref` and the observed Run `state`; save that exact object member
 as the reference file for `wait`, `status`, and `read`. A held request has no
 `ref` and must not be converted into one.
 

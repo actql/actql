@@ -55,13 +55,10 @@ async fn execute_native_local(
       command_preparation_invocation.val is None {
       stop("LocalRunPresentationOriginalUnavailable")
     }
-    // A public command spelling, not a new intent/admission/retry operation.
-    // Preserve the original AQL envelope and explicitly saved identities.
-    let original_operation = local_run_original_operation()
     let reply = if optional(matches, "config-file") is None {
-      execute_native_local_product(matches, original_operation)
+      execute_native_local_product(matches, operation)
     } else {
-      execute_native_local_adoption(matches, original_operation, child)
+      execute_native_local_adoption(matches, operation, child)
     }
     return if command_preparation_invocation.val is Some(_) {
       reply
@@ -102,7 +99,6 @@ async fn execute_native_local(
     operation == "delivery-attempt" ||
     operation == "read" ||
     operation == "result" ||
-    operation == "start" ||
     operation == "sql" ||
     operation == "aql" ||
     (
