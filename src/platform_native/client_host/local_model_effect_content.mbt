@@ -728,7 +728,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           )
       }
     }
-    let captured = if live_site
+    let response = if live_site
       is Some((site, access, operation, start, ledger, reads, sources)) {
       let { publisher, stopped, current, http, .. } = access
       let retain = close => self.acquisition.site_returns.push(close)
@@ -874,7 +874,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           "LocalOriginalLookupPageAdoptionUnavailable", issue,
         )
       }
-      captured
+      () => Ok(captured)
     } else {
       let (file, binding) = selected_file.unwrap()
       let content = ports.with_request(journal, () => {
@@ -1045,13 +1045,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             "LocalOriginalLookupPageAdoptionUnavailable", issue,
           )
       }
-      content
-      .keyed_capture()
-      .unwrap_or_else(() => {
-        refuse_model_effect_content("LocalOriginalContentCaptureUnavailable")
-      })
+      // The Journal adoption ran outside the retained execution. Borrow the
+      // original capture only after re-entering it for response assembly.
+      () => content.keyed_capture()
     }
     ports.with_request(journal, () => {
+      let captured = response().unwrap_or_else(() => {
+        refuse_model_effect_content("LocalOriginalContentCaptureUnavailable")
+      })
       @local.begin_client_original_keyed_lookup_response(
         keyed, lookup, request, captured,
       ).unwrap_or_else(() => {

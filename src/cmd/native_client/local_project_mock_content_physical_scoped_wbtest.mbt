@@ -1720,6 +1720,23 @@ fn native_mock_readme_content_join_adopt(
           ),
         )
       }
+      // The Journal borrows only the retained page association. The response
+      // requires the original execution again, without another Source read.
+      let original = content.keyed_capture().unwrap()
+      facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
+      assert_true(content.keyed_capture() is Err(Unavailable))
+      assert_true(
+        content.keyed_captured_page_matches(
+          page,
+          first.request,
+          compiled,
+          first.definition,
+          graph,
+        ),
+      )
+      facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
+      assert_true(physical_equal(content.keyed_capture().unwrap(), original))
+      assert_eq(@run_host.client_keyed_lookup_input_work(lookup), before)
       captured_pages.push(page)
     }
     let captured = content
