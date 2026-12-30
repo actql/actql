@@ -370,7 +370,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             first.request,
             installation.retention,
             source_completed_at,
-            limits.identity.rows,
             limits.output_values,
             limits.identity.wire,
             limits.identity.logical_wire,

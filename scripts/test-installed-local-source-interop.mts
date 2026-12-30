@@ -5832,7 +5832,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         : filteredCsv ? [filteredCsv.variant]
         : valuesResultEntry ? ['values-result'] as const : csvInt64Only ? ['csv-int64'] as const : [
         'none', 'unused-declared', 'file', 'file-rest', 'listing', 'file-store', 'large-file-store', 'large-file',
-        'values-file-store', 'json-values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
+        'values-file-store', 'json-values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'two-row-source-lookup-file-store',
+        'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
         'resident-first-lookup-file-store', 'resident-last-lookup-file-store',
       ] as const;
@@ -5845,6 +5846,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           (cases === 'without-large-file' && (variant === 'large-file' || variant === 'csv'))) continue;
         const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
+        const twoRowSource = variant === 'two-row-source-lookup-file-store';
         const resident = variant.startsWith('resident-');
         const declared = variant.startsWith('declared');
         const sdkOpen = variant === 'sdk-open-csv-file-store';
@@ -5902,7 +5904,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const select = lookup
           ? declared
             ? 'SELECT f.name AS id, f.name AS text FROM drive.files AS f JOIN drive.contents AS c USING (resource, version)'
-            : (large
+            : (twoRowSource
+              ? "WITH listed AS (SELECT path, resource, version FROM LIST_FILES(local, paths => ['events.csv', 'first'])), " +
+                'chosen AS (SELECT path, resource, version FROM listed ORDER BY path DESC LIMIT 1) ' +
+                'SELECT f.path AS id, c.path AS text FROM chosen AS f '
+              : large
               ? "WITH chosen AS (SELECT path, resource, version FROM LIST_FILES(local) WHERE path = 'first') " +
                 'SELECT f.path AS id, c.path AS text FROM chosen AS f '
               : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f ") +
@@ -5955,6 +5961,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, runtime, csv && !filteredCsv ? '--eight-row-source' : '--match-model-policy', policyInput], {cwd: consumer, env, timeout: 30000});
+        if (twoRowSource) assert.deepEqual((await readdir(join(project, 'data'))).sort(), ['events.csv', 'first']);
         if (filteredCsv) {
           const csvWire = await readFile(join(project, 'data/events.csv'), 'utf8');
           assert.equal(csvWire.split('\n').length - 2, 256);
@@ -5985,6 +5992,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               ...Array(count).fill('client_lookup_activation_originals'), ...Array(count).fill('client_lookup_page_originals')]);
             assert.equal(new Set(rows.map(row => row.record_key)).size, count);
             for (let i = 0; i < count; i++) assert.equal(rows[i].record_key, rows[i + count].record_key);
+            if (twoRowSource) {
+              const activation = JSON.parse(Buffer.from(rows[0].body as Uint8Array).toString('utf8'));
+              assert.equal(JSON.parse(activation.key_set).tuples.length, 1);
+            }
             return rows.map(row => [row.namespace, row.record_key, row.revision,
               createHash('sha256').update(row.body as Uint8Array).digest('hex')]);
           } finally {db.close();}

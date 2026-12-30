@@ -3352,7 +3352,7 @@ pub fn prepare_client_keyed_native_left_relation(ClientKeyedLookupInput, ClientR
 
 pub fn prepare_client_keyed_native_raw_response(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedRequest, @run_publication.PublicationContract, String, String, Int32, String, Int64, @value_admission.ReferenceLimits) -> Result[ClientKeyedNativeRawResponse, ClientKeyedRequestIssue]
 
-pub fn prepare_client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32, ClientInferSourceOriginal, ClientLookupSourceOrigin, ClientRequestIdentity, @run_publication.PublicationContract, String, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
+pub fn prepare_client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32, ClientInferSourceOriginal, ClientLookupSourceOrigin, ClientRequestIdentity, @run_publication.PublicationContract, String, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_serialization_inputs(PreparedClientProgram, ClientKeyedLookupInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @execution_relation.GeneratedSequence) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
 

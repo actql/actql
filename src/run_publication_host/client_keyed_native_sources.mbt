@@ -80,7 +80,6 @@ pub fn prepare_client_keyed_native_source_evidence(
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
-  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
@@ -136,8 +135,8 @@ pub fn prepare_client_keyed_native_source_evidence(
   lookup.identifying = true
   let result = build_client_keyed_native_source_evidence(
     lookup, left, composed, source, task, index, direct, original, capture, request,
-    retention, observed_at, max_rows, values, payload_wire, logical_wire, schema,
-    max_work, workspace, max_bytes, max_nodes, max_depth,
+    retention, observed_at, values, payload_wire, logical_wire, schema, max_work,
+    workspace, max_bytes, max_nodes, max_depth,
   )
   lookup.identifying = false
   match result {
@@ -154,7 +153,6 @@ fn scan_client_keyed_native_source(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
   source : @query.CapturedInputSource,
-  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
@@ -164,9 +162,8 @@ fn scan_client_keyed_native_source(
   grow : (@execution.ExecutionCapacity) -> Result[Unit, ClientKeyedRequestIssue],
 ) -> Result[@query.CapturedSourceRelationIdentity, ClientKeyedRequestIssue] {
   let scan = match
-    @query.start_captured_source_cell_identity(
-      source, max_rows, values, payload_wire, logical_wire, schema, max_work, workspace,
-      16777216,
+    @query.start_admitted_captured_source_cell_identity(
+      source, values, payload_wire, logical_wire, schema, max_work, workspace, 16777216,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Capture(issue))
@@ -211,7 +208,6 @@ fn build_client_keyed_native_source_evidence(
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
-  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
@@ -248,8 +244,8 @@ fn build_client_keyed_native_source_evidence(
       controls,
       grow => {
         scan_client_keyed_native_source(
-          lookup, state, source, max_rows, values, payload_wire, logical_wire, schema,
-          max_work, workspace, grow,
+          lookup, state, source, values, payload_wire, logical_wire, schema, max_work,
+          workspace, grow,
         )
       },
       identity => {

@@ -1032,7 +1032,6 @@ fn native_mock_readme_content_join_adopt(
         first.request,
         retention,
         source_completed,
-        limits.identity.rows,
         limits.output_values,
         limits.identity.wire,
         limits.identity.logical_wire,

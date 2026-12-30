@@ -167,6 +167,8 @@ pub fn retain_captured_ordered_source_result(CapturedInputSource, CapturedInputS
 
 pub fn source_input_capture_preparation_matches(@lowering_relation.PreparedSequence, @sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 
+pub fn start_admitted_captured_source_cell_identity(CapturedInputSource, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Result[CapturedSourceCellIdentityScan, CapturedSourceIssue]
+
 pub fn start_captured_file_locator(CapturedInputSource, @execution_relation.SuppliedRelationRead, @value_admission.ReferenceValue, String, Int32) -> CapturedFileLocator?
 
 pub fn start_captured_keyed_request(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedJoin, @execution_relation.CapturedRows, Int32, @sourceview_resolution.RequestLimits) -> Result[(@sourceview_resolution.KeyedRowRequestCursor, Int32), KeyedInputRequestIssue]

@@ -78,6 +78,28 @@ pub fn captured_source_cell_identity_workspace_slots(
 }
 
 ///|
+/// Describe the entire admitted Source, before any downstream row selection.
+/// The scanner retains its own value, wire, work and workspace limits.
+pub fn start_admitted_captured_source_cell_identity(
+  source : CapturedInputSource,
+  values : @execution.ValueLimits,
+  payload_wire : @execution.RowWireLimits,
+  logical_wire : @execution.RowWireLimits,
+  schema_limits : @execution.RelationSchemaIdentityLimits,
+  max_work : Int32,
+  max_workspace_slots : Int32,
+  body_limit : Int32,
+) -> Result[CapturedSourceCellIdentityScan, CapturedSourceIssue] {
+  guard captured_source_row_count(source) is Some(rows) else {
+    return Err(Unavailable)
+  }
+  start_captured_source_cell_identity(
+    source, rows, values, payload_wire, logical_wire, schema_limits, max_work, max_workspace_slots,
+    body_limit,
+  )
+}
+
+///|
 pub fn start_captured_source_cell_identity(
   source : CapturedInputSource,
   max_rows : Int32,
