@@ -11,25 +11,6 @@ priv struct NativeClientCapturedRunPlan {
 }
 
 ///|
-// Terminal Content admission retains the original Run observation and
-// authorization with optional static metadata absent. An explicit static
-// explanation uses the common compiler projection under its own Read.
-fn native_terminal_content_omits_static_plan(
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-) -> Bool {
-  @host.client_compiled_run_matches(compiled, prepared) &&
-  compiled.compilation is @host.Tasks(original) &&
-  physical_equal(original.owner, prepared) &&
-  original.serialization is Some(content) &&
-  physical_equal(content.owner, prepared) &&
-  (
-    original.infers.is_empty() ||
-    native_file_model_content_task(original) is Some(_)
-  )
-}
-
-///|
 fn capture_native_run_plan_original(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,

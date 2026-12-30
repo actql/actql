@@ -761,7 +761,7 @@ test "Native original accepted Run rejects altered admission custody without rep
 }
 
 ///|
-test "Native terminal Content accepts the original Run without retaining a static view" {
+test "Native terminal Content retains the original serialized Plan across reopen" {
   let name = "native-terminal-content-accepted"
   let (database, journal, authority, reference) = submitted_test_setup(name)
   let scope = "sha256:" + "a".repeat(64)
@@ -845,19 +845,17 @@ test "Native terminal Content accepts the original Run without retaining a stati
     scope,
     reference.request_id,
   ).unwrap()
+  let captured = capture_native_run_plan_original(
+    prepared,
+    compiled,
+    definition,
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  let (_, other, _, _) = journal_test_run("other", "other")
   assert_true(
-    capture_native_run_plan_original(
-      prepared,
-      compiled,
-      definition,
-      before_construction=Some((_, _, _) => Ok(())),
-    )
-    is Ok(_),
+    capture_native_run_plan_original(other, compiled, definition)
+    is Err(ForeignRun),
   )
-  assert_true(native_terminal_content_omits_static_plan(prepared, compiled))
-  let (_, other, other_compiled, _) = journal_test_run("other", "other")
-  assert_false(native_terminal_content_omits_static_plan(other, compiled))
-  assert_false(native_terminal_content_omits_static_plan(other, other_compiled))
   journal
   .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
   .unwrap()
@@ -890,7 +888,9 @@ test "Native terminal Content accepts the original Run without retaining a stati
     definition,
     Some(@host.client_request_program_cid(request)),
   ).unwrap()
-  assert_true(original.observation.plan() is None)
+  let saved = original.observation.plan().unwrap()
+  assert_eq(saved.view, captured.original.view)
+  assert_true(saved.view.contains("\"operator\":\"serialize\""))
   assert_eq(
     @publication.run_evidence_value_identity(original.observation.prepared()),
     @publication.run_evidence_value_identity(

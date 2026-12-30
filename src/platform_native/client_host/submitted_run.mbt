@@ -171,23 +171,19 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let plan = if native_terminal_content_omits_static_plan(prepared, compiled) {
-    None
-  } else {
-    match
-      capture_native_run_plan_original(
-        prepared,
-        compiled,
-        definition,
-        before_construction=run_metadata_construction(
-          self.database,
-          Some(operations.reads),
-        ),
-        try_explanation=operations.reads.try_metadata_construction,
-      ) {
-      Ok(value) => Some(value)
-      Err(issue) => return Err(issue)
-    }
+  let plan = match
+    capture_native_run_plan_original(
+      prepared,
+      compiled,
+      definition,
+      before_construction=run_metadata_construction(
+        self.database,
+        Some(operations.reads),
+      ),
+      try_explanation=operations.reads.try_metadata_construction,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   self.accept_original_submitted_run(
     authority,
@@ -199,7 +195,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
     current_authorization,
     request_observed_at=Some(now),
     run_observation_originals=Some(observation),
-    run_plan_original=plan,
+    run_plan_original=Some(plan),
     operations~,
   )
 }
