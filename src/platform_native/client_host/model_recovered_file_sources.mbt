@@ -260,7 +260,6 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   expected : String?,
-  installed : NativeLocalInstalledSources?,
   files : NativeLocalDeclaredFileSources?,
   principal : String,
   scope : String,
@@ -297,22 +296,15 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     match
       prepared.bind(environment => {
         journal
-        .prepare_selected_project_files(
-          selected,
-          environment,
-          principal,
-          installed,
-          None,
-        )
+        .prepare_project_files(Some(selected), environment, principal, None)
         .bind(project => {
           guard project is Some(original) else { return Ok(None) }
           guard project_files is Some(open_directory) else {
             return Err(Selection)
           }
           self
-          .bind_selected_project_files(
-            journal, principal, scope, open_directory, project_workspace, selected,
-            original,
+          .bind_project_files(
+            journal, principal, scope, open_directory, project_workspace, original,
           )
           .map(value => Some(value))
         })
@@ -376,7 +368,6 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
     self.restore_model_project_in_original_read(
       journal,
       expected,
-      installed,
       files,
       principal,
       @host.client_request_authority_scope_cid(recovery.request),

@@ -127,6 +127,17 @@ fn import_query_cursor(
 }
 
 ///|
+fn nearest_input(
+  relation : Array[@query.NamePart],
+  inputs : Array[Input],
+) -> Input raise Abort {
+  resolve_relation_input(relation, inputs) catch {
+    Abort(UnresolvedRelation(_)) => raise Abort(UnknownRelation)
+    other => raise other
+  }
+}
+
+///|
 // Resolve published sources once. KEEP is not another acquisition of either side.
 fn nearest_dependencies(
   query : @query.Query,
@@ -135,19 +146,7 @@ fn nearest_dependencies(
   let dependencies : Array[Input] = []
   for i in 0..<@query.operation_count(query) {
     if @query.operation_at(query, i) is Some(Nearest(clause)) {
-      let matches = known.filter(input => {
-        same_relation_path(input.relation, clause.relation)
-      })
-      guard matches.length() == 1 else {
-        raise Abort(
-          if matches.is_empty() {
-            UnknownRelation
-          } else {
-            AmbiguousRelation
-          },
-        )
-      }
-      let input = matches[0]
+      let input = nearest_input(clause.relation, known)
       if dependencies.any(other => {
           other.name == input.name &&
           !same_relation_path(other.relation, input.relation)

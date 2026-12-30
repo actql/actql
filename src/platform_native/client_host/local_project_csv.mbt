@@ -74,7 +74,7 @@ fn native_project_csv_sources(
       }
       read_native_local_file_source_rows(
         journal,
-        input,
+        { ..input, current: () => (input.current)() && (project.current)(), },
         declaration,
         primitives,
         project_csv_input_limits,

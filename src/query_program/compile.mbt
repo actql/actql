@@ -3413,14 +3413,11 @@ fn compile_steps(
         deferred = true
       }
       Nearest(clause) => {
-        let matches = nearest_inputs.filter(candidate => {
-          same_relation_path(candidate.relation, clause.relation)
-        })
-        guard matches.length() == 1 else { raise Abort(UnknownRelation) }
+        let candidate = nearest_input(clause.relation, nearest_inputs)
         let (steps, fields) = lower_nearest_steps(
           construction,
           clause,
-          matches[0],
+          candidate,
           pipe_visible,
           pipe_ranges,
           active_fields,
@@ -3429,7 +3426,7 @@ fn compile_steps(
           nearest_inputs.map(input => input.name),
           max_work,
           candidate_typed=nearest_vectors
-            .filter(pair => pair.0 == matches[0].name)
+            .filter(pair => pair.0 == candidate.name)
             .get(0)
             .map(pair => pair.1),
           completion_limits=Some(query_limits),

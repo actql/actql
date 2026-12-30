@@ -346,19 +346,10 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     !(declarations is Some(lent) && physical_equal(owned, lent)) {
     return Err(OriginalUnavailable)
   }
-  let file = directory.filter(_ => {
-    selected is Some(_) ||
-    (
-      declarations is None &&
-      installed.map(source => source.originals.is_empty()).unwrap_or(true)
-    )
-  })
-  let file = if file is Some(open_directory) {
+  let file = if directory is Some(open_directory) {
     let result = if static_request && selected is Some(selection) {
       journal
-      .prepare_selected_project_files(
-        selection, base, principal, installed, https_visibility,
-      )
+      .prepare_project_files(Some(selection), base, principal, https_visibility)
       .map(prepared => {
         prepared.map(project => {
           self.recovered_project_listings = Some({
@@ -378,7 +369,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         open_directory,
         visibility=https_visibility,
         physical_workspace~,
-        selected_sources=expected.map(cid => (cid, installed)),
+        expected_selection=expected,
       )
     }
     match result {
@@ -409,16 +400,23 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   } else {
     None
   }
-  if http is None &&
-    (file is Some(_) || (selected is Some(_) && declarations is Some(_))) {
-    return merge_adopted_project_file_check(
-      declarations, journal, environment, principal, https_visibility, file,
-    ).bind(value => {
-      match value {
-        Some(prepared) => Ok((prepared, file is Some(_), None))
-        None => Err(OriginalUnavailable)
-      }
+  // Publish all visible aliases together, including installed sources when
+  // a Project contributes only File declarations.
+  let https_visibility = if declarations is Some(_) &&
+    (file is Some(_) || selected is Some(_)) {
+    let visible = https_visibility.unwrap_or((_, _) => true)
+    Some((connection, resource) => {
+      visible(connection, resource) &&
+      journal.authorize_in_original_read({
+        principal,
+        connection,
+        resource,
+        operation: "read",
+      })
+      is Ok(@authorization.Allow(_))
     })
+  } else {
+    https_visibility
   }
   let environment = http.map(value => value.0).unwrap_or(environment)
   native_local_request_source_publication(
@@ -443,48 +441,6 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       self.project_source_selection,
     )
   })
-}
-
-///|
-/// Merge only after the final Environment is known. With REST, the original
-/// File publication instead contributes its aliases and STORE targets directly.
-fn merge_adopted_project_file_check(
-  declarations : NativeLocalDeclaredFileSources?,
-  journal : NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  visibility : ((String, String) -> Bool)?,
-  project : (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  )?,
-) -> Result[
-  (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  )?,
-  NativeLocalFilePreparationIssue,
-] {
-  guard declarations is Some(files) else { return Ok(project) }
-  let environment = project.map(value => value.0).unwrap_or(environment)
-  let visible = visibility.unwrap_or((_, _) => true)
-  native_local_request_source_publication(
-    environment,
-    Some(files),
-    https_visibility=Some((connection, resource) => {
-      visible(connection, resource) &&
-      journal.authorize_in_original_read({
-        principal,
-        connection,
-        resource,
-        operation: "read",
-      })
-      is Ok(@authorization.Allow(_))
-    }),
-    project_file=project,
-  ).map(pair => Some((environment, pair.0, pair.1)))
 }
 
 ///|

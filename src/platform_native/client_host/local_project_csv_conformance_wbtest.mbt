@@ -338,18 +338,7 @@ async fn check_project_csv_acquisition(
     )
   }
   let admitted = @host.admit_client_project_connections(connections).unwrap()
-  if mixed {
-    let unused = source_policy_declaration().views[0]
-    let engine = model_conformance_original(unused.source_ref, unused.view_cid)
-    assert_true(
-      native_project_directory_access(Some(engine), Some(admitted))
-      is DirectoryExcluded,
-    )
-    assert_true(
-      native_project_directory_access(None, Some(admitted))
-      is DirectoryAvailable,
-    )
-  }
+  assert_true(native_project_needs_directory(Some(admitted)))
   let catalog = admitted
     .local_files(0, project_file_listing_limits.max_path_bytes, 32)
     .unwrap()
@@ -401,7 +390,7 @@ async fn check_project_csv_acquisition(
           .unwrap()
           .unwrap()
         journal
-        .prepare_selected_project_files(selected, base, "operator", None, None)
+        .prepare_project_files(Some(selected), base, "operator", None)
         .unwrap()
         .unwrap()
       } else {
@@ -419,6 +408,8 @@ async fn check_project_csv_acquisition(
           catalogs: [{ catalog, content_version: false, }],
           account,
           standard_account: None,
+          selection_cid: None,
+          current: () => true,
         }
       }
       (
@@ -569,7 +560,6 @@ async fn check_project_csv_acquisition(
           file.restore_model_project_in_original_read(
             journal,
             Some(expected),
-            None,
             files,
             "operator",
             scope,
@@ -583,11 +573,11 @@ async fn check_project_csv_acquisition(
           abort("changed Project selected on recovery")
         }
         recover(restored, cid).unwrap()
+        let original = journal.current_model_project_selection(cid).unwrap()
         journal
-        .prepare_current_project_file_environment_in_original_read(
-          base, "operator",
-        )
+        .prepare_selected_project_file_check(original, base, "operator")
         .unwrap()
+        .unwrap().0
       })
       .unwrap()
     for actual in [submitted, recovered] {

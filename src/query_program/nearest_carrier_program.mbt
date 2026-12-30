@@ -79,9 +79,7 @@ fn lower_script_nearest_carrier(
     construction, selected, context, sources, steps, reserved,
   )
   let dependencies = nearest_dependencies(query, known)
-  let candidate = dependencies.filter(peer => {
-      same_relation_path(peer.relation, clause.relation)
-    })[0]
+  let candidate = nearest_input(clause.relation, dependencies)
   let candidate = bind_script_input(
     construction, candidate, context, sources, steps, reserved,
   )

@@ -171,19 +171,12 @@ async fn check_registered_rest_pages(
   )
   request.retain_project_source_selection(project)
   let restored = request.recovered_request_sites(None)
-  // An unused Engine excludes the directory, but is not the origin of
-  // this REST row. Check the same live and saved inventory in both cases.
   let unused = source_policy_declaration().views[0]
   let engine = model_conformance_original(unused.source_ref, unused.view_cid)
-  assert_true(
-    native_project_directory_access(Some(engine), None) is DirectoryExcluded,
-  )
-  assert_true(
-    native_project_directory_access(
-      Some(engine),
+  assert_false(
+    native_project_needs_directory(
       Some(@host.admit_client_project_connections(document).unwrap()),
-    )
-    is DirectoryNotRequired,
+    ),
   )
   for
     (inventory, installed) in [

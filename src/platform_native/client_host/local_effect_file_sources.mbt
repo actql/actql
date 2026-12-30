@@ -834,7 +834,6 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         file.restore_model_project_in_original_read(
           self,
           expected,
-          context.source,
           files,
           principal,
           policy.scope,

@@ -164,7 +164,7 @@ pub fn bind_query_context(
   }
   let inputs : Array[@query.Input] = []
   let mut captured = false
-  for index, entry in aliases {
+  for entry in aliases {
     if entry.name.is_empty() || entry.name.any(part => part.value.is_empty()) {
       return Err(EmptyName)
     }
@@ -173,11 +173,6 @@ pub fn bind_query_context(
     }
     if entry.environment_cid != environment_cid {
       return Err(EnvironmentMismatch)
-    }
-    for previous in 0..<index {
-      if @query.same_relation_path(entry.name, aliases[previous].name) {
-        return Err(ConflictingName)
-      }
     }
     match entry.input {
       Relation(input) => {

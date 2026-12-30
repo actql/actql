@@ -376,40 +376,17 @@ pub fn NativeLocalInstalledSources::empty() -> Self {
 }
 
 ///|
-pub(all) enum NativeProjectDirectoryAccess {
-  DirectoryNotRequired
-  DirectoryAvailable
-  DirectoryExcluded
-}
-
-///|
-/// An external Source installation owns the namespace. A Project directory
-/// can contribute declarations only while all the adopted Sources are files.
-///
-/// Unselected legacy projects may need a directory. A selected HTTP-only
-/// inventory never opens one, even when other installations exclude File.
-pub fn native_project_directory_access(
-  installed : NativeLocalInstalledSources?,
+/// Only the selected Project determines whether a directory is required.
+pub fn native_project_needs_directory(
   connections : @host.ClientProjectConnections?,
-) -> NativeProjectDirectoryAccess {
-  if connections is Some(selected) {
-    let needs_directory = for index in 0..<selected.count() {
-      if selected.at(index) is Some((_, "local", _)) {
-        break true
-      }
-    } nobreak {
-      false
-    }
-    if !needs_directory {
-      return DirectoryNotRequired
+) -> Bool {
+  guard connections is Some(selected) else { return true }
+  for index in 0..<selected.count() {
+    if selected.at(index) is Some((_, "local", _)) {
+      return true
     }
   }
-  if installed is Some(sources) &&
-    !sources.originals.all(source => source.profile is FileProfile(_)) {
-    DirectoryExcluded
-  } else {
-    DirectoryAvailable
-  }
+  false
 }
 
 ///|

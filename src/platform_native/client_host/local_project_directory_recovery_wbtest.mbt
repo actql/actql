@@ -1,6 +1,6 @@
 ///|
 #cfg(target="js")
-async test "Project Model start and recovery omit an excluded directory but keep its HTTP original" {
+async test "Project Model start and recovery keep File and HTTP originals beside an installed Engine" {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}},"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64"},"key":["id"]}}}}}
   let definition =
@@ -62,7 +62,7 @@ async test "Project Model start and recovery omit an excluded directory but keep
   defer normal.retire_declarations()
   defer start.retire_declarations()
   defer restored.retire_declarations()
-  let (cid, scope, normal_check, excluded_check, static_check) = journal
+  let (cid, scope, normal_check, mixed_check, static_check) = journal
     .with_original_read(_ => {
       let selection = journal
         .project_source_selection_in_original_read()
@@ -91,7 +91,7 @@ async test "Project Model start and recovery omit an excluded directory but keep
         )
         .unwrap()
       guard normal_file else { abort("expected the admitted File catalog") }
-      let (excluded_check, excluded_file, _) = start
+      let (mixed_check, mixed_file, _) = start
         .prepare_adopted_source_context(
           journal,
           base,
@@ -106,9 +106,7 @@ async test "Project Model start and recovery omit an excluded directory but keep
           None,
         )
         .unwrap()
-      guard !excluded_file else {
-        abort("unexpected File catalog in submission")
-      }
+      guard mixed_file else { abort("missing File catalog in submission") }
       let (static_check, static_file, _) = NativeLocalFileRun::new()
         .prepare_adopted_source_context(
           journal,
@@ -125,14 +123,8 @@ async test "Project Model start and recovery omit an excluded directory but keep
           static_request=true,
         )
         .unwrap()
-      guard !static_file else { abort("unexpected File catalog in Check") }
-      (
-        selection.selection_cid,
-        scope,
-        normal_check,
-        excluded_check,
-        static_check,
-      )
+      guard static_file else { abort("missing File catalog in Check") }
+      (selection.selection_cid, scope, normal_check, mixed_check, static_check)
     })
     .unwrap()
   let http_query = "SELECT id FROM dock.records"
@@ -172,26 +164,20 @@ async test "Project Model start and recovery omit an excluded directory but keep
     is Ok({ preparation: Computation(directory_owner), .. }) else {
     fail("expected the File program to bind with the directory available")
   }
-  guard prepare(excluded_check, http_query)
+  guard prepare(mixed_check, http_query)
     is Ok({ preparation: Computation(http_owner), .. }) else {
     fail("expected the REST program to bind independently")
   }
-  assert_true(start.project_site is None)
+  assert_true(start.project_site is Some(_))
   assert_eq(
     @checked.checking_environment_cid(static_check.0),
-    @checked.checking_environment_cid(excluded_check.0),
+    @checked.checking_environment_cid(mixed_check.0),
   )
-  guard prepare(excluded_check, directory_query)
-    is Err(Preparation(Frontend(@frontend.QueryLowering(issue)))) else {
-    fail("expected the excluded directory to fail relation resolution")
+  for check in [mixed_check, static_check] {
+    guard prepare(check, directory_query) is Ok(_) else {
+      fail("the File input must remain visible beside an installed Engine")
+    }
   }
-  assert_eq(
-    @query.unresolved_relation_reference(issue),
-    Some([
-      { value: "local", quoted: false, },
-      { value: "records", quoted: false, },
-    ]),
-  )
   let live = start.input_catalog(
     None,
     start.recovered_request_sites(None),
@@ -199,15 +185,17 @@ async test "Project Model start and recovery omit an excluded directory but keep
   )
   let input = live.model_inputs(http_owner).unwrap()
   assert_eq(start.selected_project_model_source(Some(input)), Some(cid))
-  assert_true(live.model_inputs(directory_owner) is None)
+  assert_eq(
+    start.selected_project_model_source(live.model_inputs(directory_owner)),
+    Some(cid),
+  )
 
-  let ((binding, readers), denied) = journal
+  let ((binding, readers), directory) = journal
     .with_original_read(_ => {
       restored
       .restore_model_project_in_original_read(
         journal,
         Some(cid),
-        engine,
         None,
         principal,
         scope,
@@ -279,7 +267,7 @@ async test "Project Model start and recovery omit an excluded directory but keep
     }
     assert_true(refused)
   }
-  assert_true(restored.project_site is None)
+  assert_true(restored.project_site is Some(_))
   assert_eq(restored.selected_project_model_source(Some(binding)), Some(cid))
-  assert_true(denied is Err(WholeModelFile(RecoveredFileSelection)))
+  assert_true(directory is Ok(_))
 }

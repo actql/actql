@@ -1576,25 +1576,14 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
           Ok(value) => value
           Err(issue) => return Err(ModelAuthorizationAdoption(issue))
         }
-        let check = match selected {
-          Some(selection) =>
-            self
-            .prepare_selected_project_file_check(
-              selection,
-              environment,
-              settings.principal,
-              context.source,
-            )
-            .map(project => project.map(value => value.0))
-          None =>
-            self
-            .prepare_project_listing_check(
-              environment,
-              settings.principal,
-              None,
-            )
-            .map(project => project.map(value => value.check.environment))
-        }
+        let check = self
+          .prepare_project_files(
+            selected,
+            environment,
+            settings.principal,
+            None,
+          )
+          .map(project => project.map(value => value.check.environment))
         return check
           .map_err(_ => ModelAuthorizationBindingUnavailable)
           .bind(project => {

@@ -213,6 +213,20 @@ test "source-free resume prepares the adopted Project File before any saved sele
     })
     .unwrap()
   assert_true(refused)
+  let unused : Json = {
+    "kind": "declared_file",
+    "connections": "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"drive\":{\"connector\":\"local-file\"}}}",
+    "catalog": "{\"connections\":{\"drive\":{}}}",
+    "data_file": "/test/local/source/files.json",
+  }
+  let document : Json = {
+    "version": "actql-config/0.1",
+    "native": { "source": unused },
+  }
+  let installed = NativeLocalInstalledSources::empty()
+  installed.originals.push(
+    admit_native_local_source_installation("config.json", document.stringify()),
+  )
   let (before, after, submitted, resumed) = capture
     .with_original_read(_ => {
       let before = capture.project_source_selection_in_original_read().unwrap()
@@ -227,10 +241,53 @@ test "source-free resume prepares the adopted Project File before any saved sele
         .unwrap()
         .unwrap().0
       let resumed = capture
-        .prepare_current_project_file_environment_in_original_read(
-          base, "operator",
-        )
+        .prepare_project_files(before, base, "operator", None)
         .unwrap()
+        .unwrap().check.environment
+      for checking in [true, false] {
+        for principal in ["operator", "unlisted"] {
+          let request = NativeLocalFileRun::new()
+          defer request.retire_declarations()
+          request.declarations = Some(
+            native_local_project_file_sources([], None),
+          )
+          let ((environment, publication, _), included, _) = request
+            .prepare_adopted_source_context(
+              capture,
+              base,
+              Some(installed),
+              principal,
+              "local",
+              "sha256:" + "a".repeat(64),
+              Some((_, _, _, _) => abort("must not open either directory")),
+              before,
+              None,
+              CurrentAccount,
+              request.declared_sources(),
+              checking~,
+              static_request=checking,
+            )
+            .unwrap()
+          let visible = principal == "operator"
+          let lowered = @source_publication.lower_prepared_published_query(
+            publication,
+            environment,
+            "FROM LIST_FILES(local) |> SELECT path",
+            @frontend.Text,
+            None,
+          )
+          guard included && request.selected_project_cid() is None else {
+            abort("the listing must not establish a Source selection")
+          }
+          guard (lowered is Ok(_)) == visible else {
+            abort("LIST_FILES must resolve only for the authorized reader")
+          }
+          guard @checked.checking_environment_cid(environment) ==
+            @checked.checking_environment_cid(resumed) else {
+            abort("the declaration must match the recovered Environment")
+          }
+        }
+      }
       let after = capture.project_source_selection_in_original_read().unwrap()
       (before, after, submitted, resumed)
     })
@@ -254,16 +311,18 @@ test "a mixed Project Check publishes the File and HTTP aliases of the same envi
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let publication = name => {
-    let source_alias = NativeLocalSourceQueryAlias::{
+  let alias_entry = name => {
+    NativeLocalSourceQueryAlias::{
       name,
       source_ref: view.source_ref,
       view_cid: view.view_cid,
       schema_cid: view.carrier_schema_cid,
-    }
+    }.publication_member()
+  }
+  let publication = name => {
     native_local_source_publication_from_members(
       environment,
-      [source_alias.publication_member()],
+      [alias_entry(name)],
       None,
     )
   }
@@ -286,6 +345,58 @@ test "a mixed Project Check publishes the File and HTTP aliases of the same envi
       )
       is Ok(_),
     )
+  }
+  let (both, both_wire) = native_local_source_publication_from_members(
+    environment,
+    [alias_entry("LOCAL.events"), alias_entry("http.records")],
+    None,
+  ).unwrap()
+  let (combined, wire) = native_local_request_source_publication(
+    environment,
+    None,
+    project=(environment, both, both_wire),
+    project_file=Some((environment, file, file_wire)),
+  ).unwrap()
+  let context = @source_publication.bind_published_query_context(
+    environment,
+    wire,
+    None,
+  ).unwrap()
+  for
+    (document, format, ambiguous) in [
+      ("SELECT id FROM http.records", @frontend.Sql, false),
+      ("SELECT id FROM local.events", @frontend.Sql, true),
+      (
+        "SELECT a.id FROM http.records a JOIN local.events b ON a.id = b.id",
+        @frontend.Sql,
+        true,
+      ),
+      (
+        "FROM http.records |> NEAREST local.events USING id K 1 AS hit",
+        @frontend.Text,
+        true,
+      ),
+    ] {
+    let bound = @frontend.lower(document, format, Some(context))
+    let prepared = @source_publication.lower_prepared_published_query(
+      combined,
+      environment,
+      document,
+      format,
+      None,
+    )
+    if ambiguous {
+      assert_true(
+        bound is Err(QueryLowering(@query.AmbiguousRelation)),
+        msg=document,
+      )
+      assert_true(
+        prepared is Err(Frontend(QueryLowering(@query.AmbiguousRelation))),
+        msg=document,
+      )
+    } else {
+      assert_true(bound is Ok(_) && prepared is Ok(_), msg=document)
+    }
   }
   assert_true(
     native_local_request_source_publication(
@@ -385,4 +496,115 @@ test "a Project Check retains the declared File aliases visible to the same read
       assert_eq(observations, [("installed", "records")])
     }
   }
+}
+
+///|
+#cfg(target="js")
+test "an unselected adopted local source and destination publish only authorized tables and keep the CSV reader" {
+  let (path, opening, custody) = product_staging_test_roots(
+    name="project-adopted-local-table",
+  )
+  let root = local_adoption_open_private_root(
+    path,
+    custody,
+    root_opening=opening,
+  ).unwrap()
+  let account =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"declared-table-records","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["source"]},"resource":{"any_of":["records"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"read-destination-files","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["destination"]},"resource":{"any_of":["files"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let project =
+    #|{"version":"actql-config/0.1","connectors":"connectors.json"}
+  let connections =
+    #|{"connections":{"destination":{"connector":"local","root":"../destination"},"source":{"connector":"local","root":"../source-data","tables":{"records":{"columns":{"id":"int64","note":"string"},"key":["note"],"path":"rows.csv"}}}},"version":"actql-connectors/0.1"}
+  for
+    (name, wire) in [
+      ("account.json", account),
+      ("actql.config.json", project),
+      ("connectors.json", connections),
+    ] {
+    local_adoption_write(root, name, @utf8.encode(wire)).unwrap() |> ignore
+  }
+  root.close().unwrap()
+  let (journal, close) = open_fixed_account_test_journal(
+    path,
+    "account.json",
+    @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap(),
+    opening,
+    configuration_files=["actql.config.json", "connectors.json"],
+  )
+  defer close()
+  let wire = @host.client_local_product_assets().environment
+  guard @json.parse(wire) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+    fail("Original Product Check Environment")
+  }
+  let base = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let same = journal
+    .with_original_read(_ => {
+      let original = journal
+        .prepare_project_files(None, base, "operator", None)
+        .unwrap()
+        .unwrap()
+      let table = original.catalogs
+        .iter()
+        .flat_map(item => item.catalog.declaration.views.iter())
+        .find_first(view => view.resource == "records")
+        .unwrap()
+      for installed in [None, Some(NativeLocalInstalledSources::empty())] {
+        let file = NativeLocalFileRun::new()
+        defer file.retire_declarations()
+        let ((environment, prepared, _), _, _) = file
+          .prepare_adopted_source_context(
+            journal,
+            base,
+            installed,
+            "operator",
+            "local",
+            "sha256:" + "a".repeat(64),
+            Some((_, _, _, _) => abort("Check must not open either directory")),
+            None,
+            None,
+            CurrentAccount,
+            None,
+            checking=true,
+            static_request=true,
+          )
+          .unwrap()
+        guard @checked.checking_environment_cid(environment) ==
+          @checked.checking_environment_cid(original.check.environment) &&
+          file.project_site is Some(site) &&
+          site.checked_view(table.source_ref, table.view_cid) is Ok(Some(_)) else {
+          return false
+        }
+        for
+          (text, format, allowed) in [
+            ("SELECT id, note FROM source.records", @frontend.Sql, true),
+            (
+              "FROM LIST_FILES(destination) |> SELECT path",
+              @frontend.Text,
+              true,
+            ),
+            ("FROM LIST_FILES(source) |> SELECT path", @frontend.Text, false),
+          ] {
+          guard (@source_publication.lower_prepared_published_query(
+              prepared,
+              environment,
+              text,
+              format,
+              None,
+            )
+            is Ok(_)) ==
+            allowed else {
+            return false
+          }
+        }
+      }
+      journal.project_source_selection_in_original_read() is Ok(None)
+    })
+    .unwrap()
+  assert_true(same)
 }

@@ -452,7 +452,6 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
         selection,
         environment,
         settings.principal,
-        declared,
       )
       .map_err(_ => ModelAuthorizationBindingUnavailable)
       .bind(project => {

@@ -316,8 +316,7 @@ fn LocalCheckContext::project_request(
   let selected_sources = local_host_result(
     capture.project_source_selection_in_original_read(),
   )
-  let project_directory = @local_host.native_project_directory_access(
-    Some(configuration.sources),
+  let project_directory = @local_host.native_project_needs_directory(
     selected_sources.map(s => s.connections),
   )
   // Both installed Project files and a later Source selection derive STORE
@@ -337,7 +336,7 @@ fn LocalCheckContext::project_request(
       )
     }
   }
-  if project_directory is @local_host.DirectoryAvailable &&
+  if project_directory &&
     (
       selected_sources is Some(_) ||
       configuration.settings.installation_files.contains("actql.config.json")

@@ -103,22 +103,6 @@ priv struct NativeLocalProjectListingCatalog {
 }
 
 ///|
-priv struct NativeLocalProjectListingCheck {
-  check : @host.ClientProjectLocalFileCheck
-  catalogs : Array[NativeLocalProjectListingCatalog]
-  current : () -> Bool
-}
-
-///|
-priv enum NativeLocalProjectFileDeclaration {
-  SelectedProjectFileDeclaration(
-    NativeLocalProjectSourceSelection,
-    NativeLocalPreparedProjectFiles,
-  )
-  AdoptedProjectListingDeclaration(NativeLocalProjectListingCheck)
-}
-
-///|
 const PROJECT_FILE_LISTING_RESPONSE_BYTES : Int32 = 1048576
 
 ///|
@@ -229,72 +213,6 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
     .fund_project_read_construction(retained, true)
     .map(_ => Some((connections, selected)))
   })
-}
-
-///|
-// The approval binding uses the same visible Catalog as initial admission.
-// Construct the physical Site only for the original Source execution.
-fn NativeLocalJournalCapture::prepare_project_listing_check(
-  journal : Self,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  visibility : ((String, String) -> Bool)?,
-) -> Result[NativeLocalProjectListingCheck?, NativeLocalFilePreparationIssue] {
-  let visible = visibility.unwrap_or((connection, resource) => {
-    journal.authorize_in_original_read({
-      principal,
-      connection,
-      resource,
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_))
-  })
-  let (connections, selected) = match
-    journal.read_project_connections_in_original_read() {
-    Ok(Some(value)) => value
-    Ok(None) => return Ok(None)
-    Err(_) => return Err(Environment)
-  }
-  let current = () => journal.owner_project_current(selected)
-  let catalogs = match
-    journal.prepare_project_file_catalogs(connections, selected.directory, connection => {
-      visible(connection, "files") && current()
-    }) {
-    Ok(catalogs) => catalogs
-    Err(issue) => return Err(issue)
-  }
-  if catalogs.is_empty() {
-    return Ok(None)
-  }
-  guard journal.configuration_in_original_read() is Ok(account) &&
-    journal.opening is JournalAcquired(host) else {
-    return Err(Environment)
-  }
-  let store_targets = match
-    journal.project_file_store_check_targets(
-      catalogs,
-      host.adoption_cid,
-      account,
-      principal,
-      visibility.unwrap_or((_, _) => true),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard store_targets.is_empty() || current() else { return Err(Environment) }
-  journal
-  .prepare_project_catalog_check(
-    environment,
-    catalogs,
-    account,
-    principal,
-    store_targets~,
-    visible=(connection, resource) => {
-      (resource == "files" || resource == "contents") &&
-      visible(connection, resource)
-    },
-  )
-  .map(check => Some({ check, catalogs, current, }))
 }
 
 ///|
@@ -421,7 +339,6 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
   selection : NativeLocalProjectSourceSelection,
   environment : @checked.CheckEnvironment,
   principal : String,
-  installed : NativeLocalInstalledSources?,
   visibility~ : ((String, String) -> Bool)? = None,
 ) -> Result[
   (
@@ -432,9 +349,7 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
   NativeLocalFilePreparationIssue,
 ] {
   journal
-  .prepare_selected_project_files(
-    selection, environment, principal, installed, visibility,
-  )
+  .prepare_project_files(Some(selection), environment, principal, visibility)
   .map(original => {
     original.map(value => {
       let check = value.check
@@ -449,43 +364,82 @@ priv struct NativeLocalPreparedProjectFiles {
   catalogs : Array[NativeLocalProjectListingCatalog]
   account : @authorization.AdmittedAccountConfiguration
   standard_account : NativeLocalStandardProjectAccount?
+  selection_cid : String?
+  current : () -> Bool
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_selected_project_files(
+// The original supplies the authority and freshness witness. All catalogs
+// then use the same Account, visibility, Store projection and physical readers.
+fn NativeLocalJournalCapture::prepare_project_files(
   journal : Self,
-  selection : NativeLocalProjectSourceSelection,
+  selection : NativeLocalProjectSourceSelection?,
   environment : @checked.CheckEnvironment,
   principal : String,
-  installed : NativeLocalInstalledSources?,
   visibility : ((String, String) -> Bool)?,
 ) -> Result[NativeLocalPreparedProjectFiles?, NativeLocalFilePreparationIssue] {
-  guard journal.opening is JournalAcquired(host) &&
-    selection.adoption_cid == host.adoption_cid else {
+  guard journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
-  // An excluded directory contributes no File declarations to the selected
-  // Project. The Project's independently selected HTTP sources remain usable.
-  guard native_project_directory_access(installed, Some(selection.connections))
-    is DirectoryAvailable else {
+  let (connections, directory, is_current) = match selection {
+    Some(original) => {
+      guard original.adoption_cid == host.adoption_cid else {
+        return Err(Environment)
+      }
+      (
+        original.connections,
+        original.directory,
+        () => {
+          journal.with_original_journal_queries((owner, queries) => {
+            Ok(
+              owner.project_source_selection_is_current(
+                original.selection_cid,
+                queries.operation_access().reads,
+              ),
+            )
+          })
+          is Ok(true)
+        },
+      )
+    }
+    None =>
+      match journal.read_project_connections_in_original_read() {
+        Ok(Some((connections, original))) =>
+          (
+            connections,
+            original.directory,
+            () => journal.owner_project_current(original),
+          )
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(Authority(issue))
+      }
+  }
+  guard native_project_needs_directory(Some(connections)) else {
     return Ok(None)
   }
   guard journal.configuration_in_original_read() is Ok(current) else {
     return Err(Environment)
   }
-  let visible = visibility.unwrap_or((_, _) => true)
+  let visible = visibility.unwrap_or((connection, resource) => {
+    selection is Some(_) ||
+    journal.authorize_in_original_read({
+      principal,
+      connection,
+      resource,
+      operation: "read",
+    })
+    is Ok(@authorization.Allow(_))
+  })
   let catalog_visible = original_read_resource_visibility(
     Some(journal.read_account_memo(current)),
     principal,
   )
   let catalogs = match
-    journal.prepare_project_file_catalogs(
-      selection.connections,
-      selection.directory,
-      connection => {
-        catalog_visible(connection, "files") && visible(connection, "files")
-      },
-    ) {
+    journal.prepare_project_file_catalogs(connections, directory, connection => {
+      catalog_visible(connection, "files") &&
+      visible(connection, "files") &&
+      is_current()
+    }) {
     Ok(catalogs) => catalogs
     Err(issue) => return Err(issue)
   }
@@ -493,7 +447,8 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     return Ok(None)
   }
   let standard_account = if visibility is None &&
-    selection.standard_account == Some(current.configuration_cid()) {
+    selection.bind(original => original.standard_account) ==
+    Some(current.configuration_cid()) {
     Some(NativeLocalStandardProjectAccount::{
       original_cid: current.configuration_cid(),
     })
@@ -524,13 +479,18 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
   let store_targets = match
     journal.project_file_store_check_targets(
       catalogs,
-      selection.selection_cid,
+      selection
+      .map(original => original.selection_cid)
+      .unwrap_or(host.adoption_cid),
       current,
       principal,
-      visible,
+      visibility.unwrap_or((_, _) => true),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  guard store_targets.is_empty() || is_current() else {
+    return Err(Authority(CustodyLost))
   }
   journal
   .prepare_project_catalog_check(
@@ -541,7 +501,16 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     visible~,
     store_targets~,
   )
-  .map(check => Some({ check, catalogs, account, standard_account, }))
+  .map(check => {
+    Some({
+      check,
+      catalogs,
+      account,
+      standard_account,
+      selection_cid: selection.map(original => original.selection_cid),
+      current: is_current,
+    })
+  })
 }
 
 ///|
@@ -926,72 +895,6 @@ async fn complete_native_file_listing(
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_project_file_declaration(
-  journal : Self,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  visibility : ((String, String) -> Bool)?,
-  selected_sources : (String, NativeLocalInstalledSources?)?,
-) -> Result[NativeLocalProjectFileDeclaration?, NativeLocalFilePreparationIssue] {
-  guard journal.opening is JournalAcquired(host) else {
-    return Err(Environment)
-  }
-  let installed = match selected_sources {
-    Some((_, installed)) => installed
-    None =>
-      host.session.retained_product.bind(product => product.operator_source)
-  }
-  let selection = match journal.project_source_selection_in_original_read() {
-    Ok(value) => value
-    Err(issue) => return Err(Authority(issue))
-  }
-  if selected_sources is Some((cid, _)) &&
-    selection.map(original => original.selection_cid) != Some(cid) {
-    return Err(Authority(CustodyLost))
-  }
-  if selection is Some(selection) {
-    return journal
-      .prepare_selected_project_files(
-        selection, environment, principal, installed, visibility,
-      )
-      .map(project => {
-        project.map(original => {
-          SelectedProjectFileDeclaration(selection, original)
-        })
-      })
-  }
-  if installed is Some(_) {
-    return Ok(None)
-  }
-  journal
-  .prepare_project_listing_check(environment, principal, visibility)
-  .map(project => {
-    project.map(original => AdoptedProjectListingDeclaration(original))
-  })
-}
-
-///|
-/// Borrow the same declaration as initial Project File preparation, without
-/// opening a Source directory or establishing a new Project selection.
-pub fn NativeLocalJournalCapture::prepare_current_project_file_environment_in_original_read(
-  journal : Self,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
-  journal
-  .prepare_project_file_declaration(environment, principal, None, None)
-  .map(project => {
-    match project {
-      Some(SelectedProjectFileDeclaration(_, original)) =>
-        original.check.environment
-      Some(AdoptedProjectListingDeclaration(original)) =>
-        original.check.environment
-      None => environment
-    }
-  })
-}
-
-///|
 pub fn NativeLocalFileRun::prepare_project_directory(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -1001,7 +904,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   open_directory : NativeLocalProjectDirectoryOpen,
   visibility~ : ((String, String) -> Bool)? = None,
   physical_workspace~ : Int64 = 0L,
-  selected_sources~ : (String, NativeLocalInstalledSources?)? = None,
+  expected_selection~ : String? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -1010,41 +913,23 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   )?,
   NativeLocalFilePreparationIssue,
 ] {
-  guard journal.opening is JournalAcquired(host) else {
-    return Err(Environment)
-  }
-  let declaration = match
-    journal.prepare_project_file_declaration(
-      environment, principal, visibility, selected_sources,
-    ) {
+  let selection = match journal.project_source_selection_in_original_read() {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Authority(issue))
   }
-  if declaration is Some(SelectedProjectFileDeclaration(selection, project)) {
-    return self
-      .bind_selected_project_files(
-        journal, principal, scope, open_directory, physical_workspace, selection,
-        project,
-      )
-      .map(value => Some(value))
+  if expected_selection is Some(cid) &&
+    selection.map(original => original.selection_cid) != Some(cid) {
+    return Err(Authority(CustodyLost))
   }
-  guard declaration is Some(AdoptedProjectListingDeclaration(project)) else {
-    return Ok(None)
-  }
-  native_project_listing_sources(
-    open_directory,
-    project.catalogs,
-    journal,
-    scope,
-    project.current,
-    physical_workspace,
-    primitives=host.session.root_primitives,
-  )
-  .map_err(_ => Environment)
-  .map(site => {
-    self.project_site = combine_native_local_site_sources([site])
-    let check = project.check
-    Some((check.environment, check.prepared, check.publication))
+  journal
+  .prepare_project_files(selection, environment, principal, visibility)
+  .bind(project => {
+    guard project is Some(original) else { return Ok(None) }
+    self
+    .bind_project_files(
+      journal, principal, scope, open_directory, physical_workspace, original,
+    )
+    .map(value => Some(value))
   })
 }
 
@@ -1072,14 +957,13 @@ fn project_file_media_type(name : String) -> String {
 ///|
 /// Use the selection already checked by this Read. Only a real File
 /// declaration needs a directory reader or File issuer inventory.
-fn NativeLocalFileRun::bind_selected_project_files(
+fn NativeLocalFileRun::bind_project_files(
   self : Self,
   journal : NativeLocalJournalCapture,
   principal : String,
   scope : String,
   open_directory : NativeLocalProjectDirectoryOpen,
   physical_workspace : Int64,
-  selection : NativeLocalProjectSourceSelection,
   project : NativeLocalPreparedProjectFiles,
 ) -> Result[
   (
@@ -1092,23 +976,12 @@ fn NativeLocalFileRun::bind_selected_project_files(
   guard journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
-  let current = () => {
-    journal.with_original_journal_queries((host, queries) => {
-      Ok(
-        host.project_source_selection_is_current(
-          selection.selection_cid,
-          queries.operation_access().reads,
-        ),
-      )
-    })
-    is Ok(true)
-  }
   let directory = native_project_listing_sources(
     open_directory,
     project.catalogs,
     journal,
     scope,
-    current,
+    project.current,
     physical_workspace,
     account=Some(project.account),
     standard_account=project.standard_account,
@@ -1122,9 +995,9 @@ fn NativeLocalFileRun::bind_selected_project_files(
       host.session.root_primitives,
     )
     self.project_site = combine_native_local_site_sources([directory, csv])
-    self.project_file_selection = Some(selection.selection_cid)
-    self.recovered_project_listings = Some({
-      selection: selection.selection_cid,
+    self.project_file_selection = project.selection_cid
+    self.recovered_project_listings = project.selection_cid.map(cid => {
+      selection: cid,
       catalogs: project.catalogs,
     })
     let check = project.check

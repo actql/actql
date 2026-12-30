@@ -314,14 +314,43 @@ test "published query names bind one environment generation" {
     @source_frontend.bind_query_context([entry], "sha256:other")
     is Err(EnvironmentMismatch),
   )
-  let conflicting = { ..entry, name: [{ value: "RECORDS", quoted: false, }], }
+  let conflicting = {
+    ..entry,
+    name: [{ value: "RECORDS", quoted: false, }],
+    input: Relation({ ..input, name: "second", }),
+  }
+  let other_name : Array[@syntax.NamePart] = [
+    { value: "other", quoted: false, },
+  ]
+  let other = {
+    ..entry,
+    name: other_name,
+    input: Relation({ ..input, name: "third", relation: other_name, }),
+  }
+  let combined = @source_frontend.bind_query_context(
+    [entry, conflicting, other],
+    entry.environment_cid,
+  ).unwrap()
   assert_true(
-    @source_frontend.bind_query_context(
-      [entry, conflicting],
-      entry.environment_cid,
-    )
-    is Err(ConflictingName),
+    @source_frontend.lower("SELECT id FROM other", Sql, Some(combined)) is Ok(_),
   )
+  for
+    (document, format) in [
+      ("SELECT id FROM records", @source_frontend.Sql),
+      (
+        "SELECT a.id FROM other a JOIN records b ON a.id = b.id",
+        @source_frontend.Sql,
+      ),
+      (
+        "FROM other |> NEAREST records USING id K 1 AS hit",
+        @source_frontend.Text,
+      ),
+    ] {
+    assert_true(
+      @source_frontend.lower(document, format, Some(combined))
+      is Err(QueryLowering(@query.AmbiguousRelation)),
+    )
+  }
   let wrong_input = { ..entry, name: [{ value: "other", quoted: false, }], }
   assert_true(
     @source_frontend.bind_query_context([wrong_input], entry.environment_cid)

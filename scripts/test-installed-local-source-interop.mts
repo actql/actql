@@ -4885,6 +4885,11 @@ async function runPhase() {
       const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
       assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
     }
+    if (sources === 'csv-file-store') {
+      const table = await client.check(${JSON.stringify(projectFileCheckSql)}, {kind: 'text', format: 'sql', scope: 'bound_input'});
+      assert.equal(table.report.verdict, 'verified', JSON.stringify(table));
+      assert.equal(physicalStarts, 0);
+    }
     const checked = await client.check(original, sql ? {kind: 'text', format: 'sql', scope: 'bound_input'} : {kind: 'program', scope: 'bound_input'});
     const explained = await client.explain(original, sql ? {format: 'sql'} : undefined);
     assert.equal(explained.plan.provider_io, 0);
@@ -5145,7 +5150,7 @@ async function checkProjectModelApproval() {
             const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
             assert.equal(checked.value.report.verdict, 'verified');
           }
-          if (sources === 'file-rest') {
+          if (sources === 'file-rest' || sources === 'csv-file-store') {
             const sql = 'project-file.sql';
             await writeFile(join(project, sql), projectFileCheckSql);
             const projected = await native('check', '--format', 'sql', '--program-file', sql, '--json');
