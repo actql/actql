@@ -872,25 +872,13 @@ fn model_scope_relations(
       return Err(Relation(@publication.WrongScope))
     }
     scopes.push(original_scope)
-    let relation = match
-      @publication.issue_derived_input_relation(
-        artifact.artifact,
-        artifact.evidence,
-        original_scope,
-        artifact.retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        before_body~,
+    match
+      append_effect_import_relation(
+        scope_relations, artifact, original_scope, max_bytes, max_nodes, max_depth,
+        before_body,
       ) {
-      Ok(value) => value
+      Ok(_) => ()
       Err(issue) => return Err(Relation(issue))
-    }
-    if !scope_relations.any(value => {
-        @publication.publication_contract_identity(value) ==
-        @publication.publication_contract_identity(relation)
-      }) {
-      scope_relations.push(relation)
     }
   }
   Ok((scopes, scope_relations))

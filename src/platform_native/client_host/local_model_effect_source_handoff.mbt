@@ -109,6 +109,18 @@ fn retained_effect_model_unit_result(
   selected : NativeLocalEffectModelSourceUnit,
   name : String,
 ) -> NativeLocalEffectUnitResult? {
+  // Live and resumed consumers borrow the same completed producer. A
+  // previous Model also owns a revocable preconsumer observation.
+  guard selected.original is Some(original) && selected.manifest is Some(_) else {
+    return None
+  }
+  if original is CompletedModel(evidence, issued, _) {
+    guard @infer.preconsumer_model_unit_acquired_evidence(evidence)
+      is Some(current) &&
+      physical_equal(current, issued) else {
+      return None
+    }
+  }
   guard @strategy.captured_effect_local_unit_inputs_match_run(
     selected.inputs,
     captured,

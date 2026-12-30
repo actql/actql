@@ -77,6 +77,7 @@ fn saved_model_retained_result_matches(
   scope.original_result_inputs.get(index) is Some(bound) &&
   scope.result_inputs.get(index) is Some(current) &&
   physical_equal(bound, current) &&
+  client_infer_result_artifact_original_current(bound) &&
   bound.original is Effect(producer, issued) &&
   physical_equal(producer, artifact) &&
   physical_equal(issued, manifest) &&

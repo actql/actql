@@ -88,27 +88,12 @@ pub fn issue_client_effect_imported_evidence(
     let artifact = observation.artifact
     guard artifact.scope is Some(input_scope) else { return Err(MissingScope) }
     scopes.push(input_scope)
-    let relation = match
-      @publication.issue_derived_input_relation(
-        artifact.artifact,
-        artifact.evidence,
-        input_scope,
-        artifact.retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        before_body~,
+    match
+      append_effect_import_relation(
+        relations, artifact, input_scope, max_bytes, max_nodes, max_depth, before_body,
       ) {
-      Ok(value) => value
+      Ok(_) => ()
       Err(issue) => return Err(Relation(issue))
-    }
-    // Repeated imports retain their separate observation positions. The
-    // Derivation's Relation dependency set itself has no duplicate CIDs.
-    if !relations.any(value => {
-        @publication.publication_contract_identity(value) ==
-        @publication.publication_contract_identity(relation)
-      }) {
-      relations.push(relation)
     }
   }
   let (scope_bytes, scope_nodes, scope_depth) = match keyed_completion {
@@ -417,4 +402,41 @@ pub fn client_effect_imported_matches_direct_source_units(
     }
   }
   true
+}
+
+///|
+/// Each checked import retains its observation position. Only the derived
+/// dependency is shared when two ports read the same original.
+fn append_effect_import_relation(
+  relations : Array[@publication.PublicationContract],
+  artifact : ClientEffectLocalResultArtifact,
+  input_scope : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[Unit, @publication.AcquisitionRelationIssue] {
+  let relation = match
+    @publication.issue_derived_input_relation(
+      artifact.artifact,
+      artifact.evidence,
+      input_scope,
+      artifact.retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      before_body~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // Repeated imports retain their separate observation positions. The
+  // Derivation's Relation dependency set itself has no duplicate CIDs.
+  if !relations.any(value => {
+      @publication.publication_contract_identity(value) ==
+      @publication.publication_contract_identity(relation)
+    }) {
+    relations.push(relation)
+  }
+  Ok(())
 }
