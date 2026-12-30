@@ -15,6 +15,141 @@ fn source_input_program_environment() -> @checked.CheckEnvironment {
 }
 
 ///|
+test "checked JOIN Unit retains a direct Source and a prior Result at separate ports around INFER" {
+  let environment = client_composed_effect_test_environment(
+    source_input_program_environment(),
+  )
+  let literal =
+    #|{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":1,"text":"first"}]},"as":"seed"}
+  let infer =
+    #|{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"}
+  for model_first in [true, false] {
+    let (producer, input_fields, select, suffix, terminal, fields) = if model_first {
+      (
+        literal + "," + infer,
+        "\"id\",\"outcome\"",
+        "\"outcome\":\"left.outcome\",\"amount\":\"right.amount\"",
+        "",
+        "join",
+        "\"outcome\",\"amount\"",
+      )
+    } else {
+      (
+        literal,
+        "\"id\",\"text\"",
+        "\"id\":\"left.id\",\"text\":\"left.text\"",
+        "," + infer,
+        "inferred",
+        "\"id\",\"outcome\"",
+      )
+    }
+    let document = "{\"version\":\"actql/0.1\",\"id\":\"mixed-model-source-ports\",\"stages\":[{\"id\":\"producer\",\"inputs\":{},\"steps\":[" +
+      producer +
+      "],\"results\":{\"rows\":{\"from\":\"" +
+      (if model_first { "inferred" } else { "seed" }) +
+      "\",\"fields\":[" +
+      input_fields +
+      "]}}}," +
+      "{\"id\":\"mixed\",\"inputs\":{\"prior\":{\"result\":{\"stage\":\"producer\",\"result\":\"rows\"}},\"table\":{\"connector\":\"crm/main\",\"resource\":\"r\",\"view\":\"v\"}}," +
+      "\"steps\":[{\"from\":\"prior\",\"join\":{\"with\":\"table\",\"kind\":\"inner\",\"max_output_rows\":2,\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{" +
+      select +
+      "}},\"as\":\"join\"}" +
+      suffix +
+      "],\"results\":{\"rows\":{\"from\":\"" +
+      terminal +
+      "\",\"fields\":[" +
+      fields +
+      "]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"mixed\",\"result\":\"rows\"}}}}"
+    let prepared = match
+      prepare_effect_free_client_program(
+        document,
+        Json,
+        environment,
+        None,
+        client_standard_program_preparation_limits(),
+      ) {
+      Ok(value) => value
+      Err(Check(issue)) => {
+        let context = if model_first {
+          "post-Model JOIN"
+        } else {
+          "pre-Model JOIN"
+        }
+        match @checked.diagnostic_cause(issue) {
+          Source(SourceView(Program(Program(Pipeline(_, nested))))) =>
+            fail("\{context}: \{@debug.Repr(nested.kind)}")
+          Source(SourceView(Program(Program(Results(_, nested))))) =>
+            fail("\{context}: \{@debug.Repr(nested.kind)}")
+          Source(SourceView(Program(Program(Order(_, _))))) =>
+            fail("\{context} result order")
+          cause => raise cause
+        }
+      }
+      Err(Graph(_)) => fail("mixed ports Task graph preparation")
+      Err(NeedsInputs(_)) => fail("mixed ports need another declared input")
+      Err(_) => fail("mixed ports preparation")
+    }
+    let program = @strategy.graph_program(prepared.graph)
+    assert_eq(@checked.unit_count(program), 2)
+    let pipeline = @checked.unit_pipeline(program, 1).unwrap()
+    assert_eq(@pipeline.input_count(pipeline), 2)
+    guard @pipeline.lookup(pipeline, "prior") is Some(@pipeline.Input(prior)) &&
+      @pipeline.lookup(pipeline, "table") is Some(@pipeline.Input(table)) else {
+      fail("missing checked mixed inputs")
+    }
+    assert_not_eq(prior, table)
+    assert_true(
+      @checked.unit_input_completeness(program, 1, prior).unwrap().binding
+      is @checked.Imported(_, _),
+    )
+    guard @checked.unit_input_completeness(program, 1, table).unwrap().binding
+      is @checked.Source(source) else {
+      fail("missing checked direct Source")
+    }
+    let consumer = @strategy.graph_stage_operation_task(prepared.graph, 1, 0).unwrap()
+    let producer = @strategy.graph_stage_operation_task(
+      prepared.graph,
+      0,
+      if model_first {
+        2
+      } else {
+        0
+      },
+    ).unwrap()
+    let mut imported = None
+    for index in 0..<@strategy.graph_data_count(prepared.graph) {
+      let edge = @strategy.graph_data_at(prepared.graph, index).unwrap()
+      if edge.producer == producer &&
+        edge.consumer == consumer &&
+        edge.source_input.unwrap_or(edge.input) == prior {
+        assert_true(imported is None)
+        imported = Some(index)
+      }
+    }
+    guard @strategy_view.graph_result_input_port(
+        prepared.graph,
+        imported.unwrap(),
+      )
+      is Ok(Some(result)) else {
+      fail("missing original Result port")
+    }
+    assert_eq(@results.name(@results.port_result(result)), "rows")
+    let direct = select_client_direct_acquisition_occurrences(
+      prepared,
+      client_standard_program_preparation_limits().max_graph_work,
+    ).unwrap()
+    assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+    guard client_direct_acquisition_binding_at(direct, 0)
+      is Some(SupplyPort(task, port)) else {
+      fail("missing original Whole Source port")
+    }
+    assert_eq(task, consumer)
+    assert_eq(port, table)
+    assert_true(physical_equal(direct.checks[0], source))
+  }
+}
+
+///|
 fn source_input_unfiltered_program() -> PreparedClientProgram raise {
   let (_, _, limits) = client_composed_effect_base_fixture()
   let document =
