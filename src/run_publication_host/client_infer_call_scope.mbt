@@ -845,6 +845,27 @@ fn ClientDirectAcquisitionOccurrences::scope_requires_source_observations(
 }
 
 ///|
+// Only a checked acquisition inventory can establish that a Result manifest
+// needs no separate Source observations.
+fn infer_scope_expected_manifest_sources(
+  occurrence : ClientInferOccurrence,
+  inventory : Result[
+    ClientDirectAcquisitionOccurrences,
+    ClientDirectAcquisitionOccurrenceIssue,
+  ],
+) -> Result[
+  Array[(String, @planning.QuerySourceEvidenceFacts)],
+  ClientInferCallScopeIssue,
+] {
+  match inventory {
+    Ok(direct) if direct.scope_requires_source_observations() =>
+      infer_scope_expected_direct_sources(occurrence, direct)
+    Ok(_) => Ok([])
+    Err(_) => Err(ForeignInput)
+  }
+}
+
+///|
 // Resolve the same checked receiving port as live binding. A Result can
 // carry its Source ancestry through intervening Units without adding a read.
 fn infer_scope_expected_direct_sources(
@@ -1064,14 +1085,15 @@ pub fn read_client_infer_saved_call_scope(
       []
     } else {
       match
-        select_client_direct_acquisition_occurrences(occurrence.owner, 1000000) {
-        Ok(direct) if direct.scope_requires_source_observations() =>
-          match infer_scope_expected_direct_sources(occurrence, direct) {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-        Ok(_) => []
-        Err(_) => return Err(ForeignInput)
+        infer_scope_expected_manifest_sources(
+          occurrence,
+          select_client_direct_acquisition_occurrences(
+            occurrence.owner,
+            1000000,
+          ),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
     }
   } else {

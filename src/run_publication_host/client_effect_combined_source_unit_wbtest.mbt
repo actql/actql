@@ -2115,6 +2115,19 @@ fn combined_source_unit_completed_fixture(
             fail("OriginalArtifactSavedScope:" + kind)
           }
         }
+        if !shared_ancestry {
+          assert_true(restored.named_sources.is_empty())
+          assert_eq(restored.result_inputs.length(), 1)
+          let exhausted = select_client_direct_acquisition_occurrences(
+            occurrence.owner,
+            0,
+          )
+          assert_true(exhausted is Err(WorkLimit))
+          assert_true(
+            infer_scope_expected_manifest_sources(occurrence, exhausted)
+            is Err(ForeignInput),
+          )
+        }
         let port = restore_effect_result_artifact_input(
           restored,
           input,
