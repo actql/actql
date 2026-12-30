@@ -16,7 +16,7 @@ pub struct ClientSerializationPlanGraph {
   // Keep the issuer's immutable component parts for the same Request compiler.
   // They are not reconstructed from saved wire or a copied Graph holder.
   priv original_graph : ClientTaskPlanGraph
-  priv whole_sources : ClientSerializationWholeSources?
+  priv direct_sources : ClientSerializationDirectSources?
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
   priv graph_roots : Array[@canonical.CanonicalValue]
@@ -26,7 +26,7 @@ pub struct ClientSerializationPlanGraph {
 }
 
 ///|
-priv struct ClientSerializationWholeSources {
+priv struct ClientSerializationDirectSources {
   occurrences : ClientDirectAcquisitionOccurrences
   upstream : Array[(Int32, @pipeline.Target)]
 }
@@ -155,7 +155,7 @@ pub fn client_serialization_plan_direct_occurrences(
     physical_equal(component.graph, component.original_graph) else {
     return None
   }
-  component.whole_sources.map(selection => selection.occurrences)
+  component.direct_sources.map(selection => selection.occurrences)
 }
 
 ///|
@@ -167,7 +167,7 @@ pub fn client_serialization_plan_upstream_input(
 ) -> (Int32, @pipeline.Target)? {
   guard physical_equal(component.owner, prepared) &&
     physical_equal(component.graph, component.original_graph) &&
-    component.whole_sources is Some(original) else {
+    component.direct_sources is Some(original) else {
     return None
   }
   original.upstream.get(producer)
@@ -415,7 +415,7 @@ fn issue_acquired_client_serialization_plan_graph(
   }
   // A Model supplies the original completed relation on its checked data
   // edge. Otherwise the checked policy selects the original Source ports.
-  let whole_sources = if model_input is Some(_) {
+  let direct_sources = if model_input is Some(_) {
     None
   } else {
     client_serialization_direct_source_coverage(
@@ -435,20 +435,11 @@ fn issue_acquired_client_serialization_plan_graph(
       }) else {
       return Err(UnsupportedGraph)
     }
-  } else if whole_sources is None {
-    // Query capture and keyed completion still prove their original Source
-    // inventory and predecessor path rather than supplying Whole ports.
-    guard prepared_client_acquisition_count(owner) == 1 &&
-      client_serialization_single_capture_shape(
-        owner,
-        task,
-        max_work=max_preparation_work,
-      ) &&
-      client_serialization_source_inventory_supported(
-        owner, task, step, max_preparation_work,
-      ) else {
-      return Err(UnsupportedGraph)
-    }
+  } else if direct_sources is None &&
+    !client_serialization_keyed_source_reaches(
+      owner, task, step, max_preparation_work,
+    ) {
+    return Err(UnsupportedGraph)
   }
   let bodies = match
     checked_client_source_policy_bodies(
@@ -492,7 +483,7 @@ fn issue_acquired_client_serialization_plan_graph(
     max_nodes,
     max_depth,
     include_results~,
-    whole_sources~,
+    direct_sources~,
     model_input=model_input.bind(model => {
       if client_serialization_model_output_direct(model.occurrence, task, step) {
         Some(model.output)
@@ -693,19 +684,16 @@ fn client_serialization_node_id(task : Int32, step : Int32) -> String {
 }
 
 ///|
-/// The checked policy walks the actual Serialize input through producer
-/// occurrences. Require every original Direct input on the same checked
-/// Stage, not merely a matching Source CID or count. Multiple Whole inputs
-/// may share one physical Compute task. For independent earlier Stages,
-/// require each exact checked Result port and physical edge; runtime still
-/// needs those producer completions, not the underlying Source rows.
+/// The checked policy follows the original Source occurrences through each
+/// declared Result port. Keep the original acquisition order independently
+/// of the execution route that supplies those ports.
 fn client_serialization_direct_source_coverage(
   owner : PreparedClientProgram,
   task : Int32,
   unit : Int32,
   policy : @checked.PublicationSourcePolicy,
   max_work : Int32,
-) -> ClientSerializationWholeSources? {
+) -> ClientSerializationDirectSources? {
   let checks = @checked.source_execution_count(
     @strategy.graph_program(owner.graph),
   )
@@ -714,9 +702,6 @@ fn client_serialization_direct_source_coverage(
     max_work > 0 &&
     checks <= max_work &&
     count <= (max_work - checks) / 3 &&
-    @checked.publication_policy_model_step_count(policy) == 0 &&
-    @checked.publication_policy_generator_count(policy) == 0 &&
-    @checked.publication_policy_local_check_count(policy) == 0 &&
     client_direct_observations_cover_sources(owner, count) else {
     return None
   }
@@ -756,40 +741,66 @@ fn client_serialization_direct_source_coverage(
     @checked.publication_policy_only_unpivot_labels_unknown(policy) else {
     return None
   }
-  let mut same_stage = 0
   for index in 0..<count {
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, input, _)) &&
       inputs.get((stage, input)) is Some(original) &&
-      physical_equal(original, occurrences.checks[index]) &&
-      client_direct_acquisition_binding_at(occurrences, index)
-      is Some(SupplyPort(_, _)) else {
+      physical_equal(original, occurrences.checks[index]) else {
       return None
-    }
-    if stage == unit {
-      same_stage += 1
     }
   }
-  let upstream = if same_stage == count {
-    guard @checked.publication_policy_import_count(policy) == 0 else {
-      return None
-    }
-    []
+  if !client_serialization_direct_import_closure(policy, remaining) {
+    return None
+  }
+  // The retained Whole-input prefix executor can borrow this direct port
+  // mapping. The ordinary graph executor binds its own checked edges.
+  let upstream = if occurrences.bindings.all(binding => {
+      binding is SupplyPort(_, _)
+    }) &&
+    occurrences.checks.any(check => {
+      @checked.source_execution_subject(check).stage != unit
+    }) {
+    client_serialization_direct_source_imports(
+      owner,
+      task,
+      policy,
+      occurrences,
+      remaining.val,
+    ).unwrap_or([])
   } else {
-    guard same_stage == 0 &&
-      client_serialization_direct_source_imports(
-        owner,
-        task,
-        policy,
-        occurrences,
-        remaining.val,
-      )
-      is Some(bindings) else {
-      return None
-    }
-    bindings
+    []
   }
   Some({ occurrences, upstream, })
+}
+
+///|
+/// Imported policy sources are already flattened by the checker. Walk the
+/// retained imports to rule out non-Source dependencies on every branch.
+fn client_serialization_direct_import_closure(
+  policy : @checked.PublicationSourcePolicy,
+  work : Ref[Int32],
+) -> Bool {
+  let pending = [policy]
+  for index = 0; index < pending.length(); index = index + 1 {
+    let original = pending[index]
+    let count = @checked.publication_policy_import_count(original)
+    if count > work.val ||
+      @checked.publication_policy_model_step_count(original) > 0 ||
+      @checked.publication_policy_generator_count(original) > 0 ||
+      @checked.publication_policy_local_check_count(original) > 0 {
+      return false
+    }
+    work.val -= count
+    for import_index in 0..<count {
+      guard @checked.publication_policy_import_at(original, import_index)
+        is Some(imported) &&
+        @checked.publication_source_policy(imported.publication) is Some(parent) else {
+        return false
+      }
+      pending.push(parent)
+    }
+  }
+  true
 }
 
 ///|
@@ -901,15 +912,12 @@ fn client_serialization_direct_source_imports(
 /// A complete keyed selection is additional Source inventory, not permission
 /// to discharge that Source with the Direct prefix's observation. Execution
 /// must supply the original sealed lookup alongside the live Direct capture.
-fn client_serialization_source_inventory_supported(
+fn client_serialization_keyed_source_reaches(
   owner : PreparedClientProgram,
   task : Int32,
   step : Int32,
   max_work : Int32,
 ) -> Bool {
-  if client_single_direct_observation_covers_sources(owner) {
-    return true
-  }
   guard select_client_single_keyed_acquisition(owner) is Ok(Some(keyed)) else {
     return false
   }
@@ -1174,7 +1182,7 @@ fn issue_client_serialization_plan_graph_with_policy(
   max_nodes : Int32,
   max_depth : Int32,
   include_results~ : Bool = true,
-  whole_sources~ : ClientSerializationWholeSources? = None,
+  direct_sources~ : ClientSerializationDirectSources? = None,
   model_input~ : ClientTaskFragmentNode? = None,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   let barrier = match
@@ -1408,7 +1416,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       max_rows: rows,
       max_bytes: bytes,
       original_graph,
-      whole_sources,
+      direct_sources,
       graph_nodes: nodes,
       graph_edges: edges,
       graph_roots: roots,

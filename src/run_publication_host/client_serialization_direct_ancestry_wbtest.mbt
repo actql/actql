@@ -80,12 +80,14 @@ test "serialization's original source selection distinguishes a captured port an
         client_direct_acquisition_binding_at(direct, 0),
         Some(CaptureTask(0)),
       )
-      assert_true(
-        client_serialization_direct_source_coverage(
-          owner, task, unit, policy, 10000,
-        )
-        is None,
-      )
+      let coverage = client_serialization_direct_source_coverage(
+        owner, task, unit, policy, 10000,
+      ).unwrap()
+      assert_eq(coverage.occurrences.bindings, [
+        CaptureTask(0),
+        SupplyPort(1, 0),
+      ])
+      assert_true(coverage.upstream.is_empty())
       continue
     }
     assert_eq(

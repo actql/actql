@@ -82,7 +82,9 @@ fn prepare_installed_managed_serialization(
           @publication_host.client_serialization_plan_direct_occurrences(
             component, prepared,
           )
-          is None else {
+          is Some(occurrences) &&
+          @publication_host.client_direct_acquisition_binding_at(occurrences, 0)
+          is Some(CaptureTask(0)) else {
           return Err(ForeignOriginal)
         }
         (0, plan.captures.length())

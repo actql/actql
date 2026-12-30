@@ -632,7 +632,10 @@ fn admit_effect_content_sources(
       sources.occurrences,
       units.owner,
     ) &&
-    client_direct_observations_cover_sources(owner, sources.captures.length()) else {
+    client_serialization_plan_direct_occurrences(component, owner)
+    is Some(original) &&
+    sources.captures.length() == original.checks.length() &&
+    sources.occurrences.bindings == original.bindings else {
     return Err(mismatch)
   }
   let named_sources = []
@@ -640,7 +643,11 @@ fn admit_effect_content_sources(
   let names : Map[(Int32, String), Unit] = Map([])
   let evidence_ids : Map[String, Unit] = Map([])
   for index, source in sources.captures {
-    guard client_direct_acquisition_occurrence_at(sources.occurrences, index)
+    guard physical_equal(
+        original.checks[index],
+        sources.occurrences.checks[index],
+      ) &&
+      client_direct_acquisition_occurrence_at(original, index)
       is Some((stage, ordinal, task)) &&
       @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
       @query.captured_source_matches(

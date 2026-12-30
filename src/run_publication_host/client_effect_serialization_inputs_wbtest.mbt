@@ -2,12 +2,6 @@
 fn effect_serialization_inputs_owner(
   model : Bool,
 ) -> PreparedClientEffectComputation raise {
-  let base = admit_client_check_environment(
-    bound_effect_source_environment,
-    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
   let joined =
     #|{"id":"capture","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"id":"left.id","amount":"right.amount"}},"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
   let model_content =
@@ -33,6 +27,19 @@ fn effect_serialization_inputs_owner(
     apply.replace(old="\"classify\"", new="\"capture\"") +
     "],\"results\":{\"published\":{\"from\":{\"stage\":\"apply\",\"result\":\"out\"}}}}"
   }
+  prepare_effect_serialization_inputs_for_test(program)
+}
+
+///|
+fn prepare_effect_serialization_inputs_for_test(
+  program : String,
+) -> PreparedClientEffectComputation raise {
+  let base = admit_client_check_environment(
+    bound_effect_source_environment,
+    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
   prepare_client_effect_computation(
     Unsubmitted,
     program,
@@ -84,6 +91,62 @@ test "Effect serialization retains both checked Source ports of its input" {
       client_effect_program_view(effect_serialization_inputs_owner(false)),
     )
     is None,
+  )
+}
+
+///|
+test "Effect serialization retains both original Query captures in graph order" {
+  let program =
+    #|{"version":"actql/0.1","id":"two-query-effect-content","stages":[
+    #|{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"as":"selected","filter":"id >= 0"},{"as":"rows","select":["id","amount"]}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}},
+    #|{"id":"right","inputs":{"remote":{"connector":"crm/right","resource":"r"}},"steps":[{"as":"selected","filter":"id >= 0"},{"as":"rows","select":["id","amount"]}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}},
+    #|{"id":"main","inputs":{"a":{"result":{"stage":"left","result":"rows"}},"b":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"a","join":{"with":"b","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"id":"left.id","amount":"right.amount"}}},{"assert_rows":{"unique_by":["id"]}},{"serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"joined.jsonl","bounds":{"max_rows":4,"max_bytes":512}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}},
+    #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"main","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
+    #|],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
+  let original = prepare_effect_serialization_inputs_for_test(program)
+  let compile = () => {
+    issue_prepared_client_effect_compilation(
+      original,
+      run_materials_manifests(),
+      run_materials_limits().sequence,
+      1000000,
+      1000000,
+      1000000,
+      100000,
+      100,
+      source_free_policy=None,
+    ).unwrap()
+  }
+  let initial = compile()
+  let restored = compile()
+  let selected = select_client_effect_direct_acquisition_occurrences(
+    original, 10000,
+  ).unwrap()
+  assert_eq(selected.bindings, [CaptureTask(0), CaptureTask(1)])
+  for compiled in [initial, restored] {
+    let component = compiled.compiled.serialization.unwrap()
+    let retained = client_serialization_plan_direct_occurrences(
+      component,
+      compiled.compiled.owner,
+    ).unwrap()
+    assert_eq(retained.bindings, selected.bindings)
+    for index in 0..<2 {
+      assert_true(
+        physical_equal(retained.checks[index], selected.checks[index]),
+      )
+    }
+  }
+  let foreign = prepare_effect_serialization_inputs_for_test(program)
+  assert_true(
+    client_serialization_plan_direct_occurrences(
+      initial.compiled.serialization.unwrap(),
+      client_effect_program_view(foreign),
+    )
+    is None,
+  )
+  assert_eq(
+    client_task_executable_plan_wire(initial.compiled.plan),
+    client_task_executable_plan_wire(restored.compiled.plan),
   )
 }
 

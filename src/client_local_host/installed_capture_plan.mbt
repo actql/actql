@@ -486,7 +486,7 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
     @publication_host.client_serialization_plan_direct_occurrences(
       component, prepared,
     )
-    is None &&
+    is Some(direct) &&
     @publication_host.prepared_client_composed_infer_occurrences(prepared)
     is Some(infers) &&
     infers.is_empty() &&
@@ -497,13 +497,11 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
     @strategy.graph_captured_prefix(graph) == 1 &&
     @strategy.graph_task_input_count(graph, component.task) == Some(1) &&
     @publication_host.prepared_client_acquisition_count(prepared) == 1 &&
-    @publication_host.select_client_direct_acquisition_occurrences(
-      prepared, 1000000,
-    )
-    is Ok(direct) &&
     @publication_host.client_direct_acquisition_occurrence_count(direct) == 1 &&
     @publication_host.client_direct_acquisition_occurrence_at(direct, 0) ==
     Some((0, 0, 0)) &&
+    @publication_host.client_direct_acquisition_binding_at(direct, 0)
+    is Some(CaptureTask(0)) &&
     capture.original_input &&
     capture.acquisition is Some(acquisition) &&
     physical_equal(
