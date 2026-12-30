@@ -1359,16 +1359,21 @@ fn open_checked_dag(
       return Err(UnsupportedGraph)
     }
   }
+  let completion = if captured_task_completion_history_count(graph) > 0 {
+    Some(pending_captured_task_completion)
+  } else {
+    None
+  }
   let lifetimes = Array::makei(count, _ => TaskLifetime::{
     live: true,
     pins: 0,
-    completion: None,
+    completion,
     result_reads: None,
   })
   // These exact completions passed the existing retained-input admission.
   // An initial producer has no executed predecessor edge in this Run.
   for task, output in outputs {
-    if output is Some(Materialized(original)) {
+    if completion is Some(_) && output is Some(Materialized(original)) {
       lifetimes[task].completion = Some({
         committed_inputs: None,
         original: Some(

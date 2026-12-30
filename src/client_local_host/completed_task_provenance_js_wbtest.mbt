@@ -14,13 +14,13 @@ extern "js" fn completion_reclamation_mask(
   #|}
 
 ///|
-extern "js" fn completed_consumed_producer(
+extern "js" fn completed_consumed_input_count(
   run : @strategy.CapturedDAG,
   task : Int32,
 ) -> Int32 =
   #|(run, task) => {
-  #|  const producer = run.lifetimes.buf[task].completion?.producer;
-  #|  return Number.isSafeInteger(producer) ? producer : -2;
+  #|  const count = run.lifetimes.buf[task].completion?.committed_inputs;
+  #|  return Number.isSafeInteger(count) ? count : -1;
   #|}
 
 ///|
@@ -78,9 +78,21 @@ test "Effect completed edges survive body reclamation under the same original co
     }),
   ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
+  let original_graph = @strategy.captured_dag_graph(run)
   for task in 1..<count {
     assert_true(@strategy.captured_task_completed(run, task))
-    assert_eq(completed_consumed_producer(run, task), task - 1)
+    let inputs = original_graph
+      .data_iter()
+      .filter(edge => edge.consumer == task)
+      .collect()
+    assert_eq(completed_consumed_input_count(run, task), 1)
+    assert_eq(inputs.length(), 1)
+    assert_eq(inputs[0].input, 0)
+    assert_eq(inputs[0].producer, task - 1)
+    assert_eq(
+      Some(inputs[0].target),
+      @strategy.graph_task_target(original_graph, task - 1),
+    )
   }
   // Only retire the finished predecessor. The final Result still has its
   // full live/current owner; an alias may keep execution cleanup pending.
@@ -96,7 +108,7 @@ test "Effect completed edges survive body reclamation under the same original co
   @strategy.close_captured_task_output(run, 1)
   @strategy.refresh_captured_retention(run)
   assert_true((completion_reclamation_mask(run, 1) & 11) == 11)
-  assert_eq(completed_consumed_producer(run, 1), 0)
+  assert_eq(completed_consumed_input_count(run, 1), 1)
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
   assert_true(@resources.capacity_reservation_open(token))
   // Retire the remaining actual aliases before stopping this Run. The outer
@@ -119,6 +131,7 @@ test "Effect completed edges survive body reclamation under the same original co
   assert_true(execution.close())
   // Stop revokes new artifact issuance and removes only historical DATA.
   assert_eq(completion_reclamation_mask(run, 1), 14)
+  assert_eq(completed_consumed_input_count(run, 1), -1)
   assert_true(@resources.capacity_reservation_open(token))
   retire_installed_managed_run(owner).unwrap()
   assert_false(@resources.capacity_reservation_open(token))

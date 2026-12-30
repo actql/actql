@@ -143,17 +143,13 @@ fn local_tasks_control_capacity(
 
 ///|
 // SAME Effect control owner, retained beyond individual output/body retirement.
-// Per checked task: completion field; completion Some + record; producer Some;
+// Per checked task: completion field; completion Some + record; count Some;
 // occurrence Some + record. Original identity/target are borrowed DATA only.
 // No rows, callbacks, input binding, holding or owned text/wire are retained.
 fn captured_task_completion_control_capacity(
   graph : @strategy.CheckedDAG,
 ) -> @execution.ExecutionCapacity? {
-  let tasks = if @strategy.graph_program_has_effects(graph) {
-    @strategy.graph_task_count(graph).to_int64()
-  } else {
-    0L
-  }
+  let tasks = @strategy.captured_task_completion_history_count(graph).to_int64()
   @execution.preparation_representation_cost({
     record_headers: 5L * tasks,
     reference_slots: 7L * tasks,

@@ -7,6 +7,32 @@ priv struct CapturedTaskCompletion {
 }
 
 ///|
+/// Select the checked tasks whose completion receipts can be used after a
+/// producer is reclaimed. The count also sizes the owning control quote.
+pub fn captured_task_completion_history_count(graph : CheckedDAG) -> Int32 {
+  if graph_program_has_effects(graph) {
+    return graph_task_count(graph)
+  }
+  for edge in graph.data_iter() {
+    guard edge.target is @pipeline.Step(step) &&
+      graph_task_owner(graph, edge.producer) is Some(owner) &&
+      @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
+      continue
+    }
+    if @lower.payload(node) is @lower.Infer(_) {
+      return graph_task_count(graph)
+    }
+  }
+  0
+}
+
+///|
+let pending_captured_task_completion : CapturedTaskCompletion = {
+  committed_inputs: None,
+  original: None,
+}
+
+///|
 fn captured_completed_edge_matches(
   run : CapturedDAG,
   index : Int32,

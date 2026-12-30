@@ -528,6 +528,8 @@ pub fn captured_task_completed(CapturedDAG, Int32) -> Bool
 
 pub fn captured_task_completed_by_ordered_source(CapturedDAG, Int32) -> Bool
 
+pub fn captured_task_completion_history_count(@physical_strategy.CheckedDAG) -> Int32
+
 pub fn captured_task_continuation_completion(CapturedDAG, CapturedTaskContinuation, Int32) -> (Int32, Int32, Bool)?
 
 pub fn captured_task_continuation_position(CapturedDAG, CapturedTaskContinuation) -> (Int32, Int32, Int32, Int32, Int32)?

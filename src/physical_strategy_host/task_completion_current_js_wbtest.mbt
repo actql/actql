@@ -549,6 +549,15 @@ fn task_completion_join_dependency_program(
 }
 
 ///|
+fn retain_completion_receipts_for_fixture(run : CapturedDAG) -> Unit {
+  // These proof fixtures use completed VALUES in place of physical Model
+  // outputs. Open the same receipt slots as a checked Model dependency.
+  for lifetime in run.lifetimes {
+    lifetime.completion = Some(pending_captured_task_completion)
+  }
+}
+
+///|
 test "completed JOIN keeps both exact producer ports through the same proof" {
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let graph = task_completion_fixture_graph(
@@ -564,6 +573,7 @@ test "completed JOIN keeps both exact producer ports through the same proof" {
     execution_bytes: 262144L,
   }).unwrap()
   let run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(run)
   let target = @pipeline.Step(0)
   let commit = (task, output) => {
     let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
@@ -637,6 +647,7 @@ test "ready and active operations prove model lineage from the exact DAG ports" 
     execution_bytes: 262144L,
   }).unwrap()
   let run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(run)
   let targets = [@pipeline.Step(0), @pipeline.Step(1)]
   let completion = task_completion_fixture_sequence(load, graph, 0, [], targets)
   // The two producer ports contain equal rows and share the same execution.

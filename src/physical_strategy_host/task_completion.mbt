@@ -72,10 +72,12 @@ fn commit_task_output(
     parents: task_parents(run, task),
   })
   run.outputs[task] = Some(output)
-  run.lifetimes[task].completion = Some({
-    committed_inputs: Some(run.inputs[task].length()),
-    original,
-  })
+  if run.lifetimes[task].completion is Some(_) {
+    run.lifetimes[task].completion = Some({
+      committed_inputs: Some(run.inputs[task].length()),
+      original,
+    })
+  }
   run.done[task] = true
   commit_captured_result_inputs(run, task, managed_inputs)
   clear_captured_inputs(run, task)
