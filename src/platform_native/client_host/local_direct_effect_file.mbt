@@ -71,24 +71,6 @@ fn NativeDirectFileWrite::close(
 }
 
 ///|
-fn NativeLocalFileEffectWork::direct_file_predecessor(
-  self : Self,
-  row : NativeLocalSavedEffectFileRow,
-) -> @row_file.NativeRelationFileReplacementAck? {
-  let selected = row._retained_row_binding._retained_selection
-  let mut previous = None
-  for write in self.direct_writes {
-    if write.ack is Some(ack) {
-      let prior = ack.selection()
-      if prior.directory == selected.directory && prior.name == selected.name {
-        previous = Some(ack)
-      }
-    }
-  }
-  previous
-}
-
-///|
 /// A physical gate requires the exact acknowledged dispatch and the live
 /// adopted tuple. Returning an ACK never grants a second attempt.
 fn[ScopeIssue] NativeLocalFileEffectWork::replace_direct_file_row(
@@ -97,6 +79,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::replace_direct_file_row(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   row : NativeLocalSavedEffectFileRow,
   write : NativeDirectFileWrite,
+  predecessor : @row_file.NativeRelationFileReplacementAck?,
   fence : () -> Bool,
 ) -> Result[
   @row_file.NativeRelationFileReplacementAck,
@@ -125,7 +108,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::replace_direct_file_row(
       (ports.clock)(),
     )
   }
-  let predecessor = self.direct_file_predecessor(row)
   row.drive_file_target_in_original_scope(
     ports.root_primitives,
     task => ports.with_request(journal, task),
@@ -258,7 +240,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::apply_direct_file_rows(
     }
   }
   let mut ledger = prepared.ledger
-  for index, row in rows {
+  fn apply(
+    index : Int32,
+    row : NativeLocalSavedEffectFileRow,
+    predecessor : @row_file.NativeRelationFileReplacementAck?,
+  ) -> Unit raise NativeDirectRegisteredApplicationStop {
     let member_index = row._retained_member_index
     let ordinal = row._retained_row_ordinal
     let claim = application.claims[index]
@@ -338,9 +324,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::apply_direct_file_rows(
       is Err(issue) {
       raise DirectRegisteredApplication(SavedEffectAnswerResume(issue))
     }
-    let observed = self.replace_direct_file_row(journal, ports, row, write, () => {
-      journal.matches_direct_effect_owned_plan(first, active.write, authorize)
-    })
+    let observed = self.replace_direct_file_row(
+      journal,
+      ports,
+      row,
+      write,
+      predecessor,
+      () => {
+        journal.matches_direct_effect_owned_plan(first, active.write, authorize)
+      },
+    )
     let ack = match observed {
       Ok(value) => value
       Err(issue) => {
@@ -393,5 +386,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::apply_direct_file_rows(
     }
     ledger = settled
   }
+  drive_original_file_effect_rows(
+    rows,
+    () => {
+      self.direct_writes
+      .rev_iter()
+      .filter_map(write => write.ack.map(ack => (ack.selection(), ack)))
+    },
+    apply,
+  )
   { ..prepared, ledger, }
 }

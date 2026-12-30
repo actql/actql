@@ -520,6 +520,59 @@ test "registered members retain independent ordered frontiers across a cold part
 }
 
 ///|
+async test "the common Effect row loop waits for the original response and preserves each member policy" {
+  for policy in [@effect.HaltMember, @effect.ContinueMember] {
+    let cursor = registered_http_set_progress([
+      { effect_id: "z_sibling", policy: HaltMember, rows: [ItemUnattempted], },
+      {
+        effect_id: "a_original",
+        policy,
+        rows: [ItemSending, ItemUnattempted, ItemUnattempted],
+      },
+    ]).unwrap()
+    let starts : Array[(Int32, Int32)] = []
+    let attempt : async (Int32, Int32) -> Result[
+      @effect.EffectItemProgress,
+      Unit,
+    ] noraise = async fn(member_index, ordinal) noraise {
+      @async.pause()
+      starts.push((member_index, ordinal))
+      let state : @effect.EffectItemProgress = if (member_index, ordinal) ==
+        (1, 1) {
+        ItemUnknown
+      } else {
+        ItemApplied
+      }
+      Ok(state)
+    }
+    assert_true(
+      drive_effect_application_ready_rows(
+        cursor,
+        cursor.frontier().ready,
+        attempt,
+      )
+      is EffectApplicationAdvanced,
+    )
+    assert_eq(starts, [])
+    cursor.settle(1, 0, ItemApplied).unwrap()
+    assert_true(
+      drive_effect_application_ready_rows(
+        cursor,
+        cursor.frontier().ready,
+        attempt,
+      )
+      is EffectApplicationAdvanced,
+    )
+    let expected = match policy {
+      HaltMember => [(1, 1), (0, 0)]
+      ContinueMember => [(1, 1), (1, 2), (0, 0)]
+    }
+    assert_eq(starts, expected)
+    assert_true(cursor.outcome() is SetNeedsReconciliation)
+  }
+}
+
+///|
 test "registered progress funds member positions separately from row storage" {
   let base = registered_effect_application_controls(1L, 3L).unwrap()
   let split = registered_effect_application_controls(2L, 3L).unwrap()

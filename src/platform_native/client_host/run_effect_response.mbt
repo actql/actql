@@ -634,9 +634,16 @@ pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_h
   ],
   NativeLocalInitialHostAttestationIssue,
 ] {
-  self.drive_approved_effect_row_http_with_resume_grant(
+  self
+  .drive_approved_effect_row_http_with_resume_grant(
     preview, member_index, row_index, locator, key, basis, send, max_response_bytes,
   )
+  .map(result => {
+    match result {
+      @effect.Acquired((_, observation)) => @effect.Acquired(observation)
+      @effect.Retained(original) => @effect.Retained(original)
+    }
+  })
 }
 
 ///|
@@ -737,7 +744,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http_
   complete_only_if_cancelled~ : Bool = false,
 ) -> Result[
   @effect.EffectSendClaim[
-    NativeClientEffectHttpObservation[Cause],
+    (NativeClientEffectDispatchClaim, NativeClientEffectHttpObservation[Cause]),
     @effect.EffectLedgerEntry?,
   ],
   NativeLocalInitialHostAttestationIssue,
@@ -785,7 +792,7 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
   complete_only_if_cancelled~ : Bool = false,
 ) -> Result[
   @effect.EffectSendClaim[
-    NativeClientEffectHttpObservation[Cause],
+    (NativeClientEffectDispatchClaim, NativeClientEffectHttpObservation[Cause]),
     @effect.EffectLedgerEntry?,
   ],
   Issue,
@@ -832,9 +839,9 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
           operations,
           retain_staged~,
         )
-      }).map(_ => EffectHttpResponseSaved(dispatch))
+      }).map(_ => (dispatch, EffectHttpResponseSaved(dispatch)))
     },
-    (_, cause) => EffectHttpProvenUnsent(cause),
+    (dispatch, cause) => (dispatch, EffectHttpProvenUnsent(cause)),
     dispatch => {
       record(
         dispatch,
@@ -843,8 +850,8 @@ async fn[Cause, Issue] run_native_effect_http_with_journal(
           abandon,
           complete_only_if_cancelled~,
         ),
-      )
+      ).map(_ => dispatch)
     },
-    (_, cause) => EffectHttpUncertain(cause),
+    (dispatch, cause) => (dispatch, EffectHttpUncertain(cause)),
   )
 }

@@ -598,7 +598,11 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
     capture, continuation, operation, rows, root_primitives, in_business, current,
     retain,
   )
-  for row in rows {
+  drive_original_file_effect_rows(rows, () => work.acknowledgments.rev_iter(), (
+    _,
+    row,
+    predecessor,
+  ) => {
     let member_index = row._retained_member_index
     let ordinal = row._retained_row_ordinal
     let original = continuation
@@ -654,12 +658,6 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
     // sets its next physical generation. Logical target authority stays with
     // the current row and provider, even when another collection wrote last.
     let selection = row._retained_row_binding._retained_selection
-    let mut predecessor = None
-    for (prior, ack) in work.acknowledgments {
-      if prior.directory == selection.directory && prior.name == selection.name {
-        predecessor = Some(ack)
-      }
-    }
     work.drive_approved_file_target(
       capture,
       continuation,
@@ -707,7 +705,7 @@ fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
       ) => work.confirm_pending_file_response(operation, retain)
       issue => raise issue
     }
-  }
+  })
 }
 
 ///|

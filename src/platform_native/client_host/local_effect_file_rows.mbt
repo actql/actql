@@ -199,6 +199,35 @@ fn NativeLocalSavedEffectFileRow::request_text_units(self : Self) -> Int64 {
 }
 
 ///|
+/// Only the most recent acknowledged replacement of this exact File lends
+/// its generation to the next row. Other targets keep their own original.
+fn drive_original_file_effect_rows(
+  rows : Array[NativeLocalSavedEffectFileRow],
+  recent : () -> Iter[
+    (
+      @row_file.NativeRelationFileSelection,
+      @row_file.NativeRelationFileReplacementAck,
+    ),
+  ],
+  apply : (
+    Int32,
+    NativeLocalSavedEffectFileRow,
+    @row_file.NativeRelationFileReplacementAck?,
+  ) -> Unit raise?,
+) -> Unit raise? {
+  for index, row in rows {
+    let target = row._retained_row_binding._retained_selection
+    let predecessor = recent()
+      .find_first(pair => {
+        let (prior, _) = pair
+        prior.directory == target.directory && prior.name == target.name
+      })
+      .map(pair => pair.1)
+    apply(index, row, predecessor)
+  }
+}
+
+///|
 /// Prepare the file operation rows of the same approved Run before dispatch.
 /// Keep each completed row with its caller before preparing the next one.
 pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_original_read(
