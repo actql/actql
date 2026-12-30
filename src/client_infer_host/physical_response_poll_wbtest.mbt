@@ -1015,3 +1015,47 @@ test "original proof returns only measured construction backing after settlement
   assert_true(reclaimed)
   original_composed_test_release(ledger, consumer)
 }
+
+///|
+test "a synchronous settlement returns its original proof construction backing once" {
+  let calls = Ref(0)
+  let (active, ledger, consumer) = original_129_snapshot_start(
+    original_funded_start_provider(calls),
+    65536L,
+    129000L,
+    None,
+  )
+  let (_, prepared, admission, _) = entry_gate_fixture(
+    calls,
+    Ref(evidence_account(@authorization.Allow)),
+    Ref("2026-10-12T00:00:00.000Z"),
+    Ref(Some(egress_fixture_observation())),
+    start_original=Some(() => active),
+    slots=129,
+    prepare_for_entry=original_129_finish,
+  )
+  bind_model_dispatch(active, prepared, admission, _ => true).unwrap()
+  for slot in 0..<129 {
+    guard original_129_finish(active) is Settling(current, ..) else {
+      abort("the synchronous response must reach its original settlement")
+    }
+    assert_eq(current, slot)
+    let settlement = call_settlement(active).unwrap()
+    let proof = attempt_evidence(active, slot).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    assert_true(@model.acknowledge_model_call_settlement(settlement))
+    let after = @resources.ledger_usage(ledger)
+    assert_true(
+      after.reserved_retention_bytes < before.reserved_retention_bytes,
+    )
+    assert_eq(after.held_bytes, before.held_bytes)
+    assert_eq(after.live_reservations, before.live_reservations)
+    assert_true(physical_equal(attempt_evidence(active, slot).unwrap(), proof))
+    assert_false(@model.acknowledge_model_call_settlement(settlement))
+    assert_eq(@resources.ledger_usage(ledger), after)
+    assert_eq(calls.val, slot + 1)
+  }
+  assert_true(original_129_finish(active) is Complete(_, ..))
+  assert_true(cleanup(active).unwrap())
+  original_composed_test_release(ledger, consumer)
+}

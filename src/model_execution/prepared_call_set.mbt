@@ -468,9 +468,13 @@ pub fn acknowledge_model_call_settlement(value : ModelCallSettlement) -> Bool {
     guard call.entry is Some(entry) && entry.slot == value.slot else {
       return false
     }
-    // This boundary changes only the original custody fact. Physical cleanup
-    // callbacks run on a later advance, never inside settlement acknowledgement.
+    // Physical cleanup callbacks run on a later advance. That return owns
+    // the proof shrink for this original call.
     call.settlement_acknowledged = true
+  } else if !retain_settled_model_attempt_proof(value.owner.state, value.slot) {
+    // A synchronous response has already returned to its owner. Its exact
+    // settlement can return construction backing without another I/O step.
+    return false
   }
   value.progress.settlement = None
   true

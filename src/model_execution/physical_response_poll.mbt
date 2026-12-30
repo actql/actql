@@ -484,7 +484,11 @@ fn cleanup_model_physical_call(
     return false
   }
   if !call.retired {
-    if !retain_settled_model_attempt_proof(state, call) {
+    if call.settlement_acknowledged &&
+      call.entry is Some(entry) &&
+      state.attempts.get(entry.slot) is Some(trace) &&
+      physical_equal(entry.trace, trace) &&
+      !retain_settled_model_attempt_proof(state, entry.slot) {
       return false
     }
     call.cleanup = None

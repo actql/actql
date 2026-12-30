@@ -300,24 +300,20 @@ fn grow_original_model_attempt_proof(
 // After both original acknowledgements, the proof's sealed values remain
 // live, but their construction backing no longer does. Preserve the same
 // token, the other slots' retains and the shared writer workspace.
-fn retain_settled_model_attempt_proof(
-  state : ModelState,
-  call : ModelPhysicalCall,
-) -> Bool {
-  guard call.settlement_acknowledged &&
-    call.cleanup_acknowledged &&
-    call.entry is Some(entry) &&
+fn retain_settled_model_attempt_proof(state : ModelState, slot : Int32) -> Bool {
+  guard !state.restored_calls.contains(slot) &&
+    model_slot_send_eligible(state, slot) &&
+    model_outcome_at(state, slot) is Some(Success(_) | NoResponseFailure(_)) &&
     state.attempt_proof_capacity is Some(capacity) &&
-    state.attempts.get(entry.slot) is Some(trace) &&
-    physical_equal(entry.trace, trace) &&
-    trace.evidence is Some(evidence) &&
-    state.physical_plans.get(entry.slot) is Some(plan) else {
+    state.attempts.get(slot) is Some(trace) &&
+    trace.evidence is Some(evidence) else {
     return true
   }
-  guard model_attempt_proof_construction(
-      state.task,
-      model_attempt_proof_report(plan),
-    )
+  let report = match state.physical_plans.get(slot) {
+    Some(plan) => model_attempt_proof_report(plan)
+    None => BaseProof
+  }
+  guard model_attempt_proof_construction(state.task, report)
     is Some((prepaid, _)) &&
     settled_model_attempt_proof_retained_bytes(evidence) is Some(retained) &&
     retained < prepaid else {
