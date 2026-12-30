@@ -27,6 +27,7 @@ fn working_growth_fixture(
     value_nodes: 0L,
     text: 0L,
     measured: 0L,
+    serialization_bytes: 0L,
     funded: 0L,
     retained_funded: 0L,
     retained_outputs: None,
