@@ -345,6 +345,19 @@ async fn InstalledLocalSubmission::run_original_model(
     Ok(value) => value
     Err(issue) => return Err(ModelWork(issue))
   }
+  let file_entry = match file_entry {
+    None => None
+    Some((entry, generations)) =>
+      match
+        entry.with_original_model_publication(
+          publisher,
+          @installed_host.native_client_submitted_intent_reference(accepted),
+          stage => self.retain_publication_stage(stage),
+        ) {
+        Ok(original) => Some((original, generations))
+        Err(issue) => return Err(SourceWork(issue))
+      }
+  }
   operation.with_original_controlled_work(
     namespace_id,
     @host.client_request_authority_scope_cid(request),
@@ -358,10 +371,6 @@ async fn InstalledLocalSubmission::run_original_model(
             store,
             entry,
             generations,
-            (
-              publisher,
-              @installed_host.native_client_submitted_intent_reference(accepted),
-            ),
             attempt,
             clock,
             model,

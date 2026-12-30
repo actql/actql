@@ -533,7 +533,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
 ///|
 enum LocalOriginalModelInputs {
   Values(String)
-  Files(@local_host.NativeClientRelationFileWorkEntry, Array[String])
+  Files(@local_host.NativeOriginalWholeModelFileEntry, Array[String])
 }
 
 ///|
@@ -568,7 +568,17 @@ async fn local_publish_original_model_execution(
       let (entry, generations) = selection.prepare_file_work_entry(
         prepared, compiled, definition, request, publisher,
       )
-      Files(entry, generations)
+      let original = match
+        entry.with_original_model_publication(publisher, reference, stage => {
+          business.retain_original_values_publication_stage(stage, () => ())
+        }) {
+        Ok(original) => original
+        Err(issue) => {
+          business.file.cancel_unclaimed_entry()
+          stop(local_file_open_failure_message(issue))
+        }
+      }
+      Files(original, generations)
     }
   }
   errdefer (if inputs is Files(_, _) { business.file.cancel_unclaimed_entry() })
@@ -612,17 +622,6 @@ async fn local_publish_original_model_execution(
           issue => {
             selection.original.retain_primary(CommandBusinessModel(issue))
           },
-          settlement_reference=Some(reference),
-          content_publication=Some(
-            (
-              publisher,
-              stage => {
-                business.retain_original_values_publication_stage(stage, () => {
-                  ()
-                })
-              },
-            ),
-          ),
         ) {
         Ok(DeferredOriginalFileSourceRefusal(issue)) => {
           // Return the original Read before command unwind. Work cleanup
@@ -654,6 +653,15 @@ async fn local_publish_original_model_execution(
       return_business().map_err(issue => CommandStoreOperation(issue)),
     )
     return waiting
+  }
+  if work is @local_host.DeferredOriginalFileModelRefusal {
+    command_preparation_result(
+      return_business().map_err(issue => CommandStoreOperation(issue)),
+    )
+    selection.original.run_reply = Some(
+      AwaitingFailure("LocalOriginalModelWorkUnavailable"),
+    )
+    return ""
   }
   let prepared_normalization = if inputs is Files(_, _) {
     local_values_publication_payload_limit(run) |> ignore

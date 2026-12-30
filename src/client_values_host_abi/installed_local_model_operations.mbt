@@ -421,7 +421,7 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   let result = if closed is Ok(_) &&
     (
       submission.model.acknowledged_capacity_failure ||
-      stopped.val.bind(run => run.returned_failure()) is Some(_)
+      stopped.val.bind(run => run.returned_unpublished()) is Some(_)
     ) {
     Ok(())
   } else {

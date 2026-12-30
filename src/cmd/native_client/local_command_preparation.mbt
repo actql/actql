@@ -940,7 +940,7 @@ fn LocalCommandPreparationOriginal::close_run_work(
                 wire: state.state_wire(),
               })
             WaitingRun(wire) => observe({ delivery_run_id: None, wire, })
-            ReturnedFailure(saved) =>
+            ReturnedUnpublished(saved) =>
               observe({
                 delivery_run_id: None,
                 wire: local_saved_run_reply(saved),

@@ -176,7 +176,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       let wire = match reply {
         Ok(original) => original
         Err(message) => {
-          guard stopped.val.bind(run => run.returned_failure()) is Some(_) else {
+          guard stopped.val.bind(run => run.returned_unpublished()) is Some(_) else {
             stop(message)
           }
           None
@@ -607,9 +607,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           _ => None
         }
       },
-      retain_publication=Some(stage => {
+      retain_publication=stage => {
         business.retain_original_values_publication_stage(stage, () => ())
-      }),
+      },
     ) {
     Ok(value) => value
     Err(ModelBusiness(issue)) => {

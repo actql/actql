@@ -139,7 +139,6 @@ priv struct NativeStoppedFileModelEvidence {
 ///|
 priv enum NativeFileModelTerminalObservation {
   FailedModel(NativeValuesWorkStart, @publication.BoundModelHttpFailure)
-  RefusedModel(NativeClientWorkFirstStart, @local.LocalModelDispatchRefusal?)
   UnknownModel(NativeValuesWorkStart, NativeStoppedFileModelEvidence)
   AcknowledgedCancellation
 }
@@ -182,13 +181,13 @@ fn NativeClientMockModelWork::file_model_terminal(
 ///|
 fn NativeFileModelTerminal::retain_after_file_return(
   self : Self,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let capture = self.capture
   capture
   .with_original_read(_ => {
     let names = @host.client_compiled_run_result_names(self.compiled)
     let at = (self.clock)()
-    let retained = match self.observation {
+    match self.observation {
       FailedModel(start, proof) =>
         capture.retain_original_work_failure_in_original_read(
           start,
@@ -197,18 +196,6 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           model_failure=Some(proof),
-          returned_models=None,
-          returned_source_credentials=[],
-        )
-      RefusedModel(start, refusal) =>
-        capture.retain_original_work_failure_in_original_read(
-          FirstValuesStart(start),
-          self.publisher,
-          self.reference,
-          names,
-          at,
-          failure_message=Some("The current Account refused Model activation"),
-          values_failure=refusal.map(reason => ModelDispatchFailure(reason)),
           returned_models=None,
           returned_source_credentials=[],
         )
@@ -232,7 +219,6 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
         )
     }
-    retained.map(_ => ())
   })
   .bind(result => result)
 }
@@ -609,7 +595,16 @@ fn NativeLocalStoreOperation::defer_file_model_terminal(
 ) -> Bool {
   guard self.receiver.run_stop_after_return is None else { return false }
   self.receiver.run_stop_after_return = Some(() => {
-    terminal.bind(saved => saved.retain_after_file_return()).map(_ => None)
+    terminal
+    .bind(saved => saved.retain_after_file_return())
+    .map(state => {
+      let returned = ReturnedUnpublished(state)
+      if returned.returned_unpublished() is Some(_) {
+        Some(returned)
+      } else {
+        None
+      }
+    })
   })
   true
 }
@@ -954,6 +949,29 @@ fn NativeClientModelHttpWork::raw_registration_unentered(self : Self) -> Bool {
 }
 
 ///|
+/// A Raw denial can refer only to the original unentered first slot. A
+/// restored Work must carry the same admitted scope and untouched inventory.
+fn NativeClientMockModelWork::raw_denial_scope(
+  self : Self,
+) -> @publication.BoundModelInvocationScope? {
+  guard self.restored_model_entries == 0 && self.scope is Some(scope) else {
+    return None
+  }
+  match self.resumption {
+    None => Some(scope)
+    Some(resumed) if self.claimed_model_resume() is Some(_) &&
+      resumed.input() is Some(input) &&
+      @publication.model_invocation_scope_cid(input.scope) ==
+      @publication.model_invocation_scope_cid(scope) &&
+      resumed.inventory() is Some(prefix) &&
+      prefix.inventory.entered_slots == 0 &&
+      !prefix.inventory.unresolved &&
+      prefix.slots.get(0) is Some(Untouched) => Some(scope)
+    Some(_) => None
+  }
+}
+
+///|
 fn NativeClientMockModelWork::closed_http_dispatch_refusal(
   self : Self,
 ) -> @local.LocalModelDispatchRefusal? {
@@ -974,12 +992,7 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
       self.entry_attempt is None &&
       self.acknowledged_http_call is None &&
       http.raw_registration_unentered() &&
-      self.restored_model_entries == 0 &&
-      self.resumption is Some(resumed) &&
-      resumed.inventory() is Some(prefix) &&
-      prefix.inventory.entered_slots == 0 &&
-      !prefix.inventory.unresolved &&
-      prefix.slots.get(0) is Some(Untouched) &&
+      self.raw_denial_scope() is Some(_) &&
       @infer.stopped_attempt_count(active) == Some(0) &&
       !@infer.unknown_calls(active) else {
       return None
@@ -1212,32 +1225,36 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             Err(issue) => return Err(issue)
           }
           if self.entry_refusal is Some(RawDenied(attempt)) {
-            guard supersede_producer_stop &&
-              self.resumption is Some(resumed) &&
-              resumed.input() is Some(input) &&
+            guard self.raw_denial_scope() is Some(original_scope) &&
               dispatch_refusal is Some(AuthorizationRefused) else {
               return Err(CustodyLost)
             }
-            let scope = @publication.model_invocation_scope_cid(input.scope)
-            match
-              read_native_model_captured_input_scope_index(
-                operations.reads.read_bounded,
-                input.receipt.run_definition_cid,
-                (bytes, nodes, depth) => {
-                  fund_native_saved_model_parse(
-                    operations.reads,
-                    bytes,
-                    nodes,
-                    depth,
-                  )
-                },
-              ) {
-              Ok(Some((_, locations))) if locations.any(item => {
-                  item.scope_cid == scope && item.input_cid == input.receipt.cid
-                }) => ()
-              Ok(None) => return Err(Physical(@sqlite.NotFound))
-              Ok(Some(_)) => return Err(CustodyLost)
-              Err(issue) => return Err(issue)
+            let scope = @publication.model_invocation_scope_cid(original_scope)
+            if self.resumption is Some(resumed) {
+              guard supersede_producer_stop && resumed.input() is Some(input) else {
+                return Err(CustodyLost)
+              }
+              match
+                read_native_model_captured_input_scope_index(
+                  operations.reads.read_bounded,
+                  input.receipt.run_definition_cid,
+                  (bytes, nodes, depth) => {
+                    fund_native_saved_model_parse(
+                      operations.reads,
+                      bytes,
+                      nodes,
+                      depth,
+                    )
+                  },
+                ) {
+                Ok(Some((_, locations))) if locations.any(item => {
+                    item.scope_cid == scope &&
+                    item.input_cid == input.receipt.cid
+                  }) => ()
+                Ok(None) => return Err(Physical(@sqlite.NotFound))
+                Ok(Some(_)) => return Err(CustodyLost)
+                Err(issue) => return Err(issue)
+              }
             }
             match
               require_absent_model_attempt(operations.reads, scope, attempt) {

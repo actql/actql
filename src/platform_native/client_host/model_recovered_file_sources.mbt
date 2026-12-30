@@ -1007,6 +1007,39 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
 }
 
 ///|
+/// The selected File entry and the original publication owner share one
+/// binding for generation, observation, and the returned terminal write.
+struct NativeOriginalWholeModelFileEntry {
+  entry : NativeClientRelationFileWorkEntry
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+  retain_stage : (NativeLocalValuesPublicationStage) -> Unit
+}
+
+///|
+pub fn NativeClientRelationFileWorkEntry::with_original_model_publication(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  retain_stage : (NativeLocalValuesPublicationStage) -> Unit,
+) -> Result[NativeOriginalWholeModelFileEntry, NativeClientSourceWorkIssue] {
+  guard self.access is Some(access) &&
+    self.payload is Some((_, _, definition)) &&
+    publisher.operation is Some(operation) &&
+    physical_equal(operation, access.base.operation) &&
+    @host.client_request_identity_relation(
+      publisher.request,
+      access.base.request,
+    )
+    is @host.SameRequest &&
+    @publication.publication_contract_identity(publisher.definition) ==
+    @publication.publication_contract_identity(definition) else {
+    return Err(FileWorkSourceBinding)
+  }
+  Ok({ entry: self, publisher, reference, retain_stage, })
+}
+
+///|
 /// Run the selected File Work with the original Model driver, keeping every
 /// acquired handle on the same File owner for close or publication.
 pub async fn NativeLocalFileRun::drive_original_whole_model(
@@ -1014,7 +1047,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   host : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
-  entry : NativeClientRelationFileWorkEntry,
+  original : NativeOriginalWholeModelFileEntry,
   generations : Array[String],
   attempt : String,
   clock : () -> String,
@@ -1023,23 +1056,15 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   works : Array[NativeClientMockModelWork],
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
-  terminal~ : (NativeLocalPublisherBinding, NativeClientSubmissionReference)? = None,
-  settlement_reference~ : NativeClientSubmissionReference? = None,
-  content_publication~ : (
-    NativeLocalPublisherBinding,
-    (NativeLocalValuesPublicationStage) -> Unit,
-  )? = None,
-  resumed_namespace~ : String? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
+  let { entry, publisher, reference, retain_stage, } = original
   guard self.matches_unused_entry(entry) else {
     return Err(FileWorkSourceBinding)
   }
-  let resumed = match (self.model_recovery, resumed_namespace) {
-    (None, None) => None
-    (Some(original), Some(namespace_id)) => Some((original, namespace_id))
-    _ => return Err(FileWorkSourceBinding)
-  }
+  let resumed = self.model_recovery.map(original => {
+    (original, publisher.namespace_id)
+  })
   let results : NativeWholeModelResults = {
     scope: index => reads.scope(index),
     completed: index => reads.completions().get(index).bind(value => value),
@@ -1081,13 +1106,12 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       }
     },
   }
-  let driver = match (self.model_content, content_publication) {
-    (None, _) => driver
-    (Some(content), Some((publisher, retain))) =>
+  let driver = match self.model_content {
+    None => driver
+    Some(content) =>
       content.with_model_driver(driver, () => {
-        content.finish_file_model_generation(reads, publisher, retain)
+        content.finish_file_model_generation(reads, publisher, retain_stage)
       })
-    (Some(_), None) => return Err(FileWorkSourceBinding)
   }
   let opened = host.open_original_managed_relation_files_source_work(
     operation,
@@ -1112,15 +1136,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   match opened {
     Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
     Err(failure) => {
-      let settlement_terminal = match terminal {
-        Some(_) => terminal
-        None =>
-          settlement_reference.bind(reference => {
-            content_publication.map(value => (value.0, reference))
-          })
-      }
-      if settlement_terminal is Some((publisher, reference)) &&
-        failure.failed_acquisition is Some(stopped) &&
+      if failure.failed_acquisition is Some(stopped) &&
         capture_returned_work_model_scopes(stopped.start, works, publisher)
         is Some(scopes) {
         self.retain_source_failure(
@@ -1150,9 +1166,8 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
         }
       }
       if failure.issue() is LocalExecution(Fenced) &&
-        failure.model_start is Some(start) &&
-        settlement_terminal is Some((publisher, reference)) {
-        let retain_capacity = content_publication.map(value => value.1)
+        failure.model_start is Some(start) {
+        let retain_capacity = Some(retain_stage)
         if operation.defer_model_raw_capacity_refusal(
             publisher,
             reference,
@@ -1181,32 +1196,30 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
-        LocalExecution(ModelActivationRefused | ModelDispatchRefused(_)) if terminal
-          is Some((publisher, reference)) &&
-          failure.failed_initial_model is Some(start) &&
-          works is [first, ..] &&
-          (
-            failure.issue() is LocalExecution(ModelDispatchRefused(_)) ||
-            works.iter().all(work => !work.entry_recorded)
-          ) => {
-          let refusal = match failure.issue() {
-            LocalExecution(ModelDispatchRefused(reason)) => Some(reason)
+        issue => {
+          let refusal = match issue {
+            LocalExecution(
+              ModelActivationRefused
+              | ModelDispatchRefused(_) as refused,
+            ) => Some(original_values_terminal_failure(Execution(refused)))
             _ => None
           }
-          self.model_terminal = Some(
-            Ok(
-              first.file_model_terminal(
-                publisher,
-                reference,
-                RefusedModel(start, refusal),
-              ),
-            ),
-          )
-          Ok(DeferredOriginalFileModelRefusal)
-        }
-        issue => {
-          if terminal is Some((publisher, reference)) &&
-            failure.model_start
+          if refusal is Some(reason) &&
+            failure.model_start is Some(start) &&
+            operation.receiver.capture.defer_returned_model_result_failure(
+              operation,
+              start,
+              publisher,
+              reference,
+              reads.compiled,
+              works,
+              reason,
+              Some(retain_stage),
+              returned_source_credentials=[],
+            ) {
+            return Ok(DeferredOriginalFileModelRefusal)
+          }
+          if failure.model_start
             is Some(
               ResumedModelValuesStart({ owner: CheckpointOwner(claim), .. }) as start,
             ) {
@@ -1224,10 +1237,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               return Ok(DeferredOriginalFileModelRefusal)
             }
           }
-          if terminal is Some((publisher, reference)) &&
-            failure.failed_initial_model is Some(start) &&
-            works.length() == 1 {
-            works[0].file_stop_notice = Some({
+          if failure.model_start is Some(FirstValuesStart(start)) &&
+            works is [work] {
+            work.file_stop_notice = Some({
               operation,
               start,
               publisher,
@@ -1236,8 +1248,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           }
           // A stopped Model can leave an unknown outcome while its original
           // File Work still owns cleanup. The saved state cannot claim stop.
-          if terminal is Some((publisher, reference)) &&
-            native_model_file_stop_proof(
+          if native_model_file_stop_proof(
               reads.file_children_closed(),
               at_file_exit=true,
             )
@@ -1245,7 +1256,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             // Only a single remaining Model can own the unknown attempt.
             // Keep the Entry until the File owner has returned every child.
             if self.model_terminal is None &&
-              failure.failed_initial_model is Some(start) &&
+              failure.model_start is Some(FirstValuesStart(start)) &&
               joined_unfinished_file_model(works.length(), reads.completions())
               is Some(index) &&
               operation.defer_unknown_http_stop(
@@ -1265,7 +1276,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               operation.defer_settled_http_failure(
                 work, start, publisher, reference,
               ) {
-              return Err(issue)
+              return Ok(DeferredOriginalFileModelRefusal)
             }
             for work in works {
               work.retain_scheduled_http_terminal(

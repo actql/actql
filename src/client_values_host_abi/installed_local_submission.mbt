@@ -2746,7 +2746,7 @@ async fn run_installed_local_submission(
     }
     let stopped = Ref(None)
     let cleanup = submission.close_after_physical_children(observe_published_stop=run => {
-      stopped.val = run.returned_failure()
+      stopped.val = run.returned_unpublished()
     })
     if cleanup is Ok(_) {
       original.forget_submission(submission)

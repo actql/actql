@@ -1004,7 +1004,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
       if observe is Some(present) {
         present(state)
       }
-      Some(ReturnedFailure(state))
+      Some(ReturnedUnpublished(state))
     })
   })
   true

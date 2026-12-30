@@ -1343,7 +1343,7 @@ fn NativeClientMockModelWork::persist_entry_in_original_read(
       self.entry_refusal = if issue
         is Transport(RawPolicy(Authorization(@authorization.Denied))) &&
         work.raw_registration_unentered() &&
-        self.claimed_model_resume() is Some(_) &&
+        self.raw_denial_scope() is Some(_) &&
         @model.model_call_entry_persistence_originals(
           entry, prepared, admission,
         )

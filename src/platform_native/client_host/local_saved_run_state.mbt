@@ -261,21 +261,25 @@ fn NativeClientRunJournal::retain_observed_run_state(
 pub enum NativeStoppedRun {
   RetainedRun(String, @host.ClientRunStateOriginal)
   WaitingRun(String)
-  ReturnedFailure(NativeClientSavedRunState)
+  ReturnedUnpublished(NativeClientSavedRunState)
 }
 
 ///|
-/// A reply can borrow the original failed Run only after physical return
-/// and the acknowledged terminal Write. The caller keeps its prior reply
-/// when those facts are unavailable.
-pub fn NativeStoppedRun::returned_failure(
+/// Reply from the stopped original only after its observation committed.
+/// Reconciliation preserves the unknown outcome of the entered operation.
+pub fn NativeStoppedRun::returned_unpublished(
   self : Self,
 ) -> NativeClientSavedRunState? {
   match self {
-    ReturnedFailure(saved) if saved.is_unpublished_terminal() &&
+    ReturnedUnpublished(saved) if saved.is_unpublished_terminal() &&
       saved.owner_observation()
       is Some({ status: Failed, physical_stop_confirmed: true, .. }) =>
       Some(saved)
+    ReturnedUnpublished(saved) if !saved.has_published_manifest() &&
+      saved.owner_observation()
+      is Some(
+        { status: NeedsReconciliation, physical_stop_confirmed: true, .. },
+      ) => Some(saved)
     _ => None
   }
 }

@@ -1176,9 +1176,9 @@ pub fn native_model_resume_observation(
   returned : NativeStoppedRun?,
 ) -> (String, Bool)? {
   match (returned, reply) {
-    (Some(ReturnedFailure(saved) as stopped), _) if stopped.returned_failure()
+    (Some(ReturnedUnpublished(saved) as stopped), _) if stopped.returned_unpublished()
       is Some(_) => Some((saved.wire(), false))
-    (Some(ReturnedFailure(_)), _) => None
+    (Some(ReturnedUnpublished(_)), _) => None
     (Some(RetainedRun(_, state)), _) =>
       Some((state.state_wire(), state.original_manifest() is Some(_)))
     (Some(WaitingRun(wire)), _) => Some((wire, true))

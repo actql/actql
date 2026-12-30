@@ -185,7 +185,7 @@ async fn LocalCommandPreparationOriginal::present_command(
         let stopped = Ref(None)
         command_preparation_result(
           self.close_business_children(
-            Some(run => stopped.val = run.returned_failure()),
+            Some(run => stopped.val = run.returned_unpublished()),
           ),
         )
         guard stopped.val is Some(saved) else { stop(message) }

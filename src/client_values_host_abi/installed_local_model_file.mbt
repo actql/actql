@@ -147,12 +147,8 @@ async fn InstalledLocalSubmission::run_original_file_model(
   host : @installed_host.NativeLocalHostConnection,
   operation : @installed_host.NativeLocalStoreOperation,
   store : @local_store.Store,
-  entry : @installed_host.NativeClientRelationFileWorkEntry,
+  entry : @installed_host.NativeOriginalWholeModelFileEntry,
   generations : Array[String],
-  terminal : (
-    @installed_host.NativeLocalPublisherBinding,
-    @installed_host.NativeClientSubmissionReference,
-  ),
   attempt : String,
   clock : () -> String,
   model : @client.LocalScheduledModelDriver,
@@ -177,10 +173,6 @@ async fn InstalledLocalSubmission::run_original_file_model(
     self.model.work,
     retention,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
-    terminal=Some(terminal),
-    content_publication=Some(
-      (terminal.0, stage => self.retain_publication_stage(stage)),
-    ),
     yield_turn~,
   )
   match (failure(), self.model.issue, opened) {

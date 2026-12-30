@@ -1389,16 +1389,16 @@ test "Model evidence refusal cannot establish a returned stop from a lost owner"
 }
 
 ///|
-test "initial and resumed replies use only the returned original failed Run" {
+test "initial and resumed replies retain only acknowledged unpublished observations" {
   let stored = check_saved_work_diagnostic(
     "returned-effect-failure-reply",
     Some(
       ("ACTQL_E_EXECUTION_LIMIT", "The Source exceeded its original row limit"),
     ),
   )
-  let acknowledged = NativeStoppedRun::ReturnedFailure(stored)
+  let acknowledged = NativeStoppedRun::ReturnedUnpublished(stored)
   assert_true(
-    acknowledged.returned_failure() is Some(original) &&
+    acknowledged.returned_unpublished() is Some(original) &&
     original.wire() == stored.wire(),
   )
   assert_eq(
@@ -1406,13 +1406,59 @@ test "initial and resumed replies use only the returned original failed Run" {
     Some((stored.wire(), false)),
   )
   let observation = stored.owner_observation().unwrap()
-  let pending = NativeStoppedRun::ReturnedFailure({
+  let pending = NativeStoppedRun::ReturnedUnpublished({
     ..stored,
     owner_observation: Some({ ..observation, physical_stop_confirmed: false, }),
   })
-  assert_true(pending.returned_failure() is None)
+  assert_true(pending.returned_unpublished() is None)
   assert_eq(native_model_resume_observation(None, Some(pending)), None)
   assert_true(
-    NativeStoppedRun::WaitingRun(stored.wire()).returned_failure() is None,
+    NativeStoppedRun::WaitingRun(stored.wire()).returned_unpublished() is None,
   )
+  let run_id = "returned-effect-failure-reply"
+  let candidate = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-11-23T00:00:00.000Z",
+    ["answer"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    execution_unknown=true,
+  ).unwrap()
+  for returned in [false, true] {
+    let state = @publication.prepare_run_state_observation(
+      candidate,
+      run_id,
+      0L,
+      65536,
+      8192,
+      64,
+      control=Some({
+        revision: 5,
+        cancellation_requested: false,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: returned,
+      }),
+    ).unwrap()
+    let evidence = state.owner_observation(5L)
+    assert_true(evidence.status is NeedsReconciliation)
+    let wire = state.wire(5L).unwrap()
+    let stopped = NativeStoppedRun::ReturnedUnpublished({
+      ..stored,
+      state_wire: wire,
+      control_revision: 5L,
+      owner_observation: Some(evidence),
+    })
+    assert_eq(
+      native_model_resume_observation(None, Some(stopped)),
+      if returned {
+        Some((wire, false))
+      } else {
+        None
+      },
+    )
+  }
 }

@@ -735,7 +735,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
   retain_model_issue : (NativeClientMockModelIssue) -> Unit,
   entered_business : (Bool) -> Unit,
   original_model_issue~ : () -> NativeClientMockModelIssue?,
-  retain_publication~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
+  retain_publication~ : (NativeLocalValuesPublicationStage) -> Unit,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeOriginalModelDriveIssue] noraise {
   self.operation.with_original_controlled_work(
@@ -744,17 +744,28 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
     @publication.publication_contract_identity(self.original.definition),
     async fn() noraise {
       if file is Some(original) {
+        guard self.terminal.val is Some(publication) else {
+          return Err(ModelFileWork(FileWorkSourceBinding))
+        }
+        let entry = match
+          original.entry.with_original_model_publication(
+            publication.publisher,
+            publication.reference,
+            retain_publication,
+          ) {
+          Ok(entry) => entry
+          Err(issue) => return Err(ModelFileWork(issue))
+        }
         return match
           self.open_whole_file_work(
             host,
             original.file,
-            original.entry,
+            entry,
             original.generations,
             original.attempt,
             original.reads,
             original.retention,
             retain_model_issue,
-            retain_publication~,
             yield_turn~,
           ) {
           Err(LocalExecution(issue)) if restored_unknown_failure(
@@ -773,7 +784,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
           assets,
           now,
           retain_values,
-          retain_publication,
+          Some(retain_publication),
           yield_turn~,
         ) {
         Some(Ok(work)) => Ok(work)
@@ -794,7 +805,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
                 self.works,
                 self.clock,
                 model_issue=original_model_issue(),
-                retain_capacity=retain_publication,
+                retain_capacity=Some(retain_publication),
               ) {
               Ok(RecordedModelInputRefusal(state)) =>
                 return Ok(ObservedOriginalModelRefusal(state))
@@ -849,13 +860,12 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   self : Self,
   host : NativeLocalHostConnection,
   file : NativeLocalFileRun,
-  entry : NativeClientRelationFileWorkEntry,
+  entry : NativeOriginalWholeModelFileEntry,
   generations : Array[String],
   attempt : String,
   reads : NativeLocalModelReadOwnership,
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
-  retain_publication~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
   let plan = self.plan
@@ -882,13 +892,6 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
     self.works,
     retention,
     retain_issue,
-    terminal=self.terminal.val.map(publication => {
-      (publication.publisher, publication.reference)
-    }),
-    content_publication=retain_publication.bind(retain => {
-      self.terminal.val.map(publication => (publication.publisher, retain))
-    }),
-    resumed_namespace=Some(self.namespace_id),
     yield_turn~,
   )
 }
