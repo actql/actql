@@ -8,31 +8,34 @@ fn effect_serialization_inputs_owner(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let join =
-    #|{"from":"left_rows","join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"id":"left.id"}},"as":"joined"},{"assert_rows":{"unique_by":["id"]}}
-  let inference =
-    #|{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"select":["id","outcome"]}
-  let content =
-    #|{"serialize":{"format":"jsonl","fields":["id"],"order_by":[{"id":"asc"}],"name":"joined.jsonl","bounds":{"max_rows":4,"max_bytes":512}},"as":"attachment"},{"select":["name"],"as":"named"}
-  let program =
-    #|{"version":"actql/0.1","id":"two-source-effect-content","stages":[{"id":"joined","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"steps":[CONTENT_STEPS],"results":{"file":{"from":"named","fields":["name"]}}},{"id":"apply","inputs":{"attachment":{"result":{"stage":"joined","result":"file"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"file":{"from":{"stage":"joined","result":"file"}}}}
+  let joined =
+    #|{"id":"capture","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"id":"left.id","amount":"right.amount"}},"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
+  let model_content =
+    #|{"id":"classify","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"joined.jsonl","bounds":{"max_rows":4,"max_bytes":512}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}}
+  let apply =
+    #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"classify","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
+  let program = if model {
+    "{\"version\":\"actql/0.1\",\"id\":\"two-source-model-content-effect\",\"stages\":[" +
+    joined +
+    "," +
+    model_content +
+    "," +
+    apply +
+    "],\"results\":{\"published\":{\"from\":{\"stage\":\"apply\",\"result\":\"out\"}}}}"
+  } else {
+    let content =
+      #|,{"assert_rows":{"unique_by":["id"]}},{"serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"joined.jsonl","bounds":{"max_rows":4,"max_bytes":512}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}}
+    let steps_end =
+      #|],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
+    "{\"version\":\"actql/0.1\",\"id\":\"two-source-effect-content\",\"stages\":[" +
+    joined.replace(old=steps_end, new=content) +
+    "," +
+    apply.replace(old="\"classify\"", new="\"capture\"") +
+    "],\"results\":{\"published\":{\"from\":{\"stage\":\"apply\",\"result\":\"out\"}}}}"
+  }
   prepare_client_effect_computation(
     Unsubmitted,
-    program.replace(
-      old="CONTENT_STEPS",
-      new=join +
-        "," +
-        (if model {
-          inference +
-          "," +
-          content.replace(
-            old="\"fields\":[\"id\"]",
-            new="\"fields\":[\"id\",\"outcome\"]",
-          )
-        } else {
-          content
-        }),
-    ),
+    program,
     Json,
     client_composed_effect_test_environment(base),
     None,
