@@ -92,7 +92,8 @@ fn Store::observe_model_evidence(
   .observe_body_extent(MODEL_EVIDENCE_CUSTODY, address)
   .map_err(issue => Database(issue))
   .bind(header => {
-    guard header.revision == 0L else { return Err(StateCollision) }
+    // Retirement advances the row before releasing its reservation.
+    guard header.revision == 0L else { return Err(RecoveryRequired) }
     let size = header.body_bytes
     if size == effect_capture_parts_reference_bytes.to_int64() ||
       size == @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64() {
