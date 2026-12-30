@@ -1,4 +1,27 @@
 ///|
+fn file_effect_test_first_start(
+  name : String,
+) -> (@sqlite.Database, NativeValuesWorkStart) raise {
+  let (database, journal, request, _, _, _, _) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  journal
+  .bind_publication(
+    request,
+    name,
+    () => true,
+    standalone_journal_access(database),
+  )
+  .unwrap()
+  let first = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  (database, FirstValuesStart(first))
+}
+
+///|
 test "restored Source returns the reservation cause across admission and Work" {
   let limits : Array[@local.ClientSourceCaptureIssue] = [
     Physical(ExecutionLimit),
@@ -66,6 +89,7 @@ test "Source terminal retention separates row rejection from unavailable executi
       LocalExecution(
         Compute(@native_engine.Strategy(Dispatch(Search(MissingTask(0))))),
       ),
+      first_model_start=None,
     )
     .unwrap()
     .diagnostic(),
@@ -78,6 +102,7 @@ test "Source terminal retention separates row rejection from unavailable executi
       LocalExecution(
         Compute(@native_engine.Strategy(Dispatch(Search(StrategyLimit)))),
       ),
+      first_model_start=None,
     )
     .unwrap()
     .diagnostic(),
@@ -111,7 +136,7 @@ test "Source terminal retention separates row rejection from unavailable executi
         terminal || row is RowLimit,
       )
       assert_eq(
-        original_source_compute_refusal(issue).map(failure => {
+        original_source_compute_refusal(issue, first_model_start=None).map(failure => {
           failure.diagnostic()
         }),
         if row is RowLimit {
@@ -177,9 +202,10 @@ test "Source execution retains an input row refusal without treating an unknown 
         } else {
           assert_true(saved.0 is None)
         }
-        let actual = original_source_compute_refusal(issue).map(failure => {
-          failure.diagnostic()
-        })
+        let actual = original_source_compute_refusal(
+          issue,
+          first_model_start=None,
+        ).map(failure => failure.diagnostic())
         assert_eq(
           actual,
           if confirmed {
@@ -200,24 +226,23 @@ test "Source execution retains an input row refusal without treating an unknown 
 ///|
 test "initial File Model item refusal is distinct from Compute and resumed failures" {
   let name = "first-file-model-item-limit"
-  let (database, journal, request, _, _, _, _) = run_observation_reuse_fixture(
-    name,
-  )
+  let (database, start) = file_effect_test_first_start(name)
   defer database.close_checked().unwrap()
-  journal.operation_active = false
-  journal.invalidate_operation_record()
-  journal
-  .bind_publication(
-    request,
-    name,
-    () => true,
-    standalone_journal_access(database),
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let observer = open_native_client_run_journal(reopened, 8).unwrap()
+  assert_true(
+    claim_native_client_retained_work_first_start(observer, start.request(), () => {
+      true
+    })
+    is Err(NeedsOriginalReconciliation),
   )
-  .unwrap()
-  let first = claim_native_client_retained_work_first_start(journal, request, () => {
-    true
-  }).unwrap()
-  let cold = { ..first, origin: ObservedModelTerminal, }
+  let (target, claim, _) = entered_target_read_test(
+    "model-item-limit-target-resume",
+  )
+  defer target.database.close_checked().unwrap()
+  let target_resume = claim.effect_work_start().unwrap()
+  assert_true(target_resume is ResumedTargetReadValuesStart(_))
   let leaf = model_item_limit_compute_issue(@infer.Model(@model.ItemLimit)).unwrap()
   assert_true(leaf is @connector.ModelItemLimit)
   assert_true(model_item_limit_compute_issue(@infer.InvalidAdvance) is None)
@@ -230,28 +255,23 @@ test "initial File Model item refusal is distinct from Compute and resumed failu
     let request_issue : NativeClientSourceWorkIssue = LocalExecution(execution)
     let refusal = original_source_compute_refusal(
       request_issue,
-      first_model_start=Some(FirstValuesStart(first)),
+      first_model_start=Some(start),
     ).unwrap()
     assert_eq(
       refusal.diagnostic(),
       ("ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit"),
     )
     assert_true(
-      file_effect_terminal_failure(
-        cause,
-        first_model_start=Some(FirstValuesStart(first)),
-      )
+      file_effect_terminal_failure(cause, start~)
       is Some(SourceRefused(ModelItemLimit)),
     )
-    assert_true(file_effect_terminal_failure(cause, resumed=true) is None)
     assert_true(
-      file_effect_terminal_failure(
-        cause,
-        first_model_start=Some(FirstValuesStart(cold)),
-      )
+      file_effect_terminal_failure(cause, start=target_resume) is None,
+    )
+    assert_true(
+      original_source_compute_refusal(request_issue, first_model_start=None)
       is None,
     )
-    assert_true(original_source_compute_refusal(request_issue) is None)
   }
 }
 
@@ -263,7 +283,10 @@ test "Source Compute retains the confirmed request memory refusal" {
     1152L,
     50331648L,
   )
-  let failure = original_source_compute_refusal(LocalExecution(Driver(issue))).unwrap()
+  let failure = original_source_compute_refusal(
+    LocalExecution(Driver(issue)),
+    first_model_start=None,
+  ).unwrap()
   let (code, message) = failure.diagnostic()
   assert_eq(code, "ACTQL_E_EXECUTION_LIMIT")
   assert_true(
@@ -274,6 +297,7 @@ test "Source Compute retains the confirmed request memory refusal" {
   assert_true(
     original_source_compute_refusal(
       LocalExecution(Driver(Execution(Physical(@resources.ForeignOwner)))),
+      first_model_start=None,
     )
     is None,
   )
@@ -353,6 +377,10 @@ test "Resident Compute search limits preserve the refused dimension" {
 
 ///|
 test "Effect preparation reports the refused memory dimension" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-preparation-capacity",
+  )
+  defer database.close_checked().unwrap()
   let limits : Array[(@resources.LedgerIssue, String)] = [
     (RetentionLimit, "retained"),
     (ExecutionLimit, "execution"),
@@ -365,7 +393,7 @@ test "Effect preparation reports the refused memory dimension" {
       NativeLocalFileEffectTargetIssue::Managed(Ledger(limit)),
     ]
     for issue in failures {
-      let refusal = file_effect_terminal_failure(issue).unwrap()
+      let refusal = file_effect_terminal_failure(issue, start~).unwrap()
       assert_eq(
         refusal.diagnostic(),
         (
@@ -378,6 +406,7 @@ test "Effect preparation reports the refused memory dimension" {
   assert_true(
     file_effect_terminal_failure(
       NativeLocalDirectFileEffectIssue::Evidence(Coverage),
+      start~,
     )
     is None,
   )
@@ -385,6 +414,10 @@ test "Effect preparation reports the refused memory dimension" {
 
 ///|
 test "Effect review reports only confirmed Store exhaustion across both save boundaries" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-review-store-capacity",
+  )
+  defer database.close_checked().unwrap()
   let last_object : NativeClientRunJournalIssue = PublicationObservation(
     Database(CapacityExceeded),
   )
@@ -395,6 +428,7 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
   for issue in confirmed {
     let refusal = file_effect_terminal_failure(
       NativeLocalDirectFileEffectIssue::Review(Persistence(issue)),
+      start~,
     ).unwrap()
     assert_eq(
       refusal.diagnostic(),
@@ -421,6 +455,7 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
     assert_true(
       file_effect_terminal_failure(
         NativeLocalDirectFileEffectIssue::Review(Persistence(issue)),
+        start~,
       )
       is None,
     )
@@ -429,10 +464,15 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
 
 ///|
 test "Effect review distinguishes replacement capacity from an unconfirmed rollback" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-review-unconfirmed-rollback",
+  )
+  defer database.close_checked().unwrap()
   let definite = file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::Review(
       Persistence(Review(Journal(CapacityExceeded))),
     ),
+    start~,
   ).unwrap()
   assert_eq(
     definite.diagnostic(),
@@ -450,6 +490,7 @@ test "Effect review distinguishes replacement capacity from an unconfirmed rollb
       NativeLocalDirectFileEffectIssue::Review(
         Persistence(Review(Journal(unknown))),
       ),
+      start~,
     )
     is None,
   )
@@ -485,8 +526,13 @@ test "Direct Effect ledger funds Run row measurement before retaining output" {
 
 ///|
 test "Direct Effect ledger only reports acknowledged reservation refusals as capacity" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-ledger-capacity",
+  )
+  defer database.close_checked().unwrap()
   let confirmed = file_effect_terminal_failure(
     NativeDirectRegisteredApplicationStop::DirectRegisteredLedgerReservationRefused,
+    start~,
   ).unwrap()
   assert_eq(
     confirmed.diagnostic(),
@@ -511,6 +557,7 @@ test "Direct Effect ledger only reports acknowledged reservation refusals as cap
         NativeDirectRegisteredApplicationStop::DirectRegisteredPreparation(
           SavedEffectAnswerAdoption(original),
         ),
+        start~,
       )
       is None,
     )
@@ -573,6 +620,10 @@ test "Source installation limits and unsupported programs retain distinct prepar
 
 ///|
 test "only confirmed File listing evidence capacity supplies an Effect terminal diagnostic" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-listing-evidence-limit",
+  )
+  defer database.close_checked().unwrap()
   let confirmed : Array[Error] = [
     NativeLocalFileEffectAcquisitionIssue::Advance(
       Document(ListingLimit(ListingEvidence)),
@@ -587,7 +638,7 @@ test "only confirmed File listing evidence capacity supplies an Effect terminal 
   ]
   for failure in confirmed {
     assert_eq(
-      file_effect_terminal_failure(failure).unwrap().diagnostic(),
+      file_effect_terminal_failure(failure, start~).unwrap().diagnostic(),
       (
         "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
       ),
@@ -598,6 +649,7 @@ test "only confirmed File listing evidence capacity supplies an Effect terminal 
       NativeLocalFileEffectAcquisitionIssue::Advance(
         Row(Source(ListingLimitUnresolved(ListingEvidence))),
       ),
+      start~,
     )
     is None,
   )
@@ -605,6 +657,16 @@ test "only confirmed File listing evidence capacity supplies an Effect terminal 
 
 ///|
 test "Pure and Effect retain the same unresolved Source provider outcome after return" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-site-provider-outcome",
+  )
+  defer database.close_checked().unwrap()
+  let (target, claim, _) = entered_target_read_test(
+    "site-provider-outcome-target-resume",
+  )
+  defer target.database.close_checked().unwrap()
+  let target_resume = claim.effect_work_start().unwrap()
+  assert_true(target_resume is ResumedTargetReadValuesStart(_))
   assert_false(source_provider_outcome_unresolved(None))
   for
     (failure, pending) in [
@@ -614,9 +676,9 @@ test "Pure and Effect retain the same unresolved Source provider outcome after r
       (AccountDenied, false),
     ] {
     assert_eq(source_provider_outcome_unresolved(Some(failure)), pending)
-    for resumed in [false, true] {
+    for start in [start, target_resume] {
       let issue = NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure)
-      guard file_effect_terminal_failure(issue, resumed~)
+      guard file_effect_terminal_failure(issue, start~)
         is Some(SourceRefused(original)) else {
         fail("missing Source refusal")
       }
@@ -628,10 +690,15 @@ test "Pure and Effect retain the same unresolved Source provider outcome after r
 
 ///|
 test "keyed Source content reports a confirmed Store capacity refusal" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-keyed-content-capacity",
+  )
+  defer database.close_checked().unwrap()
   let failure = keyed_content_persist_failure(Database(CapacityExceeded))
   assert_eq(
     file_effect_terminal_failure(
       NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure),
+      start~,
     )
     .unwrap()
     .diagnostic(),
@@ -652,11 +719,15 @@ test "keyed Source content reports a confirmed Store capacity refusal" {
 
 ///|
 test "Effect dependency preparation retains its report without changing terminal eligibility" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-dependency-preparation",
+  )
+  defer database.close_checked().unwrap()
   let issue : @local.ClientInstalledManagedRunIssue = Ledger(RetentionLimit)
   let failure = NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
     issue,
   )
-  assert_true(file_effect_terminal_failure(failure) is None)
+  assert_true(file_effect_terminal_failure(failure, start~) is None)
   assert_eq(
     native_local_effect_dependency_inventory_detail(issue),
     "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Ledger(resource.retention_limit))",
@@ -671,6 +742,10 @@ test "Effect dependency preparation retains its report without changing terminal
 
 ///|
 test "Model Effect preparation distinguishes confirmed capacity refusals from unobserved Store writes" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-model-preparation-capacity",
+  )
+  defer database.close_checked().unwrap()
   let reservation : Array[(Error, String)] = [
     (
       NativeLocalDirectFileEffectIssue::Evidence(
@@ -687,7 +762,7 @@ test "Model Effect preparation distinguishes confirmed capacity refusals from un
   ]
   for (failure, message) in reservation {
     assert_eq(
-      file_effect_terminal_failure(failure).unwrap().diagnostic(),
+      file_effect_terminal_failure(failure, start~).unwrap().diagnostic(),
       ("ACTQL_E_EXECUTION_LIMIT", message),
     )
   }
@@ -700,6 +775,7 @@ test "Model Effect preparation distinguishes confirmed capacity refusals from un
     assert_true(
       file_effect_terminal_failure(
         NativeLocalDirectFileEffectIssue::Review(Persistence(Store(issue))),
+        start~,
       )
       is None,
     )
@@ -708,6 +784,10 @@ test "Model Effect preparation distinguishes confirmed capacity refusals from un
 
 ///|
 test "a refused write value exposes only the checked field, reason and type" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-write-value-refusal",
+  )
+  defer database.close_checked().unwrap()
   let value = native_local_effect_write_value_refusal(
     "Choices__c", "format", "array",
   )
@@ -717,7 +797,7 @@ test "a refused write value exposes only the checked field, reason and type" {
   ]
   for issue in refusals {
     assert_eq(
-      file_effect_terminal_failure(issue).unwrap().diagnostic(),
+      file_effect_terminal_failure(issue, start~).unwrap().diagnostic(),
       (
         "ACTQL_E_EFFECT_WRITE_VALUE_REFUSED", "The Effect write refused field Choices__c (format, expected array)",
       ),
@@ -726,6 +806,7 @@ test "a refused write value exposes only the checked field, reason and type" {
   assert_true(
     file_effect_terminal_failure(
       NativeLocalFileEffectTargetIssue::RejectedTarget,
+      start~,
     )
     is Some(TargetRefused),
   )
@@ -755,6 +836,10 @@ test "a refused write value exposes only the checked field, reason and type" {
 ///|
 #cfg(target="js")
 test "missing adopted CSV retains the filesystem refusal without exposing its name" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-missing-adopted-csv",
+  )
+  defer database.close_checked().unwrap()
   let directory = create_epoch_test_directory()
   let original = NativeLocalHttpSourceCleanup::new()
   let (root, name) = original
@@ -782,6 +867,7 @@ test "missing adopted CSV retains the filesystem refusal without exposing its na
   for original_failure in [failure, changed] {
     let terminal = file_effect_terminal_failure(
       NativeLocalFileEffectAcquisitionIssue::SiteRefused(original_failure),
+      start~,
     ).unwrap()
     assert_eq(terminal.diagnostic(), failure.diagnostic())
     assert_eq(
@@ -1029,6 +1115,10 @@ fn check_saved_work_diagnostic(
 
 ///|
 test "registered Source and Effect keep the same confirmed acquisition diagnostic" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-registered-acquisition-refusal",
+  )
+  defer database.close_checked().unwrap()
   let cases : Array[(@resident.ResidentSourceComputeIssue, String)] = [
     (Acquisition(Database(Query("private"))), "ACTQL_E_SOURCE_READ_UNAVAILABLE"),
     (
@@ -1052,14 +1142,15 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
   ]
   for (cause, expected) in cases {
     let failure = NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause)
-    let diagnostic = file_effect_terminal_failure(failure).unwrap().diagnostic()
+    let diagnostic = file_effect_terminal_failure(failure, start~)
+      .unwrap()
+      .diagnostic()
     assert_eq(diagnostic.0, expected)
     assert_false(diagnostic.1.contains("private"))
     assert_eq(
       NativeClientSourceWorkIssue::Work(cause).response_diagnostic(),
       Some(diagnostic),
     )
-    assert_true(file_effect_terminal_failure(failure, resumed=true) is None)
   }
   let pending : Array[@resident.ResidentSourceComputeIssue] = [
     CooperativeAcquisition(
@@ -1075,6 +1166,7 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
     assert_true(
       file_effect_terminal_failure(
         NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause),
+        start~,
       )
       is None,
     )
@@ -1124,6 +1216,10 @@ test "File residual reports only confirmed compute limits after returning its re
 
 ///|
 test "binding and Local residual refusals are not physical Source read failures" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-unconfirmed-registered-acquisition",
+  )
+  defer database.close_checked().unwrap()
   let causes : Array[@resident.ResidentSourceComputeIssue] = [
     Acquisition(ForeignSource),
     Acquisition(InvalidConfiguration),
@@ -1149,6 +1245,7 @@ test "binding and Local residual refusals are not physical Source read failures"
     assert_true(
       file_effect_terminal_failure(
         NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause),
+        start~,
       )
       is None,
     )
@@ -1198,6 +1295,10 @@ test "Whole and registered acquisition agree on declined transport and confirmed
 
 ///|
 test "Effect and Source-only Work retain the same determined input row limit" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-compute-row-limit",
+  )
+  defer database.close_checked().unwrap()
   for
     row in (
       [
@@ -1208,9 +1309,13 @@ test "Effect and Source-only Work retain the same determined input row limit" {
     let issue : @local.LocalValuesExecutionIssue = Driver(
       Configuration(Execution(Rows(0, row))),
     )
-    let source = original_source_compute_refusal(LocalExecution(issue))
+    let source = original_source_compute_refusal(
+      LocalExecution(issue),
+      first_model_start=None,
+    )
     let effect = file_effect_terminal_failure(
       NativeLocalDirectFileEffectIssue::Execution(issue),
+      start~,
     )
     assert_eq(
       source.map(value => value.diagnostic()),

@@ -227,7 +227,8 @@ pub fn NativeClientSourceWorkIssue::is_restored_execution_capacity_refusal(
   match self {
     RestoredSourceCapture(issue) => restored_capture_refusal(issue) is Some(_)
     LocalExecution(_) =>
-      original_source_compute_refusal(self) is Some(ComputeCapacity(_))
+      original_source_compute_refusal(self, first_model_start=None)
+      is Some(ComputeCapacity(_))
     _ => false
   }
 }
@@ -243,7 +244,10 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
     SiteReadFailure(issue) => Some(issue.diagnostic())
     RestoredSourceCapture(issue) =>
       restored_capture_refusal(issue).map(value => value.diagnostic())
-    LocalExecution(_) if original_source_compute_refusal(self)
+    LocalExecution(_) if original_source_compute_refusal(
+        self,
+        first_model_start=None,
+      )
       is Some(ComputeCapacity(_) as capacity) => Some(capacity.diagnostic())
     Work(cause) =>
       registered_acquisition_refusal(cause).map(issue => issue.diagnostic())
@@ -1500,18 +1504,17 @@ priv enum NativeLocalFileEffectTerminalFailure {
 ///|
 fn file_effect_terminal_failure(
   issue : Error,
-  resumed~ : Bool = false,
-  first_model_start~ : NativeValuesWorkStart? = None,
+  start~ : NativeValuesWorkStart,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
     | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
       restored_capture_refusal(issue).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
-      original_source_compute_refusal(LocalExecution(issue), first_model_start~).map(value => {
-          SourceRefused(value)
-        },
-      )
+      original_source_compute_refusal(
+        LocalExecution(issue),
+        first_model_start=Some(start),
+      ).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
@@ -1563,7 +1566,8 @@ fn file_effect_terminal_failure(
       ),
     ) => Some(ReviewStoreCapacityExceeded)
     // A read diagnostic must not make a previously ineligible resume terminal.
-    NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) if !resumed =>
+    NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) if !(start
+      is ResumedModelValuesStart(_)) =>
       registered_acquisition_refusal(cause).map(issue => SourceRefused(issue))
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))
@@ -1644,11 +1648,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     raise failure
   }
   let resumed = start is ResumedModelValuesStart(_)
-  let effect_failure = file_effect_terminal_failure(
-    failure,
-    resumed~,
-    first_model_start=Some(start),
-  )
+  let effect_failure = file_effect_terminal_failure(failure, start~)
   let entered = match self.resumed_model {
     Some((_, group)) if resumed => Some(group.claimed())
     _ => None

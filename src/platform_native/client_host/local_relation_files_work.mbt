@@ -1143,7 +1143,7 @@ fn driver_row_limit(
 ///|
 fn original_source_compute_refusal(
   issue : NativeClientSourceWorkIssue,
-  first_model_start~ : NativeValuesWorkStart? = None,
+  first_model_start~ : NativeValuesWorkStart?,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
     // An acknowledged first start can prove an unsent input refusal. Its
