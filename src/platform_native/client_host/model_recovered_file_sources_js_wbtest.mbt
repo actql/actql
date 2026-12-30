@@ -633,3 +633,26 @@ test "Lookup page adoption follows the committed slot and its own batch after or
     ),
   )
 }
+
+///|
+test "Project Catalog keeps malformed CSV columns distinct from Read funding" {
+  let connections = @host.admit_client_project_connections(
+    (
+      #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"wrong-type"}}}}}}
+    ),
+  ).unwrap()
+  let (path, sources, originals) = funded_adoption_settings_fixture(
+    environment_bytes=2,
+    inventory_bytes=256,
+  )
+  with_funded_adoption_settings(path, sources, true, (journal, issue) => {
+    check_funded_adoption_settings_read(journal, issue, originals)
+    let malformed = journal
+      .with_original_read(_ => {
+        journal.prepare_project_file_catalogs(connections, path, _ => true)
+        is Err(Environment)
+      })
+      .unwrap()
+    assert_true(malformed)
+  })
+}
