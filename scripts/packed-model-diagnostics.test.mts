@@ -75,7 +75,7 @@ test('Effect capture terminal evidence preserves public failure without waiting 
 test('packed Model recovery diagnostics retain bounded labels without original custody or exception data', () => {
   const source = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
   const start = source.indexOf("  if (name === 'model_resume_failed' || name === 'model_recovery_failed') {");
-  const end = source.indexOf("  if (optionalKind && name === 'acquisition_completed') {", start);
+  const end = source.indexOf('\n};', start);
   assert(start > 0 && end > start);
   const observe = new Function('name', 'detail', 'resumeFailures', source.slice(start, end));
   const failures: {name: string; code?: string}[] = [];

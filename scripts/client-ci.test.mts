@@ -657,7 +657,9 @@ test('Source approval narrowing preserves ordinary optional Effect pairs and res
     ['source-approval-committed', 'approved\\n'], ['approval-committed', 'approved\\n'],
   ]) assert.equal(runInNewContext(output, {boundary}), expected);
   assert.ok(script.includes("name === 'effect_resume_failed' || name === 'source_resume_failed'"));
-  assert.ok(script.includes("optionalKind && name === 'acquisition_completed'"));
+  assert.ok(script.includes("/\\bWHERE\\b/iu.test(read.sql), selectedCandidate === 'nativeQuery'"));
+  assert.ok(script.includes('readCommittedRunSourceEvidence(environment.ACTQL_LOCAL_STATE_DIR, ref.runDefinitionCid, expectedDatabases)'));
+  assert.ok(script.includes('assert.deepEqual(pair[0].selections, pair[1].selections,'));
 });
 
 test('packed Source approval keeps independent read and Effect restart counters', () => {
