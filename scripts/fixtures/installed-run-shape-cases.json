@@ -1,0 +1,488 @@
+{
+  "modelPolicies": {
+    "events": {
+      "classification": "unknown",
+      "source_data_policy_cids": [
+        "sha256:6974c0d8f847fa74c6bf7cae27976cd94929da9bed1a63bf22f979c4cdb2331e"
+      ],
+      "source_response_policy_cids": [
+        "sha256:3901f32d1bf95fc778f62e8a7742cb4dbe7651e8c06290cb4015858cee78c234"
+      ],
+      "unknown_provenance": true,
+      "version": "actql-effective-data-policy/0.1"
+    },
+    "eventsAndLabels": {
+      "classification": "unknown",
+      "source_data_policy_cids": [
+        "sha256:66dcb1a277ee99fc09dd6195fb62d6729d7f54b717863766dd2e2986fdba7903",
+        "sha256:6974c0d8f847fa74c6bf7cae27976cd94929da9bed1a63bf22f979c4cdb2331e"
+      ],
+      "source_response_policy_cids": [
+        "sha256:3901f32d1bf95fc778f62e8a7742cb4dbe7651e8c06290cb4015858cee78c234",
+        "sha256:a08072bebf195dd19afa64920223a5e4ffca567e5d980cbeeaa6a4b04c7df173"
+      ],
+      "unknown_provenance": true,
+      "version": "actql-effective-data-policy/0.1"
+    }
+  },
+  "cases": [
+    {
+      "name": "a-m0-w0",
+      "shape": "a",
+      "model": false,
+      "store": false,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "a-m0-w0.json",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-a-m0-w0\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            {\n              \"outcome\": \"text\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "a-m0-w1",
+      "shape": "a",
+      "model": false,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "a-m0-w1.json",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-a-m0-w1\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            {\n              \"outcome\": \"text\"\n            }\n          ],\n          \"as\": \"projected\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"outcome\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 1,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"outcome\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"projected\"\n        }\n      ],\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "a-m1-w0",
+      "shape": "a",
+      "model": true,
+      "store": false,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "a-m1-w0.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-a-m1-w0\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "a-m1-w1",
+      "shape": "a",
+      "model": true,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "a-m1-w1.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-a-m1-w1\",\n  \"stages\": [\n    {\n      \"id\": \"capture\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"input\",\n          \"fields\": [\n            \"id\",\n            \"text\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"main\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"capture\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"outcome\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 1,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"outcome\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"projected\"\n        }\n      ],\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"main\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "b-m0-w0",
+      "shape": "b",
+      "model": false,
+      "store": false,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "b-m0-w0.json",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-b-m0-w0\",\n  \"stages\": [\n    {\n      \"id\": \"main\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        },\n        {\n          \"from\": \"input\",\n          \"select\": [\n            {\n              \"outcome\": \"text\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"publish\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"main\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            \"outcome\"\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"publish\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "b-m0-w1",
+      "shape": "b",
+      "model": false,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "b-m0-w1.json",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-b-m0-w1\",\n  \"stages\": [\n    {\n      \"id\": \"main\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        },\n        {\n          \"from\": \"input\",\n          \"select\": [\n            {\n              \"outcome\": \"text\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"publish\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"main\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            \"outcome\"\n          ],\n          \"as\": \"projected\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"outcome\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 1,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"outcome\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"projected\"\n        }\n      ],\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"publish\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "b-m1-w0",
+      "shape": "b",
+      "model": true,
+      "store": false,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "b-m1-w0.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-b-m1-w0\",\n  \"stages\": [\n    {\n      \"id\": \"main\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        },\n        {\n          \"from\": \"input\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"publish\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"main\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            \"outcome\"\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"answer\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"publish\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "b-m1-w1",
+      "shape": "b",
+      "model": true,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "b-m1-w1.json",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "{\n  \"version\": \"actql/0.1\",\n  \"id\": \"f20-09-b-m1-w1\",\n  \"stages\": [\n    {\n      \"id\": \"main\",\n      \"inputs\": {},\n      \"steps\": [\n        {\n          \"values\": {\n            \"schema\": {\n              \"id\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              },\n              \"text\": {\n                \"type\": \"string\",\n                \"nullable\": false\n              }\n            },\n            \"rows\": [\n              {\n                \"id\": \"original-text\",\n                \"text\": \"first\"\n              }\n            ]\n          },\n          \"as\": \"input\"\n        },\n        {\n          \"from\": \"input\",\n          \"assert_rows\": {\n            \"unique_by\": [\n              \"id\"\n            ]\n          },\n          \"as\": \"unique\"\n        },\n        {\n          \"infer\": {\n            \"contract\": \"model-task:first.v1\",\n            \"key\": \"id\",\n            \"input\": {\n              \"text\": {\n                \"field\": \"text\"\n              }\n            }\n          },\n          \"as\": \"inferred\",\n          \"from\": \"unique\"\n        },\n        {\n          \"from\": \"inferred\",\n          \"select\": [\n            {\n              \"outcome\": \"outcome\"\n            }\n          ],\n          \"as\": \"projected\"\n        }\n      ],\n      \"results\": {\n        \"rows\": {\n          \"from\": \"projected\",\n          \"fields\": [\n            \"outcome\"\n          ]\n        }\n      }\n    },\n    {\n      \"id\": \"publish\",\n      \"inputs\": {\n        \"previous\": {\n          \"result\": {\n            \"stage\": \"main\",\n            \"result\": \"rows\"\n          }\n        }\n      },\n      \"steps\": [\n        {\n          \"from\": \"previous\",\n          \"select\": [\n            \"outcome\"\n          ],\n          \"as\": \"projected\"\n        },\n        {\n          \"as\": \"attachment\",\n          \"serialize\": {\n            \"format\": \"jsonl\",\n            \"fields\": [\n              \"outcome\"\n            ],\n            \"name\": \"one.jsonl\",\n            \"bounds\": {\n              \"max_rows\": 1,\n              \"max_bytes\": 512\n            },\n            \"order_by\": [\n              {\n                \"field\": \"outcome\",\n                \"dir\": \"asc\",\n                \"nulls\": \"last\"\n              }\n            ]\n          },\n          \"from\": \"projected\"\n        }\n      ],\n      \"effects\": {\n        \"save00\": {\n          \"command\": {\n            \"from\": {\n              \"result\": \"answer\"\n            },\n            \"target\": {\n              \"published_store\": {\n                \"target_ref\": \"connector://destination/files\",\n                \"mapping_ref\": \"mapping:destination.local.files.store.v1\"\n              }\n            },\n            \"contract\": \"command:destination.local.files.store.v1\",\n            \"input\": {\n              \"path\": {\n                \"field\": \"name\"\n              },\n              \"content\": {\n                \"field\": \"content\"\n              }\n            }\n          }\n        }\n      },\n      \"results\": {\n        \"answer\": {\n          \"from\": \"attachment\",\n          \"fields\": [\n            \"name\",\n            \"content\",\n            \"media_type\",\n            \"size_bytes\",\n            \"row_count\"\n          ]\n        }\n      }\n    }\n  ],\n  \"results\": {\n    \"answer\": {\n      \"from\": {\n        \"stage\": \"publish\",\n        \"result\": \"answer\"\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "c-m0-w0",
+      "shape": "c",
+      "model": false,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "c-m0-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "WITH seed AS (SELECT id, name FROM local.events WHERE id = 1),\n     narrowed AS (SELECT id, name FROM seed)\nSELECT name AS id, name AS text FROM narrowed\n|> SELECT text AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "c-m0-w1",
+      "shape": "c",
+      "model": false,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "c-m0-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "WITH seed AS (SELECT id, name FROM local.events WHERE id = 1),\n     narrowed AS (SELECT id, name FROM seed)\nSELECT name AS id, name AS text FROM narrowed\n|> SELECT text AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "c-m1-w0",
+      "shape": "c",
+      "model": true,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "c-m1-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "WITH seed AS (SELECT id, name FROM local.events WHERE id = 1),\n     narrowed AS (SELECT id, name FROM seed)\nSELECT name AS id, name AS text FROM narrowed\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "c-m1-w1",
+      "shape": "c",
+      "model": true,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "c-m1-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "WITH seed AS (SELECT id, name FROM local.events WHERE id = 1),\n     narrowed AS (SELECT id, name FROM seed)\nSELECT name AS id, name AS text FROM narrowed\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "d-m0-w0",
+      "shape": "d",
+      "model": false,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": true,
+      "program": "d-m0-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "SELECT e.name AS id, l.name AS text FROM local.events AS e\nJOIN local.labels AS l ON e.id = l.id WHERE e.id = 1\n|> SELECT text AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "d-m0-w1",
+      "shape": "d",
+      "model": false,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": true,
+      "program": "d-m0-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "SELECT e.name AS id, l.name AS text FROM local.events AS e\nJOIN local.labels AS l ON e.id = l.id WHERE e.id = 1\n|> SELECT text AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "d-m1-w0",
+      "shape": "d",
+      "model": true,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": true,
+      "program": "d-m1-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "SELECT e.name AS id, l.name AS text FROM local.events AS e\nJOIN local.labels AS l ON e.id = l.id WHERE e.id = 1\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "d-m1-w1",
+      "shape": "d",
+      "model": true,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": true,
+      "program": "d-m1-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "SELECT e.name AS id, l.name AS text FROM local.events AS e\nJOIN local.labels AS l ON e.id = l.id WHERE e.id = 1\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "e-m0-w0",
+      "shape": "e",
+      "model": false,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "e-m0-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "SELECT name AS id, name AS text, COUNT(*) AS matches\nFROM local.events WHERE id = 1 GROUP BY name\n|> SELECT text AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "e-m0-w1",
+      "shape": "e",
+      "model": false,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "e-m0-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "SELECT name AS id, name AS text, COUNT(*) AS matches\nFROM local.events WHERE id = 1 GROUP BY name\n|> SELECT text AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "e-m1-w0",
+      "shape": "e",
+      "model": true,
+      "store": false,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "e-m1-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "SELECT name AS id, name AS text, COUNT(*) AS matches\nFROM local.events WHERE id = 1 GROUP BY name\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "e-m1-w1",
+      "shape": "e",
+      "model": true,
+      "store": true,
+      "format": "aql",
+      "csv": true,
+      "secondTable": false,
+      "program": "e-m1-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first"
+      ],
+      "source": "SELECT name AS id, name AS text, COUNT(*) AS matches\nFROM local.events WHERE id = 1 GROUP BY name\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "f-m0-w0",
+      "shape": "f",
+      "model": false,
+      "store": false,
+      "format": "aql",
+      "csv": false,
+      "secondTable": false,
+      "program": "f-m0-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [],
+      "source": "SELECT 'key-a' AS id, 'first' AS text\n|> SELECT id, text\n|> SELECT id, text\n|> SELECT text AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "f-m0-w1",
+      "shape": "f",
+      "model": false,
+      "store": true,
+      "format": "aql",
+      "csv": false,
+      "secondTable": false,
+      "program": "f-m0-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "SELECT 'key-a' AS id, 'first' AS text\n|> SELECT id, text\n|> SELECT id, text\n|> SELECT text AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    },
+    {
+      "name": "f-m1-w0",
+      "shape": "f",
+      "model": true,
+      "store": false,
+      "format": "aql",
+      "csv": false,
+      "secondTable": false,
+      "program": "f-m1-w0.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": null,
+      "expectedPosts": [
+        "first",
+        "ok"
+      ],
+      "source": "SELECT 'key-a' AS id, 'first' AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment\n|> SELECT id, assessment.outcome AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> RESULT answer\n"
+    },
+    {
+      "name": "f-m1-w1",
+      "shape": "f",
+      "model": true,
+      "store": true,
+      "format": "aql",
+      "csv": false,
+      "secondTable": false,
+      "program": "f-m1-w1.aql",
+      "expectedRows": [
+        {
+          "outcome": "ok"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\"}\n",
+      "expectedPosts": [
+        "first",
+        "ok"
+      ],
+      "source": "SELECT 'key-a' AS id, 'first' AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment\n|> SELECT id, assessment.outcome AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
+    }
+  ]
+}

@@ -20,7 +20,8 @@ const write = (name: string, value: unknown) => writeFile(name, canonicalText(va
 const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
 
-type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string};
+type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
+  fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -57,9 +58,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const assets = Object.fromEntries(await Promise.all(names.map(async name =>
     [name, await readFile(join(runtime, 'data', name + '.json'), 'utf8')]))) as Record<typeof names[number], string>;
   const eightRows = selection === '--eight-row-source';
+  const fixture = modelProgram?.fixture;
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
     runtimeWire, maxRows: 32,
-    maxArtifactRows: 32, additionalResultNames: ['answer']});
+    maxArtifactRows: 32, additionalResultNames: ['answer'], resultPayloadBytes: fixture?.resultPayloadBytes});
   const directory = join(project, 'source');
   await mkdir(directory, {mode: 0o700});
   for (const name of await readdir(project)) {
@@ -78,8 +80,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const certPath = join(project, 'provider.crt');
   await copyFile(resolve(certificate), certPath);
   const configured = await configureModelTask({project: directory, endpoint: endpoint.href,
-    certPath, dataPolicy: assets['result-policy'], runtimeSha256: localRuntime.sha256,
-    selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode}, itemCount: 1, projectRegistry: false, originalTask: {prompt, task}});
+    certPath, dataPolicy: fixture?.modelDataPolicy === undefined ? assets['result-policy'] : canonicalText(fixture.modelDataPolicy),
+    runtimeSha256: localRuntime.sha256,
+    selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode},
+    itemCount: fixture?.modelItems ?? 1, projectRegistry: false, originalTask: {prompt, task}});
 
   const metadataPeers = caseId === 'direct-project-https' ? [directModelMetadataPeer] : [];
   const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
@@ -172,10 +176,21 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         addDeclaredPolicy('local', resource, 'local/0.1', classification);
       }
     }
-    const connections = {local: {connector: 'local', root: '../data',
-      ...(declaredPolicies.size > 0 && selection !== '--omit-resource-classifications' ? {resourceClassifications} : {}), tables: {events: {
+    const tables = {events: {
       format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
-    }}}, ...(withStore ? {destination: {connector: 'local', root: '../destination'}} : {}),
+    }};
+    if (fixture?.secondTable) {
+      assert(sources === 'csv' || sources === 'csv-file-store');
+      addDeclaredPolicy('local', 'labels', 'local/0.1', 'internal');
+      Object.assign(resourceClassifications, {labels: 'internal'});
+      Object.assign(tables, {labels: {
+        format: 'csv', path: 'labels.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
+      }});
+      account.entries.push(permit('ph1-file-labels', 'labels', ['read'], 'local'));
+    }
+    const connections = {local: {connector: 'local', root: '../data',
+      ...(declaredPolicies.size > 0 && selection !== '--omit-resource-classifications' ? {resourceClassifications} : {}), tables},
+      ...(withStore ? {destination: {connector: 'local', root: '../destination'}} : {}),
       ...(sources === 'file-rest' ? {unused_calendar: {
       connector: 'calendar', api_origin: endpoint.origin, ca_path: certPath,
       credentials: {token: {path: './calendar.token'}},
@@ -191,6 +206,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       const csv = ['id,name', ...rows, ''].join('\n');
       if (eightRows) assert.equal(Buffer.byteLength(csv), 1794);
       await writeFile(join(project, 'data/events.csv'), csv);
+      if (fixture?.secondTable) {
+        await writeFile(join(project, 'data/labels.csv'), 'id,name\n1,first\n2,other\n', {mode: 0o600, flag: 'wx'});
+      }
     }
     if (withStore) {
       await mkdir(join(project, 'destination'), {mode: 0o700});
@@ -203,6 +221,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       const read = await json(join(directory, 'read.json'));
       delete read.native.result_read.data_policy_cids;
       read.native.result_read.accepted_run_policy = true;
+      if (fixture?.resultPayloadBytes !== undefined) read.native.result_read.max_bytes = fixture.resultPayloadBytes;
       await write(join(directory, 'read.json'), read);
     }
     await write(join(directory, 'actql.config.json'), {version: 'actql-config/0.1', connectors: 'connectors.json'});
@@ -231,7 +250,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
 
   if (modelProgram) {
     await writeFile(join(project, modelProgram.file), modelProgram.source, {mode: 0o600, flag: 'wx'});
-    if (selection !== '--mismatched-model-policy' && selection !== '--omit-resource-classifications') {
+    if (fixture === undefined && selection !== '--mismatched-model-policy' && selection !== '--omit-resource-classifications') {
       // Explain against the same Source inputs in a disposable Journal and Store.
       const probe = join(project, 'policy-observation');
       await mkdir(probe, {mode: 0o700});
