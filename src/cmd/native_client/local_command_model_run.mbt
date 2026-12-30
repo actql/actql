@@ -79,10 +79,10 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         components_factory~,
       ) catch {
         issue => {
-          self.original.retain_primary(CommandBusinessModelGraph(issue))
           if issue.model_module_preparation_refusal() is Some(problem) {
             return Err(AcquisitionRefused(problem))
           }
+          self.original.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelModuleUnavailable")
         }
       }
