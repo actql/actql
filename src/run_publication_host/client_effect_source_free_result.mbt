@@ -251,7 +251,7 @@ pub fn issue_preconsumer_computed_effect_results(
     inputs,
   )
   let custody = AcquiredUnit(inputs)
-  let policy = match imported {
+  let (policy, retention_geometry) = match imported {
     None =>
       match
         checked_preconsumer_source_free_effect_result_policy(
@@ -259,7 +259,7 @@ pub fn issue_preconsumer_computed_effect_results(
           retention, max_bytes, max_nodes, max_depth,
         ) {
         Ok(original) =>
-          @publication.captured_effect_dependency_body_cid(original)
+          (@publication.captured_effect_dependency_body_cid(original), None)
         Err(issue) => return Err(issue)
       }
     Some(original) => {
@@ -278,14 +278,17 @@ pub fn issue_preconsumer_computed_effect_results(
           Some(@publication.captured_effect_dependency_body_cid(policy))
         None => prepared_client_effect_publication_data_policy_cid(owner)
       }
-      guard declared is Some(policy) &&
-        @publication.result_retention_policy_construction_geometry(
-          retention, policy, max_bytes, max_nodes, max_depth,
-        )
-        is Ok(None) else {
+      guard declared is Some(policy) else {
         return Err(Context(@publication.ForeignRetention))
       }
-      policy
+      let geometry = match
+        @publication.result_retention_policy_construction_geometry(
+          retention, policy, max_bytes, max_nodes, max_depth,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(Context(@publication.ForeignRetention))
+      }
+      (policy, geometry)
     }
   }
   let current = () => {
@@ -302,6 +305,25 @@ pub fn issue_preconsumer_computed_effect_results(
   }
   if !current() || !results.all(result => retained(result.0)) {
     return Err(ForeignExport)
+  }
+  // An imported predecessor keeps its original retention custody and times.
+  // Its Result binds the checked policy before any Artifact refers to it.
+  let retention = match retention_geometry {
+    None => retention
+    Some(geometry) => {
+      if !fund([("result_retention_policy", geometry)]) ||
+        !current() ||
+        !results.all(result => retained(result.0)) {
+        return Err(ForeignExport)
+      }
+      match
+        @publication.issue_result_retention_for_data_policy(
+          retention, policy, max_bytes, max_nodes, max_depth,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(Context(@publication.ForeignRetention))
+      }
+    }
   }
   let fund_body = (kind, geometry) => fund([(kind, geometry)]) && current()
   let (invocation, scope, relations) = match imported {
