@@ -295,6 +295,36 @@ fn read_native_saved_model_row(
 }
 
 ///|
+// The saved approval is evidence of the issuing claim, not a renewed lease.
+fn read_saved_failed_model_approval(
+  reads : NativeClientJournalReadAccess,
+  checkpoint : NativeClientCheckpointRecord,
+) -> Result[@checkpoint.ResumedApproval, NativeClientRunJournalIssue] {
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  guard checkpoint.verified_wire is Some(wire) &&
+    checkpoint.resume_intent_id is Some(_) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.generation > 0L &&
+    !intent.claimant.is_empty() &&
+    @scalar.utf8_length_within(wire, limits.max_wire_bytes) is Some(bytes) else {
+    return Err(CustodyLost)
+  }
+  fund_native_saved_model_parse(
+    reads,
+    bytes,
+    bytes.min(limits.max_nodes),
+    limits.max_depth,
+  ).bind(_ => {
+    guard @checkpoint.resumed_approval(wire, limits) is Ok(approval) &&
+      approval.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
+      checkpoint.resolution_cid == Some(approval.resolution_cid) else {
+      return Err(CustodyLost)
+    }
+    Ok(approval)
+  })
+}
+
+///|
 // Check the same original Entry whether a response has settled or its outcome
 // is still unknown. The saved Scope is required even for a Pending Entry.
 fn read_native_saved_model_entry(
@@ -307,7 +337,10 @@ fn read_native_saved_model_entry(
   referenced : Bool,
   expected_dependency : NativeModelEntryDependency?,
   resumed_scope~ : @publication.BoundModelInvocationScope? = None,
-  failure_checkpoint~ : NativeClientCheckpointRecord? = None,
+  failure_approval~ : (
+    NativeClientCheckpointRecord,
+    @checkpoint.ResumedApproval,
+  )? = None,
 ) -> Result[
   (
     @publication.RunEvidenceValue,
@@ -369,12 +402,11 @@ fn read_native_saved_model_entry(
       .bind(saved => {
         match
           @model.read_saved_model_response_admission(saved, scope, slot, fund) {
-          Ok(@model.DeferredResponseLookup(claim)) if failure_checkpoint
-            is Some(checkpoint) => {
-            guard checkpoint.verified_wire is Some(wire) &&
-              checkpoint.resume_intent is Some(intent) &&
-              claim.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
-              checkpoint.resolution_cid == Some(claim.resolution_cid) &&
+          Ok(@model.DeferredResponseLookup(claim)) if failure_approval
+            is Some((checkpoint, approval)) => {
+            guard checkpoint.resume_intent is Some(intent) &&
+              claim.checkpoint_cid == approval.checkpoint_cid &&
+              claim.resolution_cid == approval.resolution_cid &&
               checkpoint.resume_intent_id == Some(claim.intent_id) &&
               claim.generation <= intent.generation.to_double() &&
               (
@@ -383,28 +415,8 @@ fn read_native_saved_model_entry(
               ) else {
               return Err(CustodyLost)
             }
-            let limits = @checkpoint.installed_checkpoint_wire_limits()
-            guard @scalar.utf8_length_within(wire, limits.max_wire_bytes)
-              is Some(bytes) else {
-              return Err(CustodyLost)
-            }
-            match
-              fund_native_saved_model_parse(
-                reads,
-                bytes,
-                bytes.min(limits.max_nodes),
-                limits.max_depth,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-            guard @checkpoint.resumed_approval(wire, limits) is Ok(approval) &&
-              approval.checkpoint_cid == claim.checkpoint_cid &&
-              approval.resolution_cid == claim.resolution_cid else {
-              return Err(CustodyLost)
-            }
           }
-          Ok(_) if failure_checkpoint is None => ()
+          Ok(_) if failure_approval is None => ()
           Ok(_) => return Err(CustodyLost)
           Err(@model.Limit) => return Err(CapacityExceeded)
           Err(_) => return Err(CustodyLost)
@@ -414,7 +426,6 @@ fn read_native_saved_model_entry(
         ).map(call => (call, saved.attempt, saved.authority, None))
       })
   }
-  guard failure_checkpoint is None else { return Err(CustodyLost) }
   let dependency = if referenced {
     match
       (
@@ -510,11 +521,26 @@ fn read_native_saved_model_entry(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  // Native persists this same Entry shape before and after approval. A
+  // selected Scope checks the exact fixed call; an unscoped saved locator
+  // continues to use the historical Entry's own scope check.
+  let original = match resumed_scope {
+    Some(scope) if @publication.model_invocation_scope_cid(scope) == scope_cid =>
+      @publication.check_model_invocation_entry_original(
+        scope,
+        slot,
+        @publication.run_evidence_value_json(call),
+        attempt,
+        authority,
+      )
+    Some(_) => return Err(CustodyLost)
+    None =>
+      @publication.check_retained_model_call_entry_scope(
+        definition, scope_cid, call, attempt, authority,
+      )
+  }
   guard @publication.run_evidence_value_identity(attempt) == attempt_cid &&
-    @publication.check_retained_model_call_entry_scope(
-      definition, scope_cid, call, attempt, authority,
-    )
-    is Ok(_) else {
+    original is Ok(_) else {
     return Err(CustodyLost)
   }
   Ok((call, attempt, authority, raw_policy))
@@ -775,6 +801,19 @@ fn read_native_model_settlement_in_snapshot(
     }
     _ => approved
   }
+  let failure_approval = match failure_checkpoint {
+    Some(checkpoint) => {
+      guard resumed_scope is Some(scope) else { return Err(CustodyLost) }
+      match read_saved_failed_model_approval(reads, checkpoint) {
+        Ok(approval) if approval.prepared_invocation_cid ==
+          Some(@publication.model_invocation_scope_prepared_cid(scope)) =>
+          Some((checkpoint, approval))
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+    }
+    None => None
+  }
   let (call, attempt, authority, raw_policy) = match
     read_native_saved_model_entry(
       run,
@@ -786,10 +825,20 @@ fn read_native_model_settlement_in_snapshot(
       referenced,
       expected_dependency,
       resumed_scope~,
-      failure_checkpoint~,
+      failure_approval~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if failure_approval is Some((_, approval)) {
+    let saved_authority = @publication.run_evidence_value_data(authority)
+    guard @canonical.object_field(saved_authority, "basis")
+      is Some(@canonical.String("host_permit")) &&
+      @canonical.object_field(saved_authority, "answering_authority")
+      is Some(@canonical.String(reviewer)) &&
+      reviewer == approval.reviewer_id else {
+      return Err(CustodyLost)
+    }
   }
   let slot_cid = @publication.run_evidence_value_identity(call)
   let authority_cid = @publication.run_evidence_value_identity(authority)
