@@ -150,7 +150,7 @@ test "Snowflake installed response borrows the same run but cannot finish captur
     @row_host.finish_row_run(run).unwrap()
     let before = @resources.ledger_usage(ledger)
     let result = query_capture_original_row_run(run)
-    if residual_bytes < roots {
+    let input = if residual_bytes < roots {
       assert_true(
         result
         is Err(
@@ -162,21 +162,23 @@ test "Snowflake installed response borrows the same run but cannot finish captur
         available == residual_bytes,
       )
       assert_eq(@resources.ledger_usage(ledger), before)
-      snowflake_host_closed(run, ledger)
-      assert_eq(checks.val, 1)
-      continue
+      None
+    } else {
+      let captured = result.unwrap()
+      let source = @row_host.row_capture_source(captured).unwrap()
+      let input = @query.captured_source_storage(source, 10000, 10000).unwrap()
+      assert_true(
+        @execution.producer_storage_cell(input, 0, 1)
+        is Some(@execution.Captured(@admitted.Decimal(decimal))) &&
+        decimal.coefficient == "99999999999999999999999999999999999999",
+      )
+      Some(input)
     }
-    let captured = result.unwrap()
-    let source = @row_host.row_capture_source(captured).unwrap()
-    let input = @query.captured_source_storage(source, 10000, 10000).unwrap()
-    assert_true(
-      @execution.producer_storage_cell(input, 0, 1)
-      is Some(@execution.Captured(@admitted.Decimal(decimal))) &&
-      decimal.coefficient == "99999999999999999999999999999999999999",
-    )
     snowflake_host_closed(run, ledger)
     assert_eq(checks.val, 1)
-    assert_false(@execution.producer_storage_available(input))
+    if input is Some(storage) {
+      assert_false(@execution.producer_storage_available(storage))
+    }
   }
 }
 
