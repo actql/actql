@@ -63,7 +63,8 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 const storeCase = selection === '--project-file-store' && extra.length === 1 &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
-    extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
+    extra[0] === 'sdk-101' || extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
+    extra[0] === 'sdk-listing-publication-capacity' ||
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
     extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery')
   ? extra[0] : undefined;
@@ -6098,13 +6099,15 @@ try {
       for (const entry of storeCase === 'keyed-1-cli' ? ['cli'] as const : entries) {
         await check({kind: 'ordinary', entry, authored}, 'keyed-1', 'keyed-1');
       }
-    } else if (storeCase === 'cli-82' || storeCase === 'cli-101') {
+    } else if (storeCase === 'cli-82' || storeCase === 'cli-101' || storeCase === 'sdk-101') {
       const count = storeCase === 'cli-82' ? 82 : 101;
-      await check({kind: 'single-listing', entry: 'cli', count}, storeCase, storeCase);
-    } else if (storeCase === 'listing-publication-capacity') {
+      const entry = storeCase === 'sdk-101' ? 'sdk' : 'cli';
+      await check({kind: 'single-listing', entry, count}, storeCase, storeCase);
+    } else if (storeCase === 'listing-publication-capacity' || storeCase === 'sdk-listing-publication-capacity') {
+      const entry = storeCase === 'sdk-listing-publication-capacity' ? 'sdk' : 'cli';
       for (const count of [82, 101] as const) {
-        const name = `cli-${count}-publication-capacity`;
-        await check({kind: 'single-listing', entry: 'cli', count, publicationLimit: '64-kib'}, name, name);
+        const name = `${entry}-${count}-publication-capacity`;
+        await check({kind: 'single-listing', entry, count, publicationLimit: '64-kib'}, name, name);
       }
     }
     if (storeCase === undefined || storeCase === 'publication-capacity') {
