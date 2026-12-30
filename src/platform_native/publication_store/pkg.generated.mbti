@@ -43,8 +43,6 @@ pub fn reserve_native_publication_store_entrance(@filesystem.Root, @filesystem.N
 
 pub fn standalone_publication_read_entry() -> NativePublicationReadEntry
 
-pub fn start_native_generated_content_output(@run_publication.ContentByteEncoder) -> Result[NativeGeneratedContentOutput, NativePublicationStoreIssue]
-
 // Errors
 
 // Types and methods
@@ -59,7 +57,6 @@ pub fn CapturedContentCustody::matches_lookup_raw_confirmed(Self, @run_publicati
 pub fn CapturedContentCustody::matches_saved_generated_confirmed(Self, @run_publication.StoredGeneratedContentReference) -> Bool
 pub fn CapturedContentCustody::persist(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::persist_generated_backing(Self, @run_publication.GeneratedContentBacking) -> Result[Unit, NativePublicationStoreIssue]
-pub fn CapturedContentCustody::persist_generated_output(Self, NativeGeneratedContentOutput) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::restore(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 pub fn CapturedContentCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
@@ -155,9 +152,6 @@ pub(all) enum NativeEffectContentOriginal {
   Generated(@run_publication.GeneratedContentReference)
   SavedGenerated(@run_publication.StoredGeneratedContentReference)
 }
-
-type NativeGeneratedContentOutput
-pub fn NativeGeneratedContentOutput::advance(Self, Int32) -> (Result[Bool, @run_publication.ContentSerializationIssue], Int32)
 
 pub struct NativeLocalPreparationRawObservation {
   use_cid : String

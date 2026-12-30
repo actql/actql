@@ -1194,7 +1194,7 @@ pub fn fund_terminal_serialization_store(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  units : @execution.PreparationRepresentationUnits,
+  store_capacity : @execution.ExecutionCapacity,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard owner.content is SerializationContent(plan) &&
     terminal_serialization_run_matches(
@@ -1216,16 +1216,15 @@ pub fn fund_terminal_serialization_store(
   // grown the original prefix before either the Content or Store exists.
   let capacity = prefix.upstream_capacity.unwrap_or(plan.capacity)
   guard physical_equal(ledger, prefix.ledger) &&
-    @execution.preparation_representation_cost(units) is Some(bytes) &&
     @execution.checked_preparation_add_product(
       @execution.execution_capacity_retained_bytes(capacity),
-      bytes,
+      @execution.execution_capacity_retained_bytes(store_capacity),
       1L,
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
       @execution.execution_capacity_execution_bytes(capacity),
-      bytes,
+      @execution.execution_capacity_execution_bytes(store_capacity),
       1L,
     )
     is Some(execution) else {

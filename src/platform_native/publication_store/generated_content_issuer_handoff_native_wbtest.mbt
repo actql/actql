@@ -19,7 +19,7 @@ test "Native Store retains the confirmed generated original when issuer authorit
   let custody = store
     .prepare_generated_content_custody(candidate, holding)
     .unwrap()
-  custody.persist_generated_output(output).unwrap()
+  custody.persist_generated_backing(output).unwrap()
   custody.confirm(4).unwrap()
   let wire = @publication.generated_content_reference_wire(candidate)
   let confirm_original = (_, received) => {

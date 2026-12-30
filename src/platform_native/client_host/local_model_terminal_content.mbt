@@ -172,7 +172,7 @@ fn NativeFileModelContentRun::finish_original_generation(
     Err(issue) => return Err(ModelContent(issue))
   }
   finish_native_generated_content_step(
-    step,
+    ActiveStep(step),
     work.compiled,
     work.definition,
     evidence,

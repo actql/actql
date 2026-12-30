@@ -158,7 +158,7 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   self.custody = None
   let generation = ports.with_request(journal, () => {
     finish_native_generated_content_step(
-      step,
+      ActiveStep(step),
       self.compiled,
       publisher.definition,
       generation_input,

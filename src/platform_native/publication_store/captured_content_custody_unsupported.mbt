@@ -112,24 +112,6 @@ pub fn CapturedContentCustody::matches_saved_generated_confirmed(
 }
 
 ///|
-type NativeGeneratedContentOutput
-
-///|
-pub fn start_native_generated_content_output(
-  _encoder : @publication.ContentByteEncoder,
-) -> Result[NativeGeneratedContentOutput, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn NativeGeneratedContentOutput::advance(
-  _self : Self,
-  _quantum : Int32,
-) -> (Result[Bool, @publication.ContentSerializationIssue], Int32) {
-  (Err(@publication.ContentClosed), 0)
-}
-
-///|
 pub fn CapturedContentCustody::persist(
   _self : Self,
   _bytes : Bytes,
@@ -145,14 +127,6 @@ pub fn CapturedContentCustody::matches_generated_selection(
   _holding : String,
 ) -> Bool {
   false
-}
-
-///|
-pub fn CapturedContentCustody::persist_generated_output(
-  _self : Self,
-  _output : NativeGeneratedContentOutput,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
 }
 
 ///|

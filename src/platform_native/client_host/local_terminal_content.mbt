@@ -5,7 +5,7 @@ priv struct NativeTerminalContent {
   encoder : @publication.ContentByteEncoder
   input : @host.ClientSerializationInput
   evidence : @host.ClientSerializationInputEvidence
-  mut output : @publication_store.NativeGeneratedContentOutput?
+  mut backing : @publication.GeneratedContentBacking?
   demand : @local.ClientSerializationOutputDemand
   work_remaining : Int32
 }
@@ -282,11 +282,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
   if !self.current() {
     return Err(TerminalContentCurrent)
   }
-  let output = match
-    @publication_store.start_native_generated_content_output(encoder) {
-    Ok(value) => value
-    Err(issue) => return Err(TerminalContentStore(issue))
-  }
+  let backing = @publication.start_generated_content_backing(encoder)
   let rows = @host.client_serialization_input_rows(input)
   for row in -1..<rows {
     if row >= 0 {
@@ -301,7 +297,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
         return Err(TerminalContentWorkLimit)
       }
       let granted = Int32::min(32, remaining)
-      let (status, work) = output.advance(granted)
+      let (status, work) = backing.advance(granted)
       if work < 0 || work > granted {
         return Err(TerminalContentWorkLimit)
       }
@@ -325,7 +321,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
     encoder,
     input,
     evidence,
-    output: Some(output),
+    backing: Some(backing),
     demand,
     work_remaining: remaining,
   })
@@ -335,19 +331,15 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
 let terminal_content_read_bytes : Int32 = 4096
 
 ///|
-/// Select the reference and the exact Store construction inventory before its
-/// caller enters the existing resource-owner funding transition.
-fn NativeLocalPublisherBinding::generated_content_reference_selection(
+/// Quote the original backing and the completion kept alongside its Store
+/// custody. The caller retains the reservation on its existing Work.
+fn NativeLocalPublisherBinding::quote_generated_content_backing(
   publisher : Self,
   compiled : @host.ClientCompiledRun,
   encoder : @publication.ContentByteEncoder,
   limits : @values.ReferenceLimits,
 ) -> Result[
-  (
-    @publication.GeneratedContentReference,
-    String,
-    @execution.PreparationRepresentationUnits,
-  ),
+  (@publication.GeneratedContentReference, String, @execution.ExecutionCapacity),
   NativeTerminalContentIssue,
 ] {
   let authority = publisher.target_cid
@@ -380,26 +372,6 @@ fn NativeLocalPublisherBinding::generated_content_reference_selection(
     )
     is Some(inventory) else {
     return Err(TerminalContentOriginal)
-  }
-  Ok((candidate, holding, inventory))
-}
-
-///|
-/// Quote the original backing and the completion kept alongside its Store
-/// custody. The caller retains the reservation on its existing Work.
-fn NativeLocalPublisherBinding::quote_generated_content_backing(
-  publisher : Self,
-  compiled : @host.ClientCompiledRun,
-  encoder : @publication.ContentByteEncoder,
-  limits : @values.ReferenceLimits,
-) -> Result[
-  (@publication.GeneratedContentReference, String, @execution.ExecutionCapacity),
-  NativeTerminalContentIssue,
-] {
-  let (candidate, holding, inventory) = match
-    publisher.generated_content_reference_selection(compiled, encoder, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   let completion : @execution.PreparationRepresentationUnits = {
     record_headers: 2L,
@@ -458,9 +430,16 @@ fn persist_native_generated_content_backing_in_read(
 }
 
 ///|
-/// Seal the generated value under the same completed Content step.
+priv enum NativeGeneratedContentInput {
+  CompletedInput(@host.ClientSerializationInput)
+  ActiveStep(@local.ClientLocalContentStep)
+}
+
+///|
+/// Seal the generated value. The active-step continuation also installs the
+/// completed value into its original execution step.
 fn finish_native_generated_content_step(
-  step : @local.ClientLocalContentStep,
+  input : NativeGeneratedContentInput,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   evidence : @host.ClientSerializationInputEvidence,
@@ -469,10 +448,20 @@ fn finish_native_generated_content_step(
   current : () -> Bool,
   limits : @execution.ValueLimits,
 ) -> Result[@host.ClientSerializationGeneration, NativeTerminalContentIssue] {
-  @local.complete_client_local_content_step(
-    step, compiled, definition, evidence, candidate, reference, current, limits,
-    256,
-  ).map_err(issue => TerminalContentGeneration(issue))
+  let max_name_bytes = 256
+  let completed = match input {
+    CompletedInput(original) =>
+      @host.complete_client_serialization_generation(
+        compiled, definition, original, evidence, candidate, reference, current,
+        limits, max_name_bytes,
+      )
+    ActiveStep(step) =>
+      @local.complete_client_local_content_step(
+        step, compiled, definition, evidence, candidate, reference, current, limits,
+        max_name_bytes,
+      )
+  }
+  completed.map_err(issue => TerminalContentGeneration(issue))
 }
 
 ///|
@@ -566,101 +555,27 @@ fn confirm_native_generated_content_reference(
 }
 
 ///|
-/// The caller retains the exact funded Store child before entering. Require
-/// current publisher, exact encoder and actual Store confirmation before the
-/// existing Core issuer can produce a typed Result row.
+/// Keep this terminal's original prefix reservation and return owner, and
+/// persist the generated extent through the shared Content Store path.
 fn NativeTerminalContent::persist_generation(
   self : Self,
-  candidate : @publication.GeneratedContentReference,
-  custody : @publication_store.CapturedContentCustody,
+  retain : (@publication_store.CapturedContentCustody) -> Unit,
 ) -> Result[NativeCompletedTerminalContent, NativeTerminalContentIssue] {
-  let publisher = self.work.publisher
-  if !self.work.current() {
-    return Err(TerminalContentCurrent)
-  }
-  guard self.demand.result_limits is Some(result_limits) else {
-    return Err(TerminalContentOriginal)
-  }
-  guard @host.client_serialization_byte_holding_cid(
-      self.work.compiled,
-      publisher.definition,
-      publisher.target_cid,
-    )
-    is Some(holding) &&
-    custody.matches_generated_selection(publisher.store, candidate, holding) &&
-    @publication.generated_content_reference_completion_for(
-      candidate,
-      self.encoder,
-    )
-    is Some(_) else {
-    return Err(TerminalContentOriginal)
-  }
-  let persisted = {
-    guard self.output is Some(output) else {
-      return Err(TerminalContentOriginal)
-    }
-    custody.persist_generated_output(output)
-  }
-  match persisted {
-    Ok(_) => self.output = None
-    Err(issue) => return Err(TerminalContentStore(issue))
-  }
-  let (content, current) = match
-    confirm_native_generated_content_reference(
-      candidate,
-      custody,
-      native_generated_content_reference_limits(self.demand),
-      () => self.work.current(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    @host.complete_client_serialization_generation(
-      self.work.compiled,
-      publisher.definition,
-      self.input,
-      self.evidence,
-      candidate,
-      content,
-      current,
-      result_limits.values,
-      256,
-    ) {
-    Ok(generation) =>
-      Ok({
-        work: self.work,
-        generation,
-        demand: self.demand,
-        work_remaining: self.work_remaining,
-      })
-    Err(issue) => Err(TerminalContentGeneration(issue))
-  }
-}
-
-///|
-/// Pay the exact construction before returning the child. The caller keeps
-/// it on the command before any of its fallible writes and verification.
-fn NativeTerminalContent::prepare_custody(
-  self : Self,
-) -> Result[
-  (
-    @publication.GeneratedContentReference,
-    @publication_store.CapturedContentCustody,
-  ),
-  NativeTerminalContentIssue,
-] {
   let work = self.work
   let publisher = work.publisher
   if !work.current() {
     return Err(TerminalContentCurrent)
   }
-  guard self.output is Some(_) else { return Err(TerminalContentOriginal) }
-  let (candidate, holding, units) = match
-    publisher.generated_content_reference_selection(
+  guard self.demand.result_limits is Some(result_limits) &&
+    self.backing is Some(backing) else {
+    return Err(TerminalContentOriginal)
+  }
+  let limits = native_generated_content_reference_limits(self.demand)
+  let (candidate, holding, capacity) = match
+    publisher.quote_generated_content_backing(
       work.compiled,
       self.encoder,
-      native_generated_content_reference_limits(self.demand),
+      limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -671,18 +586,42 @@ fn NativeTerminalContent::prepare_custody(
       publisher.request,
       work.compiled,
       publisher.definition,
-      units,
+      capacity,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(TerminalContentPlan(issue))
   }
-  if !work.current() {
-    return Err(TerminalContentCurrent)
+  let current = () => work.current()
+  let (_, reference, available) = match
+    persist_native_generated_content_backing_in_read(
+      publisher.store,
+      candidate,
+      holding,
+      backing,
+      limits,
+      read_current=current,
+      reference_current=current,
+      retain~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  publisher.store
-  .prepare_generated_content_custody(candidate, holding)
-  .map(custody => (candidate, custody))
-  .map_err(issue => TerminalContentStore(issue))
+  self.backing = None
+  finish_native_generated_content_step(
+    CompletedInput(self.input),
+    work.compiled,
+    publisher.definition,
+    self.evidence,
+    candidate,
+    reference,
+    available,
+    result_limits.values,
+  ).map(generation => {
+    work,
+    generation,
+    demand: self.demand,
+    work_remaining: self.work_remaining,
+  })
 }
 
 ///|
@@ -955,28 +894,23 @@ fn NativeTerminalSerializationWork::prepare_terminal_save(
   self
   .generate_terminal_content()
   .bind(generated => {
-    generated
-    .prepare_custody()
-    .bind(pair => {
-      let (candidate, original) = pair
+    generated.persist_generation(original => {
       custody.val = Some(original)
       retain(GeneratedTerminalContent(original))
-      generated
-      .persist_generation(candidate, original)
-      .bind(completed => {
-        completed
-        .publication_results(retention, result_payload_bytes)
-        .bind(results => {
-          retain(ResultContexts(results))
-          self
-          .publication_service(terminal)
-          .bind(service => {
-            retain(RetainedService(service))
-            completed.prepare_publication(
-              service, results, normalization, authoring, intent, occurrence,
-            )
-          })
-        })
+    })
+  })
+  .bind(completed => {
+    completed
+    .publication_results(retention, result_payload_bytes)
+    .bind(results => {
+      retain(ResultContexts(results))
+      self
+      .publication_service(terminal)
+      .bind(service => {
+        retain(RetainedService(service))
+        completed.prepare_publication(
+          service, results, normalization, authoring, intent, occurrence,
+        )
       })
     })
   })

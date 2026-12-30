@@ -1,13 +1,11 @@
 ///|
 #cfg(target="js")
-fn[Output] content_component_test_bytes(
+fn content_component_test_backing(
   authority : String,
-  start : (@publication.ContentByteEncoder) -> Output,
-  advance : (Output, Int32) -> (
-    Result[Bool, @publication.ContentSerializationIssue],
-    Int32,
-  ),
-) -> (@publication.GeneratedContentReference, Output) raise {
+) -> (
+  @publication.GeneratedContentReference,
+  @publication.GeneratedContentBacking,
+) raise {
   let number = @value_contract.primitive(NumberType, nullable=false)
   let schema = @schema.from_presence_fields(
     [(@schema.Unqualified("id"), number, @schema.Required)],
@@ -37,12 +35,12 @@ fn[Output] content_component_test_bytes(
     max_frames=16,
   ).unwrap()
   @publication.bind_content_byte_input(encoder, 2, () => true).unwrap()
-  let output = start(encoder)
-  assert_true(advance(output, 64).0 is Ok(true))
+  let output = @publication.start_generated_content_backing(encoder)
+  assert_true(output.advance(64).0 is Ok(true))
   for id in [1.0, 2.0] {
     let value = @values.checked_number_value(id, number).unwrap()
     @publication.start_content_byte_row(encoder, _ => Some(value)).unwrap()
-    assert_true(advance(output, 64).0 is Ok(true))
+    assert_true(output.advance(64).0 is Ok(true))
   }
   let completed = @publication.finish_content_bytes(encoder).unwrap()
   assert_eq((completed.row_count, completed.size_bytes), (2, 18))
@@ -73,38 +71,13 @@ fn[Output] content_component_test_bytes(
 
 ///|
 #cfg(target="js")
-fn content_component_test_output(
-  authority : String,
-) -> (
-  @publication.GeneratedContentReference,
-  @publication_store.NativeGeneratedContentOutput,
-) raise {
-  content_component_test_bytes(
-    authority,
-    encoder => {
-      @publication_store.start_native_generated_content_output(encoder).unwrap()
-    },
-    @publication_store.NativeGeneratedContentOutput::advance,
-  )
-}
-
-///|
-#cfg(target="js")
 test "shared backing confirms only the exact encoder and returns the original child on refusal" {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/sdk-installation"
   let filesystem = @node_filesystem.node_local_filesystem()
   let authority = "sha256:" + "1".repeat(64)
-  let (candidate, backing) = content_component_test_bytes(
-    authority,
-    @publication.start_generated_content_backing,
-    @publication.GeneratedContentBacking::advance,
-  )
-  let (_, foreign) = content_component_test_bytes(
-    authority,
-    @publication.start_generated_content_backing,
-    @publication.GeneratedContentBacking::advance,
-  )
+  let (candidate, backing) = content_component_test_backing(authority)
+  let (_, foreign) = content_component_test_backing(authority)
   let limits : @values.ReferenceLimits = {
     max_bytes: 4096,
     max_nodes: 100,
@@ -174,8 +147,10 @@ test "published Content cleanup returns only the selected holding of equal outpu
   let authority = "sha256:" + "1".repeat(64)
   let first = "sha256:" + "a".repeat(64)
   let second = "sha256:" + "b".repeat(64)
-  let (candidate, output) = content_component_test_output(authority)
-  let (equal_candidate, equal_output) = content_component_test_output(authority)
+  let (candidate, output) = content_component_test_backing(authority)
+  let (equal_candidate, equal_output) = content_component_test_backing(
+    authority,
+  )
   assert_eq(
     @publication.generated_content_reference_wire(candidate),
     @publication.generated_content_reference_wire(equal_candidate),
@@ -198,8 +173,8 @@ test "published Content cleanup returns only the selected holding of equal outpu
       assert_false(
         selected.matches_generated_selection(store, equal_candidate, second),
       )
-      selected.persist_generated_output(output).unwrap()
-      sibling.persist_generated_output(equal_output).unwrap()
+      selected.persist_generated_backing(output).unwrap()
+      sibling.persist_generated_backing(equal_output).unwrap()
       selected.confirm(4).unwrap()
       sibling.confirm(4).unwrap()
       return_terminal_content_generation(selected, true).unwrap()
@@ -243,7 +218,7 @@ test "published Content returns its pinned Store before reading the same SQLite 
   let filesystem = @node_filesystem.node_local_filesystem()
   let authority = "sha256:" + "1".repeat(64)
   let holding = "sha256:" + "a".repeat(64)
-  let (candidate, output) = content_component_test_output(authority)
+  let (candidate, output) = content_component_test_backing(authority)
   let request_limits : @resources.LedgerLimits = {
     planning_work: 32,
     attempts: 8,
@@ -320,7 +295,7 @@ test "published Content returns its pinned Store before reading the same SQLite 
           let content = store
             .prepare_generated_content_custody(candidate, holding)
             .unwrap()
-          content.persist_generated_output(output).unwrap()
+          content.persist_generated_backing(output).unwrap()
           content.confirm(4).unwrap()
           (store, bridge, content)
         })

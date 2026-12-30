@@ -113,7 +113,7 @@ fn generated_recovery_fixture(
   @publication.GeneratedContentBinding,
   @admitted.ReferenceLimits,
   @publication.GeneratedContentReference,
-  NativeGeneratedContentOutput,
+  @publication.GeneratedContentBacking,
 ) raise {
   let binding : @publication.GeneratedContentBinding = {
     content_store_id: "generated-recovery-fixture",
@@ -135,7 +135,7 @@ fn generated_recovery_fixture(
     max_text_units: 4096,
   }
   let (encoder, rows) = generated_jsonl_test_input()
-  let output = start_native_generated_content_output(encoder).unwrap()
+  let output = @publication.start_generated_content_backing(encoder)
   assert_true(output.advance(64).0 is Ok(true))
   for row in rows {
     @publication.start_content_byte_row(encoder, _ => Some(row)).unwrap()
@@ -172,12 +172,12 @@ fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
       }
     })
     assert_true(
-      pending.persist_generated_output(output)
+      pending.persist_generated_backing(output)
       is Err(Filesystem(@filesystem.Write("generated commit interrupted"))),
     )
     store.allocation_failure.val = None
     assert_true(
-      pending.persist_generated_output(output) is Err(RecoveryRequired),
+      pending.persist_generated_backing(output) is Err(RecoveryRequired),
     )
     // A missing commit reply cannot prove this generation is safe to discard.
     assert_true(
@@ -267,7 +267,7 @@ test "generated recovery returns private Content on its own live Store before th
           captured_recovery_cid("private-holding"),
         )
         .unwrap()
-      custody.persist_generated_output(output).unwrap()
+      custody.persist_generated_backing(output).unwrap()
       custody.confirm(4).unwrap()
       let generation = custody.generation.unwrap()
       captured_recovery_store(

@@ -171,11 +171,12 @@ test "Native captured Content Store persists exact bytes verifies original custo
 fn native_generated_jsonl(
   authority : String,
   reference_limits : @admitted.ReferenceLimits,
-) -> (@publication.GeneratedContentReference, NativeGeneratedContentOutput) raise {
+) -> (
+  @publication.GeneratedContentReference,
+  @publication.GeneratedContentBacking,
+) raise {
   let (encoder, rows) = generated_jsonl_test_input()
-  let output = start_native_generated_content_output(encoder).captured_content_stage(
-    "retain the fixed Native encoder backing",
-  )
+  let output = @publication.start_generated_content_backing(encoder)
   assert_true(output.advance(64).0 is Ok(true))
   for value in rows {
     @publication.start_content_byte_row(encoder, _ => Some(value)).captured_content_stage(
@@ -233,7 +234,7 @@ test "Native generated Content issues and reopens only under its verified Store 
   let holding = native_payload_cid("generated-content-original-holding")
   let bytes = b"{\"id\":1}\n{\"id\":2}\n"
   assert_eq(
-    output.backing.with_generated_bytes(candidate, (backing, count) => {
+    output.with_generated_bytes(candidate, (backing, count) => {
       (
         backing.length(),
         count,
@@ -285,7 +286,7 @@ test "Native generated Content issues and reopens only under its verified Store 
   )
   assert_true(custody.persist(bytes) is Err(RecoveryRequired))
   assert_true(
-    custody.persist_generated_output(equal_output) is Err(StateCollision),
+    custody.persist_generated_backing(equal_output) is Err(StateCollision),
   )
   assert_true(
     custody.persist_extent(bytes, bytes.length() - 1) is Err(DigestMismatch),
@@ -296,7 +297,7 @@ test "Native generated Content issues and reopens only under its verified Store 
   )
   assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
   custody
-  .persist_generated_output(output)
+  .persist_generated_backing(output)
   .captured_content_stage("persist only the original generated prefix")
   assert_false(custody.matches_generated_confirmed(candidate))
   assert_true(store.close() is Err(CleanupPending))
@@ -929,7 +930,7 @@ test "Native unpublished generated Content retires its exact sealed file and quo
   let custody = store
     .prepare_generated_content_custody(candidate, holding)
     .unwrap()
-  custody.persist_generated_output(output).unwrap()
+  custody.persist_generated_backing(output).unwrap()
   custody.confirm(4).unwrap()
   let generation = custody.generation.unwrap()
   assert_true(store.root.verify_generation(custody.name, generation))

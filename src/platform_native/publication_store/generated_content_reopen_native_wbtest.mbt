@@ -80,7 +80,7 @@ async test "two fresh processes read the same generated Content without a new en
   let custody = store
     .prepare_generated_content_custody(candidate, holding)
     .unwrap()
-  custody.persist_generated_output(output).unwrap()
+  custody.persist_generated_backing(output).unwrap()
   custody.confirm(4).unwrap()
   let wire = @publication.generated_content_reference_wire(candidate)
   let issuer = @admitted.bind_reference_issuer(

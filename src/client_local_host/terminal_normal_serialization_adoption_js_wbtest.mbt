@@ -539,13 +539,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
   complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-  let units : @execution.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 64L,
-  }
+  let store_capacity = @execution.execution_capacity(64L, 64L).unwrap()
   let ledger = f.parent.ledger
   let unentered = @resources.ledger_usage(ledger)
   assert_true(
@@ -554,7 +548,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
       f.request,
       f.compiled,
       f.definition,
-      units,
+      store_capacity,
     )
     is Err(ForeignOriginal),
   )
@@ -587,7 +581,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
       f.request,
       foreign.compiled,
       f.definition,
-      units,
+      store_capacity,
     )
     is Err(ForeignOriginal),
   )
@@ -610,7 +604,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
       f.request,
       f.compiled,
       f.definition,
-      units,
+      store_capacity,
     )
     is Err(Ledger(ExecutionLimit)),
   )
@@ -627,7 +621,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
     f.request,
     f.compiled,
     f.definition,
-    units,
+    store_capacity,
   ).unwrap()
   let after = @resources.ledger_usage(ledger)
   assert_eq(
@@ -645,7 +639,7 @@ test "terminal Content Store funds only the original prefix at its exact remaini
     f.request,
     f.compiled,
     f.definition,
-    units,
+    store_capacity,
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), after)
   @resources.settle_capacity(ledger, blocker).unwrap()

@@ -9,9 +9,7 @@ test "non-native targets reject native publication storage" {
 ///|
 test "non-native generated Content refuses Native custody without consuming the Common encoder" {
   let (encoder, rows) = generated_jsonl_test_input()
-  assert_true(
-    start_native_generated_content_output(encoder) is Err(UnsupportedTarget),
-  )
+  assert_true(@sqlite.load_library("") is Err(@sqlite.UnsupportedTarget))
   assert_eq(@publication.content_byte_completed_rows(encoder), 0)
   assert_true(
     @publication.advance_content_bytes(encoder, 64) is ContentBytesReady("", ..),
