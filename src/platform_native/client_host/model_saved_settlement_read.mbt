@@ -39,33 +39,47 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_in_snapshot(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original = match
-    read_native_model_settlement_in_snapshot(
-      run,
-      binding,
-      store_authority,
-      SavedFailure(locator.0, locator.1),
-      self.max_snapshot_bytes,
-      reads,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let key = match self.read_saved_model_evidence_key(host, reads) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let leaves = match
+  let (original, leaves) = match
     with_saved_model_read(store, entry, read => {
-      self.read_saved_model_leaves(
+      let current = () => {
+        require_entered_model_read_current(authority, run, read)
+      }
+      let selection = if run.checkpoint is None {
+        SavedFailure(locator.0, locator.1)
+      } else {
+        ApprovedFailure(locator.0, locator.1, scope_cid => {
+          self.read_saved_failure_scope(
+            run, scope_cid, read, key, reads, current,
+          )
+        })
+      }
+      let original = match
+        read_native_model_settlement_in_snapshot(
+          run,
+          binding,
+          store_authority,
+          selection,
+          self.max_snapshot_bytes,
+          reads,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      self
+      .read_saved_model_leaves(
         resources,
         read,
         run.definition,
         original,
         key,
         reads,
-        () => require_entered_model_read_current(authority, run, read),
+        current,
       )
+      .map(leaves => (original, leaves))
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -88,6 +102,70 @@ fn NativeLocalJournalCapture::restore_saved_model_failure_in_snapshot(
       original.authority,
       leaves[3],
     ).map_err(_ => CustodyLost)
+  })
+}
+
+///|
+// The retained input supplies the original Scope for Entry verification.
+// A terminal observation cannot reopen the approval or its transport.
+fn NativeLocalJournalCapture::read_saved_failure_scope(
+  self : Self,
+  run : NativeClientRunRecord,
+  scope_cid : String,
+  read : @publication_store.NativePublicationRead,
+  key : Bytes,
+  reads : NativeClientJournalReadAccess,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[@publication.BoundModelInvocationScope, NativeClientRunJournalIssue] {
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
+    return Err(CustodyLost)
+  }
+  current()
+  .bind(_ => read_native_model_captured_input_scope_index(reads, definition_cid))
+  .bind(index => {
+    guard index is Some((revision, body)) else { return Err(CustodyLost) }
+    let nodes = body.length() / @model.MODEL_SCOPE_INDEX_CID_BYTES * 2
+    match fund_native_saved_model_parse(reads, body.length(), nodes, 2) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    guard @model.read_model_scope_index(revision, body) is Some(locations) &&
+      locations.iter().find_first(location => location.scope_cid == scope_cid)
+      is Some(location) else {
+      return Err(CustodyLost)
+    }
+    let receipt : @host.ClientModelCapturedInputReceipt = {
+      owner_id: "model-" + run_id,
+      run_id,
+      run_definition_cid: definition_cid,
+      cid: location.input_cid,
+    }
+    current()
+    .bind(_ => {
+      read
+      .read_model_captured_input(receipt, self.crypto, key, bytes => {
+        self.fund_model_captured_input_store(bytes)
+      })
+      .map_err(issue => PublicationObservation(issue))
+    })
+    .bind(bytes => {
+      fund_native_saved_model_parse(
+        reads,
+        bytes.length(),
+        bytes.length().min(100000),
+        64,
+      )
+      .bind(_ => current())
+      .bind(_ => {
+        @host.read_client_captured_model_input_scope(bytes, scope_cid, receipt).map_err(_ => {
+            CustodyLost
+          },
+        )
+      })
+    })
   })
 }
 

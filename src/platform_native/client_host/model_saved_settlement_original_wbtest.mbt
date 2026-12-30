@@ -385,6 +385,25 @@ test "dependent Model success Journal points select the exact originating slot a
     )
     is Err(CustodyLost),
   )
+  let borrowed_scopes = Ref(0)
+  let approved_failure = ApprovedFailure(failure.0, failure.1, _ => {
+    borrowed_scopes.val += 1
+    Err(CustodyLost)
+  })
+  for original in [run, unclaimed] {
+    assert_true(
+      journal.transaction_with_reads(
+        () => {
+          journal.read_saved_model_settlement_locked(
+            original, binding, store, approved_failure, first_cap, restricted,
+          )
+        },
+        reads=Some(restricted),
+      )
+      is Err(CustodyLost),
+    )
+  }
+  assert_eq(borrowed_scopes.val, 0)
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
   assert_true(selected.original_raw_policy(restricted) is Err(CustodyLost))

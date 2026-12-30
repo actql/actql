@@ -34,7 +34,15 @@ priv struct NativeSavedModelSuccessSelection {
 
 ///|
 priv enum NativeSavedModelSettlementSelection {
-  SavedFailure(String, String) // exact Attempt and Raw from terminal status
+  SavedFailure(String, String) // exact Attempt and Raw from initial terminal status
+  ApprovedFailure(
+    String,
+    String,
+    (String) -> Result[
+      @publication.BoundModelInvocationScope,
+      NativeClientRunJournalIssue,
+    ],
+  )
   DependentSuccess(String, NativeSavedModelSuccessSelection)
   ReferencedSuccess(String, NativeCompletedModelDependencySlot) // producer Scope and exact slot identities
   ResumeSettlement(NativeSavedModelResumeSettlement)
@@ -299,6 +307,7 @@ fn read_native_saved_model_entry(
   referenced : Bool,
   expected_dependency : NativeModelEntryDependency?,
   resumed_scope~ : @publication.BoundModelInvocationScope? = None,
+  failure_checkpoint~ : NativeClientCheckpointRecord? = None,
 ) -> Result[
   (
     @publication.RunEvidenceValue,
@@ -360,7 +369,43 @@ fn read_native_saved_model_entry(
       .bind(saved => {
         match
           @model.read_saved_model_response_admission(saved, scope, slot, fund) {
-          Ok(_) => ()
+          Ok(@model.DeferredResponseLookup(claim)) if failure_checkpoint
+            is Some(checkpoint) => {
+            guard checkpoint.verified_wire is Some(wire) &&
+              checkpoint.resume_intent is Some(intent) &&
+              claim.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
+              checkpoint.resolution_cid == Some(claim.resolution_cid) &&
+              checkpoint.resume_intent_id == Some(claim.intent_id) &&
+              claim.generation <= intent.generation.to_double() &&
+              (
+                claim.generation < intent.generation.to_double() ||
+                claim.claimant == intent.claimant
+              ) else {
+              return Err(CustodyLost)
+            }
+            let limits = @checkpoint.installed_checkpoint_wire_limits()
+            guard @scalar.utf8_length_within(wire, limits.max_wire_bytes)
+              is Some(bytes) else {
+              return Err(CustodyLost)
+            }
+            match
+              fund_native_saved_model_parse(
+                reads,
+                bytes,
+                bytes.min(limits.max_nodes),
+                limits.max_depth,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+            guard @checkpoint.resumed_approval(wire, limits) is Ok(approval) &&
+              approval.checkpoint_cid == claim.checkpoint_cid &&
+              approval.resolution_cid == claim.resolution_cid else {
+              return Err(CustodyLost)
+            }
+          }
+          Ok(_) if failure_checkpoint is None => ()
+          Ok(_) => return Err(CustodyLost)
           Err(@model.Limit) => return Err(CapacityExceeded)
           Err(_) => return Err(CustodyLost)
         }
@@ -369,6 +414,7 @@ fn read_native_saved_model_entry(
         ).map(call => (call, saved.attempt, saved.authority, None))
       })
   }
+  guard failure_checkpoint is None else { return Err(CustodyLost) }
   let dependency = if referenced {
     match
       (
@@ -561,7 +607,8 @@ fn read_native_model_settlement_in_snapshot(
   cancelled~ : @host.ClientAcceptedCancellationHead? = None,
 ) -> Result[NativeSavedModelSettlement, NativeClientRunJournalIssue] {
   let (attempt_cid, selection_valid) = match selection {
-    SavedFailure(attempt, raw) => (attempt, saved_effect_capture_cid_valid(raw))
+    SavedFailure(attempt, raw) | ApprovedFailure(attempt, raw, _) =>
+      (attempt, saved_effect_capture_cid_valid(raw))
     DependentSuccess(attempt, expected) =>
       (
         attempt,
@@ -593,6 +640,18 @@ fn read_native_model_settlement_in_snapshot(
       )
   }
   let resuming = selection is ResumeSettlement(_)
+  let failure_checkpoint = match selection {
+    ApprovedFailure(_, _, _) => {
+      guard run.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        checkpoint.state.status == @publication.Resuming &&
+        !run.cancellation_requested() else {
+        return Err(CustodyLost)
+      }
+      Some(checkpoint)
+    }
+    _ => None
+  }
   let approved = match selection {
     DependentSuccess(_, { approval: Some((resumed, at)), .. } as expected) => {
       guard resumed.owner is CheckpointOwner(claim) &&
@@ -617,7 +676,12 @@ fn read_native_model_settlement_in_snapshot(
   }
   guard run.dispatch_reserved &&
     run.physical_start_claimed &&
-    (resuming || approved is Some(_) || run.checkpoint is None) &&
+    (
+      resuming ||
+      approved is Some(_) ||
+      failure_checkpoint is Some(_) ||
+      run.checkpoint is None
+    ) &&
     run.publication_binding == Some(binding) &&
     selection_valid &&
     saved_effect_capture_cid_valid(attempt_cid) &&
@@ -682,7 +746,7 @@ fn read_native_model_settlement_in_snapshot(
   }
   let ordinal_entry = match selection {
     ResumeSettlement(recorded) => recorded.attempt.has_ordinal
-    _ => approved is Some(_)
+    _ => approved is Some(_) || failure_checkpoint is Some(_)
   }
   guard (!ordinal_entry || settlement_original.settled_at is Some(_)) &&
     settlement_original.location_count() is Some(count) &&
@@ -694,6 +758,21 @@ fn read_native_model_settlement_in_snapshot(
   let scope_cid = settlement_original.scope_cid
   let resumed_scope = match selection {
     ResumeSettlement(recorded) => Some(recorded.scope)
+    ApprovedFailure(_, _, read_scope) => {
+      guard failure_checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint.required_artifact_cid == scope_cid else {
+        return Err(CustodyLost)
+      }
+      match
+        require_original_model_ordinal(reads, scope_cid, slot, attempt_cid) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      match read_scope(scope_cid) {
+        Ok(scope) => Some(scope)
+        Err(issue) => return Err(issue)
+      }
+    }
     _ => approved
   }
   let (call, attempt, authority, raw_policy) = match
@@ -707,6 +786,7 @@ fn read_native_model_settlement_in_snapshot(
       referenced,
       expected_dependency,
       resumed_scope~,
+      failure_checkpoint~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -718,7 +798,7 @@ fn read_native_model_settlement_in_snapshot(
   }
   let resume_location = if resuming { read_location(5) } else { None }
   let (raw_index, attachment_index) = match selection {
-    SavedFailure(_, _) if count == 7 || count == 8 =>
+    SavedFailure(_, _) | ApprovedFailure(_, _, _) if count == 7 || count == 8 =>
       (Some(5), if count == 8 { Some(6) } else { None })
     DependentSuccess(_, expected) if slot == expected.slot &&
       scope_cid == expected.scope_cid =>
@@ -799,7 +879,8 @@ fn read_native_model_settlement_in_snapshot(
   }
   let raw_cid = raw_index.map(index => selected[index])
   let success = match selection {
-    SavedFailure(_, expected) if raw_cid == Some(expected) => None
+    SavedFailure(_, expected) | ApprovedFailure(_, expected, _) if raw_cid ==
+      Some(expected) => None
     DependentSuccess(_, expected) if selected[5] == expected.observation_cid =>
       Some({ observation_cid: selected[5], bundle_cid: selected[count - 1], })
     ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == raw &&
