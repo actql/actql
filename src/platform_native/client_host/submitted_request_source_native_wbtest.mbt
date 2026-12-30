@@ -234,13 +234,28 @@ test "Native static raw Request keeps compiler and original physical retirement"
     1000,
     20,
   ).native_request_stage("Static Native original stage 5")
-  let planned = Ok(
-    @local.request_native_static_plan_view(
-      parent, input, environment, publication, manifests,
+  let finished = Ok(
+    @local.finish_request_checked_computation(
+      parent, input, environment, publication,
     ),
   ) catch {
     issue => Err(issue)
   }
+  finished.native_request_stage("Static Native original computation") |> ignore
+  let planned = @local.request_prepared_static_view(
+    parent,
+    input,
+    manifests,
+    StaticPlan(false),
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
+  )
   let mut view : String? = Some(
     planned.native_request_stage("Static Native original stage 6"),
   )

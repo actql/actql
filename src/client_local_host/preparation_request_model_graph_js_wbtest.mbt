@@ -5304,41 +5304,49 @@ test "static Model Plan consumes only the same original graph and retains its in
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
   )
   let checks = parent._observed_semantic_check_calls
-  for graphs in [[], [foreign_graph]] {
-    assert_true(
-      (Ok(
-        request_prepared_static_plan_view(
-          parent,
-          input,
-          request_program_module_manifests(),
-          65536,
-          8192,
-          64,
-          infers=graphs,
-        ),
-      ) catch {
-        issue => Err(issue)
-      })
-      is Err(Preparation(Policy)),
-    )
-    assert_true(parent.phase == EffectPlanReserved)
-    assert_true(
-      physical_equal(
-        @resources.preparation_body_borrow_value(holder).unwrap(),
-        prepared,
-      ),
-    )
+  let manifests = request_program_module_manifests()
+  let options : ClientRequestStaticReadOptions = {
+    limits: (65536, 8192, 64),
+    max_work: 10000,
+    model_content_policy_wire: None,
+    infers: [graph],
+    debug_entry_installed: false,
+    effect_debug_entry_installed: false,
   }
-  let wire = request_prepared_static_plan_view(
+  for graphs in [[], [foreign_graph]] {
+    for presentation in [StaticPlan(false), StaticExplanation(None)] {
+      assert_true(
+        request_prepared_static_view(parent, input, manifests, presentation, {
+          ..options,
+          infers: graphs,
+        })
+        is Err(Preparation(Policy)),
+      )
+      assert_true(parent.phase == EffectPlanReserved)
+      assert_true(
+        physical_equal(
+          @resources.preparation_body_borrow_value(holder).unwrap(),
+          prepared,
+        ),
+      )
+    }
+  }
+  let wire = request_prepared_static_view(
     parent,
     input,
-    request_program_module_manifests(),
-    65536,
-    8192,
-    64,
-    infers=[graph],
-  )
+    manifests,
+    StaticPlan(false),
+    options,
+  ).unwrap()
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
+  let explanation = request_prepared_static_view(
+    parent,
+    input,
+    manifests,
+    StaticExplanation(None),
+    options,
+  ).unwrap()
+  assert_eq(static_explanation_test_facets(explanation).plan, wire)
   assert_eq(parent._observed_semantic_check_calls, checks)
   assert_true(parent.effect_plan is None)
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
@@ -5405,13 +5413,19 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
     input,
     static_models=true,
   ).unwrap()
-  let wire = request_prepared_static_plan_view(
+  let wire = static_plan_test_wire(
     parent,
     input,
     request_program_module_manifests(),
-    65536,
-    8192,
-    64,
+    false,
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
   )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_true(

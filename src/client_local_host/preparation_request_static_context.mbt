@@ -10,6 +10,17 @@ pub(all) enum ClientRequestStaticContextIssue {
 }
 
 ///|
+/// Preserve the preparation diagnostic used by the original Plan projection.
+pub fn ClientRequestStaticContextIssue::plan_terminal_issue(
+  self : Self,
+) -> ClientRequestTerminalIssue {
+  match self {
+    Preparation(issue) => Preparation(issue)
+    _ => Preparation(Policy)
+  }
+}
+
+///|
 // Use the normal original for lowering and borrow only a disposable Debug
 // topology. The first task must be ready and every operation independently
 // controllable, as required at actual Effect start.
@@ -150,7 +161,7 @@ fn[I, P] reserve_static_context_construction(
 }
 
 ///|
-fn[I, T] with_request_static_effect_explanation(
+fn[I, T] with_request_static_effect_view(
   owner : ClientRequestPreparation[I],
   input : I,
   max_bytes : Int32,
@@ -344,7 +355,7 @@ pub fn[I] construct_request_static_effect_context(
   max_depth : Int32,
   max_work : Int32,
 ) -> Result[String, ClientRequestStaticContextIssue] {
-  with_request_static_effect_explanation(
+  with_request_static_effect_view(
     owner,
     input,
     max_bytes,
@@ -464,7 +475,7 @@ pub fn[I] construct_request_static_effect_explanation(
   max_depth : Int32,
   max_work : Int32,
 ) -> Result[(String, String), ClientRequestStaticContextIssue] {
-  with_request_static_effect_explanation(
+  with_request_static_effect_view(
     owner,
     input,
     max_bytes,
@@ -550,30 +561,6 @@ fn static_effect_plan_capture_construction(
 }
 
 ///|
-// The Host decodes all three individually bounded originals before checking
-// the aggregate tree. Its UTF-8 gate runs before decoding. Allow the decoded
-// tree, entry iteration/validation frames, traversal work and its Set to
-// overlap, together with response encoding and the fixed delivery controls.
-fn static_effect_explanation_delivery_construction(
-  limits : (Int32, Int32, Int32),
-  max_wire_bytes : Int32,
-) -> Int64? {
-  let (bytes, nodes, depth) = limits
-  let decoded_nodes = 3L * nodes.to_int64() + 9L
-  // These are the Host's ASCII member names and delimiters, without values.
-  let envelope_bytes = static_explanation_shell_bytes().to_int64()
-  let delivered_bytes = Int64::min(
-    max_wire_bytes.to_int64(),
-    3L * bytes.to_int64() + envelope_bytes,
-  )
-  result_read_data_cost(
-    4L * decoded_nodes + 4L * depth.to_int64() + 64L,
-    6L * delivered_bytes,
-    2L * delivered_bytes,
-  )
-}
-
-///|
 let static_explanation_context_prefix = "{\"context\":"
 
 ///|
@@ -613,115 +600,130 @@ fn static_explanation_utf8_bytes(wire : String) -> Int32 {
 }
 
 ///|
-/// Issue one static Plan through the original working Effect Request, retaining
-/// that issuer's Map while projecting Facts and Context. The prepared input
-/// may carry the same metadata-only Model plans used by the static compiler.
-/// This private compiler binding is not a public explanation capability.
-pub fn[I] request_prepared_static_effect_explanation(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
-  debug_entry_installed~ : Bool = false,
-) -> Result[
-  ClientRequestStaticEffectExplanation,
-  ClientRequestStaticContextIssue,
-] {
-  prepare_static_effect_explanation_facets(
-    owner,
-    input,
-    manifests,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_work,
-    infers,
-    None,
-    true,
-    debug_entry_installed~,
-  )
+/// Plan-only and explanation reads prepare the same original. The selected
+/// presentation controls only which projection is emitted.
+pub(all) enum ClientRequestStaticPresentation {
+  StaticPlan(Bool)
+  StaticExplanation(@publication_host.ClientExplanationLanguage?)
 }
 
 ///|
-fn[I] prepare_static_effect_explanation_facets(
+pub(all) struct ClientRequestStaticReadOptions {
+  limits : (Int32, Int32, Int32)
+  max_work : Int32
+  model_content_policy_wire : String?
+  infers : Array[@publication_host.ClientInferPlanGraph]
+  debug_entry_installed : Bool
+  effect_debug_entry_installed : Bool
+}
+
+///|
+/// Borrow the exact already-checked computation on its original Request.
+/// This prepares metadata only and neither admits a Run nor starts a port.
+pub fn[I] request_prepared_static_view(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  infers : Array[@publication_host.ClientInferPlanGraph],
-  model_content_policy_wire : String?,
-  reserve_js_delivery : Bool,
-  debug_entry_installed~ : Bool = false,
-) -> Result[
-  ClientRequestStaticEffectExplanation,
-  ClientRequestStaticContextIssue,
-] {
+  presentation : ClientRequestStaticPresentation,
+  options : ClientRequestStaticReadOptions,
+) -> Result[String, ClientRequestStaticContextIssue] {
+  guard owner.input is Some(original) && physical_equal(original, input) else {
+    return Err(Preparation(ForeignOriginal))
+  }
+  let (bytes, nodes, depth) = options.limits
+  if bytes < 1 || nodes < 1 || depth < 1 || options.max_work < 1 {
+    return Err(Preparation(Policy))
+  }
+  let delivery = (
+    Int32::min(bytes, 65536),
+    Int32::min(nodes, 8192),
+    Int32::min(depth, 64),
+  )
+  match owner.phase {
+    EffectCompiled | EffectPlanReserved =>
+      project_request_static_effect(
+        owner, input, manifests, presentation, options, delivery,
+      )
+    ProgramCompiled | ProgramPlanReserved | ModelPlanReserved =>
+      project_request_static_pure(
+        owner, input, manifests, presentation, options, delivery,
+      )
+    _ => Err(Preparation(WrongPhase))
+  }
+}
+
+///|
+fn[I] project_request_static_effect(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  manifests : @publication_host.ClientCompilationManifests,
+  presentation : ClientRequestStaticPresentation,
+  options : ClientRequestStaticReadOptions,
+  delivery : (Int32, Int32, Int32),
+) -> Result[String, ClientRequestStaticContextIssue] {
   guard owner.program_data is Some(data) else {
     return Err(Preparation(WrongPhase))
   }
-  with_request_static_effect_explanation(
+  let (_, nodes, depth) = delivery
+  // The original compiler's artifact ceiling is independent of the selected
+  // presentation's output bound.
+  let limits = (65536, nodes, depth)
+  with_request_static_effect_view(
     owner,
     input,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_work,
-    (capacity, prepared, current, limits) => {
+    limits.0,
+    nodes,
+    depth,
+    options.max_work,
+    (capacity, prepared, current, bounded) => {
       let graph = @strategy.checked_effect_computation_graph(
         @publication_host.prepared_client_effect_computation_graph(prepared),
       )
-      let (bytes, nodes, depth) = limits
       match
         reserve_native_static_plan_capacity(
-          capacity, input, data, graph, bytes, nodes, depth,
+          capacity,
+          input,
+          data,
+          graph,
+          bounded.0,
+          bounded.1,
+          bounded.2,
         ) {
         Err(issue) => return Err(Preparation(issue))
-        Ok(_) => ()
-      }
-      let entry = client_static_plan_quote_construction_bytes()
-      match reserve_static_context_construction(capacity, input, entry) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      guard current() else { return Err(Preparation(ForeignOriginal)) }
-      guard static_effect_plan_capture_construction(limits) is Some(capture) else {
-        return Err(Preparation(Policy))
-      }
-      match reserve_static_context_construction(capacity, input, capture) {
-        Err(issue) => return Err(issue)
         Ok(_) => ()
       }
       guard current() else { return Err(Preparation(ForeignOriginal)) }
       let source_free_policy = match
         prepare_static_content_policy(
-          capacity, input, graph, model_content_policy_wire, limits,
+          capacity,
+          input,
+          graph,
+          options.model_content_policy_wire,
+          bounded,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       let compiled = match
         issue_request_static_effect_plan_compilation(
-          prepared, manifests, limits, infers, source_free_policy,
+          prepared,
+          manifests,
+          bounded,
+          options.infers,
+          source_free_policy,
         ) {
         Err(issue) => return Err(Preparation(issue))
         Ok(value) => value
       }
-      let (debug_entry, probe_work) = if debug_entry_installed &&
-        infers.is_empty() {
+      let (debug_entry, probe_work) = if options.effect_debug_entry_installed &&
+        options.infers.is_empty() {
         match
           static_effect_debug_entry_probe(
             capacity,
             input,
             prepared,
             nodes,
-            Int32::min(nodes, max_work / 4),
+            Int32::min(nodes, options.max_work / 4),
           ) {
           Ok(value) => value
           Err(issue) => return Err(Preparation(Capacity(issue)))
@@ -730,29 +732,61 @@ fn[I] prepare_static_effect_explanation_facets(
         (false, 0)
       }
       guard current() else { return Err(Preparation(ForeignOriginal)) }
-      let (original, plan) = match
-        @publication_host.capture_client_static_effect_explanation_original(
-          prepared,
-          compiled,
-          bytes,
-          nodes,
-          depth,
-          debug_entry~,
-        ) {
-        Err(issue) => return Err(Context(issue))
-        Ok(value) => value
+      match presentation {
+        StaticPlan(_) =>
+          @publication_host.client_effectful_static_plan_view(
+            prepared,
+            compiled,
+            delivery.0,
+            delivery.1,
+            delivery.2,
+            debug_entry~,
+          ).map_err(_ => Preparation(Policy))
+        StaticExplanation(language) => {
+          guard static_effect_plan_capture_construction(bounded)
+            is Some(capture) else {
+            return Err(Preparation(Policy))
+          }
+          match
+            reserve_static_context_construction(
+              capacity,
+              input,
+              client_static_plan_quote_construction_bytes() + capture,
+            ) {
+            Err(issue) => return Err(issue)
+            Ok(_) => ()
+          }
+          guard current() else { return Err(Preparation(ForeignOriginal)) }
+          let (original, plan) = match
+            @publication_host.capture_client_static_effect_explanation_original(
+              prepared,
+              compiled,
+              bounded.0,
+              nodes,
+              depth,
+              debug_entry~,
+            ) {
+            Err(issue) => return Err(Context(issue))
+            Ok(value) => value
+          }
+          let facets = match
+            construct_static_explanation_facets_working(
+              capacity,
+              input,
+              EffectProjection(original, prepared, compiled),
+              plan,
+              current,
+              bounded,
+              options.max_work - probe_work,
+            ) {
+            Err(issue) => return Err(issue)
+            Ok(value) => value
+          }
+          finish_request_static_explanation_output(
+            capacity, input, facets, current, delivery, language,
+          )
+        }
       }
-      construct_static_explanation_facets_working(
-        capacity,
-        input,
-        EffectProjection(original, prepared, compiled),
-        plan,
-        current,
-        limits,
-        max_work - probe_work,
-        max_bytes,
-        reserve_js_delivery,
-      )
     },
   )
 }
@@ -766,8 +800,6 @@ fn[I, P] construct_static_explanation_facets_working(
   current : () -> Bool,
   limits : (Int32, Int32, Int32),
   max_work : Int32,
-  max_bytes : Int32,
-  reserve_js_delivery : Bool,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -784,115 +816,7 @@ fn[I, P] construct_static_explanation_facets_working(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  if reserve_js_delivery {
-    guard static_effect_explanation_delivery_construction(limits, max_bytes)
-      is Some(delivery) else {
-      return Err(Preparation(Policy))
-    }
-    match reserve_static_context_construction(capacity, input, delivery) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-  }
   Ok({ plan, facts, context, })
-}
-
-///|
-/// Deliver the bounded closed wire through the same working Request. The
-/// caller supplies current disclosure before entry and again before egress.
-pub fn[I] request_prepared_static_effect_explanation_wire(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  model_content_policy_wire~ : String?,
-  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
-) -> Result[String, ClientRequestStaticContextIssue] {
-  request_prepared_static_effect_explanation_output(
-    owner,
-    input,
-    manifests,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_work,
-    infers,
-    model_content_policy_wire,
-    None,
-  )
-}
-
-///|
-/// Render the same closed compiler projection on its working Request before
-/// returning the command reply. The consumer still owns current disclosure.
-pub fn[I] request_prepared_static_effect_explanation_narrative(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  language : @publication_host.ClientExplanationLanguage,
-  model_content_policy_wire~ : String?,
-  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
-) -> Result[String, ClientRequestStaticContextIssue] {
-  request_prepared_static_effect_explanation_output(
-    owner,
-    input,
-    manifests,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_work,
-    infers,
-    model_content_policy_wire,
-    Some(language),
-  )
-}
-
-///|
-fn[I] request_prepared_static_effect_explanation_output(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  infers : Array[@publication_host.ClientInferPlanGraph],
-  model_content_policy_wire : String?,
-  language : @publication_host.ClientExplanationLanguage?,
-) -> Result[String, ClientRequestStaticContextIssue] {
-  if max_bytes < 1 {
-    return Err(Preparation(Policy))
-  }
-  // The Native compiler uses its existing artifact ceiling. The delivery
-  // limit below applies to the completed aggregate, not private artifacts.
-  let facets = match
-    prepare_static_effect_explanation_facets(
-      owner, input, manifests, 65536, max_nodes, max_depth, max_work, infers, model_content_policy_wire,
-      false,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  with_request_static_effect_explanation(
-    owner,
-    input,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_work,
-    (capacity, _, current, limits) => {
-      finish_request_static_explanation_output(
-        capacity, input, facets, current, limits, language,
-      )
-    },
-  )
 }
 
 ///|

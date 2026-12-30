@@ -209,7 +209,7 @@ fn probe_static_debug_graph(
 }
 
 ///|
-fn[I, T] with_request_static_pure_explanation(
+fn[I, T] with_request_static_pure_view(
   owner : ClientRequestPreparation[I],
   input : I,
   limits : (Int32, Int32, Int32),
@@ -278,19 +278,18 @@ fn[I, T] with_request_static_pure_explanation(
 }
 
 ///|
-fn[I] prepare_static_pure_explanation_facets(
+fn[I] project_request_static_pure(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  limits : (Int32, Int32, Int32),
-  max_work : Int32,
-  infers : Array[@publication_host.ClientInferPlanGraph],
-  model_content_policy_wire : String?,
-  debug_entry_installed~ : Bool = false,
-) -> Result[
-  ClientRequestStaticEffectExplanation,
-  ClientRequestStaticContextIssue,
-] {
+  presentation : ClientRequestStaticPresentation,
+  options : ClientRequestStaticReadOptions,
+  delivery : (Int32, Int32, Int32),
+) -> Result[String, ClientRequestStaticContextIssue] {
+  let (_, nodes, depth) = delivery
+  let limits = (65536, nodes, depth)
+  let max_work = options.max_work
+  let infers = options.infers
   guard owner.program_data is Some(data) else {
     return Err(Preparation(WrongPhase))
   }
@@ -320,7 +319,7 @@ fn[I] prepare_static_pure_explanation_facets(
         return Err(Preparation(ForeignOriginal))
       }
   }
-  with_request_static_pure_explanation(owner, input, limits, max_work, (
+  with_request_static_pure_view(owner, input, limits, max_work, (
     capacity,
     prepared,
     current,
@@ -333,33 +332,6 @@ fn[I] prepare_static_pure_explanation_facets(
         capacity, input, data, graph, bytes, nodes, depth,
       ) {
       Err(issue) => return Err(Preparation(issue))
-      Ok(_) => ()
-    }
-    // Plan emission has its own writer reservation. Account for its
-    // coexisting typed validation, Map and opaque projection record.
-    guard explanation_read_codec_cost("plan_view", bytes, nodes, depth)
-      is Some(codec) &&
-      @encode.measuring_writer_construction_extent(15, 3) is Some(measure) &&
-      @execution.preparation_representation_cost(
-        static_plan_quote_units(
-          measure.record_headers + 16L,
-          measure.reference_slots + 38L,
-          measure.scalar_words + 24L,
-        ),
-      )
-      is Some(held) &&
-      @execution.checked_preparation_add_product(codec, held, 1L)
-      is Some(overlap) &&
-      @execution.checked_preparation_add_product(
-        overlap,
-        client_static_plan_quote_construction_bytes(),
-        1L,
-      )
-      is Some(entry) else {
-      return Err(Preparation(Policy))
-    }
-    match reserve_static_context_construction(capacity, input, entry) {
-      Err(issue) => return Err(issue)
       Ok(_) => ()
     }
     guard current() else { return Err(Preparation(ForeignOriginal)) }
@@ -376,7 +348,11 @@ fn[I] prepare_static_pure_explanation_facets(
       } else {
         let source_free_policy = match
           prepare_static_content_policy(
-            capacity, input, graph, model_content_policy_wire, bounded,
+            capacity,
+            input,
+            graph,
+            options.model_content_policy_wire,
+            bounded,
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
@@ -399,84 +375,94 @@ fn[I] prepare_static_pure_explanation_facets(
         Ok(value) => @publication_host.Tasks(value)
       }
     }
-    let (debug_entry, probe_work) = if debug_entry_installed &&
+    let (debug_entry, probe_work) = if options.debug_entry_installed &&
       infers.is_empty() &&
       max_work > 1 {
       match
-        static_debug_entry_probe(capacity, input, prepared, nodes, max_work / 4) {
+        static_debug_entry_probe(
+          capacity,
+          input,
+          prepared,
+          nodes,
+          Int32::min(nodes, max_work / 4),
+          original_split=owner.debug_plan_read,
+        ) {
         Err(issue) => return Err(Preparation(Capacity(issue)))
         Ok(value) => value
       }
     } else {
       (false, 0)
     }
-    let (original, plan) = match
-      @publication_host.capture_client_static_pure_explanation_original(
-        prepared,
-        compiled,
-        bytes,
-        nodes,
-        depth,
-        debug_entry~,
-      ) {
-      Err(issue) => return Err(Context(issue))
-      Ok(value) => value
+    guard current() else { return Err(Preparation(ForeignOriginal)) }
+    match presentation {
+      StaticPlan(inspect_installed) =>
+        @publication_host.client_pure_compilation_static_plan_view(
+          compiled,
+          prepared,
+          delivery.0,
+          delivery.1,
+          delivery.2,
+          inspect_installed~,
+          debug_entry~,
+        ).map_err(_ => Preparation(Policy))
+      StaticExplanation(language) => {
+        // Plan emission has its own writer reservation. Account for its
+        // coexisting typed validation, Map and opaque projection record.
+        guard explanation_read_codec_cost("plan_view", bytes, nodes, depth)
+          is Some(codec) &&
+          @encode.measuring_writer_construction_extent(15, 3) is Some(measure) &&
+          @execution.preparation_representation_cost(
+            static_plan_quote_units(
+              measure.record_headers + 16L,
+              measure.reference_slots + 38L,
+              measure.scalar_words + 24L,
+            ),
+          )
+          is Some(held) &&
+          @execution.checked_preparation_add_product(codec, held, 1L)
+          is Some(overlap) &&
+          @execution.checked_preparation_add_product(
+            overlap,
+            client_static_plan_quote_construction_bytes(),
+            1L,
+          )
+          is Some(entry) else {
+          return Err(Preparation(Policy))
+        }
+        match reserve_static_context_construction(capacity, input, entry) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        guard current() else { return Err(Preparation(ForeignOriginal)) }
+        let (original, plan) = match
+          @publication_host.capture_client_static_pure_explanation_original(
+            prepared,
+            compiled,
+            bytes,
+            nodes,
+            depth,
+            debug_entry~,
+          ) {
+          Err(issue) => return Err(Context(issue))
+          Ok(value) => value
+        }
+        let facets = match
+          construct_static_explanation_facets_working(
+            capacity,
+            input,
+            PureProjection(original),
+            plan,
+            current,
+            bounded,
+            max_work - probe_work,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(value) => value
+        }
+        finish_request_static_explanation_output(
+          capacity, input, facets, current, delivery, language,
+        )
+      }
     }
-    construct_static_explanation_facets_working(
-      capacity,
-      input,
-      PureProjection(original),
-      plan,
-      current,
-      bounded,
-      max_work - probe_work,
-      limits.0,
-      false,
-    )
   })
-}
-
-///|
-/// Native uses the same bounded envelope and renderer for either compiler.
-pub fn[I] request_prepared_static_pure_explanation_output(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_work : Int32,
-  language : @publication_host.ClientExplanationLanguage?,
-  model_content_policy_wire~ : String?,
-  debug_entry_installed~ : Bool = false,
-  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
-) -> Result[String, ClientRequestStaticContextIssue] {
-  if max_bytes < 1 {
-    return Err(Preparation(Policy))
-  }
-  let facets = match
-    prepare_static_pure_explanation_facets(
-      owner,
-      input,
-      manifests,
-      (65536, max_nodes, max_depth),
-      max_work,
-      infers,
-      model_content_policy_wire,
-      debug_entry_installed~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  with_request_static_pure_explanation(
-    owner,
-    input,
-    (max_bytes, max_nodes, max_depth),
-    max_work,
-    (capacity, _, current, bounded) => {
-      finish_request_static_explanation_output(
-        capacity, input, facets, current, bounded, language,
-      )
-    },
-  )
 }

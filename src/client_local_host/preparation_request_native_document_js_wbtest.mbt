@@ -44,13 +44,24 @@ test "static native Request checks raw large JSON once and compiles only for exp
   assert_true(
     physical_equal(owner.program_check.unwrap().check_outcome.unwrap(), outcome),
   )
-  let plan = request_native_static_plan_view(
-    owner,
-    input,
-    environment,
-    publication,
-    request_program_module_manifests(),
-  )
+  let plan = {
+    finish_request_checked_computation(owner, input, environment, publication)
+    |> ignore
+    static_plan_test_wire(
+      owner,
+      input,
+      request_program_module_manifests(),
+      false,
+      {
+        limits: (65536, 8192, 64),
+        max_work: 10000,
+        model_content_policy_wire: None,
+        infers: [],
+        debug_entry_installed: false,
+        effect_debug_entry_installed: false,
+      },
+    )
+  }
   assert_true(plan.contains("actql-plan-view/0.1"), msg=plan)
   assert_true(physical_equal(owner.held_program.unwrap(), program))
   assert_true(
@@ -267,13 +278,24 @@ test "static Native Request keeps SQL and Pipe originals with the public main Re
     checked.unwrap()
     let syntax = owner.query_syntax.unwrap().query.unwrap().unwrap()
     assert_true(owner.native_query_declarations is Some(_))
-    let plan = request_native_static_plan_view(
-      owner,
-      input,
-      environment,
-      publication,
-      request_program_module_manifests(),
-    )
+    let plan = {
+      finish_request_checked_computation(owner, input, environment, publication)
+      |> ignore
+      static_plan_test_wire(
+        owner,
+        input,
+        request_program_module_manifests(),
+        false,
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
+      )
+    }
     assert_true(plan.contains("actql-plan-view/0.1"), msg=plan)
     let graph = @publication_host.prepared_client_graph(
       owner.compiled_program.unwrap(),

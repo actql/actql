@@ -1,4 +1,42 @@
 ///|
+fn[I] static_plan_test_wire(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  manifests : @publication_host.ClientCompilationManifests,
+  inspect_installed : Bool,
+  options : ClientRequestStaticReadOptions,
+) -> String raise ClientRequestTerminalIssue {
+  match
+    request_prepared_static_view(
+      owner,
+      input,
+      manifests,
+      StaticPlan(inspect_installed),
+      options,
+    ) {
+    Ok(wire) => wire
+    Err(issue) => raise issue.plan_terminal_issue()
+  }
+}
+
+///|
+fn static_explanation_test_facets(
+  wire : String,
+) -> ClientRequestStaticEffectExplanation {
+  guard (@json.parse(wire) catch {
+      _ => abort("invalid static Explanation JSON")
+    })
+    is Object(fields) else {
+    abort("missing static Explanation facets")
+  }
+  {
+    plan: fields.get("plan").unwrap().stringify(),
+    facts: fields.get("facts").unwrap().stringify(),
+    context: fields.get("context").unwrap().stringify(),
+  }
+}
+
+///|
 // Original checked Mapping/limits and existing public Resource supplier.
 // Empty physical providers are an explicit component port, not ordinary I/O.
 fn request_effect_fixture(
@@ -884,13 +922,19 @@ test "static Effect Request Plan uses the same checked compiler without body Run
   let compiles = parent._observed_program_compile_calls
   action.val = Some(() => {
     if (Ok(
-        request_prepared_static_plan_view(
+        static_plan_test_wire(
           parent,
           input,
           request_program_module_manifests(),
-          65536,
-          8192,
-          64,
+          false,
+          {
+            limits: (65536, 8192, 64),
+            max_work: 10000,
+            model_content_policy_wire: None,
+            infers: [],
+            debug_entry_installed: false,
+            effect_debug_entry_installed: false,
+          },
         ),
       ) catch {
         issue => Err(issue)
@@ -899,13 +943,19 @@ test "static Effect Request Plan uses the same checked compiler without body Run
       reentry.val += 1
     }
   })
-  let wire = request_prepared_static_plan_view(
+  let wire = static_plan_test_wire(
     parent,
     input,
     request_program_module_manifests(),
-    65536,
-    8192,
-    64,
+    false,
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
   )
   action.val = None
   assert_true(reentry.val > 0)
@@ -921,13 +971,19 @@ test "static Effect Request Plan uses the same checked compiler without body Run
   assert_eq(parent._observed_program_compile_calls, compiles)
   assert_true(
     (Ok(
-      request_prepared_static_plan_view(
+      static_plan_test_wire(
         parent,
         input,
         request_program_module_manifests(),
-        16,
-        8192,
-        64,
+        false,
+        {
+          limits: (16, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
       ),
     ) catch {
       issue => Err(issue)
@@ -950,13 +1006,19 @@ test "static Effect Request Plan refuses foreign or noncurrent originals before 
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
     (Ok(
-      request_prepared_static_plan_view(
+      static_plan_test_wire(
         parent,
         input.copy(),
         request_program_module_manifests(),
-        65536,
-        8192,
-        64,
+        false,
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
       ),
     ) catch {
       issue => Err(issue)
@@ -967,13 +1029,19 @@ test "static Effect Request Plan refuses foreign or noncurrent originals before 
   current.val = false
   assert_true(
     (Ok(
-      request_prepared_static_plan_view(
+      static_plan_test_wire(
         parent,
         input,
         request_program_module_manifests(),
-        65536,
-        8192,
-        64,
+        false,
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
       ),
     ) catch {
       issue => Err(issue)
@@ -1703,38 +1771,6 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
 }
 
 ///|
-test "static Effect Explanation charges the complete envelope at the per-facet clamp" {
-  let bytes = 65536
-  let nodes = 64
-  let depth = 16
-  let wire_bytes = 3 * bytes + 70
-  let decoded_nodes = 3L * nodes.to_int64() + 9L
-  let extent_nodes = 4L * decoded_nodes + 4L * depth.to_int64() + 64L
-  let expected = result_read_data_cost(
-    extent_nodes,
-    6L * wire_bytes.to_int64(),
-    2L * wire_bytes.to_int64(),
-  )
-  let limits = (bytes, nodes, depth)
-  assert_eq(
-    static_effect_explanation_delivery_construction(limits, wire_bytes + 1),
-    expected,
-  )
-  assert_eq(
-    static_effect_explanation_delivery_construction(limits, wire_bytes),
-    expected,
-  )
-  assert_eq(
-    static_effect_explanation_delivery_construction(limits, wire_bytes - 1),
-    result_read_data_cost(
-      extent_nodes,
-      6L * (wire_bytes - 1).to_int64(),
-      2L * (wire_bytes - 1).to_int64(),
-    ),
-  )
-}
-
-///|
 test "prepared static Effect reader issues one Plan with both structural facets" {
   let (parent, input, _) = request_effect_compile_fixture()
   let (legacy, legacy_input, _) = request_effect_compile_fixture()
@@ -1742,17 +1778,33 @@ test "prepared static Effect reader issues one Plan with both structural facets"
   let compiles = parent._observed_program_compile_calls
   let manifests = request_program_module_manifests()
   let value = match
-    request_prepared_static_effect_explanation(
-      parent, input, manifests, 65536, 8192, 64, 10000,
-    ) {
+    request_prepared_static_view(
+      parent,
+      input,
+      manifests,
+      StaticExplanation(None),
+      {
+        limits: (65536, 8192, 64),
+        max_work: 10000,
+        model_content_policy_wire: None,
+        infers: [],
+        debug_entry_installed: false,
+        effect_debug_entry_installed: false,
+      },
+    ).map(static_explanation_test_facets) {
     Err(issue) => fail(@debug.to_string(issue))
     Ok(result) => result
   }
   assert_eq(
     value.plan,
-    request_prepared_static_plan_view(
-      legacy, legacy_input, manifests, 65536, 8192, 64,
-    ),
+    static_plan_test_wire(legacy, legacy_input, manifests, false, {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    }),
   )
   let parse = (name, wire) => {
     @publication.parse_interactive_run_control_shape(
@@ -1798,15 +1850,19 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
   let manifests = request_program_module_manifests()
   let (probe, probe_input, _) = request_effect_compile_fixture()
   let expected = match
-    request_prepared_static_effect_explanation_wire(
+    request_prepared_static_view(
       probe,
       probe_input,
       manifests,
-      65536,
-      8192,
-      64,
-      10000,
-      model_content_policy_wire=None,
+      StaticExplanation(None),
+      {
+        limits: (65536, 8192, 64),
+        max_work: 10000,
+        model_content_policy_wire: None,
+        infers: [],
+        debug_entry_installed: false,
+        effect_debug_entry_installed: false,
+      },
     ) {
     Ok(wire) => wire
     Err(issue) => fail(@debug.to_string(issue))
@@ -1821,15 +1877,19 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
   )
   for (limit, exact_limit) in [(exact, true), (exact - 1, false)] {
     let (parent, input, _) = request_effect_compile_fixture()
-    let wire = request_prepared_static_effect_explanation_wire(
+    let wire = request_prepared_static_view(
       parent,
       input,
       manifests,
-      limit,
-      8192,
-      64,
-      10000,
-      model_content_policy_wire=None,
+      StaticExplanation(None),
+      {
+        limits: (limit, 8192, 64),
+        max_work: 10000,
+        model_content_policy_wire: None,
+        infers: [],
+        debug_entry_installed: false,
+        effect_debug_entry_installed: false,
+      },
     )
     if exact_limit {
       match wire {
@@ -1866,16 +1926,19 @@ test "prepared static Effect Explanation renders the admitted original within it
     ] {
     let (parent, input, _) = request_effect_compile_fixture()
     let output = match
-      request_prepared_static_effect_explanation_narrative(
+      request_prepared_static_view(
         parent,
         input,
         manifests,
-        65536,
-        8192,
-        64,
-        10000,
-        language,
-        model_content_policy_wire=None,
+        StaticExplanation(Some(language)),
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
       ) {
       Ok(wire) => wire
       Err(issue) => fail(@debug.to_string(issue))
@@ -1921,16 +1984,20 @@ test "prepared static Effect Explanation reuses its borrowed singleton or compos
       ).unwrap()
     })
     let value = match
-      request_prepared_static_effect_explanation(
+      request_prepared_static_view(
         parent,
         input,
         request_program_module_manifests(),
-        65536,
-        8192,
-        64,
-        10000,
-        infers~,
-      ) {
+        StaticExplanation(None),
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers,
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
+      ).map(static_explanation_test_facets) {
       Ok(output) => output
       Err(issue) => fail(@debug.to_string(issue))
     }
@@ -2023,13 +2090,19 @@ test "static Effect Plan retains its same borrowed original without constructing
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
     (Ok(
-      request_prepared_static_plan_view(
+      static_plan_test_wire(
         parent,
         input.copy(),
         request_program_module_manifests(),
-        65536,
-        8192,
-        64,
+        false,
+        {
+          limits: (65536, 8192, 64),
+          max_work: 10000,
+          model_content_policy_wire: None,
+          infers: [],
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
       ),
     ) catch {
       issue => Err(issue)
@@ -2037,13 +2110,19 @@ test "static Effect Plan retains its same borrowed original without constructing
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
-  let wire = request_prepared_static_plan_view(
+  let wire = static_plan_test_wire(
     parent,
     input,
     request_program_module_manifests(),
-    65536,
-    8192,
-    64,
+    false,
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
   )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_true(parent.phase == EffectPlanReserved)

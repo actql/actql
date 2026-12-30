@@ -1676,8 +1676,6 @@ pub fn request_model_recovery_program_capacity(@stage_syntax.ProgramConstructorI
 
 pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)? raise ClientRequestProgramPlanIssue
 
-pub fn[I] request_native_static_plan_view(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, @run_publication_host.ClientCompilationManifests) -> String raise ClientRequestTerminalIssue
-
 pub fn[I] request_original_static_plan_wire(ClientRequestOriginalExplanation[I], inspect_installed? : Bool) -> Result[String, ClientOriginalExplanationCaptureIssue]
 
 pub fn request_policy_subject_output_inventory(@program_check.RequestPolicySubjectPreparation) -> @execution_relation.PreparationRepresentationUnits?
@@ -1694,15 +1692,7 @@ pub fn[I] request_preparation_work_calls(ClientRequestPreparation[I]) -> (Int64,
 
 pub fn[I] request_prepared_computation_kind(ClientRequestPreparation[I], I) -> Result[ClientRequestComputationKind, ClientRequestPreparationIssue]
 
-pub fn[I] request_prepared_static_effect_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], debug_entry_installed? : Bool) -> Result[ClientRequestStaticEffectExplanation, ClientRequestStaticContextIssue]
-
-pub fn[I] request_prepared_static_effect_explanation_narrative(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, @run_publication_host.ClientExplanationLanguage, model_content_policy_wire~ : String?, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
-
-pub fn[I] request_prepared_static_effect_explanation_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, model_content_policy_wire~ : String?, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
-
-pub fn[I] request_prepared_static_plan_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], inspect_installed? : Bool, debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool) -> String raise ClientRequestTerminalIssue
-
-pub fn[I] request_prepared_static_pure_explanation_output(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, @run_publication_host.ClientExplanationLanguage?, model_content_policy_wire~ : String?, debug_entry_installed? : Bool, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
+pub fn[I] request_prepared_static_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, ClientRequestStaticPresentation, ClientRequestStaticReadOptions) -> Result[String, ClientRequestStaticContextIssue]
 
 pub fn request_program_authoring_context_issue_code(Result[@run_publication_host.ClientAuthoringContextPreparation, ClientRequestAuthoringIssue]) -> String?
 
@@ -2779,11 +2769,26 @@ pub(all) enum ClientRequestStaticContextIssue {
   Contract(@run_publication.PublicationContractIssue)
   Presentation(@run_publication_host.ClientExplanationNarrativeIssue)
 }
+pub fn ClientRequestStaticContextIssue::plan_terminal_issue(Self) -> ClientRequestTerminalIssue
 
 pub struct ClientRequestStaticEffectExplanation {
   plan : String
   facts : String
   context : String
+}
+
+pub(all) enum ClientRequestStaticPresentation {
+  StaticPlan(Bool)
+  StaticExplanation(@run_publication_host.ClientExplanationLanguage?)
+}
+
+pub(all) struct ClientRequestStaticReadOptions {
+  limits : (Int32, Int32, Int32)
+  max_work : Int32
+  model_content_policy_wire : String?
+  infers : Array[@run_publication_host.ClientInferPlanGraph]
+  debug_entry_installed : Bool
+  effect_debug_entry_installed : Bool
 }
 
 pub(all) struct ClientRequestStructuralRefusal {

@@ -62,7 +62,7 @@ pub fn[I] capture_request_effect_run_explanation(
   guard owner.program_data is Some(data) else {
     return Err(Preparation(WrongPhase))
   }
-  with_request_static_effect_explanation(
+  with_request_static_effect_view(
     owner,
     input,
     max_bytes,
@@ -332,7 +332,7 @@ pub fn[I] original_effect_run_explanation_facets(
     return Err(Preparation(ForeignOriginal))
   }
   let (bytes, nodes, depth) = selected.limits
-  with_request_static_effect_explanation(
+  with_request_static_effect_view(
     selected.owner,
     selected.input,
     bytes,

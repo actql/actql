@@ -443,15 +443,11 @@ fn LocalCheckContext::project_request(
         issue => local_stop_submitted_preparation(@local_host.Request(issue))
       }
     })
-    let infers = if kind == @local_values.Effect ||
-      explanation_current is Some(_) {
+    Some(
       self.prepare_static_model_graphs(
         original, capture, configuration, kind, installed_contracts,
-      )
-    } else {
-      []
-    }
-    Some((kind, infers))
+      ),
+    )
   } else {
     None
   }
@@ -469,66 +465,43 @@ fn LocalCheckContext::project_request(
     }
   })
   let report = original.with_business_request(capture, () => {
-    if static_plan is Some((kind, infers)) {
-      let view = if explanation_current is Some(_) {
-        // The original Journal Read stays suspended during compiler work.
-        let policy = @local_values.client_local_preparation_initial_limits(
-          @local_values.client_local_resource_policy(),
-        ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
-        let language = native_static_explanation_language(producer.arguments)
-        let result = match (kind, language) {
-          (Effect, None) =>
-            @local_values.request_prepared_static_effect_explanation_wire(
-              parent,
-              producer,
-              native_request_manifests,
-              65536,
-              8192,
-              64,
-              policy.planning_work,
-              model_content_policy_wire~,
-              infers~,
-            )
-          (Effect, Some(language)) =>
-            @local_values.request_prepared_static_effect_explanation_narrative(
-              parent,
-              producer,
-              native_request_manifests,
-              65536,
-              8192,
-              64,
-              policy.planning_work,
-              language,
-              model_content_policy_wire~,
-              infers~,
-            )
-          (Pure, _) =>
-            @local_values.request_prepared_static_pure_explanation_output(
-              parent,
-              producer,
-              native_request_manifests,
-              65536,
-              8192,
-              64,
-              policy.planning_work,
-              language,
-              model_content_policy_wire~,
-              infers~,
-            )
-        }
-        native_static_explanation_value(result)
+    if static_plan is Some(infers) {
+      // The original Journal Read stays suspended during compiler work.
+      let policy = @local_values.client_local_preparation_initial_limits(
+        @local_values.client_local_resource_policy(),
+      ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+      let presentation : @local_values.ClientRequestStaticPresentation = if explanation_current
+        is Some(_) {
+        StaticExplanation(
+          native_static_explanation_language(producer.arguments),
+        )
       } else {
-        @local_values.request_prepared_static_plan_view(
-          parent,
-          producer,
-          native_request_manifests,
-          65536,
-          8192,
-          64,
-          infers~,
-        ) catch {
-          issue => local_stop_submitted_preparation(@local_host.Request(issue))
-        }
+        StaticPlan(false)
+      }
+      let result = @local_values.request_prepared_static_view(
+        parent,
+        producer,
+        native_request_manifests,
+        presentation,
+        {
+          limits: (65536, 8192, 64),
+          max_work: policy.planning_work,
+          model_content_policy_wire,
+          infers,
+          debug_entry_installed: false,
+          effect_debug_entry_installed: false,
+        },
+      )
+      let view = match presentation {
+        StaticExplanation(_) => native_static_explanation_value(result)
+        StaticPlan(_) =>
+          match result {
+            Ok(value) => value
+            Err(issue) =>
+              local_stop_submitted_preparation(
+                @local_host.Request(issue.plan_terminal_issue()),
+              )
+          }
       }
       if business.request_body is Some(body) {
         @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {

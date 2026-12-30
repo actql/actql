@@ -574,82 +574,57 @@ fn InstalledLocalCheckWork::run(
       issue =>
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
-    let infers = if read.explanation || kind == @client.Effect {
-      match
-        self.prepare_static_model_graphs(
-          original, journal, runtime, parent, input, kind,
-        ) {
-        Ok(graphs) => graphs
-        Err("InvalidClientHostPlanView") if read.explanation =>
-          return Err("InvalidClientHostStaticExplanationView")
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      []
+    let infers = match
+      self.prepare_static_model_graphs(
+        original, journal, runtime, parent, input, kind,
+      ) {
+      Ok(graphs) => graphs
+      Err("InvalidClientHostPlanView") if read.explanation =>
+        return Err("InvalidClientHostStaticExplanationView")
+      Err(issue) => return Err(issue)
     }
-    if read.explanation {
-      guard @client.client_local_preparation_initial_limits(policy)
-        is Some(work) else {
-        return Err("StaticExplanationReadLimit")
-      }
-      let model_content_policy_wire = match runtime.installed_assets() {
-        Ok((assets, _)) => Some(assets.result_policy)
-        Err(_) => None
-      }
-      let explanation = match kind {
-        Pure =>
-          @client.request_prepared_static_pure_explanation_output(
-            parent,
-            input,
-            manifests,
-            bytes,
-            nodes,
-            depth,
-            work.planning_work,
-            None,
-            debug_entry_installed~,
-            model_content_policy_wire~,
-            infers~,
-          )
-        Effect =>
-          @client.request_prepared_static_effect_explanation_wire(
-            parent,
-            input,
-            manifests,
-            bytes,
-            nodes,
-            depth,
-            work.planning_work,
-            model_content_policy_wire~,
-            infers~,
-          )
-      }
-      return explanation.map_err(issue => {
-        match issue {
-          Encoding(_) | Presentation(ExplanationPresentationLimit) =>
-            "StaticExplanationReadLimit"
-          _ => "InvalidClientHostStaticExplanationView"
-        }
-      })
-    }
-    try {
-      return Ok(
-        @client.request_prepared_static_plan_view(
-          parent,
-          input,
-          manifests,
-          bytes,
-          nodes,
-          depth,
-          infers~,
-          inspect_installed=true,
-          debug_entry_installed~,
-        ),
+    guard @client.client_local_preparation_initial_limits(policy) is Some(work) else {
+      return Err(
+        if read.explanation {
+          "StaticExplanationReadLimit"
+        } else {
+          "InvalidClientHostPlanView"
+        },
       )
-    } catch {
-      issue =>
-        return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
+    let model_content_policy_wire = match runtime.installed_assets() {
+      Ok((assets, _)) => Some(assets.result_policy)
+      Err(_) => None
+    }
+    let presentation : @client.ClientRequestStaticPresentation = if read.explanation {
+      StaticExplanation(None)
+    } else {
+      StaticPlan(true)
+    }
+    return @client.request_prepared_static_view(
+      parent,
+      input,
+      manifests,
+      presentation,
+      {
+        limits: (bytes, nodes, depth),
+        max_work: work.planning_work,
+        model_content_policy_wire,
+        infers,
+        debug_entry_installed,
+        effect_debug_entry_installed: false,
+      },
+    ).map_err(issue => {
+      match (presentation, issue) {
+        (StaticPlan(_), _) => "InvalidClientHostPlanView"
+        (
+          StaticExplanation(_),
+          Encoding(_)
+          | Presentation(ExplanationPresentationLimit),
+        ) => "StaticExplanationReadLimit"
+        _ => "InvalidClientHostStaticExplanationView"
+      }
+    })
   }
   guard original.check_observation(
       input,

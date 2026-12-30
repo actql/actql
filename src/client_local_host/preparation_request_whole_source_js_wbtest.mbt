@@ -2164,13 +2164,19 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
   let (parent, input, prepared, _) = request_whole_source_fixture()
   assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 2)
   let before = parent.phase
-  let wire = request_prepared_static_plan_view(
+  let wire = static_plan_test_wire(
     parent,
     input,
     request_program_module_manifests(),
-    65536,
-    8192,
-    64,
+    false,
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: None,
+      infers: [],
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
   )
   assert_true(wire.contains("actql-plan-view/0.1"), msg=wire)
   assert_true(wire.contains("\"compiled_plan_cid\""), msg=wire)

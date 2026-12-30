@@ -449,27 +449,24 @@ fn native_mock_readme_static_explain(
     is Ok(models) else {
     fail("expected the original Model plan")
   }
-  let result = Ok(
-    @local_values.request_prepared_static_plan_view(
-      facility.parent,
-      facility.input,
-      native_request_manifests,
-      65536,
-      8192,
-      64,
-      infers=models.map(value => value.graph),
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+  let result = @local_values.request_prepared_static_view(
+    facility.parent,
+    facility.input,
+    native_request_manifests,
+    StaticPlan(false),
+    {
+      limits: (65536, 8192, 64),
+      max_work: 10000,
+      model_content_policy_wire: Some(assets.result_policy),
+      infers: models.map(value => value.graph),
+      debug_entry_installed: false,
+      effect_debug_entry_installed: false,
+    },
+  )
   @local_host.return_native_client_submitted_request_body(body).unwrap()
   |> ignore
   match result {
-    Err(issue) =>
-      return Some(
-        "static projection: " +
-        native_mock_readme_request_issue(@local_host.Request(issue)),
-      )
+    Err(issue) => return Some("static projection: " + @debug.to_string(issue))
     Ok(view) => {
       assert_true(view.contains("actql-effectful-static-plan-view/0.1"))
       assert_true(view.contains("\"provider_io\":0"))
