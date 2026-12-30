@@ -1926,6 +1926,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   const orderedFileCli = '--ordered-file-model-effect-cli';
   const fileEffectWithUnusedModel = '--file-effect-with-unused-model';
   const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
+  const pureProjectMock = '--pure-project-mock-infer';
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git', 'mkdir']);
   const interopCalls = interop.map(step => {
     assert(phase2.steps.indexOf(step) > installed);
@@ -1937,7 +1938,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(commands[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = commands[1]!.argv;
     assert(invocation.includes(revision));
-    const ordinaryOnly = [savedGeometry, orderedFileCli, fileEffectWithUnusedModel, orderedFileModelReplyLoss]
+    const ordinaryOnly = [savedGeometry, orderedFileCli, fileEffectWithUnusedModel, orderedFileModelReplyLoss, pureProjectMock]
       .includes(invocation.at(-1)!);
     assert.equal(step.if, ordinaryOnly
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
@@ -1957,6 +1958,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     [orderedFileCli],
     [fileEffectWithUnusedModel],
     [orderedFileModelReplyLoss],
+    [pureProjectMock],
     ['--ordered-mock-model-effect'],
     ['--ordered-mock-model-effect-three-stage'],
   ].map(caseSelection => [...interopCalls[0], ...caseSelection]));
