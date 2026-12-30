@@ -22,14 +22,26 @@ pub fn client_effect_source_free_result_original_scope(
   artifact : ClientEffectLocalResultArtifact,
   publication : ClientEffectInvocationOriginal,
 ) -> @publication.PublicationContract? {
-  let owner = publication.compilation.owner
+  source_free_effect_result_scope_for_run(
+    artifact,
+    publication.compilation.owner,
+    publication.invocation,
+  )
+}
+
+///|
+fn source_free_effect_result_scope_for_run(
+  artifact : ClientEffectLocalResultArtifact,
+  owner : PreparedClientEffectComputation,
+  run_invocation : @publication.PublicationContract,
+) -> @publication.PublicationContract? {
   let unit = artifact.invocation.unit
   guard artifact.run_invocation is Some(invocation) &&
-    physical_equal(invocation, publication.invocation) &&
-    client_effect_local_invocation_matches(artifact.invocation, owner, unit) &&
-    checked_source_free_effect_unit(owner, unit, artifact.custody) is Ok(_) &&
+    physical_equal(invocation, run_invocation) &&
     artifact.scope is Some(scope) &&
-    source_free_effect_result_scope_matches(scope) else {
+    source_free_effect_result_scope_matches(scope) &&
+    client_effect_local_invocation_matches(artifact.invocation, owner, unit) &&
+    checked_source_free_effect_unit(owner, unit, artifact.custody) is Ok(_) else {
     return None
   }
   Some(scope)

@@ -614,6 +614,7 @@ fn dependency_boundary_execute_static(
       authority,
       allowed,
       definition,
+      publication,
       issued,
       execution,
       captured,
@@ -783,6 +784,7 @@ fn dependency_boundary_complete_inventory(
   authority : String,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
+  publication : @publication_host.ClientEffectDirectSourcesPublication,
   issued : (@publication.RunEvidenceValue, @publication.PublicationContract),
   execution : LocalValuesExecution,
   captured_run : @strategy.CapturedEffectRunDAG,
@@ -1403,6 +1405,111 @@ fn dependency_boundary_complete_inventory(
   println(
     "DependencyBoundary.Complete canonical_data_bytes=" + body_bytes.to_string(),
   )
+  if duplicate_root {
+    let combined = prepare_installed_effect_combined_source_unit(
+      original.run,
+      plan,
+      plan.request,
+      publication,
+      0,
+      retention,
+      max_bytes,
+      max_nodes,
+      depth,
+    ).unwrap()
+    let artifact = prepare_installed_effect_original_result_artifact(
+      original.run,
+      plan,
+      plan.request,
+      inputs,
+      producer_export,
+      DirectSource(publication, combined),
+      producer_receipt,
+      admission,
+      max_bytes,
+      max_nodes,
+      depth,
+    ).unwrap()
+    let manifest = @publication_host.issue_client_effect_local_manifest(
+      plan.prepared,
+      @publication_host.client_effect_combined_source_unit_invocation(combined),
+      [artifact],
+      max_bytes,
+      max_nodes,
+      depth,
+    ).unwrap()
+    let ports = [0, 1].map(port => {
+      let edge = @strategy.capture_effect_result_import(inputs, 1, port, 100000).unwrap()
+      @publication_host.issue_client_effect_result_import_observation(
+        plan.prepared,
+        inputs,
+        edge,
+        manifest,
+        artifact,
+        max_bytes,
+        max_nodes,
+        depth,
+      ).unwrap()
+    })
+    assert_not_eq(
+      @publication_host.client_effect_result_import_observation_cid(ports[0]),
+      @publication_host.client_effect_result_import_observation_cid(ports[1]),
+    )
+    let repeated = @publication_host.issue_client_effect_imported_evidence(
+      plan.prepared,
+      inputs,
+      1,
+      ports,
+      max_bytes,
+      max_nodes,
+      depth,
+    ).unwrap()
+    assert_eq(
+      @publication_host.client_effect_imported_observation_count(repeated),
+      2,
+    )
+    assert_eq(
+      @publication_host.client_effect_imported_relation_bodies(repeated).length(),
+      1,
+    )
+    assert_true(
+      @publication_host.client_effect_imported_matches_direct_source_units(
+        repeated,
+        [combined],
+        retention,
+        issued.1,
+        issued.0,
+      ),
+    )
+    assert_true(
+      prepare_installed_effect_original_result_artifact(
+        original.run,
+        plan,
+        plan.request,
+        inputs,
+        consumer_export,
+        ImportedSources(publication, [combined], repeated, retention),
+        consumer_receipt,
+        admission,
+        max_bytes,
+        max_nodes,
+        depth,
+      )
+      is Ok(_),
+    )
+    let foreign = @publication_host.prepare_client_effect_combined_source_unit(
+      publication, 0, retention, max_bytes, max_nodes, depth,
+    ).unwrap()
+    assert_false(
+      @publication_host.client_effect_imported_matches_direct_source_units(
+        repeated,
+        [foreign],
+        retention,
+        issued.1,
+        issued.0,
+      ),
+    )
+  }
   @execution.cancel_completed_relation_export_receipt(producer_receipt)
   @execution.cancel_completed_relation_export_receipt(consumer_receipt)
   managed.close()

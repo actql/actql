@@ -202,12 +202,22 @@ pub fn client_effect_imported_scope_json(
 }
 
 ///|
-/// Retain the exact imported producer already borrowed by the invocation.
-pub fn client_effect_imported_contains_original_artifact(
+/// Retain the canonical empty scope if an observed producer actually used it.
+pub fn client_effect_imported_source_free_scope(
   value : ClientEffectImportedEvidence,
-  artifact : ClientEffectLocalResultArtifact,
-) -> Bool {
-  value.observations.any(observed => physical_equal(observed.artifact, artifact))
+  invocation : @publication.PublicationContract,
+) -> @publication.PublicationContract? {
+  for observed in value.observations {
+    if source_free_effect_result_scope_for_run(
+        observed.artifact,
+        value.owner,
+        invocation,
+      )
+      is Some(scope) {
+      return Some(scope)
+    }
+  }
+  None
 }
 
 ///|
@@ -436,8 +446,8 @@ pub fn client_effect_imported_result_artifact_construction_geometry(
 }
 
 ///|
-/// Producer Units are retained in checked import order. Each observation
-/// must borrow the exact Invocation issued on the same Run and retention.
+/// Every receiving port borrows its original Invocation and retention.
+/// Multiple ports can share a producer, including alongside Values producers.
 pub fn client_effect_imported_matches_direct_source_units(
   imported : ClientEffectImportedEvidence,
   sources : Array[ClientEffectCombinedSourceUnit],
@@ -445,26 +455,40 @@ pub fn client_effect_imported_matches_direct_source_units(
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
 ) -> Bool {
-  guard !sources.is_empty() &&
-    sources.length() == imported.observations.length() else {
-    return false
-  }
+  guard !sources.is_empty() else { return false }
   for index, source in sources {
+    for prior in 0..<index {
+      if sources[prior].invocation.unit == source.invocation.unit {
+        return false
+      }
+    }
     guard source.final_context
       is Some((original_invocation, original_observation)) &&
       physical_equal(invocation, original_invocation) &&
       physical_equal(observation, original_observation) &&
-      source.contributions.length() == 1 &&
       physical_equal(source.original.owner, imported.owner) &&
-      physical_equal(
-        source.invocation,
-        imported.observations[index].artifact.invocation,
-      ) &&
-      physical_equal(source.retention, retention) else {
+      physical_equal(source.retention, retention) &&
+      imported.observations.any(observed => {
+        physical_equal(source.invocation, observed.artifact.invocation)
+      }) else {
       return false
     }
   }
-  true
+  imported.observations.all(observed => {
+    let artifact = observed.artifact
+    physical_equal(artifact.retention, retention) &&
+    (
+      sources.any(source => {
+        physical_equal(source.invocation, artifact.invocation)
+      }) ||
+      source_free_effect_result_scope_for_run(
+        artifact,
+        imported.owner,
+        invocation,
+      )
+      is Some(_)
+    )
+  })
 }
 
 ///|

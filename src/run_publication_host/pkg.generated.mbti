@@ -928,8 +928,6 @@ pub fn client_effect_history_work_fits(Int64) -> Bool
 
 pub fn client_effect_http_response_key(String, @effect_application.EffectResponseRecordMetadata) -> String
 
-pub fn client_effect_imported_contains_original_artifact(ClientEffectImportedEvidence, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]) -> Bool
-
 pub fn client_effect_imported_evidence_retained_bytes(ClientEffectImportedEvidence, Int32, Int32) -> Int64?
 
 pub fn client_effect_imported_invocation(ClientEffectImportedEvidence) -> ClientLocalUnitInvocation[PreparedClientEffectComputation]
@@ -947,6 +945,8 @@ pub fn client_effect_imported_result_artifact_construction_geometry(PreparedClie
 pub fn client_effect_imported_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectImportedEvidence, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, result? : (ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32)?) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
 
 pub fn client_effect_imported_scope_json(ClientEffectImportedEvidence) -> String
+
+pub fn client_effect_imported_source_free_scope(ClientEffectImportedEvidence, @run_publication.PublicationContract) -> @run_publication.PublicationContract?
 
 pub fn client_effect_invocation_captures(ClientEffectInvocationOriginal) -> Array[@execution_query.CapturedInputSource]
 

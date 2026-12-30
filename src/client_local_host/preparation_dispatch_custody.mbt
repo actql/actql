@@ -825,9 +825,19 @@ pub fn prepare_installed_effect_original_result_artifact(
       let observation = @publication_host.client_effect_direct_sources_publication_observation(
         publication,
       )
-      guard @publication_host.client_effect_imported_matches_direct_source_units(
-        evidence, sources, retention, invocation, observation,
-      ) else {
+      guard plan.direct_occurrences is Some(occurrences) &&
+        sources.fold(init=0L, (count, source) => {
+          count +
+          @publication_host.client_effect_combined_source_unit_catalog_subject(
+            source,
+          ).2.to_int64()
+        }) ==
+        @publication_host.client_direct_acquisition_occurrence_count(
+          occurrences,
+        ).to_int64() &&
+        @publication_host.client_effect_imported_matches_direct_source_units(
+          evidence, sources, retention, invocation, observation,
+        ) else {
         return Err(Run(ForeignOriginal))
       }
       (
@@ -835,7 +845,7 @@ pub fn prepare_installed_effect_original_result_artifact(
           publication,
         ),
         observation,
-        sources.length(),
+        @publication_host.client_effect_imported_observation_count(evidence),
       )
     }
     ImportedResults(publication, evidence, _) =>
@@ -853,7 +863,8 @@ pub fn prepare_installed_effect_original_result_artifact(
     parts >= 1 &&
     (match provenance {
       ImportedResults(_, _, _) => plan.direct_occurrences is None
-      _ =>
+      ImportedSources(_, _, _, _) => true
+      DirectSource(_, _) =>
         plan.direct_occurrences is Some(occurrences) &&
         parts <=
         @publication_host.client_direct_acquisition_occurrence_count(

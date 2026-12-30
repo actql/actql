@@ -59,42 +59,37 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     Some(SourceFree(publication)) => ([], None, Some(publication))
     _ => raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
+  let original_scope = proposals.imports.bind(imported => {
+    @host.client_effect_imported_source_free_scope(
+      imported,
+      preview._retained_invocation,
+    )
+  })
   let values_scope = if values_publication is Some(publication) {
     guard direct._retained_values_publication is Some(original) &&
       physical_equal(original, publication) &&
       !proposals.members.is_empty() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
-    let mut selected = None
-    let originals = match proposals.imports {
-      Some(imported) =>
-        proposals.unit_results
-        .iter()
-        .filter_map(entry => {
-          entry.artifact.filter(artifact => {
-            @host.client_effect_imported_contains_original_artifact(
-              imported, artifact,
-            )
-          })
-        })
-      None =>
-        proposals.members.iter().filter_map(entry => entry._retained_artifact)
-    }
-    for artifact in originals {
-      guard @host.client_effect_source_free_result_original_scope(
-          artifact, publication,
-        )
-        is Some(scope) else {
-        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    let mut selected = original_scope
+    if proposals.imports is None {
+      for entry in proposals.members {
+        guard entry._retained_artifact is Some(artifact) &&
+          @host.client_effect_source_free_result_original_scope(
+            artifact, publication,
+          )
+          is Some(scope) else {
+          raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+        }
+        selected = Some(scope)
       }
-      selected = Some(scope)
     }
     guard selected is Some(_) else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     selected
   } else {
-    None
+    original_scope
   }
   let measuring = native_local_effect_dependency_measurement_bytes(
     limits.max_admission_nodes,
@@ -111,7 +106,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   .require_native_local_preview_proposal(report)
   // Source-free Values has no checked Source policy. Its immutable installation
   // already owns the one policy body retained at original Run acceptance.
-  let values_policy = if values_scope is Some(_) {
+  let values_policy = if values_publication is Some(_) {
     guard values_installation is Some(_) else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
