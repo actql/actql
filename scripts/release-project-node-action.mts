@@ -14,6 +14,7 @@ type CompletedCheck = Extract<CheckOutcome, {outcome: 'completed'}>;
 type Response = {original?: Original; check?: CheckOutcome; state?: RunState;
   plan?: Awaited<ReturnType<Client['plan']>>; staticChecks?: CheckedControl[];
   explanation?: Awaited<ReturnType<Client['explain']>>;
+  resultPlan?: Awaited<ReturnType<Client['plan']>>;
   resultExplanation?: Awaited<ReturnType<Client['explain']>>;
   rows?: Awaited<ReturnType<Result['all']>>; description?: Awaited<ReturnType<Result['describe']>>};
 type FirstClose = {attempted: boolean; returned: boolean; outcome?: 'threw' | 'returned' | 'not-attempted'};
@@ -84,18 +85,28 @@ export async function runReleaseProjectNodeAction({connect, request, readProgram
         const [resultProgram, effect, ...extra] = source.split('\n|> EFFECT UPDATE salesforce.Opportunity\n');
         assert(effect && extra.length === 0 && resultProgram.endsWith('\n|> RESULT updates'));
         const resultOnly = resultProgram + ';\n';
-        await assert.rejects(client.plan(resultOnly, {format: 'aql'}), {code: 'InvalidClientHostPlanView'});
+        const resultPlan = await client.plan(resultOnly, {format: 'aql'});
+        assert(resultPlan.version === 'actql-plan-view/0.1');
+        assert.equal(resultPlan.provider_io, 0);
+        assert.match(resultPlan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.match(resultPlan.logical_map.self_cid, /^sha256:[0-9a-f]{64}$/u);
         const resultExplanation = await client.explain(resultOnly, {format: 'aql'});
         assert.equal(resultExplanation.version, 'actql-static-explanation/0.1');
-        assert.equal(resultExplanation.plan.version, 'actql-plan-view/0.1');
-        assert.equal(resultExplanation.plan.provider_io, 0);
-        assert.equal(resultExplanation.context.binding.logical_map_cid, resultExplanation.plan.logical_map.self_cid);
+        // Only the direct Plan advertises the installed Run inspect capability.
+        assert.equal(resultPlan.capabilities.inspect, true);
+        assert.deepEqual(resultExplanation.plan, {...resultPlan,
+          capabilities: {...resultPlan.capabilities, inspect: false}});
+        for (const binding of [resultExplanation.context.binding, resultExplanation.facts]) {
+          assert.equal(binding.compiled_plan_cid, resultPlan.compiled_plan_cid);
+          assert.equal(binding.logical_map_cid, resultPlan.logical_map.self_cid);
+        }
         assert.equal(resultExplanation.facts.steps.filter(step => step.operator === 'infer').length, 1);
         const items = resultExplanation.context.items;
         assert.deepEqual(items.filter(item => item.kind === 'model_task').map(item => [item.task_id, item.contract_cid]),
           [['model-task:deal-review.v1', models[0].contract_cid]]);
         assert.deepEqual(items.filter(item => item.kind === 'result').map(item => item.name), ['updates']);
         assert(!items.some(item => item.kind === 'effect_set'));
+        response.resultPlan = resultPlan;
         response.resultExplanation = resultExplanation;
       }
       response.staticChecks = [];

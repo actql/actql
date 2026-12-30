@@ -72,7 +72,8 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       if (text !== source) {
         assert.equal(text, source.slice(0, source.indexOf('\n|> EFFECT UPDATE ')) + ';\n');
         calls.push('result-plan');
-        throw Object.assign(new Error('Pure Model plan is unavailable'), {code: 'InvalidClientHostPlanView'});
+        const plan = effectfulStaticExplanationFixture().plan.computation.plan_view;
+        return {...plan, capabilities: {...plan.capabilities, inspect: true}};
       }
       calls.push('plan'); return effectfulStaticExplanationFixture().plan;
     },
@@ -269,7 +270,12 @@ for (const template of ['churn-risk-mock', 'deal-review-mock']) test(`RC static 
   assert.equal(f.calls.filter(value => value === 'explain').length, template === 'deal-review-mock' ? 1 : 0);
   assert.equal(f.calls.filter(value => value === 'result-plan').length, template === 'deal-review-mock' ? 1 : 0);
   assert.equal(f.calls.filter(value => value === 'result-explain').length, template === 'deal-review-mock' ? 1 : 0);
-  assert.equal(result.resultExplanation?.plan.version, template === 'deal-review-mock' ? 'actql-plan-view/0.1' : undefined);
+  assert.equal(result.resultPlan?.version, template === 'deal-review-mock' ? 'actql-plan-view/0.1' : undefined);
+  if (result.resultPlan?.version === 'actql-plan-view/0.1') {
+    assert.equal(result.resultPlan.capabilities.inspect, true);
+    assert.deepEqual(result.resultExplanation?.plan, {...result.resultPlan,
+      capabilities: {...result.resultPlan.capabilities, inspect: false}});
+  }
   assert.equal(f.calls.filter(value => value === 'close').length, 1);
   assert(!f.calls.includes('start') && !f.calls.includes('approved'));
   assert.deepEqual(result.firstClose, {attempted: true, returned: true});
