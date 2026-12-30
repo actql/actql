@@ -6246,13 +6246,20 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
         if (units) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
-        report.push({projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
+        const verified = {
+          projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
-          ...(filteredCsv || units ? {
+          ...(filteredCsv || units || twoStageValuesResult ? {
             submitPid: submitted.pid, approvalPid: approved.pid, additionalModelSends: modelSends - sendsBeforeColdRead,
             additionalSourceGets: restGets - getsBeforeColdRead,
           } : {}),
-          ...(planPid === undefined ? {} : {planPid})});
+          ...(planPid === undefined ? {} : {planPid}),
+        };
+        report.push(verified);
+        if (twoStageValuesResult || units) {
+          console.log(JSON.stringify({sourceSha, ...verified, store,
+            savedRows: cold.value.rows.length, retainedFile: committed !== undefined}));
+        }
       }
     }
     if (csvModelEntry) {
