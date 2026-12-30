@@ -5293,8 +5293,46 @@ fn wire_rule_1468(value : Json) -> Bool {
 }
 
 ///|
+fn wire_rule_1473(value : Json) -> Bool {
+  guard value is String(text) else { return false }
+  if !(text == "RunExplanationEncodingRejected" ||
+    text == "RunExplanationReadLimit") {
+    return false
+  }
+  guard value is String(_) else { return false }
+  true
+}
+
+///|
+fn wire_rule_1471(value : Json) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key, _ in fields {
+    if !(key == "state" || key == "code") {
+      return false
+    }
+  }
+  if !fields.contains("state") {
+    return false
+  }
+  if !fields.contains("code") {
+    return false
+  }
+  if fields.get("state") is Some(item) {
+    if !wire_rule_947(item) {
+      return false
+    }
+  }
+  if fields.get("code") is Some(item) {
+    if !wire_rule_1473(item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn wire_rule_1384(value : Json) -> Bool {
-  if [wire_rule_1385(value), wire_rule_1468(value)]
+  if [wire_rule_1385(value), wire_rule_1468(value), wire_rule_1471(value)]
     .filter(fn(ok) { ok })
     .length() !=
     1 {
@@ -5310,7 +5348,8 @@ fn wire_run_explanation_view_shape(value : Json) -> Bool {
     if !(key == "version" ||
       key == "run_ref" ||
       key == "explanation" ||
-      key == "execution_attempts") {
+      key == "execution_attempts" ||
+      key == "plan_view") {
       return false
     }
   }
@@ -5340,6 +5379,11 @@ fn wire_run_explanation_view_shape(value : Json) -> Bool {
   }
   if fields.get("execution_attempts") is Some(item) {
     if !wire_rule_1328(item) {
+      return false
+    }
+  }
+  if fields.get("plan_view") is Some(item) {
+    if !wire_rule_1247(item) {
       return false
     }
   }

@@ -12137,7 +12137,7 @@ fn wire_submission_name_shape(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1479(value : Json) -> Bool {
+fn wire_rule_1483(value : Json) -> Bool {
   if [
       wire_rule_8(value),
       wire_rule_22(value),
@@ -12155,7 +12155,7 @@ fn wire_rule_1479(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1474(value : Json) -> Bool {
+fn wire_rule_1478(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" ||
@@ -12202,7 +12202,7 @@ fn wire_rule_1474(value : Json) -> Bool {
     }
   }
   if fields.get("outcome") is Some(item) {
-    if !wire_rule_1479(item) {
+    if !wire_rule_1483(item) {
       return false
     }
   }
@@ -12210,7 +12210,7 @@ fn wire_rule_1474(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1492(value : Json) -> Bool {
+fn wire_rule_1496(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "authorization" ||
     text == "admission_capacity" ||
@@ -12222,7 +12222,7 @@ fn wire_rule_1492(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1486(value : Json) -> Bool {
+fn wire_rule_1490(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" ||
@@ -12278,7 +12278,7 @@ fn wire_rule_1486(value : Json) -> Bool {
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1492(item) {
+    if !wire_rule_1496(item) {
       return false
     }
   }
@@ -12286,7 +12286,7 @@ fn wire_rule_1486(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1498(value : Json) -> Bool {
+fn wire_rule_1502(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "intent") {
     return false
@@ -12295,7 +12295,7 @@ fn wire_rule_1498(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1493(value : Json) -> Bool {
+fn wire_rule_1497(value : Json) -> Bool {
   guard value is Object(fields) else { return false }
   for key, _ in fields {
     if !(key == "kind" ||
@@ -12342,7 +12342,7 @@ fn wire_rule_1493(value : Json) -> Bool {
     }
   }
   if fields.get("reason") is Some(item) {
-    if !wire_rule_1498(item) {
+    if !wire_rule_1502(item) {
       return false
     }
   }
@@ -12351,7 +12351,7 @@ fn wire_rule_1493(value : Json) -> Bool {
 
 ///|
 fn wire_named_submission_attempt_shape(value : Json) -> Bool {
-  if [wire_rule_1474(value), wire_rule_1486(value), wire_rule_1493(value)]
+  if [wire_rule_1478(value), wire_rule_1490(value), wire_rule_1497(value)]
     .filter(fn(ok) { ok })
     .length() !=
     1 {
@@ -12361,7 +12361,7 @@ fn wire_named_submission_attempt_shape(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1500(value : Json) -> Bool {
+fn wire_rule_1504(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if text.iter().count() < 1 {
     return false
@@ -12373,7 +12373,7 @@ fn wire_rule_1500(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1501(value : Json) -> Bool {
+fn wire_rule_1505(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if text.length() > 16384 {
     return false
@@ -12406,12 +12406,12 @@ fn wire_resolve_item_shape(value : Json) -> Bool {
     }
   }
   if fields.get("resolutionWire") is Some(item) {
-    if !wire_rule_1500(item) {
+    if !wire_rule_1504(item) {
       return false
     }
   }
   if fields.get("approvalEvidenceWire") is Some(item) {
-    if !wire_rule_1501(item) {
+    if !wire_rule_1505(item) {
       return false
     }
   }
@@ -12419,7 +12419,7 @@ fn wire_resolve_item_shape(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1503(value : Json) -> Bool {
+fn wire_rule_1507(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "committed" ||
     text == "duplicate" ||
@@ -12433,7 +12433,7 @@ fn wire_rule_1503(value : Json) -> Bool {
 }
 
 ///|
-fn wire_rule_1504(value : Json) -> Bool {
+fn wire_rule_1508(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text == "approved" || text == "rejected") {
     return false
@@ -12465,12 +12465,12 @@ fn wire_resolve_result_shape(value : Json) -> Bool {
     }
   }
   if fields.get("status") is Some(item) {
-    if !wire_rule_1503(item) {
+    if !wire_rule_1507(item) {
       return false
     }
   }
   if fields.get("decision") is Some(item) {
-    if !wire_rule_1504(item) {
+    if !wire_rule_1508(item) {
       return false
     }
   }
