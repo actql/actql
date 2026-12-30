@@ -860,7 +860,9 @@ try {
   assert.deepEqual(submissions[0], submissions[1]);
   assert.equal(submissions[0]!.kind, 'aql');
   assert.deepEqual(submissions[0]!.input, {text: storedProgram, format: 'json'});
-  assert.equal(submissions[0]!.submissionRef!.nonce, 'program-id');
+  assert.deepEqual(submissions[0]!.submissionRef, originalSubmission('program-id'));
+  assert.deepEqual(submissions[0]!.attemptRef,
+    {operation: 'submit', attemptId: 'native-submit-program-id'});
   const namedStart = requests.length;
   const namedProgram = await run('run', '--program-file', 'program.json', '--format', 'json',
     '--request-id', 'named-program-nonce', '--request-name', 'named-program', '--stop-before', 'commit', '--json');
@@ -870,7 +872,7 @@ try {
   assert.deepEqual(requests[namedStart + 1]!.body.input, {text: storedProgram, format: 'json'});
   assert.equal(requests[namedStart + 1]!.body.stopBefore, 'commit');
   assert.equal(requests[namedStart + 1]!.body.requestName, 'named-program');
-  assert.equal(requests[namedStart + 1]!.body.submissionRef!.nonce, 'named-program-nonce');
+  assert.deepEqual(requests[namedStart + 1]!.body.submissionRef, originalSubmission('named-program-nonce'));
   assert.deepEqual(requests[namedStart + 1]!.body.attemptRef,
     {operation: 'submit', attemptId: 'native-submit-named-program-nonce'});
   runStateReply = undefined;
@@ -921,7 +923,11 @@ try {
     if (item.operation === 'read' && item.body.attemptId === 'run-result-unavailable') {
       assert.equal(requests[index - 1]?.operation, 'wait');
     } else if (item.operation === 'wait') {
-      assert.equal(requests[index - 1]?.operation, 'submit-intent');
+      const expectedSubmit = index === namedStart + 2 ? 'submit-named-intent' : 'submit-intent';
+      assert.equal(requests[index - 1]?.operation, expectedSubmit);
+      assert.deepEqual(item.body.ref, ref);
+      assert.equal(item.body.until, null);
+      assert.equal(item.body.since, null);
     } else if (item.operation !== 'connect') {
       assert.equal(requests[index - 1]?.operation, 'connect');
     }

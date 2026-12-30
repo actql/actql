@@ -41,12 +41,32 @@ test "Literal query discovery preserves explicit Remote and named Program select
       assert_false(local_payload_already_streamed(selected))
     }
   }
-  let named = public_program_arguments("run", [
-    "--program-file", "original.sql", "--format", "sql", "--request-name", "original-name",
-  ])
-  local_project_apply_selection(named, None)
-  assert_eq(required(named, "mode"), "remote")
-  assert_false(local_command_preparation_selected(named))
+  let run = [
+    "run", "--program-file", "original.sql", "--format", "sql", "--request-name",
+    "original-name", "--submission-ref-file", "original-submission.json", "--operation-attempt-id",
+    "original-attempt",
+  ]
+  for
+    (prefix, mode, local_preparation) in [
+      ([], "remote", true),
+      (["--mode", "local"], "local", true),
+      (["--mode", "remote"], "remote", false),
+      (["--endpoint", "https://example.invalid/"], "remote", false),
+    ] {
+    let argv = prefix + run
+    let named = command().parse(argv=argv[:], env=Map([]))
+    normalize_native_program_arguments(named)
+    local_project_apply_selection(named, None)
+    assert_eq(required(named, "mode"), mode)
+    assert_eq(local_command_preparation_selected(named), local_preparation)
+    let (_, options) = named.subcommand.unwrap()
+    assert_eq(required(options, "request-name"), "original-name")
+    assert_eq(
+      required(options, "submission-ref-file"),
+      "original-submission.json",
+    )
+    assert_eq(required(options, "operation-attempt-id"), "original-attempt")
+  }
 }
 
 ///|
