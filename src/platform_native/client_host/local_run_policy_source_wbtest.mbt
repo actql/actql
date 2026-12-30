@@ -108,7 +108,7 @@ fn source_policy_preparation(
   guard preparation.preparation is Computation(prepared) else {
     fail("checked Pure Source required")
   }
-  assert_eq(@host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 1)
   (intent, preparation, prepared)
 }
 
@@ -405,6 +405,81 @@ test "Source Policy acceptance refuses an absent managed Plan despite original c
       definition,
     ),
   )
+}
+
+///|
+fn mixed_source_policy_program() -> @host.PreparedClientProgram raise {
+  let document =
+    #|{"version":"actql/0.1","id":"mixed-policy-source","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"name":{"type":"string","nullable":false},"id":{"type":"number","nullable":false}},"rows":[{"name":"first","id":1}]},"as":"original"}],"results":{"rows":{"from":"original","fields":["id","name"]}}},{"id":"read","inputs":{"remote":{"connector":"policy-source","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}},{"id":"join","inputs":{"left_rows":{"result":{"stage":"seed","result":"rows"}},"right_rows":{"result":{"stage":"read","result":"out"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","select":{"name":"left.name","id":"right.id"},"cardinality":"one_to_one","on":[{"left":"id","right":"id"}]},"as":"joined"}],"results":{"out":{"from":"joined","fields":["name","id"]}}}],"results":{"out":{"from":{"stage":"join","result":"out"}}}}
+  @host.prepare_effect_free_client_program(
+    document,
+    Json,
+    source_policy_environment(),
+    None,
+    @host.client_standard_program_preparation_limits(),
+  ).unwrap()
+}
+
+///|
+test "a later checked Source cannot use the Values-only original Run fence" {
+  let prepared = mixed_source_policy_program()
+  let authority = "sha256:" + "a".repeat(64)
+  let compiled = source_policy_compilation(prepared, authority)
+  let request = @host.prepare_source_free_client_request_identity(
+    prepared, authority, "mixed-policy-original",
+  ).unwrap()
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled,
+    "local",
+    @host.client_request_caller_id(request),
+    "1970-01-01T00:00:01.002Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let foreign = @host.prepare_source_free_client_request_identity(
+    prepared, authority, "mixed-policy-foreign",
+  ).unwrap()
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 0)
+  assert_true(@host.prepared_client_has_checked_sources(prepared))
+  for offered in [request, foreign] {
+    assert_false(
+      native_local_run_policy_compilation_original(
+        prepared,
+        offered,
+        compiled,
+        None,
+        definition,
+      ),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+test "a later checked Source still requires current read authority before publication" {
+  let prepared = mixed_source_policy_program()
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 0)
+  let (capture, close, _, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let allowed = wire.replace(old="delegate", new="allow")
+  let revoked = wire.replace(old="delegate", new="deny")
+  for (effective, expected) in [(allowed, true), (revoked, false)] {
+    let result = capture
+      .with_original_read(_ => {
+        let write = capture
+          .admit_configured_https_write_in_original_read(
+            "operator",
+            () => Some(@utf8.encode(effective)),
+            "selected-realization",
+          )
+          .unwrap()
+        let policy = capture
+          .bind_configured_https_write_policy_in_original_read(write)
+          .unwrap()
+        capture.source_refs_allowed_before_selection(policy, prepared)
+      })
+      .unwrap()
+    assert_eq(result.unwrap(), expected)
+  }
 }
 
 ///|

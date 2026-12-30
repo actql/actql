@@ -84,11 +84,11 @@ fn prepare_installed_managed_serialization(
       compiled, prepared, compilation,
     ) &&
     (
-      @publication_host.prepared_client_acquisition_count(prepared) ==
-      whole_inputs ||
+      whole_inputs > 0 ||
+      !@publication_host.prepared_client_has_checked_sources(prepared) ||
       (
         model is Some(_) &&
-        @publication_host.prepared_client_acquisition_count(prepared) == 1
+        @publication_host.prepared_client_captured_prefix_count(prepared) == 1
       )
     ) &&
     @publication_host.prepared_client_composed_infer_occurrences(prepared)
@@ -132,7 +132,7 @@ fn prepare_installed_managed_serialization(
       installed.values_body,
       installed.fragment_body,
       installed.ordered_body,
-      @publication_host.prepared_client_acquisition_count(prepared) > 0,
+      @publication_host.prepared_client_captured_prefix_count(prepared) > 0,
       whole_inputs > 0,
       query_time.map(original => (original, request)),
     )
@@ -172,6 +172,30 @@ fn prepare_installed_managed_serialization(
     guard whole_plan is Some(plan) && plan.direct_occurrences is Some(direct) else {
       return Err(ForeignOriginal)
     }
+    guard @publication_host.client_direct_acquisition_occurrence_count(direct) ==
+      whole_inputs else {
+      return Err(ForeignOriginal)
+    }
+    let serialized_task = component.task
+    for task in 0..<serialized_task {
+      if @publication_host.client_serialization_plan_upstream_input(
+          component, prepared, task,
+        )
+        is Some((input, target, _)) {
+        guard prepare_terminal_serialization_upstream(
+            prepared,
+            serialized_task,
+            task,
+            (input, target),
+            contracts,
+          )
+          is Some(producer) else {
+          return Err(Unsupported)
+        }
+        upstream.push(producer)
+      }
+    }
+    let terminal_owner = @execution.generated_sequence_owner(sequence)
     for index in 0..<whole_inputs {
       guard @publication_host.client_direct_acquisition_occurrence_at(
           direct, index,
@@ -181,29 +205,10 @@ fn prepare_installed_managed_serialization(
         is Some(source_owner) else {
         return Err(ForeignOriginal)
       }
-      if !physical_equal(
-          source_owner,
-          @execution.generated_sequence_owner(sequence),
-        ) {
-        guard @publication_host.client_serialization_plan_upstream_input(
-            component, prepared, source_task,
-          )
-          is Some(binding) &&
-          prepare_terminal_serialization_upstream(
-            prepared,
-            component.task,
-            source_task,
-            binding,
-            contracts,
-          )
-          is Some(source) else {
-          return Err(Unsupported)
-        }
-        upstream.push(source)
+      guard physical_equal(source_owner, terminal_owner) ||
+        upstream.any(producer => producer.task == source_task) else {
+        return Err(Unsupported)
       }
-    }
-    guard upstream.is_empty() || upstream.length() == whole_inputs else {
-      return Err(Unsupported)
     }
   }
   let capacity = match workspace {
@@ -234,8 +239,11 @@ fn prepare_installed_managed_serialization(
       is Some(inventory) &&
       @execution.preparation_representation_cost(inventory) is Some(borrowed) &&
       @execution.preparation_representation_cost({
-        record_headers: 7L + 3L * whole_inputs.to_int64(),
+        record_headers: 7L +
+        3L * whole_inputs.to_int64() +
+        upstream.length().to_int64(),
         reference_slots: 14L * whole_inputs.to_int64() +
+        upstream.length().to_int64() +
         proof_steps.to_int64() +
         2L * @lower.preparation_input_count(preparation).to_int64(),
         scalar_words: 4L * whole_inputs.to_int64() +
@@ -507,7 +515,7 @@ fn terminal_serialization_prefix_row_bound(
 fn settled_whole_serialization_row_bound(
   sequence : @execution.GeneratedSequence,
   upstream : Array[ClientSerializationUpstream],
-  inputs : Array[@local.ManagedProviderInput],
+  inputs : Array[Array[@local.ManagedProviderInput]],
 ) -> (Int32, Bool)? {
   let prepared = @lower.bound_preparation(
     @execution.generated_sequence_owner(sequence),
@@ -517,29 +525,41 @@ fn settled_whole_serialization_row_bound(
   let bound_ports = Array::make(count, false)
   let mut peak = 0
   let mut complete = true
-  for index, input in inputs {
-    guard input is @local.SuppliedRelationInput(read) else { return None }
-    let rows = @execution.supplied_relation_read_row_count(read)
-    let port = @execution.supplied_relation_read_input_index(read)
-    peak = Int32::max(peak, rows)
-    let (destination, proven_rows) = match upstream.get(index) {
-      None if upstream.is_empty() => (port, Some(rows))
-      Some(source) => {
-        let (source_peak, source_complete, bound) = terminal_serialization_prefix_row_bound(
-          source.sequence,
-          input => if input == port { Some(rows) } else { None },
-          rows,
-          output=Some(source.target),
-        )
-        complete = complete && source_complete && bound is Some(_)
-        peak = Int32::max(peak, source_peak)
-        (source.input, bound)
-      }
-      None => return None
+  if upstream.is_empty() {
+    guard inputs is [direct] else { return None }
+    for input in direct {
+      guard input is @local.SuppliedRelationInput(read) else { return None }
+      let rows = @execution.supplied_relation_read_row_count(read)
+      let port = @execution.supplied_relation_read_input_index(read)
+      guard bound_ports.get(port) == Some(false) else { return None }
+      bound_ports[port] = true
+      ports[port] = Some(rows)
+      peak = Int32::max(peak, rows)
     }
-    guard bound_ports.get(destination) == Some(false) else { return None }
-    bound_ports[destination] = true
-    ports[destination] = proven_rows
+  } else {
+    guard inputs.length() == upstream.length() else { return None }
+    for index, producer in upstream {
+      let (input_peak, row_at) = match inputs[index] {
+        [@local.SuppliedRelationInput(read)] => {
+          let port = @execution.supplied_relation_read_input_index(read)
+          let rows = @execution.supplied_relation_read_row_count(read)
+          (rows, input => if input == port { Some(rows) } else { None })
+        }
+        [] => (0, _ => None)
+        _ => return None
+      }
+      let (source_peak, source_complete, bound) = terminal_serialization_prefix_row_bound(
+        producer.sequence,
+        row_at,
+        input_peak,
+        output=Some(producer.target),
+      )
+      complete = complete && source_complete && bound is Some(_)
+      peak = Int32::max(peak, source_peak)
+      guard bound_ports.get(producer.input) == Some(false) else { return None }
+      bound_ports[producer.input] = true
+      ports[producer.input] = bound
+    }
   }
   let (peak, terminal_complete, _) = terminal_serialization_prefix_row_bound(
     sequence,
@@ -552,7 +572,7 @@ fn settled_whole_serialization_row_bound(
 ///|
 fn price_settled_whole_serialization_prefix(
   selected : ClientInstalledManagedSerializationPreparation,
-  inputs : Array[@local.ManagedProviderInput],
+  inputs : Array[Array[@local.ManagedProviderInput]],
 ) -> (
   @local.ManagedProvider,
   @execution.SequenceExecutionLimits,
@@ -571,7 +591,8 @@ fn price_settled_whole_serialization_prefix(
     peak
   } else {
     guard selected.whole_plan is Some(original) &&
-      original.whole_sources.length() == inputs.length() else {
+      original.whole_sources.length() ==
+      inputs.fold(init=0, (total, group) => total + group.length()) else {
       return None
     }
     // Preserve all supplied inputs and intermediate proofs while leaving the
@@ -682,7 +703,7 @@ fn start_installed_managed_serialization_prefix_owned(
         None => {
           guard (
               selected.whole_plan is None &&
-              @publication_host.prepared_client_acquisition_count(prepared) == 0
+              !@publication_host.prepared_client_has_checked_sources(prepared)
             ) ||
             (selected.whole_plan is Some(_) && whole_plan is Some(_)) else {
             return Err(ForeignOriginal)
@@ -785,28 +806,51 @@ fn start_installed_managed_serialization_prefix_owned(
                         ledger,
                       ) {
                       Err(issue) => return Err(SerializationPrefix(issue))
-                      Ok(value) => value
+                      Ok(value) => [value]
                     }
                   } else {
                     let inputs = []
-                    for index, upstream in selected.upstream {
-                      match
-                        prepare_whole_serialization_prefix_inputs(
+                    let source_count = @row_source_host.row_captured_inputs_count(
+                      originals,
+                    )
+                    guard @publication_host.client_compiled_run_serialization(
+                        selected._observed_compiled,
+                      )
+                      is Some(component) else {
+                      return Err(ForeignOriginal)
+                    }
+                    for upstream in selected.upstream {
+                      guard @publication_host.client_serialization_plan_upstream_input(
+                          component,
                           prepared,
-                          upstream.sequence,
-                          originals,
-                          ledger,
-                          occurrence=Some(index),
-                        ) {
-                        Ok([input]) => inputs.push(input)
-                        Ok(_) => return Err(ForeignOriginal)
-                        Err(issue) => return Err(SerializationPrefix(issue))
+                          upstream.task,
+                        )
+                        is Some((_, _, occurrence)) else {
+                        return Err(ForeignOriginal)
+                      }
+                      match occurrence {
+                        None => inputs.push([])
+                        Some(index) if index < 0 || index >= source_count =>
+                          return Err(ForeignOriginal)
+                        Some(index) =>
+                          match
+                            prepare_whole_serialization_prefix_inputs(
+                              prepared,
+                              upstream.sequence,
+                              originals,
+                              ledger,
+                              occurrence=Some(index),
+                            ) {
+                            Ok([input]) => inputs.push([input])
+                            Ok(_) => return Err(ForeignOriginal)
+                            Err(issue) => return Err(SerializationPrefix(issue))
+                          }
                       }
                     }
                     inputs
                   }
                 }
-                _ => []
+                _ => [[]]
               }
             Some((capture, plan, capacity, source)) => {
               let requirement = capacity.requirement
@@ -852,7 +896,7 @@ fn start_installed_managed_serialization_prefix_owned(
                 physical_equal(plan.captures[0], capacity) else {
                 return Err(ForeignOriginal)
               }
-              inputs
+              [inputs]
             }
           }
           // Acquired input/liveness callbacks crossed a new boundary. Observe
@@ -970,11 +1014,12 @@ fn start_installed_managed_serialization_prefix_owned(
           }
           provider_entered.val = true
           let started = if selected.upstream.is_empty() {
+            guard inputs is [direct] else { return Err(ForeignOriginal) }
             start_retained_serialization_prefix_provider(
               prefix,
               selected.sequence,
               provider,
-              inputs,
+              direct,
               execution,
               measurement,
             ).map(_ => ())

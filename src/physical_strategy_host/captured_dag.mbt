@@ -301,7 +301,7 @@ pub fn open_pending_source_inputs_dag(
   ledger : @resources.Ledger,
 ) -> Result[CapturedDAG, RunIssue] {
   let deferred = @graph.graph_keyed_source_plan_input(graph)
-  if graph.source_free_root_value() ||
+  if !graph_has_checked_sources(graph) ||
     (graph.supplied_slots_count() == 0 && deferred is None) ||
     graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
@@ -605,10 +605,16 @@ fn valid_source_free_root(graph : CheckedDAG) -> Bool {
   !(graph.owners_count() == 0) &&
   graph.input_counts_at(0).unwrap() == 0 &&
   graph.source_free_root_value() &&
-  @checked.source_execution_count(graph.program_value()) == 0 &&
+  !graph_has_checked_sources(graph) &&
   !graph.data_iter().any(edge => edge.consumer == 0) &&
   !graph.control_iter().any(edge => edge.consumer == 0) &&
   graph.supplied_slots_count() == 0
+}
+
+///|
+/// The checked Source inventory is independent of the physical task order.
+pub fn graph_has_checked_sources(graph : CheckedDAG) -> Bool {
+  @checked.source_execution_count(graph.program_value()) > 0
 }
 
 ///|

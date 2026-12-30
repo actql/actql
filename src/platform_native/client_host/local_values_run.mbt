@@ -1466,8 +1466,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       ports,
       prepare,
       special,
-      check_source_refs=inputs.check_source_refs &&
-        @host.prepared_client_acquisition_count(prepared) > 0,
+      check_source_refs=inputs.check_source_refs && has_sources,
       resident_model_source~,
       file=if has_sources && special is None {
         inputs.file.map(value => value.original)

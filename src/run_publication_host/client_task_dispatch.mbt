@@ -29,7 +29,7 @@ pub fn prepare_client_task_input_binding(
   if task < 0 || task >= @strategy.graph_task_count(graph) {
     return Err(UnsupportedTask)
   }
-  if task < prepared_client_acquisition_count(prepared) {
+  if task < prepared_client_captured_prefix_count(prepared) {
     return prepare_client_acquisition_task_input(prepared, task).map(input => {
       input.binding
     })
@@ -50,7 +50,7 @@ pub fn prepare_client_acquisition_task_input(
   task : Int32,
 ) -> Result[ClientAcquisitionTaskInput, ClientTaskDispatchIssue] {
   guard task >= 0 &&
-    task < prepared_client_acquisition_count(prepared) &&
+    task < prepared_client_captured_prefix_count(prepared) &&
     select_client_direct_acquisition_occurrences(prepared, 1000000)
     is Ok(occurrences) &&
     client_direct_acquisition_task_coordinates(occurrences, task)

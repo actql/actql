@@ -554,7 +554,7 @@ test "preconsumer Whole evidence follows the exact task outside the captured Que
   let left = mixed_whole_infer_capture(prepared, 0, Ref(true))
   let right = mixed_whole_infer_capture(prepared, 1, live)
   let (_, _, task) = client_direct_acquisition_occurrence_at(direct, 1).unwrap()
-  assert_true(task >= prepared_client_acquisition_count(prepared))
+  assert_true(task >= prepared_client_captured_prefix_count(prepared))
   assert_false(
     prepared_client_captured_task_source_matches(prepared, right.0, task),
   )

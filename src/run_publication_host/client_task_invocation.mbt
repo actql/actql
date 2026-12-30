@@ -29,7 +29,7 @@ pub fn issue_client_task_invocation(
   if !client_single_direct_observation_covers_sources(prepared) {
     return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
   }
-  if prepared_client_acquisition_count(prepared) != 1 ||
+  if prepared_client_captured_prefix_count(prepared) != 1 ||
     bind_client_task_run(prepared, compilation, admission, run_definition)
     is Err(_) {
     return Err(
@@ -297,7 +297,7 @@ pub fn issue_client_multi_task_invocation(
     identities,
     requirements,
     WireSourceObservations(source_evidence_wires, input_logical_wires),
-    prepared_client_acquisition_count(prepared),
+    prepared_client_captured_prefix_count(prepared),
     authority_scope_cid,
     data_policy_cid,
     capture_started_at,
@@ -333,7 +333,7 @@ fn issue_client_multi_capture_observation(
   )
   if count < 1 ||
     !client_direct_observations_cover_sources(prepared, count) ||
-    prepared_client_acquisition_count(prepared) != count ||
+    prepared_client_captured_prefix_count(prepared) != count ||
     captures.length() != count ||
     identities.length() != count ||
     requirements.length() != count ||

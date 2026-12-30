@@ -9,9 +9,7 @@ fn original_composed_source_matches(
         original, occurrence,
       )
     None =>
-      !@publication_host.client_infer_occurrence_has_captured_sources(
-        occurrence,
-      )
+      !@publication_host.client_infer_occurrence_has_checked_sources(occurrence)
   }
 }
 

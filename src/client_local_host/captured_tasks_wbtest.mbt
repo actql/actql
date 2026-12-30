@@ -423,10 +423,13 @@ test "captured Common prepared tail needs no further planning but the actual sel
 ///|
 test "captured Common requirements refuse extra Sources Model and Effect profiles" {
   let multiple = nearest_failed_prepared()
-  assert_eq(@publication_host.prepared_client_acquisition_count(multiple), 2)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(multiple),
+    2,
+  )
   assert_true(captured_tasks_requirements(multiple) is None)
   let (model, _, _, _) = original_prefix_execution_fixture(source=true)
-  assert_eq(@publication_host.prepared_client_acquisition_count(model), 1)
+  assert_eq(@publication_host.prepared_client_captured_prefix_count(model), 1)
   assert_true(captured_tasks_requirements(model) is None)
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,

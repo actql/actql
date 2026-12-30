@@ -623,18 +623,27 @@ test "ordinary Serialization compilation requires the exact single Whole acquisi
     is [(task, step)] else {
     fail("original checked Whole Serialization")
   }
-  let component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
-    prepared,
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let manifests = request_program_module_manifests()
+  let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
+  assert_true(@publication_host.prepared_client_has_checked_sources(prepared))
+  let component = prepare_request_acquired_serialization_graph(
+    parent,
+    input,
     task,
     step,
     10,
     1024,
-    10000,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000000,
-    100000,
-    100,
-  ).unwrap()
+    true,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
   let source = @publication_host.client_serialization_plan_direct_occurrences(
     component, prepared,
   ).unwrap()
@@ -642,19 +651,13 @@ test "ordinary Serialization compilation requires the exact single Whole acquisi
     @publication_host.client_direct_acquisition_occurrence_count(source),
     1,
   )
-  let contracts = prepare_installed_sequence_contracts(
-    source_query_original_registry,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
   let compilation = prepare_request_serialization_compilation(
     parent,
     input,
     component,
     contracts,
-    manifests=request_program_module_manifests(),
-    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    manifests~,
+    compilation_limits~,
   )
   assert_true(
     @publication_host.client_task_compilation_serialization(compilation)
@@ -975,4 +978,388 @@ test "foreign Content compiler tuple cannot consume the pending original prefix 
   assert_eq(after_original, after_foreign)
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(foreign.parent.ledger).live_reservations, 0)
+}
+
+///|
+async test "the original mixed VALUES and File Result retains both original inputs and writes all Content bytes" {
+  let text =
+    #|{"version":"actql/0.1","id":"effect-import-values-and-file","stages":[{"id":"values_seed","inputs":{},"steps":[{"values":{"schema":{"name":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"name":"first","text":"from-values"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["name","text"]}}},{"id":"capture","inputs":{"source_4":{"connector":"local","resource":"events","view":"records"}},"steps":[{"from":"source_4","filter":{"eq":[{"field":"id"},{"literal":1}]}},{"select":["id","name"],"as":"aql_capture_0"}],"results":{"source":{"from":"aql_capture_0","fields":["id","name"]}}},{"id":"main","inputs":{"left_rows":{"result":{"stage":"values_seed","result":"rows"}},"right_rows":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"name","right":"name"}],"select":{"outcome":"left.text","source_name":"right.name"}},"as":"projected"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome","source_name"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"order_by":[{"field":"outcome","dir":"asc","nulls":"last"}]},"from":"projected"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let connections = @publication_host.admit_client_project_connections(
+    (
+      #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"../data","resourceClassifications":{"events":"internal"},"tables":{"events":{"format":"csv","path":"events.csv","key":["id"],"columns":{"id":"int64","name":"string"}}}}}}
+    ),
+  ).unwrap()
+  let host : @row_source_host.LocalFileSourceDeclarationLimits = {
+    max_files: 100,
+    max_entries: 100,
+    max_pages: 1,
+    max_attempts: 1,
+    max_listing_bytes: 1048576,
+    max_duration_ms: 30000,
+    max_path_bytes: 4096,
+    max_page_bytes: 1048576,
+  }
+  let catalog = connections
+    .funded_local_files(0, host.max_path_bytes, 32, _ => Ok(()), issue => issue)
+    .unwrap()
+    .prepare_catalog_specification("/project/data", host)
+    .unwrap()
+    .issue()
+    .unwrap()
+  let account = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local","entries":[{"entry_id":"read-local","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["local"]},"resource":{"any_of":["events"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let environment = @publication_host.prepare_funded_client_project_local_file_check(
+      catalog_domain_environment(),
+      [catalog],
+      account,
+      "operator",
+      _ => Ok(()),
+      issue => issue,
+      store_targets=[],
+    ).unwrap().environment
+  let (parent, child, _, input) = registration_parent_fixture(
+    text~,
+    environment=Some(environment),
+  )
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
+    fail("the original mixed VALUES and admitted File Program must check")
+  }
+  let prepared = compile_program_check_preparation(
+    child,
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  continue_request_program_preparation(parent, input).unwrap() |> ignore
+  let holder = borrow_request_content_plan_input(parent, input).unwrap()
+  assert_true(@publication_host.prepared_client_has_checked_sources(prepared))
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    0,
+  )
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("expected the original terminal serialization")
+  }
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let manifests = request_program_module_manifests()
+  let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
+  match
+    @publication_host.measure_prepared_client_serialization_graph_construction(
+      prepared,
+      task,
+      step,
+      1,
+      512,
+      10000,
+      @publication_host.prepared_client_values_sequence_limits(prepared),
+      1000000,
+      100000,
+      100,
+    ) {
+    Ok(_) => ()
+    Err(UnsupportedGraph) =>
+      fail(
+        "terminal Result graph measurement denied the original task and step",
+      )
+    Err(Preparation(_)) =>
+      fail(
+        "terminal Result graph measurement denied the original input preparation",
+      )
+    Err(Input(_)) =>
+      fail("terminal Result graph measurement denied its prefix input")
+    Err(_) => fail("terminal Result graph measurement denied another original")
+  }
+  let checked = @strategy.graph_program(
+    @publication_host.prepared_client_graph(prepared),
+  )
+  let policy = @checked.prepare_serialization_output_source_policy(
+    checked, 2, step, 10000, 1000000, 100000, 100,
+  ).unwrap()
+  assert_eq(@checked.publication_policy_source_count(policy), 1)
+  assert_false(
+    @checked.source_execution_subject(
+      @checked.publication_policy_source_at(policy, 0).unwrap(),
+    ).direct_policy.unwrap().unknown_provenance,
+  )
+  assert_false(@checked.publication_policy_has_unknown_values(policy))
+  assert_eq(
+    @checked.publication_policy_classification(policy),
+    @environment.Unknown,
+  )
+  match
+    @publication_host.issue_prepared_client_acquired_serialization_plan_component(
+      prepared,
+      task,
+      step,
+      1,
+      512,
+      10000,
+      @publication_host.prepared_client_values_sequence_limits(prepared),
+      1000000,
+      100000,
+      100,
+    ) {
+    Ok(component) =>
+      assert_true(
+        @publication_host.client_serialization_plan_direct_occurrences(
+          component, prepared,
+        )
+        is Some(_),
+      )
+    Err(UnsupportedGraph) =>
+      fail(
+        "the same acquired intermediate component refuses the checked source ancestry",
+      )
+    Err(PolicyClosure(_)) =>
+      fail(
+        "the same acquired intermediate component refuses the original policy closure",
+      )
+    Err(_) =>
+      fail("the same acquired intermediate component refuses another original")
+  }
+  let graph = prepare_request_acquired_serialization_graph(
+    parent,
+    input,
+    task,
+    step,
+    1,
+    512,
+    true,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
+  let direct = @publication_host.client_serialization_plan_direct_occurrences(
+    graph, prepared,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    1,
+  )
+  let original = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
+  ).unwrap()
+  assert_eq(original.0, 1)
+  assert_eq(
+    @publication.captured_effect_dependency_body_cid(graph.policy),
+    policy.cid,
+  )
+  let compilation = prepare_request_serialization_compilation(
+    parent,
+    input,
+    graph,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
+  assert_true(
+    @publication_host.client_task_compilation_serialization(compilation)
+    is Some(original) &&
+    physical_equal(original, graph),
+  )
+  let checked_graph = @publication_host.prepared_client_graph(prepared)
+  assert_eq(
+    @publication_host.client_serialization_plan_upstream_input(
+      graph,
+      prepared,
+      original.2,
+    ).map(binding => (binding.0, binding.2)),
+    Some((1, Some(0))),
+  )
+  assert_eq(
+    @publication_host.client_serialization_plan_upstream_input(
+      graph, prepared, 0,
+    ).map(binding => (binding.0, binding.2)),
+    Some((0, None)),
+  )
+  for invalid_producer in [-1, task] {
+    assert_true(
+      @publication_host.client_serialization_plan_upstream_input(
+        graph, prepared, invalid_producer,
+      )
+      is None,
+    )
+  }
+  let authority = "sha256:" + "a".repeat(64)
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    authority,
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "mixed-terminal-content", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared, authority, "mixed-terminal-content",
+  ).unwrap()
+  guard select_installed_source_input(prepared, request, original.0, original.1).unwrap()
+    is @sourceviews.WholeInputRoute(whole) else {
+    fail("the terminal Result must borrow its File input on its original route")
+  }
+  let source = prepare_installed_catalog_whole_source_capacity(
+    prepared,
+    whole,
+    contracts,
+    "local",
+    installed_row_input_policy(1, 128, 256, 4, 1),
+    serialization=Some(graph),
+  ).unwrap()
+  let whole_plan = prepare_installed_managed_whole_serialization_sources_plan(
+    prepared,
+    request,
+    graph,
+    [source],
+    [4096L],
+    [4096L],
+    contracts,
+  ).unwrap()
+  assert_true(physical_equal(whole_plan.graph, checked_graph))
+  let selected = prepare_request_terminal_serialization_plan(
+    parent,
+    input,
+    request,
+    compiled,
+    definition,
+    whole_plan=Some(whole_plan),
+  ).unwrap()
+  complete_request_serialization_preparation(parent, input, selected).unwrap()
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+  let run = begin_request_content_managed_run(parent, request).unwrap()
+  let foreign_request = @publication_host.prepare_source_free_client_request_identity(
+    prepared, authority, "foreign-mixed-terminal-content",
+  ).unwrap()
+  let before_foreign = @resources.ledger_usage(parent.ledger)
+  assert_true(
+    terminal_serialization_run_matches(
+      run, request, prepared, compiled, definition,
+    ),
+  )
+  assert_false(
+    terminal_serialization_run_matches(
+      run, foreign_request, prepared, compiled, definition,
+    ),
+  )
+  assert_true(
+    begin_installed_managed_catalog_whole_source_read(
+      run, prepared, foreign_request, source,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), before_foreign)
+  assert_true(
+    start_installed_managed_terminal_serialization(
+      run,
+      request,
+      compiled,
+      definition,
+      captures=Some([]),
+    )
+    is Err(ForeignOriginal),
+  )
+  let (read, authorized, acquisition, _) = begin_installed_managed_catalog_whole_source_read(
+    run, prepared, request, source,
+  ).unwrap()
+  assert_true(physical_equal(authorized, whole))
+  let rows = start_installed_whole_source_read_rows(
+    read,
+    acquisition,
+    "mixed-serialization-file",
+    _ => true,
+    4096L,
+    4096L,
+  ).unwrap()
+  let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+  match
+    @row_source_host.begin_row_run_with_page_limits(
+      rows,
+      limits.page,
+      limits.max_rows,
+    ) {
+    Ok(_) => ()
+    Err(Physical(_)) => fail("the File mock page did not fit its retained read")
+    Err(Source(_)) =>
+      fail("the File mock page did not match its checked contract")
+    Err(_) => fail("the File mock page could not open on its original read")
+  }
+  let bytes = @utf8.encode(
+    (
+      #|[{"id":"1","name":"first"}]
+    ),
+  )
+  let charge = @row_source_host.charge_row_run_page(rows, bytes).unwrap()
+  assert_eq(
+    @row_source_host.accept_charged_row_run_page(rows, charge, bytes).unwrap(),
+    1,
+  )
+  @row_source_host.finish_row_run(rows).unwrap()
+  @row_source_host.begin_row_capture(rows).unwrap()
+  let mut ready = false
+  for _ in 0..<1000 {
+    if @row_source_host.advance_row_capture(rows, 256).unwrap().0 {
+      ready = true
+      break
+    }
+  }
+  assert_true(ready)
+  let captured = capture_installed_whole_source_read(read).unwrap()
+  let (_, prefix, demand) = start_installed_managed_terminal_serialization(
+    run,
+    request,
+    compiled,
+    definition,
+    captures=Some([captured]),
+  ).unwrap()
+  let completed = finish_whole_serialization_prefix_for_test(prefix)
+  let encoder = @publication_host.start_client_serialization_encoder(
+    graph.barrier,
+    max_rows=demand.generation_rows,
+    max_bytes=demand.limits.generation_bytes,
+    max_value_nodes=demand.limits.generation_nodes,
+    max_value_depth=demand.limits.generation_depth,
+    max_frames=demand.limits.generation_frames,
+  ).unwrap()
+  let bound = @publication_host.bind_client_serialization_completed_input(
+    graph.barrier,
+    completed,
+    encoder,
+  ).unwrap()
+  let body : Array[Byte] = []
+  let (written, _) : (
+    Result[
+      @publication.ContentByteCompletion,
+      @publication_host.ClientSerializationWriteIssue[Unit],
+    ],
+    Int32,
+  ) = @publication_host.write_client_serialization_input(
+    bound,
+    100000,
+    () => false,
+    piece => {
+      for byte in piece {
+        body.push(byte)
+      }
+      Ok(())
+    },
+  )
+  let expected = @utf8.encode(
+    (
+      #|{"outcome":"from-values","source_name":"first"}
+    ) +
+    "\n",
+  )
+  assert_eq(Bytes::from_array(body), expected)
+  assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(expected))
+  assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

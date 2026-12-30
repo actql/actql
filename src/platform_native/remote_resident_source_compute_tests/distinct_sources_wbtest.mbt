@@ -23,7 +23,7 @@ test "resident Source projection requires the original acquisition predecessor" 
     @host.client_standard_program_preparation_limits(),
   ).unwrap()
   let graph = @host.prepared_client_graph(prepared)
-  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 2)
   let first = @host.prepare_client_acquisition_task_input(prepared, 0).unwrap()
   let second = @host.prepare_client_acquisition_task_input(prepared, 1).unwrap()
   assert_eq(first.source_ref, "connector://crm/main/r#v")

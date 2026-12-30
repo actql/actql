@@ -114,7 +114,10 @@ test "the original public UNION retains one multi-task requirements owner before
   // Six authored stages retain eight physical tasks after the existing
   // checked carrier splitter; a stage count is not a task count.
   assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 0)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    0,
+  )
   assert_true(@strategy.graph_source_free_inputs_complete(graph))
   assert_false(@strategy.graph_program_has_effects(graph))
   assert_true(

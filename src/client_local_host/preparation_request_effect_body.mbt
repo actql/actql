@@ -133,18 +133,9 @@ fn[I] request_effect_plan_quote(
     // The captured Effect's existing schema walk also resolves its SAME
     // checked Result endpoints. Back the additional fixed scratch before
     // that call; no new graph, proof arrays or caller-selected bounds.
-    let scratch = match owner.compiled_effect {
-      Some(prepared) if @strategy.graph_captured_prefix(
-          @strategy.checked_effect_computation_graph(
-            @publication_host.prepared_client_effect_computation_graph(prepared),
-          ),
-        ) >
-        0 ||
-        !@publication_host.prepared_client_effect_serialization_occurrences(
-          prepared,
-        ).is_empty() => installed_effect_source_result_bound_scratch_bytes()
-      _ => 0L
-    }
+    let scratch = owner.compiled_effect
+      .map(installed_effect_source_result_bound_scratch)
+      .unwrap_or(0L)
     // Fund the exact early receipt, extra Plan reference and transient outer
     // Ok before Host prepareExecution; all original issuer Strings are borrowed.
     let invocation_original = installed_effect_early_publication_receipt_capacity()

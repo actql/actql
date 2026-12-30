@@ -837,14 +837,14 @@ pub fn native_local_file_effect_model_occurrences(
   NativeLocalFileEffectModelPlanIssue,
 ] {
   guard @host.prepared_client_effect_infer_occurrences(prepared)
-    is Some([first, ..] as occurrences) &&
+    is Some([_, ..] as occurrences) &&
     @host.client_model_sources_fit_direct_capture(
       occurrences[:],
       lookup=effect_lookup_selection(listings),
     ) else {
     return Err(Unsupported)
   }
-  if !@host.client_infer_occurrence_has_captured_sources(first) &&
+  if !@host.prepared_client_effect_has_checked_sources(prepared) &&
     !native_effect_accepts_source_free_model(prepared, registered) {
     return Err(Unsupported)
   }

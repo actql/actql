@@ -360,7 +360,7 @@ test "read-only listing UNION with a content key retains the original deferred c
   let graph = prepared_client_graph(prepared)
   assert_false(@strategy.graph_program_has_effects(graph))
   assert_false(@strategy.graph_ordered_inputs_complete(graph))
-  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 2)
   guard checked_keyed_source_coordinates(prepared, None).unwrap()
     is Some((stage, input, join)) else {
     fail("expected one original checked content request")
@@ -509,7 +509,7 @@ test "terminal SERIALIZE refuses an undelivered listing UNION content input befo
     Err(Graph(issue)) => fail("checked graph: " + @debug.to_string(issue))
     Err(_) => fail("terminal SERIALIZE must check")
   }
-  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 2)
   guard prepared_client_serialization_occurrences(prepared) is [(task, step)] else {
     fail("the original terminal Content occurrence")
   }
@@ -566,7 +566,7 @@ test "INFER over a listing UNION still needs the checked keyed input after Plan 
     Err(Graph(issue)) => fail("checked graph: " + @debug.to_string(issue))
     Err(_) => fail("INFER must check")
   }
-  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 2)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   let limits = client_standard_pure_compilation_limits()
   let component = issue_installed_client_composed_infer_plan_graph(

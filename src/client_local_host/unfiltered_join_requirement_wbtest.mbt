@@ -95,7 +95,10 @@ fn unfiltered_join_whole_input(
 ///|
 test "public unfiltered JOIN selects both original Whole inputs and refuses QueryRequirements" {
   let (prepared, program) = unfiltered_join_requirement_program()
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    2,
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

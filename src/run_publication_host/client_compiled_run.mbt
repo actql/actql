@@ -868,7 +868,7 @@ pub fn issue_client_compiled_captured_invocation(
   if compilation.serialization is Some(_) {
     return Err(@publication.RunEvidenceReferenceMismatch("content_generation"))
   }
-  let count = prepared_client_acquisition_count(run.owner)
+  let count = prepared_client_captured_prefix_count(run.owner)
   issue_client_multi_capture_observation(
     run.owner,
     client_task_compilation_template(compilation),

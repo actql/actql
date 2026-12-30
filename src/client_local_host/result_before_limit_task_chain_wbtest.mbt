@@ -71,7 +71,10 @@ test "Result before LIMIT retains both original outputs through the actual task 
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 4)
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    1,
+  )
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
@@ -141,7 +144,7 @@ test "Result before LIMIT retains both original outputs through the actual task 
   let capture = @row_source_host.capture_row_run(rows).unwrap()
   let actual_source = @row_source_host.row_capture_source(capture).unwrap()
   let source_matches = Array::makei(
-    @publication_host.prepared_client_acquisition_count(prepared),
+    @publication_host.prepared_client_captured_prefix_count(prepared),
     task => {
       @publication_host.prepared_client_captured_task_source_matches(
         prepared, actual_source, task,

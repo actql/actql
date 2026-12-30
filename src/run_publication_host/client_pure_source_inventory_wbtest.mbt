@@ -124,7 +124,7 @@ fn pure_source_observation_fields(
 ///|
 test "Pure three Source captured invocation retains every original occurrence and refuses substitutions" {
   let prepared = multi_source_prepared(pure_three_source_document)
-  assert_eq(prepared_client_acquisition_count(prepared), 3)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 3)
   let compilation = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
@@ -331,7 +331,7 @@ test "Pure three Source policy refuses an uncovered checked response and equal f
       new="\"stage\":\"join_pair\",\"result\":\"rows\"",
     ),
   )
-  assert_eq(prepared_client_acquisition_count(partial), 3)
+  assert_eq(prepared_client_captured_prefix_count(partial), 3)
   assert_eq(prepared_client_publication_data_policy_cid(partial), None)
   let foreign = multi_source_prepared(pure_three_source_document)
   let foreign_program = @strategy.graph_program(foreign.graph)
@@ -348,7 +348,7 @@ test "Pure three Source policy refuses an uncovered checked response and equal f
 test "Pure invocation inventory keeps original one and two Source coverage and rejects zero" {
   for document in [retained_input_program, multi_source_program] {
     let prepared = multi_source_prepared(document)
-    let count = prepared_client_acquisition_count(prepared)
+    let count = prepared_client_captured_prefix_count(prepared)
     assert_true(count == 1 || count == 2)
     let compilation = issue_prepared_client_task_compilation(
       prepared,
@@ -405,7 +405,7 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
     )
   }
   let (prepared, run, definition) = local_values_invocation_fixture(true)
-  assert_eq(prepared_client_acquisition_count(prepared), 0)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 0)
   assert_true(
     issue_client_compiled_captured_invocation(
       run,

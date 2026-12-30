@@ -152,8 +152,8 @@ test "terminal Content selects the second Model original with or without Source 
     None,
     client_standard_program_preparation_limits(),
   ).unwrap()
-  assert_eq(prepared_client_acquisition_count(pure), 0)
-  assert_eq(prepared_client_acquisition_count(file), 1)
+  assert_eq(prepared_client_captured_prefix_count(pure), 0)
+  assert_eq(prepared_client_captured_prefix_count(file), 1)
   assert_terminal_model_content_original(
     pure,
     Some(serialization_plan_test_policy()),

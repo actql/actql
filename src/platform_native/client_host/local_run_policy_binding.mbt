@@ -813,7 +813,9 @@ fn native_local_run_policy_compilation_original(
   managed : @local.ClientInstalledManagedRun?,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  if @host.prepared_client_acquisition_count(prepared) == 0 {
+  if @strategy.graph_source_free_inputs_complete(
+      @host.prepared_client_graph(prepared),
+    ) {
     return true
   }
   guard managed is Some(run) else { return false }

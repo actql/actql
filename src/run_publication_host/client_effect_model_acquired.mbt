@@ -64,7 +64,7 @@ pub fn issue_source_free_model_client_effect_evidence(
 ] {
   guard @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
     client_compiled_run_source_free_result_policy_body(compiled) is Some(_) &&
-    !client_infer_occurrence_has_captured_sources(call_scope.plan.occurrence) &&
+    !client_infer_occurrence_has_checked_sources(call_scope.plan.occurrence) &&
     call_scope.source is None &&
     call_scope.sources.is_empty() &&
     call_scope.named_sources.is_empty() else {

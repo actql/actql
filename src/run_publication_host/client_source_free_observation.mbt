@@ -141,7 +141,7 @@ pub fn issue_client_compiled_local_values_invocation(
   @publication.RunEvidenceValueIssue,
 ] {
   if check_client_compiled_run_definition(value, definition) is Err(_) ||
-    prepared_client_acquisition_count(value.owner) != 0 ||
+    !@strategy.graph_source_free_inputs_complete(value.owner.graph) ||
     prepared_client_uses_graph_carrier(value.owner) ||
     @strategy.graph_program_has_effects(value.owner.graph) ||
     !client_compiled_run_infers(value).is_empty() {

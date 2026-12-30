@@ -454,7 +454,7 @@ test "only the first Model borrows its original Content with zero one or two acq
       declaration=Some(request_model_module_declaration()),
     )
     assert_eq(
-      @publication_host.prepared_client_acquisition_count(prepared),
+      @publication_host.prepared_client_captured_prefix_count(prepared),
       captures,
     )
     let models = installed_owner_model_occurrences(Pure(prepared)).unwrap()

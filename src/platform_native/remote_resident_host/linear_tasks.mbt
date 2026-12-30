@@ -89,7 +89,7 @@ fn resident_retained_source(
   graph : @strategy.CheckedDAG,
   producer : Int32,
 ) -> @host.ClientAcquisitionTaskInput? {
-  let acquisition_count = @host.prepared_client_acquisition_count(prepared)
+  let acquisition_count = @host.prepared_client_captured_prefix_count(prepared)
   if producer < acquisition_count {
     return @host.prepare_client_acquisition_task_input(prepared, producer).to_option()
   }

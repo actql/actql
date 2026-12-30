@@ -91,7 +91,7 @@ test "CLI supported SELECT text reaches the original Local Values Owner without 
       None,
       @publication_host.client_standard_program_preparation_limits(),
     ).unwrap()
-    assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 0)
+    assert_eq(@publication_host.prepared_client_captured_prefix_count(prepared), 0)
     assert_eq(@publication_host.prepared_client_result_count(prepared), 1)
     let setup = @client_local_host.open_source_free_local_retained_host(
       prepared,

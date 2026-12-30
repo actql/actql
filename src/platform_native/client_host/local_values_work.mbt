@@ -165,8 +165,7 @@ pub fn native_client_local_values_profile_supported(
   // A checked graph's size is not a backend shape restriction. The original
   // preparation and selected runtime must admit its actual task inventory on
   // their same finite Ledger before construction; this check supplies nothing.
-  if @host.prepared_client_acquisition_count(prepared) != 0 ||
-    (
+  if (
       !graph_storage &&
       (
         @host.prepared_client_uses_graph_carrier(prepared) ||

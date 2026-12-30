@@ -102,7 +102,10 @@ test "normal File boundary fixture retains thirty three checked tasks in thirty 
     Err(_) => fail("Other preparation refusal")
   }
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    1,
+  )
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_eq(@strategy.graph_task_count(graph), 33)
   assert_eq(@strategy.graph_result_count(graph), 1)

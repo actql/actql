@@ -162,7 +162,7 @@ fn client_keyed_observation_covers_sources(
   keyed : ClientKeyedAcquisition,
   requirement : @planning.QueryRequirement,
 ) -> Bool {
-  if prepared_client_acquisition_count(owner) != 1 {
+  if prepared_client_captured_prefix_count(owner) != 1 {
     return false
   }
   let query = @query.query_sequence_requirement(

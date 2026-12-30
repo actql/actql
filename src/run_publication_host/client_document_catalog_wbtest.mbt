@@ -36,7 +36,7 @@ test "document preparation consumes the same original Catalog without changing q
     prepared_client_program_semantics_cid(reused),
     prepared_client_program_semantics_cid(original),
   )
-  assert_eq(prepared_client_acquisition_count(reused), 2)
+  assert_eq(prepared_client_captured_prefix_count(reused), 2)
   let foreign = @checked.checking_environment(
     @checked.checking_environment_wire(environment),
     { text_time: false, veca: false, },

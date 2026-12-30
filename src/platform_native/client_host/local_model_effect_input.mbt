@@ -148,7 +148,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   let restored = self.acquisition.restored_queries
   let count = captures.length() + restored.length()
   if count == 0 &&
-    !@host.client_infer_occurrence_has_captured_sources(occurrence) {
+    !@host.client_infer_occurrence_has_checked_sources(occurrence) {
     return None
   }
   let prepared = self._retained_prepared

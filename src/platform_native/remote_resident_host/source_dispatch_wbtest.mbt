@@ -231,7 +231,7 @@ test "resident admission selects one acquisition in a multi-Source Run" {
   let (admission, request, wire, binding, prepared) = resident_source_dispatch_fixture(
     document~,
   )
-  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 2)
   assert_eq(@host.prepared_client_result_count(prepared), 2)
   let materials = admit_materials(
     admission, request, wire, binding, "2026-10-05T00:00:00.000Z",

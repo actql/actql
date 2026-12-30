@@ -153,7 +153,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
     let (admitted_rows, complete) = settled_whole_serialization_row_bound(
       sequence,
       [],
-      [input],
+      [[input]],
     ).unwrap()
     assert_true(complete)
     assert_eq(admitted_rows, expected)
@@ -393,7 +393,7 @@ fn start_settled_whole_serialization_for_test(
 ) -> (ClientSerializationPrefix, @resources.Ledger) raise {
   let (provider, execution, measurement, capacity) = price_settled_whole_serialization_prefix(
     selected,
-    [captured],
+    [[captured]],
   ).unwrap()
   assert_eq(execution.rows.max_rows, expected_rows)
   assert_true(
@@ -553,7 +553,7 @@ async fn assert_whole_lag_serialization(
   )
   assert_eq(selected.execution.rows.max_rows, 100)
   assert_eq(
-    settled_whole_serialization_row_bound(selected.sequence, [], [captured]),
+    settled_whole_serialization_row_bound(selected.sequence, [], [[captured]]),
     Some((proven_peak, true)),
   )
   let (prefix, ledger) = start_settled_whole_serialization_for_test(
@@ -766,7 +766,11 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
       whole_serialization_settled_input(upstream[1].sequence, 0, left),
     ]
     assert_eq(
-      settled_whole_serialization_row_bound(sequence, upstream, inputs),
+      settled_whole_serialization_row_bound(
+        sequence,
+        upstream,
+        inputs.map(input => [input]),
+      ),
       Some((100, true)),
     )
   }
@@ -854,11 +858,24 @@ async test "Whole Serialization keeps three checked upstream results on their or
     is Err(ForeignOriginal),
   )
   let upstream = Array::makei(3, producer => {
-    let binding = @publication_host.client_serialization_plan_upstream_input(
-      component, prepared, producer,
-    ).unwrap()
+    guard @publication_host.client_serialization_plan_upstream_input(
+        component, prepared, producer,
+      )
+      is Some((input, target, Some(acquisition))) else {
+      fail("the checked producer must retain its original capture position")
+    }
+    assert_eq(
+      @publication_host.client_direct_acquisition_occurrence_at(
+        direct, acquisition,
+      ).map(original => original.2),
+      Some(producer),
+    )
     prepare_terminal_serialization_upstream(
-      prepared, task, producer, binding, contracts,
+      prepared,
+      task,
+      producer,
+      (input, target),
+      contracts,
     ).unwrap()
   })
   let inputs = Array::makei(3, producer => {
@@ -870,7 +887,11 @@ async test "Whole Serialization keeps three checked upstream results on their or
     )
   })
   assert_eq(
-    settled_whole_serialization_row_bound(sequence, upstream, inputs),
+    settled_whole_serialization_row_bound(
+      sequence,
+      upstream,
+      inputs.map(input => [input]),
+    ),
     Some((3, true)),
   )
   let plan = client_local_capacity_plan(
@@ -887,7 +908,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
   let capacity = @local.managed_provider_capacity(provider, sequence).unwrap()
   let (priced, capacity) = price_terminal_serialization_upstreams(
     upstream,
-    inputs,
+    inputs.map(input => [input]),
     capacity,
     plan.execution,
     plan.measurement,
@@ -914,7 +935,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
       priced,
       sequence,
       provider,
-      [inputs[0], inputs[1]],
+      [[inputs[0]], [inputs[1]]],
       plan.execution,
       plan.measurement,
     )
@@ -925,7 +946,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
     priced,
     sequence,
     provider,
-    inputs,
+    inputs.map(input => [input]),
     plan.execution,
     plan.measurement,
   ).unwrap()

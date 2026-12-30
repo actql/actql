@@ -204,14 +204,10 @@ fn[I] prepare_request_serialization_graph_owned(
     _ => raise Preparation(ForeignOriginal)
   }
   let (sequence_owner, prepared) = selected
-  guard (
-      source_free_policy is Some(_) &&
-      @publication_host.prepared_client_acquisition_count(prepared) == 0
-    ) ||
-    (
-      source_free_policy is None &&
-      @publication_host.prepared_client_acquisition_count(prepared) > 0
-    ) else {
+  let has_sources = @publication_host.prepared_client_has_checked_sources(
+    prepared,
+  )
+  guard (source_free_policy is Some(_)) != has_sources else {
     raise Installed(Unsupported)
   }
   let previous = owner.phase
@@ -250,20 +246,25 @@ fn[I] prepare_request_serialization_graph_owned(
         None => 0L
         Some(value) => {
           let graph = @publication_host.prepared_client_graph(prepared)
-          let producers = @strategy.graph_captured_prefix(graph)
+          let producers = @strategy.graph_data_count(graph)
           let bindings = if producers > 0 &&
-            @strategy.graph_data_count(graph) == producers &&
             @strategy.graph_task_count(graph) - 1 == producers &&
+            @strategy.graph_task_input_count(graph, task) == Some(producers) &&
             task == producers {
             producers.to_int64()
           } else {
             0L
           }
-          // A borrowed Edge supplies each target. Account for the selection
-          // and its co-resident producer table, input flags and result table.
+          // A borrowed Edge supplies each target. Charge the producer table,
+          // input flags and acquisition-position table in the issuer. The
+          // issued component retains the same positions for prefix execution.
           let bindings = @execution.preparation_representation_cost({
-            record_headers: 4L + bindings,
-            reference_slots: 2L + 4L * bindings,
+            record_headers: 4L +
+            bindings +
+            (if bindings > 0L { 1L } else { 0L }),
+            reference_slots: 2L +
+            5L * bindings +
+            (if bindings > 0L { 1L } else { 0L }),
             scalar_words: bindings,
             owned_utf16_units: 0L,
             owned_wire_bytes: 0L,

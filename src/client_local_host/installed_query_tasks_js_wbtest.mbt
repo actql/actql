@@ -172,7 +172,7 @@ fn installed_query_tasks_fixture(
     "sha256:" + "a".repeat(64),
     "same-original-query-join",
   ).unwrap()
-  let count = @publication_host.prepared_client_acquisition_count(prepared)
+  let count = @publication_host.prepared_client_captured_prefix_count(prepared)
   let assets = @publication_host.client_local_product_assets()
   let (registry, values, fragment, ordered) = if original_filter {
     (assets.registry, assets.values, Some(assets.fragment), assets.ordered)
@@ -1660,7 +1660,10 @@ test "installed filtered SQL read keeps its actual checked acquisition route" {
     ),
   )
   assert_true(route is @sourceviews.QueryRoute(_))
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    1,
+  )
   assert_true(@strategy.graph_result_count(graph) == 1)
 }
 

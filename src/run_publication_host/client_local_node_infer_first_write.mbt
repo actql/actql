@@ -122,10 +122,9 @@ fn[Material] prepare_client_local_node_task_material_rows(
     }
     fund(retained, scratch) && current()
   }
-  let collection : ClientRunPolicyCollectionFunding? = if prepared_client_acquisition_count(
+  let collection : ClientRunPolicyCollectionFunding? = if !prepared_client_has_checked_sources(
       compiled.owner,
-    ) ==
-    0 {
+    ) {
     None
   } else {
     Some({

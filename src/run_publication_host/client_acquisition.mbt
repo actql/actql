@@ -193,7 +193,7 @@ pub fn client_query_requirement_matches_effect_program(
 ///|
 /// The graph seals the complete acquisition prefix. Physical task ordinals
 /// outside this prefix cannot be substituted as acquired roots.
-pub fn prepared_client_acquisition_count(
+pub fn prepared_client_captured_prefix_count(
   value : PreparedClientProgram,
 ) -> Int32 {
   @strategy.graph_captured_prefix(value.graph)
@@ -205,7 +205,7 @@ pub fn prepared_client_acquisition_count(
 pub fn prepared_client_has_checked_sources(
   value : PreparedClientProgram,
 ) -> Bool {
-  @checked.source_execution_count(@strategy.graph_program(value.graph)) > 0
+  @strategy.graph_has_checked_sources(value.graph)
 }
 
 ///|
@@ -242,7 +242,7 @@ pub fn prepared_client_captured_task_source_matches(
   task : Int32,
 ) -> Bool {
   task >= 0 &&
-  task < prepared_client_acquisition_count(value) &&
+  task < prepared_client_captured_prefix_count(value) &&
   client_task_source_owner_matches(value, source, task)
 }
 

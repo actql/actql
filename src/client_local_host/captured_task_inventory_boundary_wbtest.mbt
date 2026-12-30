@@ -29,7 +29,10 @@ test "one captured Source retains checked task inventories across thirty two" {
       document=captured_task_inventory_document(count),
     )
     let graph = @publication_host.prepared_client_graph(prepared)
-    assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+    assert_eq(
+      @publication_host.prepared_client_captured_prefix_count(prepared),
+      1,
+    )
     assert_eq(@strategy.graph_captured_prefix(graph), 1)
     assert_eq(@strategy.graph_result_count(graph), 1)
     assert_eq(@strategy.graph_task_count(graph), count)

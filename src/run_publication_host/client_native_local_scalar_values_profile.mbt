@@ -213,8 +213,7 @@ pub fn inspect_client_native_local_scalar_values_profile(
     return Err(InvalidLimit)
   }
   let graph = prepared_client_graph(prepared)
-  if prepared_client_acquisition_count(prepared) != 0 ||
-    prepared_client_uses_graph_carrier(prepared) ||
+  if prepared_client_uses_graph_carrier(prepared) ||
     @strategy.graph_program_has_effects(graph) ||
     !@strategy.graph_source_free_inputs_complete(graph) ||
     @strategy.graph_task_count(graph) != 1 ||

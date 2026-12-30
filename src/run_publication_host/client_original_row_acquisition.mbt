@@ -21,7 +21,7 @@ pub fn borrow_client_original_row_acquisition_ledger(
     plan.serialization is Some(selected) &&
     physical_equal(component, selected) &&
     physical_equal(component.owner, prepared) &&
-    prepared_client_acquisition_count(prepared) == 1 &&
+    prepared_client_captured_prefix_count(prepared) == 1 &&
     client_serialization_single_capture_shape(prepared, component.task) &&
     @strategy.graph_task_owner(graph, 0) is Some(owner) &&
     @strategy.graph_task_unit_index(graph, 0) is Some(stage) else {

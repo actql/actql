@@ -30,7 +30,7 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
     None,
     client_standard_program_preparation_limits(),
   ).unwrap()
-  assert_eq(prepared_client_acquisition_count(prepared), 1)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 1)
   assert_terminal_model_content_edge(prepared, 1, 1)
   let physical = @strategy.prepare_source_inputs_dag(prepared.graph, [
     prepare_client_source_acquisition(prepared, 0, 0).unwrap(),

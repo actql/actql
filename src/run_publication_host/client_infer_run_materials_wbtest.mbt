@@ -249,7 +249,7 @@ fn composed_infer_run_materials_fixture() -> (
     None,
     client_standard_program_preparation_limits(),
   ).unwrap()
-  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 2)
   assert_eq(prepared_client_infer_step(prepared), None)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   let bounds = run_materials_limits()
@@ -294,7 +294,7 @@ test "saved composed INFER retains both original Sources same graph policy and c
   let (prepared, compiled, definition, wire) = composed_infer_run_materials_fixture()
   let restored = infer_run_materials_admit(wire, definition).unwrap()
   let inverse = client_task_run_materials_compiled_original(restored).unwrap()
-  assert_eq(prepared_client_acquisition_count(restored.prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(restored.prepared), 2)
   assert_eq(
     prepared_client_identity(restored.prepared),
     prepared_client_identity(prepared),

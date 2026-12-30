@@ -509,6 +509,7 @@ fn prepare_whole_serialization_prefix_inputs(
 
 ///|
 priv struct ClientSerializationUpstream {
+  task : Int32
   sequence : @execution.GeneratedSequence
   target : @pipeline.Target
   input : Int32
@@ -572,7 +573,13 @@ fn prepare_terminal_serialization_upstream(
         _ => false
       }
     })
-  Some({ sequence, target: @pipeline.Step(step), input, nonexpanding, })
+  Some({
+    task: upstream,
+    sequence,
+    target: @pipeline.Step(step),
+    input,
+    nonexpanding,
+  })
 }
 
 ///|
@@ -624,7 +631,7 @@ fn terminal_serialization_projection_node_bound(
 // count. No terminal generation cap or unmeasured row claim enters the proof.
 fn price_terminal_serialization_upstreams(
   upstream : Array[ClientSerializationUpstream],
-  inputs : Array[@local.ManagedProviderInput],
+  inputs : Array[Array[@local.ManagedProviderInput]],
   base : @execution.ExecutionCapacity,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
@@ -636,15 +643,28 @@ fn price_terminal_serialization_upstreams(
   let mut reclaimable = 0L
   let priced = []
   for index, original in upstream {
-    guard inputs[index] is @local.SuppliedRelationInput(read) else {
-      return None
+    let (row_bound, projection_nodes) = match inputs[index] {
+      [@local.SuppliedRelationInput(read)] =>
+        (
+          if original.nonexpanding {
+            Some(@execution.supplied_relation_read_row_count(read))
+          } else {
+            None
+          },
+          terminal_serialization_projection_node_bound(original.sequence, read),
+        )
+      [] => {
+        let (peak, complete, _) = terminal_serialization_prefix_row_bound(
+          original.sequence,
+          _ => None,
+          0,
+          output=Some(original.target),
+        )
+        (if complete { Some(peak) } else { None }, None)
+      }
+      _ => return None
     }
-    let count = @execution.supplied_relation_read_row_count(read)
-    let projection_nodes = terminal_serialization_projection_node_bound(
-      original.sequence,
-      read,
-    )
-    let execution = if original.nonexpanding {
+    let execution = if row_bound is Some(count) {
       let max_rows = Int32::min(execution.rows.max_rows, Int32::max(1, count))
       let rows = { ..execution.rows, max_rows, }
       // The existing complete-schema proof covers Text/Signed64 and
@@ -902,7 +922,7 @@ fn start_retained_serialization_upstream(
   upstream : Array[ClientPricedSerializationUpstream],
   sequence : @execution.GeneratedSequence,
   provider : @local.ManagedProvider,
-  inputs : Array[@local.ManagedProviderInput],
+  inputs : Array[Array[@local.ManagedProviderInput]],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[Unit, ClientSerializationPrefixIssue] {
@@ -981,7 +1001,7 @@ fn start_retained_serialization_upstream(
       @local.start_managed_provider_with_inputs_and_execution(
         source.provider,
         source.original.sequence,
-        [inputs[index]],
+        inputs[index],
         source.execution.rows.max_rows,
         measurement.max_bytes,
         source.execution,

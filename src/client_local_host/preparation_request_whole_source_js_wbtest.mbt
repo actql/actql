@@ -2162,7 +2162,10 @@ test "Native file Request keeps both Whole inputs sharing one Compute" {
 ///|
 test "static JOIN Plan describes the original Sources without preparing a Run" {
   let (parent, input, prepared, _) = request_whole_source_fixture()
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    2,
+  )
   let before = parent.phase
   let wire = static_plan_test_wire(
     parent,

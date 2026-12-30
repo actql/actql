@@ -172,7 +172,7 @@ pub fn issue_client_infer_occurrence_call_scope(
       }
     }
   }
-  if client_infer_occurrence_has_captured_sources(occurrence) &&
+  if client_infer_occurrence_has_checked_sources(occurrence) &&
     sources is None &&
     generated_sources is None &&
     !all_result_inputs {
@@ -724,15 +724,15 @@ fn infer_scope_expected_sources(
 ] {
   let owner = occurrence.owner
   let graph = owner.graph
-  let direct = select_client_direct_acquisition_occurrences(owner, 1000000).to_option()
-  if direct is Some(direct) && direct.scope_requires_source_observations() {
+  if @strategy.graph_source_free_inputs_complete(graph) {
+    return Ok([])
+  }
+  let direct = select_client_direct_acquisition_occurrences(owner, 1000000)
+  if direct is Ok(direct) && direct.scope_requires_source_observations() {
     return infer_scope_expected_direct_sources(occurrence, direct)
   }
 
   if plan is Some(selected) && selected.serialization is Some(component) {
-    if @strategy.graph_source_free_inputs_complete(graph) {
-      return Ok([])
-    }
     guard physical_equal(component.owner, owner) &&
       client_serialization_single_capture_shape(owner, component.task) &&
       @strategy.graph_task_unit_index(graph, 0) is Some(stage) &&
@@ -817,14 +817,11 @@ fn infer_scope_expected_sources(
     return Ok([(name, facts)])
   }
   let count = @strategy.graph_captured_prefix(graph)
-  if count == 0 {
-    return Ok([])
-  }
+  guard direct is Ok(direct) else { return Err(ForeignInput) }
   if count < 1 || occurrence.task < count {
     return Err(UnsupportedBindings)
   }
-  guard direct is Some(direct) &&
-    client_direct_acquisition_occurrence_count(direct) == count else {
+  guard client_direct_acquisition_occurrence_count(direct) == count else {
     return Err(ForeignInput)
   }
   infer_scope_expected_direct_sources(occurrence, direct)

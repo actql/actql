@@ -155,7 +155,7 @@ fn prepare_local_requirements_result(
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
-  if @publication_host.prepared_client_acquisition_count(prepared) != first ||
+  if @publication_host.prepared_client_captured_prefix_count(prepared) != first ||
     (
       !graph_storage &&
       @publication_host.prepared_client_uses_graph_carrier(prepared)

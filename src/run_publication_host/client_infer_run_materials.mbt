@@ -228,7 +228,7 @@ fn infer_run_materials_installed_graph(
     [] => ()
     [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==
       Some((task, step)) => ()
-    [(task, step)] if prepared_client_acquisition_count(prepared) == 1 => {
+    [(task, step)] if prepared_client_captured_prefix_count(prepared) == 1 => {
       guard prepared_client_terminal_serialization_ceilings(prepared)
         is Some((max_rows, max_bytes)) else {
         return Err(Serialization(Generation(InvalidLimits)))
@@ -291,7 +291,7 @@ fn original_serialized_infer_material_supported(
       compilation.infers is [graph] &&
       graph.serialization is Some(prefix) &&
       physical_equal(prefix, component) &&
-      prepared_client_acquisition_count(compilation.owner) == 1
+      prepared_client_captured_prefix_count(compilation.owner) == 1
   }
   guard original &&
     prepared_client_terminal_serialization_ceilings(compilation.owner)

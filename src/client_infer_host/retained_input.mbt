@@ -458,7 +458,7 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_composed_input_rows(
     !@publication_host.client_infer_composed_sources_matches(value, occurrence) {
     return Err(CallScope(ForeignInput))
   }
-  if @publication_host.client_infer_occurrence_has_captured_sources(occurrence) &&
+  if @publication_host.client_infer_occurrence_has_checked_sources(occurrence) &&
     sources is None &&
     saved_scope is None {
     return Err(CallScope(ForeignInput))

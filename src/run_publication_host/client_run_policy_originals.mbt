@@ -311,7 +311,7 @@ fn issue_client_run_policy_originals_with_root(
       match collection_funding {
         Some(funding) => {
           guard value.compilation is Tasks(_) &&
-            prepared_client_acquisition_count(value.owner) > 0 &&
+            prepared_client_has_checked_sources(value.owner) &&
             prepared_client_publication_data_policy_cid(prepared) is Some(cid) else {
             return Err(ForeignRun)
           }

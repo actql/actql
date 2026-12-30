@@ -64,7 +64,7 @@ test "operation selection is not completion or borrowed output authority" {
 ///|
 test "two acquired tasks resolve the exact joined Result policy" {
   let prepared = multi_source_prepared(multi_source_program)
-  assert_eq(prepared_client_acquisition_count(prepared), 2)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 2)
   assert_eq(prepared_client_result_count(prepared), 1)
   assert_eq(prepared_client_result_name(prepared, 0), Some("joined"))
   assert_eq(
@@ -103,7 +103,7 @@ test "publication policy follows exact final aliases and rejects partial coverag
       new="\"joined\":{\"from\":{\"result\":\"rows\",\"stage\":\"acquire_left\"}}",
     ),
   )
-  assert_eq(prepared_client_acquisition_count(partial), 2)
+  assert_eq(prepared_client_captured_prefix_count(partial), 2)
   assert_eq(prepared_client_publication_data_policy_cid(partial), None)
 }
 

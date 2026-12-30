@@ -80,7 +80,7 @@ test "captured INFER retains its original result port before a managed Graph suf
     Err(Graph(issue)) => fail(@debug.to_string(issue))
     Err(_) => fail("the checked acquired Model and Graph Program must prepare")
   }
-  assert_eq(prepared_client_acquisition_count(prepared), 1)
+  assert_eq(prepared_client_captured_prefix_count(prepared), 1)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(client_infer_occurrence_coordinates(occurrence), (0, 0, 4))
   assert_eq(client_infer_occurrence_output_step(occurrence), Some(4))

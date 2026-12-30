@@ -10,7 +10,7 @@ fn local_static_plan_view(
 ) -> String raise ClientStop {
   let acquisitions = match preparation {
     Computation(prepared) =>
-      @run_host.prepared_client_acquisition_count(prepared)
+      @run_host.prepared_client_captured_prefix_count(prepared)
     EffectComputation(prepared) =>
       @strategy.graph_captured_prefix(
         @strategy.checked_effect_computation_graph(

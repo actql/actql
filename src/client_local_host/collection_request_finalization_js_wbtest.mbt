@@ -2264,7 +2264,10 @@ fn collection_request_publication_case(
     @publication_host.client_standard_pure_compilation_limits()
   }
   if giant_elements is Some(_) {
-    assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 0)
+    assert_eq(
+      @publication_host.prepared_client_captured_prefix_count(prepared),
+      0,
+    )
     let assets = @publication_host.client_local_product_assets()
     let before = @resources.ledger_usage(original_ledger)
     let quote = prepare_bounded_source_free_runtime_requirements(

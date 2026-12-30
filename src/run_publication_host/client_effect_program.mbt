@@ -468,6 +468,16 @@ pub fn prepared_client_effect_computation_graph(
 }
 
 ///|
+/// Read the same checked Source inventory as an ordinary Program.
+pub fn prepared_client_effect_has_checked_sources(
+  value : PreparedClientEffectComputation,
+) -> Bool {
+  @strategy.graph_has_checked_sources(
+    @strategy.checked_effect_computation_graph(value.graph),
+  )
+}
+
+///|
 /// The checked Result inventory is available before Run acceptance. Reading
 /// it does not compile a second Program or grant execution authority.
 pub fn prepared_client_effect_result_count(

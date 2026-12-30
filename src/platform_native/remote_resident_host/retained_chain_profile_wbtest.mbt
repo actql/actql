@@ -96,7 +96,7 @@ test "resident retained input keeps the exact Source ancestor in a multi-Source 
   let (admission, _, _, _, prepared) = resident_source_dispatch_fixture(
     document=retained_two_sources_chain_document,
   )
-  assert_eq(@host.prepared_client_acquisition_count(prepared), 2)
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 2)
   let first_compute = resident_retained_task_selection(prepared, 2).unwrap()
   let final_compute = resident_retained_task_selection(prepared, 3).unwrap()
   assert_eq(

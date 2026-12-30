@@ -35,7 +35,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
   ).unwrap()
   let compiled = client_effect_allowed_component_run(allowed, None)
   check_client_compiled_run_definition(compiled, definition).unwrap()
-  assert_eq(prepared_client_acquisition_count(compiled.owner), 0)
+  assert_eq(prepared_client_captured_prefix_count(compiled.owner), 0)
   assert_true(
     issue_client_compiled_local_values_invocation(
       compiled, definition, 65536, 8192, 64,

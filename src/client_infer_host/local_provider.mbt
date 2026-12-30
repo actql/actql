@@ -368,7 +368,7 @@ fn composed_local_provider_with_workspace(
       }
       if !exact {
         None
-      } else if @publication_host.client_infer_occurrence_has_captured_sources(
+      } else if @publication_host.client_infer_occurrence_has_checked_sources(
           occurrence,
         ) {
         portable_supplied_unique_prefix_capacity(prefix, limits)

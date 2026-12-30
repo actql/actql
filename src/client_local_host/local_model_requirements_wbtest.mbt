@@ -38,7 +38,10 @@ test "ordinary requirements refuse a later-stage captured Model occurrence" {
   assert_true(
     @publication_host.client_infer_occurrence_coordinates(occurrences[0]).0 > 0,
   )
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    1,
+  )
   assert_true(model_requirements_quote(prepared, true) is None)
 }
 
@@ -59,7 +62,10 @@ test "ordinary requirements refuse a task-zero Model after several steps" {
       @publication_host.prepared_client_graph(prepared),
     ),
   )
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 0)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    0,
+  )
   assert_true(model_requirements_quote(prepared, false) is None)
 }
 

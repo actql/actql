@@ -70,7 +70,10 @@ fn managed_import_data_chain(
     assert_eq(task_count, expected)
   }
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
-  assert_eq(@publication_host.prepared_client_acquisition_count(prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(prepared),
+    1,
+  )
   assert_eq(@strategy.graph_result_count(graph), 1)
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -197,7 +200,7 @@ fn managed_import_data_chain(
   }
   let actual_source = @row_source_host.row_capture_source(capture).unwrap()
   let source_matches = Array::makei(
-    @publication_host.prepared_client_acquisition_count(prepared),
+    @publication_host.prepared_client_captured_prefix_count(prepared),
     task => {
       @publication_host.prepared_client_captured_task_source_matches(
         prepared, actual_source, task,

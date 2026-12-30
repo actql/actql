@@ -24,7 +24,7 @@ pub fn borrow_client_original_captured_prefix_ledger(
     physical_equal(component.owner, prepared) &&
     component.task == task &&
     component.step == step &&
-    prepared_client_acquisition_count(prepared) == 1 &&
+    prepared_client_captured_prefix_count(prepared) == 1 &&
     client_serialization_single_capture_shape(prepared, task) &&
     client_single_direct_observation_covers_sources(prepared) &&
     @strategy.graph_task_owner(prepared.graph, 0) is Some(owner) &&

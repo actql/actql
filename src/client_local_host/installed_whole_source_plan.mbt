@@ -161,7 +161,10 @@ fn installed_terminal_serialization_whole_source(
     direct,
   )
   let upstream_inputs = @publication_host.prepared_client_serialization_upstream_inputs(
-    prepared, task, count, 1000000,
+    prepared,
+    task,
+    @strategy.graph_data_count(graph),
+    1000000,
   )
   let mut found = false
   for index in 0..<count {
@@ -175,6 +178,8 @@ fn installed_terminal_serialization_whole_source(
       !(upstream_inputs.bind(bindings => bindings.get(upstream)) is Some(_) &&
       (
         count > 1 ||
+        @publication_host.client_direct_acquisition_binding_at(direct, index)
+        is Some(SupplyPort(_, _)) ||
         select_installed_source_input_graph(
           graph, original_stage, original_source,
         )

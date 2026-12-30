@@ -204,7 +204,7 @@ pub fn start_serialized(
     @publication_host.client_infer_plan_graph_serialization(plan) is Some(_) else {
     return Err(Input(@input.UnsupportedProgram))
   }
-  if @publication_host.client_infer_occurrence_has_captured_sources(occurrence) {
+  if @publication_host.client_infer_occurrence_has_checked_sources(occurrence) {
     return Err(CallScope(ForeignInput))
   }
   start_serialized_occurrence(
@@ -744,7 +744,7 @@ pub fn start_composed(
     !@publication_host.client_infer_composed_sources_matches(value, occurrence) {
     return Err(CallScope(ForeignInput))
   }
-  if @publication_host.client_infer_occurrence_has_captured_sources(occurrence) &&
+  if @publication_host.client_infer_occurrence_has_checked_sources(occurrence) &&
     sources is None {
     return Err(CallScope(ForeignInput))
   }

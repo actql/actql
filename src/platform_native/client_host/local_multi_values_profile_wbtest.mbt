@@ -14,7 +14,7 @@ test "Native source-free Values profile retains every original task" {
   let graph = @host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 2)
   assert_eq(@host.prepared_client_result_count(prepared), 2)
-  assert_eq(@host.prepared_client_acquisition_count(prepared), 0)
+  assert_eq(@host.prepared_client_captured_prefix_count(prepared), 0)
   assert_true(@strategy.graph_source_free_inputs_complete(graph))
   assert_false(@strategy.graph_program_has_effects(graph))
   assert_true(native_client_local_values_profile_supported(prepared))

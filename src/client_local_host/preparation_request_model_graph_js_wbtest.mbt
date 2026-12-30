@@ -821,7 +821,10 @@ test "one acquired serialized Model retains its original Query module and prefix
     (content_task, content_step),
     (f.graph.serialization.unwrap().task, f.graph.serialization.unwrap().step),
   )
-  assert_eq(@publication_host.prepared_client_acquisition_count(f.prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(f.prepared),
+    1,
+  )
   assert_eq(
     @strategy.graph_captured_prefix(
       @publication_host.prepared_client_graph(f.prepared),
@@ -1203,7 +1206,10 @@ test "acquired Model and terminal Content adopt the same Request and configured 
     serialized=false,
     authored=Some(document),
   )
-  assert_eq(@publication_host.prepared_client_acquisition_count(f.prepared), 1)
+  assert_eq(
+    @publication_host.prepared_client_captured_prefix_count(f.prepared),
+    1,
+  )
   assert_true(f.graph.serialization is None)
   assert_true(physical_equal(f.compilation.infers[0], f.graph))
   let content = f.compilation.serialization.unwrap()

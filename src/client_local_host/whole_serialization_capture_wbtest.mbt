@@ -200,7 +200,7 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     ).unwrap()
     let (priced, capacity) = price_terminal_serialization_upstreams(
       [upstream],
-      inputs,
+      [inputs],
       capacity,
       execution,
       measurement,
@@ -233,7 +233,13 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     ).unwrap()
     let prefix = serialization_prefix_reservation(ledger, reservation)
     start_retained_serialization_upstream(
-      prefix, priced, sequence, provider, inputs, execution, measurement,
+      prefix,
+      priced,
+      sequence,
+      provider,
+      [inputs],
+      execution,
+      measurement,
     ).unwrap()
     prefix
   } else {

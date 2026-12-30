@@ -30,6 +30,7 @@ pub struct ClientSerializationPlanGraph {
 priv struct ClientSerializationDirectSources {
   occurrences : ClientDirectAcquisitionOccurrences
   upstream : Array[(Int32, @pipeline.Target)]
+  upstream_acquisitions : Array[Int32?]
   unknown_source : Bool
 }
 
@@ -161,18 +162,22 @@ pub fn client_serialization_plan_direct_occurrences(
 }
 
 ///|
-/// Read the retained receiving port for one original captured producer.
+/// Read the retained receiving port, target and acquisition position for one
+/// original producer. An absent acquisition proves this producer has no
+/// checked Source input. An absent binding covers no producer.
 pub fn client_serialization_plan_upstream_input(
   component : ClientSerializationPlanGraph,
   prepared : PreparedClientProgram,
   producer : Int32,
-) -> (Int32, @pipeline.Target)? {
+) -> (Int32, @pipeline.Target, Int32?)? {
   guard physical_equal(component.owner, prepared) &&
     physical_equal(component.graph, component.original_graph) &&
-    component.direct_sources is Some(original) else {
+    component.direct_sources is Some(original) &&
+    original.upstream.get(producer) is Some((port, target)) &&
+    original.upstream_acquisitions.get(producer) is Some(acquisition) else {
     return None
   }
-  original.upstream.get(producer)
+  Some((port, target, acquisition))
 }
 
 ///|
@@ -944,18 +949,18 @@ fn client_serialization_direct_source_coverage(
   }
   // The retained Whole-input prefix executor can borrow this direct port
   // mapping. The ordinary graph executor binds its own checked edges.
-  let upstream = if earlier_stage {
+  let (upstream, upstream_acquisitions) = if earlier_stage {
     client_serialization_direct_source_imports(
       owner,
       task,
       policy,
       occurrences,
       remaining.val,
-    ).unwrap_or([])
+    ).unwrap_or(([], []))
   } else {
-    []
+    ([], [])
   }
-  Some({ occurrences, upstream, unknown_source, })
+  Some({ occurrences, upstream, upstream_acquisitions, unknown_source, })
 }
 
 ///|
@@ -1003,7 +1008,6 @@ pub fn prepared_client_serialization_upstream_inputs(
     count <= max_work / 4 &&
     @strategy.graph_task_count(graph) - 1 == task &&
     task == count &&
-    @strategy.graph_captured_prefix(graph) == count &&
     @strategy.graph_task_input_count(graph, task) == Some(count) &&
     @strategy.graph_data_count(graph) == count else {
     return None
@@ -1045,23 +1049,31 @@ fn client_serialization_direct_source_imports(
   policy : @checked.PublicationSourcePolicy,
   occurrences : ClientDirectAcquisitionOccurrences,
   max_work : Int32,
-) -> Array[(Int32, @pipeline.Target)]? {
+) -> (Array[(Int32, @pipeline.Target)], Array[Int32?])? {
   let graph = owner.graph
-  let count = client_direct_acquisition_occurrence_count(occurrences)
-  guard @checked.publication_policy_import_count(policy) == count &&
-    count > 0 &&
+  let count = @checked.publication_policy_import_count(policy)
+  let acquisitions = client_direct_acquisition_occurrence_count(occurrences)
+  guard acquisitions > 0 &&
+    acquisitions <= count &&
     count <= max_work / 5 &&
-    count <= (max_work - 4 * count) / (1 + count) &&
+    count <= (max_work - 5 * count) / (1 + count) &&
     prepared_client_serialization_upstream_inputs(owner, task, count, max_work)
     is Some(bindings) else {
     return None
   }
+  let original_sources : Array[Int32?] = Array::make(count, None)
+  for index in 0..<acquisitions {
+    guard client_direct_acquisition_occurrence_at(occurrences, index)
+      is Some((stage, _, producer)) &&
+      original_sources.get(producer) is Some(None) &&
+      @strategy.graph_task_unit_index(graph, producer) == Some(stage) else {
+      return None
+    }
+    original_sources[producer] = Some(index)
+  }
   for producer, binding in bindings {
     let (input, target) = binding
-    guard client_direct_acquisition_occurrence_at(occurrences, producer)
-      is Some((stage, _, original_task)) &&
-      producer == original_task &&
-      @strategy.graph_task_unit_index(graph, producer) == Some(stage) else {
+    guard @strategy.graph_task_unit_index(graph, producer) is Some(stage) else {
       return None
     }
     let mut has_exact_import = false
@@ -1077,13 +1089,25 @@ fn client_serialization_direct_source_imports(
         resolution.stage == stage &&
         @results.target(@results.port_result(resolution.port)) == target &&
         @checked.publication_source_policy(imported.publication) is Some(parent) &&
-        @checked.publication_policy_source_count(parent) == 1 &&
         @checked.publication_policy_model_step_count(parent) == 0 &&
-        @checked.publication_policy_generator_count(parent) == 0 &&
-        @checked.publication_policy_local_check_count(parent) == 0 &&
-        @checked.publication_policy_source_at(parent, 0) is Some(source) &&
-        physical_equal(source, occurrences.checks[producer]) else {
+        @checked.publication_policy_local_check_count(parent) == 0 else {
         return None
+      }
+      match original_sources[producer] {
+        Some(index) => {
+          guard @checked.publication_policy_source_count(parent) == 1 &&
+            @checked.publication_policy_generator_count(parent) == 0 &&
+            @checked.publication_policy_source_at(parent, 0) is Some(source) &&
+            physical_equal(source, occurrences.checks[index]) else {
+            return None
+          }
+        }
+        None => {
+          guard @strategy.graph_task_input_count(graph, producer) == Some(0) &&
+            @checked.publication_policy_source_count(parent) == 0 else {
+            return None
+          }
+        }
       }
       has_exact_import = true
     }
@@ -1091,7 +1115,7 @@ fn client_serialization_direct_source_imports(
       return None
     }
   }
-  Some(bindings)
+  Some((bindings, original_sources))
 }
 
 ///|

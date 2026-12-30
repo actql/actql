@@ -570,6 +570,23 @@ fn installed_effect_control_phase_quote_capacity() -> @execution.ExecutionCapaci
 }
 
 ///|
+fn installed_effect_source_result_bound_scratch(
+  prepared : @publication_host.PreparedClientEffectComputation,
+) -> Int64 {
+  let graph = @strategy.checked_effect_computation_graph(
+    @publication_host.prepared_client_effect_computation_graph(prepared),
+  )
+  if !@strategy.graph_source_free_inputs_complete(graph) ||
+    !@publication_host.prepared_client_effect_serialization_occurrences(
+      prepared,
+    ).is_empty() {
+    installed_effect_source_result_bound_scratch_bytes()
+  } else {
+    0L
+  }
+}
+
+///|
 // The optional original Effect graph, current source/owner/target/bound
 // carriers and nested row Option add at most six headers/references/tags;
 // selected-source/max/count and scratch controls add four scalar words. No new arrays,
@@ -1222,11 +1239,9 @@ pub fn prepare_installed_effect_managed_source_plan(
   // The Model limit addition retains one intermediate limits record and its
   // Some through this quote only (2H,1R,7W); it is not a second Run limit.
   let provider_scratch = if provider_sources > 0 { 1L } else { 0L }
-  let source_result_scratch = if source_free is None || content is Some(_) {
-    installed_effect_source_result_bound_scratch_bytes()
-  } else {
-    0L
-  }
+  let source_result_scratch = installed_effect_source_result_bound_scratch(
+    prepared,
+  )
   let temporary = @execution.preparation_representation_cost({
       record_headers: 21L +
       2L +

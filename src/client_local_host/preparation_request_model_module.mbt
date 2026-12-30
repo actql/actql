@@ -214,11 +214,17 @@ fn[I] begin_request_model_module(
   let captured_tasks = @strategy.graph_captured_prefix(dag)
   // Whole inputs can supply distinct original ports of the same checked
   // task. Query captures still occupy one task each.
-  guard (if whole_inputs {
-      captured_tasks > 0 && captured_tasks <= captures
-    } else {
-      captured_tasks == captures
-    }) &&
+  // The owned Direct inventory is selected and checked once after this
+  // reservation. Whole work only needs proof of presence at this point.
+  let source_matches = if whole_inputs {
+    captures > 0 &&
+    @publication_host.prepared_client_has_checked_sources(prepared)
+  } else if captures == 0 {
+    @strategy.graph_source_free_inputs_complete(dag)
+  } else {
+    captured_tasks == captures
+  }
+  guard source_matches &&
     (captures == 0 || captures == 1 || captures == 2) &&
     owner.program_plan_quote is Some((quoted_r, quoted_e)) &&
     request_model_module_container_bytes(

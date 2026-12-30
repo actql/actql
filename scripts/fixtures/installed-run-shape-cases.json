@@ -841,6 +841,67 @@
       "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-import-values-and-file\",\"stages\":[{\"id\":\"values_seed\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\",\"text\":\"from-values\"}]},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"name\",\"text\"]}}},{\"id\":\"capture\",\"inputs\":{\"source_4\":{\"connector\":\"local\",\"resource\":\"events\",\"view\":\"records\"}},\"steps\":[{\"from\":\"source_4\",\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}},{\"select\":[\"id\",\"name\"],\"as\":\"aql_capture_0\"}],\"results\":{\"source\":{\"from\":\"aql_capture_0\",\"fields\":[\"id\",\"name\"]}}},{\"id\":\"main\",\"inputs\":{\"left_rows\":{\"result\":{\"stage\":\"values_seed\",\"result\":\"rows\"}},\"right_rows\":{\"result\":{\"stage\":\"capture\",\"result\":\"source\"}}},\"steps\":[{\"from\":\"left_rows\",\"join\":{\"with\":\"right_rows\",\"kind\":\"inner\",\"cardinality\":\"one_to_one\",\"on\":[{\"left\":\"name\",\"right\":\"name\"}],\"select\":{\"outcome\":\"left.text\",\"source_name\":\"right.name\"}},\"as\":\"projected\"},{\"as\":\"attachment\",\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"outcome\",\"source_name\"],\"name\":\"one.jsonl\",\"bounds\":{\"max_rows\":1,\"max_bytes\":512},\"order_by\":[{\"field\":\"outcome\",\"dir\":\"asc\",\"nulls\":\"last\"}]},\"from\":\"projected\"}],\"effects\":{\"save00\":{\"command\":{\"from\":{\"result\":\"answer\"},\"target\":{\"published_store\":{\"target_ref\":\"connector://destination/files\",\"mapping_ref\":\"mapping:destination.local.files.store.v1\"}},\"contract\":\"command:destination.local.files.store.v1\",\"input\":{\"path\":{\"field\":\"name\"},\"content\":{\"field\":\"content\"}}}}},\"results\":{\"answer\":{\"from\":\"attachment\",\"fields\":[\"name\",\"content\",\"media_type\",\"size_bytes\",\"row_count\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"answer\"}}}}\n"
     },
     {
+      "name": "effect-import-values-and-file-no-store",
+      "shape": "effect-import-values-and-file",
+      "model": false,
+      "store": false,
+      "format": "json",
+      "csv": true,
+      "secondTable": false,
+      "program": "effect-import-values-and-file-no-store.json",
+      "expectedRows": [],
+      "expectedPosts": [],
+      "expectedStoreBody": null,
+      "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-import-values-and-file\",\"stages\":[{\"id\":\"values_seed\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\",\"text\":\"from-values\"}]},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"name\",\"text\"]}}},{\"id\":\"capture\",\"inputs\":{\"source_4\":{\"connector\":\"local\",\"resource\":\"events\",\"view\":\"records\"}},\"steps\":[{\"from\":\"source_4\",\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}},{\"select\":[\"id\",\"name\"],\"as\":\"aql_capture_0\"}],\"results\":{\"source\":{\"from\":\"aql_capture_0\",\"fields\":[\"id\",\"name\"]}}},{\"id\":\"main\",\"inputs\":{\"left_rows\":{\"result\":{\"stage\":\"values_seed\",\"result\":\"rows\"}},\"right_rows\":{\"result\":{\"stage\":\"capture\",\"result\":\"source\"}}},\"steps\":[{\"from\":\"left_rows\",\"join\":{\"with\":\"right_rows\",\"kind\":\"inner\",\"cardinality\":\"one_to_one\",\"on\":[{\"left\":\"name\",\"right\":\"name\"}],\"select\":{\"outcome\":\"left.text\",\"source_name\":\"right.name\"}},\"as\":\"projected\"},{\"as\":\"attachment\",\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"outcome\",\"source_name\"],\"name\":\"one.jsonl\",\"bounds\":{\"max_rows\":1,\"max_bytes\":512},\"order_by\":[{\"field\":\"outcome\",\"dir\":\"asc\",\"nulls\":\"last\"}]},\"from\":\"projected\"}],\"results\":{\"answer\":{\"from\":\"attachment\",\"fields\":[\"name\",\"content\",\"media_type\",\"size_bytes\",\"row_count\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"answer\"}}}}\n",
+      "expectedContentBody": "{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n"
+    },
+    {
+      "name": "effect-import-values-and-file-model",
+      "shape": "effect-import-values-and-file-model",
+      "model": true,
+      "store": false,
+      "format": "json",
+      "csv": true,
+      "secondTable": false,
+      "program": "effect-import-values-and-file-model.json",
+      "expectedRows": [
+        {
+          "outcome": "ok",
+          "value": {
+            "answer": false
+          }
+        }
+      ],
+      "expectedPosts": [
+        "from-values"
+      ],
+      "expectedStoreBody": null,
+      "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-import-values-and-file-model\",\"stages\":[{\"id\":\"values_seed\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\",\"text\":\"from-values\"}]},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"name\",\"text\"]}}},{\"id\":\"capture\",\"inputs\":{\"source_4\":{\"connector\":\"local\",\"resource\":\"events\",\"view\":\"records\"}},\"steps\":[{\"from\":\"source_4\",\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}},{\"select\":[\"id\",\"name\"],\"as\":\"aql_capture_0\"}],\"results\":{\"source\":{\"from\":\"aql_capture_0\",\"fields\":[\"id\",\"name\"]}}},{\"id\":\"main\",\"inputs\":{\"left_rows\":{\"result\":{\"stage\":\"values_seed\",\"result\":\"rows\"}},\"right_rows\":{\"result\":{\"stage\":\"capture\",\"result\":\"source\"}}},\"steps\":[{\"from\":\"left_rows\",\"join\":{\"with\":\"right_rows\",\"kind\":\"inner\",\"cardinality\":\"one_to_one\",\"on\":[{\"left\":\"name\",\"right\":\"name\"}],\"select\":{\"outcome\":\"left.text\",\"source_name\":\"right.name\"}},\"as\":\"projected\"},{\"from\":\"projected\",\"assert_rows\":{\"unique_by\":[\"source_name\"]},\"as\":\"keyed\"},{\"from\":\"keyed\",\"infer\":{\"contract\":\"model-task:first.v1\",\"key\":\"source_name\",\"input\":{\"text\":{\"field\":\"outcome\"}}},\"as\":\"classified\"}],\"results\":{\"answer\":{\"from\":\"classified\",\"fields\":[\"outcome\",\"value\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"answer\"}}}}\n"
+    },
+    {
+      "name": "effect-import-values-and-file-model-store",
+      "shape": "effect-import-values-and-file-model-store",
+      "model": true,
+      "store": true,
+      "format": "json",
+      "csv": true,
+      "secondTable": false,
+      "program": "effect-import-values-and-file-model-store.json",
+      "expectedRows": [
+        {
+          "outcome": "ok",
+          "value": {
+            "answer": false
+          }
+        }
+      ],
+      "expectedPosts": [
+        "from-values"
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\",\"value\":{\"answer\":false}}\n",
+      "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-import-values-and-file-model-store\",\"stages\":[{\"id\":\"values_seed\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\",\"text\":\"from-values\"}]},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"name\",\"text\"]}}},{\"id\":\"capture\",\"inputs\":{\"source_4\":{\"connector\":\"local\",\"resource\":\"events\",\"view\":\"records\"}},\"steps\":[{\"from\":\"source_4\",\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}},{\"select\":[\"id\",\"name\"],\"as\":\"aql_capture_0\"}],\"results\":{\"source\":{\"from\":\"aql_capture_0\",\"fields\":[\"id\",\"name\"]}}},{\"id\":\"main\",\"inputs\":{\"left_rows\":{\"result\":{\"stage\":\"values_seed\",\"result\":\"rows\"}},\"right_rows\":{\"result\":{\"stage\":\"capture\",\"result\":\"source\"}}},\"steps\":[{\"from\":\"left_rows\",\"join\":{\"with\":\"right_rows\",\"kind\":\"inner\",\"cardinality\":\"one_to_one\",\"on\":[{\"left\":\"name\",\"right\":\"name\"}],\"select\":{\"outcome\":\"left.text\",\"source_name\":\"right.name\"}},\"as\":\"projected\"},{\"from\":\"projected\",\"assert_rows\":{\"unique_by\":[\"source_name\"]},\"as\":\"keyed\"},{\"from\":\"keyed\",\"infer\":{\"contract\":\"model-task:first.v1\",\"key\":\"source_name\",\"input\":{\"text\":{\"field\":\"outcome\"}}},\"as\":\"classified\"},{\"as\":\"attachment\",\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"outcome\",\"value\"],\"name\":\"one.jsonl\",\"bounds\":{\"max_rows\":1,\"max_bytes\":512},\"order_by\":[{\"field\":\"outcome\",\"dir\":\"asc\",\"nulls\":\"last\"}]},\"from\":\"classified\"}],\"results\":{\"answer\":{\"from\":\"attachment\",\"fields\":[\"name\",\"content\",\"media_type\",\"size_bytes\",\"row_count\"]}},\"effects\":{\"save00\":{\"command\":{\"from\":{\"result\":\"answer\"},\"target\":{\"published_store\":{\"target_ref\":\"connector://destination/files\",\"mapping_ref\":\"mapping:destination.local.files.store.v1\"}},\"contract\":\"command:destination.local.files.store.v1\",\"input\":{\"path\":{\"field\":\"name\"},\"content\":{\"field\":\"content\"}}}}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"answer\"}}}}\n"
+    },
+    {
       "name": "effect-import-same-producer-two-ports",
       "shape": "effect-import-same-producer-two-ports",
       "model": false,

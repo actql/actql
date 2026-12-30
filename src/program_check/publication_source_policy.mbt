@@ -880,6 +880,7 @@ fn prepare_target_source_policy(
     }
   }
   let mut unknown = false
+  let mut checked_authored_literals = false
   let mut unknown_predicates_or_labels = false
   let mut imported_unknown = false
   let mut local_import = false
@@ -940,8 +941,13 @@ fn prepare_target_source_policy(
             // The checked binding inventory keeps whole-cell Parameters
             // separate from admitted literals, even after runtime binding.
             let literals = @values.pending_binding_cell_at(values, 1) is None
-            unknown = unknown ||
-              publication_authored_value_unknown(model_egress, literals)
+            // A checked generator owns its literal cells. It proves where
+            // they came from, without classifying them as Source data.
+            if literals {
+              checked_authored_literals = true
+            } else {
+              unknown = true
+            }
             0
           }
           @pipeline.TimeSeries(_) => {
@@ -1711,7 +1717,13 @@ fn prepare_target_source_policy(
   }
   let effective = prepare_effective_policy(
     occurrences,
-    unknown || unknown_predicates_or_labels || imported_unknown,
+    unknown ||
+    (
+      checked_authored_literals &&
+      publication_authored_value_unknown(model_egress, true)
+    ) ||
+    unknown_predicates_or_labels ||
+    imported_unknown,
     budget,
     model_egress~,
   )

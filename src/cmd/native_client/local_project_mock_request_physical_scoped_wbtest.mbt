@@ -1786,7 +1786,10 @@ fn native_pure_file_request_payload(
       let issue = match
         @local_host.native_client_submitted_preparation(preparation) {
         Computation(prepared) => {
-          assert_eq(@run_host.prepared_client_acquisition_count(prepared), 1)
+          assert_eq(
+            @run_host.prepared_client_captured_prefix_count(prepared),
+            1,
+          )
           assert_true(
             @run_host.prepared_client_composed_infer_occurrences(prepared)
             .unwrap()

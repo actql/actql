@@ -1306,7 +1306,7 @@ pub fn client_infer_occurrence_coordinates(ClientInferOccurrence) -> (Int32, Int
 
 pub fn client_infer_occurrence_fails_on_non_success(ClientInferOccurrence) -> Bool?
 
-pub fn client_infer_occurrence_has_captured_sources(ClientInferOccurrence) -> Bool
+pub fn client_infer_occurrence_has_checked_sources(ClientInferOccurrence) -> Bool
 
 pub fn client_infer_occurrence_host_ceilings(ClientInferOccurrence) -> Result[(Int64, Int64), ClientInferHostCapacityIssue]
 
@@ -2306,7 +2306,7 @@ pub fn client_serialization_plan_graph_coordinates(ClientSerializationPlanGraph)
 
 pub fn client_serialization_plan_graph_wire(ClientSerializationPlanGraph) -> String
 
-pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target)?
+pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target, Int32?)?
 
 pub fn client_serialization_recovery_matches_infer(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferOccurrence, @run_publication.BoundContentGeneration) -> Bool
 
@@ -3584,11 +3584,11 @@ pub fn prepare_submission_epoch(String, String, Double, Double) -> Result[@logic
 
 pub fn prepared_client_acquired_infer_step(PreparedClientProgram) -> Int32?
 
-pub fn prepared_client_acquisition_count(PreparedClientProgram) -> Int32
-
 pub fn prepared_client_artifact_limits(PreparedClientProgram) -> (Int32, Int32, Int32)
 
 pub fn prepared_client_authoring_context_evidence(PreparedClientProgram, ClientAuthoringContextPreparation, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientAuthoringContextIssue]
+
+pub fn prepared_client_captured_prefix_count(PreparedClientProgram) -> Int32
 
 pub fn prepared_client_captured_task_source_matches(PreparedClientProgram, @execution_query.CapturedInputSource, Int32) -> Bool
 
@@ -3619,6 +3619,8 @@ pub fn prepared_client_effect_computation_graph(PreparedClientEffectComputation)
 pub fn prepared_client_effect_computation_semantics_cid(PreparedClientEffectComputation) -> String
 
 pub fn prepared_client_effect_computation_source(PreparedClientEffectComputation) -> @stage_syntax.Program
+
+pub fn prepared_client_effect_has_checked_sources(PreparedClientEffectComputation) -> Bool
 
 pub fn prepared_client_effect_identity(PreparedClientEffectComputation) -> ClientProgramIdentity
 

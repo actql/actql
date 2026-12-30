@@ -300,10 +300,10 @@ pub fn client_infer_occurrence_matches_compiled_run(
 }
 
 ///|
-pub fn client_infer_occurrence_has_captured_sources(
+pub fn client_infer_occurrence_has_checked_sources(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  @strategy.graph_captured_prefix(occurrence.owner.graph) > 0
+  prepared_client_has_checked_sources(occurrence.owner)
 }
 
 ///|

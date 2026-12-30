@@ -36,7 +36,7 @@ pub fn prepare_client_retained_source_cleanup(
   if @strategy.graph_task_count(graph) != 2 ||
     @strategy.graph_data_count(graph) != 1 ||
     @strategy.graph_program_has_effects(graph) ||
-    prepared_client_acquisition_count(prepared) != 1 ||
+    prepared_client_captured_prefix_count(prepared) != 1 ||
     prepared_client_result_count(prepared) != 1 ||
     @strategy.graph_result_task(graph, 0) != Some(1) ||
     @strategy.graph_task_target(graph, 0) is Some(_) ||

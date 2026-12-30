@@ -3,7 +3,7 @@ test "acquired Serialize prefix retains its checked Source port and common inter
   let document =
     #|{"version":"actql/0.1","id":"acquired-content-prefix","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0","as":"filtered"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl"},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let owner = multi_source_prepared(document)
-  assert_eq(prepared_client_acquisition_count(owner), 1)
+  assert_eq(prepared_client_captured_prefix_count(owner), 1)
   assert_eq(prepared_client_serialization_occurrences(owner), [(0, 2)])
   let prefix = issue_prepared_client_serialization_prefix_fragment(
     owner,
@@ -88,7 +88,7 @@ test "acquired Serialize Plan retains its complete checked policy without source
   )
   assert_false(bodies[0].2.contains("\"source_data_policy_cids\":[]"))
   assert_eq(@strategy.graph_task_count(owner.graph), 1)
-  assert_eq(prepared_client_acquisition_count(owner), 1)
+  assert_eq(prepared_client_captured_prefix_count(owner), 1)
   assert_true(client_single_direct_observation_covers_sources(owner))
   let component = match
     issue_prepared_client_acquired_serialization_plan_graph(

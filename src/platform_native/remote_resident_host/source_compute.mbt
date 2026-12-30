@@ -130,7 +130,7 @@ fn resident_source_owner_supported(owner : ResidentSourceOwner) -> Bool {
   match owner {
     Pure(prepared) =>
       !@strategy.graph_program_has_effects(graph) &&
-      @host.prepared_client_acquisition_count(prepared) > 0
+      @host.prepared_client_captured_prefix_count(prepared) > 0
     Effect(run) =>
       resident_linear_computation_graph(graph) &&
       @strategy.graph_captured_prefix(graph) == 1 &&

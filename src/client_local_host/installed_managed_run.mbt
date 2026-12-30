@@ -283,7 +283,7 @@ fn installed_managed_owner_shape_supported(
   // A Whole Source can feed a later task without a completed capture prefix.
   // Plan admission still binds every checked acquisition to its own read.
   guard @strategy.graph_source_free_inputs_complete(graph) ||
-    @checked.source_execution_count(@strategy.graph_program(graph)) > 0 else {
+    @strategy.graph_has_checked_sources(graph) else {
     return false
   }
   guard installed_owner_model_occurrences(owner) is Some(expected) else {
@@ -641,7 +641,9 @@ fn installed_managed_run_requirements_owned(
   if !installed_managed_owner_shape_supported(owner, models, NoEffectContent) {
     return Err(Unsupported)
   }
-  if @strategy.graph_captured_prefix(installed_managed_owner_graph(owner)) == 0 {
+  if @strategy.graph_source_free_inputs_complete(
+      installed_managed_owner_graph(owner),
+    ) {
     if !declarations.is_empty() ||
       !transport_bytes.is_empty() ||
       !transport_execution_bytes.is_empty() {
@@ -723,6 +725,11 @@ fn prepare_installed_managed_acquisitions_owned(
     return Err(Unsupported)
   }
   if captured == 0 {
+    guard @strategy.graph_source_free_inputs_complete(
+      installed_managed_owner_graph(owner),
+    ) else {
+      return Err(Unsupported)
+    }
     return Ok([])
   }
   let selected = match direct_occurrences {

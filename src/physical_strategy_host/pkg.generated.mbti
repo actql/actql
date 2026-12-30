@@ -728,6 +728,8 @@ pub fn graph_data_at(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy
 
 pub fn graph_data_count(@physical_strategy.CheckedDAG) -> Int32
 
+pub fn graph_has_checked_sources(@physical_strategy.CheckedDAG) -> Bool
+
 pub fn graph_keyed_model_plan_inputs_complete(@physical_strategy.CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_ordered_inputs_complete(@physical_strategy.CheckedDAG) -> Bool

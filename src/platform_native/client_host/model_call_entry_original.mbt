@@ -264,10 +264,7 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
       }
       for plan in compilation.infers {
         if physical_equal(plan, self.graph) {
-          return if @host.client_infer_occurrence_has_captured_sources(
-              plan.occurrence,
-            ) ||
-            @host.prepared_client_has_checked_sources(compilation.owner) {
+          return if @host.prepared_client_has_checked_sources(compilation.owner) {
             self.active is Some(active) &&
             @infer.original_composed_model_journal_matches(
               active,
@@ -276,7 +273,9 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
               self.definition,
             )
           } else {
-            @host.prepared_client_acquisition_count(compilation.owner) == 0
+            @strategy.graph_source_free_inputs_complete(
+              @host.prepared_client_graph(compilation.owner),
+            )
           }
         }
       }

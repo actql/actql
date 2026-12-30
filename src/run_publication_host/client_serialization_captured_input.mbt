@@ -66,7 +66,7 @@ pub fn admit_client_serialization_whole_captured_input(
   @publication.RunEvidenceValueIssue,
 ] {
   guard physical_equal(component.owner, owner) &&
-    prepared_client_acquisition_count(owner) == 1 &&
+    prepared_client_captured_prefix_count(owner) == 1 &&
     client_serialization_single_capture_shape(owner, component.task) &&
     client_single_direct_observation_covers_sources(owner) &&
     client_serialization_whole_source_task(owner, capacity) is Some(task) &&
@@ -352,7 +352,7 @@ fn admit_client_serialization_captured_input_owned(
   let task = component.task
   let step = component.step
   guard physical_equal(component.owner, owner) &&
-    prepared_client_acquisition_count(owner) == 1 &&
+    prepared_client_captured_prefix_count(owner) == 1 &&
     client_serialization_single_capture_shape(owner, task) &&
     client_captured_task_tuple_matches(owner, source, identity, requirement, 0) &&
     @planning.query_requirement_source_evidence_facts(requirement)

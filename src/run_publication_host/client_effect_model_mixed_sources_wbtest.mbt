@@ -458,7 +458,7 @@ test "Effect plans retain a same-stage Source before either a successor Model or
       let plans = prepared_client_effect_infer_occurrences(prepared).unwrap()
       assert_eq(plans.length(), if following { 2 } else { 1 })
       let first = plans[0]
-      assert_true(client_infer_occurrence_has_captured_sources(first))
+      assert_true(client_infer_occurrence_has_checked_sources(first))
       let program = @strategy.graph_program(first.owner.graph)
       assert_eq(
         @checked.unit_result_import_count(program, first.stage),

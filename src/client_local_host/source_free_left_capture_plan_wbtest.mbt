@@ -19,7 +19,7 @@ test "source-free expanded left preserves the independent acquired right capture
   let graph = @publication_host.prepared_client_graph(prepared)
   let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
   println(
-    "capture-plan tasks=\{@strategy.graph_task_count(graph)} captured=\{@strategy.graph_captured_prefix(graph)} acquisitions=\{@publication_host.prepared_client_acquisition_count(prepared)} direct=\{@publication_host.client_direct_acquisition_occurrence_count(direct)} supported=\{installed_managed_run_purpose_supported(prepared)}",
+    "capture-plan tasks=\{@strategy.graph_task_count(graph)} captured=\{@strategy.graph_captured_prefix(graph)} acquisitions=\{@publication_host.prepared_client_captured_prefix_count(prepared)} direct=\{@publication_host.client_direct_acquisition_occurrence_count(direct)} supported=\{installed_managed_run_purpose_supported(prepared)}",
   )
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
