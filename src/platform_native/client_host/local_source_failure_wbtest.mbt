@@ -198,6 +198,34 @@ test "Source execution retains an input row refusal without treating an unknown 
 }
 
 ///|
+test "initial File Model item refusal is distinct from Compute and resumed failures" {
+  let executions : Array[@local.LocalValuesExecutionIssue] = [
+    Driver(Configuration(@connector.ModelItemLimit)),
+    Driver(Execution(@strategy.Compute(@connector.ModelItemLimit))),
+  ]
+  for execution in executions {
+    let refusal = initial_file_model_item_refusal(execution).unwrap()
+    assert_eq(
+      refusal.diagnostic(),
+      ("ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit"),
+    )
+    let cause = NativeLocalDirectFileEffectIssue::Execution(execution)
+    assert_true(
+      file_effect_terminal_failure(cause) is Some(SourceRefused(ModelItemLimit)),
+    )
+    assert_true(file_effect_terminal_failure(cause, resumed=true) is None)
+  }
+  let cause = NativeLocalFileEffectModelIssue::Step(
+    "LocalOriginalModelExecutionUnavailable",
+    Model(@infer.Model(@model.ItemLimit)),
+  )
+  assert_true(
+    file_effect_terminal_failure(cause) is Some(SourceRefused(ModelItemLimit)),
+  )
+  assert_true(file_effect_terminal_failure(cause, resumed=true) is None)
+}
+
+///|
 test "Source Compute retains the confirmed request memory refusal" {
   let issue : @local_driver.LocalDispatchIssue = ExecutionCapacityRefusal(
     @resources.ExecutionLimit,

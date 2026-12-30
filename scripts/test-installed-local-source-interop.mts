@@ -55,6 +55,7 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture, selectFixtureCompute,
   residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
+import type {WireRunStateShape} from '../packages/client-wire/client-host.generated.js';
 import type {RunReference, RunState, SubmissionReference} from '../packages/sdk/index.mjs';
 import {checkAdoptedDuckDbPhysicalIdentifiers} from '../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mjs';
 import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
@@ -5359,7 +5360,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [project, program, receipt, phase, code, outcomeKind] = process.argv.slice(1);
+const [project, program, receipt, phase, code, outcomeKind, expectedStatus] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
@@ -5385,11 +5386,17 @@ try {
     }
     const state = await run.status();
     assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
-      ['failed', 'confirmed', false, code]);
+      [expectedStatus, 'confirmed', false, expectedStatus === 'failed' ? code : undefined]);
+    const checkpoint = state.checkpoint?.id;
+    if (expectedStatus === 'waiting_checkpoint') {
+      assert(checkpoint);
+      const {items} = await client.checkpoints({checkpointId: checkpoint});
+      assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [['model_invocation', checkpoint]]);
+    }
     await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     if (phase === 'cold') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({phase: 'ready', runId: state.run_id, ref: run.ref,
-      revision: state.control.revision, problem: state.terminal_error}));
+      revision: state.control.revision, problem: state.terminal_error, checkpoint}));
   } else if (phase === 'submit') {
     const submissionRef = client.newSubmission({nonce: 'lookup-model-egress-sdk'});
     const source = await readFile(program, 'utf8');
@@ -5425,7 +5432,7 @@ try {
 `;
 
 type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress' | 'csv-model-policy-mismatch'
-  | 'csv-model-row-limit' | 'csv-store-model-row-limit';
+  | 'csv-model-row-limit' | 'csv-store-model-row-limit' | 'csv-model-filtered' | 'csv-store-model-filtered';
 
 const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
 const fileModelSteps = [
@@ -5507,7 +5514,10 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const mismatch = scenario === 'csv-model-policy-mismatch';
   const rowLimit = scenario.endsWith('-row-limit');
   const store = scenario.startsWith('csv-store-');
-  const phase = rowLimit ? 'ready' : 'preparation_failed';
+  const waitsForApproval = scenario.endsWith('-filtered');
+  const hasRun = rowLimit || waitsForApproval;
+  const expectedStatus = waitsForApproval ? 'waiting_checkpoint' : 'failed';
+  const phase = hasRun ? 'ready' : 'preparation_failed';
   const problem = rowLimit ? 'ACTQL_E_EXECUTION_LIMIT'
     : mismatch ? 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE' : 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
   const operator = join(home, '.config', 'actql');
@@ -5526,7 +5536,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     '|> SELECT id, tag, original, assessment.outcome AS outcome, assessment.value AS value',
     '|> RESULT answer;',
   ] : [
-    csvModelInput,
+    rowLimit ? csvModelInput.replace('WHERE id = 1', 'WHERE id <= 2') : csvModelInput,
     '|> ASSERT UNIQUE BY (id)',
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
     '|> SELECT assessment.outcome AS outcome',
@@ -5542,7 +5552,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   await writeFile(policyInput, canonicalText({file: basename(program), format: 'aql', source}), {flag: 'wx'});
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
     lookup ? 'lookup-file-store' : 'csv-file-store', platformPackage,
-    rowLimit ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
+    hasRun ? '--match-model-policy' : mismatch ? '--mismatched-model-policy' : '--omit-resource-classifications',
     policyInput], {cwd: consumer, env, timeout: 30000});
   const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
     join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
@@ -5552,17 +5562,20 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const selector = ['--submission-ref-file', 'cli-submission.json'];
   const cliStart = native('run', '--format', 'aql', '--program-file', basename(program), '--json',
     ...selector, '--operation-attempt-id', scenario + '-cli');
-  await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
-    assert.equal(error.code, 1);
-    if (rowLimit && store) {
-      const stopped = JSON.parse(error.stdout);
-      assert.equal(stopped.terminal_error?.code, problem);
-    } else {
-      assert.equal(error.stdout, '');
-      assert(error.stderr.includes(problem), error.stderr);
-    }
-    return true;
-  });
+  const cliWaiting: WireRunStateShape | undefined = waitsForApproval ? JSON.parse((await cliStart).stdout) : undefined;
+  if (!waitsForApproval) {
+    await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
+      assert.equal(error.code, 1);
+      if (rowLimit && store) {
+        const stopped = JSON.parse(error.stdout);
+        assert.equal(stopped.terminal_error?.code, problem);
+      } else {
+        assert.equal(error.stdout, '');
+        assert(error.stderr.includes(problem), error.stderr);
+      }
+      return true;
+    });
+  }
   const cliCold = native('lookup-submission', ...selector);
   const cliSaved = JSON.parse((await cliCold).stdout);
   assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
@@ -5574,14 +5587,22 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     assert.deepEqual(saved.submissionRef, cliSaved.submissionRef);
     return saved.state;
   };
-  const assertStopped = (state: RunState) => {
+  const assertStopped = (state: WireRunStateShape) => {
     assert.deepEqual([state.status, state.control?.physical_stop, state.result_available, state.terminal_error?.code],
-      ['failed', 'confirmed', false, problem]);
+      [expectedStatus, 'confirmed', false, waitsForApproval ? undefined : problem]);
   };
-  if (rowLimit) {
+  if (hasRun) {
     assert(cliSaved.ref);
     await writeFile(join(project, 'cli-run.json'), JSON.stringify(cliSaved.ref), {flag: 'wx'});
-    assertStopped(await cliStatus());
+    const state: WireRunStateShape = await cliStatus();
+    assertStopped(state);
+    if (cliWaiting !== undefined) {
+      assertStopped(cliWaiting);
+      assert(cliWaiting.checkpoint?.checkpoint_id);
+      assert.equal(state.run_id, cliWaiting.run_id);
+      assert.equal(state.control?.revision, cliWaiting.control?.revision);
+      assert.equal(state.checkpoint?.checkpoint_id, cliWaiting.checkpoint.checkpoint_id);
+    }
   } else {
     assert.equal(cliSaved.ref, undefined);
     assert.equal(cliSaved.problem.code, problem);
@@ -5589,18 +5610,18 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
 
   const sdkReceipt = join(project, 'sdk-submission.json');
   const sdk = (step: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
-    installedModelPreparationRefusalSdk, project, program, sdkReceipt, step, problem, phase], {cwd: consumer, env, timeout: 30000});
+    installedModelPreparationRefusalSdk, project, program, sdkReceipt, step, problem, phase, expectedStatus], {cwd: consumer, env, timeout: 30000});
   const sdkStart = sdk('submit');
   const sdkStarted = await sdkStart;
   const sdkCold = sdk('cold');
   const sdkSaved = JSON.parse((await sdkCold).stdout);
   assert(sdkStart.child.pid && sdkCold.child.pid && sdkStart.child.pid !== sdkCold.child.pid);
   assert.equal(cliSaved.phase, sdkSaved.phase);
-  if (rowLimit) {
+  if (hasRun) {
     const cliStopped = await cliStatus();
     assertStopped(cliStopped);
-    if (!store) {
-      assert.equal(cliStopped.terminal_error?.message, 'Compute exceeded its row execution limit');
+    if (rowLimit) {
+      assert.equal(cliStopped.terminal_error?.message, 'Model input exceeded its item limit');
     }
     assert.deepEqual(cliStopped.terminal_error, sdkSaved.problem);
     assert.deepEqual(sdkSaved, JSON.parse(sdkStarted.stdout));
@@ -5613,14 +5634,14 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
   try {
     assert.equal(database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get()?.n,
-      rowLimit ? 2 : 0);
+      hasRun ? 2 : 0);
     assert.deepEqual(database.prepare(`SELECT namespace FROM actql_records
       WHERE namespace IN ('public_index','committed_result','client_model_call_originals',
         'client_model_call_settlements','client_effect_row_receipt')`).all(), []);
   } finally {
     database.close();
   }
-  return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: rowLimit ? 2 : 0,
+  return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: hasRun ? 2 : 0,
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
@@ -6631,7 +6652,7 @@ async function checkInstalledSourceInterop() {
     checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
     ...valuesResultSelections.map(entry => checkProjectModelApproval(entry)),
-    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']),
+    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-row-limit', 'csv-store-model-row-limit']),
   ]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
@@ -6766,7 +6787,7 @@ try {
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
   } else if (selection === '--lookup-model-egress') {
-    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-row-limit', 'csv-store-model-row-limit']);
+    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-row-limit', 'csv-store-model-row-limit']);
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
   } else if (selection === '--values-model-result') {

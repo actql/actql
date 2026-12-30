@@ -33,6 +33,7 @@ pub enum NativeLocalSourceReadFailure {
   ProjectDecodePageRequired(String)
   FileListingEvidenceLimit
   FileContentStoreCapacity
+  ModelItemLimit
 }
 
 ///|
@@ -361,6 +362,8 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",
       )
     ComputeRowLimit => native_local_compute_row_limit_diagnostic()
+    ModelItemLimit =>
+      ("ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit")
     ComputeSigned64SumOutOfRange =>
       @execution.signed64_sum_overflow_diagnostic()
     ComputeCapacity(message) => ("ACTQL_E_EXECUTION_LIMIT", message)
@@ -1503,10 +1506,19 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
     | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
       restored_capture_refusal(issue).map(value => SourceRefused(value))
+    NativeLocalFileEffectModelIssue::Step(
+      _,
+      Model(@infer.Model(@model.ItemLimit)),
+    ) if !resumed => Some(SourceRefused(ModelItemLimit))
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
-      original_source_compute_refusal(LocalExecution(issue)).map(value => {
-        SourceRefused(value)
-      })
+      (if resumed {
+        original_source_compute_refusal(LocalExecution(issue))
+      } else {
+        match initial_file_model_item_refusal(issue) {
+          Some(_) as refusal => refusal
+          None => original_source_compute_refusal(LocalExecution(issue))
+        }
+      }).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
@@ -1889,6 +1901,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       SourceRefused(
         FileReadLimit(_)
         | ComputeRowLimit
+        | ModelItemLimit
         | ComputeCapacity(_)
         | ComputeSigned64SumOutOfRange
         | ComputeSearchLimit(_)

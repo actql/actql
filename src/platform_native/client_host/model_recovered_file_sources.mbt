@@ -1155,7 +1155,12 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
         return if stopped.cancel_only {
           Err(failure.issue())
         } else {
-          Ok(DeferredOriginalFileSourceRefusal(failure.issue()))
+          let issue = if stopped.failure is Some(ModelItemLimit as original) {
+            SiteReadFailure(original)
+          } else {
+            failure.issue()
+          }
+          Ok(DeferredOriginalFileSourceRefusal(issue))
         }
       }
       if failure.issue() is LocalExecution(Fenced) &&

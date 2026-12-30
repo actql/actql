@@ -4759,6 +4759,7 @@ pub enum NativeLocalSourceReadFailure {
   ProjectDecodePageRequired(String)
   FileListingEvidenceLimit
   FileContentStoreCapacity
+  ModelItemLimit
 }
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {

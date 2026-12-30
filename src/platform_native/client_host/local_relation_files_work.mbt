@@ -1047,7 +1047,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = original_source_compute_refusal(issue)
+      let compute_refusal = match issue {
+        LocalExecution(execution) if start is FirstValuesStart(_) &&
+          model_graphs is Some(_) =>
+          match initial_file_model_item_refusal(execution) {
+            Some(_) as refusal => refusal
+            None => original_source_compute_refusal(issue)
+          }
+        _ => original_source_compute_refusal(issue)
+      }
       return Err(
         relation_file_work_failure(
           issue,
@@ -1129,6 +1137,21 @@ fn driver_row_limit(
   match issue {
     Configuration(cause) | Execution(@strategy.Compute(cause)) =>
       source_compute_row_limit(cause)
+    _ => None
+  }
+}
+
+///|
+// A first Model can prove this rejection before opening any invocation.
+// The existing terminal owner still checks physical return and dispatch.
+fn initial_file_model_item_refusal(
+  issue : @local.LocalValuesExecutionIssue,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    Driver(
+      Configuration(@connector.ModelItemLimit)
+      | Execution(@strategy.Compute(@connector.ModelItemLimit)),
+    ) => Some(ModelItemLimit)
     _ => None
   }
 }
