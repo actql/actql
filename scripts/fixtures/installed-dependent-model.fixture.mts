@@ -498,15 +498,31 @@ export async function checkProjectFileModelApproval(
         const applied = await effectTargetSnapshot(target);
         assert.equal(applied.bytes, fixture.after);
         assert.notEqual(applied.inode, before.inode);
-        const cold = await invoke('saved', handoff);
-        assert.equal(cold.original.runId, runId);
-        assert.deepEqual(cold.original.ref, ref);
-        assert.deepEqual(cold.original.rows, fixture.rows);
+        let coldPids: number[];
+        if (entry === 'cli') {
+          const runRef = 'model-approval-run-ref.json';
+          await writeFile(join(project, runRef), canonicalText(ref), {flag: 'wx'});
+          const observed = await native(['status', '--ref-file', runRef, '--submission-ref-file', reference, '--json']);
+          const saved = JSON.parse(observed.stdout);
+          assert.deepEqual(saved.ref, ref);
+          assert.equal(saved.state.run_id, runId);
+          assert.equal(saved.state.status, 'succeeded');
+          assert.equal(saved.state.control?.physical_stop, 'confirmed');
+          const result = await native(['result', runId, '--result', fixture.resultName, '--format', 'jsonl']);
+          assert.deepEqual(result.stdout.trimEnd().split('\n').map(row => JSON.parse(row)), fixture.rows);
+          coldPids = [observed.pid, result.pid];
+        } else {
+          const cold = await invoke('saved', handoff);
+          assert.equal(cold.original.runId, runId);
+          assert.deepEqual(cold.original.ref, ref);
+          assert.deepEqual(cold.original.rows, fixture.rows);
+          coldPids = [cold.pid];
+        }
         assert.equal(providerCalls(), 1);
         assert.deepEqual(await effectTargetSnapshot(target), applied);
-        assert.equal(new Set([waiting.pid, reviewed.pid, approvalPid, cold.pid]).size, 4);
+        assert.equal(new Set([waiting.pid, reviewed.pid, approvalPid, ...coldPids]).size, 3 + coldPids.length);
         return {entry, runId, ref, checkpointCid, calls: 1, submissionPid: waiting.pid,
-          reviewPid: reviewed.pid, approvalPid, coldPid: cold.pid};
+          reviewPid: reviewed.pid, approvalPid, coldPids};
       },
     }});
   report.push({name, evidence});
