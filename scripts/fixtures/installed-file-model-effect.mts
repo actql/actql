@@ -331,6 +331,7 @@ try {
     assert.deepEqual(lookup.admission.ref, ref);
     const run = await client.attach(ref);
     let resolution;
+    let approvedCheckpointStop;
     const cancelling = phase === 'cancel-request' || phase === 'cancel-run' || phase === 'cold-cancelled';
     if (cancelling) {
       const cancelRequest = () => client.cancelRequest(input.cancelRequestName);
@@ -368,6 +369,13 @@ try {
       if (modeled) {
         assert.equal(waiting.run_id, runId);
         assert.equal(waiting.result_available, false);
+      }
+      if (input.withoutInfer) {
+        assert.equal(waiting.checkpoint.kind, 'effect_set');
+        assert.equal(waiting.checkpoint.id, checkpoint);
+        assert.equal(waiting.control?.physical_stop, 'confirmed');
+        approvedCheckpointStop = {runId: waiting.run_id,
+          checkpointCid: waiting.checkpoint.checkpoint_cid, physicalStop: waiting.control.physical_stop};
       }
       if (input.ordered) {
         if (input.cliEntry) assert.equal(waiting.control?.physical_stop, 'confirmed');
@@ -464,7 +472,8 @@ try {
       assert.equal(state.checkpoint ?? null, null);
       assert.deepEqual(await client.checkpoints(), {items: []});
     }
-    console.log(JSON.stringify(modeled ? {ref: run.ref, state, rows, resolution, replacements} : run.ref));
+    console.log(JSON.stringify(modeled ? {ref: run.ref, state, rows, resolution, replacements,
+      approvedCheckpointStop} : run.ref));
   }
 } finally {
   try {
@@ -749,7 +758,13 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         assert.deepEqual(completed.ref, submitted.ref);
         assert.equal(completed.state.run_id, submitted.state.run_id);
         assert.deepEqual(completed.rows, fixture.rows);
-        if (withoutInfer) assert.equal(completed.state.control?.physical_stop, 'confirmed');
+        if (withoutInfer) assert.equal(completed.state.status, 'succeeded');
+      }
+      if (withoutInfer) {
+        assert.equal(submitted.state.control?.physical_stop, 'confirmed');
+        assert.deepEqual(approved.approvedCheckpointStop, {runId: submitted.state.run_id,
+          checkpointCid: approved.resolution.checkpointCid, physicalStop: 'confirmed'});
+        assert.equal(approved.approvedCheckpointStop.checkpointCid, submitted.state.checkpoint.checkpoint_cid);
       }
       return {submitted, approved, cold, replay, providerCalls: providerCalls(),
         targetBeforeApproval: {sha256: before.sha256, inode: before.inode},
