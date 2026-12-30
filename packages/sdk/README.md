@@ -108,6 +108,10 @@ or acquiring Source data. AQL text uses `client.explain(text, {format: 'aql'})`;
 SQL uses `{format: 'sql'}`. The map describes original checked operations, not
 physical task numbers. An input-only Stage remains an input/output occurrence.
 
+`client.explain()` requires current Run read permission on the installed Host.
+The SDK returns `RunObservationAccessDenied` when the current Account lacks
+that permission. The former `client.plan()` could return a plan without it.
+
 A Host with the original Effect preparation/compiler installed may return the
 separate `actql-effectful-static-plan-view/0.1` alternative. Its
 `computation.plan_view` is the unchanged computation component, not a full

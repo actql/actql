@@ -14,6 +14,8 @@ const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionInput, getS
   import('@actql/node'), import('@actql/local-node/http-host'), import('@actql/sdk'), import('@actql/local-node'),
 ]);
 const program = await readFile('values.json', 'utf8');
+const staticSql = 'SELECT 17 AS id';
+const staticOptions = {format: 'sql'} as const;
 const principal = 'operator';
 const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
 
@@ -117,10 +119,16 @@ for (const [setting, authorization] of authorizationSettings) {
         await rejectMissingAccount(client);
         assert.equal(journal.transactionCount(directory), afterDiscovery);
         assert.equal(journal.writeCount(directory), beforeConnection);
-        const plan = (await client.explain('SELECT 17 AS id', {format: 'sql'})).plan;
+        await assert.rejects(client.explain(staticSql, staticOptions),
+          {code: 'RunObservationAccessDenied', status: 403});
+      } else {
+        const beforeExplainWrites = journal.writeCount(directory);
+        const plan = (await client.explain(staticSql, staticOptions)).plan;
         assert(plan.version === 'actql-plan-view/0.1');
         assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
-      } else {
+        assert.deepEqual(journal.counts(directory), none);
+        assert.equal(journal.writeCount(directory), beforeExplainWrites);
+        assert.equal(dispatches, 0);
         await completeOneRun(client);
         for (const [identity, account, expected] of [
           [principal, undefined, 'ClientRunStartDenied'],

@@ -8,11 +8,15 @@ from actql_sdk import AsyncClient, Client, ClientError, get_submission_input
 from fixtures import ADMISSION, PROFILE, RUN_EXPLANATION, RUN_REF, STATIC_EXPLANATION, ready, reference
 
 
+STATIC_SQL = 'SELECT 17 AS id'
+
+
 class Peer:
     def __init__(self):
         self.requests = []
         self.explanation = RUN_EXPLANATION
         self.denied = False
+        self.static_denied = False
 
     def handle(self, request):
         operation = request.url.path.rsplit('/', 1)[1]
@@ -21,6 +25,8 @@ class Peer:
         if operation == 'connect':
             return httpx.Response(200, json=PROFILE)
         if operation == 'static-explanation':
+            if self.static_denied:
+                return httpx.Response(403, json={'code': 'RunObservationAccessDenied'})
             return httpx.Response(200, json=STATIC_EXPLANATION)
         if operation == 'attach':
             return httpx.Response(200, json=ADMISSION)
@@ -34,6 +40,21 @@ class Peer:
 
 
 class PublicNamingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_async_static_explanation_preserves_the_current_read_refusal(self):
+        peer = Peer()
+        async with await AsyncClient.connect('https://host.invalid/', 'token',
+                transport=httpx.MockTransport(peer.handle)) as client:
+            peer.static_denied = True
+            with self.assertRaises(ClientError) as failure:
+                await client.explain(STATIC_SQL, format='sql')
+            self.assertEqual(failure.exception.code, 'RunObservationAccessDenied')
+            peer.static_denied = False
+            self.assertEqual((await client.explain(STATIC_SQL, format='sql')).to_dict(), STATIC_EXPLANATION)
+        self.assertEqual([op for op, _ in peer.requests],
+                         ['connect', 'static-explanation', 'static-explanation'])
+        self.assertEqual(peer.requests[1][1], peer.requests[2][1])
+        self.assertEqual(peer.requests[1][1]['input'], {'format': 'sql', 'text': STATIC_SQL})
+
     async def test_async_run_and_explain_capture_the_same_typed_input(self):
         peer = Peer()
         async with await AsyncClient.connect('https://host.invalid/', 'token',
@@ -108,6 +129,21 @@ class PublicNamingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SyncPublicNamingTests(unittest.TestCase):
+    def test_sync_static_explanation_preserves_the_current_read_refusal(self):
+        peer = Peer()
+        with Client.connect('https://host.invalid/', 'token',
+                transport=httpx.MockTransport(peer.handle)) as client:
+            peer.static_denied = True
+            with self.assertRaises(ClientError) as failure:
+                client.explain(STATIC_SQL, format='sql')
+            self.assertEqual(failure.exception.code, 'RunObservationAccessDenied')
+            peer.static_denied = False
+            self.assertEqual(client.explain(STATIC_SQL, format='sql').to_dict(), STATIC_EXPLANATION)
+        self.assertEqual([op for op, _ in peer.requests],
+                         ['connect', 'static-explanation', 'static-explanation'])
+        self.assertEqual(peer.requests[1][1], peer.requests[2][1])
+        self.assertEqual(peer.requests[1][1]['input'], {'format': 'sql', 'text': STATIC_SQL})
+
     def test_sync_program_run_and_static_explanation(self):
         peer = Peer()
         with Client.connect('https://host.invalid/', 'token',

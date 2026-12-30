@@ -480,7 +480,7 @@ async function pythonSdkCase() {
   console.log('Installed Client and AsyncClient / Native CLI: same original Runs, status, Result schema and rows, no redispatch');
 }
 
-async function verifyMissingAccountSubmission() {
+async function verifyMissingAccount(source: readonly string[]) {
   assert(operatorAccount);
   const originalComputes = computes;
   accountAvailable = false;
@@ -505,7 +505,13 @@ async function verifyMissingAccountSubmission() {
       assert.equal(refused.stdout, '');
       assert.equal(refused.stderr.trim(), 'actql-native-client: SubmissionEpochUnavailable');
     }
-    assert.deepEqual(paths, ['/actql/client/0.1/connect', '/actql/client/0.1/connect']);
+    const explain = ['explain', ...source];
+    const refused = await capture(executable!, [...authorizationArgs, ...explain], explain);
+    assert.equal(refused.code, 1);
+    assert.equal(refused.stdout, '');
+    assert.equal(refused.stderr.trim(), 'actql-native-client: RunObservationAccessDenied');
+    assert.deepEqual(paths, ['/actql/client/0.1/connect', '/actql/client/0.1/connect',
+      '/actql/client/0.1/connect', '/actql/client/0.1/static-explanation']);
   } finally {
     accountAvailable = true;
     missingServer.closeAllConnections();
@@ -579,7 +585,7 @@ async function singleClientCase() {
     '--expected-revision', String(attached.revision)));
   assert.equal(cancelled.kind, 'found'); assert.deepEqual(cancelled.cancellation, cancellation.cancellation);
   assert.equal(computes, 1, 'Lookup, reads and terminal cancel must not start another Compute');
-  await verifyMissingAccountSubmission();
+  await verifyMissingAccount(source);
   await writeFile('native-host-acceptance.json', JSON.stringify({version: 'actql-native-release-host-acceptance/0.1',
     rows, computes, operations: records}, null, 2));
   console.log('Installed Native Remote CLI: real Host connect, submit, wait, lookup, Result/schema, terminal cancel and cleanup passed');

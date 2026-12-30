@@ -263,6 +263,9 @@ if (outcome.outcome === 'completed' && outcome.report.verdict === 'verified') {
 ```
 
 Read the static plan with `(await client.explain(input, options)).plan`.
+This requires current Run read permission. If the current Account lacks that
+permission, the Host returns `RunObservationAccessDenied`. The former
+`client.plan()` could return a static plan without that permission.
 For a saved Run, use `(await execution.explain()).plan_view`.
 
 Reading a file's content, creating one with `SERIALIZE` and collecting a
