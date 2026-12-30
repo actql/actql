@@ -1906,8 +1906,11 @@ fn native_pure_file_request_payload(
           let tasks = @strategy.graph_task_count(physical_graph).to_int64()
           let ports = @strategy.graph_data_count(physical_graph).to_int64()
           // The task scope includes the retained Result lookup reference.
+          // Each TaskLifetime also owns a reference slot for committed Result
+          // input bindings, initialized to None even without Result inputs.
+          let result_input_binding_refs = tasks
           let task_loop = (16L + 12L * tasks + 2L * ports) * 16L +
-            (32L + 16L * tasks + 4L * ports) * 8L +
+            (32L + 16L * tasks + 4L * ports + result_input_binding_refs) * 8L +
             (8L + 4L * tasks + ports) * 8L
           // Each active drive holds the fence Ref, entry callback, guarded
           // execute/advance callbacks and operations copy together (5H/30R/3W).
