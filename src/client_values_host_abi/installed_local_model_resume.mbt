@@ -1,19 +1,14 @@
 ///|
-priv enum InstalledLocalReconciliation {
-  ResumeModel(@installed_host.NativeLocalCheckpointSelection)
-  ResumeEffect(@installed_host.NativeLocalCheckpointSelection)
-  RecoveredEffectStop(@installed_host.NativeClientSavedRunState)
-  ObserveRetainedRun
-}
-
-///|
 /// Continue Model work or settle the retained File Effect in its original Read.
 fn select_installed_local_reconciliation(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
   now : Double,
   answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
-) -> Result[InstalledLocalReconciliation, InstalledLocalRuntimeIssue] {
+) -> Result[
+  @installed_host.NativeLocalRunReconciliationSelection,
+  InstalledLocalRuntimeIssue,
+] {
   let attached = match answer_origin {
     @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, _) => None
     @installed_host.AdoptedLocalCheckpointAnswer => Some(lease.connection)
@@ -38,33 +33,16 @@ fn select_installed_local_reconciliation(
       installation.namespace_id == reference.namespace_id else {
       return Err(Adoption(CustodyLost))
     }
-    match
-      recover_effect_stop_before_claim(
-        original, work, journal, runtime, policy, installation, reference, now,
-      ) {
-      Ok(Some(saved)) => return Ok(RecoveredEffectStop(saved))
-      Ok(None) => ()
-      Err(issue) => return Err(issue)
-    }
-    let (principal, connection) = policy.subjects()
-    journal
-    .lookup_resuming_checkpoint_for_run_in_original_read(
-      principal,
-      connection,
+    journal.select_original_run_reconciliation_in_original_read(
+      policy.subjects(),
+      installation.namespace_id,
       reference.scope,
       reference.definition_cid,
       now,
+      installed_reconciliation_recovery(
+        original, work, journal, runtime, policy, installation, now,
+      ),
     )
-    .map_err(issue => Adoption(issue))
-    .bind(selected => {
-      guard selected is Some(selected) else { return Ok(ObserveRetainedRun) }
-      match selected.checkpoint_kind() {
-        @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
-        @checkpoint.EffectSet | @checkpoint.ReadAccess =>
-          Ok(ResumeEffect(selected))
-        _ => Err(Adoption(CustodyLost))
-      }
-    })
   })
 }
 
@@ -85,43 +63,62 @@ fn recover_effect_stop_before_claim(
   InstalledLocalRuntimeIssue,
 ] {
   let (principal, connection) = policy.subjects()
-  let at = @values.epoch_milliseconds_timestamp(now.to_int64())
   journal.recover_unpublished_effect_stop_in_original_read(
     principal,
     connection,
     reference.scope,
     reference.definition_cid,
     reference.namespace_id,
-    {
-      clock: () => at.unwrap_or(""),
-      bind_publisher: (request, definition) => {
-        guard at is Some(_) && journal.original_host() is Some(host) else {
-          return Err(Adoption(CustodyLost))
-        }
-        work.with_store(original, runtime, journal, installation, store => {
-          guard work.publication_store.operation is Some(operation) else {
-            return Err(Adoption(OriginalResourceScopePending))
-          }
-          host
-          .bind_original_run_publisher(
-            operation,
-            principal,
-            connection,
-            request,
-            definition,
-            policy.run_installation_name(),
-            store,
-            journal_operation=Some(operation),
-            sdk_policy=Some(policy),
-          )
-          .map_err(issue => Submission(Publisher(issue)))
-        })
-      },
-      read_error: issue => Adoption(issue),
-      save_error: issue => Adoption(issue),
-    },
+    installed_reconciliation_recovery(
+      original, work, journal, runtime, policy, installation, now,
+    ),
     pending_only=true,
   )
+}
+
+///|
+/// Loan the same Store and publication operation for a selected saved stop.
+fn installed_reconciliation_recovery(
+  original : InstalledLocalRuntime,
+  work : InstalledLocalCheckpointAnswerWork,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  installation : @client.ClientLocalRunInstallationData,
+  now : Double,
+) -> @installed_host.NativeLocalCancelledSaveRecovery[
+  InstalledLocalRuntimeIssue,
+] {
+  let (principal, connection) = policy.subjects()
+  let at = @values.epoch_milliseconds_timestamp(now.to_int64())
+  {
+    clock: () => at.unwrap_or(""),
+    bind_publisher: (request, definition) => {
+      guard at is Some(_) && journal.original_host() is Some(host) else {
+        return Err(Adoption(CustodyLost))
+      }
+      work.with_store(original, runtime, journal, installation, store => {
+        guard work.publication_store.operation is Some(operation) else {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        host
+        .bind_original_run_publisher(
+          operation,
+          principal,
+          connection,
+          request,
+          definition,
+          policy.run_installation_name(),
+          store,
+          journal_operation=Some(operation),
+          sdk_policy=Some(policy),
+        )
+        .map_err(issue => Submission(Publisher(issue)))
+      })
+    },
+    read_error: issue => Adoption(issue),
+    save_error: issue => Adoption(issue),
+  }
 }
 
 ///|
@@ -250,10 +247,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
   ports : InstalledLocalCheckpointPorts,
-  observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
-    Unit,
-    InstalledLocalRuntimeIssue,
-  ],
   answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
 ) -> Result[
   @installed_host.NativeOriginalModelResumeStart,
@@ -370,18 +363,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               @client.Fenced
             },
             _ => @client.Fenced,
-            registered=Some((graph, limits, lend_transport) => {
-              self.original
-              .prepare_registered_model_materials(
-                graph.occurrence,
-                limits,
-                lend_transport~,
-                saved=Some(
-                  @host.client_infer_plan_graph_execution_contract(graph),
-                ),
-              )
-              .map(selected => selected.map(value => value.1))
-            }),
             file_admission=Some(
               submission.whole_model_admission(
                 journal,
@@ -406,7 +387,12 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               )
             }),
           )
-          .map_err(issue => Submission(issue))
+          .map_err(issue => {
+            match issue {
+              SavedRunState(cause) => SavedState(cause)
+              _ => Submission(issue)
+            }
+          })
           .bind(resumed => {
             match resumed {
               @installed_host.OriginalModelResumeReady(execution) =>
@@ -434,7 +420,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                   })
                   resumed
                 })
-              @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
               @installed_host.OriginalEffectModelResumeReady => {
                 submission.model.resume_reference = Some({
                   namespace_id: original.installation.namespace_id,
@@ -445,12 +430,9 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 })
                 Ok(resumed)
               }
-              @installed_host.OriginalModelResumeNotClaimed(reason) =>
-                if reason is @host.ModelClaimNeedsObservation {
-                  observe_reconciliation(original).map(_ => resumed)
-                } else {
-                  Ok(resumed)
-                }
+              @installed_host.OriginalModelResumeStopped(_)
+              | @installed_host.OriginalModelResumeObserved(_)
+              | @installed_host.OriginalModelResumeNotClaimed(_) => Ok(resumed)
             }
           })
         })
@@ -743,6 +725,7 @@ fn installed_model_resume_issue(
 ) -> InstalledLocalSubmissionIssue {
   match issue {
     ResumeJournal(cause) => Journal(cause)
+    ResumeObservation(cause) => SavedRunState(cause)
     ResumeStore(cause) => StoreOperation(cause)
     ResumeHttp(cause) => ModelWork(Transport(cause))
     ResumeRequest(@installed_host.SavedTaskRecovery(@client.Preparation(cause)))
@@ -1008,16 +991,6 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
       })
     },
     settled_only~,
-    registered=Some((graph, limits, lend_transport) => {
-      owner
-      .prepare_registered_model_materials(
-        graph.occurrence,
-        limits,
-        lend_transport~,
-        saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
-      )
-      .map(selected => selected.map(value => value.1))
-    }),
     file_admission=Some(
       submission.whole_model_admission(
         journal,

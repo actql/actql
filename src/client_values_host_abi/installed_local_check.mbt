@@ -346,7 +346,9 @@ fn InstalledLocalCheckWork::static_models(
       .to_option()
       .map(pair => pair.0)
     },
-    registered=owner.registered_sdk.map(sdk => sdk.provider_original),
+    registered=owner.runtime.bind(runtime => {
+      runtime.registered_model_provider_original()
+    }),
     listings=self.file.model_listing_origins(
       self.file.declared_sources().bind(files => files.listings),
     ),
@@ -473,7 +475,8 @@ fn InstalledLocalRuntime::selected_pure_model_route(
       runtime.has_model_http_transport(),
     registered_available=self.retained is Some(adopted) &&
       adopted.operator_registered_model_installations() is Some(_) &&
-      self.registered_sdk is Some(_),
+      self.runtime.bind(runtime => runtime.registered_model_provider_original())
+      is Some(_),
   )
 }
 

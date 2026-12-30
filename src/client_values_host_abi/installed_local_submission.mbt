@@ -117,6 +117,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   SourceWork(@installed_host.NativeClientSourceWorkIssue)
   ModelWork(@installed_host.NativeClientMockModelIssue)
   ModelCancellationTerminal(@installed_host.NativeLocalAdoptionIssue)
+  SavedRunState(@installed_host.NativeClientSavedRunStateIssue)
   EffectAcceptance(@installed_host.NativeClientSubmittedEffectMaterialsIssue)
   EffectProposal(@installed_host.NativeLocalEffectProposalIssue)
   EffectFailureUnrecorded(

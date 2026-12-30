@@ -22,7 +22,7 @@ pub fn NativeLocalPackagedRuntime::verified_product_identity(
     Ok(_) => ()
   }
   let result = try {
-    let current = if self.command_preparation {
+    let current = if self.model_transport is NativeCommandModelTransport(_) {
       self.local_runtime_require_live()
     } else {
       // The separate unscoped constructor observes its originals once. Wire

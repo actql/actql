@@ -405,11 +405,55 @@ pub fn NativeLocalJournalCapture::select_registered_model_execution_in_original_
 }
 
 ///|
+/// Install physical provider access into the same packaged Runtime once.
+pub fn NativeLocalPackagedRuntime::install_registered_model_transport(
+  self : Self,
+  ports : NativeRegisteredSdkPorts,
+) -> Bool {
+  guard self.ready && !self.closed && self.registered_model_transport is None else {
+    return false
+  }
+  self.registered_model_transport = Some(ports)
+  true
+}
+
+///|
+pub fn NativeLocalPackagedRuntime::registered_model_provider_original(
+  self : Self,
+) -> ((String) -> String?)? {
+  self.registered_model_transport.map(ports => ports.provider_original)
+}
+
+///|
+fn NativeLocalJournalCapture::registered_model_recovery_selector(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+) -> (NativeLocalPackagedRuntime, NativeRegisteredModelRecoverySelector)? {
+  guard runtime.registered_model_transport is Some(_) else { return None }
+  Some(
+    (
+      runtime,
+      (graph, limits, lend_transport) => {
+        self
+        .prepare_registered_model_materials_in_original_read(
+          runtime,
+          graph.occurrence,
+          limits,
+          lend_transport~,
+          saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
+        )
+        .map(selected => selected.map(value => value.1))
+      },
+    ),
+  )
+}
+
+///|
 pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original_read(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
-  physical : NativeRegisteredSdkPorts?,
   lend_transport~ : Bool,
   saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[
@@ -419,6 +463,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
   guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
     return Err(ForeignOriginal)
   }
+  let physical = runtime.registered_model_transport
   self
   .select_registered_model_execution_original(
     task,

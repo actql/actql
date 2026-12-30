@@ -97,23 +97,16 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
         return Ok(Some(RegisteredEffectAnswerWork(target)))
       }
       self
-      .handoff_original_model_target(
-        target,
-        now,
-        ports,
-        _ => Ok(()),
-        answer_origin,
-      )
+      .handoff_original_model_target(target, now, ports, answer_origin)
       .map(work => {
-        work.map(submission => {
-          if submission.model.resume_reference is Some(reference) {
-            submission.model.answer_return = Some({
-              reference,
-              unconfirmed: false,
-            })
-          }
-          ModelAnswerWork(submission)
-        })
+        guard work is OriginalModelHandoffWork(submission) else { return None }
+        if submission.model.resume_reference is Some(reference) {
+          submission.model.answer_return = Some({
+            reference,
+            unconfirmed: false,
+          })
+        }
+        Some(ModelAnswerWork(submission))
       })
     },
     work => {
@@ -269,10 +262,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         now(),
         answer_origin,
       ) {
-      Ok(RecoveredEffectStop(saved)) =>
+      Ok(@installed_host.ReconciledOriginalStop(saved)) =>
         return installed_local_project_saved_status(saved)
-      Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
-        @checkpoint.ReadAccess =>
+      Ok(@installed_host.ReconcileOriginalReadAccess(target)) =>
         match
           self.drive_target_read(
             target,
@@ -285,40 +277,16 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
           Ok(_) => return status(false)
           Err(issue) => return Err(issue)
         }
-      Ok(ResumeEffect(target)) =>
+      Ok(@installed_host.ReconcileOriginalEffect(target)) =>
         return self
           .drive_original_effect_target(target, now, ports, answer_origin, _ => {
             ()
           })
           .bind(installed_local_project_saved_status)
-      Ok(ResumeModel(target)) => {
-        let observed = Ref(None)
-        let result = self.handoff_original_model_target(
-          target,
-          now,
-          ports,
-          original => {
-            guard self.original.journal is Some(journal) else {
-              return Err(Adoption(Closed))
-            }
-            installed_local_model_status_in_original_read(
-              journal,
-              reference,
-              now(),
-              answer_origin,
-              model_store=Some(
-                (
-                  original.store,
-                  original.installation.namespace_id,
-                  original.operation,
-                ),
-              ),
-            ).map(state => observed.val = Some(state))
-          },
-          answer_origin,
-        )
-        match result {
-          Ok(Some(submission)) => {
+      Ok(@installed_host.ReconcileOriginalModel(target)) =>
+        match
+          self.handoff_original_model_target(target, now, ports, answer_origin) {
+          Ok(OriginalModelHandoffWork(submission)) => {
             if self.drive_original_model_target(submission, now, yield_turn, _ => {
                 ()
               })
@@ -327,18 +295,24 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             }
             return status(false)
           }
-          Ok(None) => ()
+          Ok(OriginalModelHandoffObserved(saved)) =>
+            return installed_local_project_saved_status(saved)
+          Ok(OriginalModelHandoffIdle) => ()
           Err(issue) => return Err(issue)
         }
-        if observed.val is Some(state) {
-          return Ok(state)
-        }
-      }
-      Ok(ObserveRetainedRun) | Err(Adoption(Journal(ForeignRun))) => ()
+      Ok(@installed_host.ObserveOriginalRun)
+      | Err(Adoption(Journal(ForeignRun))) => ()
       Err(issue) => return Err(issue)
     }
   }
   status(reconcile_unobserved_start)
+}
+
+///|
+priv enum InstalledOriginalModelHandoff {
+  OriginalModelHandoffWork(InstalledLocalSubmission)
+  OriginalModelHandoffObserved(@installed_host.NativeClientSavedRunState)
+  OriginalModelHandoffIdle
 }
 
 ///|
@@ -347,31 +321,27 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
   ports : InstalledLocalCheckpointPorts,
-  observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
-    Unit,
-    InstalledLocalRuntimeIssue,
-  ],
   answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
-) -> Result[InstalledLocalSubmission?, InstalledLocalRuntimeIssue] {
+) -> Result[InstalledOriginalModelHandoff, InstalledLocalRuntimeIssue] {
   match
-    self.handoff_retained_original_model(
-      selected, now, ports, observe_reconciliation, answer_origin,
-    ) {
+    self.handoff_retained_original_model(selected, now, ports, answer_origin) {
     Ok(
       @installed_host.OriginalModelResumeReady(_)
       | @installed_host.OriginalEffectModelResumeReady,
     ) => ()
+    Ok(@installed_host.OriginalModelResumeObserved(saved)) =>
+      return Ok(OriginalModelHandoffObserved(saved))
     Ok(
       @installed_host.OriginalModelResumeStopped(_)
       | @installed_host.OriginalModelResumeNotClaimed(_),
-    ) => return Ok(None)
+    ) => return Ok(OriginalModelHandoffIdle)
     Err(issue) => return Err(issue)
   }
   guard self.original.foreground_submission() is Some(submission) &&
     physical_equal(submission.connection, self.connection) else {
     return Err(Submission(Configuration))
   }
-  Ok(Some(submission))
+  Ok(OriginalModelHandoffWork(submission))
 }
 
 ///|
@@ -453,62 +423,4 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   }
   submission.model.resume_reference = None
   result
-}
-
-///|
-fn installed_local_model_status_in_original_read(
-  journal : @installed_host.NativeLocalJournalCapture,
-  reference : InstalledLocalRunRef,
-  now : Double,
-  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
-  model_store~ : (
-    @local_store.Store,
-    String,
-    @installed_host.NativeLocalStoreOperation,
-  )? = None,
-) -> Result[String, InstalledLocalRuntimeIssue] {
-  let selected = match answer_origin {
-    @installed_host.ConfiguredHttpsCheckpointAnswer(principal, account, _) => {
-      guard account(principal) is Some(wire) else {
-        return Err(Adoption(Journal(AuthorizationDenied)))
-      }
-      journal
-      .select_configured_https_saved_run_in_original_read(
-        principal,
-        wire,
-        reference.namespace_id,
-        reference.scope,
-        reference.definition_cid,
-      )
-      .map_err(issue => Adoption(issue))
-      .map(value => (value.0, value.1))
-    }
-    @installed_host.AdoptedLocalCheckpointAnswer =>
-      installed_local_adopted_run(journal, reference).bind(value => {
-        let (policy, _, selected, _) = value
-        let (principal, connection) = policy.subjects()
-        let authority = match
-          journal.admit_run_read_in_original_read(principal, connection) {
-          Ok(value) => value
-          Err(RunReadUnavailable) => return Err(Adoption(CustodyLost))
-          Err(RunReadDenied) =>
-            return Err(Adoption(Journal(AuthorizationDenied)))
-          Err(RunReadScope(issue)) => return Err(Adoption(issue))
-        }
-        Ok((authority, selected))
-      })
-  }
-  selected.bind(value => {
-    let (authority, selected) = value
-    journal
-    .restore_status_original_in_original_read(
-      authority,
-      selected,
-      now,
-      model_store~,
-    )
-    .map_err(issue => Adoption(issue))
-    .bind(value => value.map_err(issue => SavedState(issue)))
-    .bind(installed_local_project_saved_status)
-  })
 }

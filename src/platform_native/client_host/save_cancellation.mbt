@@ -944,6 +944,53 @@ pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_or
 }
 
 ///|
+pub enum NativeLocalRunReconciliationSelection {
+  ReconciledOriginalStop(NativeClientSavedRunState)
+  ReconcileOriginalModel(NativeLocalCheckpointSelection)
+  ReconcileOriginalReadAccess(NativeLocalCheckpointSelection)
+  ReconcileOriginalEffect(NativeLocalCheckpointSelection)
+  ObserveOriginalRun
+}
+
+///|
+/// Choose recovery under the original Run Read before lending physical work.
+/// A retained stop is settled first. Observing or recovering cannot issue a
+/// new answer, and each continuation still needs its existing claim.
+pub fn[Failure] NativeLocalJournalCapture::select_original_run_reconciliation_in_original_read(
+  self : Self,
+  subjects : (String, String),
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  now : Double,
+  recovery : NativeLocalCancelledSaveRecovery[Failure],
+) -> Result[NativeLocalRunReconciliationSelection, Failure] {
+  let (principal, connection) = subjects
+  match
+    self.recover_unpublished_effect_stop_in_original_read(
+      principal, connection, scope, definition_cid, namespace_id, recovery,
+    ) {
+    Ok(Some(state)) => return Ok(ReconciledOriginalStop(state))
+    Ok(None) => ()
+    Err(issue) => return Err(issue)
+  }
+  self
+  .lookup_resuming_checkpoint_for_run_in_original_read(
+    principal, connection, scope, definition_cid, now,
+  )
+  .map_err(recovery.read_error)
+  .bind(value => {
+    guard value is Some(selected) else { return Ok(ObserveOriginalRun) }
+    match selected.kind {
+      @checkpoint.ModelInvocation => Ok(ReconcileOriginalModel(selected))
+      @checkpoint.ReadAccess => Ok(ReconcileOriginalReadAccess(selected))
+      @checkpoint.EffectSet => Ok(ReconcileOriginalEffect(selected))
+      _ => Err((recovery.read_error)(Journal(ForeignRun)))
+    }
+  })
+}
+
+///|
 /// Read the Effect's Run and original Submission before opening the Store.
 /// This recovery entrance never constructs approval or dispatch custody.
 fn NativeLocalJournalCapture::select_unpublished_effect_stop_in_original_read(

@@ -50,12 +50,17 @@ pub fn client_install_local_registered_sdk(
 ) -> Bool {
   guard owner.requires_registered_sdk &&
     owner.journal is Some(_) &&
-    owner.registered_sdk is None &&
+    owner.runtime is Some(runtime) &&
     owner.submissions.is_empty() else {
     return false
   }
-  owner.registered_sdk = Some({ provider_original, prepare, })
-  true
+  let sdk : InstalledRegisteredSdk = { provider_original, prepare, }
+  runtime.install_registered_model_transport({
+    provider_original,
+    model_port: (provider, selector, bounds) => {
+      sdk.bind_model_port(provider, selector, bounds)
+    },
+  })
 }
 
 ///|
@@ -333,17 +338,13 @@ fn InstalledLocalRuntime::prepare_registered_model_materials(
   )?,
   @installed_host.NativeClientModelHttpIssue,
 ] {
-  guard self.journal is Some(journal) else { return Err(ForeignOriginal) }
-  let physical = self.registered_sdk.map(sdk => @installed_host.NativeRegisteredSdkPorts::{
-    provider_original: sdk.provider_original,
-    model_port: (provider, selector, bounds) => {
-      sdk.bind_model_port(provider, selector, bounds)
-    },
-  })
+  guard self.journal is Some(journal) && self.runtime is Some(runtime) else {
+    return Err(ForeignOriginal)
+  }
   journal.prepare_registered_model_materials_in_original_read(
+    runtime,
     occurrence,
     limits,
-    physical,
     lend_transport~,
     saved~,
   )

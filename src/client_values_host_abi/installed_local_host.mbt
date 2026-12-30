@@ -381,7 +381,6 @@ struct InstalledLocalRuntime {
   mut returned_run_failures : Array[InstalledLocalReturnedRunFailure]
   mut debug_work : InstalledLocalDebugWork?
   requires_registered_sdk : Bool
-  mut registered_sdk : InstalledRegisteredSdk?
   mut run_observer : InstalledLocalRunObserver?
   mut check_context_key : Bytes?
   project : @host.ClientProjectConfiguration?
@@ -524,7 +523,6 @@ fn open_installed_local_runtime(
       returned_run_failures: [],
       debug_work: None,
       requires_registered_sdk: selection.registered_sdk,
-      registered_sdk: None,
       run_observer: None,
       check_context_key: None,
       project: selection.project,
@@ -852,7 +850,13 @@ pub fn client_acquire_installed_local_sdk(
 ) -> Result[InstalledLocalSdkLease, (String, InstalledLocalRuntimeIssue)] {
   guard original.journal is Some(_) &&
     original.configured_https_scope is None &&
-    (!original.requires_registered_sdk || original.registered_sdk is Some(_)) &&
+    (
+      !original.requires_registered_sdk ||
+      original.runtime.bind(runtime => {
+        runtime.registered_model_provider_original()
+      })
+      is Some(_)
+    ) &&
     original.connections.connect() is Some(connection) else {
     return Err(installed_connection_public_issue(Adoption(Closed)))
   }

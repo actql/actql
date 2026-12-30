@@ -1045,7 +1045,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     NativeLocalPublisherBinding,
     Issue,
   ],
-  registered~ : NativeRegisteredModelRecoverySelector? = None,
   settled_only~ : Bool = false,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
@@ -1054,6 +1053,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
 ) -> Result[NativeInitialModelCompletion, Issue] {
+  let registered = self.registered_model_recovery_selector(runtime)
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
     return Err(issue(ResumeStoreRecordLimit))
@@ -1329,7 +1329,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           configured,
           cause => issue(ResumeHttp(cause)),
           replay_occurrence=occurrence => settled.replays_occurrence(occurrence),
-          registered=registered.map(select => (runtime, select)),
+          registered~,
         ) {
         Ok(plan) => plan
         Err(cause) => return Err(cause)

@@ -1,6 +1,7 @@
 ///|
 pub(all) enum NativeOriginalModelResumeIssue {
   ResumeJournal(NativeLocalAdoptionIssue)
+  ResumeObservation(NativeClientSavedRunStateIssue)
   ResumeStore(NativeLocalStoreOperationIssue)
   ResumeRequest(NativeSavedModelCompilerIssue)
   ResumeHttp(NativeClientModelHttpIssue)
@@ -172,7 +173,69 @@ pub enum NativeOriginalModelResumeStart {
   OriginalModelResumeReady(NativeOriginalModelResumeExecution)
   OriginalEffectModelResumeReady
   OriginalModelResumeStopped(String)
+  OriginalModelResumeObserved(NativeClientSavedRunState)
   OriginalModelResumeNotClaimed(@host.ClientModelResumeClaim)
+}
+
+///|
+/// A claim that requires an observation cannot enter new Model work.
+/// Read the same Run using the current subject and the already opened Store.
+fn[Input] NativeLocalJournalCapture::observe_model_resume_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  request : NativeOriginalModelResumeRequest[Input],
+) -> Result[NativeClientSavedRunState, NativeOriginalModelResumeIssue] {
+  let scope = @host.client_request_authority_scope_cid(selected.request())
+  let definition = selected.run_definition_cid()
+  let now = @values.timestamp_epoch_milliseconds((request.clock)())
+  guard now is Some(now) else { return Err(ResumeJournal(InvalidInput)) }
+  let original = match request.account_source {
+    LocalModelAccount => {
+      let (principal, connection) = request.subjects
+      self
+      .admit_run_read_in_original_read(principal, connection)
+      .map_err(installed_run_read_admission_issue)
+      .bind(authority => {
+        self
+        .lookup_retained_local_run_in_original_read(
+          authority,
+          request.namespace_id,
+          scope,
+          definition,
+        )
+        .map(value => (authority, value.0))
+      })
+    }
+    ResumedHttpsModelAccount(principal, account) => {
+      guard account() is Some(wire) else {
+        return Err(ResumeJournal(Journal(AuthorizationDenied)))
+      }
+      self
+      .select_configured_https_saved_run_in_original_read(
+        principal,
+        wire,
+        request.namespace_id,
+        scope,
+        definition,
+      )
+      .map(value => (value.0, value.1))
+    }
+    SubmittedHttpsModelAccount(_) => Err(Journal(AuthorizationDenied))
+  }
+  original
+  .map_err(cause => ResumeJournal(cause))
+  .bind(value => {
+    let (authority, original) = value
+    self
+    .restore_status_original_in_original_read(
+      authority,
+      original,
+      now.to_double(),
+      model_store=Some((request.store, request.namespace_id, request.operation)),
+    )
+    .map_err(cause => ResumeJournal(cause))
+    .bind(state => state.map_err(cause => ResumeObservation(cause)))
+  })
 }
 
 ///|
@@ -203,8 +266,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   issue : (NativeOriginalModelResumeIssue) -> Issue,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
-  registered~ : NativeRegisteredModelRecoverySelector? = None,
-  native_http_diagnostic_ceiling~ : Int32? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
@@ -283,7 +344,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         },
         cause => issue(ResumeHttp(cause)),
         cause => issue(ResumePlan(cause)),
-        registered=registered.map(select => (runtime, select)),
+        registered=self.registered_model_recovery_selector(runtime),
       )
     },
     cause => issue(ResumeJournal(cause)),
@@ -295,6 +356,11 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       RunOriginalModel(claim) => claim
       StoppedOriginalModel(state) =>
         return Ok(OriginalModelResumeStopped(state))
+      OriginalModelNotClaimed(@host.ModelClaimNeedsObservation) =>
+        return self
+          .observe_model_resume_in_original_read(selected, request)
+          .map(saved => OriginalModelResumeObserved(saved))
+          .map_err(issue)
       OriginalModelNotClaimed(reason) =>
         return Ok(OriginalModelResumeNotClaimed(reason))
     }
@@ -317,7 +383,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           request.clock,
           retain_work,
           request.account_source,
-          native_http_diagnostic_ceiling,
         )
         .map_err(cause => issue(ResumeWork(cause)))
         .bind(result => {
@@ -350,7 +415,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       model_issue,
       operation_issue,
       file_admission,
-      native_http_diagnostic_ceiling~,
     )
     .map(execution => OriginalModelResumeReady(execution))
   })
@@ -390,7 +454,6 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])?,
-  native_http_diagnostic_ceiling~ : Int32? = None,
 ) -> Result[NativeOriginalModelResumeExecution, Issue] {
   let definition = saved.definition
   // Restoration bound the managed Request to the selected checkpoint's
@@ -482,7 +545,6 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       request.clock,
       retain_work,
       request.account_source,
-      native_http_diagnostic_ceiling,
     )
     .map_err(cause => issue(ResumeWork(cause)))
     .bind(pair => {

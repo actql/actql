@@ -1,4 +1,10 @@
 ///|
+priv enum NativePackagedRuntimeModelTransport {
+  RuntimeWithoutNativeModelTransport
+  NativeCommandModelTransport(Int32)
+}
+
+///|
 // Physical projection of the existing filesystem Owner, not an authority or
 // compatibility issuer. Runtime capture owns each physical observation.
 struct NativeLocalPackagedRuntime {
@@ -15,7 +21,7 @@ struct NativeLocalPackagedRuntime {
   mut root_open_failure : @filesystem.NativeRootOpenFailure?
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?
   mut original_resources : @arena.InstalledArenaLocalHostResources?
-  command_preparation : Bool
+  mut model_transport : NativePackagedRuntimeModelTransport
   mut selection : (String, String, String, String)?
   mut product : NativeLocalPackagedProductObservation?
   mut read_scope_entered : Bool
@@ -29,6 +35,7 @@ struct NativeLocalPackagedRuntime {
     @http.NativeHttpLibraryLoadError,
   ]?
   mut model_http_transport : NativeModelCooperativeHttp?
+  mut registered_model_transport : NativeRegisteredSdkPorts?
   mut ready : Bool
   mut closed : Bool
 }
@@ -200,7 +207,6 @@ fn[T] local_runtime_read_finish(
 fn local_runtime_empty(
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?,
   original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
-  command_preparation~ : Bool = false,
 ) -> NativeLocalPackagedRuntime {
   {
     manifest: None,
@@ -216,7 +222,7 @@ fn local_runtime_empty(
     root_open_failure: None,
     original_read,
     original_resources,
-    command_preparation,
+    model_transport: RuntimeWithoutNativeModelTransport,
     selection: None,
     product: None,
     read_scope_entered: false,
@@ -227,6 +233,7 @@ fn local_runtime_empty(
     command_model_http_member: None,
     model_http_load: None,
     model_http_transport: None,
+    registered_model_transport: None,
     ready: false,
     closed: false,
   }
@@ -461,11 +468,10 @@ pub fn open_native_local_packaged_runtime_in_original_read(
     return Err(issue)
   }
   // The Runtime owns the Root and readers inside the caller's original Read.
-  let runtime = local_runtime_empty(
-    original_read,
-    command_preparation~,
-    original_resources~,
-  )
+  let runtime = local_runtime_empty(original_read, original_resources~)
+  if command_preparation {
+    runtime.model_transport = NativeCommandModelTransport(diagnostic_ceiling)
+  }
   runtime.read_scope_entered = true
   if workerd_wire is Some(wire) {
     let result = match
@@ -744,7 +750,7 @@ pub fn NativeLocalPackagedRuntime::bind_original_host_resources(
   // Joining the same acquired Read to its consuming pair changes no package
   // file. The command keeps the observed immutable package and actual lifetime;
   // the separate unscoped constructor retains its explicit current check.
-  if self.command_preparation {
+  if self.model_transport is NativeCommandModelTransport(_) {
     self.local_runtime_require_live()
   } else {
     self.check_current()
@@ -957,7 +963,7 @@ pub fn NativeLocalPackagedRuntime::library_paths(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let current = if self.command_preparation {
+  let current = if self.model_transport is NativeCommandModelTransport(_) {
     self.local_runtime_require_live()
   } else {
     self.local_runtime_check_originals()
@@ -994,6 +1000,7 @@ pub fn NativeLocalPackagedRuntime::close(
   )
   if result is Ok(_) {
     self.model_http_transport = None
+    self.registered_model_transport = None
     self.closed = true
   }
   result
@@ -1074,7 +1081,7 @@ pub fn NativeLocalPackagedRuntime::command_library_members(
   ),
   NativeLocalPackagedRuntimeIssue,
 ] {
-  let current = if self.command_preparation {
+  let current = if self.model_transport is NativeCommandModelTransport(_) {
     self.local_runtime_require_live()
   } else {
     self.check_current()

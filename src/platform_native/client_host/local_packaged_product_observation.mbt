@@ -26,7 +26,12 @@ fn NativeLocalPackagedRuntime::local_runtime_product_current(
       Ok(value) => value
       Err(_) => return Err(InvalidManifest)
     }
-    match local_product_check_census(root, census, self.command_preparation) {
+    match
+      local_product_check_census(
+        root,
+        census,
+        self.model_transport is NativeCommandModelTransport(_),
+      ) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
@@ -218,7 +223,11 @@ fn local_product_capture_part(
         parent,
       ).map_err(_ => InvalidManifest)
       |> local_runtime_result
-    local_product_check_census(root, census, runtime.command_preparation)
+    local_product_check_census(
+      root,
+      census,
+      runtime.model_transport is NativeCommandModelTransport(_),
+    )
     |> local_runtime_result
     parents.push((parent, root))
     product.directories.push((root, part, parent))

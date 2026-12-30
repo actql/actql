@@ -465,7 +465,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           local_original_model_resume_issue,
           model_issue,
           operation_issue,
-          native_http_diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
           file_admission=Some(file_admission),
           adopt_effect=Some((saved, materials, model) => {
             try {
@@ -492,6 +491,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
         }
         @local_host.OriginalModelResumeStopped(state) =>
           return Some(ResumeState(state))
+        @local_host.OriginalModelResumeObserved(state) =>
+          return Some(ResumeState(state.wire()))
         @local_host.OriginalModelResumeNotClaimed(_) =>
           stop("LocalOriginalModelClaimUnavailable")
       }
@@ -788,6 +789,8 @@ fn local_original_model_resume_issue(
 ) -> LocalCommandPreparationIssue {
   match issue {
     ResumeJournal(cause) => CommandAdoption(cause)
+    ResumeObservation(cause) =>
+      CommandApplication(local_saved_state_issue(cause))
     ResumeStore(cause) => CommandStoreOperation(cause)
     ResumeHttp(cause) => CommandBusinessModelHttp(cause)
     ResumeRequest(
