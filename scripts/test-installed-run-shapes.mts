@@ -906,10 +906,12 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(recovered.control?.physical_stop, 'confirmed');
       assert.equal(recovered.result_available, true);
       modelHandoff.reconciledBy = crossCheck.recoverWith;
-      const rows = crossCheck.recoverWith === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : reconciliation.rows;
-      assert.deepEqual(rows, testCase.expectedRows);
+      const requestsBeforeCold = report.requests;
+      assert.equal(requestsBeforeCold, 1);
       let coldState: State;
+      let coldRows: unknown;
       if (crossCheck.recoverWith === 'cli') {
+        const rowsBeforeCold = entry === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : undefined;
         // An authenticated Journal-only status preserves the outcome and
         // leaves current Result availability for a fresh Store observation.
         const retained = await native('cold-reference-status', 'status', ...runSelection, '--json');
@@ -923,17 +925,21 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         // Positional status reads current Store availability and returns the
         // portable RunState directly.
         coldState = await native('cold', 'status', state.run_id, '--json');
+        // Use the existing Result process after the cold status in both CLI recovery cases.
+        const phase = rowsBeforeCold === undefined ? 'recovered-result' : 'cold-recovered-result';
+        coldRows = await nativeRows(phase, recovered.run_id);
+        if (rowsBeforeCold !== undefined) assert.deepEqual(coldRows, rowsBeforeCold);
       } else {
         const cold = await sdk('cold');
         assert.deepEqual(cold.ref, ref);
         coldState = cold.state;
+        coldRows = cold.rows;
+        assert.deepEqual(coldRows, reconciliation.rows);
       }
       assert.deepEqual(terminal(coldState), terminal(recovered));
-      if (crossCheck.recoverWith === 'cli' && entry === 'cli') {
-        assert.deepEqual(await nativeRows('cold-recovered-result', state.run_id), rows);
-      }
+      assert.deepEqual(coldRows, testCase.expectedRows);
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
-      assert.equal(report.requests, 1);
+      assert.equal(report.requests, requestsBeforeCold);
       assert.deepEqual(await readdir(destination), []);
       assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
       assert.ifError(peerError);
@@ -945,7 +951,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(report.storage.client_effect_row_receipt, 0);
       report.lastState = terminal(coldState);
       report.crossCheck = {kind: 'saved-response', status: recovered.status, stop: recovered.control.physical_stop,
-        revision: recovered.revision, sent: 1, entries: 1, settlements: 1, extraSends: 0};
+        revision: recovered.revision, sent: requestsBeforeCold, entries: 1, settlements: 1,
+        extraSends: report.requests - requestsBeforeCold};
       report.phase = 'complete';
       return;
     }
