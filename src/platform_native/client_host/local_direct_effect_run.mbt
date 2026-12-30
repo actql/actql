@@ -70,6 +70,8 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalOriginalEffectStartUnavailable", journal(issue)))
     NativeLocalDirectFileEffectIssue::Authority(issue) =>
       Some(("LocalSourceAuthorizationUnavailable", source(issue)))
+    EffectAccountRefused =>
+      Some(("LocalSourceAuthorizationUnavailable", source(AuthorizationDenied)))
     NativeLocalDirectFileEffectIssue::Host(issue) =>
       Some(("LocalOriginalEffectHostUnavailable", managed(issue)))
     NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>

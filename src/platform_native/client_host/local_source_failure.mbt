@@ -1613,8 +1613,7 @@ fn file_effect_terminal_failure(
       ).map(value => SourceRefused(value))
     NativeLocalFileEffectModelIssue::UnitInvocation(issue) =>
       model_unit_invocation_refusal(issue).map(value => SourceRefused(value))
-    NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
-      Some(AccountDenied)
+    EffectAccountRefused => Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
     NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal))

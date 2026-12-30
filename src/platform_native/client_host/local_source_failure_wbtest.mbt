@@ -376,6 +376,26 @@ test "Resident Compute search limits preserve the refused dimension" {
 }
 
 ///|
+test "only a refusal from the original Effect commit decision can close the Run as Account denied" {
+  let (database, start) = file_effect_test_first_start(
+    "file-effect-account-refusal",
+  )
+  defer database.close_checked().unwrap()
+  let refused = file_effect_terminal_failure(EffectAccountRefused, start~).unwrap()
+  assert_eq(
+    refused.diagnostic(),
+    (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Effect"),
+  )
+  let unresolved : Array[Error] = [
+    NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied),
+    NativeLocalFileEffectModelIssue::Authority(ForeignOriginal),
+  ]
+  for issue in unresolved {
+    assert_true(file_effect_terminal_failure(issue, start~) is None)
+  }
+}
+
+///|
 test "Effect preparation reports the refused memory dimension" {
   let (database, start) = file_effect_test_first_start(
     "file-effect-preparation-capacity",

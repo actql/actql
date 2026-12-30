@@ -31,6 +31,13 @@ priv enum NativeLocalEffectCommitRoute {
 }
 
 ///|
+/// The original Account or its authenticated decision refused application
+/// before a writer was entered.
+priv suberror NativeLocalEffectCommitRefusal {
+  EffectAccountRefused
+}
+
+///|
 fn NativeLocalRunPolicyBinding::effect_commit_account_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
@@ -144,13 +151,14 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     let matched = match @authorization.evaluate_account(account, tuple) {
       // A required signed review must cover this exact member. Neither
       // another member's delegation nor an immediate permit can supply it.
-      Allow(_) if commit_policy is SignedReview => raise denied
+      Allow(_) if commit_policy is SignedReview => raise EffectAccountRefused
       Allow(_) => continue
-      Deny(_) => raise denied
+      Deny(_) => raise EffectAccountRefused
       Delegate(matched) => {
         match policy.operator_effect_policy() {
-          Some(RejectEffect) => raise denied
-          Some(PermitEffect(_)) if commit_policy is SignedReview => raise denied
+          Some(RejectEffect) => raise EffectAccountRefused
+          Some(PermitEffect(_)) if commit_policy is SignedReview =>
+            raise EffectAccountRefused
           Some(PermitEffect(_)) => {
             guard policy.allow_direct_effect_in_original_read(
                 journal,
@@ -206,7 +214,8 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     match action {
       AuthorizedForDispatch(_) => ()
       Checkpoint(_) => route = WaitForEffectReview
-      Deny(_) | DecisionFailure(_) => raise denied
+      Deny(_) => raise EffectAccountRefused
+      DecisionFailure(_) => raise denied
     }
   }
   route
