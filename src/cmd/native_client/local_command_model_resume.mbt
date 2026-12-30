@@ -146,7 +146,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
   input_root : String,
   command : String,
   child : @argparse.Matches,
-  approve_waits~ : Bool,
+  observe_after_return~ : Bool,
 ) -> (String, @local_host.NativeLocalCheckpointSelection?) raise ClientStop {
   self.run_reply = Some(RunJson)
   let (wire, observe) = self.with_command_preparation_read(
@@ -166,7 +166,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       }
     },
     (_, reply) => {
-      if !approve_waits &&
+      if !observe_after_return &&
         reply is Ok(Some(ResumeState(wire) | ResumeWaiting(wire))) {
         return (wire, false)
       }
@@ -190,7 +190,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
     },
   )
   self.reply_outcome = Some(Ok(wire))
-  guard approve_waits && observe else { return (wire, None) }
+  guard observe_after_return && observe else { return (wire, None) }
   self.return_model_writer_before_observation()
   (wire, Some(selected))
 }

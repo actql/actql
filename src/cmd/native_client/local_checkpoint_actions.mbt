@@ -49,6 +49,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   ] = Ref(None)
   let approve_waits = operation == "approve" &&
     child.flags.get("wait").unwrap_or(false)
+  let return_run_state = operation == "reconcile" || approve_waits
   let waited_effect : Ref[LocalCommandConfiguration?] = Ref(None)
   let observation : Ref[
     (LocalCommandConfiguration, LocalCommonStatusSelection)?,
@@ -74,7 +75,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         let state = self.continue_registered_effect_in_original_read(
           capture, configuration,
         )
-        if operation == "reconcile" || approve_waits {
+        if return_run_state {
           self.run_reply = Some(RunJson)
         }
         if approve_waits &&
@@ -158,7 +159,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
           input_root,
           operation,
           child,
-          approve_waits~,
+          observe_after_return=return_run_state,
         )
         guard observation is Some(checkpoint) else { return wire }
         (configuration, checkpoint)
@@ -184,7 +185,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   } else {
     return reply
   }
-  self.observe_waited_checkpoint(
+  self.observe_checkpoint_after_return(
     runtime, configuration, input_root, child, checkpoint,
   )
 }
@@ -192,7 +193,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
 ///|
 // Observe the same Run after the writer returns. The saved checkpoint owns
 // its waiting state and only the retained control can confirm a stop.
-async fn LocalCommandPreparationOriginal::observe_waited_checkpoint(
+async fn LocalCommandPreparationOriginal::observe_checkpoint_after_return(
   self : Self,
   runtime : LocalPackagedRuntime?,
   configuration : LocalCommandConfiguration,
