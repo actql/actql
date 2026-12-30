@@ -112,6 +112,9 @@ fn async_response_fixture(
   ),
   profile~ : @environment.ModelResponseProfile = async_response_profile(),
   provider_original? : (@publication.RunEvidenceValue, String, String, String),
+  prepare_for_entry~ : (Execution) -> Poll raise = active => {
+    fixture_finish(active)
+  },
   structured_plan? : (
     Execution,
     @model.ModelRequest,
@@ -129,6 +132,7 @@ fn async_response_fixture(
     slots~,
     start_original~,
     provider_original?,
+    prepare_for_entry~,
     configure=active => {
       bind_quantity_capacity(active, capacity).unwrap()
       if prepare_original is Some(prepare) {
@@ -881,4 +885,133 @@ test "A refused second settlement returns its call without another send" {
   assert_eq(cleaned, [true, false])
   assert_eq(calls.val, 2)
   assert_true(acquire_output(active) is None)
+}
+
+///|
+test "original proof returns only measured construction backing after settlement and transport return" {
+  let calls = Ref(0)
+  let cancels = Ref(0)
+  let cleanup_calls : Array[Bool] = []
+  let released = Ref(false)
+  let quantities = fixture_quantity_capacity(65536L, 129000L)
+  // The 129-item Task and profile are independently pinned in their
+  // canonical admission domains. The two-item profile cannot prepare it.
+  let profile = async_response_profile(
+    task_cid="sha256:a03440d14b75831e85dab8abfcd636d4e2970199eda1e136d875e2578154d8a7",
+    profile_cid="sha256:9685a6e9fed8248ffe0bb97a4384fb574b0d7fbfd91d625c13df012943b87bd1",
+  )
+  let response = async_response_observation(None)
+  let response = {
+    ..response,
+    observation: {
+      ..response.observation,
+      response_profile_cid: Some(
+        @environment.model_response_profile_identity(profile),
+      ),
+    },
+  }
+  let original : Ref[
+    (@resources.Ledger, @publication_host.ClientModelReadConsumer)?,
+  ] = Ref(None)
+  let (active, _) = async_response_fixture(
+    calls,
+    Ref(0),
+    cancels,
+    cleanup_calls,
+    Ref(true),
+    released,
+    @model.PhysicalResponse(response),
+    start_original=Some(() => {
+      let (active, ledger, consumer) = original_129_snapshot_start(
+        @model.install_async_model_provider("models/fixture").unwrap(),
+        65536L,
+        129000L,
+        Some(quantities.limits),
+      ) catch {
+        _ => abort("the original Model startup must admit")
+      }
+      original.val = Some((ledger, consumer))
+      active
+    }),
+    slots=129,
+    now=Ref("2026-10-12T00:00:00.000Z"),
+    capacity=quantities,
+    profile~,
+    prepare_for_entry=original_129_finish,
+  )
+  let (ledger, consumer) = original.val.unwrap()
+  let ready_poll = () => {
+    for _ in 0..<16 {
+      let poll = original_129_finish(active)
+      if !(poll is AwaitIo(..)) {
+        return poll
+      }
+    }
+    abort("a ready response could not reach the original settlement")
+  }
+  guard ready_poll() is Settling(0, work=settled) else {
+    abort("the first original attempt must reach settlement")
+  }
+  let proof = attempt_evidence(active, 0).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  let ceiling = @resources.ledger_limits(ledger).retained_bytes
+  let spare = ceiling - before.held_bytes - before.reserved_retention_bytes
+  assert_true(
+    @resources.reserve_capacity(ledger, spare + 1L, 0L)
+    is Err(@resources.RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  assert_true(
+    @model.acknowledge_model_call_settlement(call_settlement(active).unwrap()),
+  )
+  async_assert_wait(active, settled)
+  assert_eq(cleanup_calls, [true])
+  assert_eq(@resources.ledger_usage(ledger), before)
+  released.val = true
+  guard ready_poll() is Settling(1, ..) else {
+    abort("the same transport must return before the next settlement")
+  }
+  let after = @resources.ledger_usage(ledger)
+  let returned = before.reserved_retention_bytes -
+    after.reserved_retention_bytes
+  assert_true(returned > 0L)
+  assert_eq(
+    before.reserved_execution_bytes - after.reserved_execution_bytes,
+    returned,
+  )
+  assert_eq(after.live_reservations, before.live_reservations)
+  assert_eq(after.held_bytes, before.held_bytes)
+  assert_true(physical_equal(attempt_evidence(active, 0).unwrap(), proof))
+  let exact = @resources.reserve_capacity(ledger, spare + returned, 0L).unwrap()
+  assert_true(
+    @resources.reserve_capacity(ledger, 1L, 0L)
+    is Err(@resources.RetentionLimit),
+  )
+  @resources.settle_capacity(ledger, exact).unwrap()
+  for slot in 1..<129 {
+    assert_eq(
+      @model.model_call_settlement_slot(call_settlement(active).unwrap()),
+      Some(slot),
+    )
+    let _ = attempt_evidence(active, slot).unwrap()
+    assert_true(
+      @model.acknowledge_model_call_settlement(call_settlement(active).unwrap()),
+    )
+    if slot + 1 < 129 {
+      assert_true(ready_poll() is Settling(_, ..))
+    }
+  }
+  assert_true(ready_poll() is Complete(_, ..))
+  assert_eq(calls.val, 129)
+  assert_eq(cancels.val, 0)
+  assert_eq(cleanup_calls.length(), 130)
+  let mut reclaimed = false
+  for _ in 0..<512 {
+    if cleanup(active).unwrap() {
+      reclaimed = true
+      break
+    }
+  }
+  assert_true(reclaimed)
+  original_composed_test_release(ledger, consumer)
 }

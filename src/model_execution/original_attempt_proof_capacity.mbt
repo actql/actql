@@ -14,6 +14,28 @@ priv enum ModelAttemptProofReport {
 }
 
 ///|
+fn model_attempt_proof_report(
+  plan : ModelPhysicalRequestPlan,
+) -> ModelAttemptProofReport {
+  match plan.invocation {
+    AsynchronousSavedStructured(_, _, _)
+    | AsynchronousHttpChat(_, _)
+    | AsynchronousMeasuredHttpChat(_, _) => WithProviderReport
+    _ => BaseProof
+  }
+}
+
+///|
+// The proof control and its references remain after its constructors return.
+let model_attempt_proof_controls : @relation.PreparationRepresentationUnits = {
+  record_headers: 12L,
+  reference_slots: 24L,
+  scalar_words: 16L,
+  owned_utf16_units: 0L,
+  owned_wire_bytes: 0L,
+}
+
+///|
 // Quote the checked inventory alongside the other Model reservations. Proofs
 // stay live across attempts; one writer's workspace overlaps that inventory.
 pub fn durable_model_attempt_proof_bounds(
@@ -95,9 +117,12 @@ fn model_attempt_proof_construction(
     @encode.text_writer_construction_inventory(wire.to_int(), 256, 8)
     is Some(writer) &&
     @relation.preparation_representation_cost({
-      record_headers: tree.record_headers + 12L,
-      reference_slots: tree.reference_slots + 24L,
-      scalar_words: tree.scalar_words + 16L,
+      record_headers: tree.record_headers +
+      model_attempt_proof_controls.record_headers,
+      reference_slots: tree.reference_slots +
+      model_attempt_proof_controls.reference_slots,
+      scalar_words: tree.scalar_words +
+      model_attempt_proof_controls.scalar_words,
       owned_utf16_units: 8L * wire,
       owned_wire_bytes: 3L * wire,
     })
@@ -269,6 +294,75 @@ fn grow_original_model_attempt_proof(
     return Err(OutputIdentity)
   }
   Ok(())
+}
+
+///|
+// After both original acknowledgements, the proof's sealed values remain
+// live, but their construction backing no longer does. Preserve the same
+// token, the other slots' retains and the shared writer workspace.
+fn retain_settled_model_attempt_proof(
+  state : ModelState,
+  call : ModelPhysicalCall,
+) -> Bool {
+  guard call.settlement_acknowledged &&
+    call.cleanup_acknowledged &&
+    call.entry is Some(entry) &&
+    state.attempt_proof_capacity is Some(capacity) &&
+    state.attempts.get(entry.slot) is Some(trace) &&
+    physical_equal(entry.trace, trace) &&
+    trace.evidence is Some(evidence) &&
+    state.physical_plans.get(entry.slot) is Some(plan) else {
+    return true
+  }
+  guard model_attempt_proof_construction(
+      state.task,
+      model_attempt_proof_report(plan),
+    )
+    is Some((prepaid, _)) &&
+    settled_model_attempt_proof_retained_bytes(evidence) is Some(retained) &&
+    retained < prepaid else {
+    return true
+  }
+  let released = prepaid - retained
+  let remaining_retained = capacity.retained - released
+  let remaining_execution = capacity.execution - released
+  match
+    @resources.shrink_capacity_reservation(
+      state.ledger,
+      capacity.capacity,
+      remaining_retained,
+      remaining_execution,
+    ) {
+    Err(_) => false
+    Ok(_) => {
+      capacity.retained = remaining_retained
+      capacity.execution = remaining_execution
+      true
+    }
+  }
+}
+
+///|
+fn settled_model_attempt_proof_retained_bytes(
+  evidence : ModelAttemptEvidence,
+) -> Int64? {
+  guard @relation.preparation_representation_cost(model_attempt_proof_controls)
+    is Some(controls) else {
+    return None
+  }
+  let mut total = controls
+  for original in [evidence.attempt, evidence.accounting, evidence.outcome] {
+    guard @publication.run_evidence_value_representation_extent(
+        original, 256, 8, 2147483647,
+      )
+      is Ok(extent) &&
+      @publication_host.publication_protocol_extent_cost(extent) is Some(bytes) &&
+      @relation.checked_preparation_add_product(total, bytes, 1L) is Some(next) else {
+      return None
+    }
+    total = next
+  }
+  Some(total)
 }
 
 ///|

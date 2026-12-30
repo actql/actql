@@ -509,10 +509,7 @@ fn advance_model_physical_preflight(
       if plan.quantities.duration_ms > capacity.per_attempt.duration_ms {
         return @bounded.Failed(Ledger(@resources.DurationLimit), 1, 1)
       }
-      if plan.invocation
-        is (AsynchronousSavedStructured(_, _, _)
-        | AsynchronousHttpChat(_, _)
-        | AsynchronousMeasuredHttpChat(_, _)) {
+      if model_attempt_proof_report(plan) is WithProviderReport {
         match prepare_original_model_attempt_report(state, request) {
           Err(issue) => return @bounded.Failed(issue, 1, 1)
           Ok(_) => ()

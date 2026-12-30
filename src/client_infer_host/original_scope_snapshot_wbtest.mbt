@@ -95,16 +95,12 @@ test "snapshot wrapper quantity follows actual requested references rather than 
 }
 
 ///|
-fn original_129_snapshot_fixture(
-  durable_calls~ : Bool = true,
-  token_reservation~ : Int64 = 128L,
-  duration_ms~ : Int64 = 1000L,
-) -> (
-  Execution,
-  @resources.Ledger,
-  @publication_host.ClientModelReadConsumer,
-  Ref[Int32],
-) raise {
+fn original_129_snapshot_start(
+  provider : @model.ModelProvider,
+  token_reservation : Int64,
+  duration_ms : Int64,
+  quantities : @resources.QuantityAmounts?,
+) -> (Execution, @resources.Ledger, @publication_host.ClientModelReadConsumer) raise {
   let rows = Array::makei(129, i => {
     "{\"id\":\"r" + i.to_string() + "\",\"text\":\"hello\"}"
   })
@@ -188,6 +184,9 @@ fn original_129_snapshot_fixture(
     compiled, "original-129", "run", "2026-10-12T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let ledger = @resources.create_ledger(ledger_limits).unwrap()
+  if quantities is Some(amounts) {
+    @resources.configure_quantities(ledger, amounts).unwrap()
+  }
   let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
   let scope = @publication_host.begin_client_model_read_scope(
     compiled, definition, plan, ledger, bootstrap, 1024, 260, 0,
@@ -226,13 +225,12 @@ fn original_129_snapshot_fixture(
     100000,
     10000,
   ).unwrap()
-  let calls = Ref(0)
   let active = start_original_composed(
     occurrence,
     plan,
     prefix,
     [],
-    original_funded_start_provider(calls),
+    provider,
     limits,
     compiled,
     definition,
@@ -243,7 +241,31 @@ fn original_129_snapshot_fixture(
     4194304L,
     input_body_read=Some(read),
   ).unwrap()
+  (active, ledger, consumer)
+}
+
+///|
+fn original_129_snapshot_fixture(
+  durable_calls~ : Bool = true,
+  token_reservation~ : Int64 = 128L,
+  duration_ms~ : Int64 = 1000L,
+) -> (
+  Execution,
+  @resources.Ledger,
+  @publication_host.ClientModelReadConsumer,
+  Ref[Int32],
+) raise {
+  let calls = Ref(0)
+  let (active, ledger, consumer) = original_129_snapshot_start(
+    original_funded_start_provider(calls),
+    token_reservation,
+    duration_ms,
+    None,
+  )
   active.durable_calls = durable_calls
+  let original = active.run_binding.unwrap()
+  let compiled = original.compiled
+  let definition = original.definition
   let configuration = evidence_account(@authorization.Allow)
   let permit = @publication_host.issue_client_infer_dispatch_admission(
     compiled,

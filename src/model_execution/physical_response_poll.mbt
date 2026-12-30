@@ -484,6 +484,9 @@ fn cleanup_model_physical_call(
     return false
   }
   if !call.retired {
+    if !retain_settled_model_attempt_proof(state, call) {
+      return false
+    }
     call.cleanup = None
     call.cancel = None
     call.poll = None

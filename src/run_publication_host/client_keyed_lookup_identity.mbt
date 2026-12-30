@@ -601,7 +601,7 @@ fn grow_keyed_lookup_protocol_metadata(
 // Canonical nodes are conservatively charged as payload-bearing variants;
 // FrozenArray/Array/backing and object entry tuples include spare slots.
 // Contract/evidence control, optional wire-usage tuple and Strings remain.
-fn publication_protocol_extent_cost(
+pub fn publication_protocol_extent_cost(
   extent : @publication.PublicationRepresentationExtent,
 ) -> Int64? {
   @execution.canonical_preparation_retained_bytes(
