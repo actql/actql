@@ -748,8 +748,11 @@ fn prepare_client_local_sequences_owned(
       Some((source_task, source_index)) if source_task == task => source_index
       _ => 0
     }
-    let acquisition = match prepared {
-      Pure(value) =>
+    let acquisition = match (infer_suffix, prepared) {
+      // This range starts after the Model output. A Source guard for the
+      // earlier part of the same task does not own these fragment inputs.
+      (Some((consumer, _)), _) if consumer == task => None
+      (_, Pure(value)) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_query_acquisition_at_query_time(
@@ -760,7 +763,7 @@ fn prepare_client_local_sequences_owned(
               value, task, source_index,
             )
         }).to_option()
-      Effect(value) =>
+      (_, Effect(value)) =>
         (match query_time {
           Some((original, request)) =>
             @publication_host.prepare_client_effect_query_acquisition_at_query_time(

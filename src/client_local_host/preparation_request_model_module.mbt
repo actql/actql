@@ -407,12 +407,7 @@ fn lower_request_model_component(
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
     graph.occurrence,
   )
-  let complete_input_rows = if whole_sources.is_empty() {
-    None
-  } else {
-    let dag = @publication_host.prepared_client_graph(prepared)
-    Some(task => installed_whole_input_rows_for_task(dag, task, whole_sources))
-  }
+  let dag = @publication_host.prepared_client_graph(prepared)
   let prefix = match
     prepare_client_local_sequences_owned(
       Pure(prepared),
@@ -428,7 +423,9 @@ fn lower_request_model_component(
       } else {
         Some((task, step - 1))
       },
-      complete_input_rows~,
+      complete_input_rows=Some(task => {
+        installed_whole_input_rows_for_task(dag, task, whole_sources)
+      }),
       query_time=query_time.map(original => (original, request)),
     ) {
     Err(issue) => raise Installed(issue)
@@ -438,6 +435,8 @@ fn lower_request_model_component(
     raise Installed(Unsupported)
   }
   let input_suffix = if input_calls == 2L {
+    // The suffix consumes retained Compute outputs. Use the installed row
+    // domain for those outputs while the prefix keeps its exact Source limit.
     let suffix = match
       prepare_client_local_sequences_owned(
         Pure(prepared),
@@ -448,6 +447,9 @@ fn lower_request_model_component(
         selected_task=Some(task),
         infer_suffix=Some((task, step)),
         query_time=query_time.map(original => (original, request)),
+        compute_rows=Some(
+          installed_capture_rows(prepared, dag, [], whole_sources),
+        ),
         complete_input_rows=None,
       ) {
       Err(issue) => raise Installed(issue)
