@@ -19,7 +19,7 @@ test('large metadata row policy permits a two-row result and preserves its origi
   try {
     db = await open({stateDir});
     const submissionRef = db.newSubmission({nonce: 'metadata-large-policy'});
-    const run = await db.startSource('SELECT x FROM UNNEST([1, 2]) AS x', {
+    const run = await db.run('SELECT x FROM UNNEST([1, 2]) AS x', {
       format: 'sql', readOnly: true, submissionRef, signal: AbortSignal.timeout(20000),
     });
     assert.equal((await run.wait({signal: AbortSignal.timeout(20000)})).status, 'succeeded');
@@ -65,7 +65,7 @@ test('metadata quote normal and empty result controls retain their semantics', a
     // delivery, and fresh observation of each distinct durable Run.
     for (let index = 0; index < 26; index++) {
       const submissionRef = db.newSubmission({nonce: 'metadata-reuse-' + index});
-      const run = await db.startSource(`SELECT ${index} AS x`, {
+      const run = await db.run(`SELECT ${index} AS x`, {
         format: 'sql', readOnly: true, submissionRef, signal: AbortSignal.timeout(20000),
       });
       assert.equal((await run.wait({signal: AbortSignal.timeout(20000)})).status, 'succeeded');

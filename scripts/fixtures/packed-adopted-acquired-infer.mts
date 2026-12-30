@@ -83,7 +83,7 @@ async function exerciseRefusal(client: Client, port: number, signal: AbortSignal
     const submissionRef = client.newSubmission({nonce: 'packed-acquired-infer-egress-denied'});
     await writeFile(join(directory, 'original-egress-submission.json'), JSON.stringify(submissionRef),
       {mode: 0o600, flag: 'wx'});
-    await assert.rejects(client.start(deniedProgram, {submissionRef, signal}), error => {
+    await assert.rejects(client.run(deniedProgram, {submissionRef, signal}), error => {
       assert(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionPreparationFailed');
       const outcome = getSubmissionOutcome(error);
@@ -189,7 +189,7 @@ async function exercise(options: NodeConnectionOptions, port: number) {
     if (saved === undefined) {
       const submissionRef = client.newSubmission({nonce: 'packed-acquired-infer'});
       try {
-        run = await client.start(program, {submissionRef, signal});
+        run = await client.run(program, {submissionRef, signal});
       } catch (error) {
         if (!usage || !(error instanceof ClientError) || error.code !== 'SubmissionUnknown') throw error;
         const lookup = await client.lookupSubmission(submissionRef, {signal});

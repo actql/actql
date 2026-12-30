@@ -46,7 +46,7 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       ...resolutionFields})}]};
   };
   const client = {
-    async startSource(source: string, options: unknown) {assert.equal(source, 'authored source');
+    async run(source: string, options: unknown) {assert.equal(source, 'authored source');
       assert.deepEqual(options, readonly ? {format: 'aql'} : {format: 'aql', stopBefore: 'commit'});
       calls.push('start'); return execution;},
     async attach(value: unknown) {assert.deepEqual(value, ref); calls.push('attach'); return execution;},
@@ -68,15 +68,6 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       const result = checkReply ? checkReply(value, text) : value;
       checkInputs.set(result, {kind: 'text', text}); return result;
     },
-    async plan(text: string) {
-      if (text !== source) {
-        assert.equal(text, source.slice(0, source.indexOf('\n|> EFFECT UPDATE ')) + ';\n');
-        calls.push('result-plan');
-        const plan = effectfulStaticExplanationFixture().plan.computation.plan_view;
-        return {...plan, capabilities: {...plan.capabilities, inspect: true}};
-      }
-      calls.push('plan'); return effectfulStaticExplanationFixture().plan;
-    },
     async explain(text: string, options: unknown) {
       assert.deepEqual(options, {format: 'aql'});
       const effect = effectfulStaticExplanationFixture();
@@ -85,7 +76,8 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       if (text !== source) {
         assert.equal(text, source.slice(0, source.indexOf('\n|> EFFECT UPDATE ')) + ';\n');
         calls.push('result-explain');
-        return {...effect, plan: effect.plan.computation.plan_view,
+        const plan = effect.plan.computation.plan_view;
+        return {...effect, plan: {...plan, capabilities: {...plan.capabilities, inspect: true}},
           context: {...effect.context, items: effect.context.items.filter(item => item.kind !== 'effect_set')}};
       }
       calls.push('explain');
@@ -252,7 +244,7 @@ test('RC Saved reads the original Named Result before status and static never st
   assert(f.calls.indexOf('all') < f.calls.indexOf('status')); assert(!f.calls.includes('start'));
   const staticPorts = ports({source: projectTemplateFiles('churn-risk-mock')['churn-risk.aql']});
   await runReleaseProjectNodeAction({...staticPorts.config, request: {kind: 'static', program: 'churn-risk.aql'}});
-  assert(staticPorts.calls.includes('check') && staticPorts.calls.includes('plan'));
+  assert(staticPorts.calls.includes('check') && staticPorts.calls.includes('explain'));
   assert(!staticPorts.calls.includes('start') && !staticPorts.calls.includes('approved'));
   assert.equal(staticPorts.calls.at(-1), 'close');
 });
@@ -267,14 +259,12 @@ for (const template of ['churn-risk-mock', 'deal-review-mock']) test(`RC static 
   assert.equal(f.checks[2].text, 'SELECT 1 AS id |> RESULT out |> EFFECT UPDATE private.unknown FROM RESULT out ID id SET (Name = 1)');
   for (const call of f.checks) assert.deepEqual(call.options, {kind: 'text', format: 'aql', scope: 'bound_input'});
   assert.deepEqual(result.staticChecks!.map(value => (value.check as Completed).report.verdict), ['invalid', 'undetermined']);
-  assert.equal(f.calls.filter(value => value === 'explain').length, template === 'deal-review-mock' ? 1 : 0);
-  assert.equal(f.calls.filter(value => value === 'result-plan').length, template === 'deal-review-mock' ? 1 : 0);
+  assert.equal(f.calls.filter(value => value === 'explain').length, 1);
   assert.equal(f.calls.filter(value => value === 'result-explain').length, template === 'deal-review-mock' ? 1 : 0);
   assert.equal(result.resultPlan?.version, template === 'deal-review-mock' ? 'actql-plan-view/0.1' : undefined);
   if (result.resultPlan?.version === 'actql-plan-view/0.1') {
     assert.equal(result.resultPlan.capabilities.inspect, true);
-    assert.deepEqual(result.resultExplanation?.plan, {...result.resultPlan,
-      capabilities: {...result.resultPlan.capabilities, inspect: false}});
+    assert.deepEqual(result.resultExplanation?.plan, result.resultPlan);
   }
   assert.equal(f.calls.filter(value => value === 'close').length, 1);
   assert(!f.calls.includes('start') && !f.calls.includes('approved'));

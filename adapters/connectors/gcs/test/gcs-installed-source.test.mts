@@ -314,7 +314,7 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     const check: Awaited<ReturnType<Client['check']>> =
       await client.check(source, {kind: 'text', scope: 'bound_input', format});
     assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8, maxStringLength: 3000}));
-    const execution: Awaited<ReturnType<Client['startSource']>> = await client.startSource(source, {format})
+    const execution: Awaited<ReturnType<Client['run']>> = await client.run(source, {format})
       .catch(error => assert.fail(inspect(error, {depth: 8, maxStringLength: 2000})));
     const state: Awaited<ReturnType<typeof execution.wait>> =
       await execution.wait({signal: AbortSignal.timeout(20000)});
@@ -334,7 +334,7 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
   ]) {
     const refused = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.notEqual(('report' in refused ? refused.report.verdict : undefined), 'verified', inspect(refused, {depth: 8}));
-    await assert.rejects(client.startSource(source, {format: 'sql'}), {code: 'SubmissionNotAccepted'});
+    await assert.rejects(client.run(source, {format: 'sql'}), {code: 'SubmissionNotAccepted'});
   }
   assert.equal(verified.length, originals.length);
   for (const subject of verified) {
@@ -430,7 +430,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const signal = AbortSignal.timeout(20000);
   if (scenario === 'cancel') {
     const submissionRef = client.newSubmission();
-    const submitted = client.startSource(sql, {format: 'sql', submissionRef, signal});
+    const submitted = client.run(sql, {format: 'sql', submissionRef, signal});
     // A held physical page can keep the submit reply open. Use the original
     // submission to observe the admitted Run while that same page is held.
     await Promise.race([held.promise, submitted.then(() => held.promise)]);
@@ -450,7 +450,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     return;
   }
   const submissionRef = extendedListing ? client.newSubmission() : undefined;
-  const run = await client.startSource(sql, submissionRef === undefined
+  const run = await client.run(sql, submissionRef === undefined
     ? {format: 'sql'} : {format: 'sql', submissionRef}).catch(async error => {
     if (submissionRef !== undefined) {
       // Preserve the original rejection. One read of its own Submission can
@@ -650,7 +650,7 @@ for (const storedGzip of [false, true]) {
           input: {name: {field: 'name'}, content: {field: 'content'}},
         }}}})),
       };
-      const plan = await client.plan(upload, {kind: 'program'});
+      const plan = (await client.explain(upload, {kind: 'program'})).plan;
       assert.equal(plan.version, 'actql-effectful-static-plan-view/0.1');
       assert.equal(plan.computation.plan_view.provider_io, 0);
       assert.deepEqual(plan.effect_set.members.map(member => [member.effect_id, member.effect_kind]),
@@ -658,7 +658,7 @@ for (const storedGzip of [false, true]) {
       assert.deepEqual(visits, []);
       assert.equal(value.secretCalls(), 0);
       const signal = AbortSignal.timeout(12000);
-      const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+      const run = await client.run(JSON.stringify(program), {format: 'json', signal});
       const terminal = await run.wait({signal});
       assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 6}));
       const rows = await run.result('files').all();
@@ -678,7 +678,7 @@ for (const storedGzip of [false, true]) {
           {from: 'listed', select: ['name'], as: 'names'}],
         results: {objects: {from: 'names', fields: ['name']}}}],
         results: {objects: {from: {stage: 'scan', result: 'objects'}}}};
-      const readObjects = await client.startSource(JSON.stringify(scan), {format: 'json', signal});
+      const readObjects = await client.run(JSON.stringify(scan), {format: 'json', signal});
       assert.equal((await readObjects.wait({signal})).status, 'succeeded');
       assert.deepEqual(await readObjects.result('objects').all(), expected.map(({name}) => ({name})));
       assert.equal(visits.at(-1), 'listing');
@@ -760,7 +760,7 @@ test('public Local GCS keyed Content returns metadata without fetching the body 
     let ref: import('@actql/sdk').RunReference;
     let terminal: import('@actql/sdk').RunState;
     try {
-      const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+      const run = await client.run(JSON.stringify(program), {format: 'json', signal});
       ref = run.ref;
       // The changed installation can refuse a public observation. Read the
       // actual saved terminal and publication while the Site is still changed.
@@ -856,7 +856,7 @@ test('public Local GCS keyed Content stops an unfinished TLS body at the adopted
     });
     const program = acceptancePrograms(value, [expected]).capture;
     const signal = AbortSignal.timeout(25_000);
-    const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+    const run = await client.run(JSON.stringify(program), {format: 'json', signal});
     const terminal = await run.wait({until: 'terminal', signal});
     t.diagnostic(JSON.stringify({visits, status: terminal.status, problem: terminal.terminal_error,
       physicalStop: terminal.control?.physical_stop, mediaReturned: mediaReturned !== undefined,
@@ -961,7 +961,7 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
       assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8}));
       assert.deepEqual(pages, []);
       const signal = AbortSignal.timeout(15000);
-      const run = await client.startSource(JSON.stringify(program), {format: 'json',
+      const run = await client.run(JSON.stringify(program), {format: 'json',
         submissionRef: client.newSubmission({nonce: 'gcs-public-original'}), signal});
       const state = await run.wait({signal});
       assert.equal(state.status, 'succeeded', inspect(state, {depth: 12}));
@@ -1042,7 +1042,7 @@ async function checkUnusedAdoptedSources(t: TestContext, sourceCount: number) {
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, resolveSourceSecret: resolveSecret}});
   const {ref, rows, description} = await (async () => {
-    const run = await client.startSource(source, {format: 'json'});
+    const run = await client.run(source, {format: 'json'});
     const status = await run.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(status.status, 'succeeded');
     assert.equal(status.control?.physical_stop, 'confirmed');

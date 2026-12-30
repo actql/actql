@@ -63,7 +63,7 @@ async function sample(config: ChildConfig) {
     end(importing);
     const opening=begin('public-open');client = await open({stateDir: config.stateId});end(opening);
     const submitting=begin('new-run-submission');
-    const run = await client.startSource('SELECT 1 AS id', {format:'sql',
+    const run = await client.run('SELECT 1 AS id', {format:'sql',
       requestId:config.operation==='seed'?'benchmark-seed':`benchmark-${config.operation}-${config.iteration}`});
     end(submitting);
     assert(run.ref !== null && typeof run.ref === 'object', 'Public Run reference is required');

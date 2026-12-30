@@ -30,7 +30,7 @@ import {graphGraftSourceSuccesses} from './fixtures/graph-graft-source-input.mjs
 
 type SdkModule = typeof import('../packages/sdk/index.mjs');
 type Client = Awaited<ReturnType<SdkModule['connect']>>;
-type Run = Awaited<ReturnType<Client['startSource']>>;
+type Run = Awaited<ReturnType<Client['run']>>;
 type SubmissionOutcome = NonNullable<ReturnType<SdkModule['getSubmissionOutcome']>>;
 type RejectedSubmission = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
 type GraphProperties = GraphRow & {p?: number | null; weight?: number | null};
@@ -45,7 +45,7 @@ const {connect, ClientError, getSubmissionOutcome}: Pick<SdkModule, 'connect'|'C
 // Refusal is durable intent evidence, never an accepted Run or a missing legacy ID.
 async function assertRejectedSubmission(client: Client, source: string, submissionRef: ReturnType<Client['newSubmission']>, code: string) {
   let outcome: ReturnType<SdkModule['getSubmissionOutcome']>;
-  await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+  await assert.rejects(client.run(source, {format: 'json', submissionRef}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionNotAccepted');
     outcome = getSubmissionOutcome(error);
@@ -543,7 +543,7 @@ async function checkGraphTraversal(client: Client, mode: 'local' | 'remote', ind
   document.stages[0].results.out = {from:'projected',fields:['start_id','node_id','depth']};
   let traversed;
   try {
-    traversed = await client.startSource(canonicalText(document),
+    traversed = await client.run(canonicalText(document),
       {format:'json',submissionRef:client.newSubmission({nonce:`traverse-nodes-${index}-${mode}`})});
   } catch (cause) {
     throw new Error(`Traversal submission failed: ${scenario.name}; ${String((cause as {cause?: {cause?: unknown};code?: string}).cause?.cause ?? (cause as NodeJS.ErrnoException).code)}`,{cause});
@@ -728,7 +728,7 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
     assert.equal(observation.snapshotCount(), 0);
   }
   t.diagnostic(`${unsupported.length} inventory-classified unsupported consumers refused with and without external input; no Run or physical work`);
-  const run = await client.startSource(canonicalText(fixture), {format:'json',submissionRef:client.newSubmission({nonce:`property-match-${mode}`})});
+  const run = await client.run(canonicalText(fixture), {format:'json',submissionRef:client.newSubmission({nonce:`property-match-${mode}`})});
   const state = await run.wait();
   assert.equal(state.status,'succeeded',JSON.stringify(state));
   const result = run.result('answer');
@@ -744,7 +744,7 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
     {from:'g',match_nodes:{definition:'N',label:'Node',bindings:{identity:'element'},where:'true',fields:['element']},as:'seeds'},
     {from:'g',traverse:{start:{from:'seeds',id:'element'},direction:'out',min_hops:2,max_hops:2,path_mode:'trail',emit:'paths'},as:'paths'});
   trail.stages[0].results.out = {from:'paths',fields:['start_id','end_id','hop_count','node_ids','edge_ids']};
-  const paths = await client.startSource(canonicalText(trail), {format:'json',submissionRef:client.newSubmission({nonce:`property-trail-${mode}`})});
+  const paths = await client.run(canonicalText(trail), {format:'json',submissionRef:client.newSubmission({nonce:`property-trail-${mode}`})});
   const pathsState = await paths.wait();
   assert.equal(pathsState.status,'succeeded',JSON.stringify(pathsState));
   const rows = await paths.result('answer').all();
@@ -759,7 +759,7 @@ async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: Test
 async function checkPresenceFilter(client: Client, mode: 'local' | 'remote', empty: boolean, profile: string,
   assertSnapshots: (run: Run, expected: readonly (readonly GraphRow[])[]) => Promise<void>) {
   const {document,snapshots,expected} = presenceFilterScenario(empty, profile === 'presence-selection');
-  const run = await client.startSource(canonicalText(document),
+  const run = await client.run(canonicalText(document),
     {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
   const state = await run.wait();
   assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -795,7 +795,7 @@ async function checkRelationSubgraph(client: Client, mode: 'local' | 'remote',
   ) => Promise<void>) {
   const {document,retained,expected,full,snapshot,columns,graphTasks,relationTasks} =
     relationSubgraphScenario(empty,subset,external);
-  const run = await client.startSource(canonicalText(document),
+  const run = await client.run(canonicalText(document),
     {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
   const state = await run.wait();
   assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -838,7 +838,7 @@ async function checkPresenceAggregation(client: Client, mode: 'local' | 'remote'
   const scenario = group ? presenceGroupScenario
     : whole ? presenceWholeDistinctScenario : presenceKeyedDistinctScenario;
   const {document,before,expected} = scenario(empty);
-  const run = await client.startSource(canonicalText(document),
+  const run = await client.run(canonicalText(document),
     {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
   const state = await run.wait();
   assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -927,7 +927,7 @@ async function checkGraphProjections(client: Client, mode: 'local' | 'remote',
     const document = structuredClone(presenceFixture);
     document.id = `property-${projection}`;
     document.stages[0].steps[4] = {from:'g',[projection]:true,as:'rows'};
-    const projected = await client.startSource(canonicalText(document),
+    const projected = await client.run(canonicalText(document),
       {format:'json',submissionRef:client.newSubmission({nonce:`property-${projection}-${mode}`})});
     const projectedState = await projected.wait();
     assert.equal(projectedState.status,'succeeded',JSON.stringify(projectedState));
@@ -982,7 +982,7 @@ async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', 
   if (profile === 'graph-definitions') {
     for (const projection of ['node_rows','edge_rows'] as const) for (const [empty,alternate] of [[false,false],[true,false],[false,true]] as const) {
       const {document,retained,expected,snapshot,key} = definitionScenario(projection,empty,alternate);
-      const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${alternate}-${mode}`})});
+      const run = await client.run(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${alternate}-${mode}`})});
       const state = await run.wait();
       assert.equal(state.status,'succeeded',JSON.stringify(state));
       assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
@@ -1005,7 +1005,7 @@ async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', 
       const requestId = `selected-collision-${collision}-${mode}`;
       await reject(document, requestId);
     }
-    const minimal = await client.startSource(canonicalText(definitionFixture),
+    const minimal = await client.run(canonicalText(definitionFixture),
       {format:'json',submissionRef:client.newSubmission({nonce:`minimal-definition-${mode}`})});
     const minimalState = await minimal.wait();
     assert.equal(minimalState.status,'succeeded',JSON.stringify(minimalState));
@@ -1016,7 +1016,7 @@ async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', 
   }
   for (const projection of ['node_rows','edge_rows'] as const) for (const empty of [false,true] as const) {
     const {document,retained,snapshot,expected} = labelScenario(projection,empty);
-    const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+    const run = await client.run(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
     const state = await run.wait();
     assert.equal(state.status,'succeeded',JSON.stringify(state));
     assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
@@ -1048,7 +1048,7 @@ async function checkGraphRowSelection(client: Client, mode: 'local' | 'remote', 
       await reject(document, requestId);
     }
   }
-  const labelMinimal = await client.startSource(canonicalText(labelFixture),
+  const labelMinimal = await client.run(canonicalText(labelFixture),
     {format:'json',submissionRef:client.newSubmission({nonce:`minimal-label-${mode}`})});
   const labelMinimalState = await labelMinimal.wait();
   assert.equal(labelMinimalState.status,'succeeded',JSON.stringify(labelMinimalState));
@@ -1106,7 +1106,7 @@ async function checkAdoptedSelectorDerive(t: TestContext, mode: 'local' | 'remot
     ] as const) {
       const {document,retained,derived,expected,snapshot} = selector === 'fixture'
         ? minimalSelectorDeriveScenario() : selectorDeriveScenario(selector,projection,empty);
-      const run = await client.startSource(canonicalText(document),
+      const run = await client.run(canonicalText(document),
         {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
       const state = await run.wait();
       assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -1175,7 +1175,7 @@ async function checkAdoptedCombinedGraphSnapshotRun(t: TestContext, mode: 'local
     ...[1,2].map(key => ({id:nodeIdentity(key),labels:['Owner','Person']}))]);
   const original = await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     assert.deepEqual(snapshots(), []);
-    const run = await client.startSource(canonicalText(document),
+    const run = await client.run(canonicalText(document),
       {format:'json',submissionRef:client.newSubmission({nonce:document.id})});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1270,7 +1270,7 @@ async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'lo
       syncBuiltinESMExports();
     }
   };
-  const submission = client.startSource(text, options);
+  const submission = client.run(text, options);
   try {
     const ref = await Promise.race([
       started,
@@ -1306,7 +1306,7 @@ async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'lo
       assert.equal(status.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
       await assert.rejects(run.result(name).all({signal}));
     }
-    const replay = await client.startSource(text, options);
+    const replay = await client.run(text, options);
     assert.deepEqual(replay.ref, ref);
     assert.equal((await replay.status({signal})).status, 'cancelled');
     assert.deepEqual(starts.slice(startsBefore), [ref.runDefinitionCid]);
@@ -1356,7 +1356,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         const submissionRef = client.newSubmission({nonce: `${sample.name}-${mode}`});
         let run;
         try {
-          run = await client.startSource(sample.text, {format: sample.format, submissionRef});
+          run = await client.run(sample.text, {format: sample.format, submissionRef});
         } catch (error) {
           t.diagnostic(`${sample.name} rejected: ${JSON.stringify(getSubmissionOutcome(error))}`);
           throw error;
@@ -1373,7 +1373,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
           assert.deepEqual((await run.result(name).describe()).columns, expected.columns, sample.name);
           assert.deepEqual(await attached.result(name).all(), expected.rows, sample.name);
         }
-        const repeated = await client.startSource(sample.text, {format: sample.format, submissionRef});
+        const repeated = await client.run(sample.text, {format: sample.format, submissionRef});
         assert.deepEqual(repeated.ref, run.ref);
         assert.deepEqual(starts, started, 'Result reads and same intent must not claim another physical start');
         assert.deepEqual(snapshots(), completed, 'Result reads and same intent must not produce another snapshot');
@@ -1408,7 +1408,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
           }
           weighted.id += '-bounded-advance';
           text = JSON.stringify(weighted);
-          const control = await client.startSource(text,
+          const control = await client.run(text,
             {format:'json', submissionRef:client.newSubmission({nonce:weighted.id})});
           assert.equal((await control.wait()).status, 'succeeded');
           for (const [name, expected] of Object.entries(cancellationSample.results)) {
@@ -1437,7 +1437,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       ] as const) {
         const {document,rightSnapshot,expectedSnapshot,expectedRows,expected,fields} =
           subtractionScenario(presenceFixture,kind,projection);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const run = await client.run(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
         assert.deepEqual(await run.result('answer').all(),graphIdentityRowWire(expected!));
@@ -1450,7 +1450,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       }
       for (const kind of ['shared-payload-conflict','shared-null-numeric-rejected','endpoint-conflict-before-induced-closure'] as const) {
         const {document} = subtractionScenario(presenceFixture,kind);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const run = await client.run(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const message = kind === 'endpoint-conflict-before-induced-closure' ? 'compute.graph_endpoint_conflict'
           : kind === 'shared-null-numeric-rejected' ? 'compute.graph_numeric_property_input' : 'compute.graph_property_conflict';
         await assertFailedGraphRun(client, run, message);
@@ -1484,7 +1484,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
         const {document,graphSnapshots,relationSnapshots:expectedStores,fields,expected} =
           unionGraphScenario(presenceFixture,projection,{numeric,empty});
         graftDocument(document);
-        const run = await client.startSource(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
+        const run = await client.run(canonicalText(document),{format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
         // Preserve the independently specified canonical Graph row order on
@@ -1506,7 +1506,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       }
       const conflict = unionEndpointConflictScenario(presenceFixture);
       graftDocument(conflict.document);
-      const rejected = await client.startSource(canonicalText(conflict.document),{
+      const rejected = await client.run(canonicalText(conflict.document),{
         format:'json',submissionRef:client.newSubmission({nonce:`${conflict.document.id}-${mode}`}),
       });
       await assertFailedGraphRun(client, rejected, 'compute.graph_endpoint_conflict');
@@ -1530,7 +1530,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       for (const projection of ['node_rows','edge_rows'] as const) for (const unchanged of [false,true] as const) {
         const {document,delta,target,retained,expected,fields} =
           deltaDiffScenario(presenceFixture,projection,{unchanged});
-        const run = await client.startSource(canonicalText(document),
+        const run = await client.run(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -1574,7 +1574,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
           assert.deepEqual(retained,[]);
           assert.deepEqual(expected,[]);
         }
-        const run = await client.startSource(canonicalText(document),
+        const run = await client.run(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -1608,7 +1608,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
     if (profile === 'delta-application') {
       for (const projection of ['node_rows','edge_rows'] as const) {
         const {document,target,retained,expected,fields} = deltaApplicationScenario(projection);
-        const run = await client.startSource(canonicalText(document),
+        const run = await client.run(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         const state = await run.wait();
         assert.equal(state.status,'succeeded',JSON.stringify(state));
@@ -1630,7 +1630,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       }
       for (const failure of ['malformed','wrong-base','wrong-target'] as const) {
         const {document} = deltaApplicationScenario('node_rows',failure);
-        const run = await client.startSource(canonicalText(document),
+        const run = await client.run(canonicalText(document),
           {format:'json',submissionRef:client.newSubmission({nonce:`${document.id}-${mode}`})});
         await assertFailedGraphRun(client, run, 'compute.graph_delta_' + failure.replaceAll('-', '_'));
         assertGraphSnapshotStagingEmpty(directory);

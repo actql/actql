@@ -36,7 +36,7 @@ for (const mode of ['local', 'remote'] as const) {
       'FROM source_rows |> to_events(id: id, time: occurred_ms) |> events() ' +
       '|> SELECT id, occurred_ms |> ORDER BY id |> RESULT main';
     const controlSignal = AbortSignal.timeout(15_000);
-    const control = await fixture.client.startSource(source, {format: 'aql-text', signal: controlSignal});
+    const control = await fixture.client.run(source, {format: 'aql-text', signal: controlSignal});
     assert.equal((await control.wait({signal: controlSignal})).status, 'succeeded');
     assert.deepEqual(await control.result('main').all({signal: controlSignal}),
       [{id: 1, occurred_ms: 0}, {id: 2, occurred_ms: 0}]);
@@ -62,7 +62,7 @@ for (const mode of ['local', 'remote'] as const) {
     const signal = AbortSignal.timeout(15_000);
     const submissionRef = fixture.client.newSubmission({nonce: 'local-compute-cancel-Events'});
     const options = {format: 'aql-text', submissionRef, signal} as const;
-    const submission = fixture.client.startSource(source, options);
+    const submission = fixture.client.run(source, options);
     try {
       await Promise.race([sourceOpened.promise, submission.then(() => {
         assert.fail('The Events Run settled before the physical Source returned');
@@ -88,7 +88,7 @@ for (const mode of ['local', 'remote'] as const) {
       assert.equal(done.result_available, false);
       assert.equal(closes, 1);
 
-      const replay = await fixture.client.startSource(source, options);
+      const replay = await fixture.client.run(source, options);
       assert.deepEqual(replay.ref, ref);
       assert.equal((await replay.status({signal})).status, 'cancelled');
       await assert.rejects(replay.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -146,7 +146,7 @@ for (const mode of ['local', 'remote'] as const) {
     });
 
     const signal = AbortSignal.timeout(15_000);
-    const submission = fixture.client.startSource(
+    const submission = fixture.client.run(
       'FROM control.records |> SELECT id |> ORDER BY id |> RESULT main',
       {format: 'aql-text', signal});
     try {

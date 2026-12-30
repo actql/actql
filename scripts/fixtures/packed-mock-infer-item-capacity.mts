@@ -14,7 +14,7 @@ const client = await connect({mode: 'local', profile: 'mock'});
 const marker = 'mock-items-run.json';
 try {
   if (input !== undefined) {
-    const submitted = await client.startSource(input.text, {
+    const submitted = await client.run(input.text, {
       format: input.format, submissionRef: client.newSubmission({nonce: testCase.name}),
     });
     const state = await submitted.wait({signal: AbortSignal.timeout(60_000)});

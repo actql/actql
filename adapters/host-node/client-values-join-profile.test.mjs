@@ -68,7 +68,7 @@ async function preflight(client, input) {
 
 async function execute(client, input, options) {
   await preflight(client, input);
-  const run = await client.start(input, options);
+  const run = await client.run(input, options);
   assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   return {run, rows: await run.result('answer').all()};
 }
@@ -81,7 +81,7 @@ test('ordinary direct Values JOIN retains original submission and conflict custo
     const outcome = getSubmissionOutcome(original.run);
     assert.deepEqual((await client.lookupSubmission(outcome.submissionRef)).admission.ref, original.run.ref);
     assert.deepEqual((await execute(client, input, {requestId: 'join-original'})).run.ref, original.run.ref);
-    await assert.rejects(client.start(program({filtered: false, orders: [{...order, amount: 70}]}),
+    await assert.rejects(client.run(program({filtered: false, orders: [{...order, amount: 70}]}),
       {requestId: 'join-original'}), error => {
       assert.equal(error.code, 'RequestConflict');
       assert.equal(getSubmissionAttempt(error).kind, 'conflict');
@@ -135,7 +135,7 @@ test('JOIN output guard never publishes a truncated successful result', async ()
   await withClient(async client => {
     const input = program({orders: [order, {...order, amount: 70}], maxOutputRows: 1});
     await preflight(client, input);
-    const run = await client.start(input);
+    const run = await client.run(input);
     const status = await run.wait({signal: AbortSignal.timeout(10000)});
     // Failure reconciliation is a separate lifecycle contract. Neither a
     // failed nor an unresolved execution may publish one truncated match.
@@ -151,7 +151,7 @@ for (const named of [false, true]) {
       const input = program();
       await preflight(client, input);
       let original;
-      await assert.rejects(client.start(input, named ? {requestId: 'join-refusal'} : {}), error => {
+      await assert.rejects(client.run(input, named ? {requestId: 'join-refusal'} : {}), error => {
         assert.equal(error.code, named ? 'SubmissionPreparationFailed' : 'SubmissionNotAccepted');
         original = getSubmissionOutcome(error);
         assert.equal(original.kind, named ? 'preparation_failed' : 'not_accepted');

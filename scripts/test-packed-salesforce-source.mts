@@ -471,7 +471,7 @@ try {
       {name: 'Other_Record__c', outcome: 'described'}]);
   process.stdout.write('discovered\\n');
   const program = readFileSync('source-program.json', 'utf8');
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce})});
   assert.equal((await execution.wait()).status, 'succeeded');
   const rows = await execution.result('records').all();
@@ -1455,7 +1455,7 @@ try {
       targetReadApproval && process.argv[3] === 'after-target-rejection'
         ? 'packed-effect-after-target-rejection' : 'packed-effect-1'});
     writeFileSync('effect-submission.json', JSON.stringify(submissionRef));
-    const execution = await client.startSource(JSON.stringify(program), {
+    const execution = await client.run(JSON.stringify(program), {
       format: 'json', submissionRef});
     if (immediate) {
       writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
@@ -1505,7 +1505,7 @@ try {
       error: state.terminal_error?.code}));
   } else if (step === 'target-source-read') {
     const program = readFileSync('source-program.json', 'utf8');
-    const execution = await client.startSource(program, {format: 'json',
+    const execution = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'published-source-before-effect'})});
     assert.equal((await execution.wait()).status, 'succeeded');
     assert.deepEqual(await execution.result('records').all(), [
@@ -1982,7 +1982,7 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     targetOperation = 'start-source';
-    const execution = await client.startSource(submission.document, {
+    const execution = await client.run(submission.document, {
       format: submission.format, submissionRef: submission.submissionRef});
     assert.deepEqual(execution.ref, ref);
     if (modelEntryUnknown) {
@@ -2157,7 +2157,7 @@ try {
       process.argv[3], 'the exact positively executed Program is reused');
     const submissionRef = JSON.parse(readFileSync('unsupported-submission.json', 'utf8'));
     let outcome;
-    await assert.rejects(client.startSource(submission.document, {format: submission.format,
+    await assert.rejects(client.run(submission.document, {format: submission.format,
       submissionRef}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
       outcome = getSubmissionOutcome(error);
@@ -2186,7 +2186,7 @@ try {
         results: {rows: {from: 'selected', fields: ['External_Key__c', 'Name']}}}],
       results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
     const submissionRef = client.newSubmission({nonce: 'admission-original'});
-    const execution = await client.startSource(document, {format: 'json', submissionRef});
+    const execution = await client.run(document, {format: 'json', submissionRef});
     assert.equal((await execution.wait()).status, 'succeeded');
     assert.deepEqual((await execution.result('answer').all()).map(row =>
       [row.External_Key__c, row.Name]).sort(), [['key-1', 'record-1'], ['key-3', 'record-3']]);
@@ -2210,7 +2210,7 @@ try {
       await assert.rejects(client.attach({...original.ref,
         runDefinitionCid: 'sha256:' + '0'.repeat(64)}), {code: 'ClientConnectionDenied', status: 403});
       assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-      await assert.rejects(client.startSource(original.document, {format: 'json',
+      await assert.rejects(client.run(original.document, {format: 'json',
         submissionRef: original.submissionRef}), error => {
         assert.equal(getSubmissionOutcome(error), undefined);
         assert.equal(error.code, 'SubmissionEpochUnavailable');
@@ -2227,7 +2227,7 @@ try {
       }
       let replay;
       await assert.doesNotReject(async () => {
-        replay = await client.startSource(original.document, {format: 'json',
+        replay = await client.run(original.document, {format: 'json',
           submissionRef: original.submissionRef});
       }, 'existing accepted intent resolves through its original Run before a new support refusal');
       assert.deepEqual(replay.ref, original.ref);
@@ -2244,7 +2244,7 @@ try {
       }
     } else {
       const attemptId = step + '-invocation';
-      await assert.rejects(client.startSource(unsupported.document, {
+      await assert.rejects(client.run(unsupported.document, {
         format: unsupported.format, submissionRef: original.submissionRef, attemptId}), error => {
         assert.equal(error.code, step === 'admission-conflict' ? 'SubmissionConflict' : 'SubmissionUnknown');
         assert.equal(getSubmissionOutcome(error), undefined,
@@ -2275,7 +2275,7 @@ try {
       ? JSON.stringify(graphCompositionRefusalProgram(mapping.mapping_ref, variant))
       : compositionText(mapping.mapping_ref, variant);
     const format = graphFamily ? 'json' : 'aql-text';
-    const execution = await client.startSource(document, {format,
+    const execution = await client.run(document, {format,
       submissionRef: client.newSubmission({nonce: 'assertion-' + variant})});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', 'assertion failure precedes INFER and Effect');
@@ -2345,7 +2345,7 @@ try {
     writeFileSync('rce-submission.json', JSON.stringify(submission));
     let execution;
     try {
-      execution = await client.startSource(submission.document, {
+      execution = await client.run(submission.document, {
         format: submission.format, submissionRef: submission.submissionRef});
     } catch (error) {
       if (getSubmissionOutcome(error)?.problem?.code === 'ClientProgramUnsupported') {
@@ -2409,7 +2409,7 @@ try {
       await terminate('source-waiting', execution.ref);
     }
     if (process.argv[3] === 'success' || optionalKind) {
-      const repeated = await client.startSource(submission.document, {
+      const repeated = await client.run(submission.document, {
         format: submission.format, submissionRef: submission.submissionRef});
       assert.deepEqual(repeated.ref, execution.ref,
         'resubmitting the same request must retain the original Run');
@@ -2467,7 +2467,7 @@ try {
     }
     if (step === 'rce-resume') assert.deepEqual((await client.checkpoints()).items, []);
     if (process.argv[3] === 'resubmit') {
-      const repeated = await client.startSource(submission.document, {
+      const repeated = await client.run(submission.document, {
         format: submission.format, submissionRef: submission.submissionRef});
       assert.deepEqual(repeated.ref, ref,
         'resubmission after process termination must recover the same Run');

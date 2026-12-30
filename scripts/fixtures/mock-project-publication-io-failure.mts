@@ -16,7 +16,7 @@ import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fix
 import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 
 type ErrorCode = {code?: string};
-type Execution = Awaited<ReturnType<Client['startSource']>>;
+type Execution = Awaited<ReturnType<Client['run']>>;
 // Resolve the copied module in the installed child, with its authored interface.
 const {workflowObservationComplete} = await import(new URL('./work-observation.fixture.mjs', import.meta.url).href) as
   typeof import('../../adapters/host-node/fixtures/work-observation.fixture.mjs');
@@ -153,7 +153,7 @@ try {
   client = await connect({mode: 'local', profile: 'mock',
     installation: {directory: '.actql', observation}});
   const source = await readFile('deal-review.program.json', 'utf8');
-  execution = await client.startSource(source, {format: 'json', stopBefore: 'commit'});
+  execution = await client.run(source, {format: 'json', stopBefore: 'commit'});
   await save('.started.json', {ref: execution.ref}); // Original, before wait.
   // The same mode fault also fences Read. Keep it until the original failure
   // and confirmed cleanup are durable, then observe through the public SDK.

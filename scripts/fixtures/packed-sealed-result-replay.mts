@@ -17,7 +17,7 @@ try {
   if (phase === 'save') {
     const text = JSON.stringify(sealedResultProgram(entry));
     const runs = await Promise.all(Array.from({length: count},
-      () => client.startSource(text, {format: 'json'})));
+      () => client.run(text, {format: 'json'})));
     const states = await Promise.all(runs.map(run => run.wait({signal: AbortSignal.timeout(120000)})));
     for (const state of states) {
       console.log(JSON.stringify(state));

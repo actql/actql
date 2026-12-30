@@ -41,7 +41,7 @@ async function observations(t: TestContext, {requestId = 'original-request', eff
   }]) as ReturnType<typeof sdk.connectInProcess>);
   t.after(() => client.close());
   let submission, read;
-  try { await client.start({params: {}, stages: []}, {submissionRef: originalSubmission(requestId)}); } catch (error) {submission = error;}
+  try { await client.run({params: {}, stages: []}, {submissionRef: originalSubmission(requestId)}); } catch (error) {submission = error;}
   const run = await client.attach(ref);
   const cancellation = await run.cancel({cancelId: 'format-cancel', expectedRevision: 6}), effect = await run.status();
   try { await Array.fromAsync(run.result('answer').rows()); } catch (error) {read = error;}

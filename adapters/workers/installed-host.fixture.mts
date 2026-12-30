@@ -17,7 +17,8 @@ async function read(run: Execution, result = 'main') {
   const waited = await run.wait({signal: AbortSignal.timeout(15000)});
   const status = await run.status();
   if (status.status !== waited.status) throw new Error('Run state changed after termination');
-  const plan = (await run.plan()).plan_view;
+  const plan = (await run.explain()).plan_view;
+  if (!plan) throw new Error('Missing retained plan');
   const step = plan.logical_map.steps.find(candidate => candidate.ports.some(port =>
     port.role === 'output' && port.carrier === 'relation'));
   if (!step) throw new Error('No output step');
@@ -68,18 +69,18 @@ async function exerciseMaximumHashSeed(originals: WorkerdHostInstallation['origi
     const result = await run.result('answer').describe();
     const columns = result.columns.map(({name, contract}) =>
       ({name, type: contract.type, nullable: contract.nullable}));
-    const {execution_attempts: attempts} = await run.plan();
+    const {execution_attempts: attempts} = await run.explain();
     const status = await run.status();
     return {value, columns, tasks: attempts?.map(attempt => attempt.task),
       runId: status.run_id, revision: status.revision, stop: status.control?.physical_stop};
   };
   const original = await session(await open(options), async client => {
     const submissionRef = client.newSubmission();
-    const run = await client.startSource(document, {format: 'json', submissionRef});
+    const run = await client.run(document, {format: 'json', submissionRef});
     return {submissionRef, snapshot: await snapshot(run)};
   });
   const reopened = await session(await open(options), async client => {
-    const run = await client.startSource(document, {format: 'json', submissionRef: original.submissionRef});
+    const run = await client.run(document, {format: 'json', submissionRef: original.submissionRef});
     return snapshot(run);
   });
   return {original: original.snapshot, reopened, starts, returns};
@@ -98,14 +99,14 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
     const check = (program: string) => client.check(program, {kind: 'text', scope: 'bound_input', format: 'sql'});
     const checked = await check(text);
     const unsupported = await check("SELECT fetch('https://must-not-resolve.invalid/') AS n");
-    const plan = await client.plan(text, {format: 'sql'});
+    const plan = (await client.explain(text, {format: 'sql'})).plan;
     const planning = {
       accepted: checked.outcome === 'completed' && checked.report.verdict === 'verified',
       unsupportedVerified: unsupported.outcome === 'completed' && unsupported.report.verdict === 'verified',
       steps: 'logical_map' in plan ? plan.logical_map.steps.length : 0,
       starts,
     };
-    const aborted = await refusal(() => client.startSource('SELECT 5 AS n',
+    const aborted = await refusal(() => client.run('SELECT 5 AS n',
       {format: 'sql', requestId: 'before-start', signal: AbortSignal.abort()}));
     let siblingStarts = 0;
     const sibling = installWorkersHost(testInstallation(originals, name => {
@@ -113,9 +114,9 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
     }));
     const [stopped, siblingRows] = await session(await sibling(options), async other => {
       const controller = new AbortController();
-      const pending = client.startSource('SELECT 6 AS n',
+      const pending = client.run('SELECT 6 AS n',
         {format: 'sql', requestId: 'immediate-stop', signal: controller.signal});
-      const independent = other.startSource(valuesDocument([{id: 8}, {id: 8}]),
+      const independent = other.run(valuesDocument([{id: 8}, {id: 8}]),
         {format: 'json', requestId: 'independent'});
       controller.abort();
       const [code, completed] = await Promise.all([refusal(() => pending), independent]);
@@ -123,7 +124,7 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
       return [code, await completed.result('answer').all()] as const;
     });
     const startsBeforeSubmission = starts;
-    const run = await client.startSource(text, {format: 'sql', requestId: 'workerd-original'});
+    const run = await client.run(text, {format: 'sql', requestId: 'workerd-original'});
     const issued = getSubmissionOutcome(run);
     if (issued?.kind !== 'ready') throw new Error('Missing original admission');
     const result = await read(run);
@@ -178,7 +179,7 @@ export async function exerciseProtected(originals: WorkerdHostInstallation['orig
   const open = installWorkersHost({...installation, protectedValues});
   const missing = await refusal(() => open(options));
   const submit = (client: Client, requestId = 'protected-original') =>
-    client.startSource('SELECT 7 AS n', {format: 'sql', requestId});
+    client.run('SELECT 7 AS n', {format: 'sql', requestId});
   async function denied(client: Client, requestId?: string) {
     try { await submit(client, requestId); }
     catch (error) {

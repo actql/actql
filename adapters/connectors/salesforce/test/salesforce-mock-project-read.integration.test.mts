@@ -62,7 +62,7 @@ test('public Node Mock reopens the original Salesforce Result offline after the 
     const check = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'aql-text'});
     assert(check.outcome === 'completed', JSON.stringify(check));
     assert.equal(check.report.verdict, 'verified');
-    const first = await client.startSource(source, {format: 'aql-text', requestId: 'initial-seed'});
+    const first = await client.run(source, {format: 'aql-text', requestId: 'initial-seed'});
     const firstState = await first.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(firstState.status, 'succeeded', JSON.stringify(firstState));
     assert.deepEqual(await first.result('main').all(), initial);
@@ -78,7 +78,7 @@ test('public Node Mock reopens the original Salesforce Result offline after the 
     await writeFile(connectorsFile, plainConnectors);
     client = await open({stateDir: join(project, '.actql-standard')});
     await assert.rejects(client.lookupSubmission(submission.submissionRef), {code: 'ClientConnectionDenied'});
-    const standard = await client.startSource('SELECT 9 AS healthy', {format: 'aql-text', requestId: 'initial-seed'});
+    const standard = await client.run('SELECT 9 AS healthy', {format: 'aql-text', requestId: 'initial-seed'});
     assert.equal((await standard.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     assert.deepEqual(await standard.result('main').all(), [{healthy: 9}]);
     const standardSubmission = getSubmissionOutcome(standard);
@@ -94,11 +94,11 @@ test('public Node Mock reopens the original Salesforce Result offline after the 
     await rename(join(project, 'next-seed.json'), seedFile);
     client = await open({stateDir, profile: 'mock'});
     await assert.rejects(client.lookupSubmission(standardSubmission.submissionRef), {code: 'ClientConnectionDenied'});
-    const replay = await client.startSource(source, {format: 'aql-text', requestId: 'initial-seed'});
+    const replay = await client.run(source, {format: 'aql-text', requestId: 'initial-seed'});
     assert.deepEqual(replay.ref, first.ref);
     assert.deepEqual(await replay.result('main').all(), initial);
     assert.deepEqual(savedResults(stateDir), saved);
-    const second = await client.startSource(source, {format: 'aql-text', requestId: 'next-seed'});
+    const second = await client.run(source, {format: 'aql-text', requestId: 'next-seed'});
     const secondState = await second.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(secondState.status, 'succeeded', JSON.stringify(secondState));
     assert.deepEqual(await second.result('main').all(), changed);

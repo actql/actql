@@ -31,7 +31,7 @@ test('explicit restart saves its original history link before first send and nev
     },
   });
   const submissionRef = client.newSubmission({nonce: 'explicit-new-work'});
-  const pending = client.start({}, {submissionRef, unresolvedHistory});
+  const pending = client.run({}, {submissionRef, unresolvedHistory});
   assert.deepEqual(getSubmissionInput(pending)?.unresolvedHistory, unresolvedHistory);
   Object.assign(unresolvedHistory, {acknowledgement: 'caller mutation after submission'});
   await assert.rejects(pending, error => {
@@ -66,7 +66,7 @@ test('explicit restart rejects missing or changed acknowledgement in the Host re
         return submissionAttempt(body, response);
       },
     });
-    await assert.rejects(client.start({}, {submissionRef: client.newSubmission(), unresolvedHistory}),
+    await assert.rejects(client.run({}, {submissionRef: client.newSubmission(), unresolvedHistory}),
       {code: 'SubmissionUnknown'});
     assert.equal(sends, 1);
     await client.close();
@@ -84,8 +84,8 @@ test('risk acknowledgement requires caller-retained fresh identity and rejects i
   });
   const original = {epoch, nonce: 'old'};
   const unresolvedHistory = {submissionRef: original, acknowledgement: 'possible_prior_execution_and_effects' as const};
-  await assert.rejects(Reflect.apply(client.start, client, [{}, {unresolvedHistory}]), {code: 'SubmissionReferenceRequired'});
-  await assert.rejects(client.start({}, {submissionRef: client.newSubmission(), unresolvedHistory: {
+  await assert.rejects(Reflect.apply(client.run, client, [{}, {unresolvedHistory}]), {code: 'SubmissionReferenceRequired'});
+  await assert.rejects(client.run({}, {submissionRef: client.newSubmission(), unresolvedHistory: {
     ...unresolvedHistory, submissionRef: {...original, epoch: {...epoch, authorityScopeCid: cid('0')}}},
   }), {code: 'InvalidSubmissionRestart'});
   assert.equal(sends, 0);
@@ -104,7 +104,7 @@ test('SDK saves exact submission ref and original source before a lost response'
   const submissionRef = client.newSubmission({nonce: 'original-nonce'});
   const parameters = {nested: ['e\u0301', 'é', '\r', '\n', '\r\n']};
   const source = "SELECT 'e\u0301\r\n' AS value";
-  const pending = client.startSource(source, {format: 'aql-text', submissionRef, parameters});
+  const pending = client.run(source, {format: 'aql-text', submissionRef, parameters});
   parameters.nested[0] = 'changed after call';
   let error: unknown;
   await assert.rejects(pending, value => {error = value; return value instanceof ClientError && value.code === 'SubmissionUnknown';});
@@ -135,7 +135,7 @@ test('SDK submitted-intent CID has an independent value-preserving preimage', as
     },
   });
   const submissionRef = client.newSubmission({nonce: 'independent-vector'});
-  await assert.rejects(client.start({}, {submissionRef}), {code: 'SubmissionPreparing'});
+  await assert.rejects(client.run({}, {submissionRef}), {code: 'SubmissionPreparing'});
   client.close();
 });
 
@@ -152,13 +152,13 @@ test('SDK read-only original has an independent fingerprint and cannot be disabl
     },
   });
   try {
-    const pending = client.start({}, {readOnly: true});
+    const pending = client.run({}, {readOnly: true});
     const input = getSubmissionInput(pending);
     assert.ok(input);
     assert.equal(Reflect.get(input, 'readOnly'), true);
     await assert.rejects(pending, {code: 'SubmissionPreparing'});
     for (const readOnly of [false, null, undefined, 'true', 1, {}]) {
-      await assert.rejects(Reflect.apply(client.start, client, [{}, {readOnly}]), {code: 'InvalidClientPayload'});
+      await assert.rejects(Reflect.apply(client.run, client, [{}, {readOnly}]), {code: 'InvalidClientPayload'});
     }
     assert.equal(sends, 1);
   } finally {await client.close();}
@@ -195,7 +195,7 @@ test('SDK rejects a response bound to another submission or intent', async () =>
       },
     });
     const submissionRef = client.newSubmission({nonce: 'exact-original'});
-    await assert.rejects(client.start({}, {submissionRef}), error => {
+    await assert.rejects(client.run({}, {submissionRef}), error => {
       assert.ok(error instanceof ClientError);
       assert.deepEqual(getSubmissionInput(error)?.submissionRef, submissionRef);
       return error.code === 'SubmissionUnknown';
@@ -218,7 +218,7 @@ test('ordinary SDK submission exposes its original identity and input before fir
     },
   });
   const parameters = {value: 'e\u0301\r\n'};
-  const pending = client.startSource('SELECT @value AS n', {format: 'sql', parameters});
+  const pending = client.run('SELECT @value AS n', {format: 'sql', parameters});
   const input = getSubmissionInput(pending);
   try {
     assert.ok(input?.submissionRef, 'the pending operation must expose its pre-send original');
@@ -252,7 +252,7 @@ test('public name never falls back to a legacy epoch operation when the named su
       throw new Error('named supplier unavailable');
     },
   });
-  await assert.rejects(client.start({}, {requestId: 'unknown-old-operation'}),
+  await assert.rejects(client.run({}, {requestId: 'unknown-old-operation'}),
     {code: 'SubmissionUnknown'});
   assert.equal(submissions, 1);
   client.close();
@@ -269,8 +269,8 @@ test('a Host without a submission epoch cannot trigger a legacy submission fallb
     },
   });
   assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-  await assert.rejects(client.start({}), {code: 'SubmissionEpochUnavailable'});
-  await assert.rejects(client.start({}, {submissionRef: {epoch: submissionEpoch, nonce: 'previous-attempt'}}),
+  await assert.rejects(client.run({}), {code: 'SubmissionEpochUnavailable'});
+  await assert.rejects(client.run({}, {submissionRef: {epoch: submissionEpoch, nonce: 'previous-attempt'}}),
     {code: 'SubmissionEpochUnavailable'});
   assert.equal(submissions, 0);
   client.close();
@@ -287,7 +287,7 @@ test('closed Client is known unsent and retains its original submission instead 
   });
   const submissionRef = client.newSubmission({nonce: 'closed-original'});
   client.close();
-  const pending = client.start({}, {submissionRef});
+  const pending = client.run({}, {submissionRef});
   await assert.rejects(pending, error => {
     assert.ok(error instanceof ClientError);
     assert.deepEqual(getSubmissionInput(error)?.submissionRef, submissionRef);
@@ -314,7 +314,7 @@ test('SDK submitted outcome needs no verification clone after admission', async 
     assert.fail('Unexpected response verification clone');
   });
   let failure: unknown;
-  try {await client.start({}, {submissionRef});} catch (error) {failure = error;}
+  try {await client.run({}, {submissionRef});} catch (error) {failure = error;}
   assert.equal(failure instanceof ClientError ? failure.code : undefined, 'SubmissionNotAccepted', '[check-mutation:request-held-admission]');
   assert.deepEqual(getSubmissionInput(failure)?.submissionRef, submissionRef);
   assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !(value !== null && typeof value === 'object' && Object.hasOwn(value, 'connection'))).length, 0);

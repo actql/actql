@@ -68,7 +68,7 @@ for (const kind of ['not_accepted', 'preparation_failed', 'preparing', 'ready'] 
   test(`submission explanation retains admitted ${kind} without changing its acceptance phase`, async t => {
     const f = await fixture(t, (operation, body) => submissionAttempt(body, outcome(kind, body)));
     let result: unknown;
-    try {result = await f.client.start({}, {submissionRef: original});}
+    try {result = await f.client.run({}, {submissionRef: original});}
     catch (error) {result = error;}
     assert.equal(sdk.getSubmissionOutcome(result)?.kind, kind);
     assert.deepEqual(sdk.explainSubmission(result), expected(kind), '[check-mutation:submission-phase]');
@@ -145,7 +145,7 @@ test('known unsent submission explains dispatch only and has no Owner outcome', 
   const f = await fixture(t, () => assert.fail('Closed Client must not send'));
   f.client.close();
   let failure: unknown;
-  try {await f.client.start({}, {submissionRef: original});} catch (error) {failure = error;}
+  try {await f.client.run({}, {submissionRef: original});} catch (error) {failure = error;}
   assert.ok(failure instanceof sdk.ClientError);
   assert.equal(failure.code, 'SubmissionNotSent');
   assert.equal(sdk.explainSubmission(failure)?.observation, 'not_sent', '[check-mutation:submission-unsent]');
@@ -191,7 +191,7 @@ for (const phase of ['not_accepted', 'preparation_failed'] as const) {
     const f = await fixture(t, (operation, body) =>
       submissionAttempt(body, {...outcome(phase, body), problem: budget}));
     let result: unknown;
-    try {result = await f.client.start({}, {submissionRef: original});}
+    try {result = await f.client.run({}, {submissionRef: original});}
     catch (error) {result = error;}
     const explanation = sdk.explainSubmission(result);
     assert.ok(explanation?.observation === 'not_accepted' || explanation?.observation === 'preparation_failed');
@@ -220,7 +220,7 @@ test('a budget-looking code with a different admitted classification supplies no
     ...outcome('not_accepted', body),
     problem: {code: 'ClientProgramAnalysisLimit', classification: 'invalid_input'}}));
   let result: unknown;
-  try {await f.client.start({}, {submissionRef: original});} catch (error) {result = error;}
+  try {await f.client.run({}, {submissionRef: original});} catch (error) {result = error;}
   const explanation = sdk.explainSubmission(result);
   assert.ok(explanation?.observation === 'not_accepted');
   assert.equal(explanation.preparationIssue, undefined);
@@ -234,7 +234,7 @@ for (const phase of ['not_accepted', 'preparation_failed'] as const) {
     const f = await fixture(t, (operation, body) =>
       submissionAttempt(body, {...outcome(phase, body), problem: limit}));
     let result: unknown;
-    try {result = await f.client.start({}, {submissionRef: original});}
+    try {result = await f.client.run({}, {submissionRef: original});}
     catch (error) {result = error;}
     const explanation = sdk.explainSubmission(result);
     assert.ok(explanation?.observation === 'not_accepted' || explanation?.observation === 'preparation_failed');
@@ -261,7 +261,7 @@ for (const fault of ['bare durable outcome', 'another attempt']) {
       return {...attempt, attemptRef: {...body.attemptRef, attemptId: 'another-invocation'}};
     });
     let result: unknown;
-    try {await f.client.start({}, {submissionRef: original});}
+    try {await f.client.run({}, {submissionRef: original});}
     catch (error) {result = error;}
     assert.equal(sdk.getSubmissionOutcome(result), undefined);
     assert.equal(sdk.explainSubmission(result)?.observation, 'acceptance_unknown');

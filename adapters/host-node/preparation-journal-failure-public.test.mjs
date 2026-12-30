@@ -65,7 +65,7 @@ test(foreignStagingTitle, async t => {
     });
     const {client, close} = await openPublicationFaultHost(childRoot);
     try {
-      const run = await client.startSource('SELECT 17 AS id |> RESULT other', {format: 'aql'});
+      const run = await client.run('SELECT 17 AS id |> RESULT other', {format: 'aql'});
       await run.wait({signal: AbortSignal.timeout(15000)});
       assert.fail('The sealed publication boundary did not stop the process');
     } finally {await close();}
@@ -84,7 +84,7 @@ test(foreignStagingTitle, async t => {
   const first = await openPublicationFaultHost(root);
   let sibling;
   try {
-    sibling = await first.client.startSource('SELECT 17 AS id |> RESULT answer', {format: 'aql'});
+    sibling = await first.client.run('SELECT 17 AS id |> RESULT answer', {format: 'aql'});
     assert.equal((await sibling.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   } finally {await first.close();}
   const [{key: siblingKey}, unexpected] = resultStagingSnapshot(root).reservations;
@@ -144,7 +144,7 @@ for (const [name, source, terminal] of [
       await rm(root, {recursive: true, force: true});
     });
     client = await open({stateDir: root});
-    const original = await client.startSource(source, {
+    const original = await client.run(source, {
       format: 'sql', submissionRef: client.newSubmission({nonce: 'shared-status-stop'}),
     });
     const completed = await original.wait({signal: AbortSignal.timeout(15000)});
@@ -178,7 +178,7 @@ test('ordinary Local cold delivery lookup only admits the selected attempt', asy
   });
 
   client = await open({stateDir});
-  const run = await client.start(program(9));
+  const run = await client.run(program(9));
   assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   const result = run.result('answer');
   const selected = result.rows();
@@ -257,7 +257,7 @@ test('ordinary Local refuses changed terminal bytes after a lost COMMIT reply', 
   });
 
   client = await open({stateDir});
-  const run = await client.start(program(9));
+  const run = await client.run(program(9));
   assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   const reader = run.result('answer').rows();
   const rows = [];
@@ -301,7 +301,7 @@ test('ordinary Local advances the same Result clock in order and refuses regress
     finally { await rm(stateDir, {recursive: true, force: true}); }
   });
   client = await open({stateDir});
-  const run = await client.start(program(9));
+  const run = await client.run(program(9));
   const completed = await run.wait({signal: AbortSignal.timeout(15000)});
   assert.equal(completed.status, 'succeeded');
   const start = Date.now() + 1;
@@ -370,7 +370,7 @@ for (const [condition, refusedBody, descriptionCode = 'ClientHostFailure'] of [
     });
 
     client = await open({stateDir});
-    const run = await client.start(program(9));
+    const run = await client.run(program(9));
     assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     assert.equal((await run.result('answer').describe()).resultName, 'answer');
     assert.equal((await run.status()).result_availability.answer.state, 'available');
@@ -430,7 +430,7 @@ for (const missing of [true, false]) {
       }
     });
     session = await openPublicationFaultHost(stateDir);
-    const run = await session.client.start(program(9));
+    const run = await session.client.run(program(9));
     assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     database = new DatabaseSync(storePath(stateDir));
     const clocks = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'");
@@ -502,7 +502,7 @@ test('funded adopted but undispatched preparations retire after journal write fa
   storage=new DatabaseSync(storePath(stateDir));
   storage.exec(`CREATE TRIGGER test_prepared_journal_failure BEFORE INSERT ON actql_records
     WHEN NEW.namespace = 'client_runs' BEGIN SELECT RAISE(ABORT, 'test_after_prepared_adoption'); END`);
-  const outcomes=await Promise.allSettled([db.start(program(1)),db.start(program(2))]);
+  const outcomes=await Promise.allSettled([db.run(program(1)),db.run(program(2))]);
   assert.deepEqual(outcomes.map(result=>result.status),['rejected','rejected']);
   const callerSnapshots=outcomes.map(result=>getSubmissionInput(result.reason));
   assert.deepEqual(callerSnapshots.map(value=>value.input.stages[0].steps[0].values.rows[0].x),[1,2]);
@@ -519,7 +519,7 @@ test('funded adopted but undispatched preparations retire after journal write fa
   } finally { publication.close(); }
   for(let i=0;i<outcomes.length;i++) assert.equal(getSubmissionInput(outcomes[i].reason),callerSnapshots[i]);
   db=await open({stateDir});
-  const run=await db.start(program(9));
+  const run=await db.run(program(9));
   assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status,'succeeded');
   assert.deepEqual(await run.result('answer').all(),[{x:9}]);
   await db.close();db=undefined;successful=true;
@@ -546,7 +546,7 @@ test('ordinary Local cold opening defers all clock reads to the selected Result'
   });
 
   session = await openPublicationFaultHost(stateDir);
-  const run = await session.client.start(program(9));
+  const run = await session.client.run(program(9));
   assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   assert.equal((await run.result('answer').describe()).resultName, 'answer');
   await session.close();
@@ -633,7 +633,7 @@ test('ordinary Local observes a same-size valid replacement of the confirmed Res
   });
 
   client = await open({stateDir});
-  const run = await client.start(program(9));
+  const run = await client.run(program(9));
   assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   const start = Date.now();
   setTime(start);

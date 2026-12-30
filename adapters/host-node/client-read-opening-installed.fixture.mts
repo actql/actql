@@ -31,7 +31,7 @@ const {directory, entrance, phase, completion, failedReadCommitLoss, readerAndRe
   missingRunRecord?: true;
   unsupportedWrite?: string;
   replayFormats?: true;
-  invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof import('@actql/node').connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
+  invalidOperationInput?: {name: string; program: Record<string, unknown>; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -466,7 +466,7 @@ try {
   if (capacity !== undefined) {
     const request = submissionRef ?? client.newSubmission({nonce: 'read-121-run'});
     const run = ref === undefined
-      ? await client.start(JSON.parse(await readFile(new URL('./fixtures/read-121.program.json', import.meta.url), 'utf8')),
+      ? await client.run(JSON.parse(await readFile(new URL('./fixtures/read-121.program.json', import.meta.url), 'utf8')),
         {submissionRef: request})
       : await client.attach(ref);
     const status = (await run.wait()).status;
@@ -543,7 +543,7 @@ try {
   } else if (missingRunRecord) {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'original-request'});
-    const run = await client.start(program, {submissionRef: submission});
+    const run = await client.run(program, {submissionRef: submission});
     const deadline = AbortSignal.timeout(5000);
     await run.wait({signal: deadline});
     let state = await run.status({signal: deadline});
@@ -585,7 +585,7 @@ try {
   } else if (retainedQueryTime) {
     const before = Date.now();
     const selected = ref === undefined
-      ? await client.startSource('SELECT CURRENT_TIMESTAMP() AS observed_at', {
+      ? await client.run('SELECT CURRENT_TIMESTAMP() AS observed_at', {
         format: 'sql', submissionRef: client.newSubmission({nonce: 'retained-query-time'}),
       })
       : await client.attach(ref);
@@ -636,7 +636,7 @@ try {
       const runs = count.get('client_runs')?.n;
       const intents = count.get('client_submitted_intents')?.n;
       const untouched = counts();
-      const run = await client.start(program, {submissionRef});
+      const run = await client.run(program, {submissionRef});
       const terminal = await run.wait();
       const rows = await run.result('answer').all();
       await writeFile(output, JSON.stringify({problem, untouched, runs, intents, terminal, rows, counts: counts(),
@@ -646,7 +646,7 @@ try {
     const {name, program, parameters, validParameters} = invalidOperationInput;
     const submissionRef = client.newSubmission({nonce: `invalid-${name}`});
     let error: unknown;
-    try {await client.start(program, {submissionRef, parameters});}
+    try {await client.run(program, {submissionRef, parameters});}
     catch (cause) {error = cause;}
     const outcome = getSubmissionOutcome(error);
     const retained = await client.lookupSubmission(submissionRef);
@@ -655,7 +655,7 @@ try {
       const count = database.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?');
       const before = counts();
       const runs = count.get('client_runs')?.n;
-      const valid = validParameters === undefined ? undefined : await client.start(program, {parameters: validParameters});
+      const valid = validParameters === undefined ? undefined : await client.run(program, {parameters: validParameters});
       const accepted = valid === undefined ? undefined : await valid.wait();
       await writeFile(output, JSON.stringify({clientError: error instanceof ClientError,
         code: (error as ClientError | undefined)?.code, outcome, retained, counts: before,
@@ -707,7 +707,7 @@ try {
         afterRecovery: explainRunObservationFailure(failure)}));
     } else {
       const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
-      const run = await client.start(program);
+      const run = await client.run(program);
       await run.wait();
       const deadline = AbortSignal.timeout(5000);
       let terminal = await run.status({signal: deadline});
@@ -740,7 +740,7 @@ try {
     if (intentConflictPhase === 'not_accepted') original.stages[0].steps[0].values.rows[0].id = 'wrong';
     const submissionRef = client.newSubmission({nonce: `immutable-${intentConflictPhase}`});
     let accepted, originalFailure;
-    try {accepted = await client.start(original, {submissionRef});}
+    try {accepted = await client.run(original, {submissionRef});}
     catch (cause) {originalFailure = cause;}
     const originalInput = getSubmissionInput(accepted ?? originalFailure);
     const originalOutcome = getSubmissionOutcome(accepted ?? originalFailure);
@@ -761,7 +761,7 @@ try {
       const changed = structuredClone(program);
       changed.stages[0].steps[0].values.rows[0].id = 20;
       let returned, failure;
-      try {returned = await client.start(changed, {submissionRef});}
+      try {returned = await client.run(changed, {submissionRef});}
       catch (cause) {failure = cause;}
       const after = snapshot();
       const restored = await client.lookupSubmission(submissionRef);
@@ -826,7 +826,7 @@ try {
       terminator !== undefined || lookupFailures || deliveryObservation);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'delivery-opening-original'});
-    const run = await client.start(program, {submissionRef: submission});
+    const run = await client.run(program, {submissionRef: submission});
     assert.equal((await run.wait()).status, 'succeeded');
     const result = run.result('answer');
     if (lookupFailures) {

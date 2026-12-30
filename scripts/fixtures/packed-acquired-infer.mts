@@ -35,7 +35,7 @@ const save = (name: string, value: unknown) => writeFileSync(join(directory, nam
   {flag: 'wx', mode: 0o600});
 
 type SubmissionRef = ReturnType<Client['newSubmission']>;
-type Run = Awaited<ReturnType<Client['start']>>;
+type Run = Awaited<ReturnType<Client['run']>>;
 type Terminal = Awaited<ReturnType<Run['status']>>;
 type Captured = {boundary: string; runId: string; pid: number; calls: number};
 type Finished = {ref: RunReference; state: Terminal; pid: number};
@@ -129,7 +129,7 @@ try {
           assert.deepEqual(original.submissionRef, submission);
         }
         const run = mode === 'cancel' ? await cancelSettled(client, submission, signal)
-          : await client.start(program, {submissionRef: submission, signal});
+          : await client.run(program, {submissionRef: submission, signal});
         if (original?.kind === 'ready') assert.deepEqual(run.ref, original.admission.ref);
         const state = await run.wait({until: 'terminal', signal});
         assert(!capturing, `The child must exit at the committed settlement before ${state.status}`);
@@ -184,7 +184,7 @@ try {
 }
 
 async function cancelSettled(client: Client, submissionRef: SubmissionRef, signal: AbortSignal) {
-  const submitted = client.start(program, {submissionRef, signal});
+  const submitted = client.run(program, {submissionRef, signal});
   const returned = submitted.then(run => ({run}), error => ({error}));
   try {
     await Promise.race([providerEntered.promise, returned.then(result => {

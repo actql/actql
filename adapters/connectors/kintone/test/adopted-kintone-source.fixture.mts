@@ -219,7 +219,7 @@ for (const {scenario, transport} of [
       assert.deepEqual(observed(), []);
       assert.equal(resolutions, 0, 'opening and checking the adopted Source do not resolve credentials');
       const submission = client.newSubmission({nonce: 'kintone-adopted-sdk'});
-      const execution = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      const execution = await client.run(sql, {format: 'sql', submissionRef: submission});
       const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
       assert.equal(status.status, 'succeeded', JSON.stringify(status));
       const result = execution.result('records');
@@ -228,7 +228,7 @@ for (const {scenario, transport} of [
       assert.deepEqual(await result.all(), wanted);
       assert.deepEqual(await result.all(), wanted);
       assert.deepEqual(observed(), [form, records, form, records, form]);
-      const repeated = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      const repeated = await client.run(sql, {format: 'sql', submissionRef: submission});
       assert.deepEqual(repeated.ref, execution.ref);
       assert.equal(resolutions, 1);
       await Promise.all([
@@ -268,7 +268,7 @@ for (const refusal of rejected) {
     const client = await openSdk(directory);
     try {
       const submissionRef = client.newSubmission({nonce: 'kintone-adopted-refusal'});
-      const execution = await client.startSource(sql, {format: 'sql', submissionRef});
+      const execution = await client.run(sql, {format: 'sql', submissionRef});
       const status = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
       assert.equal(status.status, 'failed', JSON.stringify(status));
       assert.equal(status.result_available, false);
@@ -277,7 +277,7 @@ for (const refusal of rejected) {
       assert.equal(observed().filter(path => path === form).length, forms);
       assert.equal(observed().filter(path => path === records).length, pages);
       await assert.rejects(execution.result('records').all(), {code: 'ResultUnavailable'});
-      const repeated = await client.startSource(sql, {format: 'sql', submissionRef});
+      const repeated = await client.run(sql, {format: 'sql', submissionRef});
       assert.deepEqual(repeated.ref, execution.ref);
       assert.deepEqual(await repeated.status(), status);
       assert.equal(observed().length, forms + pages);
@@ -295,14 +295,14 @@ test('Adopted Kintone returns the failed Run for an unresolved credential on fir
   const submissionRef = client.newSubmission({nonce: 'kintone-unresolved-credential'});
   let original: import('@actql/sdk').RunReference;
   try {
-    const execution = await client.startSource(sql, {format: 'sql', submissionRef});
+    const execution = await client.run(sql, {format: 'sql', submissionRef});
     original = execution.ref;
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
     assert.equal(state.status, 'failed');
     assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_CREDENTIAL_DENIED');
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
-    const repeated = await client.startSource(sql, {format: 'sql', submissionRef});
+    const repeated = await client.run(sql, {format: 'sql', submissionRef});
     assert.deepEqual(repeated.ref, execution.ref);
     assert.deepEqual(await repeated.status(), state);
     await writeFile(join(configuration, 'submission.json'), JSON.stringify(submissionRef), {flag: 'wx'});
@@ -329,7 +329,7 @@ test('Adopted Kintone refuses missing Records permission before Run admission', 
   const problem = {code: 'ACTQL_E_ACCOUNT_NO_MATCH', classification: 'operation_failed'};
   const submissionRef = client.newSubmission({nonce: 'kintone-records-denied'});
   try {
-    const submit = () => client.startSource(sql, {format: 'sql', submissionRef});
+    const submit = () => client.run(sql, {format: 'sql', submissionRef});
     await assert.rejects(submit(), {code: 'SubmissionPreparationFailed'});
     const first = await client.lookupSubmission(submissionRef);
     assert.equal(first.kind, 'preparation_failed');
@@ -363,7 +363,7 @@ test('Adopted Kintone cancels the held original Records page without publishing 
   const client = await openSdk(directory);
   const signal = AbortSignal.timeout(30000);
   const submissionRef = client.newSubmission({nonce: 'kintone-adopted-cancel'});
-  const submitted = client.startSource(sql, {format: 'sql', submissionRef, signal});
+  const submitted = client.run(sql, {format: 'sql', submissionRef, signal});
   try {
     await Promise.race([entered.promise, submitted.then(() => entered.promise),
       new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
@@ -405,7 +405,7 @@ for (const authorized of [true, false]) {
     const {client, stop, endpoint, bearer, tls} = await openHttpsSdk(t, fixture);
     const directory = scratch.path;
     const signal = AbortSignal.timeout(30000);
-    let submitted: ReturnType<typeof client.startSource> | undefined;
+    let submitted: ReturnType<typeof client.run> | undefined;
     let verifyContinuedRun: (() => Promise<void>) | undefined;
     try {
       const manifest = JSON.parse(await readFile(join(runtime, nativeArtifact.localRuntime.path), 'utf8')) as
@@ -425,7 +425,7 @@ for (const authorized of [true, false]) {
       const command = (...args: string[]) =>
         invoke(process.execPath, [cli, ...connectionArgs, ...args], {cwd: directory, timeout: 12000, signal});
       const submissionRef = client.newSubmission({nonce: 'kintone-https-native-cancel'});
-      const pending = client.startSource(sql, {format: 'sql', submissionRef, signal});
+      const pending = client.run(sql, {format: 'sql', submissionRef, signal});
       submitted = pending;
       await Promise.race([entered.promise, pending.then(() => assert.fail('Records was not held')),
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
@@ -637,7 +637,7 @@ async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
   const {held, ref} = await (async () => {
     try {
       const {document, format, parameters, parameterDeclarations} = authored.effect;
-      const execution = await client.startSource(document, {format, parameters, parameterDeclarations, submissionRef,
+      const execution = await client.run(document, {format, parameters, parameterDeclarations, submissionRef,
         stopBefore: 'commit'});
       const held = await execution.wait({signal: AbortSignal.timeout(15000)});
       assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));

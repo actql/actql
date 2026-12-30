@@ -1108,11 +1108,11 @@ test('SDK refuses an unresolved lookup without a current submission reference', 
   assert.equal(originalLookup.kind, 'found');
   const run = await client.attach(originalLookup.ref);
   // An untyped caller can pass the lookup where a current reference is required.
-  await assert.rejects(Reflect.apply(client.startSource, client,
+  await assert.rejects(Reflect.apply(client.run, client,
     [text, {format: 'json', requestId, unresolvedHistory: originalLookup}]), {code: 'SubmissionReferenceRequired'});
   assert.equal((await run.wait()).status, 'failed');
   assert.deepEqual(calls, ['lookup-request', 'attach', 'wait'], 'looking up the original does not submit another intent');
-  await assert.rejects(client.startSource(text, {format: 'json', requestId: 'ordinary-new-name'}), error => {
+  await assert.rejects(client.run(text, {format: 'json', requestId: 'ordinary-new-name'}), error => {
     assert.equal((error as HookFault).code, 'SubmissionPreparationFailed');
     assert.deepEqual((getSubmissionOutcome(error) as Extract<ReturnType<typeof getSubmissionOutcome>, {kind: 'preparation_failed'}>).problem,
       {code: 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'});

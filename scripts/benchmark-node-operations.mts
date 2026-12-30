@@ -161,7 +161,7 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
   try {
     const {open} = await import(pathToFileURL(join(consumer, 'node_modules/@actql/node/index.mjs')).href) as typeof import('@actql/node');
     client = await open({stateDir: stateId});
-    original = await client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'benchmark-original'});
+    original = await client.run('SELECT 1 AS id', {format: 'sql', requestId: 'benchmark-original'});
     assert.equal((await original.wait()).status, 'succeeded');
     assert.deepEqual(await original.result('main').all(), [{id: 1}]);
     report.originalRun = original.ref;

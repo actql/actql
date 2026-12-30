@@ -33,7 +33,7 @@ test('stopBefore commit reaches the original submission intent without changing 
     },
   });
   t.after(() => client.close());
-  const run = await client.startSource('SELECT 1 AS n', {format: 'aql-text',
+  const run = await client.run('SELECT 1 AS n', {format: 'aql-text',
     submissionRef: originalSubmission('stop-before-original'), stopBefore: 'commit'});
   assert.equal(requests.length, 1);
   assert.equal(observedStopBefore(requests[0]), 'commit');
@@ -54,8 +54,8 @@ test('stopBefore selection changes the original intent while omission preserves 
   });
   t.after(() => client.close());
   const original = originalSubmission('same-original-intent');
-  const old = await client.start({}, {submissionRef: original});
-  const selected = await client.start({}, {submissionRef: original, stopBefore: 'commit'});
+  const old = await client.run({}, {submissionRef: original});
+  const selected = await client.run({}, {submissionRef: original, stopBefore: 'commit'});
   assert.equal(requests[0].intentCid,
     'sha256:5ad281d9145e26cfb0bf5b7b0fa37c11cb2b065687350ae53a36f714bca0fe44');
   // Independently hashed literal preimages shared with the Common counter.
@@ -83,12 +83,12 @@ test('stopBefore observes the selected primitive once and rejects unknown choice
   });
   t.after(() => client.close());
   for (const stopBefore of [null, false, 1, '', 'prepare', {}, ['commit']]) {
-    await assert.rejects(Reflect.apply(client.start, client, [{}, {submissionRef: originalSubmission('invalid-stop'), stopBefore}]),
+    await assert.rejects(Reflect.apply(client.run, client, [{}, {submissionRef: originalSubmission('invalid-stop'), stopBefore}]),
       {code: 'InvalidClientPayload'});
   }
   assert.equal(sends, 0);
   let reads = 0;
-  await Reflect.apply(client.start, client, [{}, {submissionRef: originalSubmission('read-once-stop'),
+  await Reflect.apply(client.run, client, [{}, {submissionRef: originalSubmission('read-once-stop'),
     get stopBefore() {reads++; return reads === 1 ? 'commit' : 'changed';}}]);
   assert.equal(reads, 1);
   assert.equal(sends, 1);

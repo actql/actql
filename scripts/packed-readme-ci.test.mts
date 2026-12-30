@@ -825,7 +825,7 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
         assert.deepEqual(report.requestMemory, {retainedBytes: 32768, executionBytes: 32768});
         assert(!Object.hasOwn(options.installation, 'requestMemory'));
         assert.deepEqual(Object.keys(options.installation.authorization), ['observe']);
-        return {async startSource(text: string, selection: {format: string}) {
+        return {async run(text: string, selection: {format: string}) {
           submissions++; assert.equal(text, budgetProgram()); assert.deepEqual(selection, {format: 'sql'});
           if (mode === 'unexpected-run') return {ref: {original: true}};
           if (mode !== 'no-diagnostic') options.installation!.authorization.observe('preparation_capacity_refused',
@@ -996,7 +996,7 @@ test('budget failure keeps delivered quantities and completed phase bounds befor
         return undefined;
       }, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined,
       async open(options: CollectionOpen) {
-        return {async startSource() {
+        return {async run() {
           submissions++;
           if (mode === 'unexpected-run') return {ref: {original: true}};
           options.installation!.authorization.observe('preparation_capacity_refused', fact);
@@ -1824,7 +1824,7 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
       workflowObservationComplete: complete,
       observeRecordApprovalDescriptors: async () => {fdChecks++; return {openPaths: []};},
       connect: async () => ({
-        async startSource(program: string, options: {format: string;stopBefore?: string}) {
+        async run(program: string, options: {format: string;stopBefore?: string}) {
           assert.equal(program, 'explicit-program'); assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
           return {ref: {original: 'explicit-only', runDefinitionCid},
             async wait() {
@@ -2063,7 +2063,7 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
     const memoryInput = originalBudgetInputFixture(memoryProgram());
     let opens = 0, starts = 0, lookups = 0, selected!: CollectionOpen['installation'];
     const failedState = publicBudgetFixture({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000}).terminal;
-    const client = {async startSource(document: string, options: {format: string}) {
+    const client = {async run(document: string, options: {format: string}) {
       assert.strictEqual(this, client); starts++;
       assert.deepEqual(options, {format: 'sql'});
       if (starts === 1) {
@@ -2129,7 +2129,7 @@ test('normal resource small recovery refuses missing wrong or failed Result with
   const {recovery} = await collectionBudgetPorts();
   for (const mode of ['failed', 'missing', 'wrong-rows']) {
     let starts = 0; const report: CollectionReport = {phase: 'work-recovery', submits: 1};
-    const client = {async startSource() {starts++;return {ref: {},
+    const client = {async run() {starts++;return {ref: {},
       async wait() {return {status: mode === 'failed' ? 'failed' : 'succeeded',
         next_action: {results: mode === 'missing' ? [] : ['answer']}};},
       result() {return {async all() {return [{n: 8}];}};}};}};
@@ -2209,7 +2209,7 @@ test('collection progress persists START and original ref before a blocked wait 
     unlink: () => assert.fail('No failed Program may be removed'),
     async readFile(path: string) {return stored.get(path);},
     async writeFile(path: string, wire: string) {stored.set(path, wire); events.push(path);},
-    async open() {return {async startSource() {submits++;return {ref, async wait() {
+    async open() {return {async run() {submits++;return {ref, async wait() {
       entered.resolve(); return waiting.promise;
     }};}, async close() {closes++;}};}});
   const rejected = assert.rejects(running, error => error === primary);
@@ -2257,7 +2257,7 @@ test('normal resource unavailable work diagnostic retains original failure and r
     error=>(error as FixtureError).code==='ERR_ASSERTION' && /OriginalControlWorkDiagnosticUnavailable/u.test((error as FixtureError).message));
   const report: CollectionReport={phase:'work-recovery',cases:[],submits:0},work: unknown[]=[];
   let installation: CollectionOpen['installation'] | undefined,starts=0;
-  const client={async startSource(){
+  const client={async run(){
     starts++;
     if(starts===1)return {ref:{original:'prior'},async wait(){return {status:'succeeded',next_action:{results:['prior']}};},
       result(){return {async all(){return [{n:41}];}};}};
@@ -2364,7 +2364,7 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
     const result = (n: number) => ({ref: n === 41 ? previousRef : {original: 'small'},
       async wait() {return {status: 'succeeded', next_action: {results: ['answer']}};},
       result() {return {async all() {return [{n}];}};}});
-    const client = {async startSource(document: string) {
+    const client = {async run(document: string) {
       starts++;
       if (starts === 1) {assert.equal(document, 'SELECT 41 AS n'); return result(41);}
       if (starts === 3) {assert.equal(document, 'SELECT 7 AS n'); return result(7);}
@@ -2428,7 +2428,7 @@ test('accepted Compute child saves original ref and progress before a blocked wa
     getSubmissionOutcome: () => undefined, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined,
     observeRecordApprovalDescriptors: async () => ({openPaths: []}),
     async readFile(path: string) {return stored.get(path);}, async writeFile(path: string, wire: string) {stored.set(path, wire);},
-    async open() {return {async startSource() {
+    async open() {return {async run() {
       starts++;
       if (starts === 1) return {ref: {original: 'seed'}, async wait() {return {status: 'succeeded', next_action: {results: ['prior']}};},
         result() {return {async all() {return [{n: 41}];}};}};
@@ -2931,7 +2931,7 @@ test('required collection Saved consumes the original large-row handoff and chec
       getSubmissionAttempt: () => assert.fail('No Saved submit attempt'),
       observeRecordApprovalDescriptors: async () => ({openPaths: []}),
       async open() {return {
-        startSource() {assert.fail('Saved must not submit');},
+        run() {assert.fail('Saved must not submit');},
         async attach(ref: LocalRunRef) {
           assert(['same-small','same-large'].includes(ref.run), 'Only original references may be attached');
           events.push('attach:'+ref.run);
@@ -3067,7 +3067,7 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
       getSubmissionAttempt: () => assert.fail('No refusal attempt'),
       observeRecordApprovalDescriptors: async () => ({openPaths: []}),
       async open(options: CollectionOpen) {policies.push(options); return {
-        async startSource(sql: string, selected: {format: string}) {
+        async run(sql: string, selected: {format: string}) {
           assert.equal(phase, 'large-row-capture'); assert.deepEqual(selected, {format: 'sql'}); submissions++;
           const id = sql.includes('t AS f262') ? 'one-row' : 'many-rows'; events.push('submit:'+id); return run(id);
         }, async attach(ref: LocalRunRef) {assert.equal(phase, 'large-row-saved');

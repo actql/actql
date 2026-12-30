@@ -44,7 +44,7 @@ test('one Client facade reads typed Local frames without HTTP or JSONL',
     }};
     const client = await connectInProcess({mode: 'local', owner: 'local'},
       port);
-    const execution = await client.startSource('{"version":"actql/0.1"}',
+    const execution = await client.run('{"version":"actql/0.1"}',
       {format: 'json', submissionRef: originalSubmission('local-request'), attemptId: 'local-invocation'});
     const result = execution.result('answer');
     assert.deepEqual(await result.all(), [
@@ -83,7 +83,7 @@ test('in-process submit uncertainty retains the request ID', async () => {
       if (operation === 'connect') return profile;
       throw new Error('AcceptanceResponseLost');
     }});
-  await assert.rejects(client.start({version: 'actql/0.1'},
+  await assert.rejects(client.run({version: 'actql/0.1'},
     {submissionRef: originalSubmission('saved-local-id')}), error =>
     error instanceof ClientError && error.code === 'SubmissionUnknown' &&
     error.requestId === 'saved-local-id');
@@ -97,7 +97,7 @@ test('an unrecorded in-process Host error cannot establish submission nonaccepta
         if (operation === 'connect') return profile;
         throw new ClientError('ClientRequestIntentConflict');
       }});
-    await assert.rejects(client.start({version: 'actql/0.1'},
+    await assert.rejects(client.run({version: 'actql/0.1'},
       {submissionRef: originalSubmission('conflicting-local-id')}),
     {code: 'SubmissionUnknown'});
     client.close();
@@ -118,10 +118,10 @@ test('an installed pre-admission refusal applies only to its original Local exch
   });
   try {
     const original = originalSubmission('stopped-before-admission');
-    await assert.rejects(client.start({version: 'actql/0.1'}, {submissionRef: original}), error =>
+    await assert.rejects(client.run({version: 'actql/0.1'}, {submissionRef: original}), error =>
       error instanceof ClientError && error.code === 'SubmissionNotSent' &&
       error.requestId === original.nonce && error.cause === refusal);
-    await assert.rejects(client.start({version: 'actql/0.1'},
+    await assert.rejects(client.run({version: 'actql/0.1'},
       {submissionRef: originalSubmission('unconfirmed-after-dispatch')}), {code: 'SubmissionUnknown'});
   } finally {
     await client.close();

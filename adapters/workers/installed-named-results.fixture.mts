@@ -26,9 +26,9 @@ export async function reopenNamedResults({originals, aql, names}: {
     if (event === 'physical_start_reserved') starts.push((details as {ref: Execution['ref']}).ref);
   }));
   const {initial, startsAfterPlan, providerIo} = await session(await open(options), async client => {
-    const plan = await client.plan(aql, {kind: 'aql'});
+    const plan = (await client.explain(aql, {kind: 'aql'})).plan;
     const startsAfterPlan = starts.length;
-    const run = await client.startSource(aql, {format: 'aql', requestId: 'named-results'});
+    const run = await client.run(aql, {format: 'aql', requestId: 'named-results'});
     await run.wait({signal: AbortSignal.timeout(15000)});
     return {initial: await readNamed(run, names), startsAfterPlan, providerIo: plan.provider_io};
   });

@@ -12,9 +12,9 @@ type Request = {kind: 'static' | 'start' | 'read' | 'resolve' | 'status' | 'resu
 type CheckedControl = {name: string; check: CheckOutcome};
 type CompletedCheck = Extract<CheckOutcome, {outcome: 'completed'}>;
 type Response = {original?: Original; check?: CheckOutcome; state?: RunState;
-  plan?: Awaited<ReturnType<Client['plan']>>; staticChecks?: CheckedControl[];
+  plan?: Awaited<ReturnType<Client['explain']>>['plan']; staticChecks?: CheckedControl[];
   explanation?: Awaited<ReturnType<Client['explain']>>;
-  resultPlan?: Awaited<ReturnType<Client['plan']>>;
+  resultPlan?: Awaited<ReturnType<Client['explain']>>['plan'];
   resultExplanation?: Awaited<ReturnType<Client['explain']>>;
   rows?: Awaited<ReturnType<Result['all']>>; description?: Awaited<ReturnType<Result['describe']>>};
 type FirstClose = {attempted: boolean; returned: boolean; outcome?: 'threw' | 'returned' | 'not-attempted'};
@@ -66,10 +66,10 @@ export async function runReleaseProjectNodeAction({connect, request, readProgram
     if (request.kind === 'static') {
       const source = await readProgram();
       const check = await client.check(source, {kind: 'text', format: 'aql', scope: 'bound_input'});
-      const plan = await client.plan(source, {format: 'aql'});
+      const explanation = await client.explain(source, {format: 'aql'});
+      const {plan} = explanation;
       response = {check, plan};
       if (request.program === 'deal-review.aql') {
-        const explanation = await client.explain(source, {format: 'aql'});
         assert.equal(explanation.version, 'actql-static-explanation/0.1');
         assert(plan.version === 'actql-effectful-static-plan-view/0.1');
         assert(explanation.plan.version === 'actql-effectful-static-plan-view/0.1');
@@ -85,17 +85,14 @@ export async function runReleaseProjectNodeAction({connect, request, readProgram
         const [resultProgram, effect, ...extra] = source.split('\n|> EFFECT UPDATE salesforce.Opportunity\n');
         assert(effect && extra.length === 0 && resultProgram.endsWith('\n|> RESULT updates'));
         const resultOnly = resultProgram + ';\n';
-        const resultPlan = await client.plan(resultOnly, {format: 'aql'});
+        const resultExplanation = await client.explain(resultOnly, {format: 'aql'});
+        const resultPlan = resultExplanation.plan;
         assert(resultPlan.version === 'actql-plan-view/0.1');
         assert.equal(resultPlan.provider_io, 0);
         assert.match(resultPlan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
         assert.match(resultPlan.logical_map.self_cid, /^sha256:[0-9a-f]{64}$/u);
-        const resultExplanation = await client.explain(resultOnly, {format: 'aql'});
         assert.equal(resultExplanation.version, 'actql-static-explanation/0.1');
-        // Only the direct Plan advertises the installed Run inspect capability.
         assert.equal(resultPlan.capabilities.inspect, true);
-        assert.deepEqual(resultExplanation.plan, {...resultPlan,
-          capabilities: {...resultPlan.capabilities, inspect: false}});
         for (const binding of [resultExplanation.context.binding, resultExplanation.facts]) {
           assert.equal(binding.compiled_plan_cid, resultPlan.compiled_plan_cid);
           assert.equal(binding.logical_map_cid, resultPlan.logical_map.self_cid);
@@ -129,7 +126,7 @@ export async function runReleaseProjectNodeAction({connect, request, readProgram
           assert.equal(check.report.runnable?.verdict, 'yes');
           response = {check};
         }
-        execution = await client.startSource(source, request.kind === 'read'
+        execution = await client.run(source, request.kind === 'read'
           ? {format: 'aql'} : {format: 'aql', stopBefore: 'commit'});
         // Preserve the public accepted original before a failing wait or close.
         await retainAccepted({ref: execution.ref});

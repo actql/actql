@@ -128,7 +128,7 @@ for (const valuesMaxRows of [10001, 100000]) {
     try {
       client = await connect({mode: 'local', owner: 'local', installation: {directory}});
       const rows = Array.from({length: 101}, (_, id) => ({id}));
-      const run = await client.start({version: 'actql/0.1', id: 'values-policy',
+      const run = await client.run({version: 'actql/0.1', id: 'values-policy',
         stages: [{id: 'main', inputs: {}, steps: [{as: 'input', values: {
           schema: {id: {type: 'number', nullable: false}}, rows,
         }}], results: {rows: {from: 'input', fields: ['id']}}}],
@@ -165,7 +165,7 @@ for (const valuesMaxRows of [10001, 100000]) {
       // A default policy allows at most 100 Values rows. Exercise the selected
       // policy without materializing its maximum.
       const rows = Array.from({length: 101}, (_, id) => ({id}));
-      const run = await client.start({version: 'actql/0.1', id: 'values-policy',
+      const run = await client.run({version: 'actql/0.1', id: 'values-policy',
         stages: [{id: 'main', inputs: {}, steps: [{as: 'input', values: {
           schema: {id: {type: 'number', nullable: false}}, rows,
         }}], results: {rows: {from: 'input', fields: ['id']}}}],
@@ -200,7 +200,7 @@ test('public open runs a source-free Task and reads the same Run after reopening
   let client = await open(options);
   let ref;
   try {
-    const run = await client.startSource(source, {format: 'sql'});
+    const run = await client.run(source, {format: 'sql'});
     const settled = await run.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(settled.status, 'succeeded');
     assert.deepEqual(settled.next_action.results, ['main']);
@@ -238,7 +238,7 @@ async function checkPayloadRefusal(source, format, resultName) {
   let client = await open({stateDir: directory});
   let ref, finalStatus;
   try {
-    const run = await client.startSource(source, {format});
+    const run = await client.run(source, {format});
     ref = run.ref;
     finalStatus = await run.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(finalStatus.status, 'failed');

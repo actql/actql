@@ -31,7 +31,7 @@ type FetchInit = {body: string};
 type Overrides = Partial<{[Operation in ClientHostOperation]:
   (body: WireClientBodyByOperation[Operation], init: FetchInit) => Response | Promise<Response>}>;
 type Token = string | (() => string | Promise<string>);
-type SourceOptions = Parameters<Client['startSource']>[1];
+type SourceOptions = import('@actql/sdk').SourceRunOptions;
 type QueryOptions = Parameters<Client['aql']>[2];
 
 function required<T>(value: T | undefined): T {
@@ -85,7 +85,7 @@ test('explicit Debug submission retains its original choice and independent inte
       submissionRef: originalSubmission(debug ? 'debug-original' : 'normal-original')};
     if (debug) Object.defineProperty(options, 'executionProfile', {enumerable: true,
       get() {reads++; return 'debug';}});
-    const pending = f.client.startSource('SELECT 1 AS n', options);
+    const pending = f.client.run('SELECT 1 AS n', options);
     const original = required(getSubmissionInput(pending));
     assert.equal(original.executionProfile, debug ? 'debug' : undefined);
     assert.equal(Object.hasOwn(original, 'executionProfile'), debug);
@@ -125,7 +125,7 @@ test('explicit Debug short query captures before credentials and preserves its o
 
 test('unsupported Debug negotiation sends nothing and retains the original pending submission', async t => {
   const f = await fixture(t);
-  const pending = f.client.startSource('SELECT 1 AS n', {format: 'sql',
+  const pending = f.client.run('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('unsupported-debug'), executionProfile: 'debug'});
   const original = required(getSubmissionInput(pending));
   assert.equal(original.executionProfile, 'debug');
@@ -191,9 +191,9 @@ test('query invocation snapshots parameters and selection before async credentia
   assert.equal(declarations.id.type, 'number');
 });
 
-test('startSource returns the admitted Execution without starting a wait or read', async t => {
+test('run returns the admitted Execution without starting a wait or read', async t => {
   const f = await fixture(t);
-  const execution = await f.client.startSource('{}', {format: 'json', submissionRef: originalSubmission('low')});
+  const execution = await f.client.run('{}', {format: 'json', submissionRef: originalSubmission('low')});
   assert.deepEqual(execution.ref, ref);
   assert.equal(f.count('wait'), 0); assert.equal(f.count('read'), 0);
   assert.deepEqual(await execution.result('answer').all(), [{id: 1}]);
@@ -537,7 +537,7 @@ test('query observation loss retains the actual accepted submission outcome', as
 
 test('public aql spelling reaches submit without rewriting its source', async t => {
   const f=await fixture(t);
-  const execution=await f.client.startSource('SELECT @id AS id', {
+  const execution=await f.client.run('SELECT @id AS id', {
     format:'aql', parameters:{id:1}, parameterDeclarations:{id:{type:'number',nullable:false}},
   });
   assert.ok(execution);

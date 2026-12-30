@@ -256,7 +256,7 @@ async function observeFailedAcquisition(execution) {
 let expectedPhysicalStarts = [];
 try {
   if (action === 'plan-values') {
-    console.log(JSON.stringify(await client.plan('SELECT 42 AS answer', {format: 'sql'})));
+    console.log(JSON.stringify((await client.explain('SELECT 42 AS answer', {format: 'sql'})).plan));
   } else if (action === 'explain-source') {
     console.log(JSON.stringify(await client.explain(JSON.parse(await readFile(input, 'utf8')))));
   } else if (action === 'first-open-values' || action === 'read-default-values') {
@@ -308,7 +308,7 @@ try {
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
     if (action === 'refuse') {
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+      await assert.rejects(client.run(source, {format: 'json', submissionRef}), error => {
         assert.equal(error.code, 'SubmissionPreparationFailed');
         assert.equal(error.outcome.kind, 'preparation_failed');
         assert.deepEqual(error.outcome.submissionRef, submissionRef);
@@ -316,19 +316,19 @@ try {
         return true;
       });
     } else if (action === 'withhold-refusal') {
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+      await assert.rejects(client.run(source, {format: 'json', submissionRef}), error => {
         assert.equal(error.code, 'SubmissionUnknown');
         assert.equal(error.outcome, undefined);
         assert(!String(error.cause).includes(expectedRefusal.code));
         return true;
       });
     } else if (action === 'fail-acquisition') {
-      const execution = await client.startSource(source, {format: 'json', submissionRef});
+      const execution = await client.run(source, {format: 'json', submissionRef});
       if (delayedClose) console.error('Source Run returned');
       expectedPhysicalStarts = [execution.ref];
       console.log(JSON.stringify(await observeFailedAcquisition(execution)));
     } else {
-      const execution = await client.startSource(source, {format: 'json', submissionRef});
+      const execution = await client.run(source, {format: 'json', submissionRef});
       expectedPhysicalStarts = [execution.ref];
       await writeFile(reference, JSON.stringify(execution.ref));
       console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
@@ -337,7 +337,7 @@ try {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
     const source = await readFile(input, 'utf8');
-    await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+    await assert.rejects(client.run(source, {format: 'json', submissionRef}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
       assert.equal(error.outcome.kind, 'not_accepted');
       assert.deepEqual(error.outcome.submissionRef, submissionRef);
@@ -356,7 +356,7 @@ try {
       assert.deepEqual(observed.problem, expectedRefusal);
       assert.equal(observed.admission, undefined);
       const source = await readFile(input, 'utf8');
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: observed.submissionRef}), error => {
+      await assert.rejects(client.run(source, {format: 'json', submissionRef: observed.submissionRef}), error => {
         assert.equal(error.code, 'SubmissionPreparationFailed');
         assert.deepEqual(error.outcome, observed);
         return true;
@@ -371,7 +371,7 @@ try {
     const observed = await client.lookupSubmission(submissionRef);
     assert.equal(observed.kind, 'ready');
     const execution = action === 'resubmit-failed'
-      ? await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef})
+      ? await client.run(await readFile(input, 'utf8'), {format: 'json', submissionRef})
       : await client.attach(observed.admission.ref);
     assert.deepEqual(execution.ref, observed.admission.ref);
     console.log(JSON.stringify(await observeFailedAcquisition(execution)));
@@ -380,7 +380,7 @@ try {
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
     if (action === 'read-plan') {
-      console.log(JSON.stringify(await execution.plan()));
+      console.log(JSON.stringify(await execution.explain()));
     } else {
       const sourceUnavailable = action === 'read-without-source-configuration';
       if (sourceUnavailable) {
@@ -388,7 +388,7 @@ try {
         const source = await readFile(program, 'utf8');
         const submissionRef = JSON.parse(await readFile(submission, 'utf8'));
         assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-        await assert.rejects(client.startSource(source, {format: 'json', submissionRef}),
+        await assert.rejects(client.run(source, {format: 'json', submissionRef}),
           {code: 'SubmissionEpochUnavailable'});
         const unavailable = {code: 'LocalSourceOriginalUnavailable'};
         const refusedCancellation = error => {
@@ -1236,7 +1236,7 @@ try {
       try {
         assert.throws(() => discovered.newSubmission({nonce: 'without-account'}),
           {code: 'SubmissionEpochUnavailable'});
-        const plan = await discovered.plan('SELECT 42 AS answer', {format: 'sql'});
+        const plan = (await discovered.explain('SELECT 42 AS answer', {format: 'sql'})).plan;
         assert.equal(plan.version, 'actql-plan-view/0.1');
         assert.equal(plan.provider_io, 0);
         assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
@@ -1311,7 +1311,7 @@ try {
     const execute = DatabaseSync.prototype.exec;
     let saved;
     try {
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: allowedRef}), error => {
+      await assert.rejects(client.run(source, {format: 'json', submissionRef: allowedRef}), error => {
         assert.equal(error.code, 'SubmissionPreparationFailed');
         assert.deepEqual(error.outcome?.submissionRef, allowedRef);
         assert.deepEqual(error.outcome?.problem, expected);
@@ -1328,7 +1328,7 @@ try {
         }
         return reply;
       };
-      const denied = await client.startSource(source, {format: 'json', submissionRef: withdrawnRef}).then(
+      const denied = await client.run(source, {format: 'json', submissionRef: withdrawnRef}).then(
         () => assert.fail('Withheld preparation refusal returned a Run'), error => error);
       assert(saved, 'Withdraw read authority only after the original refusal commits');
       assert.equal(denied.code, 'SubmissionUnknown');
@@ -1400,7 +1400,7 @@ try {
     const first = operation === 'failed-submit';
     const previous = first ? undefined : JSON.parse(await readFile(handoff, 'utf8'));
     const submission = previous?.submission ?? client.newSubmission({nonce: 'https-failed-source'});
-    const run = await client.startSource(await readFile(input, 'utf8'), {format: 'json', submissionRef: submission});
+    const run = await client.run(await readFile(input, 'utf8'), {format: 'json', submissionRef: submission});
     const status = await run.status();
     assert.equal(status.status, 'failed');
     assert.deepEqual(starts, first ? [run.ref] : []);
@@ -1447,7 +1447,7 @@ try {
       const epochCid = cid({authority_scope_cid: epoch.authorityScopeCid, epoch_nonce: epoch.epochNonce,
         expires_at: epoch.expiresAt, not_before: epoch.notBefore, version: epoch.version});
       const requestId = cid({caller_nonce: nonce, epoch_cid: epochCid, version: 'actql-submission-identity/0.1'});
-      const start = () => client.startSource(program, {format: 'json', submissionRef: submission});
+      const start = () => client.run(program, {format: 'json', submissionRef: submission});
       const withoutWrite = JSON.parse(account);
       withoutWrite.entries = withoutWrite.entries.filter(entry => entry.entry_id !== 'https-submit');
       currentAccount = Buffer.from(JSON.stringify(withoutWrite));
@@ -1501,7 +1501,7 @@ try {
       const changed = JSON.stringify({...JSON.parse(program), id: 'different-original'});
       const attemptId = 'changed-https-source-intent';
       await assert.rejects(
-        client.startSource(changed, {format: 'json', submissionRef: submission, attemptId}),
+        client.run(changed, {format: 'json', submissionRef: submission, attemptId}),
         error => {
           assert.equal(error.code, 'SubmissionConflict');
           assert.deepEqual(error.outcome.submissionRef, submission);
@@ -1741,7 +1741,7 @@ try {
   const check = () => client.check(query, {format: 'aql', kind: 'text', scope: 'bound_input'});
   if (format === 'csv') {
     assert.equal((await check()).report.verdict, 'verified');
-    const run = await client.startSource(query, {format: 'aql'});
+    const run = await client.run(query, {format: 'aql'});
     assert.equal((await run.wait()).status, 'succeeded');
     assert(dataOpens > 0);
     assert.equal(runCount(), 1);
@@ -1751,7 +1751,7 @@ try {
     await assert.rejects(check(), {code: 'LocalIcebergUnsupported'});
     const submissionRef = client.newSubmission({nonce: 'adopted-iceberg-refusal'});
     const problem = {code: 'LocalIcebergUnsupported', classification: 'operation_failed'};
-    await assert.rejects(client.startSource(query, {format: 'aql', submissionRef}), error => {
+    await assert.rejects(client.run(query, {format: 'aql', submissionRef}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
       assert.deepEqual(error.outcome.problem, problem);
       return true;
@@ -1821,7 +1821,7 @@ const client = await connect({mode: 'local', durability: 'durable', installation
 try {
   const query = 'FROM LIST_FILES(local) |> SELECT path';
   const list = async () => {
-    const run = await client.startSource(query, {format: 'aql'});
+    const run = await client.run(query, {format: 'aql'});
     assert.equal((await run.wait()).status, 'succeeded');
     return (await run.result('main').all()).map(row => row.path).sort();
   };
@@ -1879,7 +1879,7 @@ const [project, directory, query] = process.argv.slice(1);
 process.chdir(project);
 const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
 try {
-  const run = await client.startSource(query, {format: 'aql'});
+  const run = await client.run(query, {format: 'aql'});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   console.log(JSON.stringify(await run.result('main').all()));
@@ -1938,7 +1938,7 @@ try {
     assert.equal(checked.report?.verdict, 'verified');
     assert.equal(starts, 0);
     const submissionRef = client.newSubmission();
-    run = await client.startSource(source, {format: 'sql', submissionRef});
+    run = await client.run(source, {format: 'sql', submissionRef});
     await writeFile(reference, JSON.stringify(submissionRef), {flag: 'wx'});
   } else {
     const saved = await client.lookupSubmission(JSON.parse(await readFile(reference, 'utf8')));
@@ -2218,7 +2218,7 @@ try {
     const submissionRef = client.newSubmission();
     const named = action === 'recover';
     const requestId = 'sdk-csv-input';
-    const run = await client.startSource(sql, {format, ...(named ? {requestId} : {submissionRef})});
+    const run = await client.run(sql, {format, ...(named ? {requestId} : {submissionRef})});
     const resultLimit = action === 'result-limit';
     const refused = small || resultLimit;
     const state = await terminal(run, refused, resultLimit);
@@ -3336,7 +3336,7 @@ const run = async () => {
     assert.equal(check.report.verdict, 'verified');
     const submissionRef = client.newSubmission({nonce: 'terminal-content-' + selection});
     const unused = epochPhase ? client.newSubmission({nonce: 'unused-original-epoch'}) : undefined;
-    execution = await client.startSource(source, {format: 'json', submissionRef});
+    execution = await client.run(source, {format: 'json', submissionRef});
     await writeFile(reference(selection), JSON.stringify({ref: execution.ref, submissionRef, unused}), {flag: 'wx'});
   } else if (phase === 'read-corrupt-index') {
     damaged = await reopen('original');
@@ -3350,7 +3350,7 @@ const run = async () => {
       const source = await readFile(program, 'utf8');
       const absent = await client.lookupSubmission(observed.unused);
       assert.equal(absent.kind, 'unresolvable');
-      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: observed.unused}), error => {
+      await assert.rejects(client.run(source, {format: 'json', submissionRef: observed.unused}), error => {
         const attempt = getSubmissionAttempt(error);
         expired = {code: error.code, kind: attempt?.kind, reason: attempt?.reason};
         assert.equal(typeof expired.code, 'string');
@@ -3442,7 +3442,7 @@ const run = async () => {
     assert(Date.now() < fresh.epoch.expiresAt);
     assert.notDeepEqual(fresh.epoch, observed.unused.epoch);
     const source = await readFile(program, 'utf8');
-    const control = await client.startSource(source, {format: 'json', submissionRef: fresh});
+    const control = await client.run(source, {format: 'json', submissionRef: fresh});
     const controlState = await control.wait();
     assert.equal(controlState.status, 'succeeded');
     assert.notEqual(controlState.run_id, state.run_id);
@@ -3900,13 +3900,13 @@ try {
   }
   const saved = phase === 'cold' ? JSON.parse(await readFile(handoff, 'utf8')) : {};
   const refused = {};
-  for (const api of ['startSource', 'aql']) {
+  for (const api of ['run', 'aql']) {
     const submissionRef = phase === 'cold' ? saved[api].submissionRef :
       client.newSubmission({nonce: 'read-only-effect-' + profile + '-' + api});
     const problem = {code: 'ACTQL_E_READ_ONLY_EFFECT', classification: 'operation_failed'};
     if (phase === 'cold') assert.deepEqual(await client.lookupSubmission(submissionRef), saved[api]);
-    const operation = api === 'startSource'
-      ? client.startSource(statement, {format: 'aql', readOnly: true, submissionRef})
+    const operation = api === 'run'
+      ? client.run(statement, {format: 'aql', readOnly: true, submissionRef})
       : client.aql(statement, undefined, {submissionRef}).all();
     await assert.rejects(operation, error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
@@ -4698,7 +4698,7 @@ DatabaseSync.prototype.prepare = function(sql) {
   return statement;
 };
 try {
-  const submit = client.startSource('SELECT COUNT(*) AS n FROM local.records',
+  const submit = client.run('SELECT COUNT(*) AS n FROM local.records',
     {format:'sql', submissionRef, signal:AbortSignal.timeout(15_000)});
   try {
     if (cancelAt === 'none') await assert.rejects(submit, {code:'SubmissionUnknown'});
@@ -5037,7 +5037,7 @@ try {
     endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
   const supplied = JSON.parse(await readFile(input, 'utf8'));
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'model-resume-authority'}) : supplied.submissionRef;
-  const run = phase === 'submit' ? await client.start(supplied, {submissionRef}) : await client.attach(supplied.ref);
+  const run = phase === 'submit' ? await client.run(supplied, {submissionRef}) : await client.attach(supplied.ref);
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
@@ -5300,7 +5300,7 @@ async function runPhase() {
     assert.equal(physicalStarts, 0);
     const submissionRef = client.newSubmission({nonce: 'unselected-sdk'});
     let refusal;
-    await assert.rejects(client.start(original, {submissionRef}), error => {
+    await assert.rejects(client.run(original, {submissionRef}), error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');
       refusal = error.outcome;
       assert.equal(refusal.kind, 'preparation_failed');
@@ -5338,8 +5338,8 @@ async function runPhase() {
       Array(Number(modelCount)).fill('model-task:first.v1'));
     requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
-    if (format) await client.startSource(original, {format, submissionRef});
-    else await client.start(original, {submissionRef});
+    if (format) await client.run(original, {format, submissionRef});
+    else await client.run(original, {submissionRef});
   }
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
@@ -5377,7 +5377,7 @@ async function runPhase() {
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
     const rows = await run.result('answer').all();
-    const savedPlan = project.endsWith('-values-file-store') ? await run.plan() : undefined;
+    const savedPlan = project.endsWith('-values-file-store') ? await run.explain() : undefined;
     if (phase === 'cold') assert.equal(physicalStarts, 0);
     console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan, rows: project.endsWith('-file-store')
       ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
@@ -5409,7 +5409,7 @@ try {
       : JSON.parse(await readFile(receipt, 'utf8'));
     let run;
     if (phase === 'submit') {
-      run = await client.startSource(source, {format: 'aql', submissionRef});
+      run = await client.run(source, {format: 'aql', submissionRef});
       await writeFile(receipt, JSON.stringify(submissionRef), {flag: 'wx'});
     } else {
       const saved = await client.lookupSubmission(submissionRef);
@@ -5426,7 +5426,7 @@ try {
   } else if (phase === 'submit') {
     const submissionRef = client.newSubmission({nonce: 'lookup-model-egress-sdk'});
     const source = await readFile(program, 'utf8');
-    await assert.rejects(client.startSource(source, {format: 'aql', submissionRef}), error => {
+    await assert.rejects(client.run(source, {format: 'aql', submissionRef}), error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');
       const outcome = error.outcome;
       assert.equal(outcome.kind, 'preparation_failed');
@@ -5444,7 +5444,7 @@ try {
     assert.deepEqual(outcome.submissionRef, reference);
     assert.equal(outcome.admission, undefined);
     const source = await readFile(program, 'utf8');
-    await assert.rejects(client.startSource(source, {format: 'aql', submissionRef: reference}), error => {
+    await assert.rejects(client.run(source, {format: 'aql', submissionRef: reference}), error => {
       assert.equal(error.code, 'SubmissionPreparationFailed');
       assert.deepEqual(error.outcome, outcome);
       return true;
@@ -6329,7 +6329,7 @@ const client = await connect({mode: 'local', owner: 'local', durability: 'durabl
 try {
   let run;
   if (phase === 'fresh') {
-    run = await client.startSource(await readFile(source, 'utf8'), {format: 'json', requestId: name});
+    run = await client.run(await readFile(source, 'utf8'), {format: 'json', requestId: name});
     await writeFile(reference, JSON.stringify(run.ref), {flag: 'wx'});
   } else {
     run = await client.attach(JSON.parse(await readFile(reference, 'utf8')));
@@ -6508,7 +6508,7 @@ try {
       };
       checkReason(await client.check(source, {kind: 'text', format, scope: 'bound_input'}));
       const submissionRef = client.newSubmission();
-      await assert.rejects(client.startSource(source, {format, submissionRef}), error => {
+      await assert.rejects(client.run(source, {format, submissionRef}), error => {
         assert.equal(error.code, 'SubmissionNotAccepted');
         assert.equal(error.outcome.kind, 'not_accepted');
         assert.deepEqual(error.outcome.submissionRef, submissionRef);
@@ -6534,7 +6534,7 @@ try {
       const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
       assert.equal(checked.report?.verdict, 'verified');
     }
-    const run = await client.startSource(source, {format, requestId: 'sum-sdk-' + name});
+    const run = await client.run(source, {format, requestId: 'sum-sdk-' + name});
     const state = await run.wait({until: 'terminal'});
     if (rows === null) {
       assert.equal(state.status, 'failed');

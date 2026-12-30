@@ -32,7 +32,7 @@ async function checkRevisionLimit({mode, directory, realization, text}: Revision
     const client = await connect(options);
     try {
       const submissionRef = saved?.submissionRef ?? client.newSubmission({nonce: 'packed-revision-limit-four'});
-      const run = await client.startSource(text, {format: 'sql', submissionRef});
+      const run = await client.run(text, {format: 'sql', submissionRef});
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.submissionRef, submissionRef);

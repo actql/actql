@@ -22,7 +22,7 @@ for (const [width,count,terms,aliases] of [
         steps:[{as:'v',values:{schema:Object.fromEntries(fields.map(name=>[name,{type:'number',nullable:false}])),rows}}],
         results:{rows:{from:'v',fields,...(terms?{order_by:Array.from({length:terms},()=>({v0:'asc'}))}:{})}}}],
         results:Object.fromEntries(Array.from({length:aliases},(_,i)=>[`answer${i}`,{from:{stage:'main',result:'rows'}}]))};
-      const run=await db.start(program);
+      const run=await db.run(program);
       assert.equal((await run.wait({signal:AbortSignal.timeout(20000)})).status,'succeeded');
       for(let i=0;i<aliases;i++)assert.deepEqual(await run.result(`answer${i}`).all(),rows);
     } finally {await db.close();await rm(directory,{recursive:true,force:true});}

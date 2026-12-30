@@ -56,7 +56,7 @@ test('adopted Local File cancellation retains the stopped original Run across pr
   const signal = AbortSignal.timeout(15_000);
   const submissionRef = fixture.client.newSubmission({nonce: 'local-file-compute-cancel'});
   const source = 'SELECT COUNT(*) AS n FROM records';
-  const submit = submitting.run(true, () => fixture.client.startSource(source, {format: 'sql', submissionRef, signal}));
+  const submit = submitting.run(true, () => fixture.client.run(source, {format: 'sql', submissionRef, signal}));
   try {
     await Promise.race([scheduled.promise, submit.then(() => {
       assert.fail('The File Run settled before its scheduled Compute turn');
@@ -142,7 +142,7 @@ for (const [input, sql] of [['Values', 'SELECT 19 AS id'], ['File', 'SELECT id F
       return result;
     });
     try {
-      await assert.rejects(client.startSource(sql, {format: 'sql', signal: AbortSignal.timeout(15_000)}),
+      await assert.rejects(client.run(sql, {format: 'sql', signal: AbortSignal.timeout(15_000)}),
         {code: 'SubmissionUnknown'});
       assert.equal(starts.length, 1);
       assert.equal(staged, 1);
@@ -266,7 +266,7 @@ for (const mode of ['local', 'remote'] as const) {
 
     const signal = AbortSignal.timeout(15_000);
     const query = 'SELECT id, left_vector, right_vector FROM vectors ORDER BY id';
-    const run = await fixture.client.startSource(query, {format: 'sql', signal});
+    const run = await fixture.client.run(query, {format: 'sql', signal});
     const state = await run.wait({until: 'terminal', signal});
     assert.equal(state.status, 'failed');
     assert.equal(state.control?.physical_stop, 'confirmed');
@@ -292,7 +292,7 @@ for (const mode of ['local', 'remote'] as const) {
       assert.deepEqual(readers, [refusedReader]);
       assert.equal(active.size, 0);
 
-      const next = await fixture.client.startSource(query, {format: 'sql', signal});
+      const next = await fixture.client.run(query, {format: 'sql', signal});
       assert.notDeepEqual(next.ref, run.ref);
       assert.equal((await stoppedRun(next)).result_available, true);
       const rows = await next.result('main').all({signal});
@@ -384,7 +384,7 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
   const submissionRef = client.newSubmission({nonce: 'retained-vectors-append'});
   try {
     const signal = AbortSignal.timeout(15_000);
-    await assert.rejects(client.start(input, {submissionRef, signal}), {code: 'SubmissionUnknown'});
+    await assert.rejects(client.run(input, {submissionRef, signal}), {code: 'SubmissionUnknown'});
     assert.equal(refused, 1);
     assert.ok(written > 0);
     assert.ok(retained);
@@ -499,7 +499,7 @@ for (const mode of ['local', 'remote'] as const) {
       });
       const signal = AbortSignal.timeout(15_000);
       const submissionRef = fixture.client.newSubmission({nonce: `local-compute-cancel-${operation}`});
-      const submission = fixture.client.startSource(source, {format, submissionRef, signal});
+      const submission = fixture.client.run(source, {format, submissionRef, signal});
       const ref = await Promise.race([started.promise,
         submission.then(() => assert.fail('Run settled before its physical start was observed'))]);
       const run = await fixture.client.attach(ref, {signal});
@@ -514,7 +514,7 @@ for (const mode of ['local', 'remote'] as const) {
       assert.equal(done.control?.physical_stop, 'confirmed');
       assert.equal(done.result_available, false);
 
-      const replay = await fixture.client.startSource(source, {format, submissionRef, signal});
+      const replay = await fixture.client.run(source, {format, submissionRef, signal});
       assert.deepEqual(replay.ref, ref);
       assert.equal((await replay.status({signal})).status, 'cancelled');
       await assert.rejects(replay.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -572,7 +572,7 @@ for (const mode of ['local', 'remote'] as const) {
           subject: view.subject, claims: []};
       },
     });
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     ref = run.ref;
     const state = await stoppedRun(run);
     assert.deepEqual(calls, []);
@@ -782,7 +782,7 @@ for (const mode of ['local', 'remote'] as const) {
     let observedAt: number | undefined;
     t.mock.method(Date, 'now', () => observedAt ?? wallClock());
     const fixture = await openCombinedControl(t, mode);
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     await stoppedRun(run);
     const result = run.result('answer');
     const databasePath = join(fixture.directory, 'state/client.sqlite3');
@@ -998,7 +998,7 @@ for (const mode of ['local', 'remote'] as const) {
           subject: view.subject, claims: []};
       },
     });
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     const state = await stoppedRun(run);
     const result = run.result('answer');
     const description = await result.describe();
@@ -1108,7 +1108,7 @@ for (const mode of ['local', 'remote'] as const) {
     const failedProgram = structuredClone(program);
     failedProgram.stages[0].steps.push({filter: '1 / (id - id) > 0', as: 'empty'});
     failedProgram.stages[0].results.rows.from = 'empty';
-    const failed = await fixture.client.start(failedProgram);
+    const failed = await fixture.client.run(failedProgram);
     const stopped = await failed.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
     assert.equal(stopped.status, 'failed');
     assert.equal(stopped.control?.physical_stop, 'confirmed');
@@ -1167,7 +1167,7 @@ for (const mode of ['local', 'remote'] as const) {
         const {client} = await openCombinedControl(phase, mode, {
           scratch, accountFile, realization: 'source-free-values',
         });
-        const run = outcome === 'refused' ? await client.start(program) : await client.attach(reference);
+        const run = outcome === 'refused' ? await client.run(program) : await client.attach(reference);
         if (outcome === 'refused') {
           reference = run.ref;
           revision = (await stoppedRun(run)).revision;
@@ -1230,7 +1230,7 @@ for (const mode of ['local', 'remote'] as const) {
 
   test(`${mode}: combined wait holds the same revision until its deadline`, async t => {
     const fixture = await openCombinedControl(t, mode);
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     const state = await stoppedRun(run);
     await requireCombined(fixture.directory);
     await assert.rejects(run.wait({since: state.revision, signal: AbortSignal.timeout(250)}), {code: 'WaitTimeout'});
@@ -1245,7 +1245,7 @@ for (const mode of ['local', 'remote'] as const) {
 
   test(`${mode}: combined status samples the current Result without publishing a revision`, async t => {
     const fixture = await openCombinedControl(t, mode);
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     const settled = await stoppedRun(run);
     await requireCombined(fixture.directory);
     for (let read = 0; read < 2; read++) {
@@ -1263,7 +1263,7 @@ for (const mode of ['local', 'remote'] as const) {
 
   test(`${mode}: combined cancellation lookup distinguishes a different revision of the same operation`, async t => {
     const fixture = await openCombinedControl(t, mode);
-    const run = await fixture.client.start(program);
+    const run = await fixture.client.run(program);
     await run.wait({signal: AbortSignal.timeout(10_000)});
     await requireCombined(fixture.directory);
     const {control} = await run.status();
@@ -1304,7 +1304,7 @@ test('HTTPS combined wait observes the original source-free Run after a cold Hos
       const client = await connect({mode: 'remote', token: 'combined-control',
         endpoint: 'https://127.0.0.1:' + server.address().port + '/'});
       try {
-        const run = await client.start(JSON.parse(program));
+        const run = await client.run(JSON.parse(program));
         assert.equal((await run.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
         console.log(JSON.stringify(run.ref));
       } finally {await client.close();}
@@ -1353,7 +1353,7 @@ test('HTTPS combined wait observes the original source-free Run after a cold Hos
 
 test('HTTPS combined status refuses an unregistered Run with the public access code', async t => {
   const fixture = await openCombinedControl(t, 'remote');
-  const run = await fixture.client.start(program);
+  const run = await fixture.client.run(program);
   await run.wait({signal: AbortSignal.timeout(10_000)});
   await requireCombined(fixture.directory);
   const response = await fetch(new URL('actql/client/0.1/status', fixture.endpoint), {
@@ -1419,7 +1419,7 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
   const requestId = 'uncommitted-cancellation';
   const submissionRef = fixture.client.newSubmission({nonce: requestId});
   const identity = operation === 'run.cancel()' ? {submissionRef} : {requestId};
-  const submit = fixture.client.startSource('FROM control.records |> SELECT id |> ORDER BY id |> RESULT answer',
+  const submit = fixture.client.run('FROM control.records |> SELECT id |> ORDER BY id |> RESULT answer',
     {format: 'aql-text', ...identity, signal});
   void submit.catch(() => {});
   try {
@@ -1493,7 +1493,7 @@ for (const mode of ['local', 'remote'] as const) {
   test(`${mode}: reading past eight deliveries leaves room for another Run`, async t => {
     const fixture = await openCombinedControl(t, mode);
     const {client, directory, endpoint} = fixture;
-    const run = await client.start(program);
+    const run = await client.run(program);
     const state = await run.wait();
     assert.equal(state.status, 'succeeded');
     const rows = [{id: 1}, {id: 2}];
@@ -1523,7 +1523,7 @@ for (const mode of ['local', 'remote'] as const) {
         const run = await client.attach(ref);
         assert.deepEqual(run.ref, ref);
         const rows = await run.result('answer').all();
-        const next = await client.start(JSON.parse(program));
+        const next = await client.run(JSON.parse(program));
         assert.notDeepEqual(next.ref, ref);
         assert.equal((await next.wait()).status, 'succeeded');
         assert.deepEqual(await next.result('answer').all(), rows);

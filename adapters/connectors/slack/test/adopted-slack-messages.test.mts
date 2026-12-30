@@ -23,7 +23,7 @@ const replayFromAnotherProcess = `
   const [settings, source, original] = process.argv.slice(1).map(value => JSON.parse(value));
   const client = await connect(settings);
   try {
-    const run = await client.startSource(source, original);
+    const run = await client.run(source, original);
     const state = await run.wait();
     const rows = state.result_available ? await run.result('messages').all() : undefined;
     if (!state.result_available) {
@@ -105,7 +105,7 @@ async function assertAdoptedSlackMessages(t: TestContext, maxRequests: number, d
     assert.equal(f.state.requests.length, 0);
     if (denyMessages) {
       let refused;
-      await assert.rejects(client.startSource(source, original), error => {
+      await assert.rejects(client.run(source, original), error => {
         refused = getSubmissionOutcome(error);
         assert.partialDeepStrictEqual(refused, {
           kind: 'preparation_failed', problem: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'},
@@ -119,7 +119,7 @@ async function assertAdoptedSlackMessages(t: TestContext, maxRequests: number, d
       return;
     }
     const beforeClaims = exhausted ? sourceClaims(f.directory) : undefined;
-    const run = await client.startSource(source, original);
+    const run = await client.run(source, original);
     const terminal = await run.wait();
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.equal(terminal.status, exhausted ? 'failed' : 'succeeded');
@@ -153,7 +153,7 @@ async function assertAdoptedSlackMessages(t: TestContext, maxRequests: number, d
     const admitted = await client.lookupSubmission(original.submissionRef);
     assert.equal(admitted.kind, 'ready');
     assert.deepEqual(admitted.admission.ref, run.ref);
-    const replay = await client.startSource(source, original);
+    const replay = await client.run(source, original);
     assert.deepEqual(replay.ref, run.ref);
     if (!exhausted) assert.deepEqual(await replay.result('messages').all(), rows);
     assert.deepEqual(exchanges(), expected);

@@ -163,7 +163,7 @@ export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local'
     nonce: `graph-snapshot-${failure}-${mode}`,
   })};
   const source = JSON.stringify(document);
-  const run = await client.startSource(source, options);
+  const run = await client.run(source, options);
   const state = await run.wait({signal: AbortSignal.timeout(15_000)});
   assert.equal(state.status, 'needs_reconciliation');
   assert.deepEqual(state.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
@@ -178,7 +178,7 @@ export async function checkOriginalSnapshotCleanup(t: TestContext, mode: 'local'
     assert.equal(state.result_availability[name].state, 'unavailable');
     await assert.rejects(run.result(name).all());
   }
-  assert.deepEqual((await client.startSource(source, options)).ref, run.ref);
+  assert.deepEqual((await client.run(source, options)).ref, run.ref);
   assert.equal((await run.status()).status, 'needs_reconciliation');
   const observed = await run.reconcile();
   assert.equal(observed.status, 'needs_reconciliation');

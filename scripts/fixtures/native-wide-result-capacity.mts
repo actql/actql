@@ -133,7 +133,7 @@ async function sdkProcess(consumer: string, directory: string, size: Shape, phas
     assert(first || phase === 'cold');
     const saved = first ? undefined : JSON.parse(await readFile(join(directory, 'original.json'), 'utf8')) as Original;
     const submission = saved?.submission ?? client.newSubmission({nonce: size});
-    const started = first ? await client.startSource(await readFile(join(directory, 'wide.sql'), 'utf8'),
+    const started = first ? await client.run(await readFile(join(directory, 'wide.sql'), 'utf8'),
       {format: 'sql', submissionRef: submission}) : undefined;
     const lookup = await client.lookupSubmission(submission);
     assert.equal(lookup.kind, 'ready');

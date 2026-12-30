@@ -28,7 +28,7 @@ async function fixture(t: TestContext, answer: (operation: ClientHostOperation, 
     return operation === 'connect' ? profile : answer(operation, body as SubmitBody);
   }});
   t.after(() => client.close());
-  return {client, calls, submit: () => client.startSource('SELECT 1 AS n',
+  return {client, calls, submit: () => client.run('SELECT 1 AS n',
     {format: 'aql-text', submissionRef, attemptId: attemptRef.attemptId})};
 }
 
@@ -145,7 +145,7 @@ test('typed Submission refusal retains its original snapshot while the caller ed
   const f = await fixture(t, (_operation, body) => ({kind: 'refused', reason: 'authorization',
     attemptRef: body.attemptRef, guarantee: 'attempt_uncommitted_unconsumed'}));
   const parameters: Record<string, {value: string | null}> = {'e\u0301/~🧭': {value: null}};
-  const pending = f.client.startSource('SELECT 1 AS n\r\n', {format: 'sql', submissionRef,
+  const pending = f.client.run('SELECT 1 AS n\r\n', {format: 'sql', submissionRef,
     parameters, attemptId: 'before-edit'});
   const snapshot = getSubmissionInput(pending);
   parameters['e\u0301/~🧭'].value = 'edited';

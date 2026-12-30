@@ -129,8 +129,8 @@ try {
     if (phase === 'submit' || phase === 'submit-refusal') {
       const source = await readFile(document, 'utf8');
       try {
-        submitted = format === 'json' ? await client.start(JSON.parse(source), {submissionRef})
-          : await client.startSource(source, {format, submissionRef});
+        submitted = format === 'json' ? await client.run(JSON.parse(source), {submissionRef})
+          : await client.run(source, {format, submissionRef});
       } catch (error) {
         if (phase !== 'submit-refusal') throw error;
         assert.equal(error.code, 'SubmissionPreparationFailed');

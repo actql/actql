@@ -29,7 +29,7 @@ export async function open({stateDir}) {
  const ref={namespaceId:'synthetic',authorityScopeCid:'sha256:'+'a'.repeat(64),runDefinitionCid:'sha256:'+createHash('sha256').update(stateDir+process.pid).digest('hex')};
  const run={ref,wait:async()=>({status:'succeeded'}),status:async()=>({status:'succeeded',revision:1}),
   result:()=>({all:async()=>JSON.parse(await readFile(stateDir+'/rows','utf8'))})};
- return {startSource:async(text,options)=>{
+ return {run:async(text,options)=>{
   assert.equal(text,'SELECT 1 AS id');assert.equal(options.format,'sql');
   await event('submit');
   ${fail === 'unknown' ? "if(options.requestId!=='benchmark-seed')throw new Error('Unknown; no resend');" : ''}

@@ -102,7 +102,7 @@ test('the documented Slack connection reads two pages through CLI and SDK and re
   let sdkRunId: string;
   {
     await using client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
-    const run = await client.startSource(query, {format: 'sql',
+    const run = await client.run(query, {format: 'sql',
       submissionRef: client.newSubmission({nonce: 'slack-project-sdk'})});
     sdkRunId = succeeded(await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
     assert.deepEqual(await run.result('users').all(), expected);

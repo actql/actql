@@ -407,7 +407,7 @@ async function refuse(sites: readonly Site[], foreign: boolean) {
     const mappings = foreign ? sites.map(peer => peer.mapping) :
       [{...site.mapping, mappingRef: 'mapping:gh-absent/issue_comments/create-0000000000000000.v1'}];
     const authored = program(mappings, [{node_id: alpha.subjectId, comment: 'must never be sent'}], foreign);
-    await assert.rejects(client.startSource(authored, {format: 'json', submissionRef}));
+    await assert.rejects(client.run(authored, {format: 'json', submissionRef}));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.deepEqual(lookup.submissionRef, submissionRef);
     assert.equal('admission' in lookup, false, 'preparation refusal has no Run');
@@ -424,7 +424,7 @@ async function begin(site: Site, nonce: string, rows: readonly CapturedRow[], co
   return site.withClient(async client => {
     const submissionRef = client.newSubmission({nonce});
     const source = program(members.map(member => member.mapping), rows, members.length > 1);
-    const execution = await client.startSource(source, {format: 'json', submissionRef});
+    const execution = await client.run(source, {format: 'json', submissionRef});
     const waiting = await waitingEffect(execution, confirmed);
     assert.deepEqual(members.map(member => member.observation().sends), sentBefore);
     assert.ok(site.starts().some(ref => ref.runDefinitionCid === execution.ref.runDefinitionCid),
@@ -509,7 +509,7 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
       assert.equal(response.status, 403, operation);
       assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'}, operation);
     }
-    await assert.rejects(reviewer.startSource(program([site.mapping], rows), {format: 'json'}),
+    await assert.rejects(reviewer.run(program([site.mapping], rows), {format: 'json'}),
       {code: 'SubmissionEpochUnavailable'});
     assert.deepEqual(await run.wait({signal: AbortSignal.timeout(5000)}), waiting);
     assert.deepEqual(await run.status(), waiting);

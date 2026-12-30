@@ -182,7 +182,7 @@ test('terminal Content existing authorization callback retains only bounded orig
     async connect({installation}) {
       delivery = diagnosticObserver(installation.authorization.observe);
       return {newSubmission: () => ({request: 'original-before-start'}),
-        async startSource() {starts++;delivery('content_preparation_rejected', detail);throw primary;},
+        async run() {starts++;delivery('content_preparation_rejected', detail);throw primary;},
         async close() {
           closes++;
           const original = JSON.parse(await terminalFs.readFile(join(root, 'capture.primary.json'), 'utf8'));
@@ -220,7 +220,7 @@ test('terminal imported consumer preserves ref before wait, Saved first and thro
       createWorkObservation: () => ({connection: {}, snapshot: () => ({complete: true,
         sourceAcquisitionStarts: recovering ? 0 : 2, modelCallStarts: recovering ? 0 : 2, effectReplacementReturns: 0})}),
       connect: async () => ({newSubmission() {events.push('new');return submissionRef;},
-        async startSource() {
+        async run() {
           events.push('start');assert.equal(recovering, false);
           const submitted = JSON.parse(await terminalFs.readFile(path + '.submission', 'utf8'));
           assert.deepEqual(submitted.submissionRef, submissionRef);

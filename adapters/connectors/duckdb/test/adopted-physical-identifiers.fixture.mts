@@ -24,7 +24,7 @@ async function readOriginal(options) {
     const saved = phase === 'cold' ? JSON.parse(await readFile(handoff, 'utf8')) : undefined;
     const submissionRef = saved?.submissionRef ?? client.newSubmission({nonce: 'physical-identifiers'});
     const program = JSON.parse(await readFile(input, 'utf8'));
-    const run = saved ? await client.attach(saved.ref) : await client.start(program, {submissionRef});
+    const run = saved ? await client.attach(saved.ref) : await client.run(program, {submissionRef});
     const lookup = await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, run.ref);
@@ -33,7 +33,7 @@ async function readOriginal(options) {
     const original = {submissionRef, ref: run.ref, runId: state.run_id, rows: await run.result('answer').all()};
     if (saved) {
       assert.deepEqual(original, saved);
-      const replay = await client.start(program, {submissionRef});
+      const replay = await client.run(program, {submissionRef});
       assert.deepEqual(replay.ref, run.ref);
       assert.equal((await replay.status()).status, 'succeeded');
     } else await writeFile(handoff, JSON.stringify(original), {flag: 'wx'});
@@ -58,7 +58,7 @@ if (phase === 'changed-target') {
       await writeFile(config, JSON.stringify(changed));
       try {
         const program = JSON.parse(await readFile(input, 'utf8'));
-        await assert.rejects(client.start(program));
+        await assert.rejects(client.run(program));
         assert.equal(starts, 0);
         assert.equal(driverResolutions, 0);
       } finally {await writeFile(config, original);}
@@ -206,7 +206,7 @@ try {
   if (fault) {
     const submissionRef = client.newSubmission({nonce: 'staged-result-write-fault'});
     const program = JSON.parse(fs.readFileSync(input, 'utf8'));
-    await assert.rejects(client.start(program, {submissionRef}), {code: 'SubmissionUnknown'});
+    await assert.rejects(client.run(program, {submissionRef}), {code: 'SubmissionUnknown'});
     const failed = fault.evidence();
     assert.equal(failed.failed, 1);
     assert.equal(failed.present, true);

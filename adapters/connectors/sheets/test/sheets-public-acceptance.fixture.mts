@@ -455,7 +455,7 @@ async function preparedAppend(setup: Setup, rows: readonly RawRow[],
   const [mapping] = (await setup.publish(true)).mappings!;
   const first = await setup.openEffect(local);
   const client = first.client ?? await first.as('owner-token');
-  const execution = await client.startSource(appendProgram(mapping, rows), {
+  const execution = await client.run(appendProgram(mapping, rows), {
     format: 'json', submissionRef: client.newSubmission({nonce})});
   const state = await settled(execution);
   return {first, execution, state};
@@ -507,7 +507,7 @@ if (approveLocal) test('Sheets Local SDK submits clear for Native CLI approval a
   const setup = await installation(t, {rangeCommand: 'clear'});
   const [command] = (await setup.publish(true)).commands!;
   const first = await setup.openEffect(true);
-  const run = await first.client.startSource(clearProgram(command.commandRef), {
+  const run = await first.client.run(clearProgram(command.commandRef), {
     format: 'json', submissionRef: first.client.newSubmission({nonce: 'clear-cli'})});
   const pending = await settled(run);
   assert.equal(pending.status, 'waiting_checkpoint', JSON.stringify(pending));
@@ -531,7 +531,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     assert.equal(command.commandRef, 'command:sheet-book.sheets.clear_range.v1');
     const first = await setup.openEffect(local);
     const client = first.client ?? await first.as('owner-token');
-    const execution = await client.startSource(clearProgram(command.commandRef), {
+    const execution = await client.run(clearProgram(command.commandRef), {
       format: 'json', submissionRef: client.newSubmission({nonce: 'clear-once'})});
     const waiting = await settled(execution);
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
@@ -563,7 +563,7 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
   const setup = await installation(t, {rangeCommand: 'clear', faults: [{kind: 'apply-then-lose-reply', method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}]});
   const [command] = (await setup.publish(true)).commands!;
   const first = await setup.openEffect(true), client = first.client;
-  const execution = await client.startSource(clearProgram(command.commandRef), {
+  const execution = await client.run(clearProgram(command.commandRef), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'clear-unknown'})});
   const waiting = await settled(execution);
   assert.equal(waiting.status, 'waiting_checkpoint');
@@ -620,7 +620,7 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
     else assert.equal(checked.report.verdict, 'invalid', JSON.stringify(checked.report));
     assert.equal(setup.api.seen().length, before, label);
     const submissionRef = client.newSubmission({nonce: 'foreign-' + label});
-    await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
+    await assert.rejects(client.run(document, {format: 'json', submissionRef}),
       {code: 'SubmissionNotAccepted'});
     const refused = await client.lookupSubmission(submissionRef);
     assert.equal(refused.kind, 'not_accepted', label);
@@ -648,7 +648,7 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
     assert.doesNotMatch(wire, /command_id|contract_cid|expected_type|resource_kind|input_contract|query_invalid/u);
     if (document !== original) {
       const submissionRef = reader.newSubmission({nonce: 'protected-input'});
-      await assert.rejects(reader.startSource(document, {format: 'json', submissionRef}), {code: 'SubmissionNotAccepted'});
+      await assert.rejects(reader.run(document, {format: 'json', submissionRef}), {code: 'SubmissionNotAccepted'});
       const refused = await reader.lookupSubmission(submissionRef);
       assert.equal(refused.kind, 'not_accepted');
       assert(!JSON.stringify(refused).includes(privateCommand.commandRef));
@@ -677,7 +677,7 @@ test('Sheets range Command and clear distinguish a refused metadata GET from a f
       setup.state.metadataFault = fault;
       const prior = setup.api.seen().length;
       const submissionRef = client.newSubmission({nonce: fault});
-      const run = await client.startSource(program, {format: 'json', submissionRef});
+      const run = await client.run(program, {format: 'json', submissionRef});
       const refused = await settled(run);
       assert.equal(refused.status, 'failed', JSON.stringify(refused));
       assert.equal(refused.terminal_error?.code, code, JSON.stringify(refused));
@@ -705,7 +705,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
     assert.equal(command.resource, 'range_target');
     const first = await setup.openEffect(local);
     const client = first.client ?? await first.as('owner-token');
-    const execution = await client.startSource(rangeProgram(command.commandRef, rows),
+    const execution = await client.run(rangeProgram(command.commandRef, rows),
       {format: 'json', submissionRef: client.newSubmission({nonce: 'range-once'})});
     const waiting = await settled(execution);
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
@@ -738,7 +738,7 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   const first = await setup.openEffect(true);
   const client = first.client;
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
-  const execution = await client.startSource(rangeProgram(command.commandRef, rows),
+  const execution = await client.run(rangeProgram(command.commandRef, rows),
     {format: 'json', submissionRef: client.newSubmission({nonce: 'range-unknown'})});
   const waiting = await settled(execution);
   assert.equal(waiting.status, 'waiting_checkpoint');
@@ -1050,7 +1050,7 @@ test('Sheets read uses the installed public Local and HTTPS owners and retained 
     assert.equal(setup.api.seen().length, 1, 'Host loading does not acquire Source data');
     const submissionRef = client.newSubmission({nonce: 'read-once'});
     let execution;
-    try { execution = await client.startSource(readProgram, {format: 'json', submissionRef}); }
+    try { execution = await client.run(readProgram, {format: 'json', submissionRef}); }
     catch (error) { t.diagnostic(JSON.stringify((error as Diagnostic).outcome?.problem)); throw error; }
     let done;
     try { done = await settled(execution); }
@@ -1063,7 +1063,7 @@ test('Sheets read uses the installed public Local and HTTPS owners and retained 
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
     assert.deepEqual(await execution.result('answer').all(), expected);
     assert.deepEqual(await execution.result('answer').all(), expected);
-    const again = await client.startSource(readProgram, {format: 'json', submissionRef});
+    const again = await client.run(readProgram, {format: 'json', submissionRef});
     assert.deepEqual(again.ref, execution.ref);
     assert.deepEqual(await again.result('answer').all(), expected);
     assert.equal(setup.api.seen().filter(item => item.pathname.endsWith(':getByDataFilter')).length, 1);
@@ -1078,7 +1078,7 @@ test('Sheets grid refuses a page that exceeds its explicit one-cell value allowa
   const setup = await installation(t, {maxValueNodes: 1});
   await setup.publish(false);
   const {client} = await setup.openRead(true);
-  const execution = await client.startSource(readProgram, {format: 'json',
+  const execution = await client.run(readProgram, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'grid-value-node-limit'})});
   const state = await settled(execution);
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1095,7 +1095,7 @@ test('Sheets evaluated formula errors fail the public read without publishing NU
   setup.state.gridRows = errorGridRows;
   await setup.publish(false);
   const {client} = await setup.openRead(false);
-  const execution = await client.startSource(readProgram, {format: 'json',
+  const execution = await client.run(readProgram, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'formula-error'})});
   const state = await settled(execution);
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1111,7 +1111,7 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   const first = await setup.openEffect();
   const client = await first.as('owner-token');
   const rows = [{text: '=literal e\u0301\r\n', number: 0, flag: false}];
-  const execution = await client.startSource(appendProgram(mapping, rows), {
+  const execution = await client.run(appendProgram(mapping, rows), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'append-once'})});
   const held = await settled(execution);
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));

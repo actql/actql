@@ -32,7 +32,7 @@ try {
     assertUnresolved(first);
     await assert.rejects(original.result('records').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
   }
-  const run = await client.startSource(sql, {format: 'sql', submissionRef, signal});
+  const run = await client.run(sql, {format: 'sql', submissionRef, signal});
   assert.deepEqual(run.ref, lookup.admission.ref);
   const state = await run.status({signal});
   if (outcome === 'unknown') {

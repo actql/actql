@@ -212,7 +212,7 @@ try {
     if (original === undefined) {
       run = await phase('start', () => {
         submissionCalls += 1;
-        return connected.startSource(request.text, {format: request.format, submissionRef: retainedSubmission});
+        return connected.run(request.text, {format: request.format, submissionRef: retainedSubmission});
       }, 'submit-intent');
     } else {
       const selected = await phase('saved', () => connected.lookupSubmission(retainedSubmission), 'lookup-submission');

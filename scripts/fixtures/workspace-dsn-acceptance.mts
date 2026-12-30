@@ -121,8 +121,8 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     const submissionB = b.newSubmission({nonce: 'same-business-id'});
     const rejectedSubmission = rotating.newSubmission({nonce: 'must-not-start'});
     const [runA, runB] = await Promise.all([
-      a.start(program, {submissionRef: submissionA}),
-      b.start(program, {submissionRef: submissionB}),
+      a.run(program, {submissionRef: submissionA}),
+      b.run(program, {submissionRef: submissionB}),
     ]);
     assert.equal((await runA.wait()).status, 'succeeded');
     assert.equal((await runB.wait()).status, 'succeeded');
@@ -142,7 +142,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     // A refreshed credential for the same authenticated principal but another
     // Workspace cannot retarget a new submit, request lookup or saved Run.
     refreshed = 'fixture-B';
-    await assert.rejects(rotating.start(program, {submissionRef: rejectedSubmission}), (error: ClientError) => {
+    await assert.rejects(rotating.run(program, {submissionRef: rejectedSubmission}), (error: ClientError) => {
       assert.equal(error.code, 'SubmissionUnknown');
       assert.equal((error.cause as ClientError | undefined)?.code, 'ClientConnectionDenied');
       assert.deepEqual(sdk.getSubmissionInput(error)!.submissionRef, rejectedSubmission);
@@ -156,7 +156,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     refreshed = 'fixture-A-refreshed';
     const restored = await rotating.attach(runA.ref);
     assert.deepEqual(await restored.result('answer').all(), [{id: 1}, {id: 2}]);
-    const replay = await rotating.start(program, {submissionRef: submissionA});
+    const replay = await rotating.run(program, {submissionRef: submissionA});
     assert.deepEqual(replay.ref, runA.ref);
     assert.deepEqual(counts, {A: 1, B: 1});
     await assert.rejects(sdk.connect(uri('B'), {token: 'fixture-A-refreshed'}),

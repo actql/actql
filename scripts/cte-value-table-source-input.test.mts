@@ -63,7 +63,7 @@ test('verified case receipts survive the case block and finish at transport comp
     describe: async () => {descriptions++; return {columns: structuredClone(source.columns)};}};
   const execution = {ref, wait: async () => ({status: 'succeeded'}), result: () => result};
   const client = {newSubmission: (value: {nonce: string}) => (submissionRef = value),
-    startSource: async () => {acceptedRuns = 1; return execution;}, attach: async () => execution,
+    run: async () => {acceptedRuns = 1; return execution;}, attach: async () => execution,
     lookupSubmission: async () => ({kind: 'ready', submissionRef, admission: {ref}}), close: async () => {}};
   {
     await exercisePublicQueryInput(async () => client as unknown as TestClient, {} as ConnectionOptions, {requestPrefix: 'receipt',

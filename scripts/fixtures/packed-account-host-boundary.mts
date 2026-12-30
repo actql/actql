@@ -43,16 +43,16 @@ function assertAcceptedRun(directory: string, legacy: readonly string[]) {
 async function rejectMissingAccount(client: Client) {
   assert.equal(client.profile.submissionEpoch, undefined);
   assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-  await assert.rejects(client.startSource(program, options), {code: 'SubmissionEpochUnavailable'});
+  await assert.rejects(client.run(program, options), {code: 'SubmissionEpochUnavailable'});
 }
 
 async function completeOneRun(client: Client) {
   const submissionRef = client.newSubmission();
-  const run = await client.startSource(program, {...options, submissionRef});
+  const run = await client.run(program, {...options, submissionRef});
   assert.equal((await run.wait()).status, 'succeeded');
   assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
   assert.deepEqual((await client.attach(run.ref)).ref, run.ref);
-  assert.deepEqual((await client.startSource(program, {...options, submissionRef})).ref, run.ref);
+  assert.deepEqual((await client.run(program, {...options, submissionRef})).ref, run.ref);
 }
 
 for (const [setting, authorization] of authorizationSettings) {
@@ -117,7 +117,7 @@ for (const [setting, authorization] of authorizationSettings) {
         await rejectMissingAccount(client);
         assert.equal(journal.transactionCount(directory), afterDiscovery);
         assert.equal(journal.writeCount(directory), beforeConnection);
-        const plan = await client.plan('SELECT 17 AS id', {format: 'sql'});
+        const plan = (await client.explain('SELECT 17 AS id', {format: 'sql'})).plan;
         assert(plan.version === 'actql-plan-view/0.1');
         assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
       } else {
@@ -132,7 +132,7 @@ for (const [setting, authorization] of authorizationSettings) {
           const beforeWrites = journal.writeCount(directory);
           authenticated = identity;
           activeAccount = account;
-          await assert.rejects(client.startSource(program, {...options, submissionRef: original}), error => {
+          await assert.rejects(client.run(program, {...options, submissionRef: original}), error => {
             assert(error instanceof Error && 'code' in error);
             if (expected === 'ClientRunStartDenied') {
               assert.equal(error.code, expected);

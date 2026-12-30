@@ -587,7 +587,7 @@ try {
   const submissionRef = mode === 'produce' ? client.newSubmission() :
     JSON.parse(fs.readFileSync(submissionPath, 'utf8'));
   if (mode === 'produce') fs.writeFileSync(submissionPath, JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
-  const execution = await client.startSource(fs.readFileSync(join(sourceDirectory, input), 'utf8'), {
+  const execution = await client.run(fs.readFileSync(join(sourceDirectory, input), 'utf8'), {
     format: 'json', submissionRef, attemptId: mode === 'produce' ? 'initial-save' : 'recover-save',
   });
   assert.equal(mode, 'replay', 'The original SDK save was allowed to finish');

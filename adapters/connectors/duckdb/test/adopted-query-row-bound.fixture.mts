@@ -147,7 +147,7 @@ export async function checkAdoptedDuckDbQueryRowBound({root, consumer, cli}: {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
     try {
       const submissionRef = client.newSubmission({nonce: 'duckdb-query-source-row-bound'});
-      const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+      const run = await client.run(JSON.stringify(program), {format: 'json', submissionRef});
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       const {sourceReads, sourceReadSessions} = physical.snapshot();
       assert.equal(state.status, 'succeeded', JSON.stringify({state, sourceReads, sourceReadSessions}));
@@ -275,7 +275,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   const physical = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
   try {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
-    async function checkExactOrder(run: Awaited<ReturnType<typeof client.startSource>>, signal: AbortSignal) {
+    async function checkExactOrder(run: Awaited<ReturnType<typeof client.run>>, signal: AbortSignal) {
       const explain = await run.explain({signal});
       assert.deepEqual(explain.run_ref, run.ref);
       const decisions = explain.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
@@ -292,7 +292,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         transferred = witnesses = 0;
         const before = physical.snapshot().sourceReadCommands.length;
         const submissionRef = client.newSubmission({nonce});
-        const run = await client.startSource(JSON.stringify(program(residual, offset, count)), {format: 'json', submissionRef});
+        const run = await client.run(JSON.stringify(program(residual, offset, count)), {format: 'json', submissionRef});
         const signal = AbortSignal.timeout(30_000);
         const state = await run.wait({until: 'terminal', signal});
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
@@ -331,7 +331,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
       const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql', signal});
       assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
       assert.equal(physical.snapshot().sourceReadCommands.length, before);
-      const run = await client.startSource(sql, {format: 'sql', signal});
+      const run = await client.run(sql, {format: 'sql', signal});
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.equal(state.control?.physical_stop, 'confirmed');
@@ -405,7 +405,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
         try {
           const submissionRef = client.newSubmission({nonce});
-          const run = await client.startSource(JSON.stringify(program(false)), {format: 'json', submissionRef});
+          const run = await client.run(JSON.stringify(program(false)), {format: 'json', submissionRef});
           const failed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
           assert.equal(failed.status, 'failed');
           assert.equal(failed.result_available, false);

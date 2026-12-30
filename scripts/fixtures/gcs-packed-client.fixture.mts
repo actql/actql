@@ -71,7 +71,7 @@ try {
       const checked = await client.check(program, {kind: 'program', scope: 'bound_input'}) as {report: {verdict: string; coverage: unknown}};
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report.coverage));
       assert.deepEqual(credential!.observation(), before);
-      const run = await client.start(program);
+      const run: Awaited<ReturnType<Client['attach']>> = await client.run(program);
       assert.equal((await run.wait({signal})).status, 'succeeded');
       const description = await run.result('files').describe();
       const rows = await run.result('files').all() as CaptureRow[];

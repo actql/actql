@@ -29,7 +29,7 @@ test('public Local publishes and reopens all 100 aliases including distinct proj
         stages: [{id: 'main', inputs: {}, steps: [{as: 'v', values: {
           schema: {x: {type: 'number', nullable: false}, y: {type: 'number', nullable: false}}, rows,
         }}], results: {x: {from: 'v', fields: ['x']}, y: {from: 'v', fields: ['y']}}}], results};
-      const run = await db.start(program);
+      const run = await db.run(program);
       const state = await run.wait({signal: AbortSignal.timeout(60_000)});
       assert.equal(state.status, 'succeeded');
       assert.equal(state.control.physical_stop, 'confirmed');
@@ -83,10 +83,10 @@ test('normal Local close preserves accepted publication through immediate prewai
     let first = await open({stateDir}), sibling, reopened;
     try {
       if (mode === 'sibling') sibling = await open({stateDir});
-      const run = await first.startSource('SELECT 7 AS v', {format: 'sql'});
+      const run = await first.run('SELECT 7 AS v', {format: 'sql'});
       if (mode === 'prewait') assert.equal((await run.wait()).status, 'succeeded');
       await first.close();
-      await assert.rejects(first.startSource('SELECT 8 AS v', {format: 'sql'}));
+      await assert.rejects(first.run('SELECT 8 AS v', {format: 'sql'}));
       if (sibling !== undefined) {
         const original = await sibling.attach(run.ref);
         assert.equal((await original.wait()).status, 'succeeded');

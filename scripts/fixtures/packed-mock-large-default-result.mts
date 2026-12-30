@@ -13,7 +13,7 @@ const client = await connect({mode: 'local', profile: 'mock'});
 try {
   let run;
   if (phase === 'fresh') {
-    run = await client.startSource(JSON.stringify(largeDefaultResultProgram), {format: 'json'});
+    run = await client.run(JSON.stringify(largeDefaultResultProgram), {format: 'json'});
     const state = await run.wait({signal});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
   } else {

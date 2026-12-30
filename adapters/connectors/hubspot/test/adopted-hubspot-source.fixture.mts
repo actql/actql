@@ -224,7 +224,7 @@ async function openSdk(
   const client = await connect({mode: 'remote', endpoint, token, durability: 'durable'});
   return {
     check: client.check.bind(client), attach: client.attach.bind(client),
-    newSubmission: client.newSubmission.bind(client), startSource: client.startSource.bind(client),
+    newSubmission: client.newSubmission.bind(client), run: client.run.bind(client),
     async close() {
       try {await client.close();} finally {await stop();}
     },
@@ -252,7 +252,7 @@ for (const enoughRequests of [true, false]) {
     const client = await openSdk(t, fixture, 'Local');
     try {
       const submissionRef = client.newSubmission({nonce: 'hubspot-retry-account'});
-      const run = await client.startSource(sql, {format: 'sql', submissionRef});
+      const run = await client.run(sql, {format: 'sql', submissionRef});
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       const retried = [expectedRequests[0], ...expectedRequests];
       if (enoughRequests) {
@@ -310,12 +310,12 @@ for (const transport of ['Local', 'HTTPS'] as const) {
       assert.deepEqual(check.report.runnable, {verdict: 'yes', reasons: []});
       assert.equal(observed().length, 5);
       const submission = client.newSubmission({nonce: 'hubspot-sdk'});
-      const execution = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      const execution = await client.run(sql, {format: 'sql', submissionRef: submission});
       sdkRef = execution.ref;
       sdkState = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assertSucceeded(sdkState);
       assert.deepEqual(await execution.result('records').all(), rows);
-      const repeated = await client.startSource(sql, {format: 'sql', submissionRef: submission});
+      const repeated = await client.run(sql, {format: 'sql', submissionRef: submission});
       assert.deepEqual(repeated.ref, sdkRef);
       assert.deepEqual(await repeated.result('records').all(), rows);
       await Promise.all([
@@ -360,13 +360,13 @@ for (const {outcome, title, code, requests} of rejectedReads) {
     const client = await openSdk(t, fixture, 'Local');
     try {
       const submissionRef = client.newSubmission({nonce: 'hubspot-refusal'});
-      const run = await client.startSource(sql, {format: 'sql', submissionRef});
+      const run = await client.run(sql, {format: 'sql', submissionRef});
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assert.equal(state.status, 'failed', JSON.stringify(state));
       assert.equal(state.control?.physical_stop, 'confirmed');
       assert.equal(state.terminal_error?.code, code);
       await assert.rejects(run.result('records').all(), {code: 'ResultUnavailable'});
-      const repeated = await client.startSource(sql, {format: 'sql', submissionRef});
+      const repeated = await client.run(sql, {format: 'sql', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
       assert.deepEqual(await repeated.status(), state);
       assert.deepEqual(fixture.observed(), expectedRequests.slice(0, requests));
@@ -389,7 +389,7 @@ test('Adopted HubSpot keeps a 102-column declared Source and its complete result
     assert.equal(fields.length, 102);
     const query = `SELECT ${fields.join(', ')} FROM hubspot.companies |> RESULT records`;
     const submission = client.newSubmission({nonce: 'hubspot-wide'});
-    const run = await client.startSource(query, {format: 'sql', submissionRef: submission});
+    const run = await client.run(query, {format: 'sql', submissionRef: submission});
     state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     ref = run.ref;
     assertSucceeded(state);

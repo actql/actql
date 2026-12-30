@@ -523,7 +523,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
     await using oldSelection = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory}});
     const submission = oldSelection.newSubmission({nonce: 'calendar-project-before'});
-    const execution = await oldSelection.startSource(oldQuery, {format: 'sql', submissionRef: submission});
+    const execution = await oldSelection.run(oldQuery, {format: 'sql', submissionRef: submission});
     const completed = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assertClean(completed);
     await assertSdkResult(execution);
@@ -545,7 +545,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
     assert(saved.some(record => record.namespace === 'client_runs'));
     const credentialBaseline = credentialOpens;
     const stale = oldSelection.newSubmission({nonce: 'calendar-project-stale'});
-    await assert.rejects(oldSelection.startSource(oldQuery, {format: 'sql', submissionRef: stale}), error => {
+    await assert.rejects(oldSelection.run(oldQuery, {format: 'sql', submissionRef: stale}), error => {
       assert(error instanceof ClientError);
       t.diagnostic(`Stale selection submission: ${error.code}`);
       return true;
@@ -590,7 +590,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
     {principal: 'local-cli', connection: 'local'});
   try {
     await using client = await remote.connect();
-    const execution = await client.startSource(newQuery, {format: 'sql',
+    const execution = await client.run(newQuery, {format: 'sql',
       submissionRef: client.newSubmission({nonce: 'calendar-project-https'})});
     assertClean(await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
     assert.deepEqual(await execution.result(resultName).all(), rows);
@@ -659,7 +659,7 @@ async function testProjectCalendarExplicitAccount(t: TestContext) {
     assert.equal(values.report.verdict, 'verified', 'The explicit Account can Check an ordinary query');
     assertProjectCalendarSourceProtected(await client.check(newQuery, options));
     const submissionRef = client.newSubmission({nonce: 'calendar-project-explicit-account'});
-    await assert.rejects(client.startSource(newQuery, {format: 'sql', submissionRef}), ClientError);
+    await assert.rejects(client.run(newQuery, {format: 'sql', submissionRef}), ClientError);
   }
   assert.deepEqual(await readFile(accountPath), account);
   assert.deepEqual(requests(), [], 'The newly adopted connection performs no physical GET');
@@ -763,7 +763,7 @@ async function testFileCompute(t: TestContext) {
     assert.deepEqual(requests(), []);
     assert.equal(physical.attempts(), 0);
     submissionRef = client.newSubmission({nonce: program.id});
-    const execution = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    const execution = await client.run(JSON.stringify(program), {format: 'json', submissionRef});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assertClean(state);
     assert.equal(state.result_available, true);
@@ -1087,7 +1087,7 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
       subtest.diagnostic(JSON.stringify({model, check: checked.outcome,
         runnable: checked.outcome === 'completed' ? checked.report.runnable : undefined}));
       const submission = client.newSubmission({nonce: `calendar-model-${model}`});
-      const outcome = await client.start(program, {submissionRef: submission}).then(async run => ({
+      const outcome = await client.run(program, {submissionRef: submission}).then(async run => ({
         run, state: await run.wait({
           ...(model === 'delegated' ? {} : {until: 'terminal'}), signal: AbortSignal.timeout(15_000),
         }),
@@ -1317,7 +1317,7 @@ if (process.argv[2] === modelColdMode) {
         assert.deepEqual(requests(), []);
       }
       const submissionRef = client.newSubmission({nonce: 'calendar-serialize'});
-      const execution = await client.startSource(source, {format: 'aql-text', submissionRef});
+      const execution = await client.run(source, {format: 'aql-text', submissionRef});
       const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assertClean(state);
       const serialized = assertCalendarContentRows(await execution.result(resultName).all(),
@@ -1390,7 +1390,7 @@ if (process.argv[2] === modelColdMode) {
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
       assert.deepEqual(requests(), []);
       submissionRef = client.newSubmission({nonce: 'calendar-database-sdk'});
-      original = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+      original = await client.run(JSON.stringify(program), {format: 'json', submissionRef});
       assertClean(await original.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
       assert.deepEqual(await original.result('main').all(), expected);
     } finally {
@@ -1444,7 +1444,7 @@ if (process.argv[2] === modelColdMode) {
       await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory}});
       const submissionRef = client.newSubmission({nonce: 'calendar-graph-output'});
-      const run = await client.startSource(program, {format: 'aql-text', submissionRef});
+      const run = await client.run(program, {format: 'aql-text', submissionRef});
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assertClean(state);
       assert.deepEqual(await run.result(resultName).all(), expected);
@@ -1570,7 +1570,7 @@ if (process.argv[2] === modelColdMode) {
       assert.equal(validation.report.verdict, 'verified');
       assert.deepEqual(requests(), expectedRequests);
       sdkSubmission = client.newSubmission({nonce: sdkId});
-      const execution = await client.startSource(listProgram(sdkId), {format: 'json', submissionRef: sdkSubmission});
+      const execution = await client.run(listProgram(sdkId), {format: 'json', submissionRef: sdkSubmission});
       sdkRef = execution.ref;
       assert.notDeepEqual(sdkRef, ref);
       sdkState = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
@@ -1666,7 +1666,7 @@ if (process.argv[2] === modelColdMode) {
 
       const signal = AbortSignal.timeout(20_000);
       const submissionRef = client.newSubmission({nonce: `calendar-stop-after-ok-${transport}`});
-      const submitted = client.startSource(listProgram('cancel-after-successful-receipt'), {format: 'json', submissionRef, signal});
+      const submitted = client.run(listProgram('cancel-after-successful-receipt'), {format: 'json', submissionRef, signal});
       try {
         await Promise.race([waiting.promise, submitted.then(() => assert.fail('Source finished before its held reply'))]);
         assert.deepEqual(requests(), expectedRequests.slice(0, 1));
@@ -1751,7 +1751,7 @@ if (process.argv[2] === modelColdMode) {
       });
       const signal = AbortSignal.timeout(20_000);
       const submissionRef = client.newSubmission({nonce: `calendar-stop-during-retry-${transport}`});
-      const submitted = client.startSource(listProgram('cancel-after-receipt'), {format: 'json', submissionRef, signal});
+      const submitted = client.run(listProgram('cancel-after-receipt'), {format: 'json', submissionRef, signal});
       try {
         await Promise.race([waiting.promise, submitted.then(() => assert.fail('Source finished before the retry wait'))]);
         assert.deepEqual(requests(), expectedRequests.slice(0, 1));
@@ -1817,7 +1817,7 @@ if (process.argv[2] === modelColdMode) {
     const signal = AbortSignal.timeout(30_000);
     const id = `calendar-active-${transport}`;
     const submissionRef = client.newSubmission({nonce: id});
-    const submitted = client.startSource(listProgram(id), {format: 'json', submissionRef, signal});
+    const submitted = client.run(listProgram(id), {format: 'json', submissionRef, signal});
     let observations = 0;
     try {
       await Promise.race([
@@ -1881,7 +1881,7 @@ if (process.argv[2] === modelColdMode) {
     const signal = AbortSignal.timeout(30_000);
     const stop = new AbortController();
     const start = (client: typeof first, name: string, submissionRef: SubmissionReference, signal: AbortSignal) =>
-      client.startSource(listProgram(name), {format: 'json', submissionRef, signal});
+      client.run(listProgram(name), {format: 'json', submissionRef, signal});
     const firstRef = first.newSubmission({nonce: 'first'});
     const otherRef = other.newSubmission({nonce: 'next'});
     const stoppedRef = other.newSubmission({nonce: 'stopped'});

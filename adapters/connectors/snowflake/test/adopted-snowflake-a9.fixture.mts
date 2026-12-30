@@ -43,7 +43,7 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'obse
     try {
       await writeFile(record, JSON.stringify(submission), {flag: 'wx', mode: 0o600});
       try {
-        reference = (await client.startSource(sql, {format: 'sql', submissionRef: submission, signal})).ref;
+        reference = (await client.run(sql, {format: 'sql', submissionRef: submission, signal})).ref;
       } catch (issue) {
         t.diagnostic(JSON.stringify({stage: "initial-start", physicalRequests: fixture.requests().length}));
         if (!unresolved) throw issue;
@@ -165,7 +165,7 @@ for (const entrance of ['Local', 'HTTPS', 'filtered Local'] as const) {
       assert.deepEqual(checked.report?.runnable, {verdict: 'yes', reasons: []});
       assert.deepEqual(fixture.requests(), []);
       const submissionRef = client.newSubmission({nonce: `snowflake-named-${entrance.replace(' ', '-').toLowerCase()}`});
-      const run = await client.startSource(query, {format: 'sql', submissionRef});
+      const run = await client.run(query, {format: 'sql', submissionRef});
       assert.equal((await run.wait({signal: AbortSignal.timeout(20_000)})).status, 'succeeded');
       const result = run.result('usage');
       assert.deepEqual((await result.describe()).columns, [
@@ -176,7 +176,7 @@ for (const entrance of ['Local', 'HTTPS', 'filtered Local'] as const) {
       assert.deepEqual(await result.all(), rows);
       assert.deepEqual(await result.all(), rows);
       assert.deepEqual(await (await client.attach(run.ref)).result('usage').all(), rows);
-      const repeated = await client.startSource(query, {format: 'sql', submissionRef});
+      const repeated = await client.run(query, {format: 'sql', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
       assert.deepEqual(await repeated.result('usage').all(), rows);
       const sends = fixture.requests();

@@ -51,7 +51,7 @@ try {
   let refusal: FixtureFailure | undefined;
   report.submits++;
   try {
-    const unexpected = await client.startSource(document, {format: 'sql'});
+    const unexpected = await client.run(document, {format: 'sql'});
     report.unexpectedRef = unexpected.ref;
     await writeFile('budget-unexpected-ref.json', JSON.stringify(unexpected.ref), {flag: 'wx', mode: 0o600});
   } catch (error) {refusal = error as FixtureFailure;}
@@ -66,7 +66,7 @@ try {
       attempt: getSubmissionAttempt(refusal)}, report.requestMemory, document);
   } catch (error) {report.controlFailureCode = (error as FixtureFailure).code; throw refusal;}
   report.submits++;
-  const run = await client.startSource('SELECT 7 AS n', {format: 'sql'});
+  const run = await client.run('SELECT 7 AS n', {format: 'sql'});
   report.recoveryRef = run.ref;
   await save(); // Accepted original survives a failed wait or first close.
   const state = await run.wait();

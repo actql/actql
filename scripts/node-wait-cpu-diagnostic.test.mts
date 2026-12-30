@@ -79,7 +79,7 @@ test('original producer and digest precede exact-source checkout and the one con
 });
 
 test('one wait is profiled with existing budgets while original all EOF and first close are retained', () => {
-  assert.equal([...actor.matchAll(/client\.startSource\(/gu)].length, 1);
+  assert.equal([...actor.matchAll(/client\.run\(/gu)].length, 1);
   assert.equal([...actor.matchAll(/run\.wait\(/gu)].length, 1);
   assert.equal([...actor.matchAll(/post\('Profiler.start'\)/gu)].length, 1);
   assert(actor.indexOf("span('profiler-setup'") < actor.indexOf("span('wait-100000'"));
@@ -89,5 +89,5 @@ test('one wait is profiled with existing budgets while original all EOF and firs
   assert.match(actor, /report\.stream = \{\s*rows, eof: true, exact: true\s*\}/u);
   assert(actor.includes("span('FIRST-close', () => client.close())"));
   assert.match(actor, /report\.aliveScopedFD, \{\s*before: 0, after: 0\s*\}/u);
-  assert.doesNotMatch(actor, /client\.attach|client\.approve|client\.cancel|startSource.*retry/u);
+  assert.doesNotMatch(actor, /client\.attach|client\.approve|client\.cancel|run.*retry/u);
 });

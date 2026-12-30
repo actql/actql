@@ -407,7 +407,7 @@ for (const withComment of [false, true]) {
         results: {r: {from: 'comments', fields}}}],
       results: {issues: {from: {stage: 'acquire', result: 'r'}}}});
     const submissionRef = client.newSubmission({nonce: 'github-comment-subjects'});
-    const run = await client.startSource(source, {format: 'json', submissionRef});
+    const run = await client.run(source, {format: 'json', submissionRef});
     const state = await run.wait();
     const requests = setup.api.seen().slice(before);
     assert.equal(state.status, 'succeeded', `${state.status} after ${requests.length} provider requests: ${JSON.stringify(state)}`);
@@ -491,7 +491,7 @@ async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
   };
   const {client} = await setup.openAdopted();
   const submissionRef = client.newSubmission({nonce: 'github-uneven-budget-' + executionBytes});
-  const run = await client.startSource(program, {format: 'json', submissionRef});
+  const run = await client.run(program, {format: 'json', submissionRef});
   return {run, client, setup, submissionRef};
 }
 
@@ -516,7 +516,7 @@ test('uneven GitHub pages stop at a refused execution reservation without anothe
   await assert.rejects(run.result('issues').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   assert.equal(listings(setup.api).length, 1);
   const requests = setup.api.seen().length;
-  const attaching = await client.startSource(program, {format: 'json', submissionRef});
+  const attaching = await client.run(program, {format: 'json', submissionRef});
   assert.deepEqual(attaching.ref, run.ref);
   assert.equal(setup.api.seen().length, requests);
 });
@@ -600,7 +600,7 @@ testAdopted('public Client reads published GitHub Issues to a Named Result', asy
   const {client, close} = await open(mode);
   // The Host start restored the publication without provider I/O.
   assert.equal(setup.api.seen().length, 1);
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-read-1'})});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -657,7 +657,7 @@ async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, s
   const peer = await open('https');
   const signal = AbortSignal.timeout(15_000);
   const submissionRef = original.client.newSubmission({nonce});
-  const submission = original.client.startSource(authored, {format: 'json', signal, submissionRef});
+  const submission = original.client.run(authored, {format: 'json', signal, submissionRef});
   void submission.catch(() => {});
   try {
     const [ref] = await Promise.race([
@@ -712,7 +712,7 @@ async function verifyGitHubPeerCancellation(t: TestContext, mode: AdoptedMode, s
       for (const name of results) {
         await assert.rejects(cold.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
       }
-      assert.deepEqual((await reopened.client.startSource(authored, {format: 'json',
+      assert.deepEqual((await reopened.client.run(authored, {format: 'json',
         signal, submissionRef})).ref, ref);
     }
     assert.equal(listings(setup.api).length, requestsBeforeStop);
@@ -751,7 +751,7 @@ testAdopted('installed row source retains public output across Host reopen',
     const open = await setup.adopt({results: ['issues', 'audit']});
     const {client, close} = await open(mode);
     const submissionRef = client.newSubmission({nonce: 'github-retained-read'});
-    const run = await client.startSource(document, {format: 'json', submissionRef});
+    const run = await client.run(document, {format: 'json', submissionRef});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const expected = [{number: '1', title: 'Issue 1', author: 'octocat'},
@@ -763,7 +763,7 @@ testAdopted('installed row source retains public output across Host reopen',
     const reads = listings(setup.api).length;
     assert.equal(reads, 2);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
-    const resent = await client.startSource(document, {format: 'json', submissionRef});
+    const resent = await client.run(document, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, run.ref);
     assert.equal(listings(setup.api).length, reads);
     await client.close();
@@ -814,7 +814,7 @@ testAdopted('retained acquired rows feed numeric group slots and two consumers',
     };
     const open = await setup.adopt({results: ['grouped', 'consumed_a', 'consumed_b']});
     const {client, close} = await open(mode);
-    const run = await client.startSource(JSON.stringify(document), {format: 'json',
+    const run = await client.run(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-group'})});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -842,7 +842,7 @@ testAdopted('retained acquired rows feed numeric group slots and two consumers',
     empty.stages[2].results.r.fields = ['n'];
     empty.stages[3].steps = [{select: ['total', 'mean'], as: 'out'}];
     empty.stages[3].results.r.fields = ['total', 'mean'];
-    const emptyRun = await client.startSource(JSON.stringify(empty), {format: 'json',
+    const emptyRun = await client.run(JSON.stringify(empty), {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-empty-numeric-group'})});
     const emptyState = await emptyRun.wait();
     assert.equal(emptyState.status, 'succeeded', JSON.stringify(emptyState));
@@ -893,7 +893,7 @@ testAdopted('retained GitHub rows keep Event times through a fixed window', asyn
     consumed: {from: {stage: 'consumer', result: 'r'}}};
   const open = await setup.adopt({results: ['windowed', 'consumed']});
   const {client, close} = await open(mode);
-  const run = await client.startSource(JSON.stringify(document), {format: 'json',
+  const run = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-retained-fixed-events'})});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -931,7 +931,7 @@ test('retained row source admits its exact row ceiling and refuses one more',
     await setup.publish();
     const open = await setup.adopt();
     const {client, close} = await open();
-    const exact = await client.startSource(program, {format: 'json',
+    const exact = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-retained-exact-row-ceiling'})});
     const exactState = await exact.wait();
     assert.equal(exactState.status, 'succeeded', JSON.stringify(exactState));
@@ -942,7 +942,7 @@ test('retained row source admits its exact row ceiling and refuses one more',
     assert.equal(beforeExtra, 1);
     repository.issues.push({number: 101});
     const submissionRef = client.newSubmission({nonce: 'github-retained-one-over-row-ceiling'});
-    const excess = await client.startSource(program, {format: 'json',
+    const excess = await client.run(program, {format: 'json',
       submissionRef});
     const excessState = await excess.wait();
     assert.equal(excessState.status, 'failed', JSON.stringify(excessState));
@@ -959,14 +959,14 @@ test('retained row source admits its exact row ceiling and refuses one more',
     [{first: 100, after: null}, {first: 100, after: null}]);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
     const requests = setup.api.seen().length;
-    const resent = await client.startSource(program, {format: 'json',
+    const resent = await client.run(program, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, excess.ref);
     assert.equal(setup.api.seen().length, requests);
     await client.close();
     await close();
     const reopened = await open();
-    const cold = await reopened.client.startSource(program, {format: 'json',
+    const cold = await reopened.client.run(program, {format: 'json',
       submissionRef});
     assert.deepEqual(cold.ref, excess.ref);
     const coldState = await cold.status();
@@ -1091,7 +1091,7 @@ testAdopted('adopted GitHub Sites retain the original joined Named Results', asy
   assert.equal(setup.api.seen().length, beforeOpen);
   const document = JSON.stringify(twoRowSourceProgram());
   const submissionRef = client.newSubmission({nonce: 'github-adopted-two-source-join'});
-  const run = await client.startSource(document, {format: 'json', submissionRef});
+  const run = await client.run(document, {format: 'json', submissionRef});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const {joined, consumedA, consumedB} = githubJoinedResults();
@@ -1100,7 +1100,7 @@ testAdopted('adopted GitHub Sites retain the original joined Named Results', asy
   assert.deepEqual(await run.result('consumed_b').all(), consumedB);
   assert.deepEqual(listings(setup.api).map(request => request.variables.id), ['R_hello', 'R_hello', 'R_copy']);
   assert.deepEqual(await carrierSnapshots(setup.root), []);
-  const resent = await client.startSource(document, {format: 'json', submissionRef});
+  const resent = await client.run(document, {format: 'json', submissionRef});
   assert.deepEqual(resent.ref, run.ref);
   assert.equal(listings(setup.api).length, 3);
   await client.close();
@@ -1131,7 +1131,7 @@ testAdopted('retained two-source Join feeds an Events window and consumer', asyn
   const open = await setup.adopt({githubPair: true, results: ['windowed', 'consumed'],
     observe: cleanups.observe});
   const {client, close} = await open(mode);
-  const run = await client.startSource(JSON.stringify(document), {format: 'json',
+  const run = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-two-source-events-window'})});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1175,7 +1175,7 @@ testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', as
   const wire = JSON.stringify(document);
   const {client, close} = await open(mode);
   const submissionRef = client.newSubmission({nonce: 'github-duckdb-retained-events-window'});
-  const run = await client.startSource(wire, {format: 'json', submissionRef});
+  const run = await client.run(wire, {format: 'json', submissionRef});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const expected = [
@@ -1233,7 +1233,7 @@ testAdopted('two-source Events filter failure retains the original unpublished R
   const document = failingTwoSourceEventsWindowProgram();
   const submissionRef = client.newSubmission({nonce: 'github-two-source-events-failure'});
   const signal = AbortSignal.timeout(15_000);
-  const run = await client.startSource(document, {format: 'json', submissionRef, signal});
+  const run = await client.run(document, {format: 'json', submissionRef, signal});
   const state = await run.wait({signal});
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.control?.physical_stop, 'confirmed');
@@ -1244,7 +1244,7 @@ testAdopted('two-source Events filter failure retains the original unpublished R
   }
   assert.deepEqual(listings(setup.api).map(read => read.variables.id), ['R_hello', 'R_hello', 'R_copy']);
   const requests = setup.api.seen().length;
-  assert.deepEqual((await client.startSource(document, {format: 'json', submissionRef, signal})).ref, run.ref);
+  assert.deepEqual((await client.run(document, {format: 'json', submissionRef, signal})).ref, run.ref);
   await close();
   assert.deepEqual(cleanups.map(detail => detail.ref), [run.ref]);
   const usage = cleanups[0].resourceUsage;
@@ -1306,7 +1306,7 @@ testAdopted('adopted GitHub and DuckDB join their original inputs and reopen col
     const beforeDuckDB = duckDbReads();
     const wire = JSON.stringify(program);
     const submissionRef = client.newSubmission({nonce: program.id});
-    const run = await client.startSource(wire, {format: 'json', submissionRef});
+    const run = await client.run(wire, {format: 'json', submissionRef});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     for (const [name, rows] of Object.entries(expected)) {
@@ -1316,7 +1316,7 @@ testAdopted('adopted GitHub and DuckDB join their original inputs and reopen col
     const completedDuckDB = duckDbReads();
     assert.ok(completedDuckDB.sourceReads > beforeDuckDB.sourceReads);
     assert.ok(completedDuckDB.sourceOpens > beforeDuckDB.sourceOpens);
-    const replay = await client.startSource(wire, {format: 'json', submissionRef});
+    const replay = await client.run(wire, {format: 'json', submissionRef});
     assert.deepEqual(replay.ref, run.ref);
     assert.equal(listings(setup.api).length - beforeGitHub, 2);
     assert.deepEqual(duckDbReads(), completedDuckDB);
@@ -1359,7 +1359,7 @@ for (const source of ['github', 'duckdb'] as const) {
       const submissionRef = client.newSubmission({nonce: document.id});
       const problem = {code: 'ACTQL_E_ACCOUNT_DENIED', classification: 'operation_failed'};
       let refused: unknown;
-      await assert.rejects(client.startSource(JSON.stringify(document), {format: 'json', submissionRef}), error => {
+      await assert.rejects(client.run(JSON.stringify(document), {format: 'json', submissionRef}), error => {
         assert.ok(error instanceof ClientError);
         assert.equal(error.code, 'SubmissionPreparationFailed');
         refused = getSubmissionOutcome(error);
@@ -1401,7 +1401,7 @@ testAdopted('a failed second row source preserves first-input cleanup without pu
     assert.equal(setup.api.seen().length, beforeOpen);
     const document = JSON.stringify(twoRowSourceProgram());
     const submissionRef = client.newSubmission({nonce: 'github-two-source-second-fails'});
-    const run = await client.startSource(document, {format: 'json',
+    const run = await client.run(document, {format: 'json',
       submissionRef});
     const state = await run.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1411,7 +1411,7 @@ testAdopted('a failed second row source preserves first-input cleanup without pu
     assert.deepEqual(listings(setup.api).map(request => request.variables.id),
       ['R_hello', 'R_hello', 'R_copy']);
     const requests = setup.api.seen().length;
-    const resent = await client.startSource(document, {format: 'json',
+    const resent = await client.run(document, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, run.ref);
     assert.equal(setup.api.seen().length, requests);
@@ -1454,7 +1454,7 @@ testAdopted('retained row source does not publish after a later page fails',
     const open = await setup.adopt();
     const {client, close} = await open(mode);
     const submissionRef = client.newSubmission({nonce: 'github-retained-later-page-failure'});
-    const run = await client.startSource(program, {format: 'json',
+    const run = await client.run(program, {format: 'json',
       submissionRef});
     const state = await run.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1464,7 +1464,7 @@ testAdopted('retained row source does not publish after a later page fails',
     // The adopted Store owns both Result payloads and temporary allocations.
     const stored = await readdir(join(setup.root, 'state', 'results'));
     assert.deepEqual(stored.filter(name => name !== '.actql-publication.lock'), []);
-    const resent = await client.startSource(program, {format: 'json',
+    const resent = await client.run(program, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, run.ref);
     assert.equal(listings(setup.api).length, 2);
@@ -1512,7 +1512,7 @@ testAdopted('a rate limit stated in an HTTP 200 stops the Run without a Result',
       body: {data: null, errors: [{type: 'RATE_LIMITED',
         message: 'API rate limit exceeded'}]}});
     const {client} = await setup.openAdopted(mode);
-    const execution = await client.startSource(program, {format: 'json',
+    const execution = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'github-read-limited'})});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1524,7 +1524,7 @@ testAdopted('a rate limit stated in an HTTP 200 stops the Run without a Result',
 // provider's state changes after publication.
 const failsWithoutResult = async (setup: Setup, requestId: string, mode: AdoptedMode) => {
   const {client} = await setup.openAdopted(mode);
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
   const state = await execution.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1551,7 +1551,7 @@ testAdopted('A, then a same-name B, then A again: every request stays on A', asy
     finally { original.answer = answer; }
   };
   const {client} = await setup.openAdopted(mode);
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-read-aba'})});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1621,7 +1621,7 @@ test('an empty body is published as an empty string, not NULL', async t => {
     {number: 1, body: ''}, {number: 2, body: 'text'}];
   await setup.publish();
   const {client} = await setup.openAdopted();
-  const execution = await client.startSource(bodyProgram, {format: 'json',
+  const execution = await client.run(bodyProgram, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-body-1'})});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1674,7 +1674,7 @@ testAdopted('accounted GitHub pages charge complete raw responses exactly once',
     };
     const document = twoRowSourceProgram();
     document.id = `github-raw-body-${padding}`;
-    const run = await client.startSource(JSON.stringify(document), {format: 'json',
+    const run = await client.run(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: `github-raw-body-${padding}`})});
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1726,7 +1726,7 @@ testAdopted('a parser-refused GitHub raw response remains charged without a Resu
     }});
   const {client, close} = await open(mode);
   const document = JSON.stringify(twoRowSourceProgram());
-  const run = await client.startSource(document, {format: 'json',
+  const run = await client.run(document, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-raw-parser-refusal'})});
   const state = await run.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1755,7 +1755,7 @@ testAdopted('an adopted Run charges a malformed GitHub response and publishes no
     if (name === 'dispatch_cleanup_completed') observations.push(detail);
   }});
   const {client, close} = await open(mode);
-  const run = await client.startSource(program, {format: 'json',
+  const run = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-raw-parser-refusal'})});
   const state = await run.wait();
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1785,7 +1785,7 @@ testAdopted('GitHub acquisition-only Named Result publishes through its original
   input.id = 'github-acquisition-result';
   input.stages = [input.stages[0]];
   input.results.issues.from.stage = 'acquire';
-  const execution = await client.startSource(JSON.stringify(input), {format: 'json',
+  const execution = await client.run(JSON.stringify(input), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'github-acquisition-result'})});
   const state = await execution.wait();
   // The original Result-placement selector chooses whole input before Query
@@ -1800,13 +1800,13 @@ testAdopted('GitHub acquisition-only Named Result publishes through its original
   assert.deepEqual(starts, [execution.ref]);
   // The common Whole Source result tests in installed_whole_source_result_js_wbtest
   // exercise the individual acquisition and Compute steps on this original Plan.
-  const plan = await execution.plan();
+  const plan = await execution.explain();
   await client.close();
   await close();
   const reopened = await open(mode === 'https' ? 'local' : 'https');
   const saved = await reopened.client.attach(execution.ref);
   assert.deepEqual(saved.ref, execution.ref);
-  assert.deepEqual(await saved.plan(), plan);
+  assert.deepEqual(await saved.explain(), plan);
   assert.deepEqual(await saved.result('issues').all(), expected);
   assert.deepEqual(starts, [execution.ref]);
   assert.equal(setup.api.seen().length, before + 2);

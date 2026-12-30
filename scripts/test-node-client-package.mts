@@ -170,7 +170,7 @@ async function checkColumns(result, expected, label) {
 for (const input of cases) {
   const client = await connect({mode: 'local', installation: {directory: '.state-' + input.name}});
   try {
-    const execution = await client.startSource(input.text, {format: input.format, requestId: 'req-' + input.name});
+    const execution = await client.run(input.text, {format: input.format, requestId: 'req-' + input.name});
     assert.equal((await execution.wait()).status, 'succeeded', input.name);
     for (const [name, expected] of Object.entries(input.results)) {
       const result = execution.result(name);
@@ -1229,7 +1229,7 @@ export async function verifyAcquiredLostAck(acquiredDocument, expectedRows) {
       }
       return reply;
     };
-    checkedFailure = assert.rejects(client.startSource(acquiredDocument,
+    checkedFailure = assert.rejects(client.run(acquiredDocument,
       {format: 'json', requestId: 'packed-acquired-lost-ack',
         parameters: {minimum: 1}, signal}), error => {
       assert.equal(error.code, 'SubmissionUnknown');
@@ -1341,7 +1341,7 @@ const pairQueryDocument = readFileSync('query-pair.json', 'utf8');
 const pairExpectedRows = JSON.parse(readFileSync(
   'query-pair.expected-rows.json', 'utf8'));
 async function checkQueryPair(client, suffix) {
-  const execution = await client.startSource(pairQueryDocument,
+  const execution = await client.run(pairQueryDocument,
     {format: 'json', requestId: 'packed-query-pair-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('answer').all(), pairExpectedRows);
@@ -1356,7 +1356,7 @@ async function checkOrderScopes(client, suffix) {
     ['equal-selected-expressions', [{a: 2, b: 2}, {a: 3, b: 3}]],
     ['distinct-equal-selected-expressions', [{a: 2, b: 2}, {a: 3, b: 3}]],
   ]) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1374,13 +1374,13 @@ async function checkOrderScopes(client, suffix) {
     ['distinct-selected-order', [{x: 30}, {x: 80}, {x: 120}]],
     ['selected-expression-order', [{x: 31}, {x: 81}, {x: 121}]],
   ]) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
     assert.deepEqual(await execution.result('answer').all(), expected);
   }
-  const failed = await client.startSource(
+  const failed = await client.run(
     readFileSync('failing-hidden-order.json', 'utf8'),
     {format: 'json', requestId: 'packed-failing-hidden-order-' + suffix});
   const state = await failed.wait();
@@ -1388,7 +1388,7 @@ async function checkOrderScopes(client, suffix) {
   await assert.rejects(failed.result('answer').all());
 }
 async function checkConcat(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('concat-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-concat-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1398,7 +1398,7 @@ async function checkConcat(client, suffix) {
   ]);
 }
 async function checkValuesCte(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('values-cte-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-values-cte-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1411,7 +1411,7 @@ async function checkPipeSnapshots(client, suffix) {
       {old_x: 1, old_y: 2, x: 2, y: 1}]],
     ['pipe-drop-old', [{old_x: 2, y: 1}, {old_x: 1, y: 2}]],
   ]) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1423,19 +1423,19 @@ async function checkNullOrder(client, suffix) {
     ['null-order-asc', [{a: null}, {a: 1}, {a: 2}]],
     ['null-order-desc', [{a: 2}, {a: 1}, {a: null}]],
   ]) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     assert.equal((await execution.wait()).status, 'succeeded');
     assert.deepEqual(await execution.result('answer').all(), expected);
   }
-  const paged = await client.startSource(readFileSync('paged-query.json', 'utf8'),
+  const paged = await client.run(readFileSync('paged-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-paged-query-' + suffix});
   assert.equal((await paged.wait()).status, 'succeeded');
   assert.deepEqual(await paged.result('answer').all(), [{a: 1}, {a: 2}]);
 }
 async function checkGlobalCounts(client, suffix) {
   for (const name of ['count-nullable', 'count-variety', 'count-empty']) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1454,14 +1454,14 @@ async function checkNumericAggregate(client, suffix) {
       {id: 4, total: 5, average: 5 / 3},
     ]],
   ]) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     assert.equal((await execution.wait()).status, 'succeeded');
     assert.deepEqual(await execution.result('answer').all(), expected);
   }
 }
 async function checkAnalyticPeers(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('analytic-peers.json', 'utf8'),
     {format: 'json', requestId: 'packed-analytic-peers-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1470,7 +1470,7 @@ async function checkAnalyticPeers(client, suffix) {
       {id: 2, ranking: 1, dense: 1}]);
 }
 async function checkJoinSubquery(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('join-subquery.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-subquery-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1478,17 +1478,17 @@ async function checkJoinSubquery(client, suffix) {
     [{left_id: 2, right_id: 2}]);
 }
 async function checkCteJoinBody(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('cte-join-body.json', 'utf8'),
     {format: 'json', requestId: 'packed-cte-join-body-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('answer').all(), [{id: 2}]);
-  const computed = await client.startSource(
+  const computed = await client.run(
     readFileSync('computed-cte-join-body.json', 'utf8'),
     {format: 'json', requestId: 'packed-computed-cte-join-body-' + suffix});
   assert.equal((await computed.wait()).status, 'succeeded');
   assert.deepEqual(await computed.result('answer').all(), [{total: 4}]);
-  const ordered = await client.startSource(
+  const ordered = await client.run(
     readFileSync('ordered-cte-join.json', 'utf8'),
     {format: 'json', requestId: 'packed-ordered-cte-join-' + suffix});
   const orderedStatus = await ordered.wait();
@@ -1498,7 +1498,7 @@ async function checkCteJoinBody(client, suffix) {
     [{x: 2}, {x: 1}, {x: 2}]);
 }
 async function checkFilteredSubqueryJoin(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('filtered-subquery-join.json', 'utf8'),
     {format: 'json', requestId: 'packed-filtered-subquery-join-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1506,7 +1506,7 @@ async function checkFilteredSubqueryJoin(client, suffix) {
     [{a: 2, d: null}]);
 }
 async function checkFullUsingValues(client, suffix) {
-  const execution = await client.startSource(fullUsingValuesDocument,
+  const execution = await client.run(fullUsingValuesDocument,
     {format: 'json', requestId: 'packed-full-using-values-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(sortedRows(await execution.result('answer').all()),
@@ -1529,7 +1529,7 @@ const sortedRows = rows => rows.map(row => JSON.stringify(row)).sort();
 async function checkJoinCases(client, suffix) {
   const cases = JSON.parse(readFileSync('join-cases.json', 'utf8'));
   for (const [kind, expected] of cases) {
-    const execution = await client.startSource(
+    const execution = await client.run(
       readFileSync('join-' + kind + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-join-' + kind + '-' + suffix});
     const status = await execution.wait();
@@ -1537,36 +1537,36 @@ async function checkJoinCases(client, suffix) {
     assert.deepEqual(sortedRows(await execution.result('answer').all()),
       sortedRows(expected));
   }
-  const execution = await client.startSource(readFileSync('join-pipe.json', 'utf8'),
+  const execution = await client.run(readFileSync('join-pipe.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-pipe-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(sortedRows(await execution.result('answer').all()),
     sortedRows(cases[0][1]));
-  const computed = await client.startSource(
+  const computed = await client.run(
     readFileSync('join-computed.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-computed-' + suffix});
   assert.equal((await computed.wait()).status, 'succeeded');
   assert.deepEqual(await computed.result('answer').all(),
     [{total: 2, label: 'x'}, {total: 2, label: 'x'}]);
-  const distinct = await client.startSource(
+  const distinct = await client.run(
     readFileSync('join-distinct.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-distinct-' + suffix});
   assert.equal((await distinct.wait()).status, 'succeeded');
   assert.deepEqual(await distinct.result('answer').all(), [{a: 1}]);
-  const computedLeft = await client.startSource(
+  const computedLeft = await client.run(
     readFileSync('join-computed-left.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-computed-left-' + suffix});
   assert.equal((await computedLeft.wait()).status, 'succeeded');
   assert.deepEqual(await computedLeft.result('answer').all(),
     [{total: 2, label: 'x'}, {total: 2, label: 'x'},
       {total: null, label: null}, {total: null, label: null}]);
-  const filteredLeft = await client.startSource(
+  const filteredLeft = await client.run(
     readFileSync('join-filtered-left.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-filtered-left-' + suffix});
   assert.equal((await filteredLeft.wait()).status, 'succeeded');
   assert.deepEqual(await filteredLeft.result('answer').all(),
     [{a: 2}, {a: null}]);
-  const prefilteredLeft = await client.startSource(
+  const prefilteredLeft = await client.run(
     readFileSync('join-prefiltered-left.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-prefiltered-left-' + suffix});
   assert.equal((await prefilteredLeft.wait()).status, 'succeeded');
@@ -1576,7 +1576,7 @@ async function checkJoinCases(client, suffix) {
     ['filtered-demand', [{ratio: 10}]],
     ['case-demand', [{ratio: 0}, {ratio: 10}]],
   ]) {
-    const attempt = await client.startSource(readFileSync('join-' + name + '.json',
+    const attempt = await client.run(readFileSync('join-' + name + '.json',
       'utf8'), {format: 'json', requestId: 'packed-join-' + name + '-'
         + suffix});
     assert.equal((await attempt.wait()).status, 'succeeded');
@@ -1584,21 +1584,21 @@ async function checkJoinCases(client, suffix) {
   }
 }
 async function checkOrderedJoin(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('join-ordered.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-ordered-' + suffix});
   const status = await execution.wait();
   assert.equal(status.status, 'succeeded', JSON.stringify(status));
   assert.deepEqual(await execution.result('answer').all(),
     [{a: 2, d: null}, {a: 1, d: 'x'}]);
-  const hidden = await client.startSource(
+  const hidden = await client.run(
     readFileSync('join-hidden-order.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-hidden-order-' + suffix});
   const hiddenStatus = await hidden.wait();
   assert.equal(hiddenStatus.status, 'succeeded', JSON.stringify(hiddenStatus));
   assert.deepEqual(await hidden.result('answer').all(),
     [{x: 2}, {x: 1}, {x: 1}]);
-  const collision = await client.startSource(
+  const collision = await client.run(
     readFileSync('join-alias-priority.json', 'utf8'),
     {format: 'json', requestId: 'packed-join-alias-priority-' + suffix});
   const collisionStatus = await collision.wait();
@@ -1607,7 +1607,7 @@ async function checkOrderedJoin(client, suffix) {
   assert.deepEqual(await collision.result('answer').all(), [{d: 2}]);
 }
 async function checkCollectionQuery(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('collection-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-collection-' + suffix});
   const status = await execution.wait();
@@ -1615,13 +1615,13 @@ async function checkCollectionQuery(client, suffix) {
   const rows = await execution.result('answer').all();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].labels, 'y|x|x|n');
-  const keyed = await client.startSource(
+  const keyed = await client.run(
     readFileSync('keyed-collection-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-keyed-collection-' + suffix});
   const keyedStatus = await keyed.wait();
   assert.equal(keyedStatus.status, 'succeeded', JSON.stringify(keyedStatus));
   assert.deepEqual(await keyed.result('answer').all(), [{ids: [2, 1]}]);
-  const piped = await client.startSource(
+  const piped = await client.run(
     readFileSync('keyed-pipe-collection-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-keyed-pipe-collection-' + suffix});
   const pipeStatus = await piped.wait();
@@ -1629,7 +1629,7 @@ async function checkCollectionQuery(client, suffix) {
   assert.deepEqual(await piped.result('answer').all(), [{ids: [2, 1]}]);
 }
 async function checkFailedProgram(client, source, requestId, resultNames) {
-  const submit = () => client.startSource(source, {format: 'json', requestId});
+  const submit = () => client.run(source, {format: 'json', requestId});
   const execution = await submit();
   const status = await execution.wait();
   assert.equal(status.status, 'failed', JSON.stringify(status));
@@ -1646,7 +1646,7 @@ async function checkFailedProgram(client, source, requestId, resultNames) {
 }
 async function checkSetQueries(client, suffix) {
   for (const [name, expected] of setExpectations) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1658,7 +1658,7 @@ async function checkChainedSet(client, suffix) {
   const expected = [{a: 3, b: 'z'}, {a: 2, b: 'y'},
     {a: 2, b: 'y'}, {a: 1, b: 'x'}];
   for (const name of ['chained-set-sql', 'chained-set-pipe']) {
-    const execution = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const execution = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1681,7 +1681,7 @@ async function checkCapturedSet(client, suffix) {
     ['captured-set', capturedSetDocument],
     ['captured-pipe-set', readFileSync('captured-pipe-set-query.json', 'utf8')],
   ]) {
-    const execution = await client.startSource(document,
+    const execution = await client.run(document,
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const status = await execution.wait();
     assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1695,7 +1695,7 @@ async function checkCapturedSet(client, suffix) {
     ['captured-intersect', [{id: 3}, {id: 2}]],
     ['captured-except', []],
   ]) {
-    const current = await client.startSource(readFileSync(name + '.json', 'utf8'),
+    const current = await client.run(readFileSync(name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-' + name + '-' + suffix});
     const settled = await current.wait();
     assert.equal(settled.status, 'succeeded', JSON.stringify(settled));
@@ -1705,7 +1705,7 @@ async function checkCapturedSet(client, suffix) {
 }
 async function checkCapturedCte(client, suffix) {
   const beforeSingle = physicalSourceStatements.length;
-  const execution = await client.startSource(capturedCteDocument,
+  const execution = await client.run(capturedCteDocument,
     {format: 'json', requestId: 'packed-captured-cte-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   const beforeSingleRead = physicalSourceStatements.length;
@@ -1718,7 +1718,7 @@ async function checkCapturedCte(client, suffix) {
     beforeSingle;
   if (suffix === 'local') assert.ok(singleAcquisitionStatements > 0);
   const beforeReuse = physicalSourceStatements.length;
-  const reused = await client.startSource(reusedCteDocument,
+  const reused = await client.run(reusedCteDocument,
     {format: 'json', requestId: 'packed-reused-cte-' + suffix});
   assert.equal((await reused.wait()).status, 'succeeded');
   const beforeReusedRead = physicalSourceStatements.length;
@@ -1735,30 +1735,30 @@ async function checkCapturedCte(client, suffix) {
     assert.equal(physicalSourceStatements.length - beforeReuse,
       singleAcquisitionStatements);
   }
-  const using = await client.startSource(usingCteDocument,
+  const using = await client.run(usingCteDocument,
     {format: 'json', requestId: 'packed-using-cte-' + suffix});
   assert.equal((await using.wait()).status, 'succeeded');
   assert.deepEqual(sortedRows(await using.result('answer').all()),
     sortedRows([{id: 3}, {id: 3}, {id: 2}, {id: 3}, {id: 3}]));
-  const fullUsing = await client.startSource(fullUsingCteDocument,
+  const fullUsing = await client.run(fullUsingCteDocument,
     {format: 'json', requestId: 'packed-full-using-cte-' + suffix});
   assert.equal((await fullUsing.wait()).status, 'succeeded');
   assert.deepEqual(sortedRows(await fullUsing.result('answer').all()),
     sortedRows([{id: 2, left_id: 2, right_id: null},
       {id: 3, left_id: null, right_id: 3}]));
-  const chained = await client.startSource(chainedCteDocument,
+  const chained = await client.run(chainedCteDocument,
     {format: 'json', requestId: 'packed-chained-cte-' + suffix});
   assert.equal((await chained.wait()).status, 'succeeded');
   assert.deepEqual(await chained.result('answer').all(),
     [{id: 3}, {id: 2}, {id: 3}]);
-  const joinedBody = await client.startSource(capturedCteJoinBodyDocument,
+  const joinedBody = await client.run(capturedCteJoinBodyDocument,
     {format: 'json', requestId: 'packed-captured-cte-join-body-' + suffix});
   assert.equal((await joinedBody.wait()).status, 'succeeded');
   assert.deepEqual((await joinedBody.result('answer').all())
     .map(row => ({id: row.id, amount: row.amount})),
   [{id: 3, amount: 30}, {id: 3, amount: 30},
     {id: 3, amount: 30}, {id: 3, amount: 30}]);
-  const computed = await client.startSource(
+  const computed = await client.run(
     readFileSync('captured-computed-cte-join-body.json', 'utf8'),
     {format: 'json', requestId: 'packed-captured-computed-cte-' + suffix});
   assert.equal((await computed.wait()).status, 'succeeded');
@@ -1766,7 +1766,7 @@ async function checkCapturedCte(client, suffix) {
     [{total: 6}, {total: 6}, {total: 6}, {total: 6}]);
 }
 async function checkCapturedSubquery(client, suffix) {
-  const execution = await client.startSource(capturedSubqueryDocument,
+  const execution = await client.run(capturedSubqueryDocument,
     {format: 'json', requestId: 'packed-captured-subquery-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('answer').all(),
@@ -1776,7 +1776,7 @@ const distinctQueryDocument = readFileSync('distinct-query.json', 'utf8');
 const distinctExpressionDocument = readFileSync(
   'distinct-expression-query.json', 'utf8');
 async function checkDistinctExpression(client, suffix) {
-  const execution = await client.startSource(distinctExpressionDocument,
+  const execution = await client.run(distinctExpressionDocument,
     {format: 'json', requestId: 'packed-distinct-expression-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('answer').all(),
@@ -1785,14 +1785,14 @@ async function checkDistinctExpression(client, suffix) {
 const groupedQueryDocument = readFileSync('grouped-query.json', 'utf8');
 const aliasGroupedDocument = readFileSync('alias-grouped-query.json', 'utf8');
 async function checkAliasGrouped(client, suffix) {
-  const execution = await client.startSource(aliasGroupedDocument,
+  const execution = await client.run(aliasGroupedDocument,
     {format: 'json', requestId: 'packed-alias-grouped-' + suffix});
   const status = await execution.wait();
   assert.equal(status.status, 'succeeded', JSON.stringify(status));
   assert.deepEqual(await execution.result('answer').all(), [{id: 30, n: 2}]);
 }
 async function checkComputedGrouped(client, suffix) {
-  const execution = await client.startSource(
+  const execution = await client.run(
     readFileSync('computed-grouped-query.json', 'utf8'),
     {format: 'json', requestId: 'packed-computed-grouped-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -1804,7 +1804,7 @@ const analyticQueryDocument = readFileSync('analytic-query.json', 'utf8');
 async function checkAnalyticCases(client, suffix) {
   const cases = JSON.parse(readFileSync('analytic-cases.json', 'utf8'));
   for (const [name, expected] of cases) {
-    const execution = await client.startSource(
+    const execution = await client.run(
       readFileSync('analytic-' + name + '.json', 'utf8'),
       {format: 'json', requestId: 'packed-analytic-' + name + '-' + suffix});
     const status = await execution.wait();
@@ -1820,7 +1820,7 @@ const segmentedDocument = readFileSync('segmented-join-program.json', 'utf8');
 const segmentedResultsDocument = readFileSync(
   'segmented-results-program.json', 'utf8');
 async function checkSegmentedProgram(client, suffix) {
-  const execution = await client.startSource(segmentedDocument, {format: 'json',
+  const execution = await client.run(segmentedDocument, {format: 'json',
     requestId: 'packed-segmented-join-' + suffix});
   const status = await execution.wait();
   assert.equal(status.status, 'succeeded', JSON.stringify(status));
@@ -1832,7 +1832,7 @@ async function checkSegmentedProgram(client, suffix) {
     [{a: 2, d: null}]);
 }
 async function checkSegmentedResults(client, suffix) {
-  const execution = await client.startSource(segmentedResultsDocument,
+  const execution = await client.run(segmentedResultsDocument,
     {format: 'json', requestId: 'packed-segmented-results-' + suffix});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual(await execution.result('answer').all(),
@@ -1841,7 +1841,7 @@ async function checkSegmentedResults(client, suffix) {
 }
 async function runApplication(options, requestId) {
   const client = await connect(options);
-  const execution = await client.startSource(document, {format: 'json', requestId});
+  const execution = await client.run(document, {format: 'json', requestId});
   const settled = await execution.wait();
   assert.equal(settled.status, 'succeeded');
   const rows = await execution.result('answer').all();
@@ -1849,7 +1849,7 @@ async function runApplication(options, requestId) {
 }
 async function runAcquiredApplication(options, requestId) {
   const client = await connect(options);
-  const execution = await client.startSource(acquiredDocument, {format: 'json',
+  const execution = await client.run(acquiredDocument, {format: 'json',
     requestId, parameters: {minimum: 1}});
   assert.equal((await execution.wait()).status, 'succeeded');
   const resultB = execution.result('b');
@@ -1869,11 +1869,11 @@ async function runAcquiredApplication(options, requestId) {
   const originalLookup = await client.lookupSubmission(originalSubmission.submissionRef);
   assert.equal(originalLookup.kind, 'ready');
   assert.deepEqual(originalLookup.admission.ref, execution.ref);
-  const replayed = await client.startSource(acquiredDocument, {format: 'json',
+  const replayed = await client.run(acquiredDocument, {format: 'json',
     requestId, parameters: {minimum: 1}});
   assert.deepEqual(replayed.ref, execution.ref);
   assert.deepEqual(getSubmissionOutcome(replayed).submissionRef, originalSubmission.submissionRef);
-  await assert.rejects(client.startSource(acquiredDocument, {format: 'json',
+  await assert.rejects(client.run(acquiredDocument, {format: 'json',
     requestId, parameters: {minimum: 2}}),
   error => {
     assert.equal(error.code, 'RequestConflict');
@@ -1932,17 +1932,17 @@ assert.equal(valuesLookup.kind, 'ready');
 assert.deepEqual(valuesLookup.admission.ref, execution.ref);
 assert.deepEqual((await installedLocal.attach(execution.ref)).ref,
   execution.ref);
-const valuesQueryLocal = await installedLocal.startSource(valuesQueryDocument,
+const valuesQueryLocal = await installedLocal.run(valuesQueryDocument,
   {format: 'json', requestId: 'packed-query-values-local'});
 assert.equal((await valuesQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await valuesQueryLocal.result('answer').all(),
   [{id: 1}, {id: 2}]);
-const nestedQueryLocal = await installedLocal.startSource(nestedQueryDocument,
+const nestedQueryLocal = await installedLocal.run(nestedQueryDocument,
   {format: 'json', requestId: 'packed-query-nested-values-local'});
 assert.equal((await nestedQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await nestedQueryLocal.result('answer').all(),
   expectedNestedRows);
-const computedValuesQueryLocal = await installedLocal.startSource(
+const computedValuesQueryLocal = await installedLocal.run(
   computedValuesQueryDocument,
   {format: 'json', requestId: 'packed-query-computed-values-local'});
 assert.equal((await computedValuesQueryLocal.wait()).status, 'succeeded');
@@ -1963,7 +1963,7 @@ await checkCteJoinBody(extendedLocal, 'local');
 await checkFilteredSubqueryJoin(extendedLocal, 'local');
 await checkFullUsingValues(extendedLocal, 'local');
 await checkConcat(extendedLocal, 'local');
-const setQueryLocal = await extendedLocal.startSource(setQueryDocument,
+const setQueryLocal = await extendedLocal.run(setQueryDocument,
   {format: 'json', requestId: 'packed-set-query-local'});
 const setQueryLocalStatus = await setQueryLocal.wait();
 assert.equal(setQueryLocalStatus.status, 'succeeded',
@@ -1976,7 +1976,7 @@ await checkCollectionQuery(extendedLocal, 'local');
 await checkFailedProgram(extendedLocal, readFileSync('eager-and-query.json', 'utf8'),
   'packed-eager-and-local', ['answer']);
 await checkOrderedJoin(extendedLocal, 'local');
-const pipeUnionLocal = await extendedLocal.startSource(pipeUnionQueryDocument,
+const pipeUnionLocal = await extendedLocal.run(pipeUnionQueryDocument,
   {format: 'json', requestId: 'packed-pipe-union-local'});
 assert.equal((await pipeUnionLocal.wait()).status, 'succeeded');
 assert.deepEqual(await pipeUnionLocal.result('answer').all(), expectedUnionRows);
@@ -1990,7 +1990,7 @@ const acquiredLocal = await runAcquiredApplication(
     }}},
   'packed-acquired-local');
 assert.deepEqual(localAcquiredCleanups, [acquiredLocal.execution.ref]);
-const capturedQueryLocal = await acquiredLocal.client.startSource(capturedQueryDocument,
+const capturedQueryLocal = await acquiredLocal.client.run(capturedQueryDocument,
   {format: 'json', requestId: 'packed-captured-query-local'});
 assert.equal((await capturedQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await capturedQueryLocal.result('answer').all(),
@@ -2001,30 +2001,30 @@ await checkCapturedSet(acquiredLocal.client, 'local');
 await checkAliasGrouped(acquiredLocal.client, 'local');
 await checkComputedGrouped(acquiredLocal.client, 'local');
 await checkCapturedSubquery(acquiredLocal.client, 'local');
-const distinctQueryLocal = await acquiredLocal.client.startSource(distinctQueryDocument,
+const distinctQueryLocal = await acquiredLocal.client.run(distinctQueryDocument,
   {format: 'json', requestId: 'packed-distinct-query-local'});
 assert.equal((await distinctQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await distinctQueryLocal.result('answer').all(),
   [{id: 2}, {id: 3}]);
 await checkDistinctExpression(acquiredLocal.client, 'local');
-const groupedQueryLocal = await acquiredLocal.client.startSource(groupedQueryDocument,
+const groupedQueryLocal = await acquiredLocal.client.run(groupedQueryDocument,
   {format: 'json', requestId: 'packed-grouped-query-local'});
 assert.equal((await groupedQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await groupedQueryLocal.result('answer').all(),
   [{id: 3, n: 2}]);
-const analyticQueryLocal = await acquiredLocal.client.startSource(analyticQueryDocument,
+const analyticQueryLocal = await acquiredLocal.client.run(analyticQueryDocument,
   {format: 'json', requestId: 'packed-analytic-query-local'});
 assert.equal((await analyticQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await analyticQueryLocal.result('answer').all(),
   [{id: 3, ranking: 3}, {id: 1, ranking: 1},
     {id: 2, ranking: 2}, {id: 3, ranking: 3}]);
-const extendedQueryLocal = await acquiredLocal.client.startSource(extendedQueryDocument,
+const extendedQueryLocal = await acquiredLocal.client.run(extendedQueryDocument,
   {format: 'json', requestId: 'packed-extended-query-local'});
 assert.equal((await extendedQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await extendedQueryLocal.result('answer').all(),
   [{id: 3, adjusted: 31}, {id: 1, adjusted: null},
     {id: 2, adjusted: 21}, {id: 3, adjusted: 31}]);
-const pipeSetQueryLocal = await acquiredLocal.client.startSource(pipeSetQueryDocument,
+const pipeSetQueryLocal = await acquiredLocal.client.run(pipeSetQueryDocument,
   {format: 'json', requestId: 'packed-pipe-set-query-local'});
 assert.equal((await pipeSetQueryLocal.wait()).status, 'succeeded');
 assert.deepEqual(await pipeSetQueryLocal.result('answer').all(),
@@ -2032,7 +2032,7 @@ assert.deepEqual(await pipeSetQueryLocal.result('answer').all(),
     {old_id: 1, old_amount: null, id: null, amount: 1},
     {old_id: 2, old_amount: 20, id: 20, amount: 2},
     {old_id: 3, old_amount: 30, id: 30, amount: 3}]);
-const pipeSetGroupedLocal = await acquiredLocal.client.startSource(
+const pipeSetGroupedLocal = await acquiredLocal.client.run(
   pipeSetGroupedDocument,
   {format: 'json', requestId: 'packed-pipe-set-grouped-local'});
 assert.equal((await pipeSetGroupedLocal.wait()).status, 'succeeded');
@@ -2040,7 +2040,7 @@ assert.deepEqual(await pipeSetGroupedLocal.result('answer').all(),
   [{id: 20, n: 1}, {id: 30, n: 2}]);
 assert.deepEqual((await acquiredLocal.client.attach(
   acquiredLocal.execution.ref)).ref, acquiredLocal.execution.ref);
-const acquiredStarted = await acquiredLocal.client.start(
+const acquiredStarted = await acquiredLocal.client.run(
   JSON.parse(acquiredDocument), {requestId: 'packed-acquired-start',
     parameters: {minimum: 1}});
 assert.equal((await acquiredStarted.wait()).status, 'succeeded');
@@ -2066,7 +2066,7 @@ const nullable = JSON.parse(document);
 nullable.id = 'client-nullable-values';
 nullable.stages[0].steps[0].values.schema.id.nullable = true;
 nullable.stages[0].steps[0].values.rows = [{id: null}, {id: 3}];
-const nullableRun = await extendedLocal.startSource(JSON.stringify(nullable),
+const nullableRun = await extendedLocal.run(JSON.stringify(nullable),
   {format: 'json', requestId: 'packed-nullable-values'});
 assert.equal((await nullableRun.wait()).status, 'succeeded');
 assert.deepEqual(await nullableRun.result('answer').all(),
@@ -2074,7 +2074,7 @@ assert.deepEqual(await nullableRun.result('answer').all(),
 const empty = JSON.parse(document);
 empty.id = 'client-empty-values';
 empty.stages[0].steps[0].values.rows = [];
-const emptyRun = await extendedLocal.startSource(JSON.stringify(empty),
+const emptyRun = await extendedLocal.run(JSON.stringify(empty),
   {format: 'json', requestId: 'packed-empty-values'});
 assert.equal((await emptyRun.wait()).status, 'succeeded');
 assert.deepEqual(await emptyRun.result('answer').all(), []);
@@ -2083,7 +2083,7 @@ computed.id = 'client-values-filtered';
 computed.stages[0].steps.push({filter: 'id > 1', as: 'filtered'});
 computed.stages[0].results.rows.from = 'filtered';
 const computedDocument = JSON.stringify(computed);
-const computedLocal = await extendedLocal.startSource(computedDocument,
+const computedLocal = await extendedLocal.run(computedDocument,
   {format: 'json', requestId: 'packed-computed-local'});
 const computedLocalState = await computedLocal.wait();
 assert.equal(computedLocalState.status, 'succeeded',
@@ -2092,14 +2092,14 @@ assert.deepEqual(await computedLocal.result('answer').all(), [{id: 2}]);
 await checkSegmentedProgram(extendedLocal, 'local');
 await checkSegmentedResults(extendedLocal, 'local');
 await extendedLocal.close();
-const replayedValues = await installedLocal.startSource(document, {format: 'json',
+const replayedValues = await installedLocal.run(document, {format: 'json',
   requestId: 'packed-standard-values'});
 assert.deepEqual(replayedValues.ref, execution.ref);
 assert.deepEqual(getSubmissionOutcome(replayedValues).submissionRef, valuesSubmission.submissionRef);
 const conflictingProgram = JSON.parse(document);
 assert.equal(conflictingProgram.stages[0].steps[0].values.rows[1].id, 2);
 conflictingProgram.stages[0].steps[0].values.rows[1].id = 3;
-await assert.rejects(installedLocal.startSource(JSON.stringify(conflictingProgram),
+await assert.rejects(installedLocal.run(JSON.stringify(conflictingProgram),
   {format: 'json', requestId: 'packed-standard-values'}),
   error => {
     assert.equal(error.code, 'RequestConflict');
@@ -2121,17 +2121,17 @@ const {client: installedRemote, execution: remoteExecution,
   rows: remoteRows} = await runApplication(remoteOptions,
   'packed-remote-values');
 assert.deepEqual(remoteRows, rows);
-const valuesQueryRemote = await installedRemote.startSource(valuesQueryDocument,
+const valuesQueryRemote = await installedRemote.run(valuesQueryDocument,
   {format: 'json', requestId: 'packed-query-values-remote'});
 assert.equal((await valuesQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await valuesQueryRemote.result('answer').all(),
   [{id: 1}, {id: 2}]);
-const nestedQueryRemote = await installedRemote.startSource(nestedQueryDocument,
+const nestedQueryRemote = await installedRemote.run(nestedQueryDocument,
   {format: 'json', requestId: 'packed-query-nested-values-remote'});
 assert.equal((await nestedQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await nestedQueryRemote.result('answer').all(),
   expectedNestedRows);
-const computedValuesQueryRemote = await installedRemote.startSource(
+const computedValuesQueryRemote = await installedRemote.run(
   computedValuesQueryDocument,
   {format: 'json', requestId: 'packed-query-computed-values-remote'});
 assert.equal((await computedValuesQueryRemote.wait()).status, 'succeeded');
@@ -2151,7 +2151,7 @@ await checkJoinSubquery(extendedRemote, 'remote');
 await checkCteJoinBody(extendedRemote, 'remote');
 await checkFilteredSubqueryJoin(extendedRemote, 'remote');
 await checkFullUsingValues(extendedRemote, 'remote');
-const setQueryRemote = await extendedRemote.startSource(setQueryDocument,
+const setQueryRemote = await extendedRemote.run(setQueryDocument,
   {format: 'json', requestId: 'packed-set-query-remote'});
 assert.equal((await setQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await setQueryRemote.result('answer').all(), expectedUnionRows);
@@ -2162,7 +2162,7 @@ await checkCollectionQuery(extendedRemote, 'remote');
 await checkFailedProgram(extendedRemote, readFileSync('eager-and-query.json', 'utf8'),
   'packed-eager-and-remote', ['answer']);
 await checkOrderedJoin(extendedRemote, 'remote');
-const pipeUnionRemote = await extendedRemote.startSource(pipeUnionQueryDocument,
+const pipeUnionRemote = await extendedRemote.run(pipeUnionQueryDocument,
   {format: 'json', requestId: 'packed-pipe-union-remote'});
 assert.equal((await pipeUnionRemote.wait()).status, 'succeeded');
 assert.deepEqual(await pipeUnionRemote.result('answer').all(), expectedUnionRows);
@@ -2177,7 +2177,7 @@ await checkFailedProgram(extendedRemote, JSON.stringify(failingSegmented),
 const acquiredRemote = await runAcquiredApplication(remoteAcquiredOptions,
   'packed-acquired-remote');
 assert.deepEqual(await acquiredRemote.client.lookupRequest('packed-never-submitted'), {kind: 'not_found'});
-const capturedQueryRemote = await acquiredRemote.client.startSource(
+const capturedQueryRemote = await acquiredRemote.client.run(
   capturedQueryDocument,
   {format: 'json', requestId: 'packed-captured-query-remote'});
 assert.equal((await capturedQueryRemote.wait()).status, 'succeeded');
@@ -2189,34 +2189,34 @@ await checkCapturedSet(acquiredRemote.client, 'remote');
 await checkAliasGrouped(acquiredRemote.client, 'remote');
 await checkComputedGrouped(acquiredRemote.client, 'remote');
 await checkCapturedSubquery(acquiredRemote.client, 'remote');
-const distinctQueryRemote = await acquiredRemote.client.startSource(
+const distinctQueryRemote = await acquiredRemote.client.run(
   distinctQueryDocument,
   {format: 'json', requestId: 'packed-distinct-query-remote'});
 assert.equal((await distinctQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await distinctQueryRemote.result('answer').all(),
   [{id: 2}, {id: 3}]);
 await checkDistinctExpression(acquiredRemote.client, 'remote');
-const groupedQueryRemote = await acquiredRemote.client.startSource(
+const groupedQueryRemote = await acquiredRemote.client.run(
   groupedQueryDocument,
   {format: 'json', requestId: 'packed-grouped-query-remote'});
 assert.equal((await groupedQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await groupedQueryRemote.result('answer').all(),
   [{id: 3, n: 2}]);
-const analyticQueryRemote = await acquiredRemote.client.startSource(
+const analyticQueryRemote = await acquiredRemote.client.run(
   analyticQueryDocument,
   {format: 'json', requestId: 'packed-analytic-query-remote'});
 assert.equal((await analyticQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await analyticQueryRemote.result('answer').all(),
   [{id: 3, ranking: 3}, {id: 1, ranking: 1},
     {id: 2, ranking: 2}, {id: 3, ranking: 3}]);
-const extendedQueryRemote = await acquiredRemote.client.startSource(
+const extendedQueryRemote = await acquiredRemote.client.run(
   extendedQueryDocument,
   {format: 'json', requestId: 'packed-extended-query-remote'});
 assert.equal((await extendedQueryRemote.wait()).status, 'succeeded');
 assert.deepEqual(await extendedQueryRemote.result('answer').all(),
   [{id: 3, adjusted: 31}, {id: 1, adjusted: null},
     {id: 2, adjusted: 21}, {id: 3, adjusted: 31}]);
-const pipeSetQueryRemote = await acquiredRemote.client.startSource(
+const pipeSetQueryRemote = await acquiredRemote.client.run(
   pipeSetQueryDocument,
   {format: 'json', requestId: 'packed-pipe-set-query-remote'});
 assert.equal((await pipeSetQueryRemote.wait()).status, 'succeeded');
@@ -2225,7 +2225,7 @@ assert.deepEqual(await pipeSetQueryRemote.result('answer').all(),
     {old_id: 1, old_amount: null, id: null, amount: 1},
     {old_id: 2, old_amount: 20, id: 20, amount: 2},
     {old_id: 3, old_amount: 30, id: 30, amount: 3}]);
-const pipeSetGroupedRemote = await acquiredRemote.client.startSource(
+const pipeSetGroupedRemote = await acquiredRemote.client.run(
   pipeSetGroupedDocument,
   {format: 'json', requestId: 'packed-pipe-set-grouped-remote'});
 assert.equal((await pipeSetGroupedRemote.wait()).status, 'succeeded');
@@ -2235,7 +2235,7 @@ assert.deepEqual(acquiredRemote.b, acquiredLocal.b);
 assert.deepEqual(acquiredRemote.c, acquiredLocal.c);
 assert.deepEqual((await acquiredRemote.client.attach(
   acquiredRemote.execution.ref)).ref, acquiredRemote.execution.ref);
-const acquiredRemoteStarted = await acquiredRemote.client.start(
+const acquiredRemoteStarted = await acquiredRemote.client.run(
   JSON.parse(acquiredDocument), {requestId: 'packed-acquired-remote-start',
     parameters: {minimum: 1}});
 assert.equal((await acquiredRemoteStarted.wait()).status, 'succeeded');
@@ -2252,24 +2252,24 @@ orderedAcquired.stages[2].results.r.from = 'sorted';
 const orderedDocument = JSON.stringify(orderedAcquired);
 const variantLocal = await connect({mode: 'local', owner: 'local',
   durability: 'durable', installation: {directory: process.env.ACTQL_TEST_ACQUIRED_DIRECTORY}});
-const orderedLocal = await variantLocal.startSource(orderedDocument,
+const orderedLocal = await variantLocal.run(orderedDocument,
   {format: 'json', requestId: 'packed-acquired-ordered-local',
     parameters: {minimum: 1}});
 assert.equal((await orderedLocal.wait()).status, 'succeeded');
 assert.deepEqual((await orderedLocal.result('b').all()).map(row => row.id),
   [3, 3, 2]);
-const orderedRemote = await acquiredRemote.client.startSource(orderedDocument,
+const orderedRemote = await acquiredRemote.client.run(orderedDocument,
   {format: 'json', requestId: 'packed-acquired-ordered-remote',
     parameters: {minimum: 1}});
 assert.equal((await orderedRemote.wait()).status, 'succeeded');
 assert.deepEqual((await orderedRemote.result('b').all()).map(row => row.id),
   [3, 3, 2]);
-const emptyLocal = await variantLocal.startSource(acquiredDocument,
+const emptyLocal = await variantLocal.run(acquiredDocument,
   {format: 'json', requestId: 'packed-acquired-empty-local',
     parameters: {minimum: 9}});
 assert.equal((await emptyLocal.wait()).status, 'succeeded');
 assert.deepEqual(await emptyLocal.result('b').all(), []);
-const emptyRemote = await acquiredRemote.client.startSource(acquiredDocument,
+const emptyRemote = await acquiredRemote.client.run(acquiredDocument,
   {format: 'json', requestId: 'packed-acquired-empty-remote',
     parameters: {minimum: 9}});
 assert.equal((await emptyRemote.wait()).status, 'succeeded');
@@ -2283,13 +2283,13 @@ nullableAcquired.stages[2].results.r.fields = ['amount', 'id'];
 const nullableDocument = JSON.stringify(nullableAcquired);
 const expectedNullable = [{id: 1, amount: null}, {id: 2, amount: 20},
   {id: 3, amount: 30}, {id: 3, amount: 30}];
-const nullableLocal = await variantLocal.startSource(nullableDocument,
+const nullableLocal = await variantLocal.run(nullableDocument,
   {format: 'json', requestId: 'packed-acquired-nullable-local',
     parameters: {minimum: 0}});
 assert.equal((await nullableLocal.wait()).status, 'succeeded');
 assert.deepEqual((await nullableLocal.result('b').all())
   .sort((left, right) => left.id - right.id), expectedNullable);
-const nullableRemote = await acquiredRemote.client.startSource(nullableDocument,
+const nullableRemote = await acquiredRemote.client.run(nullableDocument,
   {format: 'json', requestId: 'packed-acquired-nullable-remote',
     parameters: {minimum: 0}});
 assert.equal((await nullableRemote.wait()).status, 'succeeded');
@@ -2297,7 +2297,7 @@ assert.deepEqual((await nullableRemote.result('b').all())
   .sort((left, right) => left.id - right.id), expectedNullable);
 await variantLocal.close();
 await acquiredRemote.client.close();
-const computedRemote = await extendedRemote.startSource(computedDocument,
+const computedRemote = await extendedRemote.run(computedDocument,
   {format: 'json', requestId: 'packed-computed-remote'});
 assert.equal((await computedRemote.wait()).status, 'succeeded');
 assert.deepEqual(await computedRemote.result('answer').all(), [{id: 2}]);
@@ -2326,7 +2326,7 @@ globalThis.fetch = async (url, options) => {
   return reply;
 };
 try {
-  await assert.rejects(installedRemote.startSource(document, {format: 'json',
+  await assert.rejects(installedRemote.run(document, {format: 'json',
     requestId: 'packed-remote-lost-ack'}), error => {
     assert.equal(error.code, 'SubmissionUnknown');
     assert.equal(error.requestId, 'packed-remote-lost-ack');
@@ -2498,7 +2498,7 @@ async function reopen(options, name, filename, expected, replay) {
     const rows = await attached.result(name).all();
     assert.deepEqual(name === 'b' ? rows.map(row => row.id).sort() : rows, expected);
     if (replay) {
-      const repeated = await client.startSource(readFileSync('values.json', 'utf8'),
+      const repeated = await client.run(readFileSync('values.json', 'utf8'),
         {format: 'json', requestId: 'packed-standard-values'});
       assert.deepEqual(repeated.ref, ref);
       assert.deepEqual(getSubmissionOutcome(repeated).submissionRef, submissionRef);

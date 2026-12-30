@@ -33,7 +33,7 @@ test('ordinary Local status keeps the same published revision after reattach', a
   const client = await open({stateDir: directory});
   let reopened: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    const run = await client.startSource('SELECT 9 AS healthy', {
+    const run = await client.run('SELECT 9 AS healthy', {
       format: 'sql', submissionRef: client.newSubmission({nonce: 'status-original'}),
     });
     const terminal = await run.wait({signal: AbortSignal.timeout(15000)});

@@ -55,7 +55,7 @@ async function rows(client: Client, text: string, requestId: string) {
   });
   assert.equal(check.outcome, 'completed');
   assert.equal(check.report.verdict, 'verified');
-  const run = await client.startSource(text, {format: 'aql-text', requestId});
+  const run = await client.run(text, {format: 'aql-text', requestId});
   assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   return run.result('main').all();
 }
@@ -129,7 +129,7 @@ for (const {name, query, classification, binding} of cases) {
       assert.equal(check.outcome, 'completed');
       assert.equal(check.report.verdict, 'verified');
       const submissionRef = client.newSubmission({nonce: name});
-      const run = await client.startSource(query, {format, submissionRef, ...binding});
+      const run = await client.run(query, {format, submissionRef, ...binding});
       const state = await run.wait({signal: AbortSignal.timeout(10000)});
       assert.equal(state.status, 'failed');
       assert.equal(state.control?.physical_stop, 'confirmed');

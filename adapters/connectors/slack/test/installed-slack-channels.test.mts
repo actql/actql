@@ -29,7 +29,7 @@ async function adoptList(t: TestContext, resource: SlackListResource, deny = fal
 async function assertDenied(client: Client, source: string, code: string) {
   const submissionRef = client.newSubmission();
   let original;
-  await assert.rejects(client.startSource(source, {format: 'sql', submissionRef}), error => {
+  await assert.rejects(client.run(source, {format: 'sql', submissionRef}), error => {
     original = getSubmissionOutcome(error);
     assert.partialDeepStrictEqual(original, {kind: 'preparation_failed', problem: {code}, submissionRef});
     return true;
@@ -45,7 +45,7 @@ test('adopted Slack channels publish exact typed rows under their separate resou
     const source = format === 'sql'
       ? `SELECT ${selection} FROM slack.channels ORDER BY id |> RESULT rows`
       : `FROM slack.channels |> SELECT ${selection} |> ORDER BY id |> RESULT rows`;
-    const run = await client.startSource(source, {format});
+    const run = await client.run(source, {format});
     const state = await run.wait({signal: AbortSignal.timeout(20_000)});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
@@ -70,7 +70,7 @@ test('adopted Slack conversations publish DM rows under their own read access', 
   await using client = await connect({mode: 'local', owner: 'local', installation: {directory: f.directory}});
   await assertDenied(client, 'SELECT id FROM slack.channels |> RESULT rows', 'ACTQL_E_ACCOUNT_NO_MATCH');
   assert.deepEqual(f.state.requests, []);
-  const run = await client.startSource(
+  const run = await client.run(
     "SELECT id, kind, user FROM slack.conversations WHERE kind IN ('im', 'mpim') ORDER BY id |> RESULT rows",
     {format: 'sql'});
   const state = await run.wait({signal: AbortSignal.timeout(20_000)});
@@ -100,7 +100,7 @@ test('adopted Slack channel and conversation scope refusals do not retry or publ
     const f = await adoptList(t, resource);
     f.state.pages = [{ok: false, error: 'missing_scope'}];
     await using client = await connect({mode: 'local', owner: 'local', installation: {directory: f.directory}});
-    const run = await client.startSource(`SELECT id FROM slack.${resource} |> RESULT rows`, {format: 'sql'});
+    const run = await client.run(`SELECT id FROM slack.${resource} |> RESULT rows`, {format: 'sql'});
     const state = await run.wait({signal: AbortSignal.timeout(20_000)});
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');

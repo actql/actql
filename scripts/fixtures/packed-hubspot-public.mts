@@ -23,7 +23,7 @@ for (const entrance of ['Local', 'HTTPS']) test(
     assert.deepEqual(report.report!.runnable, {verdict: 'yes', reasons: []});
     assert.equal(f.state.requests.length, 0); assert.equal(f.state.resolutions, 0);
     const submissionRef = f.client.newSubmission({nonce: `hubspot-public-${entrance.toLowerCase()}`});
-    const execution = await f.client.startSource(source, {format: 'sql', submissionRef});
+    const execution = await f.client.run(source, {format: 'sql', submissionRef});
     const state = await execution.wait({signal: AbortSignal.timeout(20000)});
     if (state.status !== 'succeeded') t.diagnostic(inspect({state, observations: f.observations},
       {depth: 8, maxStringLength: 3000}));
@@ -34,7 +34,7 @@ for (const entrance of ['Local', 'HTTPS']) test(
     assert.deepEqual(await result.all(), [expected]);
     const attached = await f.client.attach(execution.ref);
     assert.deepEqual(await attached.result('records').all(), [expected]);
-    const original = await f.client.startSource(source, {format: 'sql', submissionRef});
+    const original = await f.client.run(source, {format: 'sql', submissionRef});
     assert.deepEqual(original.ref, execution.ref);
     assert.deepEqual(await original.result('records').all(), [expected]);
     assert.deepEqual(f.state.requests.map(value => value.path!.split('?')[0]), [

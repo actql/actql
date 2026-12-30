@@ -31,7 +31,7 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
   let db=await open({stateDir:directory});
   let completed=false;
   try{
-   const run=await db.start(program);
+   const run=await db.run(program);
    const observed=await run.wait({signal:AbortSignal.timeout(60000)});
    assert.equal(observed.status,'succeeded',JSON.stringify(observed));
    assert.deepEqual(await run.result('answer0').all(),rows);
@@ -67,7 +67,7 @@ test('ordinary public Values refuses a submission beyond the configured Request 
  let completed = false;
  try {
   const submissionRef = db.newSubmission();
-  await assert.rejects(db.start(program, {submissionRef}), error => {
+  await assert.rejects(db.run(program, {submissionRef}), error => {
    assert.equal(error.code, 'SubmissionUnknown');
    assert.equal(error.cause?.code, 'ClientRequestTooLarge');
    return true;
@@ -91,7 +91,7 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
  try {
   const {relationCountCapacityProgram, relationExecutionByteCapacityProgram} =
    await import('../../scripts/fixtures/relation-count-capacity.mjs');
-  const start = program => db.startSource(JSON.stringify(program), {format: 'json'});
+  const start = program => db.run(JSON.stringify(program), {format: 'json'});
   const small = await start(relationCountCapacityProgram(1));
   assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
   assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
@@ -136,7 +136,7 @@ test('Node Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th m
  let completed = false;
  try {
   for (const count of [10000, 50000]) {
-   const run = await db.startSource(JSON.stringify(relationEqualityCapacityProgram(count)), {format: 'json'});
+   const run = await db.run(JSON.stringify(relationEqualityCapacityProgram(count)), {format: 'json'});
    const status = await run.wait({signal: AbortSignal.timeout(60000)});
    assert.equal(status.status, 'succeeded', JSON.stringify(status));
    assertRelationEqualityRows(await run.result('answer').all(), count);

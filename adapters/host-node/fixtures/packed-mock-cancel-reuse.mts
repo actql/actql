@@ -21,7 +21,7 @@ try {
   for (let index = 0; index < 6; index++) {
     const requestId = `cancel-reuse-${index}`;
     const signal = AbortSignal.timeout(30_000);
-    const run = await client.startSource(query, {format: 'aql', stopBefore: 'commit', requestId, signal});
+    const run = await client.run(query, {format: 'aql', stopBefore: 'commit', requestId, signal});
     const waiting = await run.wait({signal});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     assert.equal(waiting.checkpoint?.kind, 'effect_set');

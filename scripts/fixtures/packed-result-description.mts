@@ -92,7 +92,7 @@ async function verifyUnpublishedResult(recordStart: () => void) {
   let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
   let server: ReturnType<typeof createServer> | undefined;
   let client: Client | undefined;
-  let pending: ReturnType<Client['startSource']> | undefined;
+  let pending: ReturnType<Client['run']> | undefined;
   try {
     host = await openInstalledRemoteHttpHost({directory,
       authorization: {principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
@@ -110,7 +110,7 @@ async function verifyUnpublishedResult(recordStart: () => void) {
     const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
     client = await connect({mode: 'remote', endpoint, token: 'description-token'});
     const submissionRef = client.newSubmission({nonce: 'unpublished-description'});
-    pending = client.startSource('FROM description.records |> SELECT id |> ORDER BY id |> RESULT answer',
+    pending = client.run('FROM description.records |> SELECT id |> ORDER BY id |> RESULT answer',
       {format: 'aql-text', submissionRef, signal});
     await Promise.race([entered.promise, pending.then(() => assert.fail('Source was not held')),
       new Promise<never>((_, reject) => signal.addEventListener('abort',
@@ -180,7 +180,7 @@ for (const mode of ['local', 'remote'] as const) {
   try {
     const completed = [];
     for (const fixture of documents) {
-      const execution = await client.start(fixture.input);
+      const execution = await client.run(fixture.input);
       await execution.wait();
       const result = execution.result('answer');
       const description = await result.describe();
@@ -235,7 +235,7 @@ for (const mode of ['local', 'remote'] as const) {
       let lastGood = original.body;
       try {
         const rows = Array.from({length: 7}, (_, index) => ({a: index + 1, z: 'x'.repeat(10000)}));
-        const streamed = await client.start(program(scalarSchema, ['z', 'a'], rows));
+        const streamed = await client.run(program(scalarSchema, ['z', 'a'], rows));
         await streamed.wait();
         const capture = database.prepare(`
           SELECT capture.record_key, capture.body FROM actql_records AS entry

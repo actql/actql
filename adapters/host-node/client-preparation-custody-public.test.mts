@@ -35,14 +35,14 @@ test('retired Pure preparation preserves saved plan and original lookup after re
   let db = await open({stateDir});
   try {
     const original = program(7), submissionRef = db.newSubmission({nonce:'preparation-custody-original'});
-    const run = await db.start(original,{submissionRef,attemptId:'first'});
+    const run = await db.run(original,{submissionRef,attemptId:'first'});
     assert.equal((await run.wait()).status,'succeeded');
-    const before = await run.plan();
+    const before = await run.explain();
     const ref = run.ref;
     assert.deepEqual(await run.result('answer').all(),[{x:7}]);
     await db.close(); db = await open({stateDir});
     const retained = await db.attach(ref);
-    assert.deepEqual(await retained.plan(),before);
+    assert.deepEqual(await retained.explain(),before);
     assert.deepEqual(await retained.result('answer').all(),[{x:7}]);
     const lookup = await db.lookupSubmission(submissionRef);
     assert.equal(lookup.kind,'ready'); assert.deepEqual(lookup.admission.ref,ref);
@@ -54,11 +54,11 @@ test('concurrent Pure preparation owners cannot retire each other', async t => {
   t.after(cleanup);
   const db = await open({stateDir});
   try {
-    const runs = await Promise.all(Array.from({length:4},(_,n)=>db.start(program(n))));
+    const runs = await Promise.all(Array.from({length:4},(_,n)=>db.run(program(n))));
     await Promise.all(runs.map(async(run,n)=>{
       assert.equal((await run.wait()).status,'succeeded');
       assert.deepEqual(await run.result('answer').all(),[{x:n}]);
-      await run.plan();
+      await run.explain();
     }));
   } finally {await db.close();}
 });
@@ -69,7 +69,7 @@ test('aborting a waiting saved Result read leaves the live delivery and Journal 
   const input = program(0);
   const expected = Array.from({length:16}, (_, x) => ({x}));
   input.stages[0].steps[0].values.rows = expected;
-  const run = await host.start(input);
+  const run = await host.run(input);
   assert.equal((await run.wait()).status,'succeeded');
   const result = run.result('answer');
   const active = result.rows()[Symbol.asyncIterator]();
@@ -99,9 +99,9 @@ test('demanded scalar failure retires the same Pure preparation without poisonin
   const {stateDir, cleanup} = await adoptPreparationFixture('actql-preparation-failure-');
   const db = await open({stateDir});
   try {
-    const run = await db.startSource('SELECT 1 / 0 AS x',{format:'sql'});
+    const run = await db.run('SELECT 1 / 0 AS x',{format:'sql'});
     assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status,'failed');
-    await run.plan();
+    await run.explain();
     assert.deepEqual(await db.sql('SELECT 9 AS x').all(),[{x:9}]);
   } finally {await db.close();await cleanup();}
 });
@@ -119,7 +119,7 @@ test('source-free incremental preparation preserves original submissions across 
       const branches=Array.from({length:count},(_,i)=>`SELECT ${i+1} AS x`).join(' UNION ALL ');
       const query=`SELECT ${aggregate?'SUM(x) AS v':'x'} FROM (${branches})`;
       const submissionRef=db.newSubmission({nonce:`capacity-${aggregate?'sum':'select'}-${count}`});
-      const run=await db.startSource(query,{format:'sql',submissionRef});
+      const run=await db.run(query,{format:'sql',submissionRef});
       const ref=run.ref;
       const expected=aggregate?[{v:count*(count+1)/2}]:Array.from({length:count},(_,i)=>({x:i+1}));
       assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status,'succeeded');
@@ -149,9 +149,9 @@ test('the selected Run Plan refuses replaced compiler bytes without rebuilding t
   const {stateDir, cleanup} = await adoptPreparationFixture('actql-retained-plan-original-');
   const host = await open({stateDir});
   t.after(async () => {await host.close(); await cleanup();});
-  const original = await host.start(program(7));
+  const original = await host.run(program(7));
   assert.equal((await original.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
-  const first = await original.plan();
+  const first = await original.explain();
   const sqlite = new DatabaseSync(join(stateDir, 'state/client.sqlite3'));
   try {
     const rows = sqlite.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
@@ -172,11 +172,11 @@ test('the selected Run Plan refuses replaced compiler bytes without rebuilding t
       const replaced = canonicalJson({...retained, run_observation_originals: typeof representation === 'string'
         ? canonicalJson(replacedEvidence, {dataKeys: true}) : replacedEvidence}, {dataKeys: true});
       assert.equal(exact.run(Buffer.from(replaced), key).changes, 1);
-      await assert.rejects(original.plan(), {code: 'ClientHostFailure'});
+      await assert.rejects(original.explain(), {code: 'ClientHostFailure'});
       assert.deepEqual({...selected.get(key)}, {revision, body: replaced});
     }
     assert.equal(exact.run(Buffer.from(body), key).changes, 1);
-    assert.deepEqual(await original.plan(), first);
+    assert.deepEqual(await original.explain(), first);
     assert.equal((await original.status()).status, 'succeeded');
   } finally {sqlite.close();}
 });
@@ -219,7 +219,7 @@ test('a refused combined Run Write rolls back its original plan and admission to
   const host = await open({stateDir});
   t.after(async () => {await host.close(); await cleanup();});
   const submissionRef = host.newSubmission({nonce: 'original-plan-rollback'});
-  await assert.rejects(host.start(program(3), {submissionRef}), {code: 'SubmissionUnknown'});
+  await assert.rejects(host.run(program(3), {submissionRef}), {code: 'SubmissionUnknown'});
   assert.equal(refused, 1);
   const sqlite = new DatabaseSync(join(stateDir, 'state/client.sqlite3'), {readOnly: true});
   try {
@@ -230,9 +230,9 @@ test('a refused combined Run Write rolls back its original plan and admission to
     const preserved = await host.lookupSubmission(submissionRef);
     assert.equal(preserved.kind, 'preparing');
     allow = true;
-    const successor = await host.start(program(3));
+    const successor = await host.run(program(3));
     assert.equal((await successor.wait()).status, 'succeeded');
-    assert.deepEqual((await successor.plan()).run_ref, successor.ref);
+    assert.deepEqual((await successor.explain()).run_ref, successor.ref);
     assert.equal(count.get('client_runs')?.n, 1);
     assert.equal(count.get('client_run_reference_index')?.n, 1);
   } finally {sqlite.close();}
@@ -250,11 +250,11 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
     }
   });
   host = await open({stateDir});
-  const original = await host.start(program(7));
+  const original = await host.run(program(7));
   const initial = await original.wait({signal: AbortSignal.timeout(10000)});
   assert.equal(initial.status, 'succeeded');
   const expected = await original.explain();
-  const plan = await original.plan();
+  assert(expected.plan_view);
   const description = await original.result('answer').describe();
   assert.equal(expected.explanation.state, 'projected');
   await host.close();
@@ -327,8 +327,12 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
     reads.length = 0;
     readingExplanation = true;
     try {
-      if (code === undefined) assert.deepEqual(await saved.explain(), expected);
-      else await assert.rejects(saved.explain(), {code});
+      const observed = await saved.explain();
+      assert.deepEqual(observed, code === undefined ? expected : {
+        ...expected, explanation: {state: 'refused', code},
+      });
+      assert.deepEqual(observed.plan_view, expected.plan_view);
+      assert.deepEqual(observed.execution_attempts, expected.execution_attempts);
     } finally {
       readingExplanation = false;
     }
@@ -339,7 +343,6 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
     assert.equal(state.run_id, initial.run_id);
     assert.equal(state.status, initial.status);
     assert.deepEqual(state.control, initial.control);
-    assert.deepEqual(await saved.plan(), plan);
     const result = saved.result('answer');
     assert.deepEqual(await result.describe(), description);
     assert.deepEqual(await result.all(), [{x: 7}]);
@@ -379,7 +382,7 @@ async function preparationProcess(directory: string, data: object) {
     try {
       if (input) {
         const identity = missingKey ? {submissionRef: db.newSubmission({nonce: requestId})} : {requestId};
-        await assert.rejects(db.start(input, {...identity, attemptId: 'original-preparation'}), error => {
+        await assert.rejects(db.run(input, {...identity, attemptId: 'original-preparation'}), error => {
           if (!missingKey) assert(error instanceof RequestHeld);
           submitted = getSubmissionOutcome(error);
           assert.equal(submitted?.kind, missingKey ? 'preparation_failed' : 'held');
@@ -462,7 +465,7 @@ async function signedPreparation(t: import('node:test').TestContext,
     assert.deepEqual(counts(), before);
     return;
   }
-  const submitted = producer ? producer.submitted : await db.start(input, {requestId, attemptId: 'original-preparation'}).then(
+  const submitted = producer ? producer.submitted : await db.run(input, {requestId, attemptId: 'original-preparation'}).then(
     () => assert.fail('no Run before a confirmed resolution'), error => {
       if (error instanceof RequestHeld) return getSubmissionOutcome(error);
       throw error;
@@ -592,7 +595,7 @@ async function signedPreparation(t: import('node:test').TestContext,
       if (event === 'physical_start_reserved') starts++;
     }}}});
   try {
-    const refusal = await other.start(input, {requestId: 'refuse-preparation',
+    const refusal = await other.run(input, {requestId: 'refuse-preparation',
       attemptId: 'other-preparation'}).then(() => assert.fail('a new attempt requires its own answer'),
       error => {
         if (error instanceof RequestHeld) return getSubmissionOutcome(error);

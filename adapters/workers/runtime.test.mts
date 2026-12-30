@@ -351,7 +351,7 @@ test('installed Workerd refuses an independently produced Run without admission 
         try {
           const attempted = await session(await open(options), async client => {
             const submissionRef = client.newSubmission({nonce: 'raw-external-materials'});
-            const code = await refusal(() => client.startSource(material, {format: 'json', submissionRef}));
+            const code = await refusal(() => client.run(material, {format: 'json', submissionRef}));
             return {submissionRef, code, lookup: await client.lookupSubmission(submissionRef)};
           });
           const ref = {namespaceId: original.scope_id,

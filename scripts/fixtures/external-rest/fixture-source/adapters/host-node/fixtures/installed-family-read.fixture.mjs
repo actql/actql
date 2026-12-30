@@ -129,7 +129,7 @@ export async function captureInstalledFamilyRead(client, {scenario, paths}) {
     if (Object.hasOwn(scenario.program, 'parameters')) {
       options.parameters = scenario.program.parameters;
     }
-    const execution = await client.startSource(scenario.program.text, options);
+    const execution = await client.run(scenario.program.text, options);
     const ref = originalRef(execution.ref);
     await save(paths.reference, {scenarioId: scenario.id,
       program: scenario.program, ref});

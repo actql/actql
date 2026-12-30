@@ -329,7 +329,7 @@ export async function publicNodeSample(config: SampleConfig) {
     const opening=begin('public-open');client = await open({stateDir: config.stateDir});end(opening);
     report.importAndOpenNs = Number(process.hrtime.bigint() - started);
     const first = process.hrtime.bigint(),submitting=begin('new-run-submission');
-    const original = await client.startSource(healthFixtures.select.text, {format: 'sql',
+    const original = await client.run(healthFixtures.select.text, {format: 'sql',
       requestId:`health-${config.kind}-${config.iteration??0}`});end(submitting);
     report.originalRunSha256 = jsonDigest(original.ref); // Actual original before wait.
     if(config.kind==='cold-existing-state') {

@@ -56,7 +56,7 @@ const reopen = `
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.submissionRef, submissionRef);
     assert.deepEqual(lookup.admission.ref, ref);
-    const run = await client.startSource(source, {format: 'sql', submissionRef});
+    const run = await client.run(source, {format: 'sql', submissionRef});
     const result = run.result('main');
     observation = {ref: run.ref, status: await run.status(), attempts: (await run.explain()).execution_attempts,
       result: await result.describe(), rows: await result.all()};

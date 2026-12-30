@@ -536,7 +536,7 @@ test('planner refusals require the exact original durable preparation outcome', 
       problem: {code: scenario.code}};
     let durableLookups = 0, runObservations = 0;
     const ports = {assert, items: [scenario.item], text: 'original-program', requestId: 'original-request', submissionRef,
-      client: {async startSource() {throw Object.assign(new Error('SubmissionPreparationFailed'),
+      client: {async run() {throw Object.assign(new Error('SubmissionPreparationFailed'),
         {code: 'SubmissionPreparationFailed', outcome});},
         async lookupRequest() {assert.fail('legacy name lookup is not this original submission');},
         async lookupSubmission(ref: unknown) {assert.equal(ref, submissionRef);durableLookups++;return outcome;}},

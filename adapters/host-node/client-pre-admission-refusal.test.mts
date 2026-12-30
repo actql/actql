@@ -29,7 +29,7 @@ test('adopted Values retains checker refusals before Run admission', async t => 
   ] as const) {
     const submissionRef = client.newSubmission();
     let original: SubmissionOutcome | undefined;
-    await assert.rejects(client.startSource(document, {format: 'json', submissionRef, parameters}), error => {
+    await assert.rejects(client.run(document, {format: 'json', submissionRef, parameters}), error => {
       assert(error instanceof Error);
       assert.equal('code' in error && error.code, 'SubmissionNotAccepted');
       original = getSubmissionOutcome(error);
@@ -44,7 +44,7 @@ test('adopted Values retains checker refusals before Run admission', async t => 
   try {
     const runs = database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace='client_runs'");
     assert.equal(runs.get()?.n, 0);
-    const accepted = await client.startSource(document, {format: 'json', parameters: {n: 2}});
+    const accepted = await client.run(document, {format: 'json', parameters: {n: 2}});
     assert.equal((await accepted.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
     assert.equal(runs.get()?.n, 1);
   } finally {database.close();}
@@ -71,7 +71,7 @@ for (const named of [false, true]) {
       client = await open({stateDir: directory});
       type Refusal = Extract<SubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>;
       let original!: Refusal;
-      await assert.rejects(client.start(capacityProgram(101, 'id >= 50'), named ? {requestId: 'capacity-refusal'} : {}), error => {
+      await assert.rejects(client.run(capacityProgram(101, 'id >= 50'), named ? {requestId: 'capacity-refusal'} : {}), error => {
         assert.equal((error as {code: string}).code, named ? 'SubmissionPreparationFailed' : 'SubmissionNotAccepted');
         original = getSubmissionOutcome(error) as Refusal;
         assert.equal(original.kind, named ? 'preparation_failed' : 'not_accepted');
@@ -83,7 +83,7 @@ for (const named of [false, true]) {
       await client.close();
       client = await open({stateDir: directory});
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
-      const run = await client.start(capacityProgram(2, 'id >= 0'), {requestId: 'within-limit-control'});
+      const run = await client.run(capacityProgram(2, 'id >= 0'), {requestId: 'within-limit-control'});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}]);
     } finally {

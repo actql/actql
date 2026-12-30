@@ -21,7 +21,7 @@ const client = await connect({mode: 'local', profile: 'mock', installation: {inf
 }}});
 
 async function namedEvidence() {
-  const run = await client.start({
+  const run = await client.run({
     version: 'actql/0.1', id: 'named-infer', stages: [{id: 'main', inputs: {}, steps: [
       {values: {schema: {id: {type: 'string', nullable: false}, notes: {type: 'string', nullable: false},
         active_users: {type: 'int64', nullable: false}, trend: {type: 'string', nullable: false}},

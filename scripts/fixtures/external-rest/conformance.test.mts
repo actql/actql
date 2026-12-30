@@ -85,7 +85,7 @@ test('conformance caller captures the actual original pending projection before 
   const pending = Promise.resolve(execution);
   const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending);
     events.push('original-getter'); return {original: 'synthetic-input'};}} as unknown as ReadSdk;
-  const client = {startSource() {events.push('start'); return pending;},
+  const client = {run() {events.push('start'); return pending;},
     close: async () => events.push('first-close')};
   const result = await captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {version: 'synthetic'},
     assertRows: actual => assert.deepEqual(actual, rows), outputRoot: f.outputRoot, stateRoots: [f.state]});
@@ -108,7 +108,7 @@ test('author conformance submits the original Program and bindings once', async 
     status: async () => ({status: 'succeeded'}), result: () => ({all: async () => [{depth: 9}]}),
   });
   const client = {
-    start(original: unknown, options: unknown) {
+    run(original: unknown, options: unknown) {
       assert.equal(original, program);
       assert.deepEqual(options, {parameters});
       events.push('start');
@@ -125,7 +125,7 @@ test('author conformance submits the original Program and bindings once', async 
 test('a pre-ref public rejection keeps original input and failure without an invented refusal', async t => {
   const f = await fixture(t), primary = Object.assign(new Error('original synthetic unknown'), {code: 'SubmissionUnknown'});
   const pending = Promise.reject(primary); let starts = 0, closes = 0;
-  const client = {startSource() {starts++; return pending;}, close: async () => {closes++;}};
+  const client = {run() {starts++; return pending;}, close: async () => {closes++;}};
   const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending); return {original: 'before-ref'};}} as unknown as ReadSdk;
   await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {},
     assertRows: () => assert.fail('No rows available'), outputRoot: f.outputRoot, stateRoots: [f.state]}),
@@ -143,7 +143,7 @@ test('empty scoped descriptors never turn a failed first close into ACK or succe
   const execution = {ref: {run: 'synthetic-close-only'}, wait: async () => ({status: 'succeeded'}),
     status: async () => ({status: 'succeeded'}), result: () => ({all: async () => []})};
   let closes = 0;
-  const client = {startSource: () => Promise.resolve(execution),
+  const client = {run: () => Promise.resolve(execution),
     close: async () => {closes++; throw cleanup;}};
   await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {
     publicSdk: {getSubmissionInput: () => ({original: 'close-case'})} as unknown as ReadSdk, program: {},
@@ -158,7 +158,7 @@ test('empty scoped descriptors never turn a failed first close into ACK or succe
 
 test('a missing canonical SDK getter still closes the opened client without submitting', async t => {
   const f = await fixture(t); let starts = 0, closes = 0;
-  const client = {startSource() {starts++; throw new Error('Must not submit');},
+  const client = {run() {starts++; throw new Error('Must not submit');},
     close: async () => {closes++;}};
   await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk: {} as ReadSdk, program: {},
     assertRows() {}, outputRoot: f.outputRoot, stateRoots: [f.state]}), {code: 'ERR_ASSERTION'});
@@ -173,7 +173,7 @@ test('a throwing canonical submission getter keeps the same pending rejection ob
   const projectionFailure = new Error('synthetic original getter failure');
   let starts = 0, closes = 0;
   const pending = Promise.reject(submissionFailure);
-  const client = {startSource() {starts++; return pending;}, close: async () => {closes++;}};
+  const client = {run() {starts++; return pending;}, close: async () => {closes++;}};
   const publicSdk = {getSubmissionInput(value: unknown) {assert.equal(value, pending);throw projectionFailure;}} as unknown as ReadSdk;
   await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {publicSdk, program: {},
     assertRows() {assert.fail('No rows are available');},
@@ -193,7 +193,7 @@ test('an original failed wait cannot be replaced by later successful status or r
     wait: async () => {events.push('wait');return waited;},
     status: async () => {events.push('status');return {status: 'succeeded'};},
     result: () => ({all: async () => {events.push('rows');return [];}})});
-  const client = {startSource: () => {events.push('start');return pending;},
+  const client = {run: () => {events.push('start');return pending;},
     close: async () => {events.push('first-close');}};
   await assert.rejects(captureStandardRestRead(client as unknown as ReadClient, {
     publicSdk: {getSubmissionInput(value: unknown) {assert.equal(value, pending);return {original: 'failed-wait'};}} as unknown as ReadSdk,
@@ -226,7 +226,7 @@ function cancellationPorts(events: string[]) {
     wait: async () => {events.push('wait');return {status: 'cancelled', result_available: false,
       control: {cancellation_requested: true, physical_stop: 'confirmed'}};},
   };
-  return {client: {startSource() {events.push('start');return pending.promise;},
+  return {client: {run() {events.push('start');return pending.promise;},
     async lookupSubmission(ref: unknown) {
       assert.deepEqual(ref, submissionRef);
       events.push('lookup');

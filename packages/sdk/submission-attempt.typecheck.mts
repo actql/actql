@@ -3,9 +3,9 @@ import {getSubmissionAttempt, getSubmissionOutcome, explainSubmission,
 
 declare const client: Client;
 declare const received: unknown;
-client.start({}, {attemptId: 'fresh-invocation'});
-client.startSource('SELECT 1 AS n', {format: 'aql-text', attemptId: 'fresh-text-invocation'});
-client.startSource('SELECT 1 AS n', {format: 'sql', requestId: 'same-scoped-original'});
+client.run({}, {attemptId: 'fresh-invocation'});
+client.run('SELECT 1 AS n', {format: 'aql-text', attemptId: 'fresh-text-invocation'});
+client.run('SELECT 1 AS n', {format: 'sql', requestId: 'same-scoped-original'});
 client.sql('SELECT 1 AS n', undefined, {requestId: 'same-query-original'});
 client.aql('SELECT 1 AS n', undefined, {attemptId: 'fresh-query-invocation'});
 const attempt: SubmissionAttempt | undefined = getSubmissionAttempt(received);

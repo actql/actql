@@ -25,7 +25,7 @@ test('immediate NULL comparisons and predicates and signed source zero execute t
       ['-(+0)',0],['-(-0.0)',0],['NULL IS DISTINCT FROM 1',true],
     ] as const) assert.deepEqual(await client.sql(`SELECT ${expression} AS v`).all(),[{v:value}],expression);
     for(const operation of ['eq','lt']) {
-      const run=await client.start(program({[operation]:[{literal:null},{literal:1}]}));
+      const run=await client.run(program({[operation]:[{literal:null},{literal:1}]}));
       assert.equal((await run.wait()).status,'succeeded');
       assert.deepEqual(await run.result('answer').all(),[{v:null}]);
     }

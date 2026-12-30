@@ -91,7 +91,7 @@ export default {
         const {open, program, starts, diagnostics} = installation;
         return Response.json(await session(await open(options), async client => {
           if (path === '/bounded-collection') {
-            const run = await client.startSource(program, {format: 'sql', requestId: 'bounded-collection'});
+            const run = await client.run(program, {format: 'sql', requestId: 'bounded-collection'});
             await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
             return {snapshot: await budgetSnapshot(run), starts, diagnostics};
           }
@@ -100,7 +100,7 @@ export default {
           if (checked.outcome !== 'completed' || checked.report.verdict !== 'verified') {
             throw new Error(JSON.stringify(checked));
           }
-          const run = await client.start(JSON.parse(program), {requestId: 'owned-effect'});
+          const run = await client.run(JSON.parse(program), {requestId: 'owned-effect'});
           const state = await run.wait({signal: AbortSignal.timeout(15000)});
           if (state.status !== 'waiting_checkpoint') throw new Error(JSON.stringify({state, diagnostics}));
           return {ref: run.ref, runId: state.run_id, status: state.status, checkpoint: state.checkpoint,

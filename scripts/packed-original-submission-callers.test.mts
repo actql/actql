@@ -370,7 +370,7 @@ async function sdkOriginal(t: TestContext, name: string, parameters?: QueryParam
   }} as Parameters<typeof sdk.connectInProcess>[1]);
   t.after(() => client.close());
   const document = JSON.stringify({stages: [{steps: [{values: {rows: [{id: 1}, {id: 2}]}}]}]});
-  const execution = await client.startSource(document, {format: 'json', requestId: name,
+  const execution = await client.run(document, {format: 'json', requestId: name,
     ...(parameters === undefined ? {} : {parameters})});
   assert.notDeepEqual(sdk.getSubmissionInput(execution)!.submissionRef, original);
   assert.deepEqual((sdk.getSubmissionOutcome(execution) as Extract<SubmissionOutcome, {kind: 'ready'}>).submissionRef, original);
@@ -402,7 +402,7 @@ test('packed named callers look up original outcomes and keep replay and intent 
     await invoke();
     const calls = f.calls.slice(before);
     assert.equal(calls.filter(value => value === 'lookup-request').length, 0);
-    const replayed = fragment.includes('startSource');
+    const replayed = fragment.includes('.run(');
     assert.equal(calls.filter(value => value === 'submit-named-intent').length, replayed ? 2 : 0);
     if (calls.includes('lookup-submission')) {
       f.makeForeign();

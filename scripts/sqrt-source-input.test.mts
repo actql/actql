@@ -75,7 +75,7 @@ test('execution failures install authored rows without sending fixture metadata 
   const executions = new Map<string, FailedExecution>();
   const client = {
     newSubmission: ({nonce}: SubmissionRef) => ({nonce}),
-    async startSource(text: string, input: {format: string; submissionRef: SubmissionRef}) {
+    async run(text: string, input: {format: string; submissionRef: SubmissionRef}) {
       starts++;
       assert.equal(Object.hasOwn(input, 'sourceRows'), false);
       assert.equal(input.format, 'sql');

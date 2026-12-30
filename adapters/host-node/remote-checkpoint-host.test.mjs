@@ -484,7 +484,7 @@ const tableCaptureCrashTest = 'HTTPS cold start retires a Table capture committe
 
 async function assertPreparationRefused(client, text, submissionRef, code, options = {}) {
   let outcome;
-  await assert.rejects(client.startSource(text, {format: 'json', ...options, submissionRef}), error => {
+  await assert.rejects(client.run(text, {format: 'json', ...options, submissionRef}), error => {
     assert.equal(error.code, 'SubmissionPreparationFailed');
     outcome = getSubmissionOutcome(error);
     assert.equal(outcome.kind, 'preparation_failed');

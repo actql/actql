@@ -66,7 +66,7 @@ interface TerminalRun {
 }
 interface TerminalClient {
   newSubmission(options: {nonce: string}): unknown;
-  startSource(source: string, options: {format: 'aql' | 'json'; submissionRef: unknown}): Promise<TerminalRun>;
+  run(source: string, options: {format: 'aql' | 'json'; submissionRef: unknown}): Promise<TerminalRun>;
   lookupSubmission(ref: unknown): Promise<{kind: string; admission: {ref: unknown}}>;
   attach(ref: unknown): Promise<TerminalRun>;
   close(): Promise<void>;
@@ -277,7 +277,7 @@ export async function runTerminalMockWorkflow({phase, variant, handoffPath, conn
       await save(handoffPath + '.submission', {variant, submissionRef, pid: process.pid,...accountLabel}, true);
       report.submissionRecordedBeforeStart = true;
       report.submits++;
-      const run = await client.startSource(await readFile(resolve(directory, selected.path), 'utf8'),
+      const run = await client.run(await readFile(resolve(directory, selected.path), 'utf8'),
         {format: selected.format, submissionRef});
       await save(handoffPath + '.started', {variant, ref: run.ref, submissionRef, pid: process.pid,...accountLabel}, true);
       report.originalRefBeforeWait = true;

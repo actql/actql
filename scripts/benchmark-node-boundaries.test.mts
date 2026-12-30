@@ -35,7 +35,7 @@ export async function open({stateDir}) {
    ${fault === 'allow' ? '' : "if(reads>1&&!payload.equals(await readFile(material)))throw Object.assign(new Error('refused'),{code:'ClientHostFailure'});"}
    return[{id:1}];
  }})};
- return{startSource:async(text,options)=>{
+ return{run:async(text,options)=>{
   assert.equal(text,'SELECT 1 AS id');assert.equal(options.format,'sql');await event('submit');
   const h=createHash('sha256').update('actql-local-public-index-key/0.1\\0');
   for(const value of[ref.namespaceId,ref.authorityScopeCid,ref.runDefinitionCid]){const b=Buffer.from(value),n=Buffer.alloc(8);n.writeBigUInt64BE(BigInt(b.length));h.update(n).update(b);}

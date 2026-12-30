@@ -404,7 +404,7 @@ export async function verifyTwoSourceRetained({connect, fixture, retained, duckd
           assert.deepEqual(lookup.admission.ref, item.ref);
           assert.equal(typeof item.submission.document, 'string');
           assert.ok(['json', 'aql-text'].includes(item.submission.format));
-          const resent = await client.startSource(item.submission.document,
+          const resent = await client.run(item.submission.document,
             {format: item.submission.format, submissionRef: item.submissionRef});
           assert.deepEqual(resent.ref, item.ref);
           assert.equal((await resent.status()).status, 'succeeded');

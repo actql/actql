@@ -103,13 +103,13 @@ try {
       assert.equal(checked.report.verdict, 'undetermined');
       assert.deepEqual(checked.report.coverage, {limits: [{code: 'implementation_limit'}],
         unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
-      await assert.rejects(client.start(program, {submissionRef}), {code: 'SubmissionUnknown'});
+      await assert.rejects(client.run(program, {submissionRef}), {code: 'SubmissionUnknown'});
       answer = {verdict: checked.report.verdict};
     } else {
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
       const run = format === 'sql'
-        ? await client.startSource(text, {format: 'sql', submissionRef})
-        : await client.start(program, {submissionRef});
+        ? await client.run(text, {format: 'sql', submissionRef})
+        : await client.run(program, {submissionRef});
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
       answer = {ref: run.ref, state, starts};
     }

@@ -960,7 +960,7 @@ try {
     // exceeds the selected Responses route's independent 100-token ceiling.
     if (fresh) {
       const submissionRef = client.newSubmission({nonce: 'responses-over-limit'});
-      await assert.rejects(client.start(program('model-task:first', 'text', 'first', 'string'), {submissionRef}), error => {
+      await assert.rejects(client.run(program('model-task:first', 'text', 'first', 'string'), {submissionRef}), error => {
         assert.equal((error as ModelIssue).code, 'SubmissionPreparationFailed');
         const outcome = getSubmissionOutcome(error);
         assert.equal(outcome?.kind, 'preparation_failed');
@@ -1001,7 +1001,7 @@ try {
     await writeFile('submission-0.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
     const selectedProgram = mixedProgram();
     if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
-    const run = await client.start(selectedProgram, {submissionRef});
+    const run = await client.run(selectedProgram, {submissionRef});
     await writeFile('run-0.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
     originalRef = run.ref;
     const waited = adoptedRegistered ? await approveRegisteredWork(client, run, routes.length) : await run.wait();
@@ -1028,7 +1028,7 @@ try {
     };
     const selected = program('model-task:first', 'text', 'first', 'string');
     const baseline = retainedUnbound ? await readOriginal() : undefined;
-    const replay = await client.start(selected, {submissionRef});
+    const replay = await client.run(selected, {submissionRef});
     assert.deepEqual(replay.ref, ref);
     replayedSubmissionRef = submissionRef;
     await checkResult(replay, {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
@@ -1037,7 +1037,7 @@ try {
       const next = client.newSubmission({nonce: 'changed-provider'});
       assert.notDeepEqual(next, submissionRef);
       deniedModel = true;
-      await assert.rejects(client.start(selected, {submissionRef: next}), error => {
+      await assert.rejects(client.run(selected, {submissionRef: next}), error => {
         changedIssue = (error as ModelIssue).code;
         const outcome = getSubmissionOutcome(error);
         assert.equal(outcome?.kind, 'preparation_failed');
@@ -1059,7 +1059,7 @@ try {
       assert.equal(before.status, 'succeeded');
       assert.equal(before.control?.physical_stop, 'confirmed');
       const other = program('model-task:first', 'text', 'different', 'string');
-      await assert.rejects(client.start(other, {submissionRef}), error => {
+      await assert.rejects(client.run(other, {submissionRef}), error => {
         changedIssue = (error as ModelIssue).code;
         const attempt = getSubmissionAttempt(error);
         assert.equal(attempt?.kind, 'conflict');
@@ -1097,7 +1097,7 @@ try {
       const denied = capabilities && index === 1;
       deniedModel = denied;
       if (denied) {
-        await assert.rejects(client.start(selectedProgram, {submissionRef}), error => {
+        await assert.rejects(client.run(selectedProgram, {submissionRef}), error => {
           assert.equal((error as ModelIssue).code, 'SubmissionPreparationFailed');
           const outcome = getSubmissionOutcome(error);
           assert.equal(outcome?.kind, 'preparation_failed');
@@ -1111,7 +1111,7 @@ try {
         await writeFile('unsupported.json', JSON.stringify(deniedSubmission), {flag: 'wx', mode: 0o600});
         continue;
       }
-      const run: Run = await client.start(selectedProgram, {submissionRef});
+      const run: Run = await client.run(selectedProgram, {submissionRef});
       await writeFile('run-' + index + '.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
       originalRef = run.ref;
       // A second provider request is refused during preparation, before a review can exist.

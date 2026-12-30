@@ -59,7 +59,8 @@ async function effectComputeAttempts(run: UpdateRun,
   assert.equal(attempt.site, 'local');
   assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
     [{registration: 'local', state: 'selected'}]);
-  const {plan_view} = await run.plan();
+  const {plan_view} = await run.explain();
+  assert(plan_view);
   const computeSteps = plan_view.logical_map.steps.filter(step =>
     step.key.stage_ordinal === computeTask && step.key.occurrence.kind === 'operation');
   assert.deepEqual(computeSteps.map(step => step.operator), origin === 'source' ? ['derive', 'select'] : ['values']);
@@ -427,7 +428,7 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
   try {
     if (input.kind === 'submit') {
       const submissionRef = client.newSubmission({nonce: 'update-local-once'});
-      const run = await client.startSource(input.document, {format: 'json', submissionRef});
+      const run = await client.run(input.document, {format: 'json', submissionRef});
       const held = await run.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(held.status, 'waiting_checkpoint', input.reportTerminal ? JSON.stringify({
         status: held.status,
@@ -508,7 +509,7 @@ if (process.argv[2] === 'read-committed-source-update') {
         assert.equal(found.kind, 'ready');
         assert.deepEqual(found.submissionRef, input.submissionRef);
         assert.deepEqual(found.admission.ref, ref);
-        const replay = await client.startSource(input.document, {format: 'json', submissionRef: input.submissionRef});
+        const replay = await client.run(input.document, {format: 'json', submissionRef: input.submissionRef});
         assert.deepEqual(replay.ref, ref);
         assert.deepEqual(await replay.status(), input.recordedState);
         assert.deepEqual(state, input.recordedState);
@@ -1852,7 +1853,7 @@ export function registerSalesforceApprovalTests() {
       const before = org.seen.length;
       const acquisition = JSON.parse(readComputeEffectProgram(mapping.mappingRef));
       delete acquisition.stages[1].effects;
-      const source = await first.client.startSource(JSON.stringify(acquisition), {
+      const source = await first.client.run(JSON.stringify(acquisition), {
         format: 'json', submissionRef: first.client.newSubmission({nonce: 'coinstalled-salesforce-read'}),
       });
       assert.equal((await source.wait()).status, 'succeeded');
@@ -1865,7 +1866,7 @@ export function registerSalesforceApprovalTests() {
       const invalid = JSON.parse(readComputeEffectProgram(mapping.mappingRef));
       invalid.stages[1].effects.save.update.id = 'next_name';
       const invalidRef = first.client.newSubmission({nonce: 'invalid-acquired-effect-selectors'});
-      const run = await first.client.startSource(JSON.stringify(invalid), {format: 'json', submissionRef: invalidRef});
+      const run = await first.client.run(JSON.stringify(invalid), {format: 'json', submissionRef: invalidRef});
       const failed = await run.wait();
       assert.equal(failed.status, 'failed');
       assert.equal(failed.terminal_error?.code, 'ACTQL_E_EFFECT_TARGET_REFUSED');
@@ -1906,7 +1907,7 @@ export function registerSalesforceApprovalTests() {
     }
     assert.deepEqual(await original.result('answer').all(), ids.map(id => ({id})));
     const providerRequests = org.seen.length;
-    const repeated = await second.client.startSource(document, {format: 'json', submissionRef});
+    const repeated = await second.client.run(document, {format: 'json', submissionRef});
     assert.deepEqual(repeated.ref, run.ref);
     const replay = await second.client.resolveCheckpoints(signed);
     assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
@@ -1975,7 +1976,7 @@ export function registerSalesforceApprovalTests() {
       assert.deepEqual(found.admission.ref, run.ref);
       const duplicates = await host.client.resolveCheckpoints(signed);
       assert.deepEqual(duplicates.results.map(result => result.status), ['duplicate']);
-      const repeated = await host.client.startSource(document, {format: 'json', submissionRef});
+      const repeated = await host.client.run(document, {format: 'json', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
       assert.deepEqual(writes().map(({method, path}) => [method, path]), [
         ['PATCH', `/services/data/v62.0/sobjects/${resource}/${ids[0]}`],
@@ -2552,7 +2553,7 @@ export function registerSalesforceRecoveryTests() {
     const lookup = await resumed.client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, run.ref);
-    assert.deepEqual((await resumed.client.startSource(document, {format: 'json', submissionRef})).ref, run.ref);
+    assert.deepEqual((await resumed.client.run(document, {format: 'json', submissionRef})).ref, run.ref);
     const duplicate = await resumed.client.resolveCheckpoints(signed);
     assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
     await resumed.close();
@@ -2713,7 +2714,7 @@ export function registerSalesforceRecoveryTests() {
       ], name === null);
       const traffic = org.seen.length;
       const submissionRef = client.newSubmission({nonce: 'salesforce-nullable-assignment'});
-      await assert.rejects(client.startSource(program(null), {format: 'json', submissionRef}), error => {
+      await assert.rejects(client.run(program(null), {format: 'json', submissionRef}), error => {
         assert.ok(error instanceof Error && 'code' in error);
         assert.equal(error.code, 'SubmissionNotAccepted');
         const outcome = getSubmissionOutcome(error);
@@ -2733,7 +2734,7 @@ export function registerSalesforceRecoveryTests() {
       assert.deepEqual(await cold.client.lookupSubmission(submissionRef), refused);
       assert.equal(org.seen.length, traffic);
       const validRef = cold.client.newSubmission({nonce: 'salesforce-required-assignment'});
-      const accepted = await cold.client.startSource(program('one'), {format: 'json', submissionRef: validRef});
+      const accepted = await cold.client.run(program('one'), {format: 'json', submissionRef: validRef});
       const held = await accepted.status();
       assert.equal(held.status, 'waiting_checkpoint');
       const found = await cold.client.lookupSubmission(validRef);
@@ -2760,7 +2761,7 @@ export function registerSalesforceRecoveryTests() {
         const {client, close} = await installed.open(transport);
         const program = JSON.parse(salesforceValuesUpdateDocument(installed.mapping.mappingRef, ['unrelated-result']));
         delete program.stages[0].effects;
-        const accepted = await client.startSource(JSON.stringify(program), {format: 'json',
+        const accepted = await client.run(JSON.stringify(program), {format: 'json',
           submissionRef: client.newSubmission({nonce: `salesforce-unrelated-result-before-${damage}`})});
         const ready = await accepted.wait({signal: AbortSignal.timeout(12_000)});
         assert.equal(ready.status, 'succeeded', JSON.stringify(ready));
@@ -3066,7 +3067,7 @@ export function registerSalesforceAuthorizationTests() {
     const host = await open('local');
     const ids = ['a00000000000001', 'a00000000000002'];
     const rows = ids.map(id => ({id}));
-    const run = await host.client.startSource(salesforceValuesUpdateDocument(mapping.mappingRef, ids), {
+    const run = await host.client.run(salesforceValuesUpdateDocument(mapping.mappingRef, ids), {
       format: 'json', submissionRef: host.client.newSubmission({nonce: 'salesforce-direct-update'}),
     });
     const state = await run.wait({signal: AbortSignal.timeout(12_000)});
@@ -3099,7 +3100,7 @@ export function registerSalesforceAuthorizationTests() {
     const submissionRef = host.client.newSubmission({nonce: 'salesforce-denied-commit-without-callback'});
     const document = salesforceValuesUpdateDocument(mapping.mappingRef,
       ['a00000000000001', 'a00000000000002']);
-    const run = await host.client.startSource(document, {format: 'json', submissionRef});
+    const run = await host.client.run(document, {format: 'json', submissionRef});
     const state = await run.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(state.status, 'failed');
     assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
@@ -3127,7 +3128,7 @@ export function registerSalesforceAuthorizationTests() {
     const document = salesforceValuesUpdateDocument(mapping.mappingRef, [id], selected);
     const planning = await installed.open('https');
     try {
-      const plan = await planning.client.plan(JSON.parse(document), {kind: 'program'});
+      const plan = (await planning.client.explain(JSON.parse(document), {kind: 'program'})).plan;
       assert.ok('effect_set' in plan);
       assert.deepEqual(plan.effect_set.members.map(({effect_id, effect_kind, contract}) =>
         ({effect_id, effect_kind, contract})), [{effect_id: 'save_0', effect_kind: 'update',
@@ -3254,7 +3255,7 @@ export function registerSalesforceAuthorizationTests() {
       const first = await open();
       const seen = org.seen.length;
       const submissionRef = first.client.newSubmission({nonce: `salesforce-rce-${boundary}-failure`});
-      const run = await first.client.startSource(readComputeEffectProgram(mapping.mappingRef),
+      const run = await first.client.run(readComputeEffectProgram(mapping.mappingRef),
         {format: 'json', submissionRef});
       const deadline = AbortSignal.timeout(12_000);
       let state = await run.status();
@@ -3297,7 +3298,7 @@ export function registerSalesforceAuthorizationTests() {
       const document = readComputeEffectProgram(mapping.mappingRef);
       const submissionRef = await withStoppedUpdateHost({host: hostInput, at}, async client => {
         const ref = client.newSubmission({nonce: `salesforce-source-effect-${at}`});
-        await assert.rejects(client.startSource(document, {format: 'json', submissionRef: ref}),
+        await assert.rejects(client.run(document, {format: 'json', submissionRef: ref}),
           {code: 'SubmissionUnknown'});
         return ref;
       });
@@ -3313,7 +3314,7 @@ export function registerSalesforceAuthorizationTests() {
       assert.equal(status.control?.physical_stop, 'unknown');
       assert.equal(status.result_available, false);
       const executionAttempts = await effectComputeAttempts(run);
-      const replay = await cold.client.startSource(document, {format: 'json', submissionRef});
+      const replay = await cold.client.run(document, {format: 'json', submissionRef});
       assert.deepEqual(replay.ref, run.ref);
       assert.deepEqual(await replay.status(), status);
 
@@ -3350,7 +3351,7 @@ export function registerSalesforceAuthorizationTests() {
       const traffic = org.seen.length;
       const first = await open(transport);
       const submissionRef = first.client.newSubmission({nonce: `salesforce-source-read-${sourceReadOutcome}-${transport}`});
-      const run = await first.client.startSource(readComputeEffectProgram(mapping.mappingRef), {format: 'json', submissionRef});
+      const run = await first.client.run(readComputeEffectProgram(mapping.mappingRef), {format: 'json', submissionRef});
       const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
       assert.equal(failed.status, 'failed', JSON.stringify(failed));
       assert.equal(failed.result_available, false);
@@ -4036,7 +4037,7 @@ export function registerSalesforceProviderTests() {
       assert.equal(uncertain.result_available, false);
       assert.deepEqual(await recovered.reconcile(), uncertain);
       await assert.rejects(recovered.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-      assert.deepEqual((await reopened.client.startSource(document, {format: 'json', submissionRef})).ref, run.ref);
+      assert.deepEqual((await reopened.client.run(document, {format: 'json', submissionRef})).ref, run.ref);
       assert.deepEqual((await reopened.client.resolveCheckpoints(signed)).results.map(result => result.status),
         ['duplicate']);
       await reopened.close();
@@ -4224,7 +4225,7 @@ export function registerSalesforceWireAndPolicyTests() {
       {id: 'a00000000000001', choices},
     ]);
     const submissionRef = client.newSubmission({nonce: `salesforce-multi-select-${representable ? 'valid' : 'invalid'}`});
-    const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    const run = await client.run(JSON.stringify(program), {format: 'json', submissionRef});
     if (representable) {
       const held = await run.status();
       assert.equal(held.status, 'waiting_checkpoint');
@@ -4268,7 +4269,7 @@ export function registerSalesforceWireAndPolicyTests() {
       {id: 'a00000000000002', due, at},
     ]);
     const submissionRef = client.newSubmission({nonce: 'salesforce-temporal-refusal'});
-    const run = await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+    const run = await client.run(JSON.stringify(program), {format: 'json', submissionRef});
     const failed = await run.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(failed.status, 'failed');
     assert.deepEqual(failed.terminal_error, {code: 'ACTQL_E_EFFECT_WRITE_VALUE_REFUSED', message});
@@ -4521,7 +4522,7 @@ export function registerSalesforceWireAndPolicyTests() {
       assert.deepEqual(await sameRun.result('updates').all(), expectedResult);
       assert.deepEqual((await sameRun.explain()).execution_attempts, executionAttempts);
       const traffic = org.seen.length;
-      const repeated = await resumed.client.startSource(document, {format: 'json', submissionRef});
+      const repeated = await resumed.client.run(document, {format: 'json', submissionRef});
       assert.deepEqual(repeated.ref, run.ref);
       const replay = await resumed.client.resolveCheckpoints(signed);
       assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
@@ -4594,7 +4595,7 @@ export function registerSalesforceWireAndPolicyTests() {
         assert.deepEqual(await saved.status(), uncertain);
         assert.equal((await saved.reconcile()).status, 'needs_reconciliation');
         await assert.rejects(saved.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-        const replay = await cold.client.startSource(document, {format: 'json', submissionRef});
+        const replay = await cold.client.run(document, {format: 'json', submissionRef});
         assert.deepEqual(replay.ref, run.ref);
         const duplicate = await cold.client.resolveCheckpoints(signed);
         assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);

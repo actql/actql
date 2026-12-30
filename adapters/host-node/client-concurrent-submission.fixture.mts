@@ -58,9 +58,9 @@ export function registerLocalConcurrentSubmission(clientModule: string, adopt: A
       const original = client.newSubmission({nonce: 'concurrent-original'});
       const independent = client.newSubmission({nonce: 'concurrent-independent'});
       const outcomes = await Promise.allSettled([
-        client.start(program, {submissionRef: original, attemptId: 'original', signal}),
-        client.start(program, {submissionRef: original, attemptId: 'duplicate', signal}),
-        client.start(program, {submissionRef: independent, attemptId: 'independent', signal}),
+        client.run(program, {submissionRef: original, attemptId: 'original', signal}),
+        client.run(program, {submissionRef: original, attemptId: 'duplicate', signal}),
+        client.run(program, {submissionRef: independent, attemptId: 'independent', signal}),
       ]);
       const [first, duplicate, other] = outcomes.map(outcome => {
         if (outcome.status === 'rejected') throw outcome.reason;

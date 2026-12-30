@@ -160,7 +160,7 @@ async function exercise(db: Client, counter: PhysicalStarts, label: string) {
 
 async function exerciseWait(db: Client, counter: PhysicalStarts, label: string, t: TestContext) {
   const before = counter.starts.length;
-  const low = await db.startSource('SELECT 4 AS id',
+  const low = await db.run('SELECT 4 AS id',
     {format: 'sql', submissionRef: db.newSubmission({nonce: `${label}-low`})});
   const firstTerminal = await low.wait({signal: AbortSignal.timeout(5000)});
   assert.equal(firstTerminal.status, 'succeeded');

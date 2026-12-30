@@ -269,7 +269,7 @@ async function startSdk(client: Client, nonce: string, t: TestContext) {
   assert.equal(checked.outcome, 'completed');
   assert.equal(checked.report.runnable.verdict, 'yes', JSON.stringify(checked.report));
   const submission = client.newSubmission({nonce});
-  const run = await client.start(program, {submissionRef: submission}).catch(async error => {
+  const run = await client.run(program, {submissionRef: submission}).catch(async error => {
     const cause = error?.cause;
     t.diagnostic(JSON.stringify({phase: 'submit', code: error.code, cause: cause?.code ?? cause?.name,
       message: String(cause?.message ?? '').slice(0,400)}));
@@ -376,7 +376,7 @@ if (process.argv[2] === '--cold') {
     const client = await local(fixture.directory);
     try {
       const submission = client.newSubmission({nonce: 'salesforce-unknown-model'});
-      await assert.rejects(client.start(program, {submissionRef: submission}), {code: 'SubmissionPreparationFailed'});
+      await assert.rejects(client.run(program, {submissionRef: submission}), {code: 'SubmissionPreparationFailed'});
       const refused = await client.lookupSubmission(submission);
       assert.equal(refused.kind, 'preparation_failed');
       assert.deepEqual(refused.submissionRef, submission);
@@ -399,7 +399,7 @@ if (process.argv[2] === '--cold') {
       const client = await remote(host.endpoint, host.token);
       try {
         const submission = client.newSubmission({nonce: 'salesforce-current-model-denied'});
-        const run = await client.start(program, {submissionRef: submission});
+        const run = await client.run(program, {submissionRef: submission});
         const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
         t.diagnostic(JSON.stringify({
           observation: state.status, reason: state.terminal_error?.code,

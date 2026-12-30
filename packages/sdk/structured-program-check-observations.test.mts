@@ -48,7 +48,7 @@ for (const phase of ['not_accepted', 'preparation_failed'] as const) {
     const {promise: response, resolve: release} = Promise.withResolvers<ReturnType<typeof rejection>>();
     const {client, calls} = await fixture(t, body => {entered(body); return response;});
     const input = program();
-    const pending = client.start(input);
+    const pending = client.run(input);
     const body = await sent;
     input['e\u0301/😀~'] = 'edited'; input.id = 'edited';
     release(rejection(body, observation(program()), phase));
@@ -86,7 +86,7 @@ for (const [name, mutate] of ([
     const {client} = await fixture(t, body => {
       const checked = observation(program()); mutate(checked); return rejection(body, checked);
     });
-    let error: unknown; try {await client.start(program());} catch (cause) {error = cause;}
+    let error: unknown; try {await client.run(program());} catch (cause) {error = cause;}
     assert.ok(error instanceof sdk.ClientError);
     assert.equal(error.code, 'SubmissionUnknown', '[check-mutation:program-binding]');
     assert.equal(sdk.getSubmissionCheckObservation(error), undefined);
@@ -101,7 +101,7 @@ test('structured Program reused replies cannot change older input or pointer cus
   });
   const errors: unknown[] = [];
   for (const id of ['original', 'another']) {
-    try {await client.start({...program(), id});} catch (error) {errors.push(error);}
+    try {await client.run({...program(), id});} catch (error) {errors.push(error);}
   }
   const first = sdk.getSubmissionCheckObservation(errors[0]);
   const second = sdk.getSubmissionCheckObservation(errors[1]);
@@ -122,7 +122,7 @@ test('structured Program old submission reply cannot bind a different intent', a
   const {client} = await fixture(t, body => old ??= rejection(body, observation(program())));
   const errors: unknown[] = [];
   for (const id of ['original', 'changed']) {
-    try {await client.start({...program(), id});} catch (error) {errors.push(error);}
+    try {await client.run({...program(), id});} catch (error) {errors.push(error);}
   }
   const [initial, replay] = errors;
   assert.ok(initial instanceof sdk.ClientError && replay instanceof sdk.ClientError);

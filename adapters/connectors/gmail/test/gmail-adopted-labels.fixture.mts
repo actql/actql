@@ -34,7 +34,7 @@ test('adopted Gmail labels retain the original rows for a cold CLI read', async 
     assert.equal(check.report.verdict, 'verified');
     assert.deepEqual(requests(), []);
     const submission = client.newSubmission({nonce: 'gmail-labels'});
-    const run = await client.startSource(query, {format: 'sql', submissionRef: submission});
+    const run = await client.run(query, {format: 'sql', submissionRef: submission});
     const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
     assertTerminal(state);
     assert.deepEqual(await run.result('main').all(), rows);
@@ -113,7 +113,7 @@ test('adopted Gmail labels recheck the Account after resolving the bearer and be
     const signal = AbortSignal.timeout(20_000);
     const saved = await (async () => {
       await using client = await open();
-      const start = (nonce: string) => client.startSource(query,
+      const start = (nonce: string) => client.run(query,
         {format: 'sql', submissionRef: client.newSubmission({nonce}), signal});
       await assert.rejects(start('labels-initial-denial'), error => {
         const refusal = error as {code?: string; outcome?: {problem?: {code?: string}}};

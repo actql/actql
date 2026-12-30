@@ -91,7 +91,7 @@ for (const path of [
 }
 const client = await connect({mode: 'local', owner: 'local', installation: {directory: '.actql'}});
 try {
-  const run = await client.startSource(readFileSync('values.json', 'utf8'), {format: 'json'});
+  const run = await client.run(readFileSync('values.json', 'utf8'), {format: 'json'});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded');
   assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);

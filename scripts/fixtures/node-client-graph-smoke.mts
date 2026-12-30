@@ -4,7 +4,7 @@ import type {Client} from '@actql/node';
 
 export async function checkCurrentGraph(client: Client, suffix: string) {
   const program = JSON.parse(readFileSync(new URL('./graph-parallel.json', import.meta.url), 'utf8'));
-  const execution = await client.startSource(JSON.stringify(program),
+  const execution = await client.run(JSON.stringify(program),
     {format: 'json', requestId: 'packed-graph-' + suffix});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -24,7 +24,7 @@ export async function checkCurrentGraph(client: Client, suffix: string) {
       direction: 'out', min_hops: 2, max_hops: 2, path_mode: 'trail',
       emit: 'paths'}, as: 'paths'});
   program.stages[0].results.out = {from: 'paths', fields: ['hop_count']};
-  const trail = await client.startSource(JSON.stringify(program),
+  const trail = await client.run(JSON.stringify(program),
     {format: 'json', requestId: 'packed-property-trail-' + suffix});
   assert.equal((await trail.wait()).status, 'succeeded');
   // Distinct edge keys permit both ordered two-hop permutations.

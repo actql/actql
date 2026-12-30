@@ -44,9 +44,9 @@ try {
       // no second serialization or size-only input traversal is needed.
       inputWireBytes = text.length;
       assert(inputWireBytes > 1048576);
-      run = await db.startSource(text, {format: 'json'});
+      run = await db.run(text, {format: 'json'});
     } else {
-      run = await db.start(program);
+      run = await db.run(program);
     }
     const outcome = await run.wait({signal: AbortSignal.timeout(300000)});
     assert.equal(outcome.status, 'succeeded', JSON.stringify(outcome));

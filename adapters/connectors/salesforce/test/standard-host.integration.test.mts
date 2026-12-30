@@ -368,7 +368,7 @@ testAdoptedSource('public Client reads a published Salesforce source to a Named 
     // Check used only the published Catalog.
     assert.equal(setup.org.seen.length, published);
     const submissionRef = client.newSubmission({nonce: 'salesforce-read-1'});
-    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const execution = await client.run(program, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const rows = await execution.result('records').all();
@@ -457,7 +457,7 @@ testAdoptedSource('public Salesforce integer filters send only proven comparison
     const document = JSON.parse(program);
     document.stages[0].steps[0].filter = filter;
     const before = setup.queries().length;
-    const run = await client.startSource(JSON.stringify(document), {format: 'json',
+    const run = await client.run(JSON.stringify(document), {format: 'json',
       submissionRef: client.newSubmission({nonce: `salesforce-integer-${index}`})});
     const outcome = await run.wait();
     assert.equal(outcome.status, rows === undefined ? 'failed' : 'succeeded', JSON.stringify(outcome));
@@ -486,7 +486,7 @@ test('public HTTPS first Salesforce Source submission retains its original in th
   assert.equal(setup.queries().length, 0);
 
   const submissionRef = client.newSubmission({nonce: 'first-combined-salesforce-source'});
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef});
   assert.equal((await execution.wait()).status, 'succeeded');
   const rows = await execution.result('records').all();
@@ -535,7 +535,7 @@ testAdoptedSource('non-first Salesforce source view retains two public consumer 
       results: {r: {from: 'out', fields: ['Name']}}});
     document.results.audit = {from: {stage: 'audit', result: 'r'}};
     const submissionRef = client.newSubmission({nonce: 'salesforce-retained-multi-view'});
-    const execution = await client.startSource(JSON.stringify(document),
+    const execution = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -553,7 +553,7 @@ testAdoptedSource('non-first Salesforce source view retains two public consumer 
     assert.match(decodeURIComponent(setup.queries()[0]!.path!),
       / FROM Other_Record__c(?:&|$)/u);
     const requests = setup.org.seen.length;
-    const resent = await client.startSource(JSON.stringify(document),
+    const resent = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.org.seen.length, requests);
@@ -683,7 +683,7 @@ testAdoptedSource('two Salesforce views retain a joined public Result', async (t
   });
   const document = twoViewJoinProgram();
   const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-join'});
-  const execution = await client.startSource(JSON.stringify(document),
+  const execution = await client.run(JSON.stringify(document),
     {format: 'json', submissionRef});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -703,7 +703,7 @@ testAdoptedSource('two Salesforce views retain a joined public Result', async (t
   assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
     ['Test_Record__c', 'Other_Record__c']);
   const requests = setup.org.seen.length;
-  const resent = await client.startSource(JSON.stringify(document),
+  const resent = await client.run(JSON.stringify(document),
     {format: 'json', submissionRef});
   assert.deepEqual(resent.ref, execution.ref);
   assert.equal(setup.org.seen.length, requests);
@@ -747,7 +747,7 @@ for (const secondInstallation of [true, false]) {
     else document.stages[1].inputs.remote!.resource = 'Test_Record__c';
     const source = JSON.stringify(document);
     const submissionRef = client.newSubmission({nonce: document.id});
-    const execution = await client.startSource(source, {format: 'json', submissionRef});
+    const execution = await client.run(source, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const joined = secondInstallation ? [
@@ -770,7 +770,7 @@ for (const secondInstallation of [true, false]) {
     assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
       ['Test_Record__c', rightResource]);
     const requests = setup.org.seen.length;
-    const resent = await client.startSource(source, {format: 'json', submissionRef});
+    const resent = await client.run(source, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.org.seen.length, requests);
     await close();
@@ -819,7 +819,7 @@ testAdoptedSource('two-view capture stays owned when cancellation precedes the s
     });
     const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-cancel'});
     const document = JSON.stringify(twoViewJoinProgram());
-    const pending = client.startSource(document, {format: 'json', submissionRef});
+    const pending = client.run(document, {format: 'json', submissionRef});
     const submitted = Promise.resolve(pending).then(run => ({run}), error => ({error}));
     const abort = () => nextCredential.reject(deadline.reason);
     deadline.addEventListener('abort', abort, {once: true});
@@ -846,7 +846,7 @@ testAdoptedSource('two-view capture stays owned when cancellation precedes the s
       assert.equal(state.result_available, false);
       await assert.rejects(execution.result('joined').all());
       assert.equal(setup.queries().length, 1);
-      const resent = await client.startSource(document, {format: 'json', submissionRef});
+      const resent = await client.run(document, {format: 'json', submissionRef});
       assert.deepEqual(resent.ref, execution.ref);
       assert.equal((await resent.wait({signal: deadline})).status, 'cancelled');
       assert.equal(setup.queries().length, 1);
@@ -889,7 +889,7 @@ testAdoptedSource('second Salesforce view failure releases the first retained ca
     const document = twoViewJoinProgram();
     const requestId = 'salesforce-second-view-fails';
     const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
+    const execution = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -899,7 +899,7 @@ testAdoptedSource('second Salesforce view failure releases the first retained ca
     assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
       ['Test_Record__c', 'Other_Record__c']);
     const requests = setup.org.seen.length;
-    const resent = await client.startSource(JSON.stringify(document),
+    const resent = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.org.seen.length, requests);
@@ -949,7 +949,7 @@ testAdoptedSource('two-view failure after both captures publishes nothing or rea
       ], results: {r: {...stage.results.r, from: 'guarded'}}};
     })};
     const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-failure'});
-    const execution = await client.startSource(JSON.stringify(document), {format: 'json', submissionRef});
+    const execution = await client.run(JSON.stringify(document), {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -960,7 +960,7 @@ testAdoptedSource('two-view failure after both captures publishes nothing or rea
     assertJoinSourceQueries(setup.queries().map(request => new URL(request.path!, setup.org.origin).searchParams.get('q')),
       ['Test_Record__c', 'Other_Record__c']);
     const requests = setup.org.seen.length;
-    const resent = await client.startSource(JSON.stringify(document), {format: 'json', submissionRef});
+    const resent = await client.run(JSON.stringify(document), {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.org.seen.length, requests);
     await close();
@@ -991,13 +991,13 @@ testAdoptedSource('retained Salesforce acquisition failure publishes nothing or 
     });
     const requestId = 'salesforce-retained-source-failure';
     const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const execution = await client.run(program, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed');
     assert.equal(state.result_available, false);
     await assert.rejects(execution.result('records').all());
     assert.equal(setup.queries().length, 1);
-    const resent = await client.startSource(program, {format: 'json', submissionRef});
+    const resent = await client.run(program, {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.queries().length, 1);
     await close();
@@ -1079,7 +1079,7 @@ testAdoptedSource('coinstalled Source denial leaves an independent Salesforce Ef
     assert.equal(org.seen.length, beforeStart, 'generation restoration performs no provider request');
     const deniedRef = first.client.newSubmission({nonce: 'coinstalled-denied-read'});
     let refusal: PreparationFailed | undefined;
-    await assert.rejects(first.client.startSource(program, {format: 'json', submissionRef: deniedRef}), error => {
+    await assert.rejects(first.client.run(program, {format: 'json', submissionRef: deniedRef}), error => {
       assert.ok(error instanceof Error && 'code' in error);
       assert.equal(error.code, 'SubmissionPreparationFailed');
       const outcome = getAdoptedSubmissionOutcome(error);
@@ -1144,7 +1144,7 @@ testAdoptedSource('a Program outside the published declaration fails Check witho
     const before = setup.org.seen.length;
     const submissionRef = client.newSubmission({nonce: 'undeclared-1'});
     const expectedProblem = {code: 'ClientProgramInvalidInput', classification: 'invalid_input'};
-    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
+    await assert.rejects(client.run(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
       assert.equal((error as HostError).code, 'SubmissionNotAccepted');
       const outcome = getSubmissionOutcome(error) as NotAccepted;
       // The bound Program is refused before any Run is accepted.
@@ -1175,7 +1175,7 @@ for (const visibility of ['account', 'publication'] as const) {
     const before = setup.org.seen.length;
     const submissionRef = client.newSubmission({nonce: 'protected-undeclared'});
     let refusal: NotAccepted | undefined;
-    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
+    await assert.rejects(client.run(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
       assert.equal((error as HostError).code, 'SubmissionNotAccepted');
       const outcome = getSubmissionOutcome(error);
       assert.equal(outcome?.kind, 'not_accepted');
@@ -1198,7 +1198,7 @@ testAdoptedSource('a supported Salesforce IN filter reaches the Named Result wit
   await setup.publish();
   const {client} = await setup.openAdopted(transport);
   const membership = program.replace("Name <> 'record-2'", "External_Key__c IN ('key-1', 'key-3')");
-  const execution = await client.startSource(membership, {format: 'json',
+  const execution = await client.run(membership, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'membership-filter'})});
   assert.equal((await execution.wait()).status, 'succeeded');
   assert.deepEqual((await execution.result('records').all())
@@ -1221,7 +1221,7 @@ testAdoptedSource('a lost read permission acquires nothing and discloses nothing
     // The read is refused at submit: no Run, no provider request.
     const submissionRef = client.newSubmission({nonce: 'revoked-1'});
     let deniedOutcome: PreparationFailed | undefined;
-    await assert.rejects(client.startSource(program, {format: 'json', submissionRef}), error => {
+    await assert.rejects(client.run(program, {format: 'json', submissionRef}), error => {
       assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
       const outcome = getAdoptedSubmissionOutcome(error);
       assert.equal(outcome?.kind, 'preparation_failed');
@@ -1307,7 +1307,7 @@ testAdoptedSource('an altered Salesforce publication refuses Host startup withou
 
 async function assertEndedRun(setup: Setup, client: Client, requestId: string) {
   const submissionRef = client.newSubmission({nonce: requestId});
-  const execution = await client.startSource(program, {format: 'json', submissionRef});
+  const execution = await client.run(program, {format: 'json', submissionRef});
   assert.equal((await execution.wait()).status, 'failed');
   const requests = setup.org.seen.length;
   const found = await client.lookupSubmission(submissionRef);
@@ -1323,7 +1323,7 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     const before = setup.org.seen.length;
     const {client, close} = await setup.openAdopted(transport);
     const submissionRef = client.newSubmission({nonce: 'delegated-1'});
-    const run = await client.startSource(program, {format: 'json', submissionRef});
+    const run = await client.run(program, {format: 'json', submissionRef});
     const failed = await run.wait();
     assert.equal(failed.status, 'failed');
     assert.equal(failed.terminal_error?.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
@@ -1434,7 +1434,7 @@ for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as 
       },
     });
     const submissionRef = client.newSubmission({nonce: `salesforce-read-at-dispatch-${authority}`});
-    const run = await client.startSource(program, {format: 'json', submissionRef});
+    const run = await client.run(program, {format: 'json', submissionRef});
     const state = await run.wait({signal: AbortSignal.timeout(12_000)});
     assert.equal(starts.length, 1);
     assert.deepEqual(starts[0].ref, run.ref);
@@ -1512,7 +1512,7 @@ test('long text in several columns and many rows reaches the Named Result',
     const setup = await installation(t, {storedRecords: stored, adoptedResultBytes: 256 * 1024});
     await setup.publish();
     const {client, close} = await setup.openAdopted('https');
-    const execution = await client.startSource(program, {format: 'json',
+    const execution = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'long-rows'})});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1531,7 +1531,7 @@ testAdoptedSource('an acquisition over its capture bound publishes nothing and e
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
     const submissionRef = client.newSubmission({nonce: 'over-capture'});
-    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const execution = await client.run(program, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -1583,7 +1583,7 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
   const first = await setup.openAdoptedHttps({currentAccount});
   const submissionRef = first.client.newSubmission({nonce: 'new-epoch-salesforce-read'});
   let outcome: PreparationFailed | undefined;
-  await assert.rejects(first.client.startSource(program, {format: 'json', submissionRef}), error => {
+  await assert.rejects(first.client.run(program, {format: 'json', submissionRef}), error => {
     assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
     const observed = getAdoptedSubmissionOutcome(error);
     assert.equal(observed?.kind, 'preparation_failed');
@@ -1677,7 +1677,7 @@ testAdoptedSource('Salesforce rows feed the formal Events Bridge', async (t, tra
   const {client, close} = await setup.openAdopted(transport);
   const document = JSON.stringify(retainedSalesforceEventsDocument());
   const submissionRef = client.newSubmission({nonce: 'salesforce-retained-events'});
-  const execution = await client.startSource(document, {format: 'json', submissionRef});
+  const execution = await client.run(document, {format: 'json', submissionRef});
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const expected = {
@@ -1694,7 +1694,7 @@ testAdoptedSource('Salesforce rows feed the formal Events Bridge', async (t, tra
     assert.deepEqual(await execution.result(name).all(), rows);
   }
   assert.equal(setup.queries().length, 1);
-  const resent = await client.startSource(document, {format: 'json', submissionRef});
+  const resent = await client.run(document, {format: 'json', submissionRef});
   assert.deepEqual(resent.ref, execution.ref);
   assert.equal(setup.queries().length, 1);
   await close();
@@ -1732,14 +1732,14 @@ for (const [operation, steps] of [
       results: {r: {from: 'out', fields: ['Id']}}},
   ], results: {records: {from: {stage: 'compute', result: 'r'}}}});
   const submissionRef = client.newSubmission({nonce: 'source-row-rejection'});
-  const run = await client.startSource(program, {format: 'json', submissionRef});
+  const run = await client.run(program, {format: 'json', submissionRef});
   const state = await run.wait({signal: AbortSignal.timeout(10_000)});
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, false);
   await assert.rejects(run.result('records').all());
   assert.equal(setup.queries().length, 1);
-  assert.deepEqual((await client.startSource(program, {format: 'json', submissionRef})).ref, run.ref);
+  assert.deepEqual((await client.run(program, {format: 'json', submissionRef})).ref, run.ref);
   await close();
 
   const reopened = await setup.openAdopted(transport === 'local' ? 'https' : 'local');
@@ -1764,7 +1764,7 @@ testAdoptedSource('retained Salesforce Events failure publishes no partial Resul
     (document.stages[1].steps[1] as {to_events: {id: string}}).to_events.id = 'Name';
     const requestId = 'salesforce-retained-events-duplicate';
     const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
+    const execution = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1772,7 +1772,7 @@ testAdoptedSource('retained Salesforce Events failure publishes no partial Resul
     await assert.rejects(execution.result('published').all());
     assert.equal(setup.queries().length, 1);
     await assertNoSnapshotFiles(t, directory);
-    const resent = await client.startSource(JSON.stringify(document),
+    const resent = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     assert.deepEqual(resent.ref, execution.ref);
     assert.equal(setup.queries().length, 1);
@@ -1797,7 +1797,7 @@ testAdoptedSource('retained Salesforce Events later filter failure keeps no Resu
     (document.stages[1].steps[4] as {filter: string}).filter = 'clock / (clock - clock) > 0';
     const requestId = 'salesforce-retained-events-later-failure';
     const submissionRef = client.newSubmission({nonce: requestId});
-    const execution = await client.startSource(JSON.stringify(document),
+    const execution = await client.run(JSON.stringify(document),
       {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -1819,7 +1819,7 @@ testAdoptedSource('Salesforce dates and UTC datetimes reach the Named Result as 
     const setup = await installation(t, {temporalFields: true});
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
-    const execution = await client.startSource(temporalProgram, {format: 'json',
+    const execution = await client.run(temporalProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'temporal-read'})});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1849,7 +1849,7 @@ testAdoptedSource('a datetime outside its declared type fails the acquisition, t
       storedRecords: stored});
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
-    const execution = await client.startSource(temporalProgram, {format: 'json',
+    const execution = await client.run(temporalProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'temporal-violation'})});
     assert.equal((await execution.wait()).status, 'failed');
     await assert.rejects(execution.result('records').all());
@@ -1875,7 +1875,7 @@ testAdoptedSource('Salesforce Number16 reaches its exact Named Result and same R
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
   assert.equal(setup.queries().length, 0);
-  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
+  const execution = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'number16-original-public'})});
   const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1916,7 +1916,7 @@ testAdoptedSource('Salesforce Numbers reach the Named Result as their exact decl
     assert.equal(checkedWide.report.verdict, 'verified', JSON.stringify(checkedWide.report));
     assert.deepEqual(checkedWide.report.runnable, {verdict: 'yes', reasons: []});
     assert.equal(setup.org.seen.length, before);
-    const execution = await client.startSource(numberProgram, {format: 'json',
+    const execution = await client.run(numberProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'number-read'})});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -1942,7 +1942,7 @@ testAdoptedSource('a Number beyond its declared scale fails the acquisition, typ
       storedRecords: stored});
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
-    const execution = await client.startSource(numberProgram, {format: 'json',
+    const execution = await client.run(numberProgram, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'number-violation'})});
     assert.equal((await execution.wait()).status, 'failed');
     await assert.rejects(execution.result('records').all());
@@ -1981,7 +1981,7 @@ for (const fault of ['foreign field', 'incompatible value', 'missing Id', 'null 
         if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
       });
       const submissionRef = client.newSubmission({nonce: 'invalid-salesforce-page'});
-      const execution = await client.startSource(numeric ? numberProgram : program,
+      const execution = await client.run(numeric ? numberProgram : program,
         {format: 'json', submissionRef});
       const state = await execution.wait();
       assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -2011,7 +2011,7 @@ testAdoptedSource('the neutral Salesforce capture spans the complete locator cha
   await setup.publish();
   const {client, close} = await setup.openAdopted(transport);
   const submissionRef = client.newSubmission({nonce: 'paged-read'});
-  const execution = await client.startSource(program, {format: 'json', submissionRef});
+  const execution = await client.run(program, {format: 'json', submissionRef});
   const terminal = await execution.wait();
   assert.equal(terminal.status, 'succeeded');
   assert.equal(terminal.control?.physical_stop, 'confirmed');
@@ -2080,7 +2080,7 @@ for (const fault of ['missing', 'duplicate'] as const) {
     await setup.publish();
     const {client, close} = await setup.openAdopted(transport);
     const submissionRef = client.newSubmission({nonce: 'bad-later-page'});
-    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const execution = await client.run(program, {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'failed', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -2121,7 +2121,7 @@ testAdoptedSource('acquisition-only Named Result keeps the same Salesforce scan 
     input.stages = [input.stages[0]];
     input.results.records.from.stage = 'acquire';
     const submissionRef = client.newSubmission({nonce: 'issue324-acquisition-result'});
-    const execution = await client.startSource(JSON.stringify(input), {format: 'json', submissionRef});
+    const execution = await client.run(JSON.stringify(input), {format: 'json', submissionRef});
     const state = await execution.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const expected = [
@@ -2193,7 +2193,7 @@ testAdoptedSource('Salesforce multi-select arrays reach the same Named Result af
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
-  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
+  const execution = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'multi-select-original'})});
   const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -2254,7 +2254,7 @@ testAdoptedSource('Salesforce compound geolocation reaches its exact Named Resul
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
-  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
+  const execution = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'geolocation-original'})});
   const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -2296,7 +2296,7 @@ testAdoptedSource('a compound geolocation beyond original component scale fails 
   await setup.publish();
   const {client, close} = await setup.openAdopted(transport);
   const program = JSON.stringify(geolocationProgram());
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'geolocation-value-refusal'})});
   assert.equal((await execution.wait({signal: AbortSignal.timeout(20_000)})).status, 'failed');
   await assert.rejects(execution.result('records').all());
@@ -2331,7 +2331,7 @@ testAdoptedSource('Salesforce Address retains codes and integration values throu
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
-  const execution = await client.startSource(JSON.stringify(document), {format: 'json',
+  const execution = await client.run(JSON.stringify(document), {format: 'json',
     submissionRef: client.newSubmission({nonce: 'address-with-codes-original'})});
   const state = await execution.wait({signal: AbortSignal.timeout(20_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -2375,7 +2375,7 @@ testAdoptedSource('an Address beyond its original component scale fails typed wi
     {from: 'unique_records', sort: [{Id: 'asc'}], as: 'ordered_records'});
   document.stages[0].results.r.from = 'ordered_records';
   const program = JSON.stringify(document);
-  const execution = await client.startSource(program, {format: 'json',
+  const execution = await client.run(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'address-value-refusal'})});
   assert.equal((await execution.wait({signal: AbortSignal.timeout(20_000)})).status, 'failed');
   await assert.rejects(execution.result('records').all());
@@ -2423,7 +2423,7 @@ process.stdout.write(JSON.stringify({status: 0, result: display ? connection : {
     const {client, close} = await setup.openAdopted(transport, undefined, null);
     let failedRef: RunReference;
     try {
-      const failed = await client.startSource(program, {format: 'json',
+      const failed = await client.run(program, {format: 'json',
         submissionRef: client.newSubmission({nonce: 'sf-confirmed-401'})});
       failedRef = failed.ref;
       const ended = await failed.wait();
@@ -2436,7 +2436,7 @@ process.stdout.write(JSON.stringify({status: 0, result: display ? connection : {
       assert.ok(initialQueries[0]?.authorization === 'Bearer test-only-secret');
       assert.equal(await readFile(commands, 'utf8'), 'display\ntoken\ndisplay\n');
 
-      const refreshed = await client.startSource(program, {format: 'json',
+      const refreshed = await client.run(program, {format: 'json',
         submissionRef: client.newSubmission({nonce: 'sf-after-confirmed-401'})});
       assert.equal((await refreshed.wait()).status, 'succeeded');
       assert.deepEqual(await refreshed.result('records').all(), [

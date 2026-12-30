@@ -218,7 +218,7 @@ try {
       await client.close();
       client = undefined;
       const submitted = await withDirectModelHttpsClient(project, async remote => {
-        const original = await remote.start(task, {submissionRef});
+        const original = await remote.run(task, {submissionRef});
         const waiting = await original.wait({signal: AbortSignal.timeout(5000)});
         assert.equal(waiting.status, 'waiting_checkpoint');
         return original.ref;
@@ -226,7 +226,7 @@ try {
       client = await open({stateDir: project, durability: 'durable'});
       run = await client.attach(submitted);
     } else {
-      run = await client.start(task, {submissionRef});
+      run = await client.run(task, {submissionRef});
     }
     ref = run.ref;
     await writeFile('run-0.json', JSON.stringify(ref), {flag: 'wx', mode: 0o600});

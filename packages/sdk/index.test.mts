@@ -533,7 +533,7 @@ test('control responses are bounded and uncertain submit keeps its ID',
     assert.equal(cancelled.length, 1);
     reply = oversizedControl(cancelled);
     const client = await connect(options);
-    await assert.rejects(client.start({version: 'actql/0.1'},
+    await assert.rejects(client.run({version: 'actql/0.1'},
       {submissionRef: originalSubmission('saved-control-id')}), error =>
       error instanceof ClientError && error.code === 'SubmissionUnknown' &&
       error.requestId === 'saved-control-id');
@@ -584,7 +584,7 @@ test('HTTPS submission and read preserve definitive refusal without a durable ou
     ] as const) {
       respond = () => new Response(body, {status});
       const before = operations.length;
-      await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+      await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql',
         ...(named ? {requestId: 'named-refusal'} : {submissionRef: originalSubmission('original-refusal')})}),
       error => {
         assert(error instanceof ClientError);
@@ -640,7 +640,7 @@ test('bounded control reads cover attach, status and error responses',
     });
     operationReply = new Response(oversizedControl(cancelled).body,
       {status: 503});
-    await assert.rejects(client.start({version: 'actql/0.1'},
+    await assert.rejects(client.run({version: 'actql/0.1'},
       {submissionRef: originalSubmission('saved-error-id')}), error =>
       error instanceof ClientError && error.code === 'SubmissionUnknown' &&
       error.requestId === 'saved-error-id');
@@ -665,7 +665,7 @@ test('document submit, attach and reads use one reference without replay', async
   t.after(() => mock.restoreAll());
   const client = await connect(options);
   assert.equal(client.profile.durability, 'durable');
-  const execution = await client.startSource('{"version":"actql/0.1"}',
+  const execution = await client.run('{"version":"actql/0.1"}',
     {format: 'json', submissionRef: originalSubmission('request-a'), attemptId: 'document-invocation'});
   assert.deepEqual(execution.ref, ref);
   assert.deepEqual(await execution.status(), state);
@@ -701,7 +701,7 @@ test('query declarations travel with source without entering the SDK',
     });
     t.after(() => mock.restoreAll());
     const client = await connect(options);
-    await client.startSource('SELECT id FROM records WHERE id = @p', {
+    await client.run('SELECT id FROM records WHERE id = @p', {
       format: 'sql', parameterDeclarations: {p: {type: 'number'}},
       parameters: {p: 1}, submissionRef: originalSubmission('saved-query-id'),
       attemptId: 'declared-query-invocation',
@@ -715,7 +715,7 @@ test('query declarations travel with source without entering the SDK',
         parameterDeclarations: {p: {type: 'number'}}},
       parameters: {p: 1},
     });
-    await assert.rejects(client.startSource('{}', {format: 'json',
+    await assert.rejects(client.run('{}', {format: 'json',
       parameterDeclarations: {p: {type: 'number'}}}),
     {code: 'InvalidAqlDocument'});
     assert.equal(requests.length, 2);
@@ -734,7 +734,7 @@ test('a durable query input rejection stays bound to its original HTTP submissio
   });
   t.after(() => mock.restoreAll());
   const client = await connect(options);
-  await assert.rejects(client.startSource('SELECT @missing FROM records', {
+  await assert.rejects(client.run('SELECT @missing FROM records', {
     format: 'sql', submissionRef: originalSubmission('saved-invalid-query'),
   }), error => {
     assert(error instanceof ClientError);
@@ -810,7 +810,7 @@ test('unknown submit carries one fixed request ID and lookup never submits', asy
   t.after(() => mock.restoreAll());
   const client = await connect(options);
   let submissionRef: SubmissionReference | undefined;
-  await assert.rejects(client.start({version: 'actql/0.1'}), error => {
+  await assert.rejects(client.run({version: 'actql/0.1'}), error => {
     assert(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionUnknown');
     assert.ok(error.requestId);
@@ -1010,7 +1010,7 @@ test('one query and Result path serves each connected ownership profile',
     ];
     const query = async (connection: ConnectionOptions) => {
       const client = await connect(connection);
-      const execution = await client.startSource('{"version":"actql/0.1"}',
+      const execution = await client.run('{"version":"actql/0.1"}',
         {format: 'json'});
       const values = await execution.result('answer').all();
       client.close();
@@ -1158,7 +1158,7 @@ test('malformed acceptance is unknown and preserves the original ID', async t =>
   t.after(() => mock.restoreAll());
   const client = await connect(options);
   assert.equal(client.requestedDurability, null);
-  await assert.rejects(client.start({version: 'actql/0.1'},
+  await assert.rejects(client.run({version: 'actql/0.1'},
     {submissionRef: originalSubmission('saved-id')}), error =>
     error instanceof ClientError && error.code === 'SubmissionUnknown' && error.requestId === 'saved-id');
 });
@@ -1171,7 +1171,7 @@ test('an unserializable Program is rejected before submit', async t => {
   });
   t.after(() => mock.restoreAll());
   const client = await connect(options);
-  await assert.rejects(client.start({value: 1n}),
+  await assert.rejects(client.run({value: 1n}),
     {code: 'InvalidClientPayload'});
   assert.deepEqual(requests, ['connect']);
 });
@@ -1192,7 +1192,7 @@ test('submit fixes Program and parameters before asynchronous token lookup',
       token: () => ++tokenCalls === 1 ? 'token' : delayedToken});
     const program = {version: 'actql/0.1', marker: 'original'};
     const parameters = {value: 'original'};
-    const submitted = client.start(program, {
+    const submitted = client.run(program, {
       submissionRef: originalSubmission('saved-id'), parameters,
       attemptId: 'captured-before-token',
     });
@@ -1237,9 +1237,9 @@ test('overlapping unknown submits keep their own exact text and declarations', a
   const text = 'SELECT "e\u0301"\r\nFROM @x';
   const declarations = {p: {type: 'String'}};
   const parameters = {p: 'original'};
-  const first = client.startSource(text, {format: 'sql', submissionRef: originalSubmission('first'),
+  const first = client.run(text, {format: 'sql', submissionRef: originalSubmission('first'),
     parameterDeclarations: declarations, parameters}).catch(error => error);
-  const second = client.start({version: 'actql/0.1', marker: 'second'},
+  const second = client.run({version: 'actql/0.1', marker: 'second'},
     {submissionRef: originalSubmission('second'), parameters: {p: 'second'}}).catch(error => error);
   declarations.p.type = 'Int';
   parameters.p = 'edited';
@@ -1298,7 +1298,7 @@ test('local credential failure retains an unsent original without marking the fo
     throw foreign;
   }});
   for (const marker of ['first', 'second']) {
-    await assert.rejects(client.start({marker}), error => {
+    await assert.rejects(client.run({marker}), error => {
       assert(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionNotSent');
       assert.deepEqual(getSubmissionInput(error)!.input, {marker});
@@ -1316,7 +1316,7 @@ test('local credential failure retains an unsent original without marking the fo
     assert.equal(getSubmissionInput(foreign), undefined);
     assert.equal(explainSubmission(foreign), undefined);
   }
-  await assert.rejects(client.start({value: 1n}), error => {
+  await assert.rejects(client.run({value: 1n}), error => {
     assert(error instanceof ClientError);
     assert.equal(error.code, 'InvalidClientPayload');
     assert.equal(getSubmissionInput(error), undefined);

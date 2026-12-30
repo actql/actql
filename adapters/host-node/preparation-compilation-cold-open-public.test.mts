@@ -21,7 +21,7 @@ test('cold ordinary installation prepares the original Values compilation before
  const program={version:'actql/0.1',id:'cold-compile',stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:17}]}}],results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}};
  try {
   db=await open({stateDir});
-  const run=await db.start(program);
+  const run=await db.run(program);
   assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status,'succeeded');
   assert.deepEqual(await run.result('answer').all(),[{x:17}]);
   await db.close();db=undefined;success=true;

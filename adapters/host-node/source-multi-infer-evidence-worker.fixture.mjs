@@ -424,7 +424,7 @@ try {
     assert.deepEqual(found.submissionRef, submissionRef);
     assert.equal(found.admission.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
     run = restoringAdoptedFirstSaved || recoveringPreflight
-      ? await client.start(program, {submissionRef})
+      ? await client.run(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
   } else if (approvesSecond || readingEmptyScope || phase === 'resume') {
@@ -457,7 +457,7 @@ try {
   } else {
     const submissionRef = client.newSubmission({nonce: 'source-two-infers'});
     await writeFile(join(root, 'submission-ref.json'), JSON.stringify(submissionRef));
-    const submitted = client.start(program, {submissionRef}).catch(error => {
+    const submitted = client.run(program, {submissionRef}).catch(error => {
       console.error(inspect({error, observed, calls}, {depth: 12})); throw error;
     });
     if (stoppingCancellation) {
@@ -615,7 +615,7 @@ try {
   if (!adopted && scenarioName === 'unicode' && phase === 'complete') {
     // The original bound Check discloses this Host's downstream Model-input
     // implementation limit. This is not a complete language-validity verdict.
-    await assert.rejects(client.start(serialInferProgram(),
+    await assert.rejects(client.run(serialInferProgram(),
       {submissionRef: client.newSubmission({nonce: 'serial-infer-negative'})}),
       error => error.code === 'SubmissionPreparationFailed' &&
         error.outcome?.problem?.code === 'ClientProgramUnsupported' &&
@@ -661,7 +661,7 @@ try {
       checks[scope] = await client.check(serial, {kind: 'program', scope});
     }
     const submissionRef = client.newSubmission({nonce: 'serial-infer-negative'});
-    const refusal = await client.start(serial, {submissionRef}).then(
+    const refusal = await client.run(serial, {submissionRef}).then(
       () => assert.fail('the downstream INFER must be refused'),
       error => ({code: error.code, problem: error.outcome?.problem?.code,
         classification: error.outcome?.problem?.classification}));

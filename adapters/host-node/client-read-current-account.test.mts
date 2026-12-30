@@ -104,7 +104,7 @@ test('HTTPS finishes an admitted Result after revocation and denies its next rea
         {derive: {note: {literal: note}}, as: 'with_note'}],
       results: {rows: {from: 'with_note', fields: ['id', 'note']}}}],
       results: {answer: {from: {stage: 'source', result: 'rows'}}}};
-    const run = await client.start(program, {submissionRef: client.newSubmission({nonce: 'current-result-delivery'})});
+    const run = await client.run(program, {submissionRef: client.newSubmission({nonce: 'current-result-delivery'})});
     const state = await run.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(state.status, 'succeeded');
     const originalStarts = physicalStarts;

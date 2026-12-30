@@ -450,7 +450,7 @@
           }
         ],
         "resultName": "answer",
-        "resultNameScope": "ordinary startSource, independently confirmed on development 9d729c1b; original report used the default result"
+        "resultNameScope": "ordinary run, independently confirmed on development 9d729c1b; original report used the default result"
       },
       "historicalObservation": {
         "node": "一致 / 162 ms",

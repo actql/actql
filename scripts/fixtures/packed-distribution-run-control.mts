@@ -27,7 +27,7 @@ const reserved = 'reserved-submission.json';
 const release = 'release-reserved-submission';
 const signal = () => AbortSignal.timeout(30_000);
 const submit = (client: Client, selected: Program, submissionRef: SubmissionRef) =>
-  client.startSource(selected.document, {format: 'json', ...selected.options, submissionRef, signal: signal()});
+  client.run(selected.document, {format: 'json', ...selected.options, submissionRef, signal: signal()});
 
 async function produce(directory: string, profile: Profile) {
   const selected = await program(profile);

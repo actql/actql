@@ -38,7 +38,7 @@ async function awaitPageBarrier(path: string, signal: AbortSignal): Promise<Barr
   }
 }
 
-export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'startSource' | 'lookupSubmission' | 'attach' | 'close'>,
+export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'run' | 'lookupSubmission' | 'attach' | 'close'>,
   {publicSdk, program, outputRoot, stateRoots, pageEnteredPath, cancellationReturnedPath}: Inputs) {
   const getSubmissionInput = publicSdk?.getSubmissionInput;
   const explainCancellation = publicSdk?.explainCancellation;
@@ -47,7 +47,7 @@ export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'star
     value = await withInstalledFamilyFirstClose(client, join(outputRoot, 'first-close.json'), async () => {
       assert.equal(typeof getSubmissionInput, 'function');
       assert.equal(typeof explainCancellation, 'function');
-      const pending = client.startSource(program, {format: 'sql'});
+      const pending = client.run(program, {format: 'sql'});
       const settled = Promise.resolve(pending).then<Submission, Submission>(value => ({value}), cause => ({failed: true, cause}));
       let input: ReturnType<Sdk['getSubmissionInput']>;
       try { input = Reflect.apply(getSubmissionInput, publicSdk, [pending]); }

@@ -87,7 +87,7 @@ async function fixture(t: TestContext, submit: Reply = held, waitReply: () => un
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const operations = (f: Fixture) => f.calls.map(call => call.operation);
 async function submitted(f: Fixture) {
-  try {return await f.client.start({stages: []}, {submissionRef: originalSubmission('saved')});}
+  try {return await f.client.run({stages: []}, {submissionRef: originalSubmission('saved')});}
   catch (error) {assert.ok(error instanceof Error); return error;}
 }
 

@@ -84,7 +84,7 @@ async function checkStop(workTransport: Transport, controlTransport: Transport) 
   const starts: RunReference[] = [], cleanups: RunReference[] = [];
   const signal = AbortSignal.timeout(20_000);
   let worker: ClientOwner | undefined, control: ClientOwner | undefined, cold: ClientOwner | undefined;
-  let submission: ReturnType<Client['startSource']> | undefined;
+  let submission: ReturnType<Client['run']> | undefined;
   let gateway: Awaited<ReturnType<typeof startExplorer>> | undefined;
   let browser: ReturnType<typeof createExplorerBrowserSource> | undefined;
   try {
@@ -98,7 +98,7 @@ async function checkStop(workTransport: Transport, controlTransport: Transport) 
     });
     control = await openClient(controlTransport, peer);
     const submissionRef = worker.client.newSubmission({nonce: 'explorer-original-stop-run'});
-    submission = worker.client.startSource(program, {format: 'json', submissionRef, signal});
+    submission = worker.client.run(program, {format: 'json', submissionRef, signal});
     void submission.catch(() => {});
     const [ref] = await Promise.race([
       Promise.all([started.promise, peer.held]),
@@ -232,7 +232,7 @@ async function checkStop(workTransport: Transport, controlTransport: Transport) 
     // The same plan's dependent Compute creates a field the Peer never sent.
     // This second Run proves the positive path without changing the stopped Run.
     const successSignal = AbortSignal.timeout(15_000);
-    const success = await cold.client.startSource(program, {format: 'json', signal: successSignal,
+    const success = await cold.client.run(program, {format: 'json', signal: successSignal,
       submissionRef: cold.client.newSubmission({nonce: 'explorer-successful-source-run'})});
     assert.notDeepEqual(success.ref, ref);
     assert.equal((await success.wait({signal: successSignal})).status, 'succeeded');

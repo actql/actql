@@ -55,7 +55,7 @@ async function exercise(omitted: Permission) {
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'fixture-token', durability: 'durable'});
     const submissionRef = client.newSubmission({nonce: `native-release-without-${omitted}`});
-    const execution = await client.startSource('SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id',
+    const execution = await client.run('SELECT 1 AS id UNION ALL SELECT 2 AS id ORDER BY id',
       {format: 'sql', submissionRef, attemptId: `native-release-without-${omitted}-submit`});
     receipt.ref = execution.ref;
     if (omitted === 'run-read') {

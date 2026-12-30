@@ -8,7 +8,7 @@ const cases = [
   {nonce: 'empty-parameter-declarations', declarations: {}, parameters: {n: 1}, code: 'ClientParametersInvalid', classification: 'invalid_input'},
 ] as const;
 
-export async function exercisePublicSubmissionParameters(client: Pick<Client, 'newSubmission' | 'startSource' | 'lookupSubmission'>,
+export async function exercisePublicSubmissionParameters(client: Pick<Client, 'newSubmission' | 'run' | 'lookupSubmission'>,
   submissionOutcome: typeof getSubmissionOutcome, only?: (typeof cases)[number]['nonce']) {
   const source = 'SELECT @n AS answer';
   const parameterDeclarations = {n: {type: 'number', nullable: false}};
@@ -18,7 +18,7 @@ export async function exercisePublicSubmissionParameters(client: Pick<Client, 'n
     const submissionRef = client.newSubmission({nonce});
     const declarations = 'declarations' in item ? item.declarations : parameterDeclarations;
     let refusal: ReturnType<typeof getSubmissionOutcome>;
-    await assert.rejects(client.startSource(source,
+    await assert.rejects(client.run(source,
       {format: 'sql', parameterDeclarations: declarations, parameters, submissionRef}),
       (error: {code?: string}) => {
         assert.equal(error.code, 'SubmissionNotAccepted', nonce);

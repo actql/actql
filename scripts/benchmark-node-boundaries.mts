@@ -154,7 +154,7 @@ export async function runNodeUsedMaterialBoundary({manifestPath, consumer, outpu
     client = await open({stateDir});
     active = 'fresh seed and positive Result';
     const seed = protocol.boundaries.usedMaterial.seed;
-    const original = await client.startSource(seed.source, {format: seed.format, requestId: 'boundary-original'});
+    const original = await client.run(seed.source, {format: seed.format, requestId: 'boundary-original'});
     assert.equal((await original.wait()).status, 'succeeded');
     assert.deepEqual(await original.result(seed.result).all(), seed.expected);
     report.originalRun = original.ref;

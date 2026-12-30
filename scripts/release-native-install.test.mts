@@ -262,7 +262,7 @@ function authorizationTrial({start, closeClient, read, selectResult, afterDenied
     }},
     '@actql/node': {connect: async () => ({
       newSubmission: () => ({original: true}),
-      async startSource() {
+      async run() {
         start?.(omitted);
         observe?.('physical_start_reserved', {ref}, {signal: new AbortController().signal});
         return execution;

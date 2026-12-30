@@ -44,7 +44,7 @@ test('evidence paths exist and both embedded Program schemas contain each operat
         /async function assertRejectedSubmission\([^]*?\n\}/u)?.[0];
       assert.ok(helper, 'Missing public Submission refusal helper');
       for (const obligation of [
-        "await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {",
+        "await assert.rejects(client.run(source, {format: 'json', submissionRef}), error => {",
         'assert.ok(error instanceof ClientError);',
         "assert.equal(error.code, 'SubmissionNotAccepted');",
         'outcome = getSubmissionOutcome(error);',

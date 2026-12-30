@@ -59,7 +59,7 @@ test('Adopted Gmail dispatches list and dependent metadata reads once through ea
     assert.equal(check.report.verdict, 'verified');
     assert.deepEqual(requests(), oneScan);
     sdkSubmission = client.newSubmission({nonce: 'gmail-sdk'});
-    const execution = await client.startSource(sdkSql, {format: 'sql', submissionRef: sdkSubmission});
+    const execution = await client.run(sdkSql, {format: 'sql', submissionRef: sdkSubmission});
     sdkRef = execution.ref;
     assert.notDeepEqual(sdkRef, nativeRef);
     sdkState = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});

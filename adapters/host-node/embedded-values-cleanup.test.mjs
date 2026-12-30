@@ -34,7 +34,7 @@ for (const n of [100, 500, 1000]) for (const read of [false, true]) {
     let closed = false, reopenedClosed = false;
     try {
       const expected = rowsFor(n);
-      const run = await client.start(valuesProgram(expected));
+      const run = await client.run(valuesProgram(expected));
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       if (read) assert.deepEqual(await run.result('answer').all(), expected);
       await client.close();
@@ -80,7 +80,7 @@ test('committed Values delivery allows a second Local process while the first cu
     }}});
 
   try {
-    const run = await client.start(valuesProgram(rows));
+    const run = await client.run(valuesProgram(rows));
     assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     const readInAnotherProcess = async attemptId => {
       const {stdout} = await exec(process.execPath, ['--input-type=module', '--eval', `

@@ -89,7 +89,7 @@ for (const mode of ['local', 'remote'] as const) {
       t.after(() => client.close());
       const submissionRef = client.newSubmission({nonce: `source-snapshot-${mode}`});
       const options = {format: 'aql-text' as const, submissionRef};
-      const run = await client.startSource(source, options);
+      const run = await client.run(source, options);
       const state = await run.wait();
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.deepEqual(await run.result('paths').all(), expectedRows);
@@ -107,7 +107,7 @@ for (const mode of ['local', 'remote'] as const) {
       }
       assert.deepEqual(starts, [run.ref.runDefinitionCid]);
       assert.deepEqual(await (await client.attach(run.ref)).result('paths').all(), expectedRows);
-      assert.deepEqual((await client.startSource(source, options)).ref, run.ref);
+      assert.deepEqual((await client.run(source, options)).ref, run.ref);
       assert.deepEqual(starts, [run.ref.runDefinitionCid], 'read/attach/request reuse dispatches no new work');
       assert.deepEqual(snapshotFiles(), snapshots);
       t.diagnostic('Authored source → ordinary Host → saved/restored Graph → TRAIL Named Result; no independent exact snapshot CID claim');

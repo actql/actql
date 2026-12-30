@@ -442,7 +442,7 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   const first = await open(options.initialTransport, undefined, options.decide);
   const submissionRef = native?.submissionRef ?? first.client.newSubmission({nonce});
   const run = native ? await first.client.attach(native.ref) :
-    await first.client.startSource(document, {format: 'json', submissionRef});
+    await first.client.run(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
   while (held.status !== 'waiting_checkpoint' && !terminalStates.includes(held.status)) {

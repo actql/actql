@@ -93,7 +93,7 @@ async function observeMissingCredential(input: InstallInput) {
     const initial = {openingFailure, connections: {...connections}, writes: {...writes}};
     const submission = await session(await open(options), async client => {
       try {
-        const run = await client.start(input.program, {requestId: 'missing-model-credential'});
+        const run = await client.run(input.program, {requestId: 'missing-model-credential'});
         return {ref: run.ref};
       } catch (error) {
         const failure = clientError(error);
@@ -119,7 +119,7 @@ async function observeUnsupportedTls(input: InstallInput) {
   const trySubmission = async () => {
     try {
       await session(await open(options), async client => {
-        const run = await client.start(input.program, {requestId: 'unsupported-model-tls'});
+        const run = await client.run(input.program, {requestId: 'unsupported-model-tls'});
         await run.wait({signal: AbortSignal.timeout(12000)});
       });
       return null;
@@ -164,7 +164,7 @@ export default {
           if (checked.outcome !== 'completed' || checked.report.verdict !== 'verified') {
             throw new Error(JSON.stringify(checked));
           }
-          const run = await client.start(input.program, {requestId: 'owned-model'});
+          const run = await client.run(input.program, {requestId: 'owned-model'});
           const state = await run.wait({signal: AbortSignal.timeout(12_000)});
           if (state.status !== 'waiting_checkpoint' || state.checkpoint?.kind !== 'model_invocation') {
             throw new Error(describe({state, dispatchFailures}));

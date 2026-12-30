@@ -39,7 +39,7 @@ test('public Local counts all and non-null rows across 5,000 grouped inputs', as
   try {
     await adoptNativeLocalForTest({directory: stateDir});
     db = await open({stateDir});
-    const run = await db.start(groupedCountCapacityProgram());
+    const run = await db.run(groupedCountCapacityProgram());
     const state = await run.wait({signal: AbortSignal.timeout(20_000)});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     const ref = run.ref;

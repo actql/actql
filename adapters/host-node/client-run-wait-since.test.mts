@@ -24,7 +24,7 @@ test('actual Local wait since observes the same saved Run, times out without rev
   let reopened: Client | undefined;
   t.after(async () => {await client.close(); await reopened?.close();});
   const text = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
-  const run = await client.startSource(text, {format:'json', submissionRef:client.newSubmission({nonce:'wait-state'})});
+  const run = await client.run(text, {format:'json', submissionRef:client.newSubmission({nonce:'wait-state'})});
   const completed = await run.wait({signal:AbortSignal.timeout(15000)});
   assert.equal(completed.status, 'succeeded');
   const current = await run.status();

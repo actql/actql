@@ -110,7 +110,7 @@ async function withHost(id: string, stateDir: string,
   return row;
 }
 async function smallResult(client: Client, row: HostCase, span: Span) {
-  const run = await span('submit-small', () => client.startSource('SELECT 7 AS n', {format: 'sql'}));
+  const run = await span('submit-small', () => client.run('SELECT 7 AS n', {format: 'sql'}));
   row.ref = run.ref; await progress();
   const terminal = await span('wait-small', () => run.wait());
   assert.equal(terminal.status, 'succeeded'); assert.equal(terminal.result_available, true);

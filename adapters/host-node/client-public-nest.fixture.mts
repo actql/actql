@@ -47,7 +47,7 @@ export function registerPublicNestResult(getOpen: () => typeof open) {
     }}}});
     const first = await (async () => {
       await using client = await openOriginal();
-      const execution = await client.start(program);
+      const execution = await client.run(program);
       const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
       assert.equal(state.status, 'succeeded');
       assert.equal(state.control?.physical_stop, 'confirmed');

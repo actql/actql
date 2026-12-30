@@ -69,7 +69,7 @@ try {
   await selectAccount(withoutGrants('publish', 'source-write'));
   const writesBeforeDenial = journal.writeCount(directory);
   const statusesBeforeDenial = submissionStatuses.length;
-  await assert.rejects(client.startSource('SELECT', {format: 'sql',
+  await assert.rejects(client.run('SELECT', {format: 'sql',
     submissionRef: unadmittedSubmission}), error => {
     assert(error instanceof Error && 'code' in error);
     assert.equal(error.code, 'SubmissionUnknown');
@@ -92,7 +92,7 @@ try {
     ? {...entry, operation: {...entry.operation, any_of: ['submit']}} : entry);
   await selectAccount(Buffer.from(canonicalJson({...account, entries})));
   const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
-  await assert.rejects(client.startSource('SELECT', {format: 'sql',
+  await assert.rejects(client.run('SELECT', {format: 'sql',
     submissionRef: rejectedSubmission}), error => {
     assert(error instanceof Error && 'code' in error);
     const cause = error.cause;
@@ -108,7 +108,7 @@ try {
   });
   assert.equal(journal.counts(directory).runs, 0);
   await selectAccount(adoptedAccount);
-  const run = await client.startSource(program, {format: 'json', requestId: requestName});
+  const run = await client.run(program, {format: 'json', requestId: requestName});
   const outcome = getSubmissionOutcome(run);
   assert.equal(outcome?.kind, 'ready');
   const {epoch, nonce} = outcome.submissionRef;
@@ -139,7 +139,7 @@ try {
     const before = journal.transactionCount(directory);
     const beforeStatus = submissionStatuses.length;
     connectionPrincipal += '-different';
-    await assert.rejects(client.startSource(program, {format: 'json',
+    await assert.rejects(client.run(program, {format: 'json',
       submissionRef: foreignSubmission}), error => {
       assert(error instanceof Error && 'code' in error);
       assert.equal(error.code, 'SubmissionUnknown');

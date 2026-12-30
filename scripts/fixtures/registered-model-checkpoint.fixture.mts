@@ -400,7 +400,7 @@ try {
       assert.equal(check.report.verdict, 'verified');
       assert.deepEqual(check.report.runnable, {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
       const submissionRef = withoutRegistration.newSubmission({nonce: 'registered-model-without-sdk-runtime'});
-      await assert.rejects(withoutRegistration.start(program, {submissionRef}));
+      await assert.rejects(withoutRegistration.run(program, {submissionRef}));
     } finally {await withoutRegistration.close();}
     assert.equal(physicalStarts, 0);
     const database = new DatabaseSync(modelJournalPath, {readOnly: true});
@@ -450,7 +450,7 @@ try {
     if (park) {
       async function parkRun(nonce: string) {
         const submissionRef = client.newSubmission({nonce});
-        const run = await client.start(program, {submissionRef});
+        const run = await client.run(program, {submissionRef});
         const status = await run.wait({signal: AbortSignal.timeout(15000)});
         assert.equal(status.status, 'waiting_checkpoint');
         const {items} = await client.checkpoints({checkpointId: status.checkpoint!.id});
@@ -477,12 +477,12 @@ try {
       if (approve && changedRoute) {
         // A different registered route may replay the admission, not the approved work.
         const submissionRef = await read<SubmissionReference>(submissionFile);
-        const replay = await client.start(program, {submissionRef});
+        const replay = await client.run(program, {submissionRef});
         assert.deepEqual(replay.ref, reference);
         if (httpsRoute) {
           const other = structuredClone(program);
           other.stages[0].steps[0].values!.rows[0].text = 'different';
-          await assert.rejects(client.start(other, {submissionRef}), error => {
+          await assert.rejects(client.run(other, {submissionRef}), error => {
             const attempt = getSubmissionAttempt(error);
             assert.equal(attempt?.kind, 'conflict');
             assert('submissionRef' in attempt);

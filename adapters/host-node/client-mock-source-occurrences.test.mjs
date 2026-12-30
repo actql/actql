@@ -38,7 +38,7 @@ async function rows(client, text, requestId) {
     kind: 'text', scope: 'bound_input', format: 'aql-text',
   });
   assert.equal(check.report.verdict, 'verified');
-  const run = await client.startSource(text, {format: 'aql-text', requestId});
+  const run = await client.run(text, {format: 'aql-text', requestId});
   assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   return {run, rows: await run.result('main').all()};
 }

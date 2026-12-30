@@ -19,14 +19,15 @@ try {
   assert.deepEqual(await result.all(), [{answer: 1}]);
   const execution = result.execution, ref = execution.ref;
   const original = await execution.inspect();
-  const savedPlan = await execution.plan();
+  const savedPlan = await execution.explain();
+  assert(savedPlan.plan_view);
   assert.deepEqual(savedPlan.run_ref, ref);
   assert.equal(savedPlan.plan_view.provider_io, 0);
   assert(savedPlan.plan_view.logical_map.steps.some(step => step.operator === 'values'));
   // This authored SELECT has no Effect. The comparisons below check its
   // static plan against the independent Explorer projection.
-  const directPlan = await client.plan('SELECT 1 AS answer', {format: 'sql'}) as
-    Extract<Awaited<ReturnType<typeof client.plan>>, {version: 'actql-plan-view/0.1'}>;
+  const directPlan = (await client.explain('SELECT 1 AS answer', {format: 'sql'})).plan as
+    Extract<Awaited<ReturnType<typeof client.explain>>['plan'], {version: 'actql-plan-view/0.1'}>;
   gateway = await startExplorer({client});
   const page = await fetch(gateway.origin), html = await page.text();
   assert.equal(page.status, 200); assert.match(html, /ActQL Explorer/u);
@@ -94,8 +95,9 @@ const reopened = await open({stateDir: 'state'});
 try {
   const execution = await reopened.attach(JSON.parse(await readFile('original-run.json', 'utf8')) as Parameters<typeof reopened.attach>[0]);
   assert.equal((await execution.status()).status, 'succeeded', 'Viewer closure never cancels retained Run');
-  const expected = JSON.parse(await readFile('original-plan.json', 'utf8')) as Awaited<ReturnType<Execution['plan']>>;
-  const restored = await execution.plan();
+  const expected = JSON.parse(await readFile('original-plan.json', 'utf8')) as Awaited<ReturnType<Execution['explain']>>;
+  const restored = await execution.explain();
+  assert(restored.plan_view && expected.plan_view);
   assert.deepEqual(restored.run_ref, expected.run_ref);
   assert.equal(restored.plan_view.compiled_plan_cid, expected.plan_view.compiled_plan_cid);
   assert.deepEqual(restored.plan_view.logical_map, expected.plan_view.logical_map);

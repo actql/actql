@@ -105,7 +105,7 @@ try {
 
       const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
       const submissionRef = client.newSubmission({nonce: 'delivery-opening-original'});
-      const run = await client.start(program, {submissionRef});
+      const run = await client.run(program, {submissionRef});
       assert.equal((await run.wait()).status, 'succeeded');
       const result = run.result('answer');
       if (request.publicReceipt) {

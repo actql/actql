@@ -3,7 +3,7 @@ import {getSubmissionCheckObservation, getCheckInput, resolveCheckLocation,
 import type {Client} from '@actql/sdk';
 declare const client: Client;
 try {
-  await client.start({version: 'actql/0.1', id: 'p'});
+  await client.run({version: 'actql/0.1', id: 'p'});
 } catch (error: unknown) {
   const checked = getSubmissionCheckObservation(error);
   if (checked?.outcome === 'completed') for (const reason of checked.report.reasons) {

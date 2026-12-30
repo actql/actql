@@ -275,7 +275,7 @@ async function checkTextOrder(
   const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format, signal});
   assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
   assert.equal(provider.seen().length, before);
-  const run = await client.startSource(sql, {format, signal});
+  const run = await client.run(sql, {format, signal});
   const state = await run.wait({until: 'terminal', signal});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   assert.equal(state.control?.physical_stop, 'confirmed');
@@ -312,7 +312,7 @@ async function checkOmittedRequiredNull(t: TestContext, statement: string, docum
   try {
     const checked = await client.check(JSON.parse(document), {kind: 'program', scope: 'bound_input', signal});
     assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
-    const run = await client.startSource(document, {format: 'json', signal});
+    const run = await client.run(document, {format: 'json', signal});
     const state = await run.wait({until: 'terminal', signal});
     assert.equal(value.statement, statement);
     assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
@@ -382,7 +382,7 @@ for (const scenario of scenarios) {
         phase = 'keyless submission';
         const submissionRef = client.newSubmission({nonce: 'warehouse-keyless-order'});
         const expected = {code: 'ClientProgramOrderUnresolved', classification: 'operation_failed'};
-        await assert.rejects(client.startSource(document, {format: 'json', submissionRef, signal}), (cause: unknown) => {
+        await assert.rejects(client.run(document, {format: 'json', submissionRef, signal}), (cause: unknown) => {
           const outcome = getSubmissionOutcome(cause);
           assert(outcome?.kind === 'not_accepted');
           assert.deepEqual(outcome.problem, expected);
@@ -401,7 +401,7 @@ for (const scenario of scenarios) {
       }
       assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
       phase = 'submission';
-      const run = await client.startSource(document, {format: 'json', signal});
+      const run = await client.run(document, {format: 'json', signal});
       phase = 'terminal';
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));

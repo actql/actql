@@ -112,7 +112,7 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
     const reader = execution.result('joined').rows();
     assert.deepEqual(await Array.fromAsync(reader), expected.rows);
     assert.equal(reader.state(), 'complete');
-    const repeated = await client.startSource(await readFile(resolve(example, 'two-source-join.program.json'), 'utf8'),
+    const repeated = await client.run(await readFile(resolve(example, 'two-source-join.program.json'), 'utf8'),
       {format: 'json', submissionRef});
     assert.deepEqual(repeated.ref, ref);
   } finally { await client.close(); }

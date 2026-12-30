@@ -271,7 +271,7 @@ const paths = [
     assert: answer => assert.deepEqual({ref: answer.kind === 'found' ? answer.ref : undefined, next: sdk.explainRequestLookup(answer)?.next},
       {ref, next: {operation: 'status', ref}}, '[check-mutation:response-capture-lookup]')}),
   responsePath({name: 'held submit', reply: held, call: async f => {
-    try { await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')}); }
+    try { await f.client.run({params: {}, stages: []}, {submissionRef: originalSubmission('saved')}); }
     catch (error) { if (error instanceof sdk.RequestHeld) return error; throw error; }
     assert.fail('Expected the held branch');
   }, code: 'SubmissionUnknown', key: 'prepareAttemptId', first: 'original-attempt', later: 'replacement-attempt',

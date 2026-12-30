@@ -74,7 +74,7 @@ try {
   const sql = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f WHERE a.n + 10*b.n + 100*c.n + 1000*e.n + 10000*f.n < ${count}`;
   report.querySha256 = createHash('sha256').update(sql).digest('hex');
   report.submissions++;
-  const run = await span('submit', () => client!.startSource(sql, {format: 'sql'}));
+  const run = await span('submit', () => client!.run(sql, {format: 'sql'}));
   await writeFile(join(output, 'original-ref.json'), JSON.stringify(run.ref) + '\n', {flag: 'wx', mode: 0o600});
   session = new Session(); session.connect();
   await span('profiler-setup', async () => {

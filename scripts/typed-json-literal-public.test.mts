@@ -32,7 +32,7 @@ test('typed JSON capture survives Store commit and fresh-process Host restart', 
         const record = {submissionRef};
         records.push(record);
         writeFileSync(join(directory, 'original-submissions.json'), JSON.stringify(records));
-        const run = await client.startSource(input.text, {format: input.format, submissionRef});
+        const run = await client.run(input.text, {format: input.format, submissionRef});
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'succeeded',
           JSON.stringify({name: input.name, state}));
@@ -77,7 +77,7 @@ test('typed JSON capture survives Store commit and fresh-process Host restart', 
         records[index].description);
       assert.deepEqual(execution.ref, records[index].ref);
       // Reusing the original request must recover the same durable Run.
-      const repeated = await client.startSource(input.text, {format: input.format,
+      const repeated = await client.run(input.text, {format: input.format,
         submissionRef: records[index].submissionRef});
       assert.deepEqual(repeated.ref, execution.ref);
       assert.deepEqual(await repeated.result('answer').all(), input.expected);

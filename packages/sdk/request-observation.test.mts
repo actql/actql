@@ -155,7 +155,7 @@ test('request lookup needs no verification clone after original capture', async 
 });
 test('held submit explanations retain the admitted preparation state', async t => {
   const reply = held('waiting_checkpoint'), f = await fixture(t, reply);
-  let failure: unknown;try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});} catch (error) {failure = error;}
+  let failure: unknown;try {await f.client.run({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});} catch (error) {failure = error;}
   assert.ok(failure instanceof sdk.RequestHeld);
   const explanation = sdk.explainSubmission(failure);
   assert.equal(explanation?.observation === 'request_held' ? explanation.preparationState : undefined,
@@ -177,7 +177,7 @@ test('held submission reuses the captured nested outcome without a verification 
     assert.fail('Unexpected response verification clone');
   });
   let heldRequest: unknown;
-  try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});}
+  try {await f.client.run({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});}
   catch (error) {heldRequest = error;}
   assert.ok(heldRequest instanceof sdk.RequestHeld);
   assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !(value !== null && typeof value === 'object' && Object.hasOwn(value, 'connection'))).length, 0);

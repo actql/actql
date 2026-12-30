@@ -52,7 +52,7 @@ test('deferred Source submission keeps its original bindings and observes a late
   }});
   t.after(() => client.close());
   const parameters = {n: {value: 1}};
-  const submit = (id: string) => client.startSource('SELECT :n AS n', {parameters,
+  const submit = (id: string) => client.run('SELECT :n AS n', {parameters,
     format: 'sql', submissionRef: originalSubmission(id), attemptId: id});
   const pending = submit('original-attempt');
   const captured = getSubmissionInput(pending);

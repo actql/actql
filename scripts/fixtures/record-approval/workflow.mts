@@ -10,7 +10,7 @@ import type {RecordApprovalFixtureState, RecordMutationFixtureSeed} from './case
 type Data = Record<string, unknown>;
 type Program = {
   document: string;
-  format: Extract<Parameters<Client['startSource']>[1]['format'], 'aql' | 'sql' | 'json' | 'yaml'>;
+  format: Extract<import('@actql/sdk').SourceRunOptions['format'], 'aql' | 'sql' | 'json' | 'yaml'>;
   resultName: string;
   parameterDeclarations: Data;
   parameters: Data;
@@ -50,7 +50,7 @@ type Captured = {binding: unknown; ref: RunReference; runId: string; checkpointI
   summary: CheckpointSummary; reviewBase64: string};
 type ReadReceipt = (name: string) => unknown;
 type SaveReceipt = (name: string, value: Data) => unknown;
-type ApprovalClient = Pick<Client, 'startSource' | 'attach' | 'checkpoints' | 'reviewCheckpoint' | 'close'>;
+type ApprovalClient = Pick<Client, 'run' | 'attach' | 'checkpoints' | 'reviewCheckpoint' | 'close'>;
 type ResolveCheckpoint<C> = (client: C, captured: Captured) => ReturnType<Client['resolveCheckpoints']>;
 type PhaseOptions<C extends ApprovalClient> = {
   phase: string;
@@ -324,7 +324,7 @@ function sourceProgramOptions(program: Program) {
 
 async function readOriginal(client: ApprovalClient, program: Program,
     phase: 'before' | 'after' | 'after-reject', expectedRows: readonly Data[], save: SaveReceipt) {
-  const run = await client.startSource(program.document, sourceProgramOptions(program));
+  const run = await client.run(program.document, sourceProgramOptions(program));
   await save(phase + '-ref', {ref: run.ref});
   assert.equal((await run.wait()).status, 'succeeded');
   const rows = await run.result(program.resultName).all();
@@ -367,7 +367,7 @@ export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({ph
       ...(loss === undefined ? {} : {replyLossExpectation: loss})};
     if (phase === 'capture') {
       const program = value.effect;
-      const run = await client.startSource(program.document, {...sourceProgramOptions(program), stopBefore: 'commit'});
+      const run = await client.run(program.document, {...sourceProgramOptions(program), stopBefore: 'commit'});
       // Persist the actual public reference before the first wait can fail.
       await save('submitted', {binding: originalBinding, ref: run.ref});
       const state = await run.wait();
@@ -454,7 +454,7 @@ export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({ph
         assert.equal(observed.runId, captured.runId);
         assert.equal(observed.status, loss.approveStatus);
         // A fresh Client attaches and looks up only the SAME original Run.
-        // No startSource, approval, resume, manual reconciliation or resend.
+        // No run, approval, resume, manual reconciliation or resend.
         const state = await run.status();
         await saveRunObservation(save, 'reply-loss-lookup', run, state);
         assert.equal(state.run_id, captured.runId);
@@ -471,7 +471,7 @@ export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({ph
         assert.deepEqual(approved.binding, originalBinding);
         assert.deepEqual(approved.ref, run.ref);
         // The first read of the same original Run is Result, before status.
-        // No startSource, approval, request recovery or provider resend occurs.
+        // No run, approval, request recovery or provider resend occurs.
         const rows = await run.result(value.effect.resultName).all();
         assert.deepEqual(rows, value.effect.expectedRows);
         assert.deepEqual(rows, approved.rows);

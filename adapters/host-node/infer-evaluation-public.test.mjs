@@ -273,7 +273,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         stage.steps = stage.steps.filter(step => !Object.hasOwn(step, 'filter'));
         resultRows.push({assessment: {...expected[0].assessment, input_key: {id: 'b'}}});
       }
-      const run = await client.start(authored, {submissionRef: client.newSubmission({nonce: 'deferred-model'})});
+      const run = await client.run(authored, {submissionRef: client.newSubmission({nonce: 'deferred-model'})});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'waiting_checkpoint');
       const {items} = await client.checkpoints();
       assert.equal(items.length, 1);
@@ -333,7 +333,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         const values = {...program, id: 'mixed-model-checkpoint-values', stages: [{
           ...modelStage, steps: [modelStage.steps[0]], results: {answer: {from: 'input', fields: ['id', 'text']}},
         }]};
-        const nonModel = await reopened.start(values, {submissionRef: reopened.newSubmission({nonce: 'non-model'})});
+        const nonModel = await reopened.run(values, {submissionRef: reopened.newSubmission({nonce: 'non-model'})});
         assert.equal((await nonModel.wait()).status, 'succeeded');
         assert.deepEqual(await nonModel.result('answer').all(), [{id: 'a', text: 'urgent'}]);
         assert.notEqual(nonModel.ref.runDefinitionCid, run.ref.runDefinitionCid);
@@ -500,7 +500,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         const source = structuredClone(program);
         source.stages[0].steps[0].values.rows = [trial.case.input];
         const submissionRef = context.client.newSubmission({nonce: trial.trialId});
-        const run = await context.client.start(source, {submissionRef});
+        const run = await context.client.run(source, {submissionRef});
         assert.equal((await run.wait()).status, 'succeeded');
         t.diagnostic(`${transport} ${trial.candidate.id}/${trial.case.id}: succeeded after ${Date.now() - began}ms`);
         const rows = await run.result('answer').all();
@@ -572,7 +572,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     // A separately declared one-trial counterexample exercises optional
     // capture exhaustion through the same normal public Program, not a retry.
     const limited = contexts.get('limited');
-    const limitedRun = await limited.client.start(program, {submissionRef: limited.client.newSubmission({nonce: 'optional-capture-limit'})});
+    const limitedRun = await limited.client.run(program, {submissionRef: limited.client.newSubmission({nonce: 'optional-capture-limit'})});
     assert.equal((await limitedRun.wait()).status, 'succeeded');
     assert.deepEqual(await limitedRun.result('answer').all(), [{assessment: {input_key: {id: 'a'}, outcome: 'ok', value: {reason: null, risk: 'high'}}}]);
     const limitedSubject = {runDefinitionCid: limitedRun.ref.runDefinitionCid, authorityScopeCid: limitedRun.ref.authorityScopeCid};
@@ -754,7 +754,7 @@ test('public HTTPS with configured signing and no Model reopens the same Run wit
   const firstOpen = sqliteOpens.length;
   const original = await open();
   const client = await original.as('owner');
-  const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+  const run = await client.run('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
   assert.equal((await run.wait()).status, 'succeeded');
   assert.deepEqual(await run.result('answer').all(), [{id: 17}]);
   await close(original.resource);

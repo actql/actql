@@ -21,7 +21,7 @@ test('input-only Stage publishes through the public SDK Host', async t => {
     await client.close();
     if (succeeded) await rm(directory, {recursive: true});
   });
-  const run = await client.startSource(JSON.stringify(inputStageResultProgram),
+  const run = await client.run(JSON.stringify(inputStageResultProgram),
     {format: 'json', submissionRef: client.newSubmission({nonce: 'input-only'})});
   const state = await run.wait({signal: AbortSignal.timeout(30_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -57,7 +57,7 @@ test('scalar capacity counts row containers, both join ports, repeated ports and
   async function execute(steps, expected) {
     const program = {version: 'actql/0.1', id: 'scalar-capacity', stages: [{id: 'main', inputs: {}, steps,
       results: {rows: {from: steps.at(-1).as, fields: ['k']}}}], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
-    const run = await db.start(program);
+    const run = await db.run(program);
     const state = await run.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(state.status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), expected);
@@ -109,7 +109,7 @@ for (const n of [31,32,50]) test(`completed JOIN scratch retirement preserves co
   let db=await open({stateDir});
   const {program,expected}=cleanupJoinFixture(n,true,true);
   try {
-    const run=await db.start(program);
+    const run=await db.run(program);
     const status=await run.wait({signal:AbortSignal.timeout(20000)});
     assert.equal(status.status,'succeeded');
     assert.deepEqual(await run.result('answer').all(),expected);

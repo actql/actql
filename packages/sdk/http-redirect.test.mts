@@ -71,7 +71,7 @@ test('Client Host redirects never resend submit or read to another Host',
       redirectStatus = status;
       const requestId = `redirect-${status}`;
       const submissionRef = client.newSubmission({nonce: requestId});
-      await assert.rejects(client.start({version: 'actql/0.1'},
+      await assert.rejects(client.run({version: 'actql/0.1'},
         {submissionRef}), error => {
         assert.ok(error instanceof ClientError && 'submissionRef' in error && error.lookupContext);
         assert.equal(error.code, 'SubmissionUnknown');

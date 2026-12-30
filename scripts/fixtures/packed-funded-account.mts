@@ -71,7 +71,7 @@ if (process.argv[2] === '--read-saved') {
     const client = await open(() => starts++);
     let original: SavedOriginal;
     try {
-      const run = await client.startSource(program, {format: 'json'});
+      const run = await client.run(program, {format: 'json'});
       const state = await run.wait({signal: AbortSignal.timeout(15_000)});
       assert.equal(state.status, 'succeeded');
       assert.equal(state.control?.physical_stop, 'confirmed');

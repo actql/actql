@@ -62,7 +62,7 @@ try {
     assert.equal(checked.report.verdict, 'verified');
     assert.equal(checked.report.runnable.verdict, 'yes');
     report.submits++;
-    run = await client.startSource(sql, {format: 'sql'});
+    run = await client.run(sql, {format: 'sql'});
     original = {case: report.case, ref: run.ref, complete: false};
     await save(handoffPath, original);
     const terminal = await run.wait();

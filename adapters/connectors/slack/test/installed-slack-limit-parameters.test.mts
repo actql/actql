@@ -20,9 +20,9 @@ async function adoptChannels(t: TestContext) {
 }
 
 async function assertLimitedRows(client: Client, format: 'sql' | 'aql',
-  parameters: NonNullable<Parameters<Client['startSource']>[1]>['parameters'],
+  parameters: NonNullable<import('@actql/sdk').SourceRunOptions>['parameters'],
   declarations: Record<string, unknown>) {
-  const run = await client.startSource(text(format), {
+  const run = await client.run(text(format), {
     format, parameters, parameterDeclarations: declarations,
   });
   const state = await run.wait({signal: AbortSignal.timeout(20_000)});
@@ -55,7 +55,7 @@ test('public Slack LIMIT int64 domains refuse zero overflow and nullable values 
     ['0', '0'], ['-1', '0'], ['9007199254740992', '0'], ['1', '-1'], ['1', null],
   ];
   for (const [count, skip] of invalidBindings) {
-    await assert.rejects(client.plan(text('sql'), {
+    await assert.rejects(client.explain(text('sql'), {
       kind: 'aql', format: 'sql', parameterDeclarations, parameters: {count, skip},
     }), {code: 'ClientProgramInvalidInput'});
     assert.deepEqual(fixture.state.requests, []);

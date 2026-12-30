@@ -100,7 +100,7 @@ test('stock Native wait SIGKILL leaves both adopted Gmail Runs intact', async t 
     const firstSubmission = firstClient.newSubmission({nonce: 'gmail-stock-native-first'});
     const siblingSubmission = secondClient.newSubmission({nonce: 'gmail-stock-native-sibling'});
     function submit(client: typeof firstClient, submissionRef: typeof firstSubmission) {
-      const flight = client.startSource(sdkSql, {format: 'sql', submissionRef, signal: AbortSignal.timeout(deadline)});
+      const flight = client.run(sdkSql, {format: 'sql', submissionRef, signal: AbortSignal.timeout(deadline)});
       submits.push(flight);
       void flight.catch(() => undefined);
       return flight;

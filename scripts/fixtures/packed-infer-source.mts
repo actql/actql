@@ -150,8 +150,8 @@ try {
           results: {[resultName]: originalModelProgram.results.answer}};
         if (!replay) {
           try {
-            if (inputLimit || declaredFile) await client.startSource(source, {format: 'aql-text', requestId});
-            else await client.start(program, {requestId});
+            if (inputLimit || declaredFile) await client.run(source, {format: 'aql-text', requestId});
+            else await client.run(program, {requestId});
           } catch (error) {
             // The original Run is addressable even if submit cannot send its
             // success reply on the failed driver's execution path.
@@ -233,7 +233,7 @@ try {
       if (phase === 'refusal') {
         const before = journalCount();
         let outcome: Readonly<{kind: string; submissionRef: unknown; problem: {code: string}}> | undefined;
-        await assert.rejects(client.startSource(source, {format: 'aql-text', submissionRef}), error => {
+        await assert.rejects(client.run(source, {format: 'aql-text', submissionRef}), error => {
           assert.equal((error as {code: string}).code, 'SubmissionNotAccepted');
           outcome = (error as {outcome: NonNullable<typeof outcome>}).outcome;
           assert.equal(outcome.kind, 'not_accepted');
@@ -258,7 +258,7 @@ try {
           assert.deepEqual(state.next_action, {kind: 'none'});
         };
         const before = journalCount();
-        const run = await client.startSource(source, {format: 'aql-text', submissionRef});
+        const run = await client.run(source, {format: 'aql-text', submissionRef});
         const signal = AbortSignal.timeout(60_000);
         const terminal = await run.wait({signal});
         assertFailedRun(terminal);
@@ -275,7 +275,7 @@ try {
         assertFailedRun(await attached.wait({signal}));
         await assert.rejects(attached.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
         await assert.rejects(attached.result(resultName).describe({signal}), {code: 'ResultAccessDenied'});
-        const resent = await client.startSource(source, {format: 'aql-text', submissionRef});
+        const resent = await client.run(source, {format: 'aql-text', submissionRef});
         assert.deepEqual(resent.ref, run.ref);
         assertFailedRun(await resent.wait({signal}));
         assert.equal(journalCount(), before + 1, 'reread, attach and resend must not create another Run');
@@ -285,7 +285,7 @@ try {
           terminalError: terminal.terminal_error, calls, admittedRuns: 1, ref: run.ref,
           checkpoints: 0}));
       } else {
-        const run = await client.startSource(source, {format: 'aql-text', submissionRef});
+        const run = await client.run(source, {format: 'aql-text', submissionRef});
         const signal = AbortSignal.timeout(60_000);
         const terminal = await run.wait({signal});
         console.log(JSON.stringify({transport, phase, caseName, observation: 'first-wait',
@@ -308,7 +308,7 @@ try {
         const attached = await client.attach(run.ref);
         assert.deepEqual(await attached.result(resultName).describe({signal}), description);
         assert.deepEqual(await attached.result(resultName).all({signal}), fixture.rows);
-        const resent = await client.startSource(source, {format: 'aql-text', submissionRef});
+        const resent = await client.run(source, {format: 'aql-text', submissionRef});
         assert.deepEqual(resent.ref, run.ref);
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
@@ -378,7 +378,7 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
         committed.resolve({runId, attemptCid});
       },
     });
-    const submitted = client.startSource(source, {format: 'aql-text', requestId, signal});
+    const submitted = client.run(source, {format: 'aql-text', requestId, signal});
     const outcome = submitted.then(run => ({run}), error => ({error}));
     try {
       await Promise.race([peerEntered.promise, outcome.then(early => {
@@ -448,7 +448,7 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
       await outcome;
     }
   } else {
-    const run = await client.startSource(source, {format: 'aql-text', requestId, signal});
+    const run = await client.run(source, {format: 'aql-text', requestId, signal});
     const terminal = await run.wait({signal});
     assert.equal(terminal.status, 'succeeded');
     assert.deepEqual(await run.result(resultName).all({signal}), fixture.rows);

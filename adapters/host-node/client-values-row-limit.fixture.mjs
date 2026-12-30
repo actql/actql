@@ -91,7 +91,7 @@ try {
   const submissionRef = originalSubmission ?? client.newSubmission({nonce: 'installed-read-121'});
   if (originalSubmission === undefined) await writeFile(join(directory, 'submission-ref.json'),
     JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-  const run = ref === undefined ? await client.start(program, {submissionRef}) : await client.attach(ref);
+  const run = ref === undefined ? await client.run(program, {submissionRef}) : await client.attach(ref);
   console.log('INSTALLED_READ_121_PHASE', 'submitted');
   const status = await run.wait({signal: AbortSignal.timeout(15000)});
   console.log('INSTALLED_READ_121_PHASE', 'terminal', status.status);

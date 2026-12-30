@@ -83,7 +83,7 @@ export async function exercise({signal, observeClient, observeWaitSignal}: {
     const client = await host.connect();
     observeClient?.(client);
     try {
-      const run = await client.startSource('{"version":"actql/0.1"}',
+      const run = await client.run('{"version":"actql/0.1"}',
         {format: 'json', submissionRef: originalSubmission('worker'), attemptId: 'first'});
       const status = await run.status();
       const waited = await run.wait({signal});

@@ -11,12 +11,12 @@ const result: Result = await query;
 const execution: Execution = result.execution;
 const rows: DynamicRow[] = await query.all({maxRows: 100});
 for await (const row of result.rows()) {const value: unknown = row.id; void value;}
-const low: Execution = await client.startSource('{}', {format: 'json', submissionRef: client.newSubmission({nonce: request})});
-const debug: Execution = await client.startSource('{}', {format: 'json', executionProfile: 'debug'});
+const low: Execution = await client.run('{}', {format: 'json', submissionRef: client.newSubmission({nonce: request})});
+const debug: Execution = await client.run('{}', {format: 'json', executionProfile: 'debug'});
 const debugQuery: ResultPromise = client.sql('SELECT 1 AS id', undefined, {executionProfile: 'debug'});
 const originalProfile: 'debug' | undefined = getSubmissionInput(debugQuery)?.executionProfile;
 // @ts-expect-error Normal is omission, not another profile spelling.
-client.startSource('{}', {format: 'json', executionProfile: 'normal'});
+client.run('{}', {format: 'json', executionProfile: 'normal'});
 // @ts-expect-error Debug is an original closed choice, not a control Boolean.
 client.sql('SELECT 1 AS id', undefined, {executionProfile: true});
 try { await client.sql('SELECT 1 AS id'); }
@@ -38,7 +38,7 @@ const old: Execution = await client.aql('SELECT 1');
 client.sql<{id: number}>('SELECT 1 AS id');
 // @ts-expect-error Collection cannot assert a row type without a validator.
 query.all<{id: number}>();
-// @ts-expect-error Format belongs to startSource, not short SQL options.
+// @ts-expect-error Format belongs to run, not short SQL options.
 client.sql('SELECT 1', undefined, {format: 'json'});
 // @ts-expect-error No second state-directory spelling in an open installation.
 open({stateDir: 'one', installation: {directory: 'two'}});

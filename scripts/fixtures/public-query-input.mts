@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import type {Client, ClientError, DynamicRow, Execution, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {WireSubmissionAttempt, WireSubmissionOutcome} from '@actql/client-wire';
 
-type SourceOptions = Omit<Parameters<Client['startSource']>[1], 'submissionRef' | 'requestId' | 'unresolvedHistory'>;
+type SourceOptions = Omit<import('@actql/sdk').SourceRunOptions, 'submissionRef' | 'requestId' | 'unresolvedHistory'>;
 type SubmissionRef = ReturnType<Client['newSubmission']>;
 type ReadyLookup = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
 type NotAccepted = Extract<WireSubmissionOutcome, {kind: 'not_accepted'}>;
@@ -1376,7 +1376,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
       const submissionRef = client.newSubmission({nonce: requestId});
       await persistSubmission?.({name, submissionRef});
       const beforeSubmit = await counters();
-      const execution = await client.startSource(text, {...input, submissionRef});
+      const execution = await client.run(text, {...input, submissionRef});
       const state = await execution.wait();
       assert.equal(state.status, 'succeeded', JSON.stringify({name, state}));
       const beforeRead = await counters();
@@ -1407,7 +1407,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
       for (const [resultName, result] of Object.entries(expectedResults)) {
         assertPublicQueryRows(await attached.result(resultName).all(), result.rows, result.unordered);
       }
-      const resent = await client.startSource(text, {...input, submissionRef});
+      const resent = await client.run(text, {...input, submissionRef});
       assert.deepEqual(resent.ref, execution.ref);
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
@@ -1425,7 +1425,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
           {code: 'ResultRetainedLimit'});
         const attemptId = requestId + '-changed-intent';
         const expectedAttemptRef = {operation: 'submit', attemptId};
-        await assert.rejects(client.startSource(text, {...input, submissionRef,
+        await assert.rejects(client.run(text, {...input, submissionRef,
           parameters: {minimum: 21}, attemptId}), (error: ConflictError) => {
           assert.equal(error.code, 'SubmissionConflict');
           assert.equal(error.cause, undefined);
@@ -1454,7 +1454,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
       const requestId = requestPrefix + '-execution-failure-' + name;
       const submissionRef = client.newSubmission({nonce: requestId});
       const beforeSubmit = await counters();
-      const execution = await client.startSource(text, {...input, submissionRef});
+      const execution = await client.run(text, {...input, submissionRef});
       const state = await execution.wait({signal: AbortSignal.timeout(60_000)});
       assert.equal(state.status, 'failed', JSON.stringify({name, state}));
       if (terminal !== undefined) {
@@ -1484,7 +1484,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
         assert.equal(retainedState.control?.physical_stop, 'confirmed');
         assert.deepEqual(retainedState.terminal_error, state.terminal_error);
       }
-      const resent = await client.startSource(text, {...input, submissionRef});
+      const resent = await client.run(text, {...input, submissionRef});
       assert.deepEqual(resent.ref, execution.ref);
       assert.equal((await resent.status()).status, 'failed');
       const lookup = await client.lookupSubmission(submissionRef);
@@ -1502,7 +1502,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
       const submissionRef = client.newSubmission({nonce: requestId});
       const before = await counters();
       let outcome: NotAccepted | undefined;
-      await assert.rejects(client.startSource(text, {...input, submissionRef}), (error: RefusalError) => {
+      await assert.rejects(client.run(text, {...input, submissionRef}), (error: RefusalError) => {
         assert.equal(error.code, 'SubmissionNotAccepted', refusalContext);
         outcome = error.outcome;
         assert.equal(outcome.kind, 'not_accepted');

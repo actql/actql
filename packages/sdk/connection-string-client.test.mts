@@ -217,7 +217,7 @@ test('SDK DSNs carry a fixed Workspace without exposing the connection secret', 
   for (const factory of [connect]) {
     const client = await factory(dsn);
     try {
-      const run = await client.start({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved-dsn')});
+      const run = await client.run({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved-dsn')});
       noSecret(client); noSecret(run); noSecret(getSubmissionInput(run));
       assert.equal(getSubmissionInput(run)?.lookupContext.endpoint, 'https://example.test/');
       assert.equal(getSubmissionInput(run)?.connection.workspaceId, 'workspace-A');
@@ -311,7 +311,7 @@ test('lost DSN submission retains unknown acceptance and safe context without re
   });
   const client = await connect(dsn);
   try {
-    await assert.rejects(client.start({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved')}), error => {
+    await assert.rejects(client.run({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved')}), error => {
       assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionUnknown'); assert.equal(error.requestId, 'saved');
       assert.equal(explainSubmission(error)?.observation, 'acceptance_unknown');

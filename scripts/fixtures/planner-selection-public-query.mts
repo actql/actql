@@ -212,7 +212,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, root,
           const submissionRef = client.newSubmission({nonce: `planner-${mode}-${item.name}`});
           if (item.denyRead || item.deferred) {
             let refusalOutcome: PreparationRefusal | undefined;
-            await assert.rejects(client.startSource(text, {format: 'json', submissionRef}), error => {
+            await assert.rejects(client.run(text, {format: 'json', submissionRef}), error => {
               assert.equal((error as ClientError).code, 'SubmissionPreparationFailed');
               refusalOutcome = (error as {outcome: PreparationRefusal}).outcome;
               assert.equal(refusalOutcome.kind, 'preparation_failed');
@@ -230,7 +230,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, root,
               provider: {sourceIo: 0, sourceReads: 0, sourceProviderOpens: []}});
             return;
           }
-          const execution = await client.startSource(text, {format: 'json', submissionRef});
+          const execution = await client.run(text, {format: 'json', submissionRef});
           const state = await execution.wait({signal: AbortSignal.timeout(30_000)});
           assert.equal(state.status, 'succeeded', JSON.stringify({mode, name: item.name, state}));
           const result = execution.result('selected');
@@ -254,7 +254,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, root,
           const commands = assertSourceCommands(before, after, database, item);
           const attached = await client.attach(execution.ref);
           assert.deepEqual(await attached.result('selected').all(), expectedRows);
-          const resent = await client.startSource(text, {format: 'json', submissionRef});
+          const resent = await client.run(text, {format: 'json', submissionRef});
           assert.deepEqual(resent.ref, execution.ref);
           const lookup = await client.lookupSubmission(submissionRef);
           assert.equal(lookup.kind, 'ready');

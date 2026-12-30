@@ -2270,6 +2270,8 @@ jobs:
           packages/sdk/result-description.test.mjs
           packages/sdk/http-redirect.test.mjs
           packages/sdk/checkpoints.test.mjs
+          packages/sdk/public-run.test.mjs
+          packages/sdk/checkpoint-actions.test.mjs
           packages/sdk/model-checkpoints.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs

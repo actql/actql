@@ -104,7 +104,7 @@ async function checkReopenedRetainedValues<Observation>(open: () => Promise<Clie
   const saved = await (async () => {
     try {
       const submissionRef = original.newSubmission({nonce: 'retained-values'});
-      const run = await original.start(input, {submissionRef, signal: AbortSignal.timeout(10_000)});
+      const run = await original.run(input, {submissionRef, signal: AbortSignal.timeout(10_000)});
       return {ref: run.ref, submissionRef, evidence: await observe(run)};
     } finally { await original.close(); }
   })();

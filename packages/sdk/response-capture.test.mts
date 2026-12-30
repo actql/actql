@@ -66,7 +66,7 @@ const cases: CaptureCase[] = [
     invoke: (_run, client) => client.lookupRequest('saved'), explain: sdk.explainRequestLookup,
     failure: sdk.explainRequestLookup},
   {operation: 'submit-intent', reply: held, field: 'prepareAttemptId', replacement: 'replacement-attempt',
-    error: 'SubmissionUnknown', invoke: (_run, client) => client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')})
+    error: 'SubmissionUnknown', invoke: (_run, client) => client.run({params: {}, stages: []}, {submissionRef: originalSubmission('saved')})
       .catch((error: unknown) => { if (error instanceof sdk.ClientError && error.code === 'RequestHeld') return error; throw error; }),
     explain: sdk.explainSubmission, failure: sdk.explainSubmission},
   {operation: 'cancel', reply: () => ({kind: 'accepted',

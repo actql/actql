@@ -33,7 +33,7 @@ async function fixture(body) {
 test('single-task root aliases use the general compiler while singleton stays usable',async()=>{
   await fixture(async db=>{
     for(const aliases of [1,2]) {
-      const run=await db.start(program({aliases}));
+      const run=await db.run(program({aliases}));
       assert.equal((await run.wait()).status,'succeeded');
       for(let i=0;i<aliases;i++) assert.deepEqual(await run.result('answer'+i).all(),[{k:1,v:2},{k:3,v:null}]);
     }
@@ -42,7 +42,7 @@ test('single-task root aliases use the general compiler while singleton stays us
 test('distinct Results from one task retain their own projections including empty rows',async()=>{
   await fixture(async db=>{
     for(const empty of [false,true]) {
-      const run=await db.start(program({distinct:true,empty}));
+      const run=await db.run(program({distinct:true,empty}));
       assert.equal((await run.wait()).status,'succeeded');
       assert.deepEqual(await run.result('keys').all(),empty?[]:[{k:1},{k:3}]);
       assert.deepEqual(await run.result('values').all(),empty?[]:[{v:2},{v:null}]);
@@ -52,7 +52,7 @@ test('distinct Results from one task retain their own projections including empt
 test('alias Run reopens and original submission lookup returns the same retained Run',async()=>{
   await fixture(async(db,reopen)=>{
     const submissionRef=db.newSubmission({nonce:'root-alias-original'});
-    const run=await db.start(program(),{submissionRef,attemptId:'root-alias-first'});
+    const run=await db.run(program(),{submissionRef,attemptId:'root-alias-first'});
     assert.equal((await run.wait()).status,'succeeded');
     const ref=run.ref;
     db=await reopen();
@@ -93,7 +93,7 @@ test('lost multi-result submit reply is looked up without resubmitting the Run',
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     client=await connect({mode:'remote',endpoint:`https://127.0.0.1:${server.address().port}/`,token:'fixture-token',durability:'durable'});
     const submissionRef=client.newSubmission({nonce:'lost-alias-original'});
-    await assert.rejects(client.start(program(),{submissionRef,attemptId:'lost-alias-first'}),
+    await assert.rejects(client.run(program(),{submissionRef,attemptId:'lost-alias-first'}),
       error=>error.code==='SubmissionUnknown');
     const lookup=await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind,'ready');

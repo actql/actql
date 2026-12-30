@@ -105,7 +105,7 @@ async function exerciseAdoptedValuesReplay() {
           : crash ? client.newSubmission({nonce: caseName})
           : JSON.parse(await readFile(custody, 'utf8'));
         const identity = namedValuesReplay ? {requestId: caseName} : {submissionRef};
-        const submit = (sql = 'SELECT 1 AS value') => client.startSource(sql, {format: 'sql', ...identity});
+        const submit = (sql = 'SELECT 1 AS value') => client.run(sql, {format: 'sql', ...identity});
         if (crash) {
           if (submissionRef !== undefined) {
             await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
@@ -261,7 +261,7 @@ async function exerciseAdoptedFirstStart() {
         realization: 'duckdb-acquired'}, async options => {
         const client = await connect(options);
         try {
-          const run = await client.startSource(fixture.program, {format: 'json',
+          const run = await client.run(fixture.program, {format: 'json',
             submissionRef: client.newSubmission({nonce: 'generation-preflight'})});
           assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
           assert.deepEqual(await run.result('joined').all(), expected.rows);
@@ -365,7 +365,7 @@ async function exerciseAdoptedFirstStart() {
           submissionRef = crash ? client.newSubmission({nonce: caseName}) : JSON.parse(await readFile(custody, 'utf8'));
         }
         const identity = namedSourceReplay ? {requestId: caseName} : {submissionRef};
-        const submit = (text = document) => client.startSource(text, {format: 'json', ...identity});
+        const submit = (text = document) => client.run(text, {format: 'json', ...identity});
         if (crash) {
           if (submissionRef !== undefined) {
             await writeFile(custody, JSON.stringify(submissionRef) + '\n', {flag: 'wx', mode: 0o600});
@@ -438,7 +438,7 @@ async function exerciseAdoptedFirstStart() {
           assert.deepEqual(await lookupOriginal(), lookup);
 
           // The alternate Source is independently readable using the same adopted Account and file.
-          const control = await client.startSource(alternateDocument, {format: 'json',
+          const control = await client.run(alternateDocument, {format: 'json',
             submissionRef: client.newSubmission({nonce: 'alternate-source-control'})});
           assert.notDeepEqual(control.ref, previous.ref);
           assert.equal((await control.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
@@ -642,7 +642,7 @@ async function exerciseAdoptedSecondSourceInterruption() {
           : JSON.parse(await readFile(custody, 'utf8'));
         if (initial) await writeFile(custody, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
         const signal = AbortSignal.timeout(30_000);
-        const started = client.startSource(fixture.program, {format: 'json', submissionRef, signal});
+        const started = client.run(fixture.program, {format: 'json', submissionRef, signal});
         if (initial && cancellation) {
           await Promise.race([atSourceEnd.promise, started.then(() => assert.fail('the left Source has to wait'))]);
           try {
@@ -831,7 +831,7 @@ if (valuesReplay) {
       try {
         if (!cold) {
           submissionRef = client.newSubmission({nonce: caseName});
-          const run = client.startSource(fixture.leftOnly, {format: 'json', submissionRef});
+          const run = client.run(fixture.leftOnly, {format: 'json', submissionRef});
           if (deny) {
             await assert.rejects(run, {code: 'SubmissionPreparationFailed'});
             const outcome = await client.lookupSubmission(submissionRef);
@@ -868,7 +868,7 @@ if (valuesReplay) {
         assert.equal(unstarted.caller_request_id, previous.requestId);
         assert.equal(unstarted.run_definition_cid, previous.ref.runDefinitionCid);
         assert.equal(unstarted.physical_start_reserved, 0);
-        const run = await client.startSource(fixture.leftOnly, {format: 'json', submissionRef: previous.submissionRef});
+        const run = await client.run(fixture.leftOnly, {format: 'json', submissionRef: previous.submissionRef});
         assert.deepEqual(run.ref, previous.ref);
         const state = await run.wait({signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'failed');

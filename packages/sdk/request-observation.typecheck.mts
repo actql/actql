@@ -85,7 +85,7 @@ declare const originalRef: SubmissionReference;
 declare const freshRef: SubmissionReference;
 const restartDecision = {submissionRef: originalRef,
   acknowledgement: 'possible_prior_execution_and_effects' as const};
-const pendingRestart = client.startSource('SELECT 1 AS n', {
+const pendingRestart = client.run('SELECT 1 AS n', {
   format: 'sql', submissionRef: freshRef, unresolvedHistory: restartDecision});
 const savedRestart = getSubmissionInput(pendingRestart)?.unresolvedHistory;
 if (savedRestart) {
@@ -94,9 +94,9 @@ if (savedRestart) {
   void [acknowledgement, original];
 }
 // @ts-expect-error Deliberate new work requires an explicitly retained fresh identity.
-client.start({}, {unresolvedHistory: restartDecision});
+client.run({}, {unresolvedHistory: restartDecision});
 // @ts-expect-error A generic retry is not the explicit risk acknowledgement.
-client.start({}, {submissionRef: freshRef, unresolvedHistory: {...restartDecision, acknowledgement: 'retry'}});
+client.run({}, {submissionRef: freshRef, unresolvedHistory: {...restartDecision, acknowledgement: 'retry'}});
 declare const ordinarySubmission: WireClientBodyByOperation['submit-intent'];
 const restartBody: WireClientBodyByOperation['restart-intent'] = {
   ...ordinarySubmission, unresolvedHistory: restartDecision};

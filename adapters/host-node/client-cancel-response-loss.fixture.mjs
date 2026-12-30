@@ -56,7 +56,7 @@ export async function terminalFixture(t, transport) {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'test-token'});
   }
-  const initial = await client.startSource('SELECT 1 / 0 AS answer', {format: 'sql', requestId: 'saved-request'});
+  const initial = await client.run('SELECT 1 / 0 AS answer', {format: 'sql', requestId: 'saved-request'});
   assert.equal((await initial.wait({signal: AbortSignal.timeout(15_000)})).status, 'failed');
   const execution = await client.attach(initial.ref);
   database = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});

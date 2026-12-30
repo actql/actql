@@ -19,7 +19,7 @@ test('installed Journal counts selected rows once per unchanged Run state and ne
   host = await open({stateDir: directory, installation: {observation}});
   const targets = [];
   for (const id of [1, 2, 3]) {
-    const run = await host.startSource(`SELECT ${id} AS id`, {format: 'sql'});
+    const run = await host.run(`SELECT ${id} AS id`, {format: 'sql'});
     const complete = await run.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(complete.status, 'succeeded');
     targets.push({run, complete});

@@ -102,7 +102,7 @@ try {
   if (phase === 'produce') {
     expectedTarget = await targetDigest();
     const program = await readFile(programFile, 'utf8');
-    const original = await client.startSource(program, {format: 'aql', stopBefore: 'commit'});
+    const original = await client.run(program, {format: 'aql', stopBefore: 'commit'});
     assert.equal((await original.wait()).status, 'waiting_checkpoint');
     const saved = await original.explainContext();
     assert.deepEqual(saved.run_ref, original.ref);

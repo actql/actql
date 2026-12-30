@@ -50,7 +50,7 @@ try {
   if (mode !== 'restart') await writeFile('submission.json', JSON.stringify(submissionRef));
   const execution = mode === 'restart'
     ? await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference)
-    : await client.startSource(document, {format: 'json', submissionRef});
+    : await client.run(document, {format: 'json', submissionRef});
   ref = execution.ref;
   assert.equal(execution.profile.durability, 'durable');
   assert.equal((await execution.wait()).status, 'succeeded');
@@ -100,7 +100,7 @@ try {
   assert.deepEqual(found.admission.ref, ref);
   assert.deepEqual(await (await reopened.attach(found.admission.ref)).result('answer').all(),
     [{id: 1}, {id: 2}]);
-  const repeated = await reopened.startSource(document, {format: 'json', submissionRef});
+  const repeated = await reopened.run(document, {format: 'json', submissionRef});
   assert.deepEqual(repeated.ref, ref);
   // A different input may not replace the original Submission or its Result.
   const changed = document.replace('"id": 2', '"id": 3');
@@ -110,7 +110,7 @@ try {
   const intent = JSON.stringify({intent: {input, kind: 'aql', parameters: null},
     version: 'actql-submitted-intent/0.1'});
   const intentCid = `sha256:${createHash('sha256').update(intent).digest('hex')}`;
-  await assert.rejects(reopened.startSource(changed, {format: 'json', submissionRef,
+  await assert.rejects(reopened.run(changed, {format: 'json', submissionRef,
     attemptId: attemptRef.attemptId}), (error: unknown) => {
     assert(error instanceof Error);
     assert.equal('code' in error && error.code, 'SubmissionConflict');

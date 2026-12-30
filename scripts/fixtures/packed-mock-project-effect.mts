@@ -69,7 +69,7 @@ async function startTemplate() {
   const check = await client.check(query, {kind: 'text', scope: 'bound_input', format: 'aql'});
   assert(check.outcome === 'completed', JSON.stringify(check));
   assert.equal(check.report.runnable.verdict, 'yes', JSON.stringify(check.report));
-  return client.startSource(query, {format: 'aql', stopBefore: 'commit', signal});
+  return client.run(query, {format: 'aql', stopBefore: 'commit', signal});
 }
 
 function checkPreview(body: {

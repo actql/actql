@@ -263,7 +263,7 @@ for (const scenario of ['success', 'submit-refused', 'filtered'] as const) {
     let original;
     try {
       await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-      const run = await client.startSource(source, {format: 'sql', submissionRef, signal});
+      const run = await client.run(source, {format: 'sql', submissionRef, signal});
       original = run.ref;
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.status, refusal ? 'failed' : 'succeeded', JSON.stringify(state));
@@ -315,7 +315,7 @@ for (const [scenario, code] of completionRefusals) {
     let state;
     try {
       await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-      const run = await client.startSource(sql, {format: 'sql', submissionRef, signal});
+      const run = await client.run(sql, {format: 'sql', submissionRef, signal});
       reference = run.ref;
       state = await run.wait({until: 'terminal', signal});
       assert.equal(state.status, 'failed');
@@ -392,7 +392,7 @@ test('a refused first BigQuery Job leaves another adopted Source usable on the s
   let original;
   try {
     const failedSignal = AbortSignal.timeout(30_000);
-    const rejected = await client.startSource(sql, {format: 'sql', signal: failedSignal,
+    const rejected = await client.run(sql, {format: 'sql', signal: failedSignal,
       submissionRef: client.newSubmission({nonce: 'bigquery-refused-source'})});
     const refusal = await rejected.wait({until: 'terminal', signal: failedSignal});
     assert.equal(refusal.status, 'failed');
@@ -404,7 +404,7 @@ test('a refused first BigQuery Job leaves another adopted Source usable on the s
     const signal = AbortSignal.timeout(30_000);
     const submissionRef = client.newSubmission({nonce: 'bigquery-surviving-source'});
     await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-    const run = await client.startSource(peerSql, {format: 'sql', submissionRef, signal});
+    const run = await client.run(peerSql, {format: 'sql', submissionRef, signal});
     original = run.ref;
     assert.notDeepEqual(original, rejected.ref);
     assert.equal((await run.wait({until: 'terminal', signal})).status, 'succeeded');

@@ -40,7 +40,7 @@ for(const [count,duplicate,composed] of [[51,false,false],[1000,false,false],[10
   const directory=await mkdtemp(join(tmpdir(),'actql-public-join-scale-'));let db,completed=false;
   async function compareRows(result){let index=0;for await(const row of result.rows()){assert.ok(index<expected.length);assert.deepEqual(row,expected[index],`row ${index}`);index++;}assert.equal(index,expected.length);}
   try{
-   db=await open({stateDir:directory});const run=await db.start(program);
+   db=await open({stateDir:directory});const run=await db.run(program);
    const observed=await run.wait({signal:AbortSignal.timeout(120000)});assert.equal(observed.status,'succeeded',JSON.stringify(observed));
    await compareRows(run.result('answer'));const ref=run.ref;
    await db.close();db=undefined;db=await open({stateDir:directory});const restored=await db.attach(ref);
@@ -73,7 +73,7 @@ test('durable Local reopens a saved result with 100000 rows and 20 columns in a 
  let completed = false;
  try {
   client = await connect(installation);
-  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  const run = await client.run(JSON.stringify(program), {format: 'json'});
   const saved = await run.wait({signal: AbortSignal.timeout(120000)});
   assert.equal(saved.status, 'succeeded');
   await client.close();
@@ -155,14 +155,14 @@ for (const {retainedBytes, succeeds} of [
   try {
    client = await connect(installation);
    if (!succeeds) {
-    const sibling = await client.startSource("SELECT 'retained' AS label |> RESULT answer", {format: 'aql'});
+    const sibling = await client.run("SELECT 'retained' AS label |> RESULT answer", {format: 'aql'});
     assert.equal((await sibling.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
     siblingRef = sibling.ref;
     siblingPublication = retainedPublication(directory);
     assert.equal(siblingPublication.records.filter(row => row.namespace === 'public_index').length, 1);
     assert.equal(siblingPublication.reservations.length, 1);
    }
-   const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+   const run = await client.run(JSON.stringify(program), {format: 'json'});
    const status = await run.wait({signal: AbortSignal.timeout(120000)});
    assert.equal(status.status, succeeds ? 'succeeded' : 'failed');
    assert.equal(status.result_available, succeeds);
@@ -245,7 +245,7 @@ async function withEqualityJoin(t, options, inspect, installation) {
  client = await open({stateDir, installation: {authorization: {observe(name, detail) {
   if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, detail}));
  }}}});
- const run = await client.start(equalityJoinProgram(options));
+ const run = await client.run(equalityJoinProgram(options));
  const state = await run.wait({signal: AbortSignal.timeout(120000)});
  await inspect(run, state);
  complete = true;

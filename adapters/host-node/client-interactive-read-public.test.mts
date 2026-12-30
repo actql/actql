@@ -66,7 +66,7 @@ test('Local wait can time out or abort without changing the saved Result', {time
       observe(operation, {ref}) {if (operation === 'physical_start_reserved') physicalStarts.push(ref);},
     }}});
   try {
-    const run = await client.startSource(runSql, {format: 'sql',
+    const run = await client.run(runSql, {format: 'sql',
       submissionRef: client.newSubmission({nonce: 'wait-before-publication'})});
     const available = await run.wait({signal: AbortSignal.timeout(5000)});
     const completed = available.control?.physical_stop === 'unknown'
@@ -124,7 +124,7 @@ for (const entrance of ['local', 'https'] as const) {
       });
 
     const {reference, attempts} = await withClient(async client => {
-      const run = await client.startSource('SELECT 1 AS n', {format: 'sql',
+      const run = await client.run('SELECT 1 AS n', {format: 'sql',
         submissionRef: client.newSubmission({nonce: 'single-row-execution-attempt'})});
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       const explanation = await run.explain();
@@ -216,7 +216,7 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
   const original = await (async () => {
     try {
       const submissionRef = client.newSubmission({nonce: 'lost-execution-attempt-reply'});
-      const run = await client.startSource(runSql, {format: 'sql', submissionRef});
+      const run = await client.run(runSql, {format: 'sql', submissionRef});
       const status = await run.wait({signal: AbortSignal.timeout(15000)});
       assert.equal(status.status, 'succeeded');
       assert.deepEqual(physicalStarts, [run.ref]);
@@ -250,7 +250,7 @@ for (const entrance of ['local', 'https'] as const) {
       observe(operation) {if (operation === 'physical_start_reserved') starts++;}}, async options => {
       const client = await connect(options);
       try {
-        const plan = await client.plan(inputOnlyProgram);
+        const plan = (await client.explain(inputOnlyProgram)).plan;
         assert(plan.version === 'actql-plan-view/0.1');
         assert.equal(plan.observation, 'static'); assert.equal(plan.provider_io, 0);
         assert.equal(plan.capabilities.static_plan, true); assert.equal(plan.capabilities.inspect, true);
@@ -264,17 +264,17 @@ for (const entrance of ['local', 'https'] as const) {
           assert.equal(port.can_sample, false);
         }
         assert.equal(receiving.ports[0].carrier_contract_cid, receiving.ports[1].carrier_contract_cid);
-        assert.deepEqual(await client.plan(inputOnlyProgram), plan);
-        await assert.rejects(client.plan(inputOnlyProgram, {maxNodes: 0}), {code: 'InvalidClientPlanRequest'});
+        assert.deepEqual((await client.explain(inputOnlyProgram)).plan, plan);
+        await assert.rejects(client.explain(inputOnlyProgram, {maxNodes: 0}), {code: 'InvalidClientStaticExplanationRequest'});
         const invalid = structuredClone(inputOnlyProgram);
         invalid.stages[1].results.rows.fields = ['not_declared'];
-        await assert.rejects(client.plan(invalid), {code: 'ClientProgramInvalidInput'});
+        await assert.rejects(client.explain(invalid), {code: 'ClientProgramInvalidInput'});
         assert.equal(starts, 0);
-        const run = await client.startSource(runSql, {format: 'sql'});
+        const run = await client.run(runSql, {format: 'sql'});
         assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         assert.deepEqual(await run.result('main').all(), expectedRows);
         assert.equal((await run.inspect()).capabilities.static_plan, true);
-        assert.deepEqual((await run.plan()).run_ref, run.ref);
+        assert.deepEqual((await run.explain()).run_ref, run.ref);
         const attached = await client.attach(run.ref);
         assert.deepEqual(attached.ref, run.ref);
         const missing = {...run.ref, runDefinitionCid: `sha256:${'0'.repeat(64)}`};
@@ -309,7 +309,7 @@ for (const entrance of ['local', 'https'] as const) {
       const client = await connect(options);
       try {
         assert.deepEqual(physicalStarts, []);
-        const run = await client.startSource(runSql, {format: 'sql',
+        const run = await client.run(runSql, {format: 'sql',
           submissionRef: client.newSubmission({nonce: 'interactive-original'})});
         const published = await run.wait({signal: AbortSignal.timeout(15000)});
         assert.equal(published.status, 'succeeded');
@@ -324,15 +324,16 @@ for (const entrance of ['local', 'https'] as const) {
 
         // Automatic first admission retained the original opaque compiler map.
         // Public read/attach below must never compile a replacement for that Run.
-        const originalPlan = await run.plan();
+        const originalPlan = await run.explain();
+        assert(originalPlan.plan_view);
         assert.deepEqual(originalPlan.run_ref, run.ref);
         assert.equal(originalPlan.plan_view.observation, 'static');
         assert.equal(originalPlan.plan_view.provider_io, 0);
         assert.equal(originalPlan.plan_view.logical_map.compiled_plan_cid,
           originalPlan.plan_view.compiled_plan_cid);
-        assert.deepEqual(await run.plan(), originalPlan);
+        assert.deepEqual(await run.explain(), originalPlan);
         const attached = await client.attach(run.ref);
-        assert.deepEqual(await attached.plan(), originalPlan);
+        assert.deepEqual(await attached.explain(), originalPlan);
         const savedExplanation = await run.explain();
         assert.deepEqual(savedExplanation.run_ref, run.ref);
         const attempts = savedExplanation.execution_attempts;
@@ -348,9 +349,9 @@ for (const entrance of ['local', 'https'] as const) {
         }
         assert.deepEqual((await attached.explain()).execution_attempts, attempts);
         const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
-        assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
-        await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
-        await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
+        assert.deepEqual(await attached.explain({maxWireBytes: planBytes}), originalPlan);
+        await assert.rejects(attached.explain({maxWireBytes: planBytes - 1}));
+        await assert.rejects(run.explain({maxNodes: 0}), {code: 'InvalidRunExplanationRequest'});
 
         assert(state.control);
         for (let i = 0; i < 2; i++) {
@@ -574,7 +575,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
     installation: {...installation, observation}});
   const deadline = Date.now() + 15000;
   boundary = 'read_eligible_static_debug';
-  const staticPlan = await client.plan(debugProgram);
+  const staticPlan = (await client.explain(debugProgram)).plan;
   assert.equal(staticPlan.version, 'actql-plan-view/0.1');
   assert.equal(staticPlan.capabilities.debug_entry, true);
   const explanation = await client.explain(debugProgram);
@@ -583,7 +584,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal(explanation.plan.logical_map.program_definition_cid, staticPlan.logical_map.program_definition_cid);
   assert.equal(physicalStarts, 0);
   boundary = 'submit_debug';
-  let run = await client.start(debugProgram, {executionProfile: 'debug',
+  let run = await client.run(debugProgram, {executionProfile: 'debug',
     submissionRef: client.newSubmission({nonce: 'interactive-debug-original'})});
   boundary = 'observe_entry_pause';
   const entry = await inspectLivePause(run, 1, deadline);
@@ -594,7 +595,8 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal(physicalStarts, 0);
   assert.equal(debugSampleStarts(directory, run.ref), 0);
   boundary = 'read_original_plan';
-  const plan = (await run.plan()).plan_view;
+  const plan = (await run.explain()).plan_view;
+  assert(plan);
   assert.equal(entry.compiled_plan_cid, plan.compiled_plan_cid);
   assert.equal(entry.logical_map_cid, plan.logical_map.self_cid);
   const revision = entry.run_state.control_revision;
@@ -748,14 +750,15 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal((await attached.status()).control?.physical_stop, 'confirmed');
 
   boundary = 'submit_normal';
-  const normal = await client.start(debugProgram, {
+  const normal = await client.run(debugProgram, {
     submissionRef: client.newSubmission({nonce: 'interactive-normal-original'})});
   assert.notDeepEqual(normal.ref, run.ref);
   assert.equal((await normal.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   assert.deepEqual(await normal.lookupControlOperation({...accepted.receipt.operation_ref, run_ref: normal.ref}),
     {state: 'unknown', reason: 'control_operation_unobserved'});
   assert.deepEqual(await normal.result('main').all(), [{n: 2}]);
-  const normalPlan = (await normal.plan()).plan_view;
+  const normalPlan = (await normal.explain()).plan_view;
+  assert(normalPlan);
   const normalStep = normalPlan.logical_map.steps.find(step => step.ports.some(port =>
     port.role === 'output' && port.carrier === 'relation'));
   assert.ok(normalStep);
@@ -848,7 +851,7 @@ for (const [name, installation] of debugAccountInstallations) {
     }
 
     async function assertDebug(client: Client) {
-      const run = await client.start(debugProgram, {executionProfile: 'debug'});
+      const run = await client.run(debugProgram, {executionProfile: 'debug'});
       const entry = await inspectLivePause(run, 1, Date.now() + 15000);
       assert.equal(entry.run_state.stop_reason, 'entry');
       let revision = entry.run_state.control_revision;
@@ -858,7 +861,8 @@ for (const [name, installation] of debugAccountInstallations) {
         assert(step.state === 'found');
         const paused = await inspectLivePause(run, revision + 2, Date.now() + 15000);
         assert.equal(paused.run_state.stop_reason, 'step');
-        const plan = (await run.plan()).plan_view;
+        const plan = (await run.explain()).plan_view;
+        assert(plan);
         assert.deepEqual((await run.explain()).run_ref, run.ref);
         assert.deepEqual((await run.explainContext()).run_ref, run.ref);
         const [first, next] = plan.logical_map.steps;
@@ -873,7 +877,7 @@ for (const [name, installation] of debugAccountInstallations) {
         }), [1, 2]);
         const maxWireBytes = Buffer.byteLength(JSON.stringify(sample));
         assert(maxWireBytes < Buffer.byteLength(JSON.stringify(plan)));
-        await assert.rejects(run.plan({maxWireBytes}));
+        await assert.rejects(run.explain({maxWireBytes}));
         assert.deepEqual(await run.sample(output, {maxWireBytes}), sample);
         assert.deepEqual(await run.sample(output, {maxWireBytes: maxWireBytes - 1}),
           {state: 'unavailable', reason: 'capacity'});
@@ -888,7 +892,9 @@ for (const [name, installation] of debugAccountInstallations) {
       assert(receipt.state === 'found');
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       assert.deepEqual(await run.result('main').all(), [{n: 2}]);
-      const [first] = (await run.plan()).plan_view.logical_map.steps;
+      const {plan_view} = await run.explain();
+      assert(plan_view);
+      const [first] = plan_view.logical_map.steps;
       const sample = await run.sample({step: {by: 'id', step_id: first.step_id}, role: 'output'});
       assert(sample.state === 'available', JSON.stringify(sample));
       assert.equal(sample.capture.sampled_items, '2');
@@ -897,14 +903,14 @@ for (const [name, installation] of debugAccountInstallations) {
     }
 
     async function assertDenied(client: Client) {
-      const ordinary = await client.start(debugProgram);
+      const ordinary = await client.run(debugProgram);
       assert.equal((await ordinary.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       assert.deepEqual(await ordinary.result('main').all(), [{n: 2}]);
-      const plan = await client.plan(debugProgram);
+      const plan = (await client.explain(debugProgram)).plan;
       assert.equal(plan.version, 'actql-plan-view/0.1');
       assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
       const submissionRef = client.newSubmission({nonce: 'debug-pause-denied'});
-      const denied = (attemptId: string) => client.start(debugProgram,
+      const denied = (attemptId: string) => client.run(debugProgram,
         {executionProfile: 'debug', submissionRef, attemptId}).then(() => assert.fail('unexpected Run'), error => {
         assert(error instanceof Error && 'code' in error);
         assert.equal(error.code, 'SubmissionNotAccepted');
@@ -941,7 +947,7 @@ for (const [name, installation] of debugAccountInstallations) {
     } else if (installation === 'https-reopened') {
       let originalRef: RunReference | undefined;
       await withHttps(fileAccount, async client => {
-        const run = await client.start(debugProgram);
+        const run = await client.run(debugProgram);
         assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         originalRef = run.ref;
       });
@@ -999,7 +1005,7 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
       return execute.call(this, sql);
     };
     if (submission) {
-      await client.start(debugProgram, submission);
+      await client.run(debugProgram, submission);
     } else {
       const run = await client.attach(ref);
       const command = await run.prepareResume({operationId: 'interrupted-step',
@@ -1035,11 +1041,11 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
   const client = await connect(options);
   const {ref, revision} = await (async () => {
     try {
-      const run = await client.start(debugProgram, submission);
+      const run = await client.run(debugProgram, submission);
       assert.equal(run.ref.runDefinitionCid, original);
       const entry = await inspectLivePause(run, 1, Date.now() + 15000);
       assert.equal(entry.run_state.stop_reason, 'entry');
-      const duplicate = await client.start(debugProgram, submission);
+      const duplicate = await client.run(debugProgram, submission);
       assert.deepEqual(duplicate.ref, run.ref);
       assert.deepEqual((await duplicate.inspect()).run_state, entry.run_state);
       assert.equal(debugSampleStarts(directory, run.ref), 0);

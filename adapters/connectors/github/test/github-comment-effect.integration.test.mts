@@ -529,7 +529,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   if (model !== undefined && existingCombined) {
     const priorHost = await openHost();
     const client = await priorHost.as('owner-token');
-    const execution = await client.start(modelProgram, {submissionRef: client.newSubmission({nonce: 'existing-combined-result'})});
+    const execution = await client.run(modelProgram, {submissionRef: client.newSubmission({nonce: 'existing-combined-result'})});
     const saved = await execution.wait();
     assert.equal(saved.status, 'succeeded', JSON.stringify(saved));
     assert.equal(model.calls(), 1);
@@ -598,7 +598,7 @@ async function submitted(setup: Pick<Installation, 'program'>, host: Host, reque
   options?: Parameters<Installation['program']>[1]) {
   const client = await host.as('owner-token');
   const submissionRef = client.newSubmission({nonce: requestId});
-  const execution = await client.startSource(setup.program(rows, options), {format: 'json',
+  const execution = await client.run(setup.program(rows, options), {format: 'json',
     submissionRef});
   const state = await waitFor(async () => {
     const current = await execution.status();
@@ -891,7 +891,7 @@ for (const entry of ['cli', 'sdk'] as const) {
         assert.deepEqual(checked.report.runnable,
           {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
         const submissionRef = client.newSubmission({nonce: 'unavailable-write-sdk'});
-        await assert.rejects(client.startSource(wire, {format: 'json', submissionRef}),
+        await assert.rejects(client.run(wire, {format: 'json', submissionRef}),
           {code: 'SubmissionPreparationFailed'});
         const saved = await client.lookupSubmission(submissionRef);
         assert.equal(saved.kind, 'preparation_failed');
@@ -1307,7 +1307,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     const host = adoptedTransport === 'local' ? await setup.openLocal() : await setup.openHost();
     const client = await host.as('owner-token');
     const submissionRef = client.newSubmission({nonce: 'original-model-store-capacity'});
-    const execution = await client.start(modelProgram, {submissionRef, signal: AbortSignal.timeout(15_000)});
+    const execution = await client.run(modelProgram, {submissionRef, signal: AbortSignal.timeout(15_000)});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
     assertModelStoreCapacityFailure(state);
     await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -1341,7 +1341,7 @@ for (const [kind, storeObjects, modelItems, adoptedTransport] of [
     const client = await host.as('owner-token');
     const submissionRef = client.newSubmission({nonce: `confirmed-model-capacity-${kind}`});
     const program = kind === 'second' ? twoModelItemsProgram() : modelProgram;
-    const execution = await client.start(program, {submissionRef, signal: AbortSignal.timeout(15_000)});
+    const execution = await client.run(program, {submissionRef, signal: AbortSignal.timeout(15_000)});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
     assertModelStoreCapacityFailure(state);
     await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -1383,7 +1383,7 @@ test('confirmed Model capacity preserves the file original over local', async t 
   const host = await setup.openLocal();
   const client = await host.as();
   const submissionRef = client.newSubmission({nonce: 'confirmed-model-capacity-file'});
-  const execution = await client.startSource(JSON.stringify(fileModelCapacityProgram()),
+  const execution = await client.run(JSON.stringify(fileModelCapacityProgram()),
     {format: 'json', submissionRef, signal: AbortSignal.timeout(45_000)});
   const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
   assertModelStoreCapacityFailure(state);
@@ -1492,8 +1492,8 @@ for (const [source, storeObjects, expectedSettlement] of [
     const client = await host.as('owner-token');
     const submissionRef = client.newSubmission({nonce: `signed-model-store-capacity-${storeObjects}`});
     const execution = source === 'source-free'
-      ? await client.start(modelProgram, {submissionRef})
-      : await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
+      ? await client.run(modelProgram, {submissionRef})
+      : await client.run(JSON.stringify(program), {format: 'json', submissionRef});
     const waiting = await execution.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.ok(waiting.checkpoint);
@@ -1978,7 +1978,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     const failed = [];
     for (const subject of ['PR_8', 'I_B1', 'I_GONE']) {
       const submissionRef = client.newSubmission({nonce: `comment-${subject}`});
-      const run = await client.startSource(setup.program([{node_id: subject, comment: 'hello'}]),
+      const run = await client.run(setup.program([{node_id: subject, comment: 'hello'}]),
         {format: 'json', submissionRef});
       const accepted = await client.lookupSubmission(submissionRef);
       assert.equal(accepted.kind, 'ready');
@@ -2088,12 +2088,12 @@ test('a different comment body for the same submission leaves its only dispatch 
   const body = 'caf\u00e9';
   const original = setup.program([{node_id: 'I_7', comment: body}]);
   const changed = setup.program([{node_id: 'I_7', comment: 'cafe\u0301'}]);
-  const execution = await client.startSource(original, options);
+  const execution = await client.run(original, options);
   const held = await waitFor(async () => {
     const state = await execution.status();
     return state.status === 'waiting_checkpoint' ? state : undefined;
   });
-  await assert.rejects(client.startSource(changed, options), {code: 'SubmissionConflict'});
+  await assert.rejects(client.run(changed, options), {code: 'SubmissionConflict'});
   assert.equal(commentSends(setup.api).length, 0);
   const preview = requireGithubCommentPreview(held);
   await first.close();
@@ -2118,8 +2118,8 @@ test('a different comment body for the same submission leaves its only dispatch 
   const reopened = await setup.openHost();
   const retry = await reopened.as('owner-token');
   const providerRequests = setup.api.seen().length;
-  await assert.rejects(retry.startSource(changed, options), {code: 'SubmissionConflict'});
-  const retained = await retry.startSource(original, options);
+  await assert.rejects(retry.run(changed, options), {code: 'SubmissionConflict'});
+  const retained = await retry.run(original, options);
   assert.deepEqual(retained.ref, execution.ref);
   assert.equal((await retained.status()).status, 'succeeded');
   assert.deepEqual(await retained.result('answer').all(), [{node_id: 'I_7', comment: body}]);
@@ -2208,7 +2208,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     try {
       const client = await host.as('owner-token');
       for (const nonce of ['file-result-capacity-first', 'file-result-capacity-second']) {
-        const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce})});
+        const execution = await client.run(program, {format: 'json', submissionRef: client.newSubmission({nonce})});
         assert.equal((await execution.wait({until: 'terminal', signal: AbortSignal.timeout(60_000)})).status, 'succeeded');
         assert.deepEqual(await execution.result('answer').all(), expected);
       }
@@ -2227,7 +2227,7 @@ for (const entrance of ['local', 'https', 'native'] as const) {
     const signal = AbortSignal.timeout(60_000);
     const successful = [];
     for (const nonce of ['file-result-capacity-first', 'file-result-capacity-second']) {
-      const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce}), signal});
+      const execution = await client.run(program, {format: 'json', submissionRef: client.newSubmission({nonce}), signal});
       assert.equal((await execution.wait({until: 'terminal', signal})).status, 'succeeded');
       // Even the first 130-byte payload leaves too little space for its read packet.
       await assert.rejects(execution.result('answer').all(), {code: 'ResultReadFailed', rowsYielded: 0});
@@ -2285,7 +2285,7 @@ for (const entrance of ['local', 'https', 'native'] as const) {
       state = saved.state;
     } else {
       submissionRef = client.newSubmission({nonce});
-      const execution = await client.startSource(program, {format: 'json', submissionRef, signal});
+      const execution = await client.run(program, {format: 'json', submissionRef, signal});
       ref = execution.ref;
       state = await execution.wait({until: 'terminal', signal});
       await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -2325,7 +2325,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
     const client = await host.as('owner-token');
     const ref = client.newSubmission({nonce: 'file-to-comment'});
-    const run = await client.startSource(program, {format: 'json', submissionRef: ref});
+    const run = await client.run(program, {format: 'json', submissionRef: ref});
     const waiting = await waitFor(async () => {
       const state = await run.status();
       return state.status === 'running' ? undefined : state;
@@ -2404,7 +2404,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
       const client = await host.as('owner-token');
       const submissionRef = client.newSubmission({nonce: 'model-to-comment'});
-      const run = await client.startSource(program, {format: 'json', submissionRef});
+      const run = await client.run(program, {format: 'json', submissionRef});
       const waiting = await waitFor(async () => {
         const state = await run.status();
         return state.status === 'running' ? undefined : state;
@@ -2542,7 +2542,7 @@ test('SDK submits a GitHub comment from an adopted HTTP issue and reads it cold'
   assert.equal(setup.api.seen().length, beforeCheck);
 
   const submissionRef = client.newSubmission({nonce: 'sdk-issue-to-comment'});
-  const execution = await client.startSource(document, {format: 'json', submissionRef});
+  const execution = await client.run(document, {format: 'json', submissionRef});
   const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(10_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   assert.equal(state.checkpoint, undefined);

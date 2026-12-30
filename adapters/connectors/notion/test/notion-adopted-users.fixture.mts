@@ -129,7 +129,7 @@ test('Adopted Notion users cannot dispatch an unregistered Database, Page or Pro
       assert.deepEqual(checked.report.reasons, []);
       assert.deepEqual(provider.seen(), []);
       // The public transport cannot attest a definitive refusal for a protected source.
-      await assert.rejects(client.startSource(JSON.stringify(program), {format: 'json', submissionRef}),
+      await assert.rejects(client.run(JSON.stringify(program), {format: 'json', submissionRef}),
         {code: 'SubmissionUnknown'});
       const observed = await client.lookupSubmission(submissionRef);
       assert.equal(observed.kind, 'unresolvable');
@@ -171,7 +171,7 @@ for (const permitted of [true, false]) {
         assertScan(0);
         assert.equal(provider.seen().length, 3);
 
-        const execution = await client.startSource(program, {format: 'json', submissionRef: sdkSubmission});
+        const execution = await client.run(program, {format: 'json', submissionRef: sdkSubmission});
         const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
         assertSucceeded(state);
         sdkOriginal = {ref: execution.ref, state};
@@ -182,7 +182,7 @@ for (const permitted of [true, false]) {
         const problem = {code: 'ACTQL_E_ACCOUNT_NO_MATCH', classification: 'operation_failed'};
         assert.deepEqual(lookup.problem, problem);
         assert.equal(lookup.ref, undefined);
-        const rejected = client.startSource(program, {format: 'json', submissionRef: sdkSubmission});
+        const rejected = client.run(program, {format: 'json', submissionRef: sdkSubmission});
         await assert.rejects(rejected, {code: 'SubmissionPreparationFailed'});
         const observed = await client.lookupSubmission(sdkSubmission);
         assert.equal(observed.kind, 'preparation_failed');
@@ -256,7 +256,7 @@ test('Notion adopts the documented connection and preserves its original Result 
     await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory}});
     const submissionRef = client.newSubmission({nonce: 'notion-project-users'});
-    const execution = await client.startSource(
+    const execution = await client.run(
       'SELECT id, name, type, email FROM notion.users ORDER BY id |> RESULT users',
       {format: 'sql', submissionRef});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});

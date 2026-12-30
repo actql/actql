@@ -45,7 +45,7 @@ async function submit(client: Client, path: string, reason: string, previous?: R
   const check = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'aql'});
   assert(check.outcome === 'completed', JSON.stringify(check));
   assert.equal(check.report.runnable.verdict, 'yes', JSON.stringify(check.report));
-  const run = await client.startSource(source, {format: 'aql'});
+  const run = await client.run(source, {format: 'aql'});
   if (previous !== undefined) assert.notDeepEqual(run.ref, previous);
   const state = await run.wait({signal});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));

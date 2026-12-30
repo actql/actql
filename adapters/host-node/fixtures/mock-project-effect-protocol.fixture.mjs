@@ -251,8 +251,8 @@ export async function startMockProjectSource({client, template, variant, handoff
       checkMixedApplyOutcome(await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'}));
     });
   }
-  const execution = await step('README startSource', () =>
-    client.startSource(source, {format: twoModels || multipleTargets ? 'json' : 'aql', stopBefore: 'commit'}));
+  const execution = await step('README run', () =>
+    client.run(source, {format: twoModels || multipleTargets ? 'json' : 'aql', stopBefore: 'commit'}));
   const retain = save ?? ((path, value) => writeHandoff(path, JSON.stringify(value) + '\n',
     {encoding: 'utf8', mode: 0o600, flag: 'wx'}));
   await step('retain original accepted reference before wait', () =>

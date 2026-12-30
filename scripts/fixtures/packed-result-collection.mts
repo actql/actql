@@ -236,7 +236,7 @@ async function originalBudgetReread(client: Client, run: Execution, terminal: Ru
 async function sameHostSmallResult(client: Client, report: Report, span: Step, save: Save) {
   report.currentRunResult = {kind: 'source', purpose: 'small-after-refusal'};
   report.submits++;
-  const run = await span('submit-small-after-refusal', () => client!.startSource('SELECT 7 AS n', {format: 'sql'}));
+  const run = await span('submit-small-after-refusal', () => client!.run('SELECT 7 AS n', {format: 'sql'}));
   await save(report.phase + '-small-ref-before-wait.json', run.ref);
   report.currentRunResult = {kind: 'run', ref: run.ref, purpose: 'small-after-refusal', complete: false};
   const terminal = await span('wait-small-after-refusal', () => run.wait());
@@ -252,7 +252,7 @@ async function sameHostSmallResult(client: Client, report: Report, span: Step, s
 async function createPreviousSavedResult(client: Client, report: Report, span: Step, save: Save) {
   report.currentRunResult = {kind: 'source', purpose: 'previous-Saved'};
   report.submits++;
-  const run = await span('submit-previous-Saved', () => client!.startSource('SELECT 41 AS n', {format: 'sql'}));
+  const run = await span('submit-previous-Saved', () => client!.run('SELECT 41 AS n', {format: 'sql'}));
   await save(report.phase + '-previous-Saved-ref-before-wait.json', run.ref);
   report.currentRunResult = {kind: 'run', ref: run.ref, purpose: 'previous-Saved', complete: false};
   const terminal = await span('wait-previous-Saved', () => run.wait());
@@ -348,7 +348,7 @@ try {
       let refused = false, original;
       report.submits++;
       try {
-        const run = await client!.startSource(document, {format: 'sql'});
+        const run = await client!.run(document, {format: 'sql'});
         report.budgetDisposition = 'run_returned';
         report.budgetRunTerminal = 'unobserved';
         report.budgetPublicOutcome = getSubmissionOutcome(run);
@@ -379,7 +379,7 @@ try {
     report.submits++;
     await span('submit-memory-refusal', async () => {
       try {
-        const run = await client!.startSource(document, {format: 'sql'});
+        const run = await client!.run(document, {format: 'sql'});
         await save('memory-unexpected-ref-before-close.json', run.ref);
       } catch (error) {original = error; refused = true;}
     });
@@ -395,7 +395,7 @@ try {
   } else if (phase === 'work-recovery') {
     const previous = await createPreviousSavedResult(client, report, span, save);
     report.submits++;
-    const run = await span('submit-work-refusal', () => client!.startSource(collectionProgram(100000), {format: 'sql'}));
+    const run = await span('submit-work-refusal', () => client!.run(collectionProgram(100000), {format: 'sql'}));
     await save('work-ref-before-wait.json', run.ref);
     report.currentRunResult = {kind: 'run', ref: run.ref, purpose: 'work-refusal', complete: false};
     const terminal = await span('wait-work-refusal', () => run.wait());
@@ -412,7 +412,7 @@ try {
     const previous = await createPreviousSavedResult(client, report, span, save);
     report.currentRunResult = {kind: 'source', purpose: 'accepted-memory', count: 100000};
     report.submits++;
-    const run = await span('submit-accepted-memory', () => client!.startSource(collectionProgram(100000), {format: 'sql'}));
+    const run = await span('submit-accepted-memory', () => client!.run(collectionProgram(100000), {format: 'sql'}));
     await save('accepted-memory-ref-before-wait.json', run.ref);
     report.acceptedComputeRef = run.ref;
     report.originalRefRecordedBeforeWait = true;
@@ -449,7 +449,7 @@ try {
         await writeFile(programPath, largeRow16Program(id), {flag: 'wx'}); programs.push(programPath);
         const document = await readFile(programPath, 'utf8');
         report.currentRunResult = {kind: 'source', purpose: id}; report.submits++;
-        run = await span(`submit-large-row16-${id}`, () => client!.startSource(document, {format: 'sql'}));
+        run = await span(`submit-large-row16-${id}`, () => client!.run(document, {format: 'sql'}));
         await save(`large-row16-ref-before-wait-${id}.json`, run.ref);
         report.currentRunResult = {kind: 'run', ref: run.ref, purpose: id, complete: false};
         const terminal = await span(`wait-large-row16-${id}`, () => run.wait());
@@ -498,7 +498,7 @@ try {
       const document = await readFile(programPath, 'utf8');
       report.currentRunResult = {kind: 'source', count};
       report.submits++;
-      const run = await span(`submit-${count}`, () => client!.startSource(
+      const run = await span(`submit-${count}`, () => client!.run(
         document, {format: 'sql'}));
       // Persist the actual original before wait, even if that wait later fails.
       await save(`ref-before-wait-${count}.json`, run.ref);
@@ -560,7 +560,7 @@ try {
     programs.push(oversizedProgram); report.submits++;
     const document = await readFile(oversizedProgram, 'utf8');
     report.currentRunResult = {kind: 'source', purpose: 'oversized-row'};
-    const run = await span('submit-oversized-row', () => client!.startSource(document, {format: 'sql'}));
+    const run = await span('submit-oversized-row', () => client!.run(document, {format: 'sql'}));
     await save('ref-before-wait-oversized-row.json', run.ref);
     report.currentRunResult = {kind: 'run', ref: run.ref, purpose: 'oversized-row', complete: false};
     const state = await span('wait-oversized-row', () => run.wait());
@@ -576,7 +576,7 @@ try {
     programs.push(largePath); report.submits++;
     const largeDocument = await readFile(largePath, 'utf8');
     report.currentRunResult = {kind: 'source', purpose: 'large-row'};
-    const large = await span('submit-large-row', () => client!.startSource(largeDocument, {format: 'sql'}));
+    const large = await span('submit-large-row', () => client!.run(largeDocument, {format: 'sql'}));
     await save('ref-before-wait-large-row.json', large.ref);
     report.currentRunResult = {kind: 'run', ref: large.ref, purpose: 'large-row', complete: false};
     const largeState = await span('wait-large-row', () => large.wait());

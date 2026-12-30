@@ -948,7 +948,7 @@ const execute = async () => { try {
     const runs: Run[] = [];
     for (const [index, id] of ['a', 'b', 'c'].entries()) {
       const submissionRef = client!.newSubmission({nonce: `batch-${id}`});
-      const selected = await client!.start({...program, stages: [modelStage(unitId, [batchInputs[index]])]},
+      const selected = await client!.run({...program, stages: [modelStage(unitId, [batchInputs[index]])]},
         {submissionRef});
       if (phase === 'batch-model-answers') batchRunLabels.set(selected.ref.runDefinitionCid, batchRuns[index]);
       await until(async () => (await selected.status()).status === 'waiting_checkpoint' || undefined);
@@ -1265,7 +1265,7 @@ const execute = async () => { try {
     await assert.rejects(client!.checkpoints(), {code: 'RunStateAccessDenied', status: 403});
     await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied', status: 403});
     assert.throws(() => client!.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-    await assert.rejects(client!.start(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
+    await assert.rejects(client!.run(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
       {code: 'SubmissionEpochUnavailable'});
     assert.ok(options.accountlessAnswer);
     const signed = [await signCheckpointAnswer(summary, options.accountlessAnswer, signer)];
@@ -1289,7 +1289,7 @@ const execute = async () => { try {
     const inputs = phase === 'cold-batch-wait' ? batchInputs.slice(0, 2) : batchInputs;
     for (const [index, text] of inputs.entries()) {
       const submissionRef = client!.newSubmission({nonce: `cold-batch-${index}`});
-      const run = await client!.start({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
+      const run = await client!.run({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
       const waiting = await until(async () => {
         const state = await run.status();
         return state.status === 'waiting_checkpoint' ? state : undefined;
@@ -1400,7 +1400,7 @@ const execute = async () => { try {
       try {
         const refusals: (string | undefined)[] = [];
         for (let attempt = 0; attempt < 2; attempt++) {
-          await assert.rejects(client!.start(program, {submissionRef}), error => {
+          await assert.rejects(client!.run(program, {submissionRef}), error => {
             const issue = error as ErrorDetail;
             assert.equal(issue.code, 'SubmissionUnknown');
             assert.equal(issue.cause?.code, 'ClientHostFailure');
@@ -1439,23 +1439,23 @@ const execute = async () => { try {
         assert.equal(getSubmissionAttempt(error), undefined);
         return true;
       };
-      await assert.rejects(client!.start(program, {submissionRef}), denied);
-      await assert.rejects(client!.start(program, {submissionRef}), denied);
+      await assert.rejects(client!.run(program, {submissionRef}), denied);
+      await assert.rejects(client!.run(program, {submissionRef}), denied);
       await assert.rejects(client!.lookupSubmission(submissionRef), {status: 403, code: 'ClientConnectionDenied'});
-      await assert.rejects(client!.start(program, {requestId: 'delegated-model-name'}), denied);
+      await assert.rejects(client!.run(program, {requestId: 'delegated-model-name'}), denied);
       assert.deepEqual((await client!.checkpoints()).items, []);
       assert.equal(calls().length, 0);
       output({submissionRef});
       return;
     }
-    await assert.rejects(client!.start(program, {submissionRef}), error => {
+    await assert.rejects(client!.run(program, {submissionRef}), error => {
       assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
       return true;
     });
     const receipt = await client!.lookupSubmission(submissionRef);
     assert.equal(receipt.kind, 'preparation_failed');
     if (receipt.kind !== 'preparation_failed') throw new Error('ExpectedPreparationRefusal');
-    await assert.rejects(client!.start(program, {requestId: 'delegated-model-name'}), error => {
+    await assert.rejects(client!.run(program, {requestId: 'delegated-model-name'}), error => {
       assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
       return true;
     });
@@ -1470,7 +1470,7 @@ const execute = async () => { try {
     let expectedRevision: number;
     if (stopPeer !== undefined) {
       const submissionRef = client!.newSubmission({nonce: 'ordinary-model-stop'});
-      const starting = client!.start(program, {submissionRef, signal});
+      const starting = client!.run(program, {submissionRef, signal});
       try {
         await Promise.race([stopPeer.entered.promise, starting.then(() =>
           assert.fail('The original submission finished before the held provider'))]);
@@ -1520,7 +1520,7 @@ const execute = async () => { try {
     return;
   }
   if (phase === 'ordinary-owner-cancel') {
-    run = await client!.start(program);
+    run = await client!.run(program);
     // Publication may be visible before the physical stop increments control.
     const state = await until(async () => {
       const observed = await run!.status();
@@ -1593,7 +1593,7 @@ const execute = async () => { try {
     assert.equal((await observed.status()).status, 'running');
   }
   if (firstSaved && firstEntered) {
-    const starting = client!.start(program, {submissionRef});
+    const starting = client!.run(program, {submissionRef});
     try {
       await Promise.race([firstEntered.promise, starting.then(() =>
         assert.fail('The original Model call must have started'))]);
@@ -1635,7 +1635,7 @@ const execute = async () => { try {
         '|> SELECT id, assessment.outcome AS outcome, assessment.value AS value |> RESULT answer';
       if (phase === 'project-listing-refused' || phase === 'project-listing-refused-cold') {
         if (phase === 'project-listing-refused') {
-          await assert.rejects(client!.startSource(source, {format: 'aql-text', submissionRef}),
+          await assert.rejects(client!.run(source, {format: 'aql-text', submissionRef}),
             {code: 'SubmissionPreparationFailed'});
         }
         const receipt = await client!.lookupSubmission(submissionRef);
@@ -1645,7 +1645,7 @@ const execute = async () => { try {
         output({submissionRef, problem: receipt.problem.code});
         return;
       }
-      run = await client!.startSource(source, {format: 'aql-text', submissionRef});
+      run = await client!.run(source, {format: 'aql-text', submissionRef});
     }
   } else if (phase === 'settled-only-probe') {
     const original = await client!.lookupSubmission(submissionRef);
@@ -1657,7 +1657,7 @@ const execute = async () => { try {
     const ref = options.recoveryRef;
     run = await client!.attach(ref);
     assert.deepEqual(run.ref, ref);
-    await assert.rejects(client!.start(program, {submissionRef}), error => {
+    await assert.rejects(client!.run(program, {submissionRef}), error => {
       assert.equal(recoveryCommitRefusals, 1);
       assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
       assert.equal((error as ErrorDetail).cause?.code, 'ClientHostFailure');
@@ -1667,7 +1667,7 @@ const execute = async () => { try {
     await open();
     run = await client!.attach(ref);
     assert.deepEqual(run.ref, ref);
-  } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+  } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.run(program, {submissionRef});
   if (existsSync(path('run.json'))) {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
@@ -1772,7 +1772,7 @@ const execute = async () => { try {
           return rows;
         };
         const startWaiting = async (nonce: string, afterAdmission?: () => void) => {
-          const next = await client!.start({...program, id: 'public-model-' + nonce},
+          const next = await client!.run({...program, id: 'public-model-' + nonce},
             {submissionRef: client!.newSubmission({nonce})});
           afterAdmission?.();
           const checkpoint = await until(async () => (await client!.checkpoints()).items.find(item =>

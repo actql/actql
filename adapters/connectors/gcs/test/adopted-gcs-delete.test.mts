@@ -241,7 +241,7 @@ function deleteProgram(mapping: string, rows = [{name}]) {
 async function holdDelete(client: Client, mapping: string, rows?: {name: string}[]) {
   const document = JSON.stringify(deleteProgram(mapping, rows));
   const submissionRef = client.newSubmission({nonce: 'gcs-delete'});
-  const execution = await client.startSource(document, {format: 'json', submissionRef});
+  const execution = await client.run(document, {format: 'json', submissionRef});
   const held = await waitForDeleteCheckpoint(execution, AbortSignal.timeout(15_000));
   return {execution, held, submissionRef};
 }
@@ -291,7 +291,7 @@ test('signed adopted GCS DELETE plans the same original Mapping from Local and H
   async function verify(client: Awaited<ReturnType<typeof installed.openLocal>>) {
     const {items} = await client.checkpoints();
     assert.deepEqual(items, []);
-    const plan = await client.plan(program, {kind: 'program'});
+    const plan = (await client.explain(program, {kind: 'program'})).plan;
     assert.equal(plan.version, 'actql-effectful-static-plan-view/0.1');
     assert.equal(plan.computation.plan_view.provider_io, 0);
     assert.deepEqual(plan.effect_set.members.map(member => [member.effect_id, member.effect_kind, member.contract]), [
@@ -341,7 +341,7 @@ test('signed adopted GCS captures the Effect input and target from the same Sour
       {from: 'listed', select: ['name'], as: 'selected'}],
   }]};
   const signal = AbortSignal.timeout(15_000);
-  const run = await client.startSource(JSON.stringify(program), {
+  const run = await client.run(JSON.stringify(program), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-same-site-effect-source'}), signal,
   });
   const waiting = await waitForDeleteCheckpoint(run, signal);

@@ -136,7 +136,7 @@ async function runCase(variant: Variant, mode: 'local' | 'remote', directory: st
     await withClient(async client => {
       const submissionRef = client.newSubmission();
       let refusal: unknown;
-      await assert.rejects(client.startSource(serialization(fixture), {format: fixture.format, submissionRef}),
+      await assert.rejects(client.run(serialization(fixture), {format: fixture.format, submissionRef}),
         (error: unknown) => {
           assert(error instanceof Error);
           assert.equal(Reflect.get(error, 'code'), 'SubmissionPreparationFailed');
@@ -162,7 +162,7 @@ async function runCase(variant: Variant, mode: 'local' | 'remote', directory: st
       await rename(source, source + '.held');
       try {
         for (const text of ['SELECT 1 AS n', 'SELECT Id, Name FROM accounts']) {
-          const plan = await client.plan(text, {format: 'sql'});
+          const plan = (await client.explain(text, {format: 'sql'})).plan;
           assert.equal(plan.version, 'actql-plan-view/0.1');
           assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
         }
@@ -172,14 +172,14 @@ async function runCase(variant: Variant, mode: 'local' | 'remote', directory: st
       assert.deepEqual(afterPlan.receipts, []);
     }
     if (variant === 'join') {
-      const control = await client.startSource(joinInput + ' |> RESULT main', {format: 'sql'});
+      const control = await client.run(joinInput + ' |> RESULT main', {format: 'sql'});
       assert.equal((await control.wait()).status, 'succeeded');
       assert.deepEqual(await control.result('main').all(), joinRows);
       const receipt = readEvidence(directory, control.ref).receipts;
       assert.equal(receipt.length, 1);
       assert.equal(receipt[0].value.source_evidence.length, 2);
     }
-    const run = await client.startSource(serialization(fixture), {format: fixture.format,
+    const run = await client.run(serialization(fixture), {format: fixture.format,
       requestId: 'ordinary-acquired-serialize-' + variant});
     assert.equal((await run.wait()).status, 'succeeded');
     return readOriginal(client, directory, run.ref, fixture);

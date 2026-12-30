@@ -23,7 +23,7 @@ test('checked schema budgets preserve wide producer projection and escaped Unico
    const rows=empty?[]:[Object.fromEntries(names.map((n,i)=>[n,i]))];
    const step='original_step_'+'長'.repeat(80);
    const p={version:'actql/0.1',id:'schema-projection',stages:[{id:'s',inputs:{},steps:[{as:step,values:{schema,rows}}],results:{r:{from:step,fields:[name]}}}],results:{a:{from:{stage:'s',result:'r'}},b:{from:{stage:'s',result:'r'}}}};
-   const run=await db.start(p),status=await run.wait({signal:AbortSignal.timeout(60000)});
+   const run=await db.run(p),status=await run.wait({signal:AbortSignal.timeout(60000)});
    assert.equal(status.status,'succeeded');
    for(const alias of ['a','b']) assert.deepEqual(await run.result(alias).all(),empty?[]:[{[name]:0}]);
   }

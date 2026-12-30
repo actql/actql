@@ -50,7 +50,7 @@ test('combined Local Host retains the original preparation refusals across reope
   const retained = [];
   for (const [code, classification, text] of causes) {
     const submissionRef = client.newSubmission({nonce: code});
-    await assert.rejects(client.startSource(text, {format: 'sql', submissionRef}), error => {
+    await assert.rejects(client.run(text, {format: 'sql', submissionRef}), error => {
       assert.equal(error.code, 'SubmissionNotAccepted');
       const outcome = getSubmissionOutcome(error);
       assert.equal(outcome.kind, 'not_accepted');

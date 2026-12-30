@@ -21,7 +21,7 @@ import {openInstalledRemoteHttpHost} from
 import {judge, packageIdentity, textIdentity} from
   './dbt-compat-judge.mjs';
 
-type Format = Parameters<Client['startSource']>[1]['format'];
+type Format = import('@actql/sdk').SourceRunOptions['format'];
 type Transport = 'local' | 'http';
 type Expectation = Parameters<typeof judge>[0];
 type Row = {id: number; amount: number | null};
@@ -175,7 +175,7 @@ function diagnosticLocation(error: unknown) {
 async function submit(client: Client, requestId: string, text: string, format: Format): Promise<ProbeOutcome> {
   let execution;
   try {
-    execution = await client.startSource(text, {format, requestId});
+    execution = await client.run(text, {format, requestId});
   } catch (error) {
     const outcome = getSubmissionOutcome(error);
     const code = outcome?.kind === 'not_accepted' || outcome?.kind === 'preparation_failed'
@@ -206,7 +206,7 @@ async function record(client: Client, transport: Transport, name: string,
       state: {status: 'failed',
         reason: 'injected by ACTQL_DBT_PROBE_INJECT_RUN_FAILURE'}};
   }
-  const entry: Entry = {case: name, transport, entry: '@actql/node:client.startSource',
+  const entry: Entry = {case: name, transport, entry: '@actql/node:client.run',
     module, format, input: textIdentity(text), ...outcome,
     ...judge(item, outcome, source.columns)};
   outcomes.push(entry);

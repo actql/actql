@@ -126,7 +126,7 @@ try {
         issueTag: preparation?.issueTag, requirementTag: preparation?.requirementTag,
         nestedIssueTag: preparation?.nestedIssueTag});
     };
-    let client: Pick<Client, 'check' | 'start' | 'attach' | 'close'> | undefined;
+    let client: Pick<Client, 'check' | 'run' | 'attach' | 'close'> | undefined;
     let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
     let server: Server | undefined;
     let previousCertificates: string[] | undefined;
@@ -164,7 +164,7 @@ try {
         assert.equal((checked as Extract<CheckOutcome, {outcome: 'completed'}>).report?.verdict, 'verified', 'Public Program Check must succeed before provider I/O');
         assert.deepEqual(credential.observation(), before, 'Check must not resolve credentials');
         await writeFile(join(root, `${name}-program.json`), JSON.stringify(program, null, 2), {mode: 0o600});
-        const run = await client.start(program);
+        const run: Awaited<ReturnType<Client['attach']>> = await client.run(program);
         const state = await run.wait({signal});
         const observed: Case = {entrance, name, runRef: run.ref, state, complete: false};
         record.cases.push(observed);

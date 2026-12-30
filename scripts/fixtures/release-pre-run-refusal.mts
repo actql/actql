@@ -22,7 +22,7 @@ try {
   try {
     if (step === 'allow') {
       const submissionRef = client.newSubmission({nonce: 'release-values-allow'});
-      const run = await client.startSource(readFileSync('values.json', 'utf8'), {format: 'json', submissionRef});
+      const run = await client.run(readFileSync('values.json', 'utf8'), {format: 'json', submissionRef});
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), JSON.parse(readFileSync('expected.json', 'utf8')));
       assert.equal(physicalStarts, 1);
@@ -31,7 +31,7 @@ try {
       if (step === 'submit') {
         const submissionRef = client.newSubmission({nonce: 'release-delegation-refusal'});
         writeFileSync('submission.json', JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
-        await assert.rejects(client.startSource(readFileSync('values.json', 'utf8'), {format: 'json', submissionRef}), error => {
+        await assert.rejects(client.run(readFileSync('values.json', 'utf8'), {format: 'json', submissionRef}), error => {
           assert(error instanceof ClientError);
           assert.equal(error.code, 'SubmissionPreparationFailed');
           const outcome = getSubmissionOutcome(error);

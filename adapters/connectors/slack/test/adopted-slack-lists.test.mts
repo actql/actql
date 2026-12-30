@@ -60,7 +60,7 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     await using client = await connect({mode: 'local', owner: 'local', installation: {directory}});
     for (const resource of resources) {
       const start = fixture.state.requests.length;
-      const run = await client.startSource(program(resource), {format: 'json'});
+      const run = await client.run(program(resource), {format: 'json'});
       const terminal = await run.wait({signal: AbortSignal.timeout(20_000)});
       assert.equal(terminal.status, 'succeeded', JSON.stringify(terminal));
       assert.equal(terminal.control?.physical_stop, 'confirmed');
@@ -83,7 +83,7 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     const start = fixture.state.requests.length;
     const submissionRef = client.newSubmission();
     const input = program('users', 'foreign-workspace');
-    const run = await client.startSource(input, {format: 'json', submissionRef});
+    const run = await client.run(input, {format: 'json', submissionRef});
     const terminal = await run.wait({signal: AbortSignal.timeout(20_000)});
     assert.equal(terminal.status, 'failed', JSON.stringify(terminal));
     assert.deepEqual(terminal.terminal_error,
@@ -93,7 +93,7 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     originals.push({ref: run.ref, readRows: false, state: terminal});
     assert.deepEqual(fixture.state.requests.slice(start).map(({method, path}) => [method, path]),
       [['POST', '/api/auth.test']]);
-    const replay = await client.startSource(input, {format: 'json', submissionRef});
+    const replay = await client.run(input, {format: 'json', submissionRef});
     assert.deepEqual(replay.ref, run.ref);
     assert.deepEqual((await replay.status()).terminal_error, terminal.terminal_error);
     assert.equal(fixture.state.requests.length, start + 1);

@@ -115,7 +115,7 @@ test('Node inline VALUES saves the funded terminal row and refuses a Manifest th
   await withClient(100000, async (client, directory) => {
     const input = program([{id: 1}, {id: 2}], [], ['id']);
     const source = JSON.stringify(input);
-    const submit = padding => client.startSource(' '.repeat(padding) + source, {format: 'json'});
+    const submit = padding => client.run(' '.repeat(padding) + source, {format: 'json'});
 
     const baseline = await submit(0);
     assert.equal((await baseline.wait()).status, 'succeeded');
@@ -155,7 +155,7 @@ test('Node inline VALUES saves the funded terminal row and refuses a Manifest th
 
     const overflow = JSON.stringify(exceedingSavedManifest(input));
     for (const options of [{}, {requestId: 'inline-values-overflow'.padEnd(36, 'x')}]) {
-      await assert.rejects(client.startSource(overflow, {format: 'json', ...options}), requireCapacityRefusal);
+      await assert.rejects(client.run(overflow, {format: 'json', ...options}), requireCapacityRefusal);
       assert.deepEqual(records(directory), before);
     }
   });
@@ -166,7 +166,7 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
   let expected;
   let acceptedDecisions;
   await withClient(100000, async (client, directory) => {
-    const run = await client.start(input);
+    const run = await client.run(input);
     assert.equal((await run.wait()).status, 'succeeded');
     expected = await run.result('answer').all();
     acceptedDecisions = records(directory).decisions.length;
@@ -180,17 +180,17 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
       assert.deepEqual(error.outcome.submissionRef, submissionRef);
       return true;
     };
-    await assert.rejects(client.startSource(overflow, {
+    await assert.rejects(client.run(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-isolated',
     }), refusesSameReference);
     assert.deepEqual(records(directory), before);
 
     // Start both calls in one turn. Receipt kinds witness the Host order:
     // a different intent at an already recorded reference returns a conflict.
-    const refused = client.startSource(overflow, {
+    const refused = client.run(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-first',
     });
-    const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
+    const waiting = client.run(input, {submissionRef, attemptId: 'capacity-waiting'});
     const [first, second] = await Promise.allSettled([refused, waiting]);
     assert.equal(first.status, 'rejected');
     refusesSameReference(first.reason);
@@ -232,7 +232,7 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     // The retained Program now owns the reference, so the oversized intent
     // conflicts before reaching the capacity check.
     const beforeReplay = records(directory);
-    await assert.rejects(client.startSource(overflow, {
+    await assert.rejects(client.run(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-after-admission',
     }), error => {
       assert.equal(error.code, 'SubmissionConflict');
@@ -254,7 +254,7 @@ test('Node funds the largest terminal Journal row for many Results', async () =>
     const input = program([{id: 1}, {id: 2}], [], ['id']);
     input.results = Object.fromEntries(names.map(name => [name, input.results.answer]));
     const source = JSON.stringify(input);
-    const submit = padding => client.startSource(' '.repeat(padding) + source, {format: 'json'});
+    const submit = padding => client.run(' '.repeat(padding) + source, {format: 'json'});
     const verifyAvailable = async run => {
       const state = await run.wait();
       assert.equal(state.status, 'succeeded');
@@ -281,7 +281,7 @@ test('Node funds the largest terminal Journal row for many Results', async () =>
       originalMaximum + legacySubmittedRowBytes);
     assert.ok(Buffer.byteLength(saved.body) > legacySubmittedRowBytes);
     assertRetainedIntentUsage(before);
-    await assert.rejects(client.startSource(JSON.stringify(exceedingSavedManifest(input)), {format: 'json'}),
+    await assert.rejects(client.run(JSON.stringify(exceedingSavedManifest(input)), {format: 'json'}),
       requireCapacityRefusal);
     assert.deepEqual(records(directory), before);
   }, {resultNames: names.toSorted(), storeObjects: 32});
@@ -293,13 +293,13 @@ test('Node refuses a second submission for a named Result at the adopted one-rec
     chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
       steps: [], results: {rows: {from: 'original', fields: ['id']}}});
     chained.results.answer.from.stage = 'consumer';
-    const admitted = await client.start(chained, {requestId: 'chained-within-capacity'});
+    const admitted = await client.run(chained, {requestId: 'chained-within-capacity'});
     assert.equal((await admitted.wait()).status, 'succeeded');
     assert.deepEqual(await admitted.result('answer').all(), [{id: 1}, {id: 2}]);
     const before = records(directory);
     assert.equal(before.submissions.length, 1);
     assertRetainedIntentUsage(before);
-    await assert.rejects(client.startSource(JSON.stringify(chained), {format: 'json', requestId: 'chained-overflow'}),
+    await assert.rejects(client.run(JSON.stringify(chained), {format: 'json', requestId: 'chained-overflow'}),
       requireCapacityRefusal);
     assert.deepEqual(records(directory), before);
   }, {journalRecordLimit: 1});
@@ -309,7 +309,7 @@ for (const count of [100, 500, 1000]) {
   test(`admitted ${count}-row direct Values remains unchanged`, async () => {
     const rows = Array.from({length: count}, (_, id) => ({id}));
     await withClient(2000, async client => {
-      const run = await client.start(program(rows, [], ['id']));
+      const run = await client.run(program(rows, [], ['id']));
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), rows);
     });
@@ -319,7 +319,7 @@ for (const count of [100, 500, 1000]) {
     const rows = Array.from({length: count}, (_, id) => ({id}));
     await withClient(2000, async client => {
       const input = program(rows, [{from: 'input', filter: 'id >= 50', as: 'filtered'}], ['id']);
-      const run = await client.start(input);
+      const run = await client.run(input);
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), rows.filter(row => row.id >= 50));
     });
@@ -353,7 +353,7 @@ for (const count of [500, 1000]) {
       .map(([order_count, revenue], index) => ({region: regions[index],
         order_count: order_count * count / 100, revenue: revenue * count / 100}));
     await withClient(2000, async client => {
-      const run = await client.start(input);
+      const run = await client.run(input);
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), expected);
     });
@@ -364,7 +364,7 @@ test('ordered derive uses the same admitted row ceiling and independent values',
   const rows = Array.from({length: 500}, (_, id) => ({id}));
   await withClient(500, async client => {
     const input = program(rows, [{from: 'input', derive: [{twice: 'id * 2'}], as: 'derived'}], ['id', 'twice']);
-    const run = await client.start(input);
+    const run = await client.run(input);
     assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), rows.map(({id}) => ({id, twice: id * 2})));
   });
@@ -376,7 +376,7 @@ test('a configured row ceiling still prevents admission of an over-limit Values 
       [{from: 'input', filter: 'id >= 50', as: 'filtered'}], ['id']);
     // This capacity regression does not establish the separate submission
     // outcome classification; it must never obtain an accepted Run.
-    await assert.rejects(client.start(input));
+    await assert.rejects(client.run(input));
   });
 });
 
@@ -385,7 +385,7 @@ test('a demanded expression failure leaves its Named Result unavailable', async 
     const input = program([{id: 0}], [
       {from: 'input', derive: {quotient: '1 / id'}, as: 'derived'},
     ], ['quotient']);
-    const run = await client.start(input);
+    const run = await client.run(input);
     const state = await run.wait({signal: AbortSignal.timeout(10000)});
     assert.equal(state.status, 'failed');
     assert.equal(state.result_available, false);

@@ -13,7 +13,7 @@ type CaptureInputs = ReadInputs & {
   publicSdk: Pick<typeof import('@actql/sdk'), 'getSubmissionInput'> &
     Partial<Pick<typeof import('@actql/sdk'), 'getSubmissionCheckObservation'>>;
   program: Record<string, unknown> | string;
-  parameters?: NonNullable<Parameters<Client['start']>[1]>['parameters'] | null;
+  parameters?: NonNullable<Parameters<Client['run']>[1]>['parameters'] | null;
   programInput?: boolean;
 };
 type SavedInputs = ReadInputs & {reference: RunReference; originalRows: readonly DynamicRow[]};
@@ -74,7 +74,7 @@ async function withFirstClose<T>(client: Pick<Client, 'close'>,
   return value;
 }
 
-export async function captureStandardRestRead(client: Pick<Client, 'start' | 'startSource' | 'close'>, {publicSdk, program, parameters = null, programInput = false,
+export async function captureStandardRestRead(client: Pick<Client, 'run' | 'close'>, {publicSdk, program, parameters = null, programInput = false,
   assertRows, outputRoot, stateRoots}: CaptureInputs) {
   // Capture the getter from the SAME installed public namespace selected by
   // the consumer, once before any await. Never import a source SDK WeakMap.
@@ -85,9 +85,9 @@ export async function captureStandardRestRead(client: Pick<Client, 'start' | 'st
     const bindings = parameters === null ? {} : {parameters};
     // Start admits the bound Program and its protected sources. A static
     // Check cannot attest to resolution of those sources.
-    const pending = typeof program === 'string' ? client.startSource(program, {format: 'sql', ...bindings})
-      : programInput ? client.start(program, bindings)
-      : client.startSource(JSON.stringify(program), {format: 'json', ...bindings});
+    const pending = typeof program === 'string' ? client.run(program, {format: 'sql', ...bindings})
+      : programInput ? client.run(program, bindings)
+      : client.run(JSON.stringify(program), {format: 'json', ...bindings});
     // Observe this SAME original pending before even the synchronous getter
     // can throw. This observation neither retries nor classifies acceptance.
     const settled = Promise.resolve(pending).then<Settlement, Settlement>(value => ({value}),

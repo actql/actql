@@ -258,7 +258,7 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
     try {
       assert.equal(provider.seen().length, 1);
       assert.equal(secretReads, 0, 'restoring the published Source does not resolve credentials');
-      const run = await client.startSource(program, {format: 'json', submissionRef});
+      const run = await client.run(program, {format: 'json', submissionRef});
       ref = run.ref;
       state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assert.equal(state.control?.physical_stop, 'confirmed');

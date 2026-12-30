@@ -592,7 +592,7 @@ async function largeDefaultResultCase() {
   const signal = AbortSignal.timeout(30_000);
   let run;
   if (largeResultFresh) {
-    run = await client.startSource(JSON.stringify(largeDefaultResultProgram), {format: 'json'});
+    run = await client.run(JSON.stringify(largeDefaultResultProgram), {format: 'json'});
     const state = await run.wait({signal});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
   } else {

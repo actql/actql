@@ -17,7 +17,7 @@ test('FULL Values JOIN without stable identities is a known refusal, not an unkn
     assert.equal(checked.report.verdict, 'invalid');
     assert.equal(checked.report.runnable.verdict, 'no');
     assert.ok(!JSON.stringify(checked.report).includes('check_unclassified'));
-    await assert.rejects(client.startSource(query, {format: 'sql'}), error => {
+    await assert.rejects(client.run(query, {format: 'sql'}), error => {
       assert.equal((error as {code: string}).code, 'SubmissionNotAccepted');
       const outcome = getSubmissionOutcome(error) as Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
       assert.equal(outcome.kind, 'not_accepted');

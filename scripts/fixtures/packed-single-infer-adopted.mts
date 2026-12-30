@@ -488,7 +488,7 @@ async function exercise(client: Client) {
     assert.equal(message, 'ready');
   }
   if (beforeModelEntry) {
-    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const run = await client.run(submittedProgram, {submissionRef, signal});
     await run.wait({until: 'terminal', signal});
     assert.fail('The producer must stop after the first committed physical start');
   }
@@ -500,7 +500,7 @@ async function exercise(client: Client) {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.submissionRef, submissionRef);
     assert.deepEqual(lookup.admission.ref, saved.ref);
-    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const run = await client.run(submittedProgram, {submissionRef, signal});
     const state = await run.status({signal});
     assert.deepEqual(run.ref, saved.ref);
     assert.equal(state.run_id, saved.original.runId);
@@ -508,7 +508,7 @@ async function exercise(client: Client) {
     assert.equal(state.control?.physical_stop, 'unknown');
     assert.equal(state.result_available, false);
     await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
-    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    const duplicate = await client.run(submittedProgram, {submissionRef, signal});
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.status({signal}), state);
     assert.equal(calls, 0);
@@ -570,7 +570,7 @@ async function exercise(client: Client) {
       process.exit(0);
     });
     try {
-      await client.start(submittedProgram, {submissionRef, signal});
+      await client.run(submittedProgram, {submissionRef, signal});
       assert.fail('The original process must stop after accepting the unstarted Run');
     } finally {restore();}
   }
@@ -654,7 +654,7 @@ async function exercise(client: Client) {
     unstartedRunId = before.run_id;
   }
   if (settledCancelReplay) {
-    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const run = await client.run(submittedProgram, {submissionRef, signal});
     const saved = read<{ref: RunReference; state: Awaited<ReturnType<typeof run.status>>; pid: number}>('settled-cancel.json');
     assert.notEqual(process.pid, saved.pid);
     assert.deepEqual(run.ref, saved.ref);
@@ -665,7 +665,7 @@ async function exercise(client: Client) {
     return;
   }
   if (settledCancel) {
-    const submitting = client.start(submittedProgram, {submissionRef, signal});
+    const submitting = client.run(submittedProgram, {submissionRef, signal});
     const returned = submitting.then(run => ({run}), error => ({error}));
     try {
       await Promise.race([peerEntered.promise, returned.then(completed => {
@@ -731,7 +731,7 @@ async function exercise(client: Client) {
     return;
   }
   if (mode === 'cancel' || metadataPoll || concurrentAdmission || concurrentCarrierReturn) {
-    const started = client.start(submittedProgram, {submissionRef, signal,
+    const started = client.run(submittedProgram, {submissionRef, signal,
       ...(concurrentAdmission ? {attemptId: 'held-model-original'} : {})});
     const outcome = started.then(run => ({run}), error => ({error}));
     try {
@@ -784,7 +784,7 @@ async function exercise(client: Client) {
           predicate.literal = id;
           const rows = structuredClone(expected);
           rows[0]!.assessment.input_key.id = id;
-          const execution = await client.start(request, {submissionRef: fresh, signal: AbortSignal.timeout(20_000)});
+          const execution = await client.run(request, {submissionRef: fresh, signal: AbortSignal.timeout(20_000)});
           assert(!definitions.has(execution.ref.runDefinitionCid));
           definitions.add(execution.ref.runDefinitionCid);
           await observeResult(execution, rows);
@@ -801,7 +801,7 @@ async function exercise(client: Client) {
         try {
           const sample = graphGraftSourceSuccesses[0]!;
           const graphSubmission = client.newSubmission({nonce: 'graph-return-while-model-waits'});
-          const graph = await client.startSource(sample.text, {
+          const graph = await client.run(sample.text, {
             format: sample.format,
             submissionRef: graphSubmission,
             signal,
@@ -872,7 +872,7 @@ async function exercise(client: Client) {
   }
   let run;
   try {
-    run = await client.start(submittedProgram, {submissionRef, signal});
+    run = await client.run(submittedProgram, {submissionRef, signal});
   } catch (error) {
     if (!overrun || !(error instanceof ClientError) || error.code !== 'SubmissionUnknown') throw error;
     const saved = await client.lookupSubmission(submissionRef, {signal});
@@ -928,7 +928,7 @@ async function exercise(client: Client) {
     assert.equal(state.status, 'waiting_checkpoint');
     assert.equal(state.run_id, original.runId);
     const sibling = mode === 'approval-stop-cancel' && transport === 'http'
-      ? await client.start(secondCapacityProgram(), {
+      ? await client.run(secondCapacityProgram(), {
         submissionRef: client.newSubmission({nonce: 'held-approval-sibling'}), signal,
       }) : undefined;
     const siblingBefore = await sibling?.wait({signal});
@@ -1013,7 +1013,7 @@ async function exercise(client: Client) {
       save('unknown-suffix.json', {pid: process.pid, ref: run.ref, original: retainedCalls});
     }
     await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
-    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    const duplicate = await client.run(submittedProgram, {submissionRef, signal});
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.status({signal}), terminal);
     assert.equal(calls, continuing ? 1 : 0);
@@ -1070,7 +1070,7 @@ async function exercise(client: Client) {
       assert.equal(call.kind, 'saved');
       return call.attemptCid;
     }), continuing.attempts);
-    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    const duplicate = await client.run(submittedProgram, {submissionRef, signal});
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.result('answer').all({signal}), expectedRows);
     assert.equal(calls, slots.length - 1);
@@ -1091,8 +1091,8 @@ async function exercise(client: Client) {
 
 async function verifyModelWhileBodyIsHeld(client: Client, submissionRef: SubmissionRef, signal: AbortSignal,
   cut: NonNullable<typeof receiveCut>) {
-  const model = client.start(valuesProgram, {submissionRef, signal});
-  let query: Promise<Awaited<ReturnType<Client['startSource']>>> | undefined;
+  const model = client.run(valuesProgram, {submissionRef, signal});
+  let query: Promise<Awaited<ReturnType<Client['run']>>> | undefined;
   let intercept = false;
   const originalFetch = globalThis.fetch;
   const split = mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1121,7 +1121,7 @@ async function verifyModelWhileBodyIsHeld(client: Client, submissionRef: Submiss
   try {
     await Promise.race([peerEntered.promise, model.then(() => assert.fail('Expected a held Model response'))]);
     intercept = true;
-    query = client.startSource(capacityQuery, {format: 'aql-text', signal,
+    query = client.run(capacityQuery, {format: 'aql-text', signal,
       submissionRef: client.newSubmission({nonce: 'query-with-held-body'})});
     await Promise.race([cut.received.promise, query.then(() => assert.fail('The Query body was not held'))]);
     releasePeer.resolve();
@@ -1154,7 +1154,7 @@ async function verifyModelWhileBodyIsHeld(client: Client, submissionRef: Submiss
 
 async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: SubmissionRef, signal: AbortSignal) {
   const start = (input: typeof valuesProgram, submissionRef: SubmissionRef) =>
-    client.start(input, {submissionRef, signal}).then(run => ({run}), error => ({error}));
+    client.run(input, {submissionRef, signal}).then(run => ({run}), error => ({error}));
   const awaitEntry = (entered: Promise<void>, outcome: ReturnType<typeof start>) =>
     Promise.race([entered, outcome.then(completed => {
       if ('error' in completed) throw completed.error;
@@ -1175,7 +1175,7 @@ async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: Su
       assert.equal((await run.status({signal})).status, 'running');
     }
     const querySubmission = client.newSubmission({nonce: 'query-while-two-models-wait'});
-    const submitQuery = () => client.startSource(capacityQuery,
+    const submitQuery = () => client.run(capacityQuery,
       {format: 'aql-text', submissionRef: querySubmission, signal});
     const query = await submitQuery();
     const state = await query.wait({until: 'terminal', signal});
@@ -1214,10 +1214,10 @@ async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<C
   const recorded = once(committed, 'accepted', {signal: admissionSignal});
   const submissionRef = client.newSubmission({nonce: 'packed-while-model-held'});
   try {
-    const different = client.startSource('SELECT 17 AS id |> RESULT answer', {
+    const different = client.run('SELECT 17 AS id |> RESULT answer', {
       format: 'aql-text', submissionRef, attemptId: 'different-ref', signal: admissionSignal,
     });
-    const same = client.start(submittedProgram, {
+    const same = client.run(submittedProgram, {
       submissionRef: modelSubmission, attemptId: 'held-model-replay', signal: admissionSignal,
     });
     const observed = Promise.race([recorded, different]);

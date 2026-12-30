@@ -59,7 +59,7 @@ try {
     report.recoveryAfterKnownInvalid = true;
     for (const fixture of unionBudgetCases) {
       const submissionRef = client.newSubmission({nonce: 'union-budget-' + fixture.name});
-      const execution = await client.startSource(fixture.text,
+      const execution: Execution = await client.run(fixture.text,
         {format: fixture.format, submissionRef});
       // Persist the original reference before wait; never recover by resubmit.
       report.references.push({name: fixture.name, ref: execution.ref, submissionRef});

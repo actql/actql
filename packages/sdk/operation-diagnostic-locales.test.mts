@@ -48,7 +48,7 @@ async function fixture(t: TestContext, state: unknown = unknown) {
 test('submission locale preserves the original unknown acceptance and lookup', async t => {
   const f = await fixture(t);
   let failure: unknown;
-  try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved-request')});}
+  try {await f.client.run({params: {}, stages: []}, {submissionRef: originalSubmission('saved-request')});}
   catch (error) {failure = error;}
   const observed = failure as {code: string; requestId: string};
   assert.equal(observed.code, 'SubmissionUnknown');

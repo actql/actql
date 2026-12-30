@@ -56,17 +56,17 @@ test('Program and source submissions refuse unrepresentable input before transpo
     const source = 'SELECT @value AS answer';
     for (const value of [NaN, Infinity, -Infinity, -0, {toJSON: () => Infinity}]) {
       const parameters = {value: {nested: [value]}};
-      await assert.rejects(client.start(program, {submissionRef, parameters}),
+      await assert.rejects(client.run(program, {submissionRef, parameters}),
         {code: 'InvalidClientPayload'});
-      await assert.rejects(client.startSource(source, {
+      await assert.rejects(client.run(source, {
         format: 'sql', submissionRef, parameters,
       }), {code: 'InvalidClientPayload'});
     }
 
     const invalidText = '\ud800';
     for (const [submit, expectedInput] of [
-      [() => client.start({...program, id: invalidText}, {submissionRef}), {...program, id: invalidText}],
-      [() => client.startSource(invalidText, {format: 'sql', submissionRef}), {text: invalidText, format: 'sql'}],
+      [() => client.run({...program, id: invalidText}, {submissionRef}), {...program, id: invalidText}],
+      [() => client.run(invalidText, {format: 'sql', submissionRef}), {text: invalidText, format: 'sql'}],
     ] as const) {
       await assert.rejects(submit(), error => {
         assert.ok(error instanceof Error && 'code' in error);

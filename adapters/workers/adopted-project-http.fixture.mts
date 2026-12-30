@@ -60,14 +60,14 @@ async function cancelWhileReading(client: Client, submissionRef: ReturnType<Clie
 
 async function replayWhileReading(client: Client, submissionRef: ReturnType<Client['newSubmission']>, submitted: () => void) {
   const before = await client.lookupSubmission(submissionRef);
-  const competing = client.startSource(source + '\n', {format: 'sql', submissionRef}).then(
+  const competing = client.run(source + '\n', {format: 'sql', submissionRef}).then(
     run => ({ref: run.ref}),
     (error: unknown) => {
       if (!(error instanceof ClientError)) throw error;
       return {code: error.code, attempt: getSubmissionAttempt(error)};
     },
   );
-  const replay = client.startSource(source, {format: 'sql', submissionRef});
+  const replay = client.run(source, {format: 'sql', submissionRef});
   submitted();
   const [conflict, run] = await Promise.all([competing, replay]);
   return {before, competing: conflict, ref: run.ref, attempt: getSubmissionAttempt(run)};
@@ -129,7 +129,7 @@ export default {
         const original = await session(await open(connectionOptions), async client => {
           const submissionRef = path === '/submit' ? undefined : client.newSubmission();
           try {
-            const pending = client.startSource(source,
+            const pending = client.run(source,
               {format: 'sql', ...(submissionRef ? {submissionRef} : {requestId: 'adopted-project-http'})});
             const action = submissionRef === undefined ? undefined : submitted
               ? whenRequested(() => replayWhileReading(client, submissionRef, submitted.resolve))

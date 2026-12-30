@@ -1343,7 +1343,7 @@ async function coldCollectorFixture(t: TestContext,{unknown=false}={}) {
 export async function open({stateDir}) {
  await mkdir(stateDir,{recursive:true});const event=kind=>appendFile(stateDir+'/events',JSON.stringify({kind,pid:process.pid})+'\\n');
  await event('open');
- return {async startSource(text,options) {
+ return {async run(text,options) {
   assert.equal(text,'SELECT 1 AS id');await event('submit');
   if(${unknown}&&options.requestId.startsWith('health-cold-existing-state-'))throw new Error('Synthetic Unknown; no resend');
   return {ref:{id:process.pid+'-'+options.requestId},wait:async()=>({status:'succeeded'}),
@@ -1520,7 +1520,7 @@ test('mixed Apply checks the exact Program before submitting and stops on any un
             runnable: {verdict: 'yes', reasons: []}, reasons: [],
             coverage: {limits: [], unresolved: verified ? [] : ['source_opportunities']}}};
         },
-        async startSource(actual, options) {
+        async run(actual, options) {
           events.push('start');
           assert.equal(actual, document);
           assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
@@ -1552,11 +1552,11 @@ test('two-Model deal-review submits one unchanged structured Program through the
       assert.equal(bytes, JSON.stringify({ref, template: 'deal-review-mock', variant: 'two-models'}) + '\n');
       await writeFile(path, bytes, options);
     },
-    client: {async startSource(document, options) {submissions++; assert.equal(document, selected);
+    client: {async run(document, options) {submissions++; assert.equal(document, selected);
       assert.deepEqual(options, {format: 'json', stopBefore: 'commit'}); return original;}},
   });
   assert.equal(execution, original); assert.equal(reads, 1); assert.equal(submissions, 1);
-  assert.deepEqual(steps, ['read original README program', 'README startSource',
+  assert.deepEqual(steps, ['read original README program', 'README run',
     'retain original accepted reference before wait']);
   assert.deepEqual(JSON.parse(await readFile(handoff + '.started', 'utf8')),
     {ref, template: 'deal-review-mock', variant: 'two-models'});

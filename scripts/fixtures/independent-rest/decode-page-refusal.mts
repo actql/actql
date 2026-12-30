@@ -17,7 +17,7 @@ export async function exerciseDecoderRefusals(
       },
     }});
     const submissionRef = client.newSubmission({nonce: `external-decoder-${failure}`});
-    const start = () => client.startSource(query, {format: 'sql', submissionRef});
+    const start = () => client.run(query, {format: 'sql', submissionRef});
     const run = await start();
     const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assert.equal(state.status, 'failed', JSON.stringify(state));

@@ -12,6 +12,6 @@ test('all 42 independently expected audited capabilities execute through public 
  const stateDir = join(testRoot, 'state');
  await adoptNativeLocalForTest({directory: stateDir});
  const client=await open({stateDir});
- try{for(const c of fixture.cases){let actual;if(c.kind==='sql')actual=await client.sql(c.input).all();else if(c.kind==='aql')actual=await client.aql(c.input).all();else{const run=await client.start(c.kind==='program'?c.input:program(c.input));assert.equal((await run.wait()).status,'succeeded',c.name);actual=await run.result('answer').all();}assert.deepEqual(actual,c.expected,c.name);}}
+ try{for(const c of fixture.cases){let actual;if(c.kind==='sql')actual=await client.sql(c.input).all();else if(c.kind==='aql')actual=await client.aql(c.input).all();else{const run=await client.run(c.kind==='program'?c.input:program(c.input));assert.equal((await run.wait()).status,'succeeded',c.name);actual=await run.result('answer').all();}assert.deepEqual(actual,c.expected,c.name);}}
  finally{await client.close();await rm(testRoot,{recursive:true,force:true});}
 });

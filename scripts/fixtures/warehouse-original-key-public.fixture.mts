@@ -229,8 +229,8 @@ for (const scenario of cases) {
       assert.deepEqual(value.provider.seen(), []);
       phase = 'start';
       const run = scenario.hostOrder
-        ? await client.startSource(JSON.stringify(program), {format: 'json', signal})
-        : await client.startSource(originalWhere, {format: 'sql', signal});
+        ? await client.run(JSON.stringify(program), {format: 'json', signal})
+        : await client.run(originalWhere, {format: 'sql', signal});
       phase = 'wait';
       const state = await run.wait({until: 'terminal', signal});
       phase = 'result';

@@ -28,7 +28,7 @@ test('public status preserves the same original on cold rereads and refuses a ch
     return exec.call(this, sql);
   });
   host = await open({stateDir: directory});
-  const submitted = await host.startSource('SELECT 19 AS id', {format: 'sql'});
+  const submitted = await host.run('SELECT 19 AS id', {format: 'sql'});
   assert.equal((await submitted.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   await host.close();
   host = await open({stateDir: directory});

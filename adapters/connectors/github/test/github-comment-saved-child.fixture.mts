@@ -70,7 +70,7 @@ if ('loseModelSettlementCommit' in input) {
     throw new Error('The provider settlement COMMIT reply was lost');
   }});
   try {
-    await assert.rejects(failing.start(modelProgram, {submissionRef: input.submissionRef,
+    await assert.rejects(failing.run(modelProgram, {submissionRef: input.submissionRef,
       signal: AbortSignal.timeout(45_000)}), {code: 'SubmissionUnknown'});
   } finally {
     DatabaseSync.prototype.exec = execute;

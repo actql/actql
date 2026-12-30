@@ -197,7 +197,7 @@ test('a held submit is a control result, not a failure or unknown submission',
     });
     const client = await connect(options);
     let error;
-    try { await client.startSource('version: actql/0.1\n', {format: 'yaml',
+    try { await client.run('version: actql/0.1\n', {format: 'yaml',
       submissionRef: originalSubmission('saved-a')}); }
     catch (cause) { error = cause; }
     assert.ok(error instanceof RequestHeld);
@@ -233,7 +233,7 @@ test('a held submit is a control result, not a failure or unknown submission',
     mock.restoreAll();
     host(t, {'submit-intent': body => Response.json(heldSubmissionAttempt(body, {...held, requestId: 'saved-b'}))});
     const other = await connect(options);
-    await assert.rejects(other.startSource('version: actql/0.1\n', {format: 'yaml',
+    await assert.rejects(other.run('version: actql/0.1\n', {format: 'yaml',
       submissionRef: originalSubmission('saved-a')}), {code: 'SubmissionUnknown'});
     assert.equal(requests.filter(item => item.operation === 'submit-intent').length,
       1);

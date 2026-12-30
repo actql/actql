@@ -182,7 +182,7 @@ try {
   }
   if (crashAfterPreparing || phase === 'cancel-prepared' || phase === 'cold-prepared-cancelled') {
     const source = await readFile(join(project, document), 'utf8');
-    const submit = submissionRef => client.startSource(source, {
+    const submit = submissionRef => client.run(source, {
       format: input.format, stopBefore: 'commit', submissionRef,
       parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
     });
@@ -253,8 +253,8 @@ try {
       };
       syncBuiltinESMExports();
     }
-    const submit = input.ordered ? client.start(JSON.parse(source), identity) :
-      client.startSource(source, {
+    const submit = input.ordered ? client.run(JSON.parse(source), identity) :
+      client.run(source, {
         format: input.format, ...(modeled || input.decision !== undefined ? {} : {stopBefore: 'commit'}), ...identity,
         parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
       });

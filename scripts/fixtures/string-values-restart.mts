@@ -13,7 +13,7 @@ import type {Client, NodeConnectionOptions, RunReference} from '@actql/node';
 import {transportWorker} from './packed-query-transport-owner.mjs';
 
 type Transport = 'local' | 'remote';
-type StartOptions = NonNullable<Parameters<Client['startSource']>[1]>;
+type StartOptions = NonNullable<import('@actql/sdk').SourceRunOptions>;
 type RetainedString = {
   ref: RunReference;
   expected: unknown;
@@ -99,7 +99,7 @@ async function readRetainedCohort(cohort: RetainedCohort, options: NodeConnectio
       }
       const {name, text, expected, columns, results: resultOracles, resultName, sourceRows,
         sourceReadCount, sourceReadSessionCount, ...input} = source;
-      const replayed = await client.startSource(text, {...input, submissionRef});
+      const replayed = await client.run(text, {...input, submissionRef});
       assert.deepEqual(replayed.ref, ref);
       assert.equal((await replayed.status()).status, 'succeeded');
       const lookup = await client.lookupSubmission(submissionRef);

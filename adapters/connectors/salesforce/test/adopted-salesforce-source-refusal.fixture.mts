@@ -47,7 +47,7 @@ export async function assertAdoptedSalesforceLocatorRefusal(t: TestContext, tran
   const before = sourceClaims(directory);
   const opened = await setup.openAdopted(transport);
   const submissionRef = opened.client.newSubmission({nonce: 'salesforce-invalid-locator'});
-  const run = await opened.client.startSource(program, {format: 'json', submissionRef});
+  const run = await opened.client.run(program, {format: 'json', submissionRef});
   const state = await run.wait({signal: AbortSignal.timeout(12_000)});
 
   assert.equal(state.status, 'failed', JSON.stringify(state));
@@ -115,7 +115,7 @@ export async function assertAdoptedSalesforcePageAuthority(t: TestContext,
   };
   const {client, close} = await setup.openAdoptedHttps({currentAccount: () => current});
   const submissionRef = client.newSubmission({nonce: 'salesforce-page-authority'});
-  const run = await client.startSource(program, {format: 'json', submissionRef});
+  const run = await client.run(program, {format: 'json', submissionRef});
   const terminal = await run.wait({signal: AbortSignal.timeout(12_000)});
   assert.ok(firstPage);
   assert.ok(firstPage.length > before.length);
@@ -172,7 +172,7 @@ export async function assertAdoptedSalesforcePageSite(t: TestContext,
   let ref: RunReference;
   let terminal: RunState;
   try {
-    const run = await opened.client.startSource(program, {format: 'json', submissionRef});
+    const run = await opened.client.run(program, {format: 'json', submissionRef});
     ref = run.ref;
     // Observe the exact saved Run while the selected Site is still changed.
     // A public status refusal does not establish the absence of a publication.

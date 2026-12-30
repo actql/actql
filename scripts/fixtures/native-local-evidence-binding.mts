@@ -102,7 +102,7 @@ test('Native and Node reopen the same adopted Local evidence without replacing i
     const owner = await connectNode(native, observed);
     let runId: string;
     try {
-      const run = await owner.startSource(program, {format: 'json'});
+      const run = await owner.run(program, {format: 'json'});
       const state = await run.wait();
       assert.equal(state.status, 'succeeded');
       runId = state.run_id;

@@ -43,7 +43,7 @@ export async function open({stateDir}) {
  await mkdir(stateDir); let closed=false;
  const run={ref:{id:'same'}, wait:async()=>({status:'succeeded'}),
    result:()=>({all:async()=>{${slow ? 'await delay(110);' : ''}return [{id:1}];}}),status:async()=>({status:'succeeded',revision:1})};
- return {startSource:async()=>run,sql:(text,parameters,options)=>({all:async()=>{
+ return {run:async()=>run,sql:(text,parameters,options)=>({all:async()=>{
   await appendFile(stateDir+'/queries',JSON.stringify(text)+'\\n');
   ${fail ? "throw new Error('Unknown; no resend');" : ''}
   ${slow ? 'await delay(110);' : 'await Promise.resolve();'}

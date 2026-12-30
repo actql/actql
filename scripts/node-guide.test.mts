@@ -50,8 +50,8 @@ test('Node guide short-query parameters include explicit declarations', () => {
     properties(query.arguments[2], 'query options'));
 });
 
-test('Node guide startSource parameters include explicit declarations', () => {
-  const selected = calls('startSource').map(call => properties(call.arguments[1], 'startSource options'))
+test('Node guide run parameters include explicit declarations', () => {
+  const selected = calls('run').map(call => properties(call.arguments[1], 'run options'))
     .filter(options => options.has('parameters'));
   assert.equal(selected.length, 1, 'Keep the current Program example in this control');
   const [options] = selected;

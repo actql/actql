@@ -133,7 +133,7 @@ export function testAdoptedHttpSourceContract({
         let failed = false;
         try {
           submissionRef = client.newSubmission({nonce: `shared-http-source-${scenario}`});
-          run = await client.startSource(program, {format, submissionRef});
+          run = await client.run(program, {format, submissionRef});
           const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
           const observed = provider.seen();
           const retried = [...paths.slice(0, firstPage), paths[firstPage], ...paths.slice(firstPage)];
@@ -171,7 +171,7 @@ export function testAdoptedHttpSourceContract({
             const retry = requestIdentity(observed[firstPage + 1]);
             assert.deepEqual(original, retry);
           }
-          const replay = await client.startSource(program, {format, submissionRef});
+          const replay = await client.run(program, {format, submissionRef});
           assert.deepEqual(replay.ref, run.ref);
           assertReplayedRun(state, await replay.status());
           assert.deepEqual(provider.seen(), observed);

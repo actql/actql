@@ -38,13 +38,13 @@ export async function runInstalledConnectorTableAcceptance({
     const other = await connectClient(options('other')); clients.push(other);
     const empty = await connectClient(options('empty')); clients.push(empty);
     const submissionRef = first.newSubmission({nonce: 'table-original'});
-    const original = await first.startSource(program, {format: 'json', submissionRef});
+    const original = await first.run(program, {format: 'json', submissionRef});
     assert.equal((await original.wait()).status, 'succeeded');
     await first.close();
     assert.deepEqual(await (await sibling.attach(original.ref)).result('answer').all(),
       [{id: 1}, {id: 2}]);
     for (const client of [other, empty]) {
-      const execution = await client.startSource(program, {format: 'json'});
+      const execution = await client.run(program, {format: 'json'});
       assert.equal((await execution.wait()).status, 'succeeded');
       assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
     }

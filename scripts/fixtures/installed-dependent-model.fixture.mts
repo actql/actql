@@ -87,7 +87,7 @@ try {
     token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
   const inputValue = JSON.parse(await readFile(input, 'utf8'));
   const submissionRef = submitting ? client.newSubmission({nonce: phase}) : inputValue.submissionRef;
-  const run = submitting ? await client.start(inputValue, {submissionRef}).catch(async error => {
+  const run = submitting ? await client.run(inputValue, {submissionRef}).catch(async error => {
     if (effectResult !== undefined && error.code === 'SubmissionUnknown') {
       const signal = AbortSignal.timeout(15000);
       let lookupKind, runState, observationError;

@@ -177,7 +177,7 @@ async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
   const {ref, held} = await (async () => {
     try {
       const submission = client.newSubmission({nonce: 'hubspot-update'});
-      const run = await client.startSource(program(mapping), {format: 'json', submissionRef: submission, stopBefore: 'commit'});
+      const run = await client.run(program(mapping), {format: 'json', submissionRef: submission, stopBefore: 'commit'});
       return {ref: run.ref, held: await run.wait({signal: AbortSignal.timeout(15000)})};
     } finally {
       try { await client.close(); } finally { await remote?.stop(); }

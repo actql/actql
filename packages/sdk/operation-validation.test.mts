@@ -308,7 +308,7 @@ test('Result description admits one captured response and pure access does no re
 test('ready submit admits its envelope once and constructs a Run without readmission', async t => {
   const f = await fixture(t, (_operation, body) => readySubmissionAttempt(body as WireClientBodyByOperation['submit-intent'], admission));
   admissions.clear();
-  const run = await f.client.start({}, {submissionRef: originalSubmission('original')});
+  const run = await f.client.run({}, {submissionRef: originalSubmission('original')});
   assert.deepEqual(run.ref, ref);
   assertPasses({validSubmissionAttempt: 1});
   const before = new Map(admissions);

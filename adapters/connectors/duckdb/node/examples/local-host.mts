@@ -7,7 +7,7 @@ export async function runLocalHost(options: OpenOptions) {
     await readFile(new URL('parameters.json', import.meta.url), 'utf8'));
   const client = await open(options);
   try {
-    const execution = await client.startSource(program, {
+    const execution = await client.run(program, {
       format: 'json',
       parameters,
       submissionRef: client.newSubmission(),

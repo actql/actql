@@ -56,7 +56,7 @@ async function submit(mode: Mode, directory: string) {
         }
       });
       try {
-        const execution = await client.startSource(source, options(submissionRef));
+        const execution = await client.run(source, options(submissionRef));
         assert(reached);
         const terminal = await execution.wait({signal: AbortSignal.timeout(30_000)});
         assert.equal(terminal.status, 'cancelled');
@@ -137,7 +137,7 @@ async function cancel(mode: Mode) {
       assert.equal(state.control!.physical_stop, 'confirmed');
       assert.equal(state.result_available, false);
       await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-      assert.deepEqual((await client.startSource(source, options(submissionRef))).ref, producer.ref);
+      assert.deepEqual((await client.run(source, options(submissionRef))).ref, producer.ref);
       assert.deepEqual((await client.attach(producer.ref)).ref, producer.ref);
     } finally { await client.close(); }
   });

@@ -40,7 +40,7 @@ async function inChild(root: string, ...[step, held]: ['capture'] | ['approve' |
 async function capture(root: string): Promise<Held> {
   const client = await open(root);
   try {
-    const run = await client.startSource(program, {format: 'aql', stopBefore: 'commit',
+    const run = await client.run(program, {format: 'aql', stopBefore: 'commit',
       submissionRef: client.newSubmission({nonce: 'two-kintone-deletes'})});
     const held = await run.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));

@@ -134,7 +134,7 @@ function publicDouble(value: AuthoredCase) {
     }
     events.push('effect:result');
     return {async all() {events.push('effect:rows');return structuredClone(value.effect.expectedRows);}};}};
-  const client = {async startSource(document: string, options: {stopBefore?: string; parameters?: unknown;
+  const client = {async run(document: string, options: {stopBefore?: string; parameters?: unknown;
     format?: string; parameterDeclarations?: unknown}) {
     if (document === value.effect.document) {
       events.push('submit:effect');assert.equal(options.stopBefore, 'commit');
@@ -150,7 +150,7 @@ function publicDouble(value: AuthoredCase) {
   async reviewCheckpoint(actual: unknown) {assert.deepEqual(actual, summary);events.push('review');return {bytes: Buffer.from(JSON.stringify(body))};},
   async attach(actual: unknown) {assert.deepEqual(actual, ref);events.push('attach');return effect;},
   async close() {events.push('close');}} as {
-    startSource: (document: string, options: {stopBefore?: string; parameters?: unknown;
+    run: (document: string, options: {stopBefore?: string; parameters?: unknown;
       format?: string; parameterDeclarations?: unknown}) => Promise<object>;
     checkpoints: (actual: unknown) => Promise<{items: typeof summary[]}>;
     reviewCheckpoint: (actual: unknown) => Promise<{bytes: Buffer}>;
@@ -173,9 +173,9 @@ test('fixture Programs omit empty declaration maps and preserve supplied values 
   value.effect = {...value.effect, document: '{"parameters":{}}', format: 'json', parameterDeclarations: {}};
   value.read = {...value.read, document: 'parameters: {}', format: 'yaml', parameterDeclarations: {}};
   const sdk = publicDouble(value);
-  const start = sdk.client.startSource.bind(sdk.client);
+  const start = sdk.client.run.bind(sdk.client);
   const formats: string[] = [];
-  sdk.client.startSource = (document, options) => {
+  sdk.client.run = (document, options) => {
     const program = document === value.effect.document ? value.effect : value.read;
     formats.push(program.format);
     assert.equal(options.format, program.format);
@@ -367,8 +367,8 @@ test('shared command reopens the same externally authored Program, parameters an
   assert.deepEqual(f.events, []);
 
   const sdk = publicDouble(value);
-  const start = sdk.client.startSource.bind(sdk.client);
-  sdk.client.startSource = (document, options) => {
+  const start = sdk.client.run.bind(sdk.client);
+  sdk.client.run = (document, options) => {
     const program = document === value.effect.document ? value.effect : value.read;
     assert.equal(options.format, program.format);
     assert.deepEqual(options.parameterDeclarations, program.parameterDeclarations);
@@ -690,7 +690,7 @@ for (const primary of [undefined, null, false, 0, '']) {
   test(`shared fixture preserves original falsy rejection ${String(primary)} through cleanup`, async () => {
     const value = await definition('salesforce');let closed = 0, rejected = false;
     try {await (runRecordUpdateApprovalPhase as unknown as TestPhaseRunner)({phase: 'capture', definition: value,
-      client: {async startSource() {throw primary;}, async close() {closed++;}}});}
+      client: {async run() {throw primary;}, async close() {closed++;}}});}
     catch (error) {rejected = true;assert.strictEqual(error, primary);}
     assert(rejected);assert.equal(closed, 1);
   });
@@ -698,7 +698,7 @@ for (const primary of [undefined, null, false, 0, '']) {
 test('shared fixture keeps original and cleanup failures separately even for undefined primary', async () => {
   const cleanup = new Error('original cleanup pending'), value = await definition('hubspot');
   await assert.rejects((runRecordUpdateApprovalPhase as unknown as TestPhaseRunner)({phase: 'capture', definition: value,
-    client: {async startSource() {throw undefined;}, async close() {throw cleanup;}}}), error => {
+    client: {async run() {throw undefined;}, async close() {throw cleanup;}}}), error => {
       assert(error instanceof AggregateError);assert.deepEqual(error.errors, [undefined, cleanup]);
       assert(Object.hasOwn(error, 'cause'));assert.equal(error.cause, undefined);return true;
     });

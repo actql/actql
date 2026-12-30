@@ -98,7 +98,7 @@ for (const transport of ['local', 'https'] as const) {
     });
     const original = await withClient(async client => {
       const submissionRef = client.newSubmission({nonce: 'installed-observation'});
-      const run = await client.startSource(source, {format: 'json', submissionRef});
+      const run = await client.run(source, {format: 'json', submissionRef});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10_000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), [{n: 0}]);
       return {ref: run.ref, submissionRef};
@@ -112,7 +112,7 @@ for (const transport of ['local', 'https'] as const) {
       assert.equal(record.attributes['actql.run.definition_cid'], original.ref.runDefinitionCid);
     }
     await withClient(async client => {
-      const replay = await client.startSource(source, {format: 'json', submissionRef: original.submissionRef});
+      const replay = await client.run(source, {format: 'json', submissionRef: original.submissionRef});
       assert.deepEqual(replay.ref, original.ref);
       assert.equal((await replay.status()).status, 'succeeded');
       assert.deepEqual(await replay.result('answer').all(), [{n: 0}]);
@@ -161,7 +161,7 @@ test('adopted HTTPS Run status preserves a real retained-budget failure and requ
     const address = server.address();
     assert(address && typeof address === 'object');
     client = await connect(`actql://127.0.0.1:${address.port}/budget`, {token: 'observer'});
-    const run = await client.startSource(program, {format: 'json',
+    const run = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'budget-observation'})});
     const failed = await run.wait({signal: AbortSignal.timeout(10_000)});
     assert.equal(failed.status, 'failed', JSON.stringify(failed));

@@ -10,8 +10,8 @@ type Protocol = NonNullable<ReturnType<typeof captureSourcePreparation>>;
 type Receiver = {-readonly [Key in keyof Protocol]?: (...args: Parameters<Protocol[Key]>) => unknown};
 type PrivatePort = InProcessHostPort & {[sourcePreparationPort]: Receiver};
 type Perform = (operation: ClientHostOperation, packet: InProcessHostRequest) => unknown;
-type SourceOptions = Parameters<Client['startSource']>[1];
-type RawStartSource = (text: string) => ReturnType<Client['startSource']>;
+type SourceOptions = import('@actql/sdk').SourceRunOptions;
+type RawStartSource = (text: string) => ReturnType<Client['run']>;
 type CapturedInput = {rows: {values: unknown[]}[]};
 type CapturedParameters = {n: number; options: {labels: string[]}};
 type CapturedBody = {input: unknown; parameters: CapturedParameters};
@@ -106,7 +106,7 @@ test('closed selected Source queries reject locally without touching the retired
     assert.equal(cause.code, 'ClientClosed');
     return true;
   };
-  await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql'}), notSent);
+  await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql'}), notSent);
   for (const format of ['sql', 'aql'] as const) {
     for (const collection of [undefined, 'all', 'one', 'scalar'] as const) {
       const query = client[format]('SELECT 1 AS n');
@@ -134,7 +134,7 @@ test('Source refusal precedes every original option access and sends nothing', a
   bindSourceRequest() {assert.fail('NoPacket');}, finishSourceProducer() {assert.fail('NoReceipt');}},
   () => {sends++;});
   t.after(() => client.close());
-  await assert.rejects(client.startSource('original', options as SourceOptions), error => error === original);
+  await assert.rejects(client.run('original', options as SourceOptions), error => error === original);
   assert.equal(reads, 0); assert.equal(sends, 0);
 });
 
@@ -154,8 +154,8 @@ test('selected Source observes omitted options before the SDK creates its defaul
   () => {sends++;});
   t.after(() => client.close());
   const program = Object.freeze({version: 'actql/0.1'});
-  await assert.rejects((client.startSource as RawStartSource)('original'), error => error === original);
-  await assert.rejects(client.start(program), error => error === original);
+  await assert.rejects((client.run as unknown as RawStartSource)('original'), error => error === original);
+  await assert.rejects(client.run(program), error => error === original);
   assert.deepEqual(observed, [{kind: 'aql', input: 'original', options: undefined},
     {kind: 'program', input: program, options: undefined}]);
   assert.equal(sends, 0);
@@ -170,8 +170,8 @@ test('unselected omitted options retain the existing document refusals', async t
     },
   });
   t.after(() => client.close());
-  await assert.rejects((client.startSource as RawStartSource)('original'), {code: 'InvalidAqlDocument'});
-  await assert.rejects(client.start(null as unknown as Record<string, unknown>), {code: 'InvalidProgramDocument'});
+  await assert.rejects((client.run as unknown as RawStartSource)('original'), {code: 'InvalidAqlDocument'});
+  await assert.rejects(client.run(null as unknown as Record<string, unknown>), {code: 'InvalidProgramDocument'});
   assert.equal(sends, 0);
 });
 
@@ -206,7 +206,7 @@ test('one original receipt binds the synchronous frozen snapshot and exact trans
     return readySubmissionAttempt(value, admission);
   });
   t.after(() => client.close());
-  const pending = client.startSource('SELECT @n AS n', options);
+  const pending = client.run('SELECT @n AS n', options);
   assert.deepEqual(order, ['before', 'snapshot']);
   parameters.n = 2;
   port[sourcePreparationPort] = {};
@@ -263,7 +263,7 @@ test('submission wrapper shares SDK frozen input without a second deep traversal
       if (count !== undefined) visits.set(value, count + 1);
       return values(value);
     };
-    pending = client.start(input, {parameters,
+    pending = client.run(input, {parameters,
       submissionRef: originalSubmission('single-body-freeze')});
     settled = pending.then(value => ({value}), error => ({error}));
     const publicInput = required(getSubmissionInput(pending));
@@ -319,7 +319,7 @@ test('failed producer cleanup retains original Unknown and retries only alias re
       if (++finishes === 1) throw cleanup;
     }}, () => {sends++; throw new Error('OriginalReplyLost');});
   let original: ClientError | undefined;
-  await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+  await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('source-unknown')}), error => {
     if (!(error instanceof Error) || !('code' in error)) return false;
     original = error as ClientError; return original.code === 'SubmissionUnknown';
@@ -342,7 +342,7 @@ test('successful producer cleanup failure retains the original returned Run with
       if (++finishes === 1) throw new Error('OriginalAliasPending');
     }}, (_operation, packet) => {sends++; return readySubmissionAttempt(packet, admission);});
   let failure: ClientError | undefined;
-  await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+  await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('source-cleanup')}), error => {
     if (!(error instanceof Error) || !('code' in error)) return false;
     failure = error as ClientError; return failure.code === 'ClientCleanupPending';
@@ -366,7 +366,7 @@ test('packet binding refusal remains NotSent and never reaches the Host', async 
     finishSourceProducer(_original, terminal) {assert.equal(terminal, 'failed'); finishes++;}},
   () => {sends++;});
   t.after(() => client.close());
-  await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+  await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('source-no-send')}), {code: 'SubmissionNotSent'});
   assert.equal(sends, 0); assert.equal(finishes, 1);
 });
@@ -395,7 +395,7 @@ test('selected Source uses its original same-body intent identity without starti
     assert.equal(request.intentCid, cid('e')); sends++;
     return readySubmissionAttempt(request, admission);
   });
-  await client.startSource('SELECT 1 AS n', {format: 'sql',
+  await client.run('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('source-owned-intent'), attemptId: 'original-attempt'});
   await client.close();
   assert.equal(digests, 0); assert.equal(hashes, 1); assert.equal(sends, 1);
@@ -420,7 +420,7 @@ test('native snapshot fence stops original retired producer before clone freeze 
   Object.values = (value: object) => {if (Object.hasOwn(value, 'snapshotFenceTarget')) freezes++;return values(value);};
   t.after(() => {Object.values = values;});
   const parameters = {value: {toJSON() {order.push('toJSON');retired = true;return {snapshotFenceTarget: true};}}};
-  await assert.rejects(client.startSource('SELECT @value AS value', {format: 'sql', parameters,
+  await assert.rejects(client.run('SELECT @value AS value', {format: 'sql', parameters,
     submissionRef: originalSubmission('snapshot-current')}), error => error === primary && (error as typeof primary).cleanupHandle === cleanupHandle);
   assert.equal(freezes, 0);assert.equal(sends, 0);
   assert.deepEqual(order, ['before', 'current', 'toJSON', 'current', 'failed']);
@@ -438,7 +438,7 @@ test('native snapshot fence preserves thrown undefined while same producer clean
     finishSourceProducer(actual, terminal) {assert.equal(actual, receipt);assert.equal(terminal, 'failed');
       if (++finishes === 1) throw new Error('SameProducerCleanupPending');}}, () => assert.fail('NoDispatch'));
   const parameters = {get value() {visits++;throw new Error('NoNativeSnapshot');}};
-  try {await client.startSource('SELECT @value AS value', {format: 'sql', parameters,
+  try {await client.run('SELECT @value AS value', {format: 'sql', parameters,
     submissionRef: originalSubmission('snapshot-undefined')});} catch (error) {rejected = true;failure = error;}
   assert.equal(rejected, true);assert.equal(failure, undefined);assert.equal(visits, 0);assert.equal(finishes, 1);
   await client.close();assert.equal(finishes, 2);assert.equal(visits, 0);
@@ -467,7 +467,7 @@ test('selected snapshot uses the captured original serializer receiver once befo
   const {client} = await fixture(receiver, (_operation, packet) => readySubmissionAttempt(packet, admission));
   t.after(() => client.close());
   receiver.captureSourceSnapshot = () => assert.fail('ReplacedSnapshotMethod');
-  const execution = await client.startSource('SELECT @n AS n', {format: 'sql', parameters,
+  const execution = await client.run('SELECT @n AS n', {format: 'sql', parameters,
     submissionRef: originalSubmission('source-funded-snapshot')});
   assert.equal(required(body).parameters.n, 7);assert.equal(gets, 1);
   assert.deepEqual(events, ['before', 'capture', 'bind', 'finish']);
@@ -493,7 +493,7 @@ test('snapshot preserves only the original observer failure and maps caller erro
     const {client} = await fixture(receiver, () => {sends++;assert.fail('NoFailedSnapshotSend');});
     try {
       const parameters = resourceFailure ? {n: 7} : {get n() {throw original;}};
-      await assert.rejects(client.startSource('SELECT @n AS n', {format: 'sql', parameters,
+      await assert.rejects(client.run('SELECT @n AS n', {format: 'sql', parameters,
         submissionRef: originalSubmission('source-snapshot-failure')}), cause =>
         resourceFailure ? cause === original : cause instanceof Error && 'code' in cause && cause.code === 'InvalidClientPayload' && cause !== original);
       assert.equal(sends, 0);assert.equal(finishes, 1);
@@ -521,7 +521,7 @@ test('selected capture cannot replace or repeat the SDK original native snapshot
       finishSourceProducer(_receipt, terminal) {assert.equal(terminal, 'failed');finishes++;},
     }, () => {sends++;assert.fail('NoSubstitutedSnapshotSend');});
     try {
-      await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+      await assert.rejects(client.run('SELECT 1 AS n', {format: 'sql',
         submissionRef: originalSubmission('source-snapshot-original')}), {code: 'InvalidHostSourceSnapshot'});
       assert.equal(finishes, 1);assert.equal(sends, 0);
     } finally {await client.close();}
@@ -570,7 +570,7 @@ for (const units of [65535, 65536, 65537]) {
       sends++;return readySubmissionAttempt(packet, admission);
     });
     try {
-      const result = await client.startSource(text, {format: 'sql', parameters,
+      const result = await client.run(text, {format: 'sql', parameters,
         submissionRef: originalSubmission(`text-observed-${units}`)});
       assert.equal(getSubmissionOutcome(result)?.kind, 'ready');
       assert.deepEqual(events, ['before', 'snapshot', 'bind']);
@@ -595,7 +595,7 @@ test('large text snapshot keeps the same selected owner refusal before send', as
     finishSourceProducer(_receipt, terminal) {assert.equal(terminal, 'failed');finishes++;},
   }, () => {sends++;assert.fail('RefusedSnapshotMustNotSend');});
   try {
-    await assert.rejects(client.startSource('x'.repeat(65537), {format: 'sql',
+    await assert.rejects(client.run('x'.repeat(65537), {format: 'sql',
       submissionRef: originalSubmission('text-selected-refusal')}), cause => cause === policy);
     assert.equal(sends, 0);assert.equal(finishes, 1);
   } finally {await client.close();}

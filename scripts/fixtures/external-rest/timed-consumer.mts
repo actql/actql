@@ -136,10 +136,10 @@ try {
         const program = timedValuesProgram();
         report.counters.publicStart++;
         pending = Object.hasOwn(configuration, 'executionProfile')
-          ? currentClient.start(program, {executionProfile: configuration.executionProfile}) : currentClient.start(program);
+          ? currentClient.run(program, {executionProfile: configuration.executionProfile}) : currentClient.run(program);
       } else {
         report.counters.publicStartSource++;
-        pending = currentClient.startSource(projectCustomersQuery(configuration.connection, true), {format: 'sql'});
+        pending = currentClient.run(projectCustomersQuery(configuration.connection, true), {format: 'sql'});
       }
       const settled: Promise<Settlement> = Promise.resolve(pending).then(value => ({value}),
         cause => ({failed: true as const, cause}));

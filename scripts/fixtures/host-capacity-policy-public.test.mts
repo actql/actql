@@ -39,7 +39,7 @@ test('installed Node package snapshots a matching capacity policy before loading
   const client = await pending;
   let ref: RunReference;
   try {
-    const run = await client.startSource('SELECT 1 AS n', {format: 'sql', requestId: 'packed-policy'});
+    const run = await client.run('SELECT 1 AS n', {format: 'sql', requestId: 'packed-policy'});
     assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     assert.deepEqual(await run.result('main').all(), [{n: 1}]);
     assert.equal(run.ref.authorityScopeCid, scope);
@@ -68,7 +68,7 @@ for (const initial of ['absent', 'undefined']) {
     const client = await pending;
     let ref: RunReference;
     try {
-      const run = await client.startSource('SELECT 1 AS n', {format: 'sql', requestId: 'captured-default'});
+      const run = await client.run('SELECT 1 AS n', {format: 'sql', requestId: 'captured-default'});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('main').all(), [{n: 1}]);
       assert.equal(run.ref.authorityScopeCid, scope, '[host-policy:node-captured-absence]');

@@ -9,7 +9,7 @@ import {forgetObservedPublication, holdNextJournalClose, observedPublication, ob
   pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
 
 function start(client: Client, document: string, requestId: string) {
-  return client.startSource(document, {format: 'json', requestId});
+  return client.run(document, {format: 'json', requestId});
 }
 
 function wait(run: Execution) {
@@ -31,7 +31,7 @@ async function read(run: Execution) {
   const answer = run.result('answer');
   const rows = await answer.all();
   const description = await answer.describe();
-  const tasks = (await run.plan()).execution_attempts?.map(task => task.task);
+  const tasks = (await run.explain()).execution_attempts?.map(task => task.task);
   const columns = description.columns.map(({name, contract}) => ({name, type: contract.type, nullable: contract.nullable}));
   return {status, rows, tasks, columns, artifactCid: description.resultArtifactCid,
     publication: observedPublication(run.ref)};
@@ -183,7 +183,7 @@ async function auditStaticPlan({originals, outbound}: {
         attempted = outbound === 'caught' ? request().catch(() => {}) : request();
       }
     });
-    const plan = await client.plan('SELECT 7 AS n', {format: 'sql'});
+    const plan = (await client.explain('SELECT 7 AS n', {format: 'sql'})).plan;
     await attempted;
     if (!('logical_map' in plan)) throw new Error('ExpectedRelationPlan');
     return {steps: plan.logical_map.steps, providerIo: plan.provider_io, plans, starts};

@@ -75,7 +75,7 @@ async function fixture(t: TestContext, {phase = 'not_accepted', change = () => {
   }});
   t.after(() => client.close());
   let error;
-  try {await client.startSource(verified ? 'SELECT 1 AS n' : text, {format: 'sql', submissionRef: original});}
+  try {await client.run(verified ? 'SELECT 1 AS n' : text, {format: 'sql', submissionRef: original});}
   catch (cause) {error = cause;}
   assert.ok(error instanceof sdk.ClientError);
   return {error, calls};
@@ -145,7 +145,7 @@ test('reused submission replies preserve each owned source observation', async t
   t.after(() => client.close());
   const errors: unknown[] = [];
   for (const [source, nonce] of [[text, 'first-source'], ['SELECT', 'second-source']]) {
-    try {await client.startSource(source, {format: 'sql', submissionRef: originalSubmission(nonce)});}
+    try {await client.run(source, {format: 'sql', submissionRef: originalSubmission(nonce)});}
     catch (error) {errors.push(error);}
   }
   assert.equal(errors.length, 2);
@@ -195,7 +195,7 @@ for (const phase of ['not_accepted', 'preparation_failed'] as const) {
       return response.then(outcome => submissionAttempt(submitted, outcome));
     }});
     t.after(() => client.close());
-    const pending = client.startSource(source, {format: 'sql', parameterDeclarations: declarations,
+    const pending = client.run(source, {format: 'sql', parameterDeclarations: declarations,
       submissionRef: originalSubmission(`missing-${phase}`)});
     const request = await dispatched;
     declarations.x.type = 'string';
@@ -275,7 +275,7 @@ for(const phase of ['not_accepted','preparation_failed'] as const) {
     }};
     const first=await connectSynchronous({mode:'local',owner:'local'},port);
     t.after(()=>first.close());
-    let error;try{await first.startSource('SELECT 1 AS n',{format:'sql',submissionRef:original});}catch(cause){error=cause;}
+    let error;try{await first.run('SELECT 1 AS n',{format:'sql',submissionRef:original});}catch(cause){error=cause;}
     assert.ok(error instanceof sdk.ClientError);
     assert.equal(error.code,phase==='not_accepted'?'SubmissionNotAccepted':'SubmissionPreparationFailed');
     assert.equal(error.message,`${error.code}: phase=${phase}; problem=${problem.code}`);
@@ -332,7 +332,7 @@ for (const [problemCode, classification, source, reason] of [
       }};
       const first = await connectSynchronous({mode: 'local', owner: 'local'}, port);
       t.after(() => first.close());
-      const pending = first.startSource(source, {format: 'sql', submissionRef: reference});
+      const pending = first.run(source, {format: 'sql', submissionRef: reference});
       assert.deepEqual(sdk.getSubmissionInput(pending)?.submissionRef, reference);
       let error: sdk.ClientError | undefined;
       await assert.rejects(pending, cause => {

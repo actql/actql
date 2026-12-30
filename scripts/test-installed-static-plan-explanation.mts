@@ -93,9 +93,8 @@ try {
   for (const path of paths) {
     const statement = await readFile(path, 'utf8');
     const options = {format: 'aql', signal: AbortSignal.timeout(10000)};
-    const plan = await client.plan(statement, options);
     const explanation = await client.explain(statement, {...options, signal: AbortSignal.timeout(10000)});
-    cases.push({plan, explanation});
+    cases.push({plan: explanation.plan, explanation});
   }
   console.log(JSON.stringify({cases, physicalStarts}));
 } finally {

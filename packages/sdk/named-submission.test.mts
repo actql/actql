@@ -44,7 +44,7 @@ test('requestId-only source uses the existing named operation and distinct first
     assert.equal(Object.hasOwn(body, 'requestId'), false);
     return observed(body);
   });
-  const run = await f.client.startSource('SELECT 1 AS id',
+  const run = await f.client.run('SELECT 1 AS id',
     {format: 'sql', requestId: 'original-public-name', attemptId: 'first-call'});
   assert.ok(received);
   assert.deepEqual(run.ref, ref);
@@ -60,7 +60,7 @@ test('a named reply keeps the old original epoch rather than asserting the new c
   const original = originalSubmission('saved-original-nonce');
   const current = {...profile, submissionEpoch: {...submissionEpoch, epochNonce: 'e'.repeat(64)}};
   const f = await fixture(t, (_operation, body) => observed(body, original), current);
-  const run = await f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'saved-name'});
+  const run = await f.client.run('SELECT 1 AS id', {format: 'sql', requestId: 'saved-name'});
   assert.deepEqual(getSubmissionOutcome(run)?.submissionRef, original);
   assert.notDeepEqual(getSubmissionInput(run)?.submissionRef, original);
   assert.equal(getSubmissionInput(run)?.requestName, 'saved-name');
@@ -71,7 +71,7 @@ test('named conflicting intent is RequestConflict without an invented original r
   let reply: object | undefined;
   const f = await fixture(t, (_operation, body) => (reply = {kind: 'conflict', reason: 'intent',
     requestName: body.requestName, intentCid: body.intentCid, attemptRef: body.attemptRef}));
-  await assert.rejects(f.client.startSource('SELECT 2 AS id', {format: 'sql', requestId: 'saved-name'}), error => {
+  await assert.rejects(f.client.run('SELECT 2 AS id', {format: 'sql', requestId: 'saved-name'}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'RequestConflict');
     assert.deepEqual(getSubmissionAttempt(error), reply);
@@ -91,7 +91,7 @@ test('named response name intent attempt and scope must match before returning a
   ];
   for (const change of changes) {
     const f = await fixture(t, (_operation, body) => change(observed(body)));
-    await assert.rejects(f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'same-name'}),
+    await assert.rejects(f.client.run('SELECT 1 AS id', {format: 'sql', requestId: 'same-name'}),
       {code: 'SubmissionUnknown'});
     assert.equal(f.calls.length, 1);
   }
@@ -99,13 +99,13 @@ test('named response name intent attempt and scope must match before returning a
 
 test('named transport loss stays Unknown once, while an aborted unsent call stays NotSent', async t => {
   const f = await fixture(t, () => {throw new Error('original reply lost');});
-  await assert.rejects(f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'lost-name'}), error => {
+  await assert.rejects(f.client.run('SELECT 1 AS id', {format: 'sql', requestId: 'lost-name'}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionUnknown'); assert.equal(Reflect.get(error, 'requestName'), 'lost-name'); return true;
   });
   assert.equal(f.calls.length, 1);
   const g = await fixture(t, () => assert.fail('aborted call must not enter Host'));
-  await assert.rejects(g.client.startSource('SELECT 1 AS id',
+  await assert.rejects(g.client.run('SELECT 1 AS id',
     {format: 'sql', requestId: 'not-sent', signal: AbortSignal.abort()}), {code: 'SubmissionNotSent'});
   assert.equal(g.calls.length, 0);
 });
@@ -113,10 +113,10 @@ test('named transport loss stays Unknown once, while an aborted unsent call stay
 test('invalid names and reference-less restart never enter a named or legacy Host operation', async t => {
   const f = await fixture(t, () => assert.fail('invalid input must not enter Host'));
   for (const requestId of ['', 'e\u0301', 'a'.repeat(257), '\ud800']) {
-    await assert.rejects(f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId}),
+    await assert.rejects(f.client.run('SELECT 1 AS id', {format: 'sql', requestId}),
       {code: 'InvalidRequestId'});
   }
-  await assert.rejects(Reflect.apply(f.client.startSource, f.client, ['SELECT 1 AS id',
+  await assert.rejects(Reflect.apply(f.client.run, f.client, ['SELECT 1 AS id',
     {format: 'sql', requestId: 'old', unresolvedHistory: {}}]), {code: 'SubmissionReferenceRequired'});
   assert.equal(f.calls.length, 0);
 });
@@ -126,7 +126,7 @@ test('a named original with unresolvable custody is not preparing, replaced or r
   const f = await fixture(t, (_operation, body) => ({...observed(body),
     outcome: {kind: 'unresolvable', submissionRef: original,
       problem: {code: 'OriginalCustodyUnavailable'}}}));
-  await assert.rejects(f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'retained-name'}), error => {
+  await assert.rejects(f.client.run('SELECT 1 AS id', {format: 'sql', requestId: 'retained-name'}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionUnresolvable');
     assert.equal(Reflect.get(error, 'requestName'), 'retained-name');
@@ -143,7 +143,7 @@ test('a typed named refusal certifies only the same invocation and carries no or
   const f = await fixture(t, (_operation, body) => (reply = {kind: 'refused',
     requestName: body.requestName, intentCid: body.intentCid, attemptRef: body.attemptRef,
     reason: 'authorization', guarantee: 'attempt_uncommitted_unconsumed'}));
-  await assert.rejects(f.client.startSource('SELECT 1 AS id', {format: 'sql', requestId: 'denied-name'}), error => {
+  await assert.rejects(f.client.run('SELECT 1 AS id', {format: 'sql', requestId: 'denied-name'}), error => {
     assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionRefused'); assert.deepEqual(getSubmissionAttempt(error), reply);
     assert.equal(getSubmissionOutcome(error), undefined); return true;

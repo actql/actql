@@ -35,7 +35,7 @@ try {
       }
       return returned;
     };
-    const run = await client.startSource(sql, {format: 'sql', submissionRef: ref, signal});
+    const run = await client.run(sql, {format: 'sql', submissionRef: ref, signal});
     assert.fail(JSON.stringify(await run.wait({until: 'terminal', signal})));
   }
   const submit = action === 'submit-unresolved';
@@ -44,7 +44,7 @@ try {
   const ref: SubmissionReference = submit ? client.newSubmission({nonce: 'bigquery-unresolved'}) :
     JSON.parse(await readFile(submissionPath, 'utf8'));
   if (submit) await writeFile(submissionPath, JSON.stringify(ref), {flag: 'wx', mode: 0o600});
-  const start = () => client.startSource(sql, {format: 'sql', submissionRef: ref, signal});
+  const start = () => client.run(sql, {format: 'sql', submissionRef: ref, signal});
   const lookup = async () => {
     const outcome = await client.lookupSubmission(ref, {signal});
     assert.equal(outcome.kind, 'ready');

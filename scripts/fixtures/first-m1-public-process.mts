@@ -10,10 +10,10 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {open as openClient} from '@actql/node';
 
 type Client = Awaited<ReturnType<typeof openClient>>;
-type Run = Awaited<ReturnType<Client['start']>>;
+type Run = Awaited<ReturnType<Client['run']>>;
 type Installation = NonNullable<Parameters<typeof openClient>[0]>['installation'];
 type Signer = NonNullable<Parameters<Client['resolveCheckpoints']>[1]>['signer'];
-type Application = {installation: Installation; program: Parameters<Client['start']>[0];
+type Application = {installation: Installation; program: Record<string, unknown>;
   resultName: string; expectedRows: unknown[]; signer?: Signer};
 type ReportedError = {code?: string; name?: string};
 
@@ -77,7 +77,7 @@ try {
   if (phase === 'run') {
     const submissionRef = client.newSubmission();
     save('submission', submissionRef); // Before the one original submit.
-    run = await client.start(app.program, {submissionRef, signal});
+    run = await client.run(app.program, {submissionRef, signal});
     save('run', run.ref);
     const checkpoint = await until(async () => {
       const page = await client!.checkpoints({signal});

@@ -88,7 +88,7 @@ async function restProject() {
   const submit = async (query: string, nonce: string, expected: readonly object[], restConnectors?: RestConnectorOptions) => {
     await using client = await openLocal(restConnectors);
     const submission = client.newSubmission({nonce});
-    const execution = await client.startSource(query, {format: 'sql', submissionRef: submission});
+    const execution = await client.run(query, {format: 'sql', submissionRef: submission});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
@@ -336,7 +336,7 @@ test('REST response refusals use the saved Source diagnostic in Native CLI and L
     await assert.rejects(retained.result('rows').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     assert.equal(site.seen().length, count + example.requests);
 
-    const sdk = await client.startSource(query, {format: 'sql', submissionRef: client.newSubmission()});
+    const sdk = await client.run(query, {format: 'sql', submissionRef: client.newSubmission()});
     const sdkState = await sdk.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assertRefused(sdkState, example.code, example.message);
     assert.notEqual(sdkState.run_id, state.run_id);
@@ -762,7 +762,7 @@ async function checkFresh(options) {
   try {
     async function acquire(connection) {
       const submissionRef = client.newSubmission({nonce: 'mixed-' + mode + '-' + connection});
-      const execution = await client.startSource('SELECT id, label FROM ' + connection + '.entries |> RESULT entries',
+      const execution = await client.run('SELECT id, label FROM ' + connection + '.entries |> RESULT entries',
         {format: 'sql', submissionRef});
       const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assert.equal(state.control?.physical_stop, 'confirmed');

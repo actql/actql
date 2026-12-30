@@ -189,7 +189,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal(runRows(), 0, 'a value/schema mismatch creates no Run');
       const original = {version: 'actql/0.1', id: sentinel};
       let rejected;
-      try { await client.start(original); }
+      try { await client.run(original); }
       catch (error) { rejected = error; }
       const checked = getSubmissionCheckObservation(rejected) as ReportedCheck | undefined;
       assert.equal(checked?.report.verdict, 'invalid',
@@ -204,10 +204,10 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal(runRows(), 0,
         'a rejected structured submission creates no Run');
     }
-    const other = mode === 'row-diagnostics' ? await client.startSource(program, {format: 'json',
+    const other = mode === 'row-diagnostics' ? await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'other-observed-run'})}) : undefined;
     if (other !== undefined) assert.equal((await other.wait()).status, 'succeeded');
-    const run = await client.startSource(program, {format: 'json',
+    const run = await client.run(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'first-observed-run'})});
     if (mode === 'denied-run-read') {
       assert.equal(runRows(), 1, 'the original submission admits one Run');

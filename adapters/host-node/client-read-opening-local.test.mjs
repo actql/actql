@@ -31,7 +31,7 @@ test('local: the same adopted Result can be read after restoring the original Ac
     observe(name) {if (name === 'physical_start_reserved') starts++;}}, async options => {
     const client = await connect(options);
     try {
-      const run = await client.startSource('SELECT 7 AS n', {format: 'sql'});
+      const run = await client.run('SELECT 7 AS n', {format: 'sql'});
       assert.equal((await run.wait()).status, 'succeeded');
       const result = run.result('main');
       assert.deepEqual(await result.all(), [{n: 7}]);
