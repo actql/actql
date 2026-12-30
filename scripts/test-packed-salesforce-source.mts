@@ -2030,25 +2030,6 @@ try {
     }
     recordSignedSource();
     console.log(step);
-  } else if (step === 'policy-refusal') {
-    assert.ok(graphFamily);
-    const original = resolve(installation.directory, 'source', 'run-installation.json');
-    assert.equal(JSON.parse(readFileSync(original, 'utf8')).native.run.source_free, undefined);
-    const generation = JSON.parse(readFileSync('effect-publication.json', 'utf8'));
-    const mapping = generation.mappings.find(entry => entry.write.resource === 'Test_Record__c');
-    const document = JSON.stringify(graphCompositionProgram(mapping.mapping_ref, graphFamily));
-    const requestId = 'missing-graph-result-policy';
-    const submissionRef = client.newSubmission({nonce: requestId});
-    await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
-      error => error.code === 'SubmissionUnknown' &&
-        error.requestId === requestId && error.cause?.code === 'ClientHostFailure');
-    const lookup = await client.lookupSubmission(submissionRef);
-    assert.equal(lookup.kind, 'preparing');
-    assert.deepEqual(lookup.submissionRef, submissionRef);
-    assert.equal(lookup.admission, undefined);
-    assert.deepEqual((await client.checkpoints()).items, []);
-    console.log(JSON.stringify({code: 'SubmissionUnknown', cause: 'ClientHostFailure', requestId, lookup,
-      programSha256: createHash('sha256').update(document).digest('hex')}));
   } else if (step === 'assertion-refusal') {
     const variant = process.argv[3];
     const generation = JSON.parse(readFileSync('effect-publication.json', 'utf8'));
@@ -2600,6 +2581,7 @@ try {
     if (graph && environment.PACKED_GRAPH_POLICY === 'absent') {
       const path = join(configuration, 'run-installation.json');
       const run = JSON.parse(await readFile(path, 'utf8'));
+      assert(run.native.run.source_free, 'the positive finite profile includes its original Result Policy');
       delete run.native.run.source_free;
       await writeFile(path, canonicalJson(run));
     }
@@ -4202,10 +4184,10 @@ try {
       console.log('packed Source approval acceptance ' + JSON.stringify(observation));
       continue;
     }
-    async function ordinaryModelSettlement() {
+    async function retainedModelSettlements(directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR) {
       const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
       const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-      const journal = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR,
+      const journal = new DatabaseSync(join(directory,
         stateDirectory, journalDatabaseFile), {readOnly: true});
       try {
         const run = journal.prepare(`
@@ -4236,8 +4218,8 @@ try {
     await rce(async () => {
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
-      const originalModel = compositionKind === 'infer' && transport === 'local'
-        ? await ordinaryModelSettlement() : undefined;
+      const originalModel = (compositionKind === 'infer' || graphFamily === 'node') && transport === 'local'
+        ? await retainedModelSettlements() : undefined;
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       effectWriteCounts.push(patches().length);
@@ -4271,11 +4253,12 @@ try {
         ['rce-resume', 'resubmit'])).trim());
       if (originalModel) {
         assert.equal(cold.runId, originalModel.runId);
-        assert.deepEqual(await ordinaryModelSettlement(), originalModel);
+        assert.deepEqual(await retainedModelSettlements(), originalModel);
         assert.equal(server.modelRequests(), modelRequestsBeforeCold);
         assert.equal(await physicalStarts(), startsBeforeCold);
-        console.log('packed ordinary INFER Model settlement ' + JSON.stringify({
-          sourceRevision, transport, runId: originalModel.runId, slots: originalModel.records.map(record => record.slot),
+        console.log((graphFamily ? 'packed Graph Model settlement ' : 'packed ordinary INFER Model settlement ') + JSON.stringify({
+          sourceRevision, transport, case: compositionKind, runId: originalModel.runId,
+          physicalStop: cold.physicalStop, slots: originalModel.records.map(record => record.slot),
           retainedOnColdRead: originalModel.records.length, addedModelRequests: 0, addedStarts: 0,
         }));
       }
@@ -4374,6 +4357,7 @@ try {
       assert.deepEqual(await graphModelInputScores(modelOffset), []);
       assert.equal(await run(['model-resume'], 77), 'held');
       assert.deepEqual(await graphModelInputScores(modelOffset), expectedModelInputs);
+      const originalModel = await retainedModelSettlements(environment.ACTQL_LOCAL_STATE_DIR);
       assert.equal(patches().length, patchOffset);
       assert.equal(await run(['answer'], 77), 'approved');
       const boundaries = (await trace('restart-boundaries')).slice(boundaryOffset);
@@ -4381,6 +4365,7 @@ try {
         ['model-waiting', 'model-approval-committed', 'capture-waiting', 'approval-committed']);
       const live = JSON.parse(await run(['rce-resume', 'resubmit', 'apply']));
       for (const boundary of boundaries) assert.deepEqual(boundary.ref, live.ref);
+      assert.equal(live.runId, originalModel.runId);
       assert.equal(live.status, 'succeeded');
       assert.equal(live.physicalStop, 'confirmed');
       assert.deepEqual(live.rows, expectedUpdates);
@@ -4389,6 +4374,7 @@ try {
       const before = {requests: server.seen.length, starts: await starts()};
       const cold = JSON.parse(await run(['rce-resume', 'resubmit']));
       assert.deepEqual(cold, {...live, pid: cold.pid});
+      assert.deepEqual(await retainedModelSettlements(environment.ACTQL_LOCAL_STATE_DIR), originalModel);
       const pids = [...boundaries.map(row => row.pid), live.pid, cold.pid];
       assert.equal(new Set(pids).size, 6);
       assert.deepEqual({requests: server.seen.length, starts: await starts()}, before);
@@ -4396,27 +4382,58 @@ try {
       assert.deepEqual((await trace('source-calls')).slice(sourceOffset).map(row => row.sourceReadSessions),
         [0, 0, 0, 0, 0, 0]);
       console.log('packed Graph Model approval ' + JSON.stringify({sourceRevision, transport,
-        runId: live.runId, pids, addedStarts: 0, addedRequests: 0}));
+        runId: live.runId, pids, physicalStop: cold.physicalStop,
+        retainedSettlements: originalModel.records.length, addedStarts: 0, addedRequests: 0}));
     }
     if (graphFamily === 'node') {
       const environment: ProfileEnvironment = {...rceEnvironment, PACKED_GRAPH_POLICY: 'absent',
         ACTQL_LOCAL_STATE_DIR: join(root, 'missing-graph-policy-' + transport)};
       const modelsBefore = await readFile(join(root, 'model-calls.jsonl'), 'utf8');
-      const sourcesBefore = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
-        .trim().split('\n').filter(Boolean).length;
-      const writesBefore = server.seen.filter(item => item.method === 'PATCH').length;
-      const adopted = await adoptComposition(environment);
-      const refusal = JSON.parse((await runChild('effect-run.mjs', adopted,
-        ['policy-refusal'])).trim());
+      const sourcesBefore = await readFile(join(root, 'source-calls.jsonl'), 'utf8');
+      const custodyTrace = join(root, 'composition-custody.jsonl');
+      const custodyBefore = await readFile(custodyTrace, 'utf8');
+      const requestsBefore = server.seen.length;
+      // The finite profile binds the Result Policy during adoption. The
+      // negative fixture differs only by removing that required original.
+      await assert.rejects(adoptComposition(environment),
+        (error: unknown) => {
+          assert(error instanceof Error && 'status' in error);
+          assert.equal(error.status, 1);
+          assert('stderr' in error && 'stdout' in error);
+          assert.equal(String(error.stderr).trim(), 'actql-native-client: LocalHostAdoptionRefused');
+          assert.equal(String(error.stdout).trim(), '');
+          return true;
+        });
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const databasePath = join(environment.ACTQL_LOCAL_STATE_DIR, stateDirectory, journalDatabaseFile);
+      const databaseExists = await stat(databasePath).then(() => true, error => {
+        assert.equal(error.code, 'ENOENT');
+        return false;
+      });
+      if (databaseExists) {
+        const journal = new DatabaseSync(databasePath, {readOnly: true});
+        try {
+          const table = journal.prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'actql_records'").get();
+          if (table) {
+            const count = journal.prepare('SELECT count(*) AS count FROM actql_records WHERE namespace = ?');
+            for (const namespace of ['client_runs', 'client_local_signing_candidate_originals',
+              'client_local_signing_result_originals', 'client_local_host_attestation_prepared_originals',
+              'client_model_call_originals', 'client_model_call_settlements', 'client_effect_row_receipt']) {
+              assert.equal(count.get(namespace)!.count, 0, namespace);
+            }
+          }
+        } finally {
+          journal.close();
+        }
+      }
+      assert.equal(await readFile(custodyTrace, 'utf8'), custodyBefore);
       assert.equal(await readFile(join(root, 'model-calls.jsonl'), 'utf8'), modelsBefore);
-      assert.equal(server.seen.filter(item => item.method === 'PATCH').length, writesBefore);
-      assert.deepEqual(readTwoSourceJournal(environment.ACTQL_LOCAL_STATE_DIR), [],
-        'missing Host Policy refuses preparation before accepted Run/dispatch custody');
-      const sources = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
-        .trim().split('\n').filter(Boolean).slice(sourcesBefore).map(line => JSON.parse(line));
-      assert.deepEqual(sources.map(item => item.sourceReadSessions), [0]);
+      assert.equal(await readFile(join(root, 'source-calls.jsonl'), 'utf8'), sourcesBefore);
+      assert.equal(server.seen.length, requestsBefore);
       console.log('packed Graph policy refusal ' + JSON.stringify({sourceRevision,
-        transport, ...refusal, modelCalls: 0, sourceReadSessions: 0, writes: 0}));
+        transport, phase: 'adopt', code: 'LocalHostAdoptionRefused',
+        runs: 0, signatures: 0, addedStarts: 0, requests: 0, sourceReadSessions: 0}));
     }
     if (compositionKind === 'infer-text' || graphFamily === 'node') {
       // Positive execution above must pass first: a missing Result Policy is

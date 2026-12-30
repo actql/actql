@@ -9,7 +9,7 @@ const phases = ['identity', 'submit', 'answer', 'resume', 'recheck', 'target-ans
   'rce-empty', 'rce-unsupported', 'rce-submit', 'rce-submit-pending', 'rce-resume', 'model-observe-unknown',
   'admission-original', 'admission-foreign-actor', 'admission-replay',
   'admission-without-source', 'admission-conflict', 'admission-corrupt',
-  'policy-refusal', 'assertion-refusal'];
+  'assertion-refusal'];
 const label = (allowed: readonly string[], value: string) => allowed.includes(value) ? value : 'unclassified';
 
 type ChildInput = {script: string; cwd: string; env: NodeJS.ProcessEnv; args?: readonly string[];
