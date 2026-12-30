@@ -29,6 +29,24 @@ fn NativeLocalScheduledContent::new(
 }
 
 ///|
+// The physical serializer and the Effect's Result import borrow the same
+// checked Model occurrence. Group observation and return keep their own Work.
+fn NativeLocalScheduledContent::model_producer(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+) -> NativeClientMockModelWork? {
+  guard @host.client_compiled_run_terminal_model_content(self.compiled)
+    is Some((slot, plan, content)) &&
+    content.task == self.task &&
+    works.get(slot) is Some(work) &&
+    physical_equal(work.compiled, self.compiled) &&
+    physical_equal(work.graph, plan) else {
+    return None
+  }
+  Some(work)
+}
+
+///|
 fn NativeLocalScheduledContent::retain_step(
   self : Self,
   step : @local.ClientLocalContentStep,

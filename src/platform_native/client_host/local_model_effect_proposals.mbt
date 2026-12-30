@@ -4,6 +4,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
+  producer : NativeClientMockModelWork,
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -76,8 +77,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     guard @strategy.captured_effect_input_at(inputs, 0) is Some(first) else {
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
-    let (_, model_unit, _) = @host.client_infer_plan_graph_coordinates(
-      work.graph,
+    let (_, producer_unit, _) = @host.client_infer_plan_graph_coordinates(
+      producer.graph,
     )
     let effect_unit = @strategy.captured_effect_input_stage(first)
     let member_count = @strategy.captured_effect_inputs_count(inputs)
@@ -254,7 +255,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           original.held.owner.saved_call_scope is Some(saved) {
           self.prepare_restored_model_effect_source_imports(
             held,
-            model_unit,
+            @host.client_infer_plan_graph_coordinates(work.graph).1,
             work._retained_limits.output_work,
             report,
           )
@@ -400,9 +401,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
           }
         }
-        if model_unit != effect_unit {
+        if producer_unit != effect_unit {
           self.import_completed_model_results(
-            held, work, model_unit, effect_unit, max_capture_bytes, report,
+            held, work, producer, effect_unit, max_capture_bytes, report,
           )
         }
       }

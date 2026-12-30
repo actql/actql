@@ -380,6 +380,8 @@ pub fn native_local_effect_import_construction(
   let program = @checked.effect_program_static_checked_computation(candidate)
   let models = @host.prepared_client_effect_infer_occurrences(prepared).unwrap_or([],
   )
+  // The group observation funds its own Unit manifestation here. The
+  // serializer's import is counted from its checked Result edge below.
   let model = models.last()
   let headers = @checked.effect_program_static_headers(candidate)
   guard @syntax.effect_header_at(headers, 0) is Some(header) else {

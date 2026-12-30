@@ -83,7 +83,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     @local.LocalValuesExecutionIssue,
   ])?,
 ) -> Unit raise Error {
-  guard models.get(0) is Some(first) else {
+  guard models.get(0) is Some(first) && models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   require_model_effect_step(
@@ -140,13 +140,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     )
     is Ok(_)
   }
-  let content_driver = if self.store_content is Some(content) {
-    guard @host.client_compiled_run_terminal_model_content(content.compiled)
-      is Some((slot, model, selected)) &&
-      selected.task == content.task &&
-      models.get(slot) is Some(producer) &&
-      physical_equal(producer.graph, model) &&
-      journal.opening is JournalAcquired(original_host) else {
+  let content_producer = match self.store_content {
+    Some(content) => {
+      guard content.model_producer(models) is Some(producer) else {
+        raise NativeLocalFileEffectModelIssue::WorkUnavailable
+      }
+      Some((content, producer))
+    }
+    None => None
+  }
+  let content_driver = if content_producer is Some((content, producer)) {
+    guard journal.opening is JournalAcquired(original_host) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     Some(
@@ -269,6 +273,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     tasks,
     next => {
       try {
+        if content_producer is Some((content, producer)) &&
+          content.task == next &&
+          !physical_equal(producer, observation_owner) {
+          // Reuse the original pre-consumer publisher before the serializer
+          // borrows this output. The grouped observation still belongs to
+          // observation_owner and issues only after all Works complete.
+          self.retain_completed_effect_model_unit(
+            journal, run, producer, tasks, retention, ports,
+          )
+        }
         if predecessors.count > 0L &&
           @strategy.graph_task_unit_index(captured_graph, next) is Some(stage) &&
           predecessors.receivers.get(next) is Some(Some(_)) {

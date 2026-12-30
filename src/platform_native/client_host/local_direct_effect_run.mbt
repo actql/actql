@@ -1427,18 +1427,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   reference : NativeClientSubmissionReference,
 ) -> NativeClientSavedRunState? raise Error {
   let first = self.first
-  guard models.last() is Some(producer) else {
+  guard models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   let (plans, generations) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(_) &&
-      producer.effect_model_output is Some(held) &&
+      observation_owner.effect_model_output is Some(held) &&
       self.model_use is None else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     self.model_use = Some(held)
-    producer.effect_model_output = None
+    observation_owner.effect_model_output = None
     let count = models.length().to_int64()
     let generation = match self.store_content {
       None => None
@@ -1480,17 +1480,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     journal,
     operation,
     store,
-    producer,
+    observation_owner,
     models,
     plans,
     ports,
     generations~,
   )
-  self.retain_local_effect_model_observation(journal, producer, ports)
+  self.retain_local_effect_model_observation(journal, observation_owner, ports)
+  let result_producer = match self.store_content {
+    Some(content) => {
+      guard content.model_producer(models) is Some(original) else {
+        raise NativeLocalFileEffectModelIssue::WorkUnavailable
+      }
+      original
+    }
+    None => observation_owner
+  }
   self.prepare_model_effect_proposals(
     journal,
     run,
-    producer,
+    observation_owner,
+    result_producer,
     installation.retention,
     record_bytes,
     ports,

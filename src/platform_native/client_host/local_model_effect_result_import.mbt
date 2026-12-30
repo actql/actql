@@ -102,14 +102,15 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
 }
 
 ///|
-// A later Unit has actually consumed a completed Model Result. Bind its
-// checked occurrences to the producer's Manifest and still-pinned exports.
-// Prior imports (including the Model's own Sources) remain separate.
+// A later Unit has actually consumed a completed Model Result. Bind each
+// checked occurrence to its still-pinned export and matching Manifest.
+// The group observation's Work keeps its own Unit's published Results even
+// when the checked Content producer is an earlier, independent Work.
 fn NativeLocalFileEffectWork::import_completed_model_results(
   self : Self,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
-  producer : Int32,
+  producer : NativeClientMockModelWork,
   consumer : Int32,
   max_capture_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -118,12 +119,21 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
   let program = @checked.effect_program_static_checked_computation(
     @host.prepared_client_effect_computation_candidate(prepared),
   )
+  let (_, observed_unit, _) = @host.client_infer_plan_graph_coordinates(
+    work.graph,
+  )
+  let (_, producer_unit, _) = @host.client_infer_plan_graph_coordinates(
+    producer.graph,
+  )
   let max_work = work._retained_limits.output_work
-  guard producer < consumer &&
+  guard producer_unit < consumer &&
+    observed_unit < consumer &&
     held.unit_results.is_empty() &&
     held.model_result_import is None &&
     held.invocation is Some(original) &&
-    @host.client_effect_local_invocation_matches(original, prepared, producer) &&
+    @host.client_effect_local_invocation_matches(
+      original, prepared, observed_unit,
+    ) &&
     @checked.unit_result_import_count(program, consumer) is Some(count) &&
     count > 0 &&
     count <= max_work &&
@@ -133,7 +143,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
   let manifest = self.complete_model_effect_manifest(
     held,
     work,
-    producer,
+    observed_unit,
     max_capture_bytes,
     report,
     include_members=false,
@@ -153,11 +163,13 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     // completed consumer determines the producer, never the input ordinal.
     let result = @strategy.captured_effect_result_import_producer(edge)
     let stage = @strategy.captured_effect_local_result_stage(result)
-    let (owner, artifact) = if stage == producer {
-      uses_completed_model = true
+    let (owner, artifact) = if stage == observed_unit {
+      if stage == producer_unit && physical_equal(producer, work) {
+        uses_completed_model = true
+      }
       (manifest, held.import_artifact(edge, consumer, max_work))
     } else {
-      guard stage < producer &&
+      guard stage < observed_unit &&
         self.model_source_units.length() <= max_work &&
         self.retained_model_source_unit(stage) is Some(unit) &&
         unit.manifest is Some(owner) &&
@@ -178,6 +190,18 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
         is Some(entry) &&
         entry.artifact is Some(artifact) else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      if stage == producer_unit {
+        guard unit.original is Some(CompletedModel(evidence, _, _)) &&
+          producer.effect_model_output is Some(output) &&
+          @infer.preconsumer_model_unit_output_matches(
+            evidence,
+            output,
+            producer.graph,
+          ) else {
+          raise NativeLocalEffectProposalStop::ImportsUnavailable
+        }
+        uses_completed_model = true
       }
       (owner, artifact)
     }
