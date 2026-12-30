@@ -223,23 +223,54 @@ test('Native dependent policy binds the produced Schema and both exact original 
   assert.throws(() => nativeDependentModelOutputPolicy(first, {...second, task: first.task}, positions), {code: 'ERR_ASSERTION'});
 });
 
-test('Native dependent policy distinguishes the two occurrences of the same adopted Task in F20-14 j', () => {
+test('Native dependent policies distinguish two occurrences of the same adopted Task in AQL and JSON', () => {
   const original = {task: identity('same Task'), profile: identity('same Profile'),
     binding: identity('same Binding'), outputSchema: identity('same Schema')};
+  // The installed CLI explanation gives the lowered AQL coordinates. The
+  // structured JSON fixtures already name the operation at its authored index.
+  const aqlPositions = {producer: {stage: 0, step: 5}, receiver: {stage: 0, step: 13}};
+  const jsonPositions = {producer: {stage: 1, step: 1}, receiver: {stage: 1, step: 3}};
+  const expectedCases = new Map([
+    ['f-m1-w0', {format: 'aql', positions: aqlPositions}],
+    ['f-m1-w1', {format: 'aql', positions: aqlPositions}],
+    ['f20-14-j-m1-w0', {format: 'json', positions: jsonPositions}],
+    ['f20-14-j-m1-w1', {format: 'json', positions: jsonPositions}],
+  ]);
   const cases = installedRunShapes.cases.filter(item => 'dependentModel' in item);
-  assert.deepEqual(cases.map(item => item.name), ['f20-14-j-m1-w0', 'f20-14-j-m1-w1']);
+  assert.deepEqual(cases.map(item => item.name).sort(), [...expectedCases.keys()].sort());
   for (const item of cases) {
-    assert('dependentModel' in item && item.dependentModel);
+    const expected = expectedCases.get(item.name);
+    assert(expected && 'dependentModel' in item && item.dependentModel);
+    assert.equal(item.format, expected.format);
     const positions = item.dependentModel;
-    assert.deepEqual(positions, {producer: {stage: 1, step: 1}, receiver: {stage: 1, step: 3}});
-    const {stages} = JSON.parse(item.source);
-    assert.equal(stages[positions.producer.stage].steps[positions.producer.step].infer.contract, 'model-task:first.v1');
-    assert.deepEqual(stages[positions.receiver.stage].steps[positions.receiver.step].infer, {
-      contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'outcome'}},
-    });
+    assert.deepEqual(positions, expected.positions);
+    if (item.format === 'aql') {
+      const pipeline = item.source.split('|>').map(step => step.trim());
+      const inferences = pipeline.filter(step => step.startsWith('INFER '));
+      assert.deepEqual(inferences, [
+        'INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment',
+        'INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
+      ]);
+      const between = pipeline.slice(pipeline.indexOf(inferences[0]) + 1, pipeline.indexOf(inferences[1]));
+      assert.deepEqual(between.filter(step => step.startsWith('SELECT ')), ['SELECT id, assessment.outcome AS text']);
+    } else {
+      const {stages} = JSON.parse(item.source);
+      assert.deepEqual(stages[positions.producer.stage].steps[positions.producer.step].infer, {
+        contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'text'}},
+      });
+      assert.deepEqual(stages[positions.receiver.stage].steps[positions.receiver.step].infer, {
+        contract: 'model-task:first.v1', key: 'id', input: {text: {field: 'outcome'}},
+      });
+      const undeclared = installedRunShapes.modelImports.find(candidate => candidate.name === item.name + '-undeclared');
+      assert(undeclared);
+      assert.equal(undeclared.source, item.source);
+      assert(!Object.hasOwn(undeclared, 'dependentModel'));
+      assert.deepEqual(undeclared.expectedPosts, []);
+    }
     assert.deepEqual(nativeDependentModelOutputPolicy(original, original, positions), {
       version: 'actql-local-model-output-policy/0.1', receiving_profile_cid: original.profile,
-      receiving_task_cid: original.task, inputs: [{input_index: 0, producer_stage: 1, producer_step: 1,
+      receiving_task_cid: original.task, inputs: [{input_index: 0,
+        producer_stage: expected.positions.producer.stage, producer_step: expected.positions.producer.step,
         producer_task_cid: original.task, producer_binding_cid: original.binding, producer_schema_cid: original.outputSchema,
         producer_profile_cid: original.profile, receiving_binding_cid: original.binding, classification: 'internal'}],
     });
@@ -253,11 +284,6 @@ test('Native dependent policy distinguishes the two occurrences of the same adop
       assert.throws(() => nativeDependentModelOutputPolicy(original, {...original, [property]: identity('foreign')}, positions),
         {code: 'ERR_ASSERTION'});
     }
-    const undeclared = installedRunShapes.modelImports.find(candidate => candidate.name === item.name + '-undeclared');
-    assert(undeclared);
-    assert.equal(undeclared.source, item.source);
-    assert(!Object.hasOwn(undeclared, 'dependentModel'));
-    assert.deepEqual(undeclared.expectedPosts, []);
   }
 });
 
