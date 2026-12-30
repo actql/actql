@@ -228,6 +228,7 @@ pub(all) enum NativePublicationOutputIssue {
 pub(all) struct NativePublicationRecordFunding {
   manifest : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)
   receipt : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)
+  capacity_refusal : @ref.Ref[@client_local_host.ClientClosedValuesPreparationIssue?]
 }
 
 pub(all) struct NativePublishedEffectfulResult {

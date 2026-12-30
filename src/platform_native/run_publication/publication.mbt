@@ -247,6 +247,7 @@ struct NativeRunPublicationService {
 pub(all) struct NativePublicationRecordFunding {
   manifest : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)
   receipt : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)
+  capacity_refusal : Ref[@local.ClientClosedValuesPreparationIssue?]
 }
 
 ///|
@@ -577,7 +578,7 @@ pub fn persist_publication_output_native(
               SaveCancelled => SaveCancellationCleanup(None, cleanup)
               SaveCancellationObservation(issue) =>
                 SaveCancellationCleanup(Some(issue), cleanup)
-              _ => Store(cleanup)
+              _ => Store(OperationCleanup(None, cleanup))
             },
           )
       }
@@ -1000,6 +1001,16 @@ fn assemble_native_effect_free_publication_owned(
   let wire_bytes = records
     .map(record => record.0.wire_bytes)
     .unwrap_or(max_wire_bytes)
+  if records is Some((_, funding)) {
+    funding.capacity_refusal.val = None
+  }
+  let record_failure = (original : NativeRunPublicationAssemblyIssue) => {
+    match records.bind(record => record.1.capacity_refusal.val) {
+      Some(PublicationCapacityExceeded(_) as refusal) =>
+        NativeRunPublicationAssemblyIssue::Preparation(refusal)
+      _ => original
+    }
+  }
   let manifest = match
     @publication.issue_result_manifest(
       context.run_definition,
@@ -1012,7 +1023,7 @@ fn assemble_native_effect_free_publication_owned(
       funding=records.map(record => record.1.manifest),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Manifest(issue))
+    Err(issue) => return Err(record_failure(Manifest(issue)))
   }
   let receipt = match
     @publication.issue_effect_free_run_receipt(
@@ -1036,7 +1047,7 @@ fn assemble_native_effect_free_publication_owned(
       funding=records.map(record => record.1.receipt),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Receipt(issue))
+    Err(issue) => return Err(record_failure(Receipt(issue)))
   }
   let mut original_capture : @local.ClientProgramCapture? = None
   let captured_result = match publication {

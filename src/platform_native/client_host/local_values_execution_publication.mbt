@@ -696,6 +696,25 @@ fn NativeLocalValuesExecutionPublicationIssue::cancelled_save(
 }
 
 ///|
+fn NativeLocalValuesExecutionPublicationIssue::confirmed_constructor_issue(
+  self : Self,
+) -> @local.ClientClosedValuesPreparationIssue? {
+  match self {
+    Preparation(Prepare(Preparation(issue)))
+    | SourceSave(
+      Prepare(Work(Preparation(issue) | LocalExport(Preparation(issue)))),
+    ) => Some(issue)
+    _ =>
+      match self.captured_preparation() {
+        Some(
+          Prepare(Output(_, Preparation(issue)) | Assembly(Preparation(issue))),
+        ) => Some(issue)
+        _ => None
+      }
+  }
+}
+
+///|
 fn original_publication_capacity_failure(
   issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
@@ -718,23 +737,24 @@ fn original_publication_capacity_failure(
     _ => ()
   }
   // PrepareCleanup, uncertain ACKs and authority failures are not proof of
-  // refusal. Only a completed preparation return can settle the Run.
+  // refusal. Only the original, returned preparation may settle the Run.
+  if issue.confirmed_constructor_issue()
+    is Some(PublicationCapacityExceeded(refusal)) {
+    return @local.publication_capacity_failure(refusal).map(problem => {
+      ValuesCapacityExceeded(problem.1)
+    })
+  }
   guard issue.captured_preparation() is Some(Prepare(primary)) else {
     return None
   }
   match primary {
-    Output(_, Preparation(PublicationCapacityExceeded(refusal)))
-    | Assembly(Preparation(PublicationCapacityExceeded(refusal))) =>
-      @local.publication_capacity_failure(refusal).map(problem => {
-        ValuesCapacityExceeded(problem.1)
-      })
     Output(_, ResultByteLimit(refusal)) =>
       Some(
         ValuesCapacityExceeded(
           "Result publication exceeded its byte limit of \{refusal.limit}; requested \{refusal.requested} with \{refusal.available} available.",
         ),
       )
-    Output(_, Store(Database(CapacityExceeded))) =>
+    Output(_, Store(Database(CapacityExceeded) | Filesystem(CapacityExceeded))) =>
       Some(ResultStoreCapacityExceeded)
     _ => None
   }

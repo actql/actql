@@ -385,13 +385,21 @@ fn native_local_original_publication_records(
     service.original_record_limits() is Some(limits) else {
     return None
   }
+  let capacity_refusal = Ref(None)
   let reserve = capacity => {
     guard capacity is Some(capacity) else { return false }
-    original.reserve_result_reference_growth(
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-    )
-    is Ok(_)
+    match
+      original.reserve_result_reference_growth(
+        @execution.execution_capacity_retained_bytes(capacity),
+        @execution.execution_capacity_execution_bytes(capacity),
+      ) {
+      Ok(_) => true
+      Err(PublicationCapacityExceeded(_) as refusal) => {
+        capacity_refusal.val = Some(refusal)
+        false
+      }
+      Err(_) => false
+    }
   }
   Some(
     (
@@ -409,6 +417,7 @@ fn native_local_original_publication_records(
           limits.depth,
           reserve,
         ),
+        capacity_refusal,
       },
     ),
   )

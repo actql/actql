@@ -357,6 +357,18 @@ test "Pure Result publication keeps the original refusal across Values and acqui
     let capacity_message = "Publication capacity exceeded: \{name} limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)"
     compare(Output(0, Preparation(capacity_issue)), capacity_message)
     compare(Assembly(Preparation(capacity_issue)), capacity_message)
+    let setup : Array[NativeLocalValuesExecutionPublicationIssue] = [
+      Preparation(Prepare(Preparation(capacity_issue))),
+      SourceSave(Prepare(Work(Preparation(capacity_issue)))),
+      SourceSave(Prepare(Work(LocalExport(Preparation(capacity_issue))))),
+    ]
+    for issue in setup {
+      guard original_publication_capacity_failure(issue)
+        is Some(ValuesCapacityExceeded(message)) else {
+        fail("missing publication constructor refusal")
+      }
+      assert_eq(message, capacity_message)
+    }
   }
   compare(
     Output(0, ResultByteLimit({ requested: 31, available: 30, limit: 100, })),
@@ -445,6 +457,33 @@ test "File Result capacity closes only a confirmed preparation refusal" {
                 return_writer: Some(() => false),
               },
             ]),
+          ),
+        ),
+      ),
+    )
+    is None,
+  )
+  assert_true(
+    original_publication_capacity_failure(
+      Preparation(
+        Prepare(
+          Publication(Prepare(Output(0, Store(Filesystem(CapacityExceeded))))),
+        ),
+      ),
+    )
+    is Some(ResultStoreCapacityExceeded),
+  )
+  assert_true(
+    original_publication_capacity_failure(
+      Preparation(
+        Prepare(
+          Publication(
+            Prepare(
+              Output(
+                0,
+                Store(OperationCleanup(None, Filesystem(CapacityExceeded))),
+              ),
+            ),
           ),
         ),
       ),
