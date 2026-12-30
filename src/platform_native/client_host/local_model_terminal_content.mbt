@@ -85,94 +85,16 @@ fn NativeLocalScheduledContent::finish_model_generation(
   ],
   retain : (NativeLocalValuesPublicationStage) -> Unit,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  guard self.active is Some((step, limits)) &&
-    self.generation is None &&
-    self.custody is None &&
-    physical_equal(reads.compiled(), self.compiled) &&
-    physical_equal(reads.definition(), publisher.definition) &&
-    @host.client_compiled_run_terminal_model_content(self.compiled)
-    is Some((slot, model, content)) &&
-    self.task == content.task &&
-    reads.graphs().get(slot) is Some(original) &&
-    physical_equal(original, model) &&
-    reads.completions().get(slot) is Some(Some(output)) &&
-    @local.client_local_content_generation_input(step)
-    is Some((input, receipt, encoder)) &&
-    @local.client_local_content_generated_backing(step) is Some(backing) else {
-    return Err(ModelContent(TerminalContentOriginal))
-  }
-  if !current() {
-    return Err(ModelContent(TerminalContentCurrent))
-  }
-  // The input artifact is a contract document. Its funded codec bounds
-  // remain independent of the narrowed Relation wire used for the rows.
-  let evidence = match
-    @infer.bind_original_model_serialization_input(
-      output,
-      self.compiled,
-      publisher.definition,
-      model,
-      input,
-      receipt,
-      captured,
-      limits.contract_bytes,
-      limits.contract_nodes,
-      limits.contract_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(ModelContent(TerminalContentEvidence(issue)))
-  }
-  let body = limits.export_limits
-  let limits = native_content_workspace_reference_limits(limits)
-  let (candidate, holding, capacity) = match
-    publisher.quote_generated_content_backing(self.compiled, encoder, limits) {
-    Ok(value) => value
-    Err(TerminalContentCapacity) => return Err(FileWorkControlQuote)
-    Err(issue) => return Err(ModelContent(issue))
-  }
-  // The holding stays live while the Result writer runs. Reserve its actual
-  // Store construction alongside all currently live Model and Source data.
-  match fund(capacity) {
-    Ok(_) => ()
-    Err(
-      InstalledRun(
-        Resource(Resource(ExecutionLimit | RetentionLimit)) as limits,
-      ),
-    ) => return Err(ModelContent(TerminalContentPlan(limits)))
-    Err(issue) => return Err(issue)
-  }
-  let (_, reference, available) = match
-    persist_native_generated_content_backing_in_read(
-      publisher.store,
-      candidate,
-      holding,
-      backing,
-      limits,
-      read_current=current,
-      reference_current=current,
-      retain=custody => {
-        self.custody = Some(custody)
-        retain(GeneratedTerminalContent(custody))
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(ModelContent(issue))
-  }
-  finish_native_generated_content_step(
-    ActiveStep(step),
-    self.compiled,
-    publisher.definition,
-    evidence,
-    candidate,
-    reference,
-    available,
-    body.values,
+  let owner : NativeScheduledContentOwner[Unit] = ActiveRequest(
+    reads, captured, fund, retain,
   )
-  .map(generation => {
-    self.generation = Some(generation)
-    self.active = None
-  })
-  .map_err(issue => ModelContent(issue))
+  try {
+    self.finish_generation(publisher, owner, current)
+    Ok(())
+  } catch {
+    NativeScheduledContentSourceStop(issue) => Err(issue)
+    _ => Err(ModelContent(TerminalContentOriginal))
+  }
 }
 
 ///|

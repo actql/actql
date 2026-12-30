@@ -470,41 +470,6 @@ fn persist_native_generated_content_backing_in_read(
 }
 
 ///|
-priv enum NativeGeneratedContentInput {
-  CompletedInput(@host.ClientSerializationInput)
-  ActiveStep(@local.ClientLocalContentStep)
-}
-
-///|
-/// Seal the generated value. The active-step continuation also installs the
-/// completed value into its original execution step.
-fn finish_native_generated_content_step(
-  input : NativeGeneratedContentInput,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  evidence : @host.ClientSerializationInputEvidence,
-  candidate : @publication.GeneratedContentReference,
-  reference : @values.CheckedValue,
-  current : () -> Bool,
-  limits : @execution.ValueLimits,
-) -> Result[@host.ClientSerializationGeneration, NativeTerminalContentIssue] {
-  let max_name_bytes = 256
-  let completed = match input {
-    CompletedInput(original) =>
-      @host.complete_client_serialization_generation(
-        compiled, definition, original, evidence, candidate, reference, current,
-        limits, max_name_bytes,
-      )
-    ActiveStep(step) =>
-      @local.complete_client_local_content_step(
-        step, compiled, definition, evidence, candidate, reference, current, limits,
-        max_name_bytes,
-      )
-  }
-  completed.map_err(issue => TerminalContentGeneration(issue))
-}
-
-///|
 /// Build the same installed binding for generation and cold re-admission.
 fn native_generated_content_binding(
   compiled : @host.ClientCompiledRun,
@@ -640,16 +605,19 @@ fn NativeTerminalContent::persist_generation(
     Err(issue) => return Err(issue)
   }
   self.backing = None
-  finish_native_generated_content_step(
-    CompletedInput(self.input),
+  @host.complete_client_serialization_generation(
     work.compiled,
     publisher.definition,
+    self.input,
     self.evidence,
     candidate,
     reference,
     available,
     result_limits.values,
-  ).map(generation => {
+    256,
+  )
+  .map_err(issue => TerminalContentGeneration(issue))
+  .map(generation => {
     work,
     generation,
     demand: self.demand,
