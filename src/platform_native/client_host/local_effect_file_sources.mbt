@@ -261,9 +261,15 @@ fn NativeRegisteredEffectInputs::catalog(
 }
 
 ///|
-/// The checked occurrence inventory belongs to one original preparation.
-/// Its Runtime protocols are borrowed before yielding to Request execution.
-pub struct NativeRegisteredEffectSelection {
+/// Complete an empty selection without borrowing readers or protocols.
+pub(all) enum NativeRegisteredEffectSelection {
+  NoAcquisitions(NativeRegisteredEffectInputs)
+  Acquisitions(NativeRegisteredEffectAcquisitions)
+}
+
+///|
+/// The nonempty occurrence inventory belongs to one original preparation.
+pub struct NativeRegisteredEffectAcquisitions {
   priv prepared : @host.PreparedClientEffectComputation
   priv direct : @host.ClientDirectAcquisitionOccurrences
 }
@@ -295,48 +301,38 @@ pub fn select_native_local_registered_effect_inputs(
     Ok(value) => value
     Err(issue) => return Err(SourceOccurrence(issue))
   }
-  Ok({ prepared, direct, })
+  if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
+    return Ok(
+      NoAcquisitions({
+        prepared,
+        protocols: None,
+        direct: None,
+        ordered: [],
+        installed_environment: None,
+        project_selection: None,
+        sites: None,
+      }),
+    )
+  }
+  Ok(Acquisitions({ prepared, direct, }))
 }
 
 ///|
-pub fn NativeRegisteredEffectSelection::query_protocols_in_original_read(
-  self : Self,
+/// Borrow Runtime protocols before yielding the original Read to the Request.
+pub fn NativeRegisteredEffectAcquisitions::query_protocols_in_original_read(
+  _ : Self,
   runtime : NativeLocalPackagedRuntime,
 ) -> Result[(String, String)?, NativeLocalRegisteredEffectSelectionIssue] {
-  guard @host.client_direct_acquisition_occurrence_count(self.direct) != 0 else {
-    return Err(OriginalProtocols)
-  }
   runtime.query_contract_assets().map_err(_ => OriginalProtocols)
 }
 
 ///|
-pub fn NativeRegisteredEffectSelection::empty_inputs(
-  self : Self,
-) -> NativeRegisteredEffectInputs? {
-  guard @host.client_direct_acquisition_occurrence_count(self.direct) == 0 else {
-    return None
-  }
-  Some({
-    prepared: self.prepared,
-    protocols: None,
-    direct: None,
-    ordered: [],
-    installed_environment: None,
-    project_selection: None,
-    sites: None,
-  })
-}
-
-///|
-pub fn NativeRegisteredEffectSelection::bind_readers(
+pub fn NativeRegisteredEffectAcquisitions::bind_readers(
   self : Self,
   readers : NativeLocalRequestSourceReaders,
   bodies : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[NativeRegisteredEffectInputs, @local.ClientInstalledManagedRunIssue] {
-  if self.empty_inputs() is Some(inputs) {
-    return Ok(inputs)
-  }
   let direct = self.direct
   let prepared = self.prepared
   readers
@@ -763,159 +759,160 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   .map_err(issue => ResumeEffectJournal(issue))
   .bind(plan => {
     guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
-    let selection = match
+    let inputs = match
       select_native_local_registered_effect_inputs(materials.prepared) {
-      Ok(value) => value
       Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
-    }
-    let inputs = if selection.empty_inputs() is Some(empty) {
-      guard saved.project_source_selection is None else {
-        return Err(ResumeEffectConfiguration)
-      }
-      empty
-    } else {
-      guard physical_equal(model.capture, self) &&
-        @host.client_request_identity_relation(model.request, saved.request)
-        is SameRequest &&
-        policy.scope == @host.client_request_authority_scope_cid(saved.request) else {
-        return Err(ResumeEffectConfiguration)
-      }
-      let expected = saved.project_source_selection
-      let context = match self.adopted_sdk_source_in_original_read() {
-        Ok(Some(context)) => context
-        Ok(None) if expected is Some(_) =>
-          match self.request_environment_without_installed_source(policy) {
-            Ok(context) => context
-            Err(issue) => return Err(ResumeEffectJournal(issue))
-          }
-        Ok(None) => return Err(ResumeEffectUnsupported)
-        Err(issue) => return Err(ResumeEffectJournal(issue))
-      }
-      let files = if context.source is Some(installed) {
-        match
-          file.prepare_installed_declarations(
-            self,
-            installed,
-            principal,
-            (retained, working) => {
-              self.fund_saved_result_read_metadata(retained, working)
-            },
-            effect_runtime=Some(runtime),
-          ) {
-          Ok(files) => files
-          Err(issue) => return Err(ResumeEffectFile(issue))
-        }
-      } else {
-        None
-      }
-      let checked = match
-        self.registered_effect_request_environment_in_original_read(
-          runtime,
-          context,
-          policy.effect_preparation_visibility(self),
-        ) {
-        Ok({ registered_effect: Some(_), .. } as checked) => checked
-        Ok(_) => return Err(ResumeEffectConfiguration)
-        Err(issue) => return Err(ResumeEffectJournal(issue))
-      }
-      match
-        file.restore_model_project_in_original_read(
-          self,
-          expected,
-          files,
-          principal,
-          policy.scope,
-          project_files,
-          project_workspace,
-          () => Ok(checked.environment),
-        ) {
-        Ok(_) => ()
-        Err(
-          WholeModelAdoption(issue)
-          | WholeModelFile(RecoveredFilePreparation(Authority(issue))),
-        ) => return Err(ResumeEffectJournal(issue))
-        Err(WholeModelFile(RecoveredFilePreparation(issue))) =>
-          return Err(ResumeEffectFile(issue))
-        Err(_) => return Err(ResumeEffectConfiguration)
-      }
-      let sites = match self.recovered_model_site_descriptions(checked) {
-        Ok(value) => value
-        Err(issue) => return Err(ResumeEffectJournal(issue))
-      }
-      // Recovery borrows descriptions only. No Site reader is attached to
-      // the Work, and every occurrence must have a signed holding.
-      let readers = file.request_source_readers(
-        context.source.map(sources => (sources, self)),
-        file.recovered_request_sites(sites),
-        declarations=files,
-        cooperative~,
-      )
-      let protocols = match
-        selection.query_protocols_in_original_read(runtime) {
-        Ok(value) => value
-        Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
-      }
-      let selected = match
-        selection.bind_readers(readers, protocols, contracts) {
-        Ok(selected) => selected
-        Err(issue) => return Err(ResumeEffectSelection(issue))
-      }
-      // The signed target is validated by the registered plan. Only the
-      // ordered inputs of this Work participate in its source selection.
-      if verify_recovered_project_selection(
-          expected,
-          selected.project_selection,
-        )
-        is Err(_) {
-        return Err(ResumeEffectConfiguration)
-      }
-      match self.effect_input_positions(selected, context.source) {
-        Err(ModelAuthorizationAdoption(issue)) =>
-          return Err(ResumeEffectJournal(issue))
-        Err(ModelAuthorizationOriginalChanged) =>
+      Ok(NoAcquisitions(inputs)) => {
+        guard saved.project_source_selection is None else {
           return Err(ResumeEffectConfiguration)
-        Err(_) => return Err(ResumeEffectUnsupported)
-        Ok(_) => ()
+        }
+        inputs
       }
-      let (principal, connection) = policy.subjects()
-      let authorized = self.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        _,
-      ) => {
-        guard physical_equal(host, policy.host) &&
-          model.current_model_execution_account(host, material) is Ok(account) else {
-          return Err(CustodyLost)
+      Ok(Acquisitions(acquisitions)) => {
+        guard physical_equal(model.capture, self) &&
+          @host.client_request_identity_relation(model.request, saved.request)
+          is SameRequest &&
+          policy.scope ==
+          @host.client_request_authority_scope_cid(saved.request) else {
+          return Err(ResumeEffectConfiguration)
         }
-        let check : NativeLocalSourceReadCheck = (tuple, site) => {
-          self.work_source_read_authorization(
-            account,
-            connection,
-            tuple,
-            self.site_read_outcome(
-              account,
-              site,
-              tuple,
-              self.evaluate_read_account(account, tuple),
-            ),
-            NoSourceReadGrant,
-          )
+        let expected = saved.project_source_selection
+        let context = match self.adopted_sdk_source_in_original_read() {
+          Ok(Some(context)) => context
+          Ok(None) if expected is Some(_) =>
+            match self.request_environment_without_installed_source(policy) {
+              Ok(context) => context
+              Err(issue) => return Err(ResumeEffectJournal(issue))
+            }
+          Ok(None) => return Err(ResumeEffectUnsupported)
+          Err(issue) => return Err(ResumeEffectJournal(issue))
         }
-        guard authorize_recovered_effect_inputs(
+        let files = if context.source is Some(installed) {
+          match
+            file.prepare_installed_declarations(
+              self,
+              installed,
+              principal,
+              (retained, working) => {
+                self.fund_saved_result_read_metadata(retained, working)
+              },
+              effect_runtime=Some(runtime),
+            ) {
+            Ok(files) => files
+            Err(issue) => return Err(ResumeEffectFile(issue))
+          }
+        } else {
+          None
+        }
+        let checked = match
+          self.registered_effect_request_environment_in_original_read(
+            runtime,
+            context,
+            policy.effect_preparation_visibility(self),
+          ) {
+          Ok({ registered_effect: Some(_), .. } as checked) => checked
+          Ok(_) => return Err(ResumeEffectConfiguration)
+          Err(issue) => return Err(ResumeEffectJournal(issue))
+        }
+        match
+          file.restore_model_project_in_original_read(
+            self,
+            expected,
+            files,
             principal,
-            connection,
-            selected.ordered,
-            check,
-          )
-          is Ok(_) else {
-          return Err(Journal(AuthorizationDenied))
+            policy.scope,
+            project_files,
+            project_workspace,
+            () => Ok(checked.environment),
+          ) {
+          Ok(_) => ()
+          Err(
+            WholeModelAdoption(issue)
+            | WholeModelFile(RecoveredFilePreparation(Authority(issue))),
+          ) => return Err(ResumeEffectJournal(issue))
+          Err(WholeModelFile(RecoveredFilePreparation(issue))) =>
+            return Err(ResumeEffectFile(issue))
+          Err(_) => return Err(ResumeEffectConfiguration)
         }
-        Ok(())
-      })
-      if authorized is Err(issue) {
-        return Err(ResumeEffectJournal(issue))
+        let sites = match self.recovered_model_site_descriptions(checked) {
+          Ok(value) => value
+          Err(issue) => return Err(ResumeEffectJournal(issue))
+        }
+        // Recovery borrows descriptions only. No Site reader is attached to
+        // the Work, and every occurrence must have a signed holding.
+        let readers = file.request_source_readers(
+          context.source.map(sources => (sources, self)),
+          file.recovered_request_sites(sites),
+          declarations=files,
+          cooperative~,
+        )
+        let protocols = match
+          acquisitions.query_protocols_in_original_read(runtime) {
+          Ok(value) => value
+          Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
+        }
+        let selected = match
+          acquisitions.bind_readers(readers, protocols, contracts) {
+          Ok(selected) => selected
+          Err(issue) => return Err(ResumeEffectSelection(issue))
+        }
+        // The signed target is validated by the registered plan. Only the
+        // ordered inputs of this Work participate in its source selection.
+        if verify_recovered_project_selection(
+            expected,
+            selected.project_selection,
+          )
+          is Err(_) {
+          return Err(ResumeEffectConfiguration)
+        }
+        match self.effect_input_positions(selected, context.source) {
+          Err(ModelAuthorizationAdoption(issue)) =>
+            return Err(ResumeEffectJournal(issue))
+          Err(ModelAuthorizationOriginalChanged) =>
+            return Err(ResumeEffectConfiguration)
+          Err(_) => return Err(ResumeEffectUnsupported)
+          Ok(_) => ()
+        }
+        let (principal, connection) = policy.subjects()
+        let authorized = self.with_current_adoption_material_in_original_read((
+          host,
+          material,
+          _,
+        ) => {
+          guard physical_equal(host, policy.host) &&
+            model.current_model_execution_account(host, material) is Ok(account) else {
+            return Err(CustodyLost)
+          }
+          let check : NativeLocalSourceReadCheck = (tuple, site) => {
+            self.work_source_read_authorization(
+              account,
+              connection,
+              tuple,
+              self.site_read_outcome(
+                account,
+                site,
+                tuple,
+                self.evaluate_read_account(account, tuple),
+              ),
+              NoSourceReadGrant,
+            )
+          }
+          guard authorize_recovered_effect_inputs(
+              principal,
+              connection,
+              selected.ordered,
+              check,
+            )
+            is Ok(_) else {
+            return Err(Journal(AuthorizationDenied))
+          }
+          Ok(())
+        })
+        if authorized is Err(issue) {
+          return Err(ResumeEffectJournal(issue))
+        }
+        selected
       }
-      selected
     }
     Ok({
       plan,

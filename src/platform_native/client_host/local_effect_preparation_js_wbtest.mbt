@@ -87,8 +87,10 @@ fn checked_single_effect_binding_refusal() -> (
   guard preparation.preparation is EffectComputation(prepared) else {
     fail("expected an Effect with one checked acquisition")
   }
-  let selection = select_native_local_registered_effect_inputs(prepared).unwrap()
-  assert_true(selection.empty_inputs() is None)
+  guard select_native_local_registered_effect_inputs(prepared)
+    is Ok(Acquisitions(acquisitions)) else {
+    fail("the checked input must require a reader binding")
+  }
   let readers = NativeLocalFileRun::new().request_source_readers(
     None,
     None,
@@ -101,7 +103,7 @@ fn checked_single_effect_binding_refusal() -> (
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  guard selection.bind_readers(readers, None, contracts)
+  guard acquisitions.bind_readers(readers, None, contracts)
     is Err(SourceInputUnavailable(0, 0) as issue) else {
     fail("the checked occurrence must refuse its unavailable reader")
   }
@@ -292,23 +294,15 @@ test "registered Effect preparation borrows Runtime assets before yielding its o
     fail("expected the original checked Effect")
   }
   let plan : NativeRegisteredEffectPlan = { members: [], }
-  let selection = select_native_local_registered_effect_inputs(prepared).unwrap()
-  let inputs = selection.empty_inputs().unwrap()
-  let readers = NativeLocalFileRun::new().request_source_readers(
-    None,
-    None,
-    declarations=None,
-  )
-  let recovered = selection
-    .bind_readers(readers, None, runtime.installed_contracts.unwrap())
-    .unwrap()
-  for original in [inputs, recovered] {
-    assert_true(physical_equal(original.prepared, prepared))
-    assert_true(original.ordered.is_empty())
-    assert_true(original.direct is None && original.protocols is None)
-    assert_true(original.project_selection is None && original.sites is None)
-    assert_true(original.installed_environment is None)
+  guard select_native_local_registered_effect_inputs(prepared)
+    is Ok(NoAcquisitions(inputs)) else {
+    fail("an Effect with no acquisitions must already have its bound inputs")
   }
+  assert_true(physical_equal(inputs.prepared, prepared))
+  assert_true(inputs.ordered.is_empty())
+  assert_true(inputs.direct is None && inputs.protocols is None)
+  assert_true(inputs.project_selection is None && inputs.sites is None)
+  assert_true(inputs.installed_environment is None)
   host.enter_local_host_phase(pair, HostRead).unwrap()
   let route = runtime
     .registered_file_effect_route_in_original_read(plan, inputs)

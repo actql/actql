@@ -196,11 +196,11 @@ async fn InstalledLocalSubmission::run_file_effect(
         },
       ),
     )
-    let source_inputs = match selection.empty_inputs() {
-      Some(inputs) => inputs
-      None => {
+    let source_inputs = match selection {
+      NoAcquisitions(inputs) => inputs
+      Acquisitions(acquisitions) => {
         let protocols = require_installed_local_submission(
-          selection
+          acquisitions
           .query_protocols_in_original_read(runtime)
           .map_err(issue => EffectPreparation(SourceSelection(issue))),
         )
@@ -214,7 +214,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         )
         require_installed_local_submission(
           self.with_request_preparation(journal, () => {
-            selection
+            acquisitions
             .bind_readers(readers, protocols, contracts)
             .map_err(issue => EffectPreparation(SourceBinding(issue)))
           }),

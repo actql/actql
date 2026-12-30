@@ -7,8 +7,9 @@ fn local_project_effect_inputs(
   let selection = @local_host.select_native_local_registered_effect_inputs(
     prepared,
   ).unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
-  if selection.empty_inputs() is Some(inputs) {
-    return inputs
+  let acquisitions = match selection {
+    NoAcquisitions(inputs) => return inputs
+    Acquisitions(acquisitions) => acquisitions
   }
   let protocols = match
     (
@@ -23,7 +24,7 @@ fn local_project_effect_inputs(
     None,
     declarations=project.active_source_declarations(),
   )
-  selection
+  acquisitions
   .bind_readers(readers, protocols, contracts)
   .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
 }

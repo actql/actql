@@ -12,16 +12,14 @@ fn LocalCommandBusinessPreparation::select_effect_inputs(
   @local_host.NativeRegisteredEffectInputs,
   @local_host.NativeLocalEffectPreparationIssue,
 ] raise ClientStop {
-  let selection = match
+  let acquisitions = match
     @local_host.select_native_local_registered_effect_inputs(prepared) {
-    Ok(value) => value
+    Ok(NoAcquisitions(inputs)) => return Ok(inputs)
+    Ok(Acquisitions(acquisitions)) => acquisitions
     Err(issue) => return Err(SourceSelection(issue))
   }
-  if selection.empty_inputs() is Some(inputs) {
-    return Ok(inputs)
-  }
   guard self.original.runtime is Some(runtime) else { return Err(Runtime) }
-  let protocols = match selection.query_protocols_in_original_read(runtime) {
+  let protocols = match acquisitions.query_protocols_in_original_read(runtime) {
     Ok(value) => value
     Err(issue) => return Err(SourceSelection(issue))
   }
@@ -39,7 +37,7 @@ fn LocalCommandBusinessPreparation::select_effect_inputs(
     declarations~,
   )
   self.original.with_business_request(self.capture, () => {
-    selection
+    acquisitions
     .bind_readers(readers, protocols, self.installed_contracts)
     .map_err(issue => SourceBinding(issue))
   })

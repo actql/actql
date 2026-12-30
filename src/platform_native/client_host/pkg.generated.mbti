@@ -5558,6 +5558,12 @@ pub(all) struct NativeRegisteredCreateTransport[Cause] {
 }
 pub fn[Cause] NativeRegisteredCreateTransport::capture_transport(Self[Cause]) -> Self[Unit]
 
+pub struct NativeRegisteredEffectAcquisitions {
+  // private fields
+}
+pub fn NativeRegisteredEffectAcquisitions::bind_readers(Self, NativeLocalRequestSourceReaders, (String, String)?, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn NativeRegisteredEffectAcquisitions::query_protocols_in_original_read(Self, NativeLocalPackagedRuntime) -> Result[(String, String)?, NativeLocalRegisteredEffectSelectionIssue]
+
 pub(all) struct NativeRegisteredEffectHttpRow {
   authority : String
   registration : String
@@ -5610,12 +5616,10 @@ pub(all) struct NativeRegisteredEffectSavedResponse {
   body : Bytes
 }
 
-pub struct NativeRegisteredEffectSelection {
-  // private fields
+pub(all) enum NativeRegisteredEffectSelection {
+  NoAcquisitions(NativeRegisteredEffectInputs)
+  Acquisitions(NativeRegisteredEffectAcquisitions)
 }
-pub fn NativeRegisteredEffectSelection::bind_readers(Self, NativeLocalRequestSourceReaders, (String, String)?, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
-pub fn NativeRegisteredEffectSelection::empty_inputs(Self) -> NativeRegisteredEffectInputs?
-pub fn NativeRegisteredEffectSelection::query_protocols_in_original_read(Self, NativeLocalPackagedRuntime) -> Result[(String, String)?, NativeLocalRegisteredEffectSelectionIssue]
 
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
