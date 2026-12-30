@@ -975,6 +975,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   await writeFile(join(project, input), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
   const runArgs = ['run', input, '--format', 'json', '--json'];
   const retainedRowCount = 160;
+  const retainedSubmission = 'previously-published-submission.json';
   let retainedResult: string[] | undefined;
   if (crash) {
     // The previous Run uses the exact same Program, with its own Run ID and
@@ -982,6 +983,15 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     const retained = json(await command(runArgs));
     assert.equal(retained.status, 'succeeded');
     retainedResult = ['result', retained.run_id, '--result', names[0]!, '--format', 'jsonl'];
+    const journal = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const rows = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+      assert.equal(rows.length, 1);
+      await writeFile(join(project, retainedSubmission), asBody(rows[0]!.body), {mode: 0o600, flag: 'wx'});
+    } finally {journal.close();}
+    const saved = json(await command(['--mode', 'local', 'lookup-submission',
+      '--submission-ref-file', retainedSubmission])) as Lookup;
+    assert.equal(saved.requestId, retained.run_id);
     const checked = json(await command(['status', retained.run_id, '--json']));
     assert.equal(checked.status, 'succeeded');
     assert.equal(checked.result_available, true);
@@ -1034,6 +1044,13 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       // The same published Run was physically confirmed above. While another
       // CLI holds the flock, its Journal status never repeats that confirmation.
       const published = json(await command(['status', retainedResult[1]!, '--json']));
+      const beforeReplay = runRows(db);
+      const retainedReplay = json(await command([...runArgs, '--submission-ref-file', retainedSubmission,
+        '--operation-attempt-id', 'replay-published-sibling']));
+      assert.equal(retainedReplay.run_id, retainedResult[1]);
+      assert.equal(retainedReplay.status, 'succeeded');
+      assert.equal(retainedReplay.control?.physical_stop, 'confirmed');
+      assert.deepEqual(runRows(db), beforeReplay);
       assert.equal(published.run_id, retainedResult[1]);
       assert.equal(published.status, 'succeeded');
       assert.equal(published.result_available, false);

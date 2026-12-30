@@ -66,7 +66,6 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   first : Bool,
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_operation(operation)
-  let retained_run_entrance = local_retained_run_entrance(operation, child)
   let checking = operation == "check"
   let status = local_run_observation_operation(operation)
   let explain = operation == "explain"
@@ -110,11 +109,8 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     roles,
     first && !retained_command,
   )
-  if !retained_command {
-    self.prepare_publication_entrance(
-      parent,
-      allow_journal_status=retained_run_entrance,
-    )
+  if !retained_command && local_cli_publication_work(operation) {
+    self.prepare_publication_entrance(parent)
   }
   if operation == "status" ||
     operation == "wait" ||

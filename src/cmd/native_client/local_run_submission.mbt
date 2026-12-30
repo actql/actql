@@ -172,7 +172,11 @@ fn local_run_submission_failure(
 // Caller flow only. These cases grant no acceptance, new identity or attempt.
 priv enum LocalRunSubmissionPreflight {
   FreshSubmissionInput
-  ExplicitSubmissionInput(LocalRunSubmission, @run_host.ClientSubmittedIntent)
+  ExplicitSubmissionInput(
+    LocalRunSubmission,
+    @run_host.ClientSubmittedIntent,
+    String,
+  )
   RetainedPreparation(String)
   RetainedSubmissionRun(
     @local_host.NativeClientSavedRunStateSelection,
@@ -361,7 +365,34 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
   let intent = self.construct_replayed_business_intent(
     input_root, operation, child,
   )
-  let name = optional(child, "request-name")
+  self.select_explicit_submission(
+    host,
+    capture,
+    configuration,
+    crypto,
+    selection,
+    intent,
+    scope,
+    optional(child, "request-name"),
+  )
+}
+
+///|
+// Select the original without reopening the caller's reference or Program.
+// After obtaining the Store writer this same election sees any intervening
+// committed intent, and the original scope must still allow submission.
+fn LocalCommandPreparationOriginal::select_explicit_submission(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  crypto : @local_crypto.Library,
+  selection : LocalRunSubmission,
+  intent : @run_host.ClientSubmittedIntent,
+  scope : String,
+  name : String?,
+) -> LocalRunSubmissionPreflight raise ClientStop {
+  let settings = configuration.settings
   let namespace_id = configuration.submission_namespace(capture)
   let observed = observe_local_submission_candidate(
     capture,
@@ -376,7 +407,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
     }),
   )
   match observed {
-    None => ExplicitSubmissionInput(selection, intent)
+    None => ExplicitSubmissionInput(selection, intent, scope)
     Some(record) => {
       let original_intent = @local_host.native_client_submitted_intent(record)
       if name is None &&
@@ -399,14 +430,15 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
             settings.connection,
           ),
         ) {
-        return ExplicitSubmissionInput(selection, original_intent)
+        return ExplicitSubmissionInput(selection, original_intent, scope)
       }
       match @local_host.native_local_submission_record_phase(record) {
         PreparationRefused =>
           local_stop_saved_preparation_refusal(capture, settings, scope, record)
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")
-        AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
+        AwaitingAdmission =>
+          ExplicitSubmissionInput(selection, original_intent, scope)
         HeldPreparation | AlreadyAdmitted(_) =>
           self.observe_retained_submission_record(
             host, capture, settings, crypto, record,
@@ -435,9 +467,6 @@ fn LocalCommandPreparationOriginal::observe_retained_submission_record(
       let model_recovery = local_host_result(
         capture.has_initial_model_recovery_in_original_read(admission, retained),
       )
-      if self.publication_entrance is None && !model_recovery {
-        stop("LocalPublicationStoreLockUnavailable")
-      }
       RetainedSubmissionRun(
         local_public_run_state_selection(
           host,
@@ -476,7 +505,7 @@ fn LocalCommandPreparationOriginal::prepare_initial_business_submission(
   let original = match preflight {
     RetainedPreparation(_) | RetainedSubmissionRun(_, _) =>
       return (preflight, None)
-    ExplicitSubmissionInput(selection, intent) => Some((selection, intent))
+    ExplicitSubmissionInput(selection, intent, _) => Some((selection, intent))
     FreshSubmissionInput => None
   }
   match

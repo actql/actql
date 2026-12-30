@@ -20,6 +20,7 @@ import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtu
 import {readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
+import {withHeldNativePublicationLock} from './fixtures/native-publication-lock.fixture.mjs';
 import matrix from './fixtures/installed-run-shape-cases.json' with {type: 'json'};
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 
@@ -718,9 +719,33 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(report.requests, 0);
     }
     const firstInline = naming && testCase.store && document.format === 'aql';
-    const submitted = entry === 'cli' ? await native('submit', 'run', ...(firstInline ? cliInline : input),
-      ...(cliNamedArgs ?? [...selection, '--operation-attempt-id', 'installed-shape']))
-      : await sdk(naming ? 'named-submit' : 'submit', 'submit');
+    const submitCli = (phase: string) => native(phase, 'run', ...(firstInline ? cliInline : input),
+      ...(cliNamedArgs ?? [...selection, '--operation-attempt-id', 'installed-shape']));
+    const submitted = entry === 'cli' ? await (async () => {
+      if (!naming || testCase.store) return submitCli('submit');
+      assert.equal(journalCounts(journal).client_runs, 0);
+      const concurrent = await Promise.allSettled([submitCli('submit'), submitCli('submit-overlap')]);
+      const winner = concurrent.find(reply => reply.status === 'fulfilled');
+      if (!winner) throw new AggregateError(concurrent.map(reply =>
+        reply.status === 'rejected' ? reply.reason : undefined), 'Neither first submission was admitted');
+      for (const reply of concurrent) {
+        if (reply.status === 'fulfilled') assert.deepEqual(reply.value, winner.value);
+        else {
+          const problem = reply.reason as {code?: number; stdout?: string; stderr?: string};
+          assert.equal(problem.code, 1);
+          assert.equal(problem.stdout, '');
+          assert.match(problem.stderr ?? '', /\b(?:LocalPublicationStoreLockUnavailable|LocalSubmissionAcceptanceUnknown)\b/u);
+        }
+      }
+      assert.notEqual(report.pids.submit, report.pids['submit-overlap']);
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const starts = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS started
+          FROM actql_records WHERE namespace='client_runs'`).all().map(row => row.started);
+        assert.deepEqual(starts, [1], 'one admitted original holds its physical-start claim');
+      } finally {database.close();}
+      return winner.value;
+    })() : await sdk(naming ? 'named-submit' : 'submit', 'submit');
     let state: State = entry === 'cli' ? submitted : submitted.state;
     assert(state.run_id);
     report.runId = state.run_id;
@@ -743,12 +768,24 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         const explainSaved = (phase: string) => native(phase, 'explain', '--run', state.run_id, '--json');
         const before = await explainSaved('explain-original-run');
         const replayInput = firstInline || document.format === 'json' ? input : cliInline;
-        const replays = await Promise.allSettled(['replay-first', 'replay-overlap'].map(label =>
-          native(label, 'run', ...replayInput, ...cliNamedArgs)));
+        const replayArguments = cliNamedArgs;
+        const replay = () => Promise.allSettled(['replay-first', 'replay-overlap'].map(label =>
+          native(label, 'run', ...replayInput, ...replayArguments)));
+        const beforeReplay = journalCounts(journal);
+        const replays = testCase.store ? await replay()
+          : await withHeldNativePublicationLock(join(project, 'results', '.actql-publication.lock'), async () => {
+            const observations = await replay();
+            await assert.rejects(native('fresh-under-publication-lock', 'run', ...input),
+              (error: {code?: number; stdout?: string; stderr?: string}) =>
+                error.code === 1 && error.stdout === '' &&
+                /\bLocalPublicationStoreLockUnavailable\b/u.test(error.stderr ?? ''));
+            return observations;
+          });
         for (const replay of replays) {
           if (replay.status === 'rejected') throw replay.reason;
           assert.deepEqual(replay.value, submitted);
         }
+        assert.deepEqual(journalCounts(journal), beforeReplay);
         assert.deepEqual(await explainSaved('explain-replayed-run'), before);
         const retained = await lookup('replayed-lookup');
         assert.deepEqual(retained.ref, ref);

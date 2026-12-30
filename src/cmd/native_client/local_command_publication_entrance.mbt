@@ -1,29 +1,17 @@
 ///|
 fn local_cli_publication_work(operation : String) -> Bool {
   local_quick_query_operation(operation) ||
-  ["run", "approve", "reject", "reconcile", "upgrade-policy", "new-submission"].contains(
+  ["approve", "reject", "reconcile", "upgrade-policy", "new-submission"].contains(
     operation,
   )
 }
 
 ///|
-fn local_retained_run_entrance(
-  operation : String,
-  child : @argparse.Matches,
-) -> Bool raise ClientStop {
-  operation == "run" &&
-  optional(child, "submission-ref-file") is Some(_) &&
-  optional(child, "operation-attempt-id") is Some(_)
-}
-
-///|
-/// Acquire the Store's existing lock before preparing or accepting a request.
-/// Journal-only observation and short cancellation never enter this gate.
-/// Saved Result readers use the existing Store and its delivery fence.
+/// Reserve a writer for commands which need it before selecting their work.
+/// Run selects its original in the Journal before reserving a writer.
 fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   self : Self,
   managed : String,
-  allow_journal_status~ : Bool = false,
 ) -> Unit raise ClientStop {
   let journal = self
     .command_journal()
@@ -31,12 +19,7 @@ fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   let outcome = local_host_result(
     self.with_command_journal_read(journal, (_, _) => {
       try {
-        ignore(
-          self.reserve_publication_entrance_in_read(
-            managed,
-            allow_journal_status~,
-          ),
-        )
+        ignore(self.reserve_publication_entrance_in_read(managed))
         Ok(())
       } catch {
         ClientStop(message) => Err(message)

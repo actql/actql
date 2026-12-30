@@ -416,13 +416,57 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   child : @argparse.Matches,
 ) -> LocalCommandPresentation raise ClientStop {
   let settings = configuration.settings
-  let original_store_held = self.publication_entrance is Some(_)
   let preflight = self.local_explicit_submission_preflight(
     host, capture, configuration, crypto, input_root, operation, child,
   )
-  if !original_store_held &&
-    preflight is (FreshSubmissionInput | ExplicitSubmissionInput(_, _)) {
-    stop("LocalPublicationStoreLockUnavailable")
+  let preflight = match preflight {
+    FreshSubmissionInput => {
+      ignore(self.reserve_publication_entrance_in_read(settings.state_parent))
+      preflight
+    }
+    ExplicitSubmissionInput(selection, intent, scope) => {
+      ignore(self.reserve_publication_entrance_in_read(settings.state_parent))
+      local_host_result(
+        capture.check_original_submission_account_in_original_read(),
+      )
+      if !local_run_operation_allowed(
+          host,
+          settings,
+          crypto,
+          scope,
+          "submit",
+          capture=Some(capture),
+        ) {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      self.select_explicit_submission(
+        host,
+        capture,
+        configuration,
+        crypto,
+        selection,
+        intent,
+        scope,
+        optional(child, "request-name"),
+      )
+    }
+    RetainedSubmissionRun(_, Some(_)) => {
+      ignore(
+        self.reserve_publication_entrance_in_read(
+          settings.state_parent,
+          allow_journal_status=true,
+        ),
+      )
+      preflight
+    }
+    RetainedSubmissionRun(reply, None) if !(reply.state().owner_observation()
+      is Some({ physical_stop_confirmed: true, .. })) => {
+      // An active writer keeps its existing exclusive recovery boundary.
+      ignore(self.reserve_publication_entrance_in_read(settings.state_parent))
+      preflight
+    }
+    // A stopped or held original can return its authorized Journal state.
+    _ => preflight
   }
   let (preflight, selection) = self.prepare_initial_business_submission(
     host, capture, configuration, runtime, crypto, input_root, operation, child,
@@ -433,7 +477,8 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     return PresentedCommand(wire)
   }
   if preflight is RetainedSubmissionRun(reply, model_recovery) {
-    let reply = if original_store_held && model_recovery is Some(recovery) {
+    let reply = if self.publication_entrance is Some(_) &&
+      model_recovery is Some(recovery) {
       let original = reply.original()
       self.run_original_model_resume(
         host,

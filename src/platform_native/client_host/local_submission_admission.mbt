@@ -304,29 +304,40 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
       // Recheck its Local Account here even within one retained Read.
       if authority is AdoptedPolicy(binding, _) && https_write is None {
         guard self.opening is JournalAcquired(host) &&
-          physical_equal(host, binding.host) &&
-          self.original_resources is Some(resources) else {
+          physical_equal(host, binding.host) else {
           return Err(Recording(Authority))
         }
-        let construction = Some(value => {
-          resources.prepare_account_construction(value)
-        })
-        let checked = self
-          .check_original_read_lifetime()
-          .bind(_ => host.session.check_account_source_original(construction))
-          .bind(_ => {
-            host.session.stage_configuration_after_read_custody(
-              require_existing=true,
-              construction~,
-            )
-          })
-        if checked is Err(issue) {
+        if self.check_original_submission_account_in_original_read()
+          is Err(issue) {
           return Err(Recording(Journal(issue)))
         }
       }
       Ok(PrepareRun(original))
     }
   }
+}
+
+///|
+/// Confirm the same physical Account and sealed configuration after acquiring
+/// a writer or returning from the intent COMMIT. The caller still must check
+/// the submission tuple under this Read. Observing the Account grants no work.
+pub fn NativeLocalJournalCapture::check_original_submission_account_in_original_read(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    self.original_resources is Some(resources) else {
+    return Err(CustodyLost)
+  }
+  let construction = Some(value => resources.prepare_account_construction(value))
+  self
+  .check_original_read_lifetime()
+  .bind(_ => host.session.check_account_source_original(construction))
+  .bind(_ => {
+    host.session.stage_configuration_after_read_custody(
+      require_existing=true,
+      construction~,
+    )
+  })
 }
 
 ///|

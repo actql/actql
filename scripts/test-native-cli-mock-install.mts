@@ -2,7 +2,7 @@
 // this independently of source-free acceptance on the same prepared Native
 // release. Missing suppliers or approval continuation are failures.
 import assert from 'node:assert/strict';
-import {execFile, spawn} from 'node:child_process';
+import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {lstat, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
@@ -17,6 +17,7 @@ import {checkoutState} from './packed-client-packages.mjs';
 import {verifyNativeCliRelease, withNativeMockReleaseAdmission, originalNativeMockReleaseAdmission} from './native-cli-release.mjs';
 import {serveNativeMockCampaign} from './native-mock-campaign.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
+import {withHeldNativePublicationLock} from './fixtures/native-publication-lock.fixture.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stageOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
@@ -172,15 +173,9 @@ async function observeInstalledCancellationWhileStoreLocked(
     .filter(entry => entry.isFile() && entry.name === '.actql-publication.lock');
   assert.equal(locks.length, 1, 'the installed original owns one Publication Store lock');
   const lockPath = join(locks[0]!.parentPath, locks[0]!.name);
-  const holder = spawn('python3', ['-c',
-    'import fcntl, sys; lock = open(sys.argv[1]); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB); print("held", flush=True); sys.stdin.buffer.read(1)',
-    lockPath], {stdio: ['pipe', 'pipe', 'inherit']});
-  const closed = once(holder, 'close');
   const args = [...selector, '--expected-revision', before.controlRevision,
     '--cancel-id', 'cancel-while-locked'];
-  try {
-    const [held] = await Promise.race([once(holder.stdout, 'data'), closed]);
-    assert.equal(String(held).trim(), 'held');
+  await withHeldNativePublicationLock(lockPath, async () => {
     const reply = JSON.parse(await command(['--mode', 'local', 'cancel', ...args,
       '--operation-attempt-id', 'cancel-while-locked-attempt']));
     assert.equal(reply.action, 'accepted');
@@ -195,13 +190,7 @@ async function observeInstalledCancellationWhileStoreLocked(
     const lookup = JSON.parse(await command(['--mode', 'local', 'lookup-cancellation', ...args]));
     assert.deepEqual(lookup.cancelRef, reply.cancelRef);
     assert.equal(lookup.action, 'accepted');
-    assert.equal(holder.exitCode, null);
-  } finally {
-    holder.stdin.end();
-    const [code, signal] = await closed;
-    assert.equal(signal, null);
-    assert.equal(code, 0);
-  }
+  });
   return {held: true, accepted: true, status: 'cancelled', original: started.run_id};
 }
 

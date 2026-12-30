@@ -927,13 +927,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("journal-open"),
   )
   |> ignore
-  let retained_run_entrance = local_retained_run_entrance(operation, child)
   let running_program = operation == "run"
   if local_cli_publication_work(operation) {
-    self.prepare_publication_entrance(
-      settings.state_parent,
-      allow_journal_status=retained_run_entrance,
-    )
+    self.prepare_publication_entrance(settings.state_parent)
   }
   if operation == "status" ||
     operation == "wait" ||

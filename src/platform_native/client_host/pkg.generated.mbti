@@ -3402,6 +3402,7 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(Self
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::check_original_model_http_task_in_original_read(Self, @check_environment.ModelTaskContract, Array[NativeModelHttpConfiguration], @check_environment.ModelTaskLimits) -> Bool
+pub fn NativeLocalJournalCapture::check_original_submission_account_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn[I] NativeLocalJournalCapture::checked_static_model_tasks(Self, @client_local_host.ClientRequestPreparation[I], I, NativeStaticModelSettings) -> Bool
 pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, (NativeClientWorkFirstStart) -> Unit, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, () -> String, (@run_publication_host.ClientModelResumePreparationOriginal) -> Result[NativeOriginalModelResumeSelection[Work], Issue], (NativeLocalAdoptionIssue) -> Issue, lease_ms? : Int64, account_source~ : NativeOriginalModelAccount) -> Result[(Work, NativeOriginalModelContinuation), Issue]
