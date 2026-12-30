@@ -5,13 +5,15 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
   let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
   defer close()
   let account = @utf8.encode(wire)
-  let problems : Array[NativeLocalEffectPreparationIssue] = [
-    Compilation(Compilation(Graph(ContractMismatch))),
-    SourceSelection(SourceOccurrence(UnsupportedShape)),
-    Construction(Managed(Unsupported)),
-    RegisteredPlan(Unsupported),
+  let compilation_problem = ("ACTQL_E_PREPARATION_FAILED", "operation_failed")
+  let unsupported = ("ClientProgramUnsupported", "implementation_limit")
+  let problems : Array[(NativeLocalEffectPreparationIssue, (String, String))] = [
+    (Compilation(Compilation(Graph(ContractMismatch))), compilation_problem),
+    (SourceSelection(SourceOccurrence(UnsupportedShape)), compilation_problem),
+    (Construction(Managed(Unsupported)), unsupported),
+    (RegisteredPlan(Unsupported), unsupported),
+    (ImplementationUnavailable, unsupported),
   ]
-  let problem = ("ACTQL_E_PREPARATION_FAILED", "operation_failed")
   let observations = []
   capture
   .with_original_read(_ => {
@@ -30,7 +32,8 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
     let policy = capture
       .bind_configured_https_write_policy_in_original_read(write)
       .unwrap()
-    for index, issue in problems {
+    for index, item in problems {
+      let (issue, problem) = item
       let nonce = "effect-preparation-phase-" + index.to_string()
       let reference = prepare_native_client_submission_reference(epoch, nonce).unwrap()
       let original = capture
@@ -87,12 +90,14 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
       let disclosed = capture
         .read_policy_preparation_refusal_in_original_read(policy, scope, saved)
         .unwrap()
-      observations.push((reference, original.revision, saved, disclosed))
+      observations.push(
+        (reference, original.revision, saved, disclosed, problem),
+      )
     }
   })
   .unwrap()
   assert_eq(observations.length(), problems.length())
-  for (reference, before, saved, disclosed) in observations {
+  for (reference, before, saved, disclosed, problem) in observations {
     assert_eq(saved.reference.wire, reference.wire)
     assert_eq(saved.revision, before + 1L)
     assert_true(saved.run_admission is None)
@@ -109,7 +114,7 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
         )
         .unwrap()
       observations.map(observation => {
-        let (reference, _, saved, _) = observation
+        let (reference, _, saved, _, problem) = observation
         let observed = capture
           .lookup_submitted_intent_in_original_read(
             "operator",
@@ -124,11 +129,11 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
         guard observed is Submitted(original) else {
           abort("Expected the same stored refusal")
         }
-        (saved, original)
+        (saved, original, problem)
       })
     })
     .unwrap()
-  for (saved, original) in reopened {
+  for (saved, original, problem) in reopened {
     assert_eq(original.reference.wire, saved.reference.wire)
     assert_eq(original.revision, saved.revision)
     assert_eq(original.preparation_problem, Some(problem))

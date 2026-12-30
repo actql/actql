@@ -339,25 +339,18 @@ async fn local_submission_start(
     let preparation = business.preparation
     guard @local_host.native_client_submitted_preparation(preparation)
       is Computation(prepared) else {
-      match
-        local_effect_prepare_start(
-          host,
-          settings,
-          crypto,
-          preparation,
-          reference,
-          original,
-          run,
-          scope,
-          business~,
-        ) {
-        AlreadyAccepted => return observe_original()
-        AuthoritySupplierUnavailable => ()
-      }
-      // A Native Model original may already own accepted/started Source work.
-      // Its remaining continuation is still unavailable; never report that
-      // partial work as a completed Run, checkpoint, write or retry permit.
-      stop("LocalEffectAuthoritySupplierUnavailable")
+      local_effect_prepare_start(
+        host,
+        settings,
+        crypto,
+        preparation,
+        reference,
+        original,
+        run,
+        scope,
+        business~,
+      )
+      return observe_original()
     }
     let model = business.configured_model_compilation(prepared)
     guard business.profile is Some(profile) else {

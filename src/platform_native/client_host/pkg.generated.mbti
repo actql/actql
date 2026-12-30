@@ -2351,6 +2351,7 @@ pub(all) struct NativeLocalEffectPreparationCustody {
 pub(all) enum NativeLocalEffectPreparationIssue {
   Original
   Runtime
+  ImplementationUnavailable
   SourceSelection(NativeLocalRegisteredEffectSelectionIssue)
   Compilation(NativeLocalEffectCompilationIssue)
   ModelWork(NativeClientMockModelIssue)
@@ -2368,11 +2369,6 @@ pub(all) struct NativeLocalEffectPreparationMaterial {
   valid_until : String
   models : Array[NativeLocalEffectModelInput]
   values : @client_local_host.ClientLocalValuesInstallationData?
-}
-
-pub(all) enum NativeLocalEffectPreparationOutcome {
-  EffectAdopted
-  EffectImplementationUnavailable
 }
 
 pub(all) enum NativeLocalEffectPreparationRoute {
@@ -3491,7 +3487,7 @@ pub fn NativeLocalJournalCapture::original_session(Self) -> NativeLocalAdoptionS
 pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Result[T, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue], account_source~ : NativeOriginalModelAccount) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
-pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledSequenceContracts, NativeLocalEffectPreparationMaterial, NativeLocalEffectPreparationRoute, NativeLocalEffectPreparationCustody, String, () -> String) -> Result[NativeLocalEffectPreparationOutcome, NativeLocalEffectPreparationIssue]
+pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledSequenceContracts, NativeLocalEffectPreparationMaterial, NativeLocalEffectPreparationRoute, NativeLocalEffectPreparationCustody, String, () -> String) -> Result[Unit, NativeLocalEffectPreparationIssue]
 pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(Self, NativeLocalPackagedRuntime, ArrayView[LocalModelHttpInstallationSettings], @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E, registered? : NativeRegisteredEffectPlan?, listings~ : NativeLocalListingOrigins) -> Result[Array[NativeLocalEffectModelInput], E]
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(Self, LocalProjectMockSourceDeclaration, String, include_listings~ : Bool, effect_runtime_cid? : String?, current? : () -> Bool) -> Result[(LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]), NativeLocalFileWriteInstallationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_site_installation(Self, (String) -> String?) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue]

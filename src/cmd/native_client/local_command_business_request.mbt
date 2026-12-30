@@ -466,10 +466,7 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
   registered_effect : @local_host.NativeRegisteredEffectPlan?,
   registered_inputs : @local_host.NativeRegisteredEffectInputs?,
   installation : LocalRunInstallation,
-) -> Result[
-  @local_host.NativeLocalEffectPreparationOutcome,
-  @local_host.NativeLocalEffectPreparationIssue,
-] raise ClientStop {
+) -> Result[Unit, @local_host.NativeLocalEffectPreparationIssue] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&

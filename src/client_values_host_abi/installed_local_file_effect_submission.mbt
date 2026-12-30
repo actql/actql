@@ -299,7 +299,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       }
       _ => EffectPreflightOnly(source_inputs)
     }
-    let selected = require_installed_local_submission(
+    require_installed_local_submission(
       self.with_request_preparation(journal, () => {
         journal
         .prepare_effect_work_in_request(
@@ -338,9 +338,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         .map_err(issue => EffectPreparation(issue))
       }),
     )
-    guard selected is EffectAdopted &&
-      self.effect_work is Some(work) &&
-      self.managed is Some(managed) else {
+    guard self.effect_work is Some(work) && self.managed is Some(managed) else {
       return Err(UnsupportedProfile)
     }
     let mut proposal = None

@@ -42,18 +42,13 @@ pub(all) struct NativeLocalEffectPreparationCustody {
 pub(all) enum NativeLocalEffectPreparationIssue {
   Original
   Runtime
+  ImplementationUnavailable
   SourceSelection(NativeLocalRegisteredEffectSelectionIssue)
   Compilation(NativeLocalEffectCompilationIssue)
   ModelWork(NativeClientMockModelIssue)
   Construction(NativeLocalFileEffectPlanIssue)
   RegisteredPlan(@local.ClientInstalledManagedRunIssue)
   Adoption(NativeLocalFileEffectAdoptionIssue)
-}
-
-///|
-pub(all) enum NativeLocalEffectPreparationOutcome {
-  EffectAdopted
-  EffectImplementationUnavailable
 }
 
 ///|
@@ -70,10 +65,7 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   custody : NativeLocalEffectPreparationCustody,
   principal : String,
   clock : () -> String,
-) -> Result[
-  NativeLocalEffectPreparationOutcome,
-  NativeLocalEffectPreparationIssue,
-] {
+) -> Result[Unit, NativeLocalEffectPreparationIssue] {
   guard native_client_submitted_preparation(material.preparation)
     is EffectComputation(prepared) &&
     @resources.preparation_body_borrow_value(body) is Some(original) &&
@@ -162,12 +154,9 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
       }
       result.map_err(issue => Adoption(issue))
     }
-    EffectPreflightOnly(_) => return Ok(EffectImplementationUnavailable)
+    EffectPreflightOnly(_) => return Err(ImplementationUnavailable)
   }
-  adopted.map(pair => {
-    (custody.retain_run)(pair.1)
-    EffectAdopted
-  })
+  adopted.map(pair => (custody.retain_run)(pair.1))
 }
 
 ///|
@@ -187,8 +176,7 @@ fn NativeLocalEffectPreparationIssue::submission_refusal(
       confirmed_compilation_failure()
     SourceSelection(SourceOccurrence(WorkLimit)) => source_preparation_limit()
     Compilation(issue) => issue.submission_refusal()
-    Construction(Managed(Unsupported)) | RegisteredPlan(Unsupported) =>
-      confirmed_compilation_failure()
+    ImplementationUnavailable => unsupported_source_plan()
     Construction(Managed(issue)) | RegisteredPlan(issue) =>
       managed_source_plan_refusal(issue)
     Construction(

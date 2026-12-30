@@ -1,13 +1,4 @@
 ///|
-// Only actual CLI outcomes: an authenticated accepted original is observed
-// through its existing lookup. A newly saved waiting checkpoint is still
-// neither approval nor a completed mutation.
-priv enum LocalEffectPreflightStatus {
-  AlreadyAccepted
-  AuthoritySupplierUnavailable
-}
-
-///|
 fn[T] local_effect_compilation_result(
   result : Result[T, @local_host.NativeLocalEffectCompilationIssue],
 ) -> T raise ClientStop {
@@ -46,13 +37,14 @@ fn[T] local_effect_compilation_result(
 fn LocalCommandPreparationOriginal::effect_preparation_stop(
   self : Self,
   issue : @local_host.NativeLocalEffectPreparationIssue,
-) -> Bool raise ClientStop {
+) -> Unit raise ClientStop {
   match issue {
     Compilation(EffectModelPreparation(cause)) =>
       stop(self.effect_model_plan_stop(cause))
     Compilation(cause) => local_effect_compilation_result(Err(cause))
     Original => stop("LocalBusinessOriginalUnavailable")
     Runtime => stop("LocalOriginalEffectPlanUnavailable")
+    ImplementationUnavailable => stop("LocalEffectAuthoritySupplierUnavailable")
     SourceSelection(cause) =>
       self.require_effect_sources(Err(cause.managed_issue()))
     ModelWork(cause) => {
@@ -98,12 +90,9 @@ fn local_effect_request_identity(
 }
 
 ///|
-// AlreadyAccepted means only authenticated retained acceptance requiring lookup.
-// AuthoritySupplierUnavailable records completed preflight, never admission or
-// a retry permit; other unsupported/refused conditions still raise.
-// Called by the actual CLI Effect preparation branch. The installed Native
-// Model path accepts the same originals and captures its actual file Sources.
-// Other profiles remain preflight-only. No branch issues approval or a grant.
+// An original already accepted by the Host returns to the same lookup.
+// Fresh preparation transfers custody only after a supported implementation
+// has been adopted inside the original Read.
 async fn local_effect_prepare_start(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
@@ -115,7 +104,7 @@ async fn local_effect_prepare_start(
   scope : String,
   business~ : LocalCommandBusinessPreparation,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
-) -> LocalEffectPreflightStatus raise ClientStop {
+) -> Unit raise ClientStop {
   let submitted_cid = @run_host.client_submitted_intent_cid(
     @local_host.native_client_submitted_intent(submitted),
   )
@@ -168,7 +157,7 @@ async fn local_effect_prepare_start_with_clocks(
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
   submitted_input_cid~ : String,
   submitted~ : @local_host.NativeClientSubmittedIntentRecord,
-) -> LocalEffectPreflightStatus raise ClientStop {
+) -> Unit raise ClientStop {
   let submit_allowed = () => {
     local_submit_allowed(host, settings, crypto, scope, business=Some(business))
   }
@@ -203,7 +192,7 @@ async fn local_effect_prepare_start_with_clocks(
       if !submit_allowed() {
         stop("LocalSubmissionAuthorizationDenied")
       }
-      return AlreadyAccepted
+      return
     }
     Ok(PrepareCompiledRun(retention, issued_at, until)) =>
       ({ ..installed, retention, }, issued_at, until)
@@ -252,9 +241,8 @@ async fn local_effect_prepare_start_with_clocks(
       )
     Err(issue) => (Err(issue), None)
   }
-  let native_effect = match prepared_effect {
-    Ok(EffectAdopted) => true
-    Ok(EffectImplementationUnavailable) => false
+  match prepared_effect {
+    Ok(_) => ()
     Err(issue) => {
       let origin : @local_host.NativeLocalEffectPreparationSubmission = if target_recovery
         is Some(_) {
@@ -287,24 +275,20 @@ async fn local_effect_prepare_start_with_clocks(
   if !submit_allowed() {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  if native_effect {
-    let submission : @local_host.NativeLocalFileEffectSubmission = {
-      reference,
-      preparation,
-      issued_at: now,
-      now: epoch_now(),
-    }
-    business.run_file_effect(
-      run,
-      binding,
-      submission,
-      registered_effect~,
-      registered_inputs~,
-      target_recovery~,
-    )
-    return AlreadyAccepted
+  let submission : @local_host.NativeLocalFileEffectSubmission = {
+    reference,
+    preparation,
+    issued_at: now,
+    now: epoch_now(),
   }
-  AuthoritySupplierUnavailable
+  business.run_file_effect(
+    run,
+    binding,
+    submission,
+    registered_effect~,
+    registered_inputs~,
+    target_recovery~,
+  )
 }
 
 ///|

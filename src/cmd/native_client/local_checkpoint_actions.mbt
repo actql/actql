@@ -848,24 +848,21 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
       resumed_input=Some(original),
       target_read~,
     )
-    guard local_effect_prepare_start(
-        host,
-        settings,
-        crypto,
-        business.preparation,
-        selected.reference(),
-        original,
-        business.run_installation,
-        business.scope,
-        business~,
-        target_recovery=Some({
-          selected,
-          answer_origin: @local_host.AdoptedLocalCheckpointAnswer,
-        }),
-      )
-      is AlreadyAccepted else {
-      stop("LocalEffectAuthoritySupplierUnavailable")
-    }
+    local_effect_prepare_start(
+      host,
+      settings,
+      crypto,
+      business.preparation,
+      selected.reference(),
+      original,
+      business.run_installation,
+      business.scope,
+      business~,
+      target_recovery=Some({
+        selected,
+        answer_origin: @local_host.AdoptedLocalCheckpointAnswer,
+      }),
+    )
     PresentedCommand(
       self.target_resume_status_in_original_read(
         capture,
