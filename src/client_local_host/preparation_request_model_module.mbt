@@ -681,8 +681,12 @@ fn[I] prepare_request_model_terminal_content_demand(
           input,
           compiled,
           component,
-          component.max_rows,
-          () => client_terminal_serialization_workspace_limits(component),
+          () => {
+            client_terminal_serialization_workspace_limits(
+              component,
+              input_rows=component.max_rows,
+            )
+          },
         ) {
         Ok(value) => value
         Err(Policy) => raise Installed(InsufficientCapacity)

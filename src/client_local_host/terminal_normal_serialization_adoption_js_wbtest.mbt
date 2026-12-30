@@ -361,7 +361,7 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       f.compiled,
       f.definition,
     ).unwrap()
-    assert_eq(selected.terminal_output.unwrap().generation_rows, count)
+    assert_eq(selected.terminal_output.unwrap().generation_rows, 10001)
     assert_eq(selected.execution.rows.max_rows, count)
     complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
     assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
@@ -420,6 +420,25 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       }
     }
     let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
+    let output = completed.unwrap()
+    let cursor = @execution.start_completed_serialization_measure(
+      output,
+      demand.limits.export_limits.values,
+    ).unwrap()
+    let geometry = for _ in 0..<1000 {
+      let (result, _) = @execution.advance_completed_serialization_measure(
+        cursor, 1024,
+      )
+      if result.unwrap() is Some(geometry) {
+        break geometry
+      }
+    } nobreak {
+      fail("the completed Relation must supply its original dimensions")
+    }
+    let demand = fund_terminal_serialization_input(
+      run, selected, output, geometry,
+    ).unwrap()
+    assert_eq(demand.limits.export_limits.max_rows, count)
     let encoder = @publication_host.start_client_serialization_encoder(
       graph.barrier,
       max_rows=demand.generation_rows,
@@ -692,7 +711,6 @@ test "Content output demand exact and one-short fund the constructor before any 
         f.input,
         f.compiled,
         @publication_host.client_compiled_run_serialization(f.compiled).unwrap(),
-        10000,
         () => {
           projections.val += 1
           Some(client_serialization_workspace_ceiling(10000, 10000000))
@@ -718,9 +736,6 @@ test "Content output demand exact and one-short fund the constructor before any 
         let demand = selected.unwrap()
         assert_eq(demand.limits.generation_bytes, 128)
         assert_eq(demand.limits.export_limits.max_rows, 2)
-        assert_eq(demand.limits.export_limits.values.max_nodes, 7)
-        assert_eq(demand.limits.export_limits.payload_wire.max_nodes, 5)
-        assert_eq(demand.limits.export_limits.logical_wire.max_nodes, 8)
         assert_eq(demand.limits.export_limits.values.max_text_bytes, 10000000)
         assert_eq(demand.limits.export_limits.payload_wire.max_bytes, 10000000)
         assert_eq(
@@ -759,7 +774,6 @@ test "Content output demand rejects foreign input compiler and same-body other G
           f.compiled
         },
       ).unwrap(),
-      10000,
       () => {
         projections.val += 1
         Some(client_serialization_workspace_ceiling(10000, 10000000))
@@ -790,7 +804,6 @@ test "Content output demand preserves original current failure on both sides and
       f.input,
       f.compiled,
       graph,
-      10000,
       () => {
         projections.val += 1
         reentry.val = prepare_request_serialization_output_limits(
@@ -798,7 +811,6 @@ test "Content output demand preserves original current failure on both sides and
             f.input,
             f.compiled,
             graph,
-            10000,
             () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
           )
           is Err(ForeignOriginal)
@@ -817,7 +829,6 @@ test "Content output demand preserves original current failure on both sides and
         f.input,
         f.compiled,
         graph,
-        10000,
         () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
       )
       is Err(Capacity(_)),
@@ -840,7 +851,6 @@ test "Content output demand preserves original current failure on both sides and
     f.input,
     f.compiled,
     @publication_host.client_compiled_run_serialization(f.compiled).unwrap(),
-    10000,
     () => {
       after_projection.val = true
       Some(client_serialization_workspace_ceiling(10000, 10000000))
@@ -854,7 +864,7 @@ test "Content output demand preserves original current failure on both sides and
 }
 
 ///|
-test "Content output demand sizes a bounded nested schema and refuses checked scalar overflow" {
+test "Content startup defers the row representation even for a large checked ceiling" {
   let nested =
     #|{"version":"actql/0.1","id":"request-content-compilation","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"array","nullable":false,"items":{"type":"number","nullable":false},"max_items":2}},"rows":[{"id":[2]},{"id":[1]}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let f = request_serialization_plan_fixture(text=nested)
@@ -863,13 +873,10 @@ test "Content output demand sizes a bounded nested schema and refuses checked sc
     f.input,
     f.compiled,
     @publication_host.client_compiled_run_serialization(f.compiled).unwrap(),
-    1,
     () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
   ).unwrap()
-  assert_eq(demand.generation_rows, 1)
-  assert_eq(demand.limits.export_limits.max_rows, 1)
-  assert_eq(demand.limits.export_limits.values.max_nodes, 6)
-  assert_eq(demand.limits.export_limits.payload_wire.max_nodes, 5)
+  assert_eq(demand.generation_rows, 2)
+  assert_eq(demand.limits.export_limits.max_rows, 2)
   assert_true(
     @execution.execution_capacity_execution_bytes(demand.capacity) < 536870912L,
   )
@@ -885,7 +892,6 @@ test "Content output demand sizes a bounded nested schema and refuses checked sc
     f.input,
     f.compiled,
     @publication_host.client_compiled_run_serialization(f.compiled).unwrap(),
-    2147483647,
     () => {
       Some({
         ..profile,
@@ -893,13 +899,9 @@ test "Content output demand sizes a bounded nested schema and refuses checked sc
       })
     },
   )
-  guard selected is Err(SerializationOutputLimit as issue) else {
-    fail("checked output geometry did not refuse its fixed limit")
-  }
-  assert_eq(
-    ClientRequestProgramPlanIssue::Preparation(issue).model_module_preparation_refusal(),
-    Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit")),
-  )
+  let startup = selected.unwrap()
+  assert_eq(startup.generation_rows, 2147483647)
+  assert_true(startup.capacity.execution_bytes < 536870912L)
   terminal_output_fixture_cleanup(f)
 }
 
@@ -911,13 +913,9 @@ test "Model output demand shares the same funded checked input projection with c
     f.input,
     f.compiled,
     f.graph.serialization.unwrap(),
-    10000,
     () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
   ).unwrap()
   assert_eq(demand.limits.export_limits.max_rows, 1)
-  assert_eq(demand.limits.export_limits.values.max_nodes, 8)
-  assert_eq(demand.limits.export_limits.payload_wire.max_nodes, 5)
-  assert_eq(demand.limits.export_limits.payload_wire.max_columns, 3)
   assert_eq(demand.limits.generation_bytes, 128)
   assert_true(
     @execution.execution_capacity_execution_bytes(demand.capacity) < 536870912L,
@@ -942,19 +940,15 @@ test "Content output demand preserves a lower generation row ceiling and refuses
     f.input,
     f.compiled,
     graph,
-    1,
     () => {
       Some({
         ..template,
-        export_limits: { ..template.export_limits, max_rows: 10, },
+        export_limits: { ..template.export_limits, max_rows: 1, },
       })
     },
   ).unwrap()
   assert_eq(demand.generation_rows, 1)
   assert_eq(demand.limits.export_limits.max_rows, 1)
-  assert_eq(demand.limits.export_limits.values.max_nodes, 4)
-  assert_eq(demand.limits.export_limits.payload_wire.max_nodes, 3)
-  assert_eq(demand.limits.export_limits.logical_wire.max_nodes, 6)
   let selected = prepare_request_serialization_plan(
     f.parent,
     f.input,
@@ -1005,4 +999,111 @@ test "Content output demand preserves a lower generation row ceiling and refuses
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   assert_true(bound is Err(Encoding(ContentRowLimit)))
+}
+
+///|
+test "terminal serialization extends its original reservation by completed input and refuses a byte short" {
+  let f = request_serialization_plan_fixture()
+  let selected = prepare_request_terminal_serialization_plan(
+    f.parent,
+    f.input,
+    f.request,
+    f.compiled,
+    f.definition,
+  ).unwrap()
+  complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
+  let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
+  let (_, prefix, demand) = start_installed_managed_terminal_serialization(
+    run,
+    f.request,
+    f.compiled,
+    f.definition,
+  ).unwrap()
+  let output = for _ in 0..<1000 {
+    match advance_client_serialization_prefix(prefix, 4).unwrap() {
+      @local.Complete(output, ..) => break output
+      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
+      _ => fail("the original prefix must complete")
+    }
+  } nobreak {
+    fail("the original prefix did not complete")
+  }
+  let measure = @execution.start_completed_serialization_measure(
+    output,
+    demand.limits.export_limits.values,
+  ).unwrap()
+  let geometry = for _ in 0..<1000 {
+    let (value, work) = @execution.advance_completed_serialization_measure(
+      measure, 1,
+    )
+    assert_true(work <= 1)
+    if value.unwrap() is Some(geometry) {
+      break geometry
+    }
+  } nobreak {
+    fail("the original measurement did not complete")
+  }
+  let barrier = @publication_host.client_compiled_run_serialization(f.compiled).unwrap().barrier
+  let actual = measure_client_serialization_workspace(
+    barrier,
+    output,
+    demand.limits,
+    geometry,
+  ).unwrap()
+  assert_eq(actual.export_limits.max_rows, 2)
+  assert_true(
+    actual.export_limits.payload_wire.max_bytes <
+    demand.limits.export_limits.payload_wire.max_bytes,
+  )
+  assert_true(
+    actual.export_limits.payload_wire.max_nodes <
+    demand.limits.export_limits.payload_wire.max_nodes,
+  )
+  assert_eq(actual.generation_bytes, demand.limits.generation_bytes)
+  let foreign = @execution.restrict_completed_output(output, () => true)
+  assert_true(
+    measure_client_serialization_workspace(
+      barrier,
+      foreign,
+      demand.limits,
+      geometry,
+    )
+    is None,
+  )
+  let startup = client_serialization_start_capacity(demand.limits).unwrap()
+  let actual_bytes = client_serialization_workspace_capacity(actual).unwrap().execution_bytes -
+    startup.execution_bytes
+  assert_true(actual_bytes > 0L)
+  let before = @resources.ledger_usage(prefix.ledger)
+  let limit = @resources.ledger_admission_limits(prefix.ledger).execution_bytes
+  let blocker = @resources.reserve_capacity(
+    prefix.ledger,
+    0L,
+    limit - before.reserved_execution_bytes - actual_bytes + 1L,
+  ).unwrap()
+  assert_true(
+    fund_terminal_serialization_input(run, selected, output, geometry)
+    is Err(Ledger(ExecutionLimit)),
+  )
+  @resources.settle_capacity(prefix.ledger, blocker).unwrap()
+  let blocker = @resources.reserve_capacity(
+    prefix.ledger,
+    0L,
+    limit - before.reserved_execution_bytes - actual_bytes,
+  ).unwrap()
+  let measured = fund_terminal_serialization_input(
+    run, selected, output, geometry,
+  ).unwrap()
+  assert_eq(measured.limits.export_limits.max_rows, 2)
+  assert_eq(
+    @resources.ledger_usage(prefix.ledger).reserved_execution_bytes,
+    limit,
+  )
+  @resources.settle_capacity(prefix.ledger, blocker).unwrap()
+  assert_true(
+    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
+  )
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }

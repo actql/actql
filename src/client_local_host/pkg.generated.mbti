@@ -464,8 +464,6 @@ pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) ->
 
 pub fn[I] client_request_whole_file_source(ClientRequestWholeFileInput[I]) -> @sourceview_resolution.SourceAcquisition
 
-pub fn client_serialization_input_row_bound(@run_publication_host.ClientSerializationPlanGraph) -> Int32?
-
 pub fn client_serialization_prefix_capacity(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_serialization_prefix_work(ClientSerializationPrefix) -> Result[Int64, @local.ManagedProviderWorkIssue]
@@ -659,6 +657,8 @@ pub fn[I] finish_request_computation_preparation(ClientRequestPreparation[I], I,
 pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, control_geometry? : (Int64, Int64), http_body_returned? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
+
+pub fn fund_terminal_serialization_input(ClientInstalledManagedRun, ClientInstalledManagedSerializationPreparation, @execution_relation.CompletedOutput, @execution_relation.CompletedSerializationGeometry) -> Result[ClientSerializationOutputDemand, ClientInstalledManagedRunIssue]
 
 pub fn fund_terminal_serialization_store(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.ExecutionCapacity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -1496,7 +1496,7 @@ pub fn[I] prepare_request_serialization_compilation(ClientRequestPreparation[I],
 
 pub fn[I] prepare_request_serialization_graph(ClientRequestPreparation[I], I, Int32, Int32, String, String, Int32, Int32, Bool, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, model_occurrence? : @run_publication_host.ClientInferOccurrence?) -> @run_publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue
 
-pub fn[I] prepare_request_serialization_output_limits(ClientRequestPreparation[I], I, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationPlanGraph, Int32, () -> ClientSerializationWorkspaceLimits?, terminal? : Bool) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue]
+pub fn[I] prepare_request_serialization_output_limits(ClientRequestPreparation[I], I, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationPlanGraph, () -> ClientSerializationWorkspaceLimits?, terminal? : Bool) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue]
 
 pub fn[I] prepare_request_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?, whole_plan? : ClientInstalledManagedCapturePlan?) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
 

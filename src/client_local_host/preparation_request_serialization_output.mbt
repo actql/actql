@@ -66,6 +66,60 @@ pub(all) struct ClientSerializationOutputDemand {
 }
 
 ///|
+fn client_serialization_output_start(
+  component : @publication_host.ClientSerializationPlanGraph,
+  profile : ClientSerializationWorkspaceLimits,
+  terminal : Bool,
+) -> ClientSerializationOutputDemand? {
+  let (rows, bytes) = @lower.serialization_author_guards(component.barrier)
+  let limits = {
+    ..profile,
+    generation_bytes: bytes
+    .map(value => {
+      Int64::min(
+        value,
+        Int32::min(profile.generation_bytes, component.max_bytes).to_int64(),
+      ).to_int()
+    })
+    .unwrap_or(Int32::min(profile.generation_bytes, component.max_bytes)),
+    export_limits: {
+      ..profile.export_limits,
+      max_rows: rows
+      .map(value => {
+        Int64::min(
+          value,
+          Int32::min(profile.export_limits.max_rows, component.max_rows).to_int64(),
+        ).to_int()
+      })
+      .unwrap_or(Int32::min(profile.export_limits.max_rows, component.max_rows)),
+    },
+  }
+  guard client_serialization_start_capacity(limits) is Some(workspace) else {
+    return None
+  }
+  let (capacity, result_limits) = if terminal {
+    guard client_terminal_content_result_workspace(
+        limits,
+        @publication_host.prepared_client_result_count(component.owner),
+      )
+      is Some((result_limits, result_capacity)) &&
+      @execution.add_execution_capacity(workspace, result_capacity)
+      is Some(capacity) else {
+      return None
+    }
+    (capacity, Some(result_limits))
+  } else {
+    (workspace, None)
+  }
+  Some({
+    limits,
+    capacity,
+    generation_rows: limits.export_limits.max_rows,
+    result_limits,
+  })
+}
+
+///|
 /// Before any demand accessor/projection, admit its fixed constructor on the
 /// existing original Request. The result is bounded DATA, never permission.
 pub fn[I] prepare_request_serialization_output_limits(
@@ -73,7 +127,6 @@ pub fn[I] prepare_request_serialization_output_limits(
   input : I,
   compiled : @publication_host.ClientCompiledRun,
   component : @publication_host.ClientSerializationPlanGraph,
-  generation_rows : Int32,
   construct_limits : () -> ClientSerializationWorkspaceLimits?,
   terminal~ : Bool = false,
 ) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue] {
@@ -146,36 +199,9 @@ pub fn[I] prepare_request_serialization_output_limits(
         Some(value) => value
         None => return Err(Policy)
       }
-      let selected = match
-        client_serialization_output_limits(
-          compilation, component, generation_rows, limits,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let workspace = match client_serialization_workspace_capacity(selected) {
-        Some(value) => value
-        None => return Err(Policy)
-      }
-      let (workspace, result_limits) = if terminal {
-        guard client_terminal_content_result_workspace(
-            limits,
-            @publication_host.prepared_client_result_count(prepared),
-          )
-          is Some((result_limits, result_capacity)) &&
-          @execution.add_execution_capacity(workspace, result_capacity)
-          is Some(combined) else {
-          return Err(Policy)
-        }
-        (combined, Some(result_limits))
-      } else {
-        (workspace, None)
-      }
-      let demand = {
-        limits: selected,
-        capacity: workspace,
-        generation_rows: Int32::min(generation_rows, component.max_rows),
-        result_limits,
+      guard client_serialization_output_start(component, limits, terminal)
+        is Some(demand) else {
+        return Err(Policy)
       }
       // The same original imported current check must still run even though
       // the already-admitted extents do not change. No current result is kept.

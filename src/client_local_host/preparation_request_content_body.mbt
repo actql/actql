@@ -721,23 +721,16 @@ pub fn[I] prepare_request_terminal_serialization_plan(
     is Ok(_) else {
     return Err(ForeignOriginal)
   }
-  let rows = Int32::min(
-    component.max_rows,
-    client_serialization_input_row_bound(component).unwrap_or(
-      component.max_rows,
-    ),
-  )
   let demand = match
     prepare_request_serialization_output_limits(
       owner,
       input,
       compiled,
       component,
-      rows,
       () => {
         client_terminal_serialization_workspace_limits(
           component,
-          input_rows=rows,
+          input_rows=component.max_rows,
         )
       },
       terminal=true,

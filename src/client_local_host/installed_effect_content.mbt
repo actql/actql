@@ -125,9 +125,15 @@ pub fn prepare_installed_effect_buffered_content(
 ] {
   guard @publication_host.client_compiled_run_serialization(compiled)
     is Some(component) &&
-    client_terminal_serialization_workspace_limits(component) is Some(workspace) else {
+    client_terminal_serialization_workspace_limits(
+      component,
+      input_rows=component.max_rows,
+    )
+    is Some(profile) &&
+    client_serialization_output_start(component, profile, false) is Some(demand) else {
     return Err(Unsupported)
   }
+  let workspace = demand.limits
   let (_, execution, measurement) = client_local_execution_limits(
     max_rows=component.max_rows,
   )

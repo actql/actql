@@ -174,6 +174,44 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
   if !self.current() {
     return Err(TerminalContentCurrent)
   }
+  let completed = completed.unwrap()
+  let measure = match
+    @execution.start_completed_serialization_measure(
+      completed,
+      demand.limits.export_limits.values,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(TerminalContentOriginal)
+  }
+  let mut geometry = None
+  while geometry is None {
+    if remaining <= 0 {
+      return Err(TerminalContentWorkLimit)
+    }
+    let (result, work) = @execution.advance_completed_serialization_measure(
+      measure,
+      Int32::min(32, remaining),
+    )
+    match result {
+      Ok(value) => geometry = value
+      Err(@execution.ClosedCapture) => return Err(TerminalContentCurrent)
+      Err(_) => return Err(TerminalContentWorkLimit)
+    }
+    remaining -= work
+  }
+  let demand = match
+    @local.fund_terminal_serialization_input(
+      self.owner,
+      selected,
+      completed,
+      geometry.unwrap(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(TerminalContentPlan(issue))
+  }
+  if !self.current() {
+    return Err(TerminalContentCurrent)
+  }
   let limits = demand.limits
   let encoder = match
     @host.start_client_serialization_encoder(
@@ -188,12 +226,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     Err(issue) => return Err(TerminalContentEncoding(issue))
   }
   let generated = self.encode_terminal_content(
-    completed.unwrap(),
-    graph,
-    encoder,
-    demand,
-    selected,
-    remaining,
+    completed, graph, encoder, demand, selected, remaining,
   )
   if generated is Err(_) {
     @publication.cancel_content_byte_encoder(encoder)

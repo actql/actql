@@ -194,62 +194,6 @@ pub fn client_serialization_workspace_capacity(
 }
 
 ///|
-/// A fact of the SAME checked serialization input, not its one-row output.
-/// Unknown/external input preserves the existing installed producer ceiling.
-pub fn client_serialization_input_row_bound(
-  component : @publication_host.ClientSerializationPlanGraph,
-) -> Int32? {
-  let prepared = @lower.bound_preparation(
-    @lower.serialization_owner(component.barrier),
-  )
-  guard component.step == @lower.serialization_step(component.barrier) &&
-    @lower.node_at(prepared, component.step) is Some(node) &&
-    @lower.node_input_count(node) == 1 &&
-    @lower.node_input_target(node, 0) is Some(@pipeline.Step(input)) else {
-    return None
-  }
-  @lower.prepared_closed_row_bound(
-    prepared,
-    client_local_schema_proof_work(),
-    target_step=Some(input),
-  ).map(bound => bound.0)
-}
-
-///|
-/// DATA demand of the same checked input. Preserve every caller ceiling and
-/// the complete input schema, including fields not selected for byte output.
-/// This neither reserves capacity nor authorizes generation or publication.
-fn client_serialization_output_limits(
-  compilation : @publication_host.ClientTaskCompilation,
-  component : @publication_host.ClientSerializationPlanGraph,
-  generation_rows : Int32,
-  limits : ClientSerializationWorkspaceLimits,
-) -> Result[ClientSerializationWorkspaceLimits, ClientRequestPreparationIssue] {
-  guard physical_equal(compilation.owner, component.owner) else {
-    return Err(ForeignOriginal)
-  }
-  let schema = @pipeline.serialization_input_schema(
-    @lower.serialization_checked(component.barrier),
-  )
-  let fields = @schema.field_count(schema)
-  let (fields, nested_nodes) = match
-    client_local_json_schema_nodes(
-      schema,
-      client_local_schema_proof_work() - fields,
-      Int32::min(
-        limits.export_limits.values.max_depth,
-        client_local_value_node_proof_depth(),
-      ),
-    ) {
-    Some((nodes, _, _)) => (fields, nodes - 1L - fields.to_int64())
-    None => (-1, 0L)
-  }
-  client_serialization_output_limits_for_fields(
-    component, generation_rows, limits, fields, nested_nodes,
-  )
-}
-
-///|
 fn client_serialization_output_limits_for_fields(
   component : @publication_host.ClientSerializationPlanGraph,
   generation_rows : Int32,
@@ -548,7 +492,7 @@ fn client_keyed_serialization_prefix_nodes(
 /// the execution ledger admits their overlapping storage.
 fn client_terminal_serialization_workspace_limits(
   component : @publication_host.ClientSerializationPlanGraph,
-  input_rows~ : Int32 = component.max_rows,
+  input_rows~ : Int32,
 ) -> ClientSerializationWorkspaceLimits? {
   guard @publication_host.prepared_client_terminal_serialization_ceilings(
       component.owner,
@@ -638,6 +582,94 @@ fn client_serialization_workspace_ceiling(
       max_batch_bytes: 65536,
     },
   }
+}
+
+///|
+/// Before the input completes, fund only the constructor, its measurement
+/// cursor and the bounded output backing. Input-sized writer workspace is
+/// admitted with the actual completed Relation just before it is constructed.
+fn client_serialization_start_capacity(
+  limits : ClientSerializationWorkspaceLimits,
+) -> @execution.ExecutionCapacity? {
+  let output = limits.export_limits
+  client_serialization_workspace_capacity({
+    ..limits,
+    generation_nodes: Int32::min(
+      limits.generation_nodes,
+      output.schema.max_nodes,
+    ),
+    identity_slots: 2 * output.values.max_depth + 4,
+    export_limits: {
+      ..output,
+      max_rows: 0,
+      values: { ..output.values, max_nodes: 1, max_text_bytes: 0, },
+      payload_wire: { ..output.payload_wire, max_nodes: 1, max_bytes: 0, },
+      logical_wire: { ..output.logical_wire, max_nodes: 4, max_bytes: 0, },
+    },
+  })
+}
+
+///|
+/// The checked format uses the full input for identity even when only selected
+/// fields enter the artifact. Quotes from the completed input cover both
+/// writers. Preserve the installed depth, work and authored output ceilings.
+fn measure_client_serialization_workspace(
+  barrier : @lower.PreparedSerialization,
+  output : @execution.CompletedOutput,
+  limits : ClientSerializationWorkspaceLimits,
+  geometry : @execution.CompletedSerializationGeometry,
+) -> ClientSerializationWorkspaceLimits? {
+  guard @execution.completed_serialization_geometry_usage(geometry, output)
+    is Some(usage) else {
+    return None
+  }
+  let export_limits = limits.export_limits
+  let values = export_limits.values
+  let rows = @execution.completed_row_count(output)
+  let fields = @schema.field_count(
+    @pipeline.serialization_input_schema(@lower.serialization_checked(barrier)),
+  )
+  // Retain the charged logical nodes and original text, including field
+  // names. Each wire node owns its scalar syntax and framing in addition to
+  // the measured UTF-8 bytes. Escaping can expand any input byte at most sixfold.
+  let nodes = usage.nodes.to_int64() * 4L + 4L
+  let bytes = usage.text_bytes.to_int64() * 6L + nodes * 32L
+  let payload = export_limits.payload_wire
+  let logical = export_limits.logical_wire
+  let payload_nodes = Int64::min(payload.max_nodes.to_int64(), nodes).to_int()
+  let logical_nodes = Int64::min(logical.max_nodes.to_int64(), nodes + 3L).to_int()
+  let slots = 2L * payload_nodes.to_int64() +
+    logical_nodes.to_int64() +
+    8L * fields.to_int64() +
+    2L * values.max_depth.to_int64() +
+    4L
+  Some({
+    ..limits,
+    generation_nodes: Int64::min(
+      limits.generation_nodes.to_int64(),
+      Int64::max(nodes, export_limits.schema.max_nodes.to_int64()),
+    ).to_int(),
+    identity_slots: Int64::min(limits.identity_slots.to_int64(), slots).to_int(),
+    export_limits: {
+      ..export_limits,
+      max_rows: Int32::min(export_limits.max_rows, rows),
+      values: {
+        ..values,
+        max_nodes: Int64::min(values.max_nodes.to_int64(), nodes).to_int(),
+        max_text_bytes: Int32::min(values.max_text_bytes, usage.text_bytes),
+      },
+      payload_wire: {
+        ..payload,
+        max_nodes: payload_nodes,
+        max_bytes: Int64::min(payload.max_bytes.to_int64(), bytes).to_int(),
+      },
+      logical_wire: {
+        ..logical,
+        max_nodes: logical_nodes,
+        max_bytes: Int64::min(logical.max_bytes.to_int64(), bytes + 64L).to_int(),
+      },
+    },
+  })
 }
 
 ///|

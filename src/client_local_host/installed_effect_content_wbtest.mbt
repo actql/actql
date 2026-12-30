@@ -239,10 +239,7 @@ test "serialization output bound preserves empty and larger original input deman
       (hundred, 100),
     ] {
     let original = installed_effect_content_fixture(rows=input)
-    assert_eq(
-      client_serialization_input_row_bound(original.component),
-      Some(count),
-    )
+    assert_eq(serialization_fixture_input_rows(original.component), Some(count))
     let graph = installed_managed_owner_graph(Effect(original.prepared))
     let owner = @strategy.graph_task_owner(graph, 0).unwrap()
     let prepared = @lower.bound_preparation(owner)
@@ -391,4 +388,110 @@ test "installed Content node bound is original-contextual and never a global ref
     installed_content_schema_node_bound(foreign, owner, 10000) is None,
   )
   assert_true(installed_content_schema_node_bound(content, owner, 0) is None)
+}
+
+///|
+fn serialization_fixture_input_rows(
+  component : @publication_host.ClientSerializationPlanGraph,
+) -> Int32? {
+  let prepared = @lower.bound_preparation(
+    @lower.serialization_owner(component.barrier),
+  )
+  guard @lower.node_at(prepared, component.step) is Some(node) &&
+    @lower.node_input_target(node, 0) is Some(@pipeline.Step(input)) else {
+    return None
+  }
+  @lower.prepared_closed_row_bound(
+    prepared,
+    client_local_schema_proof_work(),
+    target_step=Some(input),
+  ).map(bound => bound.0)
+}
+
+///|
+test "buffered Effect measures the completed input inside the original task before holding its Content" {
+  let content = installed_effect_content_fixture(keep_content=true)
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let bodies = installed_sequence_bodies(contracts)
+  let active = Ref(None)
+  let buffered = prepare_installed_effect_buffered_content(
+    content.prepared,
+    content.compiled,
+    content.compilation,
+    content.definition,
+    contracts,
+    bodies,
+    { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), },
+    (step, _) => {
+      active.val = Some(step)
+      true
+    },
+  ).unwrap()
+  let sequences = prepare_client_effect_local_sequences(
+    content.prepared,
+    contracts,
+    bodies.0,
+    bodies.1,
+    bodies.2,
+  ).unwrap()
+  let sequence = sequences[content.component.task]
+  let (_, execution, measurement) = client_local_execution_limits(
+    max_rows=content.component.max_rows,
+  )
+  let provider = @local.local_bounded_relation_provider(
+    execution,
+    measurement,
+    sequence,
+    family=[buffered.provider],
+  ).unwrap()
+  let capacity = @local.managed_provider_capacity(provider, sequence).unwrap()
+  let ledger = serialization_test_ledger(536870912L, 536870912L)
+  let prefix = start_serialization_prefix_provider(
+    sequence,
+    provider,
+    capacity,
+    [],
+    execution,
+    measurement,
+    ledger,
+    None,
+  ).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  let completed = for _ in 0..<1000 {
+    match advance_client_serialization_prefix(prefix, 16).unwrap() {
+      @local.Continue(..) | @local.Waiting(..) => ()
+      @local.Settling(1, ..) => break true
+      _ => break false
+    }
+  } nobreak {
+    false
+  }
+  assert_true(completed)
+  let step = active.val.unwrap()
+  let (input, receipt, _) = client_local_content_generation_input(step).unwrap()
+  assert_eq(@publication_host.client_serialization_input_rows(input), 1)
+  assert_eq(@execution.completed_relation_export_scalar_geometry(receipt).0, 1)
+  assert_true(client_local_content_generated_backing(step) is Some(_))
+  assert_eq(client_local_content_byte_completion(step).unwrap().row_count, 1)
+  let after = @resources.ledger_usage(ledger)
+  assert_true(after.reserved_execution_bytes > before.reserved_execution_bytes)
+  assert_eq(after.live_reservations, before.live_reservations)
+  assert_true(cancel_client_serialization_prefix(prefix))
+  let stopped = for _ in 0..<1000 {
+    match advance_client_serialization_prefix(prefix, 16).unwrap() {
+      @local.Continue(..) | @local.Waiting(..) => ()
+      @local.Stopped(..) => break true
+      _ => break false
+    }
+  } nobreak {
+    false
+  }
+  assert_true(stopped)
+  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }

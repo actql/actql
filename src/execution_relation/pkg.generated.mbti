@@ -133,6 +133,8 @@ pub fn advance_completed_result_relation_export(CompletedResultRelationExportPre
 
 pub fn advance_completed_result_relation_export_progress(CompletedResultRelationExportPreparation, Int32) -> (Bool, Int32, CompletedExportIssue?)
 
+pub fn advance_completed_serialization_measure(CompletedSerializationMeasure, Int32) -> (Result[CompletedSerializationGeometry?, CaptureIssue], Int32)
+
 pub fn advance_completed_table_input_relation_export(CompletedTableInputRelationExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_expression_execution(ExpressionExecution) -> Result[ExpressionExecutionPoll, EvalIssue]
@@ -727,6 +729,8 @@ pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInpu
 
 pub fn completed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int32, Int32, ProducerRead)]) -> CompletedOutput?
 
+pub fn completed_serialization_geometry_usage(CompletedSerializationGeometry, CompletedOutput) -> ValueUsage?
+
 pub fn completed_source_input_matches_read(CompletedOutput, SuppliedRelationRead) -> Bool
 
 pub fn completed_table_input_export_preparation_matches_owner(CompletedTableInputRelationExportPreparation, ManagedTableInputOccurrence, CompletedOutput) -> Bool
@@ -934,6 +938,8 @@ pub fn fixed_relation_read_value_usage(FixedRelationRead) -> ValueUsage?
 pub fn fixed_relation_stream_measurement_matches(FixedProducerStreamMeasuredOutput, Array[FixedRelationRead], AdmittedOutputStreamReceipt, Int32, Int32) -> Bool
 
 pub fn fixed_supplied_relation_read(SuppliedRelationRead) -> FixedRelationRead
+
+pub fn fund_generated_serialization_workspace(GeneratedSequence, Int64, () -> Bool) -> Bool
 
 pub fn generated_asof_search_ceiling(GeneratedSequence, Int32) -> Int64?
 
@@ -1835,6 +1841,8 @@ pub fn start_completed_result_key_validation(@bounded_execution.Control, Complet
 
 pub fn start_completed_result_relation_export(CompletedOutput, ManagedResultOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedResultRelationExportPreparation, CompletedExportIssue]
 
+pub fn start_completed_serialization_measure(CompletedOutput, ValueLimits) -> Result[CompletedSerializationMeasure, CaptureIssue]
+
 pub fn start_completed_table_input_relation_export(CompletedOutput, ManagedTableInputOccurrence, CompletedResultViewLimits, Int32, ValueLimits, RowWireLimits, RowWireLimits, RelationSchemaIdentityLimits, Int32) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue]
 
 pub fn start_expression_execution(@lowering_relation.Expression, Map[String, Value], Array[Value], Int32, Int32, Int32, query_time? : @run_publication.QueryEvaluationTime?) -> Result[ExpressionExecution, EvalIssue]
@@ -2428,6 +2436,10 @@ pub(all) struct CompletedResultViewLimits {
 type CompletedSegmentInputs
 
 type CompletedSequence
+
+type CompletedSerializationGeometry
+
+type CompletedSerializationMeasure
 
 type CompletedTableInputRelationExportPreparation
 

@@ -278,7 +278,10 @@ pub fn[I] prepare_request_keyed_content_plan(
       // bounded capture owner. A foreign graph or unsupported shape continues
       // with the original workspace through the same resource admission.
       let bounded_output = if installed_captured_references {
-        client_terminal_serialization_workspace_limits(component).bind(limits => {
+        client_terminal_serialization_workspace_limits(
+          component,
+          input_rows=component.max_rows,
+        ).bind(limits => {
           client_keyed_serialization_output_demand(
             component,
             keyed,

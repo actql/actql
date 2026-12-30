@@ -902,21 +902,14 @@ fn[I] prepare_request_recovered_model_plan(
   let terminal_content = match content {
     None => None
     Some((component, ports)) => {
-      let rows = component.max_rows
-      guard client_terminal_serialization_workspace_limits(component)
-        is Some(profile) &&
-        client_serialization_output_limits(
-          compilation, component, rows, profile,
+      guard client_terminal_serialization_workspace_limits(
+          component,
+          input_rows=component.max_rows,
         )
-        is Ok(limits) &&
-        client_serialization_workspace_capacity(limits) is Some(capacity) else {
+        is Some(profile) &&
+        client_serialization_output_start(component, profile, false)
+        is Some(demand) else {
         raise Installed(InsufficientCapacity)
-      }
-      let demand : ClientSerializationOutputDemand = {
-        limits,
-        capacity,
-        generation_rows: rows,
-        result_limits: None,
       }
       guard installed_model_terminal_content_provider(
           prepared, contracts, component, ports, demand,

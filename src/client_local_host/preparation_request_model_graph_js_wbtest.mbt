@@ -922,20 +922,13 @@ test "acquired Model and terminal Content adopt the same Request and configured 
   assert_true(physical_equal(f.compilation.infers[0], f.graph))
   let content = f.compilation.serialization.unwrap()
   assert_true(physical_equal(content.input, f.graph.output))
-  let profile = client_terminal_serialization_workspace_limits(content).unwrap()
-  let workspace = client_serialization_output_limits(
-    f.compilation,
+  let profile = client_terminal_serialization_workspace_limits(
     content,
-    content.max_rows,
-    profile,
+    input_rows=content.max_rows,
   ).unwrap()
-  assert_eq(workspace.export_limits.max_rows, 2)
-  assert_eq(workspace.export_limits.payload_wire.max_columns, 3)
-  assert_true(workspace.identity_slots < profile.identity_slots)
-  assert_eq(
-    workspace.export_limits.payload_wire.max_bytes,
-    profile.export_limits.payload_wire.max_bytes,
-  )
+  let demand = client_serialization_output_start(content, profile, false).unwrap()
+  assert_eq(demand.limits.export_limits.max_rows, 2)
+  assert_eq(demand.limits.generation_bytes, 128)
   assert_eq(@publication_host.client_compiled_run_result_names(f.compiled), [
     "file",
   ])

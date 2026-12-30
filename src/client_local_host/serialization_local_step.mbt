@@ -15,7 +15,13 @@ struct ClientLocalContentStep {
   mut producer : @execution.ProducerRead?
   mut borrowed : @execution.CompletedOutput?
   encoder : @publication.ContentByteEncoder
-  workspace : ClientSerializationWorkspaceLimits
+  mut workspace : ClientSerializationWorkspaceLimits
+  startup_workspace : @execution.ExecutionCapacity
+  sequence : @execution.GeneratedSequence
+  mut measurement : (
+    @execution.CompletedOutput,
+    @execution.CompletedSerializationMeasure,
+  )?
   physical : ClientLocalContentPhysicalPort
   max_work : Int32
   mut input : @publication_host.ClientSerializationInput?
@@ -232,7 +238,7 @@ fn client_content_local_provider_owned(
     Some((_, _, capacity)) => capacity
     None => @execution.execution_capacity(0L, 0L).unwrap()
   }
-  guard client_serialization_workspace_capacity(workspace)
+  guard client_serialization_start_capacity(workspace)
     is Some(workspace_capacity) &&
     @execution.add_execution_capacity(sort_capacity, workspace_capacity)
     is Some(capacity) else {
@@ -320,6 +326,9 @@ fn client_content_local_provider_owned(
           borrowed,
           encoder,
           workspace,
+          startup_workspace: workspace_capacity,
+          sequence,
+          measurement: None,
           physical,
           max_work: limits.max_work,
           input: None,
@@ -388,6 +397,100 @@ fn fail_client_content_step(
 }
 
 ///|
+fn advance_client_content_measurement(
+  active : ClientLocalContentStep,
+  output : @execution.CompletedOutput,
+  measure : @execution.CompletedSerializationMeasure,
+  quantum : Int32,
+) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
+  let (result, units) = @execution.advance_completed_serialization_measure(
+    measure, quantum,
+  )
+  let work = units.to_int64()
+  let geometry = match result {
+    Ok(None) => return Ok(@local.managed_provider_continue(work, work))
+    Ok(Some(value)) => value
+    Err(@execution.ClosedCapture) =>
+      return fail_client_content_step(
+        active,
+        @connector.Execution(@execution.InputSet),
+        work,
+      )
+    Err(_) =>
+      return fail_client_content_step(
+        active,
+        @connector.Execution(@execution.InputLimit),
+        work,
+      )
+  }
+  guard measure_client_serialization_workspace(
+      active.barrier,
+      output,
+      active.workspace,
+      geometry,
+    )
+    is Some(workspace) &&
+    client_serialization_workspace_capacity(workspace) is Some(required) &&
+    @execution.fund_generated_serialization_workspace(
+      active.sequence,
+      Int64::max(
+        0L,
+        @execution.execution_capacity_execution_bytes(required) -
+        @execution.execution_capacity_execution_bytes(active.startup_workspace),
+      ),
+      () => @execution.completed_output_available(output),
+    ) else {
+    return fail_client_content_step(active, @connector.InvalidLimits, work)
+  }
+  let input = match
+    @publication_host.bind_client_serialization_completed_input(
+      active.barrier,
+      output,
+      active.encoder,
+      producer=active.producer,
+    ) {
+    Ok(value) => value
+    Err(_) =>
+      return fail_client_content_step(
+        active,
+        @connector.Execution(@execution.InputSet),
+        work,
+      )
+  }
+  let limits = workspace.export_limits
+  let scan = match
+    @publication_host.start_client_serialization_input_identity(
+      input,
+      limits.values,
+      limits.payload_wire,
+      limits.logical_wire,
+      limits.schema,
+      active.max_work,
+      workspace.identity_slots,
+    ) {
+    Ok(value) => value
+    Err(_) =>
+      return fail_client_content_step(
+        active,
+        @connector.Execution(@execution.InputLimit),
+        work,
+      )
+  }
+  active.workspace = workspace
+  active.input = Some(input)
+  active.measurement = None
+  active.producer = None
+  active.borrowed = None
+  active.identity = Some(scan)
+  active.phase = 1
+  if work > 0L {
+    Ok(@local.managed_provider_continue(work, work))
+  } else {
+    advance_client_content_step(active, quantum)
+  }
+}
+
+///|
 fn advance_client_content_step(
   active : ClientLocalContentStep,
   quantum : Int32,
@@ -428,6 +531,11 @@ fn advance_client_content_step(
   for _ in 0..<4 {
     match active.phase {
       0 => {
+        if active.measurement is Some((output, measure)) {
+          return advance_client_content_measurement(
+            active, output, measure, quantum,
+          )
+        }
         let poll = match active.sort {
           Some(child) =>
             match @local.advance_managed_provider(child, quantum) {
@@ -443,48 +551,29 @@ fn advance_client_content_step(
         }
         match poll {
           Complete(output, progress~, work~) => {
-            let input = match
-              @publication_host.bind_client_serialization_completed_input(
-                active.barrier,
+            guard @execution.prepare_serialization_completion(
                 output,
-                active.encoder,
-                producer=active.producer,
-              ) {
-              Ok(value) => value
-              Err(_) =>
-                return fail_client_content_step(
-                  active,
-                  @connector.Execution(@execution.InputSet),
-                  work,
-                )
+                active.barrier,
+              )
+              is Some(_) &&
+              @execution.start_completed_serialization_measure(
+                output,
+                active.workspace.export_limits.values,
+              )
+              is Ok(measure) else {
+              return fail_client_content_step(
+                active,
+                @connector.Execution(@execution.InputSet),
+                work,
+              )
             }
-            let limits = active.workspace.export_limits
-            let scan = match
-              @publication_host.start_client_serialization_input_identity(
-                input,
-                limits.values,
-                limits.payload_wire,
-                limits.logical_wire,
-                limits.schema,
-                active.max_work,
-                active.workspace.identity_slots,
-              ) {
-              Ok(value) => value
-              Err(_) =>
-                return fail_client_content_step(
-                  active,
-                  @connector.Execution(@execution.InputLimit),
-                  work,
-                )
-            }
-            active.input = Some(input)
-            active.producer = None
-            active.borrowed = None
-            active.identity = Some(scan)
-            active.phase = 1
+            active.measurement = Some((output, measure))
             if work > 0L {
               return Ok(@local.managed_provider_continue(progress, work))
             }
+            return advance_client_content_measurement(
+              active, output, measure, quantum,
+            )
           }
           Failed(_, ..) | Stopped(..) => {
             active.phase = 9
@@ -780,6 +869,7 @@ fn cleanup_client_content_step(
     @execution.cancel_completed_relation_identity_scan(identity) |> ignore
   }
   active.identity = None
+  active.measurement = None
   active.input = None
   active.borrowed = None
   active.producer = None

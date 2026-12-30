@@ -97,10 +97,7 @@ test "contextual weighted inventory preserves input rows without multiplying one
     let plan = installed_content_text_plan(content)
     assert_eq(plan.execution.rows.max_rows, count)
     assert_eq(plan.demand_inventory.unwrap().closed_rows, Some(count))
-    assert_eq(
-      client_serialization_input_row_bound(content.component),
-      Some(count),
-    )
+    assert_eq(serialization_fixture_input_rows(content.component), Some(count))
     // Two source nodes per original row remain; the one Content row does not
     // acquire that multiplicity merely because a different relation has it.
     assert_eq(plan.values.max_nodes - one.values.max_nodes, 2 * (count - 1))

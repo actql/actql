@@ -1116,15 +1116,61 @@ fn start_retained_serialization_prefix_provider(
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   prefix.pending_start = false
+  let starts_content = for
+    index in 0..<@execution.generated_sequence_step_count(sequence) {
+    if @execution.generated_sequence_step_at(sequence, index)
+      is Some(@lower.SerializationBoundary(_)) {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  let selected = if starts_content {
+    @resources.reservation_capacity_amounts(prefix.ledger, prefix.reservation)
+    .map_err(issue => ClientSerializationPrefixIssue::Physical(issue))
+    .bind(extent => {
+      @execution.bind_generated_workspace_growth(
+        sequence,
+        execution,
+        @resources.ledger_admission_limits(prefix.ledger).execution_bytes,
+        extra => {
+          guard @execution.checked_preparation_add_product(extent.1, extra, 1L)
+            is Some(bytes) &&
+            !prefix.released &&
+            !prefix.child_cleaned else {
+            return Err(@execution.WorkspaceUnavailable)
+          }
+          match
+            @resources.grow_execution_reservation_capacity(
+              prefix.ledger,
+              prefix.reservation,
+              extent.0,
+              bytes,
+            ) {
+            Ok(_) => Ok(())
+            Err(ExecutionLimit | RetentionLimit) =>
+              Err(@execution.WorkspaceBudgetUnavailable)
+            Err(_) => Err(@execution.WorkspaceUnavailable)
+          }
+        },
+      ).map_err(issue => {
+        ClientSerializationPrefixIssue::Provider(Execution(issue))
+      })
+    })
+  } else {
+    Ok(sequence)
+  }
   match
-    @local.start_managed_provider_with_inputs_and_execution(
-      provider,
-      sequence,
-      inputs,
-      execution.rows.max_rows,
-      measurement.max_bytes,
-      execution,
-    ) {
+    selected.bind(sequence => {
+      @local.start_managed_provider_with_inputs_and_execution(
+        provider,
+        sequence,
+        inputs,
+        execution.rows.max_rows,
+        measurement.max_bytes,
+        execution,
+      ).map_err(issue => ClientSerializationPrefixIssue::Provider(issue))
+    }) {
     Ok(child) => {
       prefix.child = Some(child)
       Ok(prefix)
@@ -1133,7 +1179,7 @@ fn start_retained_serialization_prefix_provider(
       // A rejected provider start supplies no allocated execution handle.
       prefix.child_cleaned = true
       match cleanup_client_serialization_prefix(prefix) {
-        Ok(true) => Err(Provider(issue))
+        Ok(true) => Err(issue)
         Ok(false) => Err(Unavailable)
         Err(issue) => Err(issue)
       }

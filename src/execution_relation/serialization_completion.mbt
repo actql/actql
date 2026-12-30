@@ -87,6 +87,167 @@ pub fn serialization_completed_producer_input(
 }
 
 ///|
+struct CompletedSerializationMeasure {
+  source : CompletedOutput
+  budget : ValueBudget
+  workspace : RowWorkspace
+  mut row : Int32
+  mut column : Int32
+  mut name_position : Int32?
+  mut cell : SteppedValueMeasure?
+}
+
+///|
+/// Use the existing row-admission meter and the original completed Relation.
+/// No receiving reader or value copy is created for capacity observation.
+pub fn start_completed_serialization_measure(
+  output : CompletedOutput,
+  limits : ValueLimits,
+) -> Result[CompletedSerializationMeasure, CaptureIssue] {
+  if !completed_output_available(output) {
+    return Err(ClosedCapture)
+  }
+  guard output.table is Some(_) || output.representation is Some(_) else {
+    return Err(NotRelationOutput)
+  }
+  let depth = limits.max_depth
+  if depth < 0 || depth > (2147483647 - 4) / 2 {
+    return Err(InvalidCaptureLimits)
+  }
+  value_budget(limits).map(budget => {
+    source: output,
+    budget,
+    workspace: row_workspace(2 * depth + 4),
+    row: 0,
+    column: -1,
+    name_position: None,
+    cell: None,
+  })
+}
+
+///|
+struct CompletedSerializationGeometry {
+  source : CompletedOutput
+  usage : ValueUsage
+}
+
+///|
+pub fn completed_serialization_geometry_usage(
+  geometry : CompletedSerializationGeometry,
+  original : CompletedOutput,
+) -> ValueUsage? {
+  if !physical_equal(geometry.source, original) ||
+    !completed_output_available(original) {
+    return None
+  }
+  Some(geometry.usage)
+}
+
+///|
+/// One finite chunk of the original output measure. Cached physical receipts
+/// need no cell traversal. Otherwise each turn advances a row, field name or
+/// value frame under the original work and depth ceilings.
+pub fn advance_completed_serialization_measure(
+  cursor : CompletedSerializationMeasure,
+  quantum : Int32,
+) -> (Result[CompletedSerializationGeometry?, CaptureIssue], Int32) {
+  let source = cursor.source
+  let budget = cursor.budget
+  if quantum <= 0 {
+    return (Err(InvalidCaptureLimits), 0)
+  }
+  if !completed_output_available(source) {
+    return (Err(ClosedCapture), 0)
+  }
+  if source.representation is Some(original) {
+    let usage = original.receipt.usage
+    return (
+      if usage.nodes > budget.limits.max_nodes ||
+        usage.text_bytes > budget.limits.max_text_bytes {
+        Err(CaptureLimit)
+      } else {
+        Ok(Some({ source, usage: { ..usage, work: 0, }, }))
+      },
+      0,
+    )
+  }
+  let table = source.table.unwrap()
+  let names = RelationRows::field_names(table)
+  let rows = IndexedRows::row_count(table)
+  let mut used = 0
+  while used < quantum && cursor.row < rows {
+    used += 1
+    if cursor.column < 0 {
+      if !charge_node(budget, 1) {
+        return (Err(CaptureLimit), used)
+      }
+      cursor.column = 0
+      cursor.name_position = Some(0)
+    } else if cursor.column == names.length() {
+      cursor.row += 1
+      cursor.column = -1
+    } else if cursor.name_position is Some(position) {
+      let name = names[cursor.column]
+      guard charge_stepped_measure_text(name, position, budget) is Some(next) else {
+        return (Err(CaptureLimit), used)
+      }
+      cursor.name_position = if next == name.length() {
+        None
+      } else {
+        Some(next)
+      }
+    } else {
+      if cursor.cell is None {
+        let row = IndexedRow::{ table, row: cursor.row, }
+        if !RowValues::value_present(row, cursor.column) {
+          if !charge_node(budget, 2) {
+            return (Err(CaptureLimit), used)
+          }
+          cursor.column += 1
+          cursor.name_position = Some(0)
+          continue
+        }
+        cursor.cell = start_stepped_measure_result(
+          RowValues::value_at(row, cursor.column),
+          cursor.workspace,
+        )
+      }
+      guard cursor.cell is Some(cell) else { return (Err(CaptureLimit), used) }
+      match advance_stepped_measure_result(cell, budget) {
+        SteppedMeasureContinue => ()
+        SteppedMeasureComplete => {
+          cursor.cell = None
+          cursor.column += 1
+          cursor.name_position = Some(0)
+        }
+        SteppedMeasureLimit | SteppedMeasureWorkspaceLimit =>
+          return (Err(CaptureLimit), used)
+      }
+    }
+  }
+  if !completed_output_available(source) {
+    return (Err(ClosedCapture), used)
+  }
+  (
+    if cursor.row == rows {
+      Ok(
+        Some({
+          source,
+          usage: {
+            nodes: budget.nodes,
+            text_bytes: budget.text,
+            work: budget.work,
+          },
+        }),
+      )
+    } else {
+      Ok(None)
+    },
+    used,
+  )
+}
+
+///|
 /// Prepare the checked pure segment after this authentic Content completion.
 /// The source stays with its existing generation/Store owner. No encoder is
 /// invoked and no Model call is authorized by constructing this view.

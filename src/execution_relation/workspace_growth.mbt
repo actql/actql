@@ -14,6 +14,7 @@ priv struct WorkspaceGrowth {
   mut value_nodes : Int64
   mut text : Int64
   mut measured : Int64
+  mut serialization_bytes : Int64
   mut funded : Int64
   mut retained_funded : Int64
   // None preserves the full prepaid output recipe. Some meters cumulative
@@ -86,6 +87,8 @@ fn workspace_required_bytes(
     execution_capacity_inventory_add(working, QuotedBytes, text, 1)
     is Some(transient) &&
     execution_capacity_inventory_add(transient, QuotedBytes, retained, 1)
+    is Some(output) &&
+    checked_preparation_add_product(output, growth.serialization_bytes, 1L)
     is Some(extra) else {
     return None
   }
@@ -114,7 +117,7 @@ let workspace_funding_safe_count : Int64 = 9223372036854775807L /
     workspace_slot_bytes +
     workspace_node_bytes +
     workspace_wire_bytes +
-    3L * workspace_quoted_bytes
+    4L * workspace_quoted_bytes
   )
 
 ///|
@@ -138,7 +141,8 @@ fn workspace_already_funded(
     value_nodes > workspace_funding_safe_count ||
     text > workspace_funding_safe_count ||
     measured > workspace_funding_safe_count ||
-    retained > workspace_funding_safe_count {
+    retained > workspace_funding_safe_count ||
+    growth.serialization_bytes > workspace_funding_safe_count {
     return false
   }
   let upper_bound = Int32::max(0, slots - growth.initial_slots).to_int64() *
@@ -147,7 +151,8 @@ fn workspace_already_funded(
     Int64::max(0L, logical - growth.initial_live) * workspace_wire_bytes +
     text * workspace_quoted_bytes +
     measured * workspace_quoted_bytes +
-    retained * workspace_quoted_bytes
+    retained * workspace_quoted_bytes +
+    growth.serialization_bytes * workspace_quoted_bytes
   upper_bound <= growth.funded
 }
 
@@ -367,6 +372,7 @@ pub fn bind_generated_workspace_growth(
       value_nodes: 0L,
       text: 0L,
       measured: 0L,
+      serialization_bytes: 0L,
       funded: 0L,
       retained_funded: 0L,
       retained_outputs: if meter_retained_outputs {
@@ -378,6 +384,35 @@ pub fn bind_generated_workspace_growth(
       failed: false,
     }),
   })
+}
+
+///|
+/// Lend the started Task's reservation to its original serialization child.
+/// The quote coholds the measured input with ordinary evaluation workspace.
+/// Keeping it on the attachment also covers the Content owner's return.
+pub fn fund_generated_serialization_workspace(
+  generated : GeneratedSequence,
+  bytes : Int64,
+  current : () -> Bool,
+) -> Bool {
+  guard generated_sequence_step_count(generated) == 1 &&
+    generated_sequence_step_at(generated, 0)
+    is Some(@lower.SerializationBoundary(_)) &&
+    generated.working is Some(growth) &&
+    bytes >= 0L &&
+    !growth.busy &&
+    !growth.failed &&
+    growth.serialization_bytes == 0L else {
+    return false
+  }
+  growth.serialization_bytes = bytes
+  grow_workspace(
+    growth,
+    growth.slots,
+    growth.logical,
+    after_reservation=Some(current),
+  ) &&
+  current()
 }
 
 ///|

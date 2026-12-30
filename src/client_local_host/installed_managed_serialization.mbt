@@ -1187,6 +1187,67 @@ pub fn terminal_serialization_run_matches(
 }
 
 ///|
+/// Extend the still-live original prefix with its completed Serialization
+/// input. The result-frame reservation already on this prefix is retained.
+pub fn fund_terminal_serialization_input(
+  owner : ClientInstalledManagedRun,
+  selected : ClientInstalledManagedSerializationPreparation,
+  output : @execution.CompletedOutput,
+  geometry : @execution.CompletedSerializationGeometry,
+) -> Result[ClientSerializationOutputDemand, ClientInstalledManagedRunIssue] {
+  guard owner.content is SerializationContent(plan) &&
+    physical_equal(plan, selected) &&
+    owner.serialization_prefix is Some(prefix) &&
+    !prefix.released &&
+    plan.terminal_output is Some(demand) &&
+    @publication_host.client_compiled_run_serialization(
+      selected._observed_compiled,
+    )
+    is Some(component) &&
+    @execution.prepare_serialization_completion(output, component.barrier)
+    is Some(_) else {
+    return Err(ForeignOriginal)
+  }
+  let original = prefix.upstream_capacity.unwrap_or(plan.capacity)
+  guard measure_client_serialization_workspace(
+      component.barrier,
+      output,
+      demand.limits,
+      geometry,
+    )
+    is Some(limits) &&
+    client_serialization_start_capacity(demand.limits) is Some(start) &&
+    client_serialization_workspace_capacity(limits) is Some(required) &&
+    @execution.checked_preparation_add_product(
+      original.execution_bytes,
+      Int64::max(0L, required.execution_bytes - start.execution_bytes),
+      1L,
+    )
+    is Some(execution) &&
+    @execution.execution_capacity(original.retained_bytes, execution)
+    is Some(funded) else {
+    return Err(InsufficientCapacity)
+  }
+  match
+    @resources.grow_execution_reservation_capacity(
+      prefix.ledger,
+      prefix.reservation,
+      funded.retained_bytes,
+      funded.execution_bytes,
+    ) {
+    Err(issue) => return Err(Ledger(issue))
+    Ok(_) => prefix.upstream_capacity = Some(funded)
+  }
+  guard @execution.completed_output_available(output) &&
+    owner.serialization_prefix is Some(original) &&
+    physical_equal(original, prefix) &&
+    !prefix.released else {
+    return Err(ForeignOriginal)
+  }
+  Ok({ ..demand, limits, })
+}
+
+///|
 /// The existing prefix reservation backs the coheld Content Store
 /// construction before the trusted Native caller receives the child.
 pub fn fund_terminal_serialization_store(
