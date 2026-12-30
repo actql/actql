@@ -3,15 +3,16 @@ let validator_plan_view_fixture : String =
   #|{"capabilities":{"cost_guard":false,"durable_control":false,"execution_batch":false,"full_intermediate_retention":[],"inspect":false,"policy_revision_cid":"sha256:9999999999999999999999999999999999999999999999999999999999999999","sample_capture":[],"static_plan":true},"compiled_plan_cid":"sha256:e601408109081ed6fef39782d17940a2a216d9166ba0e249f370769410fe6c22","logical_map":{"compiled_plan_cid":"sha256:e601408109081ed6fef39782d17940a2a216d9166ba0e249f370769410fe6c22","program_definition_cid":"sha256:3333333333333333333333333333333333333333333333333333333333333333","self_cid":"sha256:867d5e152bedc53aa4d4015b25da927eef2589c59d127040ee7b4f6af16fbf14","steps":[{"can_stop_after":false,"can_stop_before":false,"key":{"compiled_plan_cid":"sha256:e601408109081ed6fef39782d17940a2a216d9166ba0e249f370769410fe6c22","occurrence":{"input_port_ordinal":0,"kind":"input_output"},"self_cid":"sha256:783641dbc77abc7291465c218c6270228415f6d432d50aff0d4b19a2c080e82b","stage_ordinal":1,"version":"actql-logical-step-key/0.1"},"names":["answer"],"operator":null,"ports":[{"can_sample":false,"carrier":"relation","carrier_contract_cid":"sha256:7777777777777777777777777777777777777777777777777777777777777777","port_id":"sha256:abbcfe1695d0131a6ea1bce21d849de09b3f861fd66a7456ff8274ac1faa0ce2","port_ordinal":0,"role":"input","sample_reason":"not_installed","source":{"input_port_ordinal":0,"kind":"stage_input","stage_ordinal":1}},{"can_sample":false,"carrier":"relation","carrier_contract_cid":"sha256:7777777777777777777777777777777777777777777777777777777777777777","port_id":"sha256:a231373ceaedc02373d14b4ed788390f5f0961e1b1d561085b7fea28278821b4","port_ordinal":0,"role":"output","sample_reason":"not_installed","source":{"input_port_ordinal":0,"kind":"stage_input","stage_ordinal":1}}],"step_id":"sha256:783641dbc77abc7291465c218c6270228415f6d432d50aff0d4b19a2c080e82b","stop_reason":"not_installed"}],"version":"actql-logical-map/0.1"},"observation":"static","provider_io":0,"quantities":[{"kind":"unknown","reason":"not_observed","unit":"work"}],"version":"actql-plan-view/0.1"}
 
 ///|
-fn validator_observed_pending(
+fn validator_observed_construction(
   name : String,
   complete : Bool,
   value : @json.CanonicalValue,
-) -> (Int32, Bool) {
+) -> (Int32, Int32, Bool) {
+  let nodes = protocol_schema_nodes()
   let cursor = start_protocol_validation(
     value,
     generated_protocol_schema_root(name, complete).unwrap(),
-    protocol_schema_nodes(),
+    nodes,
     {
       remaining: 100000,
       max_wire_bytes: 1000000,
@@ -20,11 +21,16 @@ fn validator_observed_pending(
     },
   )
   let mut peak = cursor.pending.length()
+  let mut unique_items = 0
   while !cursor.pending.is_empty() {
+    if cursor.pending.last() is Some(Visit(@json.Array(items), rule)) &&
+      nodes[rule] is ArrayRule(_, _, true, _) {
+      unique_items = Int32::max(unique_items, @json.array_count(items))
+    }
     cursor.step()
     peak = Int32::max(peak, cursor.pending.length())
   }
-  (peak, cursor.result)
+  (peak, unique_items, cursor.result)
 }
 
 ///|
@@ -63,7 +69,7 @@ test "actual nested plan view validation fits original continuation profile" {
   ).unwrap()
   let map = @json.object_field(view, "logical_map").unwrap()
   for (name, value) in [("plan_view", view), ("logical_map", map)] {
-    let (peak, accepted) = validator_observed_pending(name, true, value)
+    let (peak, _, accepted) = validator_observed_construction(name, true, value)
     assert_true(accepted)
     let profile = fresh_static_plan_validation_construction(name, true, 8).unwrap()
     assert_true(peak.to_int64() <= profile.pending_reference_items)
@@ -132,7 +138,7 @@ test "original Effect evidence validator profiles cover timestamp and path-prefi
     let profile = cold_static_plan_validation_construction(
       name, true, 128, 4096L, 4096, 128, 8,
     ).unwrap()
-    let (peak, accepted) = validator_observed_pending(name, true, value)
+    let (peak, _, accepted) = validator_observed_construction(name, true, value)
     assert_true(accepted, msg=name)
     assert_true(peak.to_int64() <= profile.pending_reference_items, msg=name)
     assert_eq(profile.unique_reference_items, 0L)
@@ -170,26 +176,84 @@ let validator_explanation_not_projected : String =
   #|{"version":"actql-run-explanation-view/0.1","run_ref":{"namespaceId":"original-namespace","authorityScopeCid":"sha256:0000000000000000000000000000000000000000000000000000000000000000","runDefinitionCid":"sha256:1111111111111111111111111111111111111111111111111111111111111111"},"explanation":{"state":"not_projected","reason":"not_retained"}}
 
 ///|
-test "explanation validator construction covers body sealed facts and both read branches" {
+test "explanation Facts construction uses no unique arrays in the body or sealed form" {
   for
-    (name, complete, wire) in [
-      ("explanation_facts", false, validator_explanation_body),
-      ("explanation_facts", true, validator_explanation_facts),
-      ("run_explanation_view", true, validator_explanation_projected),
-      ("run_explanation_view", true, validator_explanation_not_projected),
+    (complete, wire) in [
+      (false, validator_explanation_body),
+      (true, validator_explanation_facts),
     ] {
     let value = parse_contract_wire(wire, 1000000, 100000, 100).unwrap()
     let quote = cold_static_plan_validation_construction(
-      name, complete, 100000, 1000000L, 1000000, 100000, 100,
+      "explanation_facts", complete, 100000, 1000000L, 1000000, 100000, 100,
     ).unwrap()
-    let (peak, accepted) = validator_observed_pending(name, complete, value)
-    assert_true(accepted, msg=name)
-    assert_true(peak.to_int64() <= quote.pending_reference_items, msg=name)
-    // The structural schemas have no unique-array constructor. Neither large
-    // cardinality allowances nor user spelling invent owned text or seen sets.
+    let (peak, unique_items, accepted) = validator_observed_construction(
+      "explanation_facts", complete, value,
+    )
+    assert_true(accepted)
+    assert_true(peak.to_int64() <= quote.pending_reference_items)
+    assert_eq(unique_items, 0)
     assert_eq(quote.unique_reference_items, 0L)
     assert_eq(quote.owned_utf16_units, 0L)
     assert_eq(quote.owned_wire_bytes, 0L)
+  }
+}
+
+///|
+test "saved explanation bounds the original Plan uniqueness checks in the shared envelope" {
+  let plan_quote = cold_static_plan_validation_construction(
+    "plan_view", true, 2, 1000000L, 1000000, 100000, 100,
+  ).unwrap()
+  let quote = cold_static_plan_validation_construction(
+    "run_explanation_view", true, 2, 1000000L, 1000000, 100000, 100,
+  ).unwrap()
+  assert_eq(quote.unique_reference_items, plan_quote.unique_reference_items)
+  assert_eq(quote.unique_reference_items, 2L)
+  assert_eq(quote.owned_utf16_units, 0L)
+  assert_eq(quote.owned_wire_bytes, 0L)
+  let projected = parse_contract_wire(
+    validator_explanation_projected, 1000000, 100000, 100,
+  ).unwrap()
+  let absent = parse_contract_wire(
+    validator_explanation_not_projected, 1000000, 100000, 100,
+  ).unwrap()
+  for value in [projected, absent] {
+    let (peak, unique_items, accepted) = validator_observed_construction(
+      "run_explanation_view", true, value,
+    )
+    assert_true(accepted)
+    assert_true(peak.to_int64() <= quote.pending_reference_items)
+    assert_eq(unique_items, 0)
+  }
+  // These are shape checks. The original Plan/map identity is verified by
+  // the retained Run reader before any validated Plan may be disclosed.
+  for code in ["RunExplanationEncodingRejected", "RunExplanationReadLimit"] {
+    let refusal = parse_contract_wire(
+      "{\"state\":\"refused\",\"code\":\"" + code + "\"}",
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    let refused = @json.object_set_field(absent, "explanation", refusal).unwrap()
+    for
+      (names, allowed) in [
+        ("[\"answer\",\"other\"]", true),
+        ("[\"answer\",\"answer\"]", false),
+      ] {
+      let plan = parse_contract_wire(
+        validator_plan_view_fixture.replace(old="[\"answer\"]", new=names),
+        1000000,
+        100000,
+        100,
+      ).unwrap()
+      let view = @json.object_set_field(refused, "plan_view", plan).unwrap()
+      let (peak, unique_items, accepted) = validator_observed_construction(
+        "run_explanation_view", true, view,
+      )
+      assert_eq(accepted, allowed)
+      assert_eq(unique_items, 2)
+      assert_true(unique_items.to_int64() <= quote.unique_reference_items)
+      assert_true(peak.to_int64() <= quote.pending_reference_items)
+    }
   }
   assert_true(
     cold_static_plan_validation_construction(
@@ -231,7 +295,7 @@ test "explanation validator construction stays bounded on wide facts and refuses
   let repeated = @json.object_with_replaced_fields(value, [
     ("steps", repeated_steps),
   ]).unwrap()
-  let (peak, accepted) = validator_observed_pending(
+  let (peak, _, accepted) = validator_observed_construction(
     "explanation_facts", true, repeated,
   )
   assert_true(accepted)
@@ -239,7 +303,7 @@ test "explanation validator construction stays bounded on wide facts and refuses
   let bad = parse_contract_wire(
     validator_explanation_private_literal, 1000000, 100000, 100,
   ).unwrap()
-  let (peak, accepted) = validator_observed_pending(
+  let (peak, _, accepted) = validator_observed_construction(
     "explanation_facts", true, bad,
   )
   assert_false(accepted)
@@ -280,7 +344,7 @@ test "explanation namespace validation preserves ASCII exclusions and Unicode sc
     let changed = @json.object_with_replaced_fields(original, [
       ("run_ref", changed_ref),
     ]).unwrap()
-    let (peak, accepted) = validator_observed_pending(
+    let (peak, _, accepted) = validator_observed_construction(
       "run_explanation_view", true, changed,
     )
     assert_eq(accepted, allowed)
