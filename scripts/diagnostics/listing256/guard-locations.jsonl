@@ -1,0 +1,12 @@
+{"line":283,"column":3370369,"anchor":"if(p.$tag===1)x6n(d.original,u)","name":"model-result-join","expression":"[s?.$tag,s?._0?.$tag,s?._0?._0?.$tag,s?._0?._0?._0?.$tag,s?._0?._0?._0?._0?.$tag,s?._0?._0?._0?._0?._0?.$tag,c?.$tag,c?._0?.$tag,c?._0?._0?.$tag,c?._0?._0?._0?.$tag,c?._0?._0?._0?._0?.$tag,c?._0?._0?._0?._0?._0?.$tag,p?.$tag,p?._0?.$tag,p?._0?._0?.$tag,p?._0?._0?._0?.$tag,p?._0?._0?._0?._0?.$tag,p?._0?._0?._0?._0?._0?.$tag]"}
+{"line":283,"column":3370406,"anchor":"r.stage=3;const b=u.model.answer_return","name":"original-answer-return-blocked","expression":"true"}
+{"line":283,"column":3370515,"anchor":"m===void 0||Qte(m)}return u.model.resume_reference=void 0","name":"original-answer-notify","expression":"true"}
+{"line":283,"column":3191890,"anchor":"return r.unconfirmed?new S0i(new Mo(xo)):new R0i(void 0)","name":"answer-marker-recheck","expression":"[+r.unconfirmed,0,0,0,0,0]"}
+{"line":283,"column":3243942,"anchor":"return new bp(k$)}return e.model.answer_return=void 0","name":"metadata-return-refused","expression":"true"}
+{"line":283,"column":3243960,"anchor":"return e.model.answer_return=void 0,new Jg(void 0)","name":"full-return-confirmed","expression":"true"}
+{"line":283,"column":3244971,"anchor":"if(!n._0)return new QA(new bp(k$));let s;t:","name":"physical-children-returned","expression":"[+n._0,0,0,0,0,0]"}
+{"line":283,"column":1670827,"anchor":"e.receiver.model_values_stop=void 0,t===void 0||t(a);const r=o.source_checkpoint","name":"model-stop-saved","expression":"true"}
+{"line":283,"column":1671185,"anchor":"return s}}function BZP(e,t)","name":"model-stop-and-retirement","expression":"[s?.$tag,s?._0?.$tag,s?._0?._0?.$tag,s?._0?._0?._0?.$tag,s?._0?._0?._0?._0?.$tag,s?._0?._0?._0?._0?._0?.$tag]"}
+{"line":283,"column":3265576,"anchor":"return new Ixt(new jS_({_0:\"watch\",_1:new Mo(w)}))","name":"contended-return-recheck","expression":"[w.$tag,0,0,0,0,0]"}
+{"line":283,"column":3265254,"anchor":"return new Ixt(new jS_({_0:a,_1:new Mo(b)}))","name":"contended-read-refused","expression":"[b.$tag,0,0,0,0,0]"}
+{"line":283,"column":3265387,"anchor":"return new Ixt(Hzk(i,c=>c))","name":"terminal-read-refused","expression":"i.$tag===0&&i._0._1?.$tag===3&&i._0._1?._0?.$tag===35?[35,0,0,0,0,0]:undefined"}
