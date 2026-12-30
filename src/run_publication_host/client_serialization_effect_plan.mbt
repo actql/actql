@@ -48,11 +48,7 @@ fn issue_client_serialization_effect_plan(
     if source_free_policy is None {
       return Err(UnsupportedGraph)
     }
-  } else if source_free_policy is Some(_) ||
-    @strategy.graph_task_count(owner.graph) < 2 ||
-    @strategy.graph_captured_prefix(owner.graph) != 1 {
-    // Do not replace the acquired closure with an explicit unknown policy.
-    // Keep the historical unsupported-shape refusal before capacity reads.
+  } else if source_free_policy is Some(_) {
     return Err(UnsupportedGraph)
   }
   let (task, step) = occurrences[0]

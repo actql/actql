@@ -366,18 +366,8 @@ fn issue_acquired_client_serialization_plan_graph(
     max_depth <= 0 {
     return Err(InvalidLimits)
   }
-  let single = prepared_client_acquisition_count(owner) == 1 &&
-    client_serialization_single_capture_shape(
-      owner,
-      task,
-      max_work=max_preparation_work,
-    ) &&
-    client_serialization_source_inventory_supported(
-      owner, task, step, max_preparation_work,
-    )
-  let effects = @strategy.graph_program_has_effects(owner.graph)
   if @strategy.graph_source_free_inputs_complete(owner.graph) ||
-    (effects && (!effect_component || !single)) {
+    (@strategy.graph_program_has_effects(owner.graph) && !effect_component) {
     return Err(UnsupportedGraph)
   }
   guard @strategy.graph_task_unit_index(owner.graph, task) is Some(unit) else {
@@ -401,7 +391,9 @@ fn issue_acquired_client_serialization_plan_graph(
   guard selected is Some(selected) else {
     return Err(PolicyClosure(@checked.MissingDependency))
   }
-  let whole_sources = if effects || model_input is Some(_) {
+  // A Model supplies the original completed relation on its checked data
+  // edge. Otherwise the checked policy selects the original Source ports.
+  let whole_sources = if model_input is Some(_) {
     None
   } else {
     client_serialization_direct_source_coverage(
@@ -421,8 +413,20 @@ fn issue_acquired_client_serialization_plan_graph(
       }) else {
       return Err(UnsupportedGraph)
     }
-  } else if !single && whole_sources is None {
-    return Err(UnsupportedGraph)
+  } else if whole_sources is None {
+    // Query capture and keyed completion still prove their original Source
+    // inventory and predecessor path rather than supplying Whole ports.
+    guard prepared_client_acquisition_count(owner) == 1 &&
+      client_serialization_single_capture_shape(
+        owner,
+        task,
+        max_work=max_preparation_work,
+      ) &&
+      client_serialization_source_inventory_supported(
+        owner, task, step, max_preparation_work,
+      ) else {
+      return Err(UnsupportedGraph)
+    }
   }
   let bodies = match
     checked_client_source_policy_bodies(
