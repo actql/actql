@@ -941,7 +941,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
   direct : @host.ClientDirectAcquisitionOccurrences,
   occurrence : NativeEffectInputOccurrence,
   selected : NativeLocalInputSelection,
-  bodies : (String, String),
+  originals : (String, String)?,
   admitted : Ref[@planning.QueryEvidenceContracts?],
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
@@ -951,6 +951,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
   let facts = occurrence.facts
   guard (self.engine)(selected) is Some(reader) else { return Ok(None) }
   guard reader.effect is Some(prepare) else { return Ok(None) }
+  guard originals is Some(bodies) else { return Err(ForeignOriginal) }
   guard @host.client_direct_acquisition_binding_at(direct, occurrence.slot)
     is Some(@host.CaptureTask(task)) else {
     return Err(Unsupported)

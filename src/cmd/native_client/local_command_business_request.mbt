@@ -390,17 +390,12 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
 }
 
 ///|
-fn[T] LocalCommandPreparationOriginal::require_effect_sources(
+fn[T] LocalCommandPreparationOriginal::effect_source_stop(
   self : Self,
-  result : Result[T, @local_values.ClientInstalledManagedRunIssue],
+  issue : @local_values.ClientInstalledManagedRunIssue,
 ) -> T raise ClientStop {
-  match result {
-    Ok(value) => value
-    Err(issue) => {
-      self.retain_primary(CommandBusinessEffectProposals(Managed(issue)))
-      stop("LocalOriginalSourceUnavailable")
-    }
-  }
+  self.retain_primary(CommandBusinessEffectProposals(Managed(issue)))
+  stop("LocalOriginalSourceUnavailable")
 }
 
 ///|
@@ -446,7 +441,7 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
   registered_effect : @local_host.NativeRegisteredEffectPlan?,
-  registered_inputs : @local_host.NativeRegisteredEffectInputs?,
+  source_inputs : @local_host.NativeRegisteredEffectInputs,
   installation : LocalRunInstallation,
 ) -> Result[Unit, @local_host.NativeLocalEffectPreparationIssue] raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -460,23 +455,6 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
     business.request_run is None &&
     business.effect_model is None else {
     stop("LocalBusinessOriginalUnavailable")
-  }
-  let source_inputs = match registered_inputs {
-    Some(_) => []
-    None =>
-      self.original.with_business_request(self.capture, () => {
-        let declared = self.original.project
-          .bind(project => project.mock_declarations)
-          .bind(original => original.active_source_declarations())
-        self.original.require_effect_sources(
-          self.original.file.prepare_declared_effect_sources(
-            prepared,
-            declared,
-            self.site,
-            Some(self.configuration.sources),
-          ),
-        )
-      })
   }
   let registrations = self.original.model_registrations(
     http_installations.unwrap_or([])[:],
@@ -568,11 +546,13 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
     }
   }
   let effect_route : @local_host.NativeLocalEffectPreparationRoute = match
-    (registered_effect, registered_inputs) {
-    (Some(plan), Some(sources)) => {
+    registered_effect {
+    Some(plan) => {
       guard self.original.runtime is Some(runtime) else { return Err(Runtime) }
       match
-        runtime.registered_file_effect_route_in_original_read(plan, sources) {
+        runtime.registered_file_effect_route_in_original_read(
+          plan, source_inputs,
+        ) {
         Ok(route) => route
         Err(issue) => return Err(issue)
       }
@@ -582,25 +562,10 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
       guard mock.write_installations is Some(writes) else {
         return Err(Construction(TargetUnavailable))
       }
-      let protocols = if source_inputs.is_empty() {
-        None
-      } else {
-        guard self.original.runtime is Some(runtime) else {
-          stop("PackagedLocalRuntimeChanged")
-        }
-        match runtime.query_contract_assets() {
-          Ok(contracts) => contracts
-          Err(issue) => {
-            self.original.retain_primary(CommandRuntime(issue))
-            stop("PackagedLocalRuntimeChanged")
-          }
-        }
-      }
       ProjectFileEffect(
         source_inputs,
         writes,
         native_mock_effect_record_bytes(installation),
-        protocols,
       )
     }
     _ => EffectPreflightOnly(source_inputs)

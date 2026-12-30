@@ -5,15 +5,25 @@ type LocalNativeMockEffectProposalIssue = @local_host.NativeLocalEffectProposalI
 type LocalNativeMockEffectPlan = @local_host.NativeLocalFileEffectWork
 
 ///|
-fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
+fn LocalCommandBusinessPreparation::select_effect_inputs(
   self : Self,
   prepared : @run_host.PreparedClientEffectComputation,
 ) -> Result[
   @local_host.NativeRegisteredEffectInputs,
   @local_host.NativeLocalEffectPreparationIssue,
 ] raise ClientStop {
-  guard self.original.runtime is Some(runtime) else {
-    stop("LocalOriginalEffectPlanUnavailable")
+  let selection = match
+    @local_host.select_native_local_registered_effect_inputs(prepared) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceSelection(issue))
+  }
+  if selection.empty_inputs() is Some(inputs) {
+    return Ok(inputs)
+  }
+  guard self.original.runtime is Some(runtime) else { return Err(Runtime) }
+  let protocols = match selection.query_protocols_in_original_read(runtime) {
+    Ok(value) => value
+    Err(issue) => return Err(SourceSelection(issue))
   }
   let site = self.site
   let declarations = match self.original.file.declared_sources() {
@@ -28,16 +38,9 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
     site,
     declarations~,
   )
-  let selection = match
-    @local_host.select_native_local_registered_effect_inputs(runtime, prepared) {
-    Ok(value) => value
-    Err(issue) => return Err(SourceSelection(issue))
-  }
-  Ok(
-    self.original.with_business_request(self.capture, () => {
-      self.original.require_effect_sources(
-        selection.bind_readers(readers, self.installed_contracts),
-      )
-    }),
-  )
+  self.original.with_business_request(self.capture, () => {
+    selection
+    .bind_readers(readers, protocols, self.installed_contracts)
+    .map_err(issue => SourceBinding(issue))
+  })
 }

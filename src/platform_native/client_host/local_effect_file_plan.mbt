@@ -685,6 +685,7 @@ fn NativeLocalEffectCompilation::file_effect_capture_wire(
 /// and the installed Compute provider. The selected profile owns both budgets.
 pub fn NativeLocalEffectCompilation::prepare_file_plan(
   self : Self,
+  selected : NativeRegisteredEffectInputs,
   installations : Array[LocalProjectMockWriteInstallation],
   contracts : @local.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
@@ -692,20 +693,14 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
   values~ : @local.ClientLocalValuesInstallationData?,
   model~ : @local.ClientInstalledEffectModelDemand? = None,
-  query_contracts~ : (String, String)? = None,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @compute_local.ManagedProvider,
   ],
 ) -> @local.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue {
-  let sources = self._retained_sources
-  let inputs : NativeFileEffectPlanInputs = {
-    sources: sources.map(value => value._retained_input),
-    protocols: query_contracts,
-    transfer_bytes: sources.map(value => value._retained_profile.transfer_bytes),
-    execution_bytes: sources.map(value => {
-      value._retained_profile.execution_bytes
-    }),
+  guard physical_equal(selected.prepared, self.materials.prepared) else {
+    raise NativeLocalFileEffectPlanIssue::Managed(ForeignOriginal)
   }
+  let inputs = selected.file_effect_plan_inputs()
   let bodies = self.file_effect_plan_bodies(contracts, values, inputs)
   let operations = prepare_native_local_file_effect_operation_demand(
     self.materials.prepared,
@@ -714,7 +709,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     record_bytes,
     capture_recipes,
   )
-  self.prepare_checked_file_effect_plan(
+  let plan = self.prepare_checked_file_effect_plan(
     inputs,
     contracts,
     bodies,
@@ -723,6 +718,10 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     None,
     provider_factory,
   )
+  if check_effect_catalog_plan(selected.catalog(), plan) is Err(issue) {
+    raise NativeLocalFileEffectPlanIssue::Managed(issue)
+  }
+  plan
 }
 
 ///|

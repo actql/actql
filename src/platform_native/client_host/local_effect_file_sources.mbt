@@ -19,13 +19,6 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 }
 
 ///|
-fn[T] effect_source_inventory(
-  result : Result[T, @host.ClientDirectAcquisitionOccurrenceIssue],
-) -> Result[T, @local.ClientInstalledManagedRunIssue] {
-  result.map_err(native_local_effect_source_managed_issue)
-}
-
-///|
 fn native_local_effect_source_managed_issue(
   issue : @host.ClientDirectAcquisitionOccurrenceIssue,
 ) -> @local.ClientInstalledManagedRunIssue {
@@ -50,44 +43,6 @@ fn effect_source_occurrences(
     prepared,
     @host.client_standard_effect_computation_limits().effects.max_work,
   )
-}
-
-///|
-/// Bind the checked acquisition occurrences to their adopted file readers.
-pub fn NativeLocalFileRun::prepare_declared_effect_sources(
-  self : Self,
-  prepared : @host.PreparedClientEffectComputation,
-  declarations : NativeLocalDeclaredFileSources?,
-  site : NativeLocalSiteInventory?,
-  adopted : NativeLocalInstalledSources?,
-) -> Result[
-  Array[LocalProjectMockEffectSourceInput],
-  @local.ClientInstalledManagedRunIssue,
-] {
-  effect_source_inventory(effect_source_occurrences(prepared)).bind(occurrences => {
-    if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
-      return Ok([])
-    }
-    self
-    .input_catalog(declarations, site, adopted)
-    .declared_effect_rows(occurrences)
-  })
-}
-
-///|
-fn NativeLocalInputCatalog::declared_effect_rows(
-  self : Self,
-  occurrences : @host.ClientDirectAcquisitionOccurrences,
-) -> Result[
-  Array[LocalProjectMockEffectSourceInput],
-  @local.ClientInstalledManagedRunIssue,
-] {
-  self.effect_rows(occurrences, (_, _) => Ok(None), (input, _) => {
-    match input {
-      DeclaredFile(file) => Some(file)
-      _ => None
-    }
-  })
 }
 
 ///|
@@ -306,11 +261,11 @@ fn NativeRegisteredEffectInputs::catalog(
 }
 
 ///|
-/// The checked inventory and its Runtime protocols belong to one preparation.
-/// Borrow the protocols before the Journal Read yields to Request execution.
+/// The checked occurrence inventory belongs to one original preparation.
+/// Its Runtime protocols are borrowed before yielding to Request execution.
 pub struct NativeRegisteredEffectSelection {
   priv prepared : @host.PreparedClientEffectComputation
-  priv inputs : (@host.ClientDirectAcquisitionOccurrences, (String, String))?
+  priv direct : @host.ClientDirectAcquisitionOccurrences
 }
 
 ///|
@@ -331,7 +286,6 @@ pub fn NativeLocalRegisteredEffectSelectionIssue::managed_issue(
 
 ///|
 pub fn select_native_local_registered_effect_inputs(
-  runtime : NativeLocalPackagedRuntime,
   prepared : @host.PreparedClientEffectComputation,
 ) -> Result[
   NativeRegisteredEffectSelection,
@@ -341,33 +295,50 @@ pub fn select_native_local_registered_effect_inputs(
     Ok(value) => value
     Err(issue) => return Err(SourceOccurrence(issue))
   }
-  if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
-    return Ok({ prepared, inputs: None, })
-  }
-  guard runtime.query_contract_assets() is Ok(Some(bodies)) else {
+  Ok({ prepared, direct, })
+}
+
+///|
+pub fn NativeRegisteredEffectSelection::query_protocols_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+) -> Result[(String, String)?, NativeLocalRegisteredEffectSelectionIssue] {
+  guard @host.client_direct_acquisition_occurrence_count(self.direct) != 0 else {
     return Err(OriginalProtocols)
   }
-  Ok({ prepared, inputs: Some((direct, bodies)), })
+  runtime.query_contract_assets().map_err(_ => OriginalProtocols)
+}
+
+///|
+pub fn NativeRegisteredEffectSelection::empty_inputs(
+  self : Self,
+) -> NativeRegisteredEffectInputs? {
+  guard @host.client_direct_acquisition_occurrence_count(self.direct) == 0 else {
+    return None
+  }
+  Some({
+    prepared: self.prepared,
+    protocols: None,
+    direct: None,
+    ordered: [],
+    installed_environment: None,
+    project_selection: None,
+    sites: None,
+  })
 }
 
 ///|
 pub fn NativeRegisteredEffectSelection::bind_readers(
   self : Self,
   readers : NativeLocalRequestSourceReaders,
+  bodies : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[NativeRegisteredEffectInputs, @local.ClientInstalledManagedRunIssue] {
-  let prepared = self.prepared
-  guard self.inputs is Some((direct, bodies)) else {
-    return Ok({
-      prepared,
-      protocols: None,
-      direct: None,
-      ordered: [],
-      installed_environment: None,
-      project_selection: None,
-      sites: None,
-    })
+  if self.empty_inputs() is Some(inputs) {
+    return Ok(inputs)
   }
+  let direct = self.direct
+  let prepared = self.prepared
   readers
   .registered_effect_rows(direct, bodies, contracts)
   .map(ordered => {
@@ -377,7 +348,7 @@ pub fn NativeRegisteredEffectSelection::bind_readers(
       project_selection,
       sites,
       prepared,
-      protocols: Some(bodies),
+      protocols: bodies,
       direct: Some(direct),
       ordered,
     }
@@ -405,36 +376,13 @@ fn NativeLocalInputCatalog::effect_sites(
 fn NativeLocalRequestSourceReaders::registered_effect_rows(
   readers : Self,
   direct : @host.ClientDirectAcquisitionOccurrences,
-  bodies : (String, String),
+  bodies : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
   Array[(NativeRegisteredEffectInput, ModelApprovalSelection)],
   @local.ClientInstalledManagedRunIssue,
 ] {
   let protocols : Ref[@planning.QueryEvidenceContracts?] = Ref(None)
-  readers.catalog.effect_rows(
-    direct,
-    (occurrence, input) => {
-      readers.select_effect_borrowed_query(
-        direct, occurrence, input, bodies, protocols, contracts,
-      )
-    },
-    (row, position) => Some((row, position)),
-  )
-}
-
-///|
-/// Resolve every checked occurrence before projecting it into the consuming
-/// plan. Keep the original slot and never skip a missing or ambiguous View.
-fn[T] NativeLocalInputCatalog::effect_rows(
-  self : Self,
-  direct : @host.ClientDirectAcquisitionOccurrences,
-  borrow : (NativeEffectInputOccurrence, NativeLocalInputSelection) -> Result[
-    NativeLocalEffectBorrowedQuery?,
-    @local.ClientInstalledManagedRunIssue,
-  ],
-  project : (NativeRegisteredEffectInput, ModelApprovalSelection) -> T?,
-) -> Result[Array[T], @local.ClientInstalledManagedRunIssue] {
   let ordered = []
   for slot in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
     guard native_effect_input_occurrence(direct, slot) is Some(occurrence) else {
@@ -442,13 +390,13 @@ fn[T] NativeLocalInputCatalog::effect_rows(
     }
     let facts = occurrence.facts
     let (stage, ordinal, _) = occurrence.coordinates
-    guard self.resolve(facts.source_ref, facts.source_contract_cid)
+    guard readers.catalog.resolve(facts.source_ref, facts.source_contract_cid)
       is Some(input) else {
       return Err(SourceInputUnavailable(stage, ordinal))
     }
     let row : NativeRegisteredEffectInput = match input.view {
       Some({ owner: Declaration, profile, port, }) => {
-        guard self.files is Some(files) && port is Some(site) else {
+        guard readers.catalog.files is Some(files) && port is Some(site) else {
           return Err(ForeignOriginal)
         }
         match
@@ -474,16 +422,16 @@ fn[T] NativeLocalInputCatalog::effect_rows(
           Err(issue) => return Err(issue)
         }
       None =>
-        match borrow(occurrence, input) {
+        match
+          readers.select_effect_borrowed_query(
+            direct, occurrence, input, bodies, protocols, contracts,
+          ) {
           Ok(Some(query)) => ResidentQuery(query)
           Ok(None) => return Err(SourceInputUnavailable(stage, ordinal))
           Err(issue) => return Err(issue)
         }
     }
-    guard project(row, input.position) is Some(value) else {
-      return Err(Unsupported)
-    }
-    ordered.push(value)
+    ordered.push((row, input.position))
   }
   Ok(ordered)
 }
@@ -563,9 +511,7 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
       selected.plan,
       [],
       work => {
-        work.acquisition.catalog_queries.append(selected.catalog)
-        work.acquisition.registered_site = selected.site
-        work.acquisition.project_selection = inputs.project_selection
+        inputs.retain_bound_sources(work, selected.catalog, selected.site)
         selected.retain_work(work, retain)
       },
       body_returned,
@@ -573,6 +519,18 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
     )
     .map_err(issue => NativeLocalEffectPreparationIssue::Adoption(issue))
   })
+}
+
+///|
+fn NativeRegisteredEffectInputs::retain_bound_sources(
+  self : Self,
+  work : NativeLocalFileEffectWork,
+  catalog : Array[NativeLocalEffectBorrowedQuery],
+  site : NativeLocalRegisteredEffectSourcePorts?,
+) -> Unit {
+  work.acquisition.catalog_queries.append(catalog)
+  work.acquisition.registered_site = site
+  work.acquisition.project_selection = self.project_selection
 }
 
 ///|
@@ -621,17 +579,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     _ => return Err(Plan(ForeignOriginal))
   }
   let catalog = inputs.catalog()
-  let selected_site : NativeLocalRegisteredEffectSourcePorts? = match site {
-    Some((site, live)) => {
-      let sources = inputs.site_rows()
-      if sources.is_empty() {
-        None
-      } else {
-        Some({ sources, site: Some(site), live, })
-      }
-    }
-    _ => None
-  }
+  let selected_site = site.bind(pair => inputs.site_ports(pair.0, pair.1))
   let prepared = first.materials.prepared
   let keyed = if model.demand is None &&
     selected_site is Some(physical) &&
@@ -710,6 +658,36 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     Managed(issue) => return Err(Plan(issue))
     _ => return Err(Plan(ForeignOriginal))
   }
+  check_effect_catalog_plan(catalog, plan)
+  .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
+  .map(_ => {
+    plan,
+    catalog,
+    site: selected_site,
+    content: content_work,
+    keyed,
+  })
+}
+
+///|
+fn NativeRegisteredEffectInputs::site_ports(
+  self : Self,
+  site : NativeLocalSiteInventory,
+  live : () -> Bool,
+) -> NativeLocalRegisteredEffectSourcePorts? {
+  let sources = self.site_rows()
+  if sources.is_empty() {
+    None
+  } else {
+    Some({ sources, site: Some(site), live, })
+  }
+}
+
+///|
+fn check_effect_catalog_plan(
+  catalog : Array[NativeLocalEffectBorrowedQuery],
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
   let demands = []
   for source in catalog {
     guard source.selection.val is Some((capacity, physical, demand)) &&
@@ -721,14 +699,14 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
       @planning.query_requirement_source(requirement).0 == source.source_ref &&
       @local.installed_selected_query_matches(capacity, requirement) &&
       physical.original.matches_query_capacity(capacity) else {
-      return Err(Plan(ForeignOriginal))
+      return Err(ForeignOriginal)
     }
     demands.push(demand)
   }
   guard @resident.check_resident_source_installation_limits(demands) is Ok(_) else {
-    return Err(Plan(InsufficientCapacity))
+    return Err(InsufficientCapacity)
   }
-  Ok({ plan, catalog, site: selected_site, content: content_work, keyed, })
+  Ok(())
 }
 
 ///|
@@ -785,19 +763,16 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   .map_err(issue => ResumeEffectJournal(issue))
   .bind(plan => {
     guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
-    let inputs = if native_effect_has_no_source_acquisitions(materials.prepared) {
+    let selection = match
+      select_native_local_registered_effect_inputs(materials.prepared) {
+      Ok(value) => value
+      Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
+    }
+    let inputs = if selection.empty_inputs() is Some(empty) {
       guard saved.project_source_selection is None else {
         return Err(ResumeEffectConfiguration)
       }
-      {
-        prepared: materials.prepared,
-        installed_environment: None,
-        project_selection: None,
-        sites: None,
-        protocols: None,
-        direct: None,
-        ordered: [],
-      }
+      empty
     } else {
       guard physical_equal(model.capture, self) &&
         @host.client_request_identity_relation(model.request, saved.request)
@@ -875,13 +850,13 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         declarations=files,
         cooperative~,
       )
+      let protocols = match
+        selection.query_protocols_in_original_read(runtime) {
+        Ok(value) => value
+        Err(issue) => return Err(ResumeEffectSelection(issue.managed_issue()))
+      }
       let selected = match
-        select_native_local_registered_effect_inputs(
-          runtime,
-          materials.prepared,
-        )
-        .map_err(value => value.managed_issue())
-        .bind(selection => selection.bind_readers(readers, contracts)) {
+        selection.bind_readers(readers, protocols, contracts) {
         Ok(selected) => selected
         Err(issue) => return Err(ResumeEffectSelection(issue))
       }

@@ -3,12 +3,11 @@
 pub(all) enum NativeLocalEffectPreparationRoute {
   RegisteredFileEffect(NativeLocalRegisteredEffectPreparation)
   ProjectFileEffect(
-    Array[LocalProjectMockEffectSourceInput],
+    NativeRegisteredEffectInputs,
     Array[LocalProjectMockWriteInstallation],
     Int32,
-    (String, String)?,
   )
-  EffectPreflightOnly(Array[LocalProjectMockEffectSourceInput])
+  EffectPreflightOnly(NativeRegisteredEffectInputs)
 }
 
 ///|
@@ -61,6 +60,7 @@ pub(all) enum NativeLocalEffectPreparationIssue {
   Runtime
   ImplementationUnavailable
   SourceSelection(NativeLocalRegisteredEffectSelectionIssue)
+  SourceBinding(@local.ClientInstalledManagedRunIssue)
   Compilation(NativeLocalEffectCompilationIssue)
   ModelWork(NativeClientMockModelIssue)
   Construction(NativeLocalFileEffectPlanIssue)
@@ -92,8 +92,8 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   let request = material.request
   let (source_inputs, registered_mapping) = match route {
     RegisteredFileEffect(original) => (original.inputs.files(), true)
-    ProjectFileEffect(original, _, _, _) | EffectPreflightOnly(original) =>
-      (original, false)
+    ProjectFileEffect(original, _, _) | EffectPreflightOnly(original) =>
+      (original.files(), false)
   }
   let compiled = @local.construct_request_effect_materials(
     parent,
@@ -151,18 +151,19 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
         model_work=custody.model_work,
         live=custody.live,
       )
-    ProjectFileEffect(_, writes, record_bytes, query_contracts) => {
+    ProjectFileEffect(selected, writes, record_bytes) => {
       let result = first.adopt_file_effect_work(
         parent,
         input,
         body,
+        selected,
         writes,
         contracts,
         record_bytes,
         custody.retain_work,
         custody.return_body,
+        custody.live,
         values=material.values,
-        query_contracts~,
         model_work=custody.model_work,
       ) catch {
         issue => return Err(Construction(issue))
@@ -192,8 +193,9 @@ fn NativeLocalEffectPreparationIssue::submission_refusal(
     SourceSelection(SourceOccurrence(WorkLimit)) => source_preparation_limit()
     Compilation(issue) => issue.submission_refusal()
     ImplementationUnavailable => unsupported_source_plan()
-    Construction(Managed(issue)) | RegisteredPlan(issue) =>
-      managed_source_plan_refusal(issue)
+    Construction(Managed(issue))
+    | RegisteredPlan(issue)
+    | SourceBinding(issue) => managed_source_plan_refusal(issue)
     Construction(
       CapacityUnavailable
       | ModelDemand(PublicationCapacity | ExecutionCapacity),

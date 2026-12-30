@@ -45,8 +45,8 @@ fn LocalCommandPreparationOriginal::effect_preparation_stop(
     Original => stop("LocalBusinessOriginalUnavailable")
     Runtime => stop("LocalOriginalEffectPlanUnavailable")
     ImplementationUnavailable => stop("LocalEffectAuthoritySupplierUnavailable")
-    SourceSelection(cause) =>
-      self.require_effect_sources(Err(cause.managed_issue()))
+    SourceSelection(cause) => self.effect_source_stop(cause.managed_issue())
+    SourceBinding(cause) => self.effect_source_stop(cause)
     ModelWork(cause) => {
       self.retain_primary(CommandBusinessModel(cause))
       stop("LocalOriginalModelWorkUnavailable")
@@ -216,12 +216,9 @@ async fn local_effect_prepare_start_with_clocks(
       )
     _ => None
   }
-  let selection = match (registered_effect, submitted_preparation) {
-    (Some(_), EffectComputation(prepared)) =>
-      business
-      .select_registered_effect_inputs(prepared)
-      .map(value => Some(value))
-    _ => Ok(None)
+  let selection = match submitted_preparation {
+    EffectComputation(prepared) => business.select_effect_inputs(prepared)
+    _ => Err(Original)
   }
   let (prepared_effect, registered_inputs) = match selection {
     Ok(inputs) =>
@@ -237,7 +234,7 @@ async fn local_effect_prepare_start_with_clocks(
           inputs,
           run,
         ),
-        inputs,
+        registered_effect.map(_ => inputs),
       )
     Err(issue) => (Err(issue), None)
   }

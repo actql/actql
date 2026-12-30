@@ -594,10 +594,8 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       ),
     ],
   }
-  let declared = native_local_project_file_sources(
-    [{ ..file, installation: Some(documents.originals[1]), }],
-    None,
-  )
+  let adopted_file = { ..file, installation: Some(documents.originals[1]), }
+  let declared = native_local_project_file_sources([adopted_file], None)
   let engine = model_conformance_original(
     view.source_ref,
     view.view_cid,
@@ -656,22 +654,20 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   request.project_file_selection = Some(project_cid)
   let shadowed = request.input_catalog(None, sites, Some(overlapping))
   assert_true(
-    effect_source_inventory(
-      @host.select_client_direct_acquisition_occurrences(prepared, 0),
+    @host.select_client_direct_acquisition_occurrences(prepared, 0).map_err(
+      native_local_effect_source_managed_issue,
     )
     is Err(InsufficientCapacity),
   )
   assert_true(
-    effect_source_inventory(
-      @host.select_client_direct_acquisition_occurrences(prepared, -1),
+    @host.select_client_direct_acquisition_occurrences(prepared, -1).map_err(
+      native_local_effect_source_managed_issue,
     )
     is Err(ForeignOriginal),
   )
-  let direct = effect_source_inventory(
-    @host.select_client_direct_acquisition_occurrences(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    ),
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    prepared,
+    @host.client_standard_effect_computation_limits().effects.max_work,
   ).unwrap()
   let assets = @host.client_local_product_assets()
   let contracts = @local.prepare_installed_sequence_contracts(
@@ -680,9 +676,6 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     Some(assets.fragment),
     None,
   ).unwrap()
-  let query_contracts = (
-    relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
-  )
   // Never rebuild the list without its owner. A same-view Site or Engine
   // cannot repair an absent or ambiguous declaration on either path.
   for
@@ -695,20 +688,17 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       },
     ] {
     let catalog = request.input_catalog(Some(declared), sites, Some(adopted))
-    let plain = catalog.declared_effect_rows(direct)
-    let registered = catalog
+    let selected = catalog
       .request_readers(_ => _ => panic())
-      .registered_effect_rows(direct, query_contracts, contracts)
+      .registered_effect_rows(direct, None, contracts)
     if physical_equal(adopted, documents) {
-      guard plain is Ok([a]) &&
-        registered is Ok([(DeclaredFile(b), Selected(1, _))]) else {
-        fail("the selected declaration must be shared")
+      guard selected is Ok([(DeclaredFile(row), Selected(1, _))]) else {
+        fail("the installed position must select the original declaration")
       }
-      assert_true(physical_equal(a._retained_source, b._retained_source))
-      assert_eq(a._retained_slot, b._retained_slot)
+      assert_true(physical_equal(row._retained_source, adopted_file))
+      assert_eq(row._retained_slot, 0)
     } else {
-      assert_true(plain is Err(SourceInputUnavailable(_, _)))
-      assert_true(registered is Err(SourceInputUnavailable(_, _)))
+      assert_true(selected is Err(SourceInputUnavailable(_, _)))
     }
   }
   // Both consuming plans must select the same declaration for this slot.
@@ -719,35 +709,23 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       None,
       declarations=Some(native_local_project_file_sources(originals, None)),
     )
-    let plain = readers.catalog.declared_effect_rows(direct)
-    let registered = readers.registered_effect_rows(
-      direct, query_contracts, contracts,
-    )
-    match (originals, plain, registered) {
-      ([_], Ok([a]), Ok([(DeclaredFile(b), _)])) => {
-        assert_true(physical_equal(a._retained_source, file))
-        assert_true(physical_equal(b._retained_source, file))
-        assert_eq(a._retained_slot, 0)
-        assert_eq(a._retained_slot, b._retained_slot)
-        assert_eq(a._retained_coordinates, b._retained_coordinates)
+    let selected = readers.registered_effect_rows(direct, None, contracts)
+    match (originals, selected) {
+      ([_], Ok([(DeclaredFile(row), _)])) => {
+        assert_true(physical_equal(row._retained_source, file))
+        assert_eq(row._retained_slot, 0)
+        assert_eq(
+          row._retained_coordinates,
+          @host.client_direct_acquisition_occurrence_at(direct, 0).unwrap(),
+        )
       }
-      (
-        [_, _],
-        Err(SourceInputUnavailable(a, b)),
-        Err(SourceInputUnavailable(x, y)),
-      ) => assert_eq((a, b), (x, y))
-      _ => fail("Effect input selection diverged")
+      ([_, _], Err(SourceInputUnavailable(_, _))) => ()
+      _ => fail("Effect input selection must reject ambiguous declarations")
     }
   }
   let rows = shadowed
     .request_readers(_ => _ => panic())
-    .registered_effect_rows(
-      direct,
-      (
-        relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
-      ),
-      contracts,
-    )
+    .registered_effect_rows(direct, None, contracts)
     .unwrap()
   guard rows is [(SiteRows(row), ProjectInput)] else {
     fail("missing original Project row")

@@ -190,6 +190,17 @@ async fn check_registered_rest_pages(
       Some(@host.admit_client_project_connections(document).unwrap()),
     ),
   )
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    None,
+  ).unwrap()
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    owner,
+    @host.client_standard_effect_computation_limits().effects.max_work,
+  ).unwrap()
   for
     (inventory, installed) in [
       (sites, None),
@@ -200,14 +211,9 @@ async fn check_registered_rest_pages(
     let catalog = request.input_catalog(None, inventory, installed)
     let approval = checked_effect_approval_sources(owner, catalog).unwrap()
     assert_true(approval is ProjectInput)
-    let direct = @host.select_client_direct_acquisition_occurrences(
-      owner,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    ).unwrap()
     let rows = catalog
-      .effect_rows(direct, (_, _) => Err(ForeignOriginal), (row, position) => {
-        Some((row, position))
-      })
+      .request_readers(_ => _ => panic())
+      .registered_effect_rows(direct, None, contracts)
       .unwrap()
     guard rows is [(SiteRows(row), ProjectInput)] else {
       fail("expected Project REST slot")

@@ -592,13 +592,14 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   parent : @local.ClientRequestPreparation[I],
   input : I,
   body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
+  selected : NativeRegisteredEffectInputs,
   installations : Array[LocalProjectMockWriteInstallation],
   contracts : @local.ClientInstalledSequenceContracts,
   max_bytes : Int32,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  live : () -> Bool,
   values~ : @local.ClientLocalValuesInstallationData?,
-  query_contracts~ : (String, String)? = None,
   model_work~ : Array[NativeClientMockModelWork] = [],
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
@@ -610,6 +611,7 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   let capture_recipes = []
   let model = self.prepare_effect_model_plan(model_work)
   let plan = self.prepare_file_plan(
+    selected,
     installations,
     contracts,
     self.file_effect_capture_wire(),
@@ -617,11 +619,21 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
     capture_recipes,
     values~,
     model=model.demand,
-    query_contracts~,
     provider_factory=model.provider_factory,
   )
+  let catalog = selected.catalog()
+  let site = selected.sites.bind(site => selected.site_ports(site, live))
   self.adopt_effect_work_in_original_read(
-    parent, input, body, plan, capture_recipes, retain, body_returned,
+    parent,
+    input,
+    body,
+    plan,
+    capture_recipes,
+    work => {
+      selected.retain_bound_sources(work, catalog, site)
+      retain(work)
+    },
+    body_returned,
   )
 }
 

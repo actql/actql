@@ -1,16 +1,46 @@
 ///|
+fn local_project_effect_inputs(
+  prepared : @run_host.PreparedClientEffectComputation,
+  project : LocalProjectMockDeclarations,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+) -> @local_host.NativeRegisteredEffectInputs raise ClientStop {
+  let selection = @local_host.select_native_local_registered_effect_inputs(
+    prepared,
+  ).unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
+  if selection.empty_inputs() is Some(inputs) {
+    return inputs
+  }
+  let protocols = match
+    (
+      @env.get_env_var("ACTQL_TEST_NATIVE_QUERY_CONTRACT"),
+      @env.get_env_var("ACTQL_TEST_NATIVE_EVIDENCE_CONTRACT"),
+    ) {
+    (Some(query), Some(evidence)) => Some((query, evidence))
+    _ => None
+  }
+  let readers = @local_host.NativeLocalFileRun::new().request_source_readers(
+    None,
+    None,
+    declarations=project.active_source_declarations(),
+  )
+  selection
+  .bind_readers(readers, protocols, contracts)
+  .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
+}
+
+///|
 fn local_project_effect_sources(
   prepared : @run_host.PreparedClientEffectComputation,
   project : LocalProjectMockDeclarations,
 ) -> Array[@local_host.LocalProjectMockEffectSourceInput] raise ClientStop {
-  @local_host.NativeLocalFileRun::new()
-  .prepare_declared_effect_sources(
-    prepared,
-    project.active_source_declarations(),
-    None,
-    None,
-  )
-  .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
+  let assets = @run_host.client_local_product_assets()
+  let contracts = @local_values.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  local_project_effect_inputs(prepared, project, contracts).files()
 }
 
 ///|
@@ -55,7 +85,6 @@ fn native_mock_effect_source_plan(
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
   values~ : LocalValuesInstallation? = None,
   model~ : @local_values.ClientInstalledEffectModelDemand? = None,
-  query_contracts~ : (String, String)? = None,
   report~ : (@local_values.ClientInstalledManagedRunIssue) -> Unit = _ => (),
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local_compute.ManagedProvider,
@@ -64,7 +93,13 @@ fn native_mock_effect_source_plan(
   guard mock.write_installations is Some(installations) else {
     stop("LocalOriginalEffectImplementationUnavailable")
   }
+  let inputs = local_project_effect_inputs(
+    first.materials.prepared,
+    mock,
+    contracts,
+  )
   first.prepare_file_plan(
+    inputs,
     installations,
     contracts,
     wire,
@@ -72,7 +107,6 @@ fn native_mock_effect_source_plan(
     capture_recipes,
     values~,
     model~,
-    query_contracts~,
     provider_factory~,
   ) catch {
     TargetUnavailable => stop("LocalOriginalEffectImplementationUnavailable")
@@ -3388,12 +3422,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     },
     limits.page.max_bytes,
     capture_recipes,
-    query_contracts=Some(
-      (
-        @env.get_env_var("ACTQL_TEST_NATIVE_QUERY_CONTRACT").unwrap(),
-        @env.get_env_var("ACTQL_TEST_NATIVE_EVIDENCE_CONTRACT").unwrap(),
-      ),
-    ),
     provider_factory=@local_host.native_local_request_provider_factory(),
   )
   assert_true(
@@ -3905,8 +3933,14 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     max_depth: file_limits.page.max_depth,
   }
   let recipes = []
+  let inputs = local_project_effect_inputs(
+    first.materials.prepared,
+    project,
+    contracts,
+  )
   let missing = try {
     first.prepare_file_plan(
+      inputs,
       installations,
       contracts,
       wire,

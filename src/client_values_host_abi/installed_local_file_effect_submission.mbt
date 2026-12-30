@@ -190,42 +190,36 @@ async fn InstalledLocalSubmission::run_file_effect(
       )
       .map_err(issue => Journal(issue)),
     )
-    let registered_inputs = if registered_plan is Some(_) {
-      let readers = self.file.request_source_readers(
-        adopted_sources.map(sources => (sources, journal)),
-        effect_site,
-        declarations=sources,
-        cooperative=Some(registration => {
-          @engine.installed_engine_read(physical.engine, registration)
-        }),
-      )
-      let selection = require_installed_local_submission(
-        @installed_host.select_native_local_registered_effect_inputs(
-          runtime, prepared,
-        ).map_err(issue => EffectPreparation(SourceSelection(issue))),
-      )
-      Some(
+    let selection = require_installed_local_submission(
+      @installed_host.select_native_local_registered_effect_inputs(prepared).map_err(issue => {
+          EffectPreparation(SourceSelection(issue))
+        },
+      ),
+    )
+    let source_inputs = match selection.empty_inputs() {
+      Some(inputs) => inputs
+      None => {
+        let protocols = require_installed_local_submission(
+          selection
+          .query_protocols_in_original_read(runtime)
+          .map_err(issue => EffectPreparation(SourceSelection(issue))),
+        )
+        let readers = self.file.request_source_readers(
+          adopted_sources.map(sources => (sources, journal)),
+          effect_site,
+          declarations=sources,
+          cooperative=Some(registration => {
+            @engine.installed_engine_read(physical.engine, registration)
+          }),
+        )
         require_installed_local_submission(
           self.with_request_preparation(journal, () => {
             selection
-            .bind_readers(readers, contracts)
-            .map_err(issue => Managed(issue))
+            .bind_readers(readers, protocols, contracts)
+            .map_err(issue => EffectPreparation(SourceBinding(issue)))
           }),
-        ),
-      )
-    } else {
-      None
-    }
-    let source_inputs = match registered_inputs {
-      Some(_) => []
-      None =>
-        require_installed_local_submission(
-          self.file
-          .prepare_declared_effect_sources(
-            prepared, sources, effect_site, adopted_sources,
-          )
-          .map_err(issue => Managed(issue)),
         )
+      }
     }
     let route = match
       journal
@@ -277,30 +271,15 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let models = require_installed_local_submission(prepared_models)
     let route : @installed_host.NativeLocalEffectPreparationRoute = match
-      (registered_plan, registered_inputs, sources) {
-      (Some(plan), Some(inputs), _) =>
+      (registered_plan, sources) {
+      (Some(plan), _) =>
         require_installed_local_submission(
           runtime
-          .registered_file_effect_route_in_original_read(plan, inputs)
+          .registered_file_effect_route_in_original_read(plan, source_inputs)
           .map_err(issue => EffectPreparation(issue)),
         )
-      (None, _, Some(files)) => {
-        let protocols = if source_inputs.is_empty() {
-          None
-        } else {
-          require_installed_local_submission(
-            runtime
-            .query_contract_assets()
-            .map_err(issue => OriginalRuntime(issue)),
-          )
-        }
-        ProjectFileEffect(
-          source_inputs,
-          files.effect_writes,
-          max_bytes,
-          protocols,
-        )
-      }
+      (None, Some(files)) =>
+        ProjectFileEffect(source_inputs, files.effect_writes, max_bytes)
       _ => EffectPreflightOnly(source_inputs)
     }
     require_installed_local_submission(
@@ -381,7 +360,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       .submitted_effect_model_approval_in_original_read(
         environment,
         work.first,
-        registered_inputs,
+        registered_plan.map(_ => source_inputs),
         target_recovery,
       )
       .map_err(issue => ModelApproval(issue)),
