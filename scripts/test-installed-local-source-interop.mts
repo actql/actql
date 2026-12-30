@@ -3608,7 +3608,7 @@ async function checkPureProjectMockInfer() {
       try {
         return database.prepare(`SELECT namespace, count(*) AS total FROM actql_records
           WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements', 'client_effect_row_receipt')
-          GROUP BY namespace ORDER BY namespace`).all();
+          GROUP BY namespace ORDER BY namespace`).all().map(row => ({...row}));
       } finally {database.close();}
     };
     const withdraw = async () => {
