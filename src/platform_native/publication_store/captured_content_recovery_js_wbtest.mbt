@@ -2405,7 +2405,9 @@ fn check_configured_private_capture_extent(
       payload_bytes=2L * record_bytes,
       store => {
         assert_true(
-          store.effect_capture_custody_construction(wire)
+          store.prepare_direct_effect_continuation("continuation", _ => {
+            store.effect_capture_custody_construction(wire).map(_ => ())
+          })
           is Err(Database(@sqlite.CapacityExceeded)),
         )
         assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
@@ -2430,10 +2432,16 @@ fn check_configured_private_capture_extent(
     record_bytes~,
     payload_bytes=2L * record_bytes,
     store => {
-      let quote = store.effect_capture_custody_construction(wire).unwrap()
+      let quoted_bytes = Ref(0)
+      let direct = store.prepare_direct_effect_continuation("continuation", _ => {
+        store
+        .effect_capture_custody_construction(wire)
+        .map(quote => quoted_bytes.val = quote.envelope_bytes)
+      })
+      assert_true(direct is Ok(_))
+      assert_eq(quoted_bytes.val, envelope_bytes)
       let capture = prepare(store).unwrap()
       assert_eq(capture.envelope.length(), envelope_bytes)
-      assert_eq(quote.envelope_bytes, envelope_bytes)
       store.with_write(write => capture.persist(write)).unwrap()
       original_row.val = store
         .with_read(read => {

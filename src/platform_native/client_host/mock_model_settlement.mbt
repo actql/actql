@@ -547,6 +547,25 @@ fn NativeLocalJournalCapture::prepare_private_store_children_construction(
 }
 
 ///|
+fn effect_capture_store_layout(
+  store : @publication_store.Store,
+  wire : String,
+) -> @publication_store.PrivateEvidenceCustodyConstruction? raise NativeMockModelStop {
+  Some(
+    mock_model_require(
+      store
+      .effect_capture_custody_construction(wire)
+      .map_err(issue => {
+        match issue {
+          Database(CapacityExceeded) => NativeClientMockModelIssue::Store(issue)
+          _ => Encoding
+        }
+      }),
+    ),
+  )
+}
+
+///|
 // The same Native constructor fold also consumes scalar observed ciphertext
 // geometry. No plaintext placeholder or synthetic wire is allocated to quote a
 // cold read. Existing Store limits remain admission, not physical backing.

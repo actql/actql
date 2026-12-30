@@ -16,17 +16,21 @@ pub fn NativeDirectEffectContinuation::cid(self : Self) -> String {
 pub fn Store::prepare_direct_effect_continuation(
   self : Self,
   wire : String,
-  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  fund : (PrivateEvidenceCustodyConstruction) -> Result[
+    Unit,
+    NativePublicationStoreIssue,
+  ],
 ) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue] {
-  guard self.private_evidence_custody_construction(wire) is Some(layout) &&
-    fund(layout) else {
+  guard self.private_evidence_custody_construction(wire) is Some(layout) else {
     return Err(InvalidConfiguration)
   }
-  let plain = @utf8.encode(wire)
-  Ok({
-    _retained_store: self,
-    _retained_plain: plain,
-    cid: "sha256:" + @sha.hex(plain),
+  fund(layout).map(_ => {
+    let plain = @utf8.encode(wire)
+    {
+      _retained_store: self,
+      _retained_plain: plain,
+      cid: "sha256:" + @sha.hex(plain),
+    }
   })
 }
 

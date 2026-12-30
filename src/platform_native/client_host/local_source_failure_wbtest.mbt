@@ -456,6 +456,15 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
       ),
     )
   }
+  let capture_refusal = file_effect_terminal_failure(
+    NativeDirectRegisteredApplicationStop::DirectRegisteredCaptureRecordCapacityExceeded,
+  ).unwrap()
+  assert_eq(
+    capture_refusal.diagnostic(),
+    (
+      "ACTQL_E_UNPUBLISHED_RUN", "Saving the Effect review exceeded the Store capacity.",
+    ),
+  )
   let unrelated : Array[NativeClientMockModelIssue] = [
     Store(DigestMismatch),
     Store(PrivateCaptureRollback(Database(CapacityExceeded), Busy)),
@@ -595,6 +604,7 @@ test "Direct Effect ledger only reports acknowledged reservation refusals as cap
     ),
     TransactionUnknown,
     OriginalResourceScopePending,
+    PublicationBootstrap(Database(CapacityExceeded)),
   ]
   for original in uncertain {
     assert_true(

@@ -1,6 +1,7 @@
 ///|
 priv enum NativeDirectEffectPreparationIssue {
   DirectLedgerReservationRefused
+  DirectCaptureRecordCapacityExceeded
   DirectPreparationOriginal(NativeLocalAdoptionIssue)
   DirectPreparationInput(NativeLocalSavedEffectAnswerIssue)
 }
@@ -228,28 +229,33 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
   let count = original.snapshots.length()
   let continuation = match
     store.prepare_direct_effect_continuation(continuation_wire, layout => {
-      self.prepare_private_store_layouts_construction(
-        count + 3,
-        index => {
-          match index {
-            0 => Some(layout)
-            1 =>
-              store
-              .effect_capture_custody_construction(capture_wire)
-              .to_option()
-            2 =>
-              store.private_evidence_custody_construction(original.review_wire)
-            _ =>
-              store.effect_result_payload_construction(
-                original.snapshots[index - 3],
-              )
-          }
-        },
-        additional_retained=retained,
-      )
-      is Ok(_)
+      match
+        self.prepare_private_store_layouts_construction(
+          count + 3,
+          index => {
+            match index {
+              0 => Some(layout)
+              1 => effect_capture_store_layout(store, capture_wire)
+              2 =>
+                store.private_evidence_custody_construction(
+                  original.review_wire,
+                )
+              _ =>
+                store.effect_result_payload_construction(
+                  original.snapshots[index - 3],
+                )
+            }
+          },
+          additional_retained=retained,
+        ) {
+        Ok(_) => Ok(())
+        Err(Store(issue)) => Err(issue)
+        Err(_) => Err(InvalidConfiguration)
+      }
     }) {
     Ok(value) => value
+    Err(Database(CapacityExceeded)) =>
+      return Err(DirectCaptureRecordCapacityExceeded)
     Err(issue) =>
       return Err(DirectPreparationOriginal(PublicationBootstrap(issue)))
   }
@@ -1377,6 +1383,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
 ///|
 priv suberror NativeDirectRegisteredApplicationStop {
   DirectRegisteredLedgerReservationRefused
+  DirectRegisteredCaptureRecordCapacityExceeded
   DirectRegisteredPreparation(NativeLocalSavedEffectAnswerIssue)
   DirectRegisteredApplication(NativeLocalSavedEffectAnswerIssue)
   DirectRegisteredReceipts(
@@ -1517,6 +1524,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
     Ok(value) => value
     Err(DirectLedgerReservationRefused) =>
       raise DirectRegisteredLedgerReservationRefused
+    Err(DirectCaptureRecordCapacityExceeded) =>
+      raise DirectRegisteredCaptureRecordCapacityExceeded
     Err(DirectPreparationOriginal(issue)) =>
       raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(issue))
     Err(DirectPreparationInput(issue)) =>

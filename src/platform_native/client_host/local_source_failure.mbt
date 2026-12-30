@@ -1667,7 +1667,9 @@ fn file_effect_terminal_failure(
         Store(Database(CapacityExceeded))
         | Review(Journal(PublicationObservation(Database(CapacityExceeded)))),
       ),
-    ) => Some(ReviewStoreCapacityExceeded)
+    )
+    | NativeDirectRegisteredApplicationStop::DirectRegisteredCaptureRecordCapacityExceeded =>
+      Some(ReviewStoreCapacityExceeded)
     NativeLocalDirectFileEffectIssue::Review(
       Persistence(Store(PayloadCreationRefused(cause))),
     ) => Some(ReviewPayloadCreationRefused(cause))

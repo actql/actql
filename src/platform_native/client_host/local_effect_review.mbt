@@ -291,18 +291,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             )
           }
           if index == 0 && material is Computed(_) {
-            Some(
-              mock_model_require(
-                store
-                .effect_capture_custody_construction(extra[index])
-                .map_err(issue => {
-                  match issue {
-                    Database(CapacityExceeded) => Store(issue)
-                    _ => Encoding
-                  }
-                }),
-              ),
-            )
+            effect_capture_store_layout(store, extra[index])
           } else {
             store.private_evidence_custody_construction(extra[index])
           }

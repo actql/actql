@@ -415,7 +415,7 @@ pub fn Store::owns_exclusive_advisory_writer(Self) -> Bool
 pub fn Store::pending_result_writer_return(Self, String, String) -> (() -> Bool)?
 pub fn Store::prepare_captured_content_custody(Self, @run_publication.CapturedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_carrier_snapshot_stage(Self, @run_publication.PublicationContract, Int32, Int32) -> Result[NativeCarrierSnapshotStage, NativePublicationStoreIssue]
-pub fn Store::prepare_direct_effect_continuation(Self, String, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue]
+pub fn Store::prepare_direct_effect_continuation(Self, String, (PrivateEvidenceCustodyConstruction) -> Result[Unit, NativePublicationStoreIssue]) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_catalog_custody(Self, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, Int32, Bytes, @catalog.DescribeLimits, @signature.Library, Bytes) -> Result[EffectCatalogCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, String, @signature.Library, Bytes) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]
