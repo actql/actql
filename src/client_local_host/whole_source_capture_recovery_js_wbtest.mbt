@@ -325,6 +325,15 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
   }
   assert_true(@strategy.captured_task_completed(dag, 0))
   assert_true(@strategy.captured_task_completed(dag, 1))
+  // The installed Compute still owns its physical cleanup until its
+  // original operations below acknowledge it.
+  let before_return = @resources.ledger_usage(ledger)
+  assert_false(close_accounted_client_source_capture(restored[0], quantum=1))
+  assert_true(accounted_client_source_capture_cleanup_pending(restored[0]))
+  assert_eq(
+    @resources.ledger_usage(ledger).held_bytes,
+    before_return.held_bytes,
+  )
   output_live.val = false
   for original in operations {
     (original.close)()
@@ -341,7 +350,9 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
   }
   assert_true(retired)
   let first = restored[0]
-  assert_false(close_accounted_client_source_capture(first, quantum=1))
+  assert_true(
+    advance_accounted_client_source_capture_return(first, 1) is ReclaimingRows,
+  )
   assert_true(accounted_client_source_capture_cleanup_pending(first))
   assert_true(accounted_client_source_capture_source(first) is None)
   assert_true(accounted_client_source_original_read(first) is None)
@@ -538,7 +549,10 @@ test "Whole restoration preserves configured 128 rows and revokes only its recei
   assert_true(accounted_client_source_original_read(restored) is None)
   assert_false(@query.captured_source_available(source))
   assert_false(@execution.supplied_relation_read_available(read))
-  assert_false(close_accounted_client_source_capture(restored, quantum=1))
+  assert_true(
+    advance_accounted_client_source_capture_return(restored, 1)
+    is ReclaimingRows,
+  )
   assert_true(accounted_client_source_capture_cleanup_pending(restored))
   assert_true(@resources.capacity_reservation_open(sibling))
   let mut closed = false
@@ -986,9 +1000,15 @@ test "Whole listing preserves the original 256 rows under exact receiving capaci
   )
   current.val = false
   assert_true(accounted_client_source_capture_source(capture) is None)
-  while !close_accounted_client_source_capture(capture, quantum=256) {
-
-  }
+  let quantum = whole_file_current_work()
+  assert_false(close_accounted_client_source_capture(capture, quantum=0))
+  assert_eq(@resources.ledger_usage(restored_ledger).held_bytes, retained)
+  assert_true(
+    advance_accounted_client_source_capture_return(capture, quantum)
+    is ReclaimingRows,
+  )
+  assert_eq(@resources.ledger_usage(restored_ledger).held_bytes, retained)
+  assert_true(close_accounted_client_source_capture(capture, quantum~))
   let returned = @resources.ledger_usage(restored_ledger)
   assert_eq(returned.held_bytes, 0L)
   assert_eq(returned.reserved_retention_bytes, occupied_retained)

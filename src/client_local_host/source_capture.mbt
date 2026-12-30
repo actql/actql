@@ -930,10 +930,35 @@ pub fn accounted_client_source_capture_cleanup_pending(
 }
 
 ///|
+priv enum ClientSourceCaptureReturn {
+  ReclaimingRows
+  AwaitingReturn
+  Returned
+}
+
+///|
+/// A synchronous owner continues only while its already revoked private
+/// rows are being reclaimed. The original consumer and allocation still
+/// need their own acknowledgements.
 pub fn close_accounted_client_source_capture(
   value : ClientAccountedSourceCapture,
   quantum~ : Int32 = 64,
 ) -> Bool {
+  while true {
+    match advance_accounted_client_source_capture_return(value, quantum) {
+      ReclaimingRows => continue
+      AwaitingReturn => return false
+      Returned => return true
+    }
+  }
+  false
+}
+
+///|
+fn advance_accounted_client_source_capture_return(
+  value : ClientAccountedSourceCapture,
+  quantum : Int32,
+) -> ClientSourceCaptureReturn {
   if !value.close_requested {
     value.close_requested = true
     close_client_source_capture(value.capture) |> ignore
@@ -943,11 +968,12 @@ pub fn close_accounted_client_source_capture(
     // captured task still owns its backing until its own physical close.
     if value.input_dag is Some(dag) &&
       !@strategy.retire_captured_task_consumers(dag) {
-      return false
+      return AwaitingReturn
     }
     if value.original is Some(original) {
       if !@row_source_host.close_restored_row_original_input(original, quantum) {
-        return false
+        // A positive slice that has more rows removes private references.
+        return if quantum > 0 { ReclaimingRows } else { AwaitingReturn }
       }
       value.original = None
     }
@@ -958,5 +984,9 @@ pub fn close_accounted_client_source_capture(
         @resources.release_allocation(value.ledger, value.holding) |> ignore
     }
   }
-  !accounted_client_source_capture_cleanup_pending(value)
+  if accounted_client_source_capture_cleanup_pending(value) {
+    AwaitingReturn
+  } else {
+    Returned
+  }
 }
