@@ -55,13 +55,13 @@ fn original_model_observation_construction_capacity(
 pub fn local_model_observation_projection_capacity(
   scope : @publication_host.ClientInferCallScope,
   receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int32,
+  issued : ObservationIssuance,
   held_capacity : @relation.ExecutionCapacity,
 ) -> @relation.ExecutionCapacity? {
   model_observation_projection_capacity(
     scope,
     receipt,
-    max_wire_bytes,
+    issued.state.limits.max_wire_bytes,
     diagnostic_words=0L,
     held_capacity=Some(held_capacity),
   )
@@ -296,9 +296,6 @@ pub fn issue_original_local_model_observation_from_scope(
   held : OutputUse,
   issued : ObservationIssuance,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
 ) -> LocalModelObservation? {
   guard original_local_model_observation_current(held, issued) &&
     held.owner.plan is Some(plan) &&
@@ -321,8 +318,15 @@ pub fn issue_original_local_model_observation_from_scope(
     return None
   }
   issue_local_model_observation_body(
-    held, issued, scope, logical, schema, outcome_receipt, max_wire_bytes, max_nodes,
-    max_depth,
+    held,
+    issued,
+    scope,
+    logical,
+    schema,
+    outcome_receipt,
+    issued.state.limits.max_wire_bytes,
+    issued.state.max_nodes,
+    OBSERVATION_WIRE_DEPTH,
   )
 }
 

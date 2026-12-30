@@ -1194,7 +1194,6 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(S
 pub fn NativeClientMockModelWork::prepare_http_raw_in_original_read(Self, NativeClientModelHttpCall, @publication_store.Store) -> Result[NativeClientModelRawCapture, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_local_observation(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], effect_group? : Bool, generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::prepare_observation(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::prepare_settlement_export(Self, @model_execution.ModelCaptureExportLimits) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]

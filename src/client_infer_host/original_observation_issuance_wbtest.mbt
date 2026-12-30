@@ -376,8 +376,8 @@ test "original issuer and output remain current after same bootstrap publication
   let active = original_observation_test_started(attempted)
   assert_true(fixture_finish(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
@@ -460,8 +460,8 @@ test "original observation issuance retains same completed producer output and p
     3L,
   ).unwrap()
   let before = @resources.ledger_usage(ledger)
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
@@ -486,8 +486,8 @@ test "original observation issuance keeps same funding through issuer and caller
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let before = @resources.ledger_usage(ledger)
   let quantities = @resources.quantity_usage(ledger)
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
@@ -536,14 +536,22 @@ test "original observation issuance refuses one short foreign and released borro
   let before = @resources.ledger_usage(ledger)
   let uses = active.output_uses
   assert_true(
-    start_original_observation_issuance(active, short, issuance_limits())
+    start_complete_original_observation_issuance(
+      [active],
+      short,
+      issuance_limits(),
+    )
     is Err(Model(@model.Ledger(@resources.RetentionLimit))),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(active.output_uses, uses)
   assert_true(release_original_infer_publication_capacity(short).unwrap())
   assert_true(
-    start_original_observation_issuance(active, short, issuance_limits())
+    start_complete_original_observation_issuance(
+      [active],
+      short,
+      issuance_limits(),
+    )
     is Err(Model(@model.OutputIdentity)),
   )
   let (foreign, foreign_ledger, _) = original_observation_test_start()
@@ -554,7 +562,11 @@ test "original observation issuance refuses one short foreign and released borro
   let before = @resources.ledger_usage(ledger)
   let other_before = @resources.ledger_usage(foreign_ledger)
   assert_true(
-    start_original_observation_issuance(active, capacity, issuance_limits())
+    start_complete_original_observation_issuance(
+      [active],
+      capacity,
+      issuance_limits(),
+    )
     is Err(Model(@model.OutputIdentity)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
@@ -571,8 +583,8 @@ test "original observation cancellation after positive work keeps caller capacit
   assert_true(fixture_finish(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
   let before = @resources.ledger_usage(ledger)
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
@@ -601,8 +613,8 @@ test "original observation handed off read stop refuses new issuance without blo
   let (active, ledger, consumer) = original_observation_test_start()
   assert_true(fixture_finish(active) is Complete(_, ..))
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
@@ -613,7 +625,11 @@ test "original observation handed off read stop refuses new issuance without blo
     is Err(Model(@model.OutputIdentity)),
   )
   assert_true(
-    start_original_observation_issuance(active, capacity, issuance_limits())
+    start_complete_original_observation_issuance(
+      [active],
+      capacity,
+      issuance_limits(),
+    )
     is Err(Model(@model.OutputIdentity)),
   )
   assert_true(
@@ -634,10 +650,18 @@ test "a singleton complete Model observation preserves the original Run evidence
   let owners = [active]
   let plans = [active.plan.unwrap()]
   let (limits, bytes) = original_model_observation_requirements(owners, plans).unwrap()
+  // Both the explicit bounded fixture and the actual wire quote use the
+  // same issuer, and neither changes the resulting identities.
   let capacity = reserve_original_infer_publication_capacity(
-    active, bytes, bytes,
+    active,
+    bytes.max(65664L),
+    bytes,
   ).unwrap()
-  let original = start_original_observation_issuance(active, capacity, limits).unwrap()
+  let original = start_complete_original_observation_issuance(
+    owners,
+    capacity,
+    issuance_limits(),
+  ).unwrap()
   issuance_finish(original)
   let (observation, invocation) = observation_issuance_value(original).unwrap()
   assert_true(cleanup_observation_issuance(original).unwrap())
@@ -1155,6 +1179,10 @@ fn check_two_original_model_observations(
   ).unwrap()
   assert_eq(@publication.model_observation_slot_count(observation), Some(2))
   assert_eq(content.length(), generations.length())
+  assert_eq(
+    @utf8.encode(@publication.run_evidence_value_json(observation)).length(),
+    publication_limits.max_wire_bytes,
+  )
   if generations is [generation] {
     assert_true(
       physical_equal(
@@ -1319,7 +1347,7 @@ fn check_two_original_model_observations(
     let projection = local_model_observation_projection_capacity(
       scope,
       receipt,
-      4096,
+      issued,
       @relation.execution_capacity(0L, 0L).unwrap(),
     ).unwrap()
     grow_original_infer_publication_capacity(
@@ -1333,7 +1361,7 @@ fn check_two_original_model_observations(
       @relation.execution_capacity_execution_bytes(projection),
     ).unwrap()
     let original = issue_original_local_model_observation_from_scope(
-      output_use, issued, receipt, 4096, 1024, 20,
+      output_use, issued, receipt,
     ).unwrap()
     let (_, stage, _) = @publication_host.client_infer_occurrence_coordinates(
       active.occurrence,
@@ -1438,30 +1466,17 @@ test "current infer denial fences the second Model and retains both settled orig
 ///|
 test "original observation metadata quote reads the same completed row inventory without debit" {
   let (active, ledger, _) = original_observation_test_start()
-  assert_true(
-    original_observation_issuance_metadata_bytes(active, issuance_limits())
-    is None,
-  )
+  let owners = [active]
+  let plans = [active.plan.unwrap()]
+  assert_true(original_model_observation_requirements(owners, plans) is None)
   assert_true(fixture_finish(active) is Complete(_, ..))
   let before = @resources.ledger_usage(ledger)
   let uses = active.output_uses
-  assert_eq(
-    original_observation_issuance_metadata_bytes(active, issuance_limits()),
-    Some(65664L),
-  )
-  assert_true(
-    original_observation_issuance_metadata_bytes(active, {
-      ..issuance_limits(),
-      max_slots: 0,
-    })
-    is None,
-  )
+  let (limits, _) = original_model_observation_requirements(owners, plans).unwrap()
+  assert_eq(limits.max_slots, 1)
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(active.output_uses, uses)
   cancel(active) |> ignore
   assert_true(cleanup(active).unwrap())
-  assert_true(
-    original_observation_issuance_metadata_bytes(active, issuance_limits())
-    is None,
-  )
+  assert_true(original_model_observation_requirements(owners, plans) is None)
 }

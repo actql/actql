@@ -211,7 +211,7 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
       // File Effect Work already supplies the reservation for its receipt.
       // An ordinary sibling reserves the measured inventory on the same Run
       // Ledger. Its later capture must use its own Model and CallScope.
-      guard issuer.grouped_observation_extent is None &&
+      guard issuer.observation_extent is Some(ResultObservationExtent(_)) &&
         @infer.reserve_original_infer_publication_capacity(active, r, e)
         is Ok(capacity) else {
         return None

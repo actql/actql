@@ -1024,6 +1024,8 @@ pub fn measure_model_http_failed_run_state_wire(String, String, Array[String]) -
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
+pub fn measure_run_evidence_identity(@encode_core.Writer, String) -> Bool raise @encode_core.EncodeFailure
+
 pub fn model_capture_bundle_count(ModelCaptureBundleRead) -> Int32
 
 pub fn model_capture_bundle_identity(ModelCaptureBundleRead) -> String?

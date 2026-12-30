@@ -1,68 +1,4 @@
 ///|
-/// Start with fixed controls, then grow the SAME terminal Model's reservation
-/// for its actual flat-issuer inventory before that constructor. No output
-/// policy-sized row export is reserved and no Root or Ledger is reissued.
-pub fn NativeClientMockModelWork::prepare_observation(
-  self : Self,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  try {
-    guard !self.closing &&
-      !self.closed &&
-      !self.advancing &&
-      self.settlement is None &&
-      self.active is Some(active) &&
-      self.prepared is Some(prepared) &&
-      self.publication_capacity is None &&
-      self.observation is None &&
-      @model.prepared_model_call_count(prepared) is Some(count) &&
-      count <= 2147483645 else {
-      return Err(ForeignOriginal)
-    }
-    // The SAME existing finite observation profile used by ordinary INFER.
-    // It emits one original slot per step, including masked/failed outcomes.
-    let limits : @infer.ObservationIssuanceLimits = {
-      max_slots: count,
-      max_wire_bytes: 16384,
-      max_work: count + 2,
-    }
-    let complete = self._retained_observation_capacity
-    guard count <= self._retained_limits.model.max_items &&
-      self.observation_issuer_capacity() is Some(issuer_capacity) else {
-      return Err(Encoding)
-    }
-    self.advancing = true
-    defer {
-      self.advancing = false
-    }
-    let capacity = mock_model_require(
-      @infer.reserve_original_infer_publication_capacity(
-        active,
-        @execution.execution_capacity_retained_bytes(complete),
-        @execution.execution_capacity_execution_bytes(complete),
-      ).map_err(issue => NativeClientMockModelIssue::Model(issue)),
-    )
-    self.publication_capacity = Some(capacity)
-    self.publication_retained = @model.original_model_publication_retained_bytes(
-      capacity,
-    )
-    self.publication_execution = @model.original_model_publication_execution_bytes(
-      capacity,
-    )
-    mock_model_require(self.grow_observation_capacity(issuer_capacity))
-    let issued = mock_model_require(
-      @infer.start_original_observation_issuance(active, capacity, limits).map_err(issue => {
-          NativeClientMockModelIssue::Model(issue)
-        },
-      ),
-    )
-    self.observation = Some(issued)
-    Ok(())
-  } catch {
-    NativeMockModelStop(issue) => Err(issue)
-  }
-}
-
-///|
 /// Form one publication issuer on the first completed configured Work. The
 /// original Request has already funded the temporary vector of executions.
 pub fn NativeClientMockModelWork::prepare_model_run_observation(
@@ -98,7 +34,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   }
   let selected = if effect_group { works.last() } else { works.get(0) }
   guard !self.advancing &&
-    self.publication_capacity is None &&
+    self.observation_extent is None &&
     self.observation is None &&
     selected is Some(issuer) &&
     physical_equal(issuer, self) &&
@@ -127,7 +63,11 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
       physical_equal(work.graph, plans[index]) &&
       (
         work.publication_capacity is None ||
-        (effect_group && work.local_receipt is Some(_))
+        (
+          effect_group &&
+          work.local_scan is Some(_) &&
+          work.local_receipt is Some(_)
+        )
       ) &&
       work.observation is None else {
       return Err(ForeignOriginal)
@@ -152,29 +92,54 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   defer {
     self.advancing = false
   }
-  let capacity = match
-    @infer.reserve_original_infer_publication_capacity(
-      active,
-      @execution.execution_capacity_retained_bytes(payload),
-      @execution.execution_capacity_execution_bytes(payload),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Model(issue))
+  let capacity = match self.publication_capacity {
+    Some(capacity) => {
+      // The completed Unit receipt and its backed body are still borrowed.
+      // Add the issuer to that live extent on the Work's original token.
+      guard @execution.execution_capacity(
+          self.publication_retained,
+          self.publication_execution,
+        )
+        is Some(held) &&
+        @execution.add_execution_capacity(held, payload) is Some(required) else {
+        return Err(Encoding)
+      }
+      match self.grow_observation_capacity(required) {
+        Err(issue) => return Err(issue)
+        Ok(_) => capacity
+      }
+    }
+    None => {
+      let capacity = match
+        @infer.reserve_original_infer_publication_capacity(
+          active,
+          @execution.execution_capacity_retained_bytes(payload),
+          @execution.execution_capacity_execution_bytes(payload),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Model(issue))
+      }
+      // Retain the token if the constructor refuses after the reservation.
+      self.publication_capacity = Some(capacity)
+      self.publication_retained = @model.original_model_publication_retained_bytes(
+        capacity,
+      )
+      self.publication_execution = @model.original_model_publication_execution_bytes(
+        capacity,
+      )
+      capacity
+    }
   }
-  // Keep the same reservation attached if the constructor refuses afterward.
-  self.publication_capacity = Some(capacity)
-  self.publication_retained = @model.original_model_publication_retained_bytes(
-    capacity,
-  )
-  self.publication_execution = @model.original_model_publication_execution_bytes(
-    capacity,
-  )
-  if effect_group {
-    self.grouped_observation_extent = @execution.execution_capacity(
-      self.publication_retained,
-      self.publication_execution,
-    )
-  }
+  self.observation_extent = @execution.execution_capacity(
+    self.publication_retained,
+    self.publication_execution,
+  ).map(extent => {
+    if effect_group {
+      EffectObservationExtent(extent)
+    } else {
+      ResultObservationExtent(extent)
+    }
+  })
   @infer.start_complete_original_observation_issuance(
     owners,
     capacity,
@@ -351,7 +316,7 @@ fn NativeClientMockModelWork::close_observation(
       Ok(false) => return Ok(false)
       Ok(true) => {
         self.publication_capacity = None
-        self.grouped_observation_extent = None
+        self.observation_extent = None
         self.publication_retained = 0L
         self.publication_execution = 0L
       }
@@ -373,8 +338,10 @@ pub fn NativeClientMockModelWork::prepare_local_observation(
     self.active is Some(active) &&
     self.observation is Some(issued) &&
     self.local_use is None &&
-    self.local_scan is None &&
-    self.local_receipt is None &&
+    (
+      (self.local_scan is None && self.local_receipt is None) ||
+      (self.local_scan is Some(_) && self.local_receipt is Some(_))
+    ) &&
     self.local_observation is None else {
     return Err(ForeignOriginal)
   }
@@ -387,6 +354,9 @@ pub fn NativeClientMockModelWork::prepare_local_observation(
     return Err(ForeignOriginal)
   }
   self.local_use = Some(held)
+  if self.local_receipt is Some(_) {
+    return Ok(())
+  }
   guard @infer.borrow_original_model_observation_relations(
       held,
       self.compiled,
@@ -449,6 +419,44 @@ pub fn NativeClientMockModelWork::advance_local_observation(
   defer {
     self.advancing = false
   }
+  let receipt = match self.local_receipt {
+    Some(receipt) => receipt
+    None =>
+      match self.advance_local_observation_scan(scan) {
+        Err(issue) => return Err(issue)
+        Ok(None) => return Ok(false)
+        Ok(Some(receipt)) => receipt
+      }
+  }
+  // The projection already starts with this token's complete held peak,
+  // including the body scan/join backing. Add only its actual new writers;
+  // independently adding the body again would duplicate retained demand.
+  guard self.local_observation_projection_capacity(receipt) is Some(projecting) &&
+    @execution.completed_relation_identity_scan_body(scan, receipt) is Some(_) else {
+    return Err(Encoding)
+  }
+  match self.grow_observation_capacity(projecting) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard @infer.issue_original_local_model_observation_from_scope(
+      held, issued, receipt,
+    )
+    is Some(observation) else {
+    return Err(ForeignOriginal)
+  }
+  self.local_observation = Some(observation)
+  Ok(true)
+}
+
+///|
+fn NativeClientMockModelWork::advance_local_observation_scan(
+  self : Self,
+  scan : @execution.CompletedRelationIdentityScan,
+) -> Result[
+  @execution.CompletedRelationExportReceipt?,
+  NativeClientMockModelIssue,
+] {
   guard self.observation_issuer_capacity() is Some(base) &&
     @execution.completed_relation_identity_scan_next_construction_capacity(scan)
     is Some(next) &&
@@ -483,38 +491,14 @@ pub fn NativeClientMockModelWork::advance_local_observation(
     Err(issue) => return Err(Model(@infer.IdentityExport(issue)))
   }
   if !done {
-    return Ok(false)
+    return Ok(None)
   }
   let receipt = match @execution.finish_completed_relation_identity_scan(scan) {
     Ok(value) => value
     Err(issue) => return Err(Model(@infer.IdentityExport(issue)))
   }
   self.local_receipt = Some(receipt)
-  // The projection already starts with this token's complete held peak,
-  // including the body scan/join backing. Add only its actual new writers;
-  // independently adding the body again would duplicate retained demand.
-  guard self.local_observation_projection_capacity(receipt) is Some(projecting) &&
-    @execution.completed_relation_identity_scan_body(scan, receipt) is Some(_) else {
-    return Err(Encoding)
-  }
-  match self.grow_observation_capacity(projecting) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  let wire = self._retained_limits.identity.wire
-  guard @infer.issue_original_local_model_observation_from_scope(
-      held,
-      issued,
-      receipt,
-      wire.max_bytes,
-      wire.max_nodes,
-      wire.max_depth,
-    )
-    is Some(observation) else {
-    return Err(ForeignOriginal)
-  }
-  self.local_observation = Some(observation)
-  Ok(true)
+  Ok(Some(receipt))
 }
 
 ///|

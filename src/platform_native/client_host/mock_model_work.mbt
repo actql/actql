@@ -65,7 +65,7 @@ struct NativeClientMockModelWork {
   mut publication_retained : Int64
   mut publication_execution : Int64
   mut observation : @infer.ObservationIssuance?
-  mut grouped_observation_extent : @execution.ExecutionCapacity?
+  mut observation_extent : NativeObservationExtent?
   mut publication_inputs : (Array[String], Array[@publication.RunEvidenceValue])?
   mut local_scan : @execution.CompletedRelationIdentityScan?
   mut local_receipt : @execution.CompletedRelationExportReceipt?
@@ -77,6 +77,12 @@ struct NativeClientMockModelWork {
   mut waiting_for_original_io : Bool
   mut closing : Bool
   mut closed : Bool
+}
+
+///|
+priv enum NativeObservationExtent {
+  ResultObservationExtent(@execution.ExecutionCapacity)
+  EffectObservationExtent(@execution.ExecutionCapacity)
 }
 
 ///|
@@ -215,7 +221,7 @@ fn prepare_native_client_model_work(
     publication_retained: 0L,
     publication_execution: 0L,
     observation: None,
-    grouped_observation_extent: None,
+    observation_extent: None,
     publication_inputs: None,
     local_scan: None,
     local_receipt: None,

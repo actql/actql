@@ -1,7 +1,7 @@
 ///|
 /// Installed bounds for flat publication metadata, not INFER language limits.
-/// A whole inventory is emitted one adopted slot per bounded step. Final schema
-/// admission is capped at 16 KiB and 1,024 nodes, independently of input size.
+/// A whole inventory is emitted one adopted slot per bounded step.
+/// The compatibility metadata issuer retains its separate finite envelope.
 pub(all) struct ObservationIssuanceLimits {
   max_slots : Int32
   max_wire_bytes : Int32
@@ -21,55 +21,6 @@ fn observation_issuance_metadata_bytes(
   slots.to_int64() * 128L +
   (owners - 1).to_int64() * 256L +
   generations.to_int64() * 256L
-}
-
-///|
-/// Prepared single-Model metadata envelope from the same issuer formula.
-/// This is DATA for its enclosing Plan before execution, not a grant or a
-/// complete physical publication recipe. Actual issuance still counts rows.
-pub fn prepared_observation_issuance_metadata_bytes(
-  limits : ObservationIssuanceLimits,
-  owners~ : Int32 = 1,
-) -> Int64? {
-  if owners < 1 ||
-    limits.max_slots < 0 ||
-    limits.max_wire_bytes < 1 ||
-    limits.max_wire_bytes > 16384 ||
-    limits.max_work < 1 {
-    None
-  } else {
-    Some(
-      observation_issuance_metadata_bytes(
-        limits.max_wire_bytes,
-        limits.max_slots,
-        owners,
-        0,
-      ),
-    )
-  }
-}
-
-///|
-/// Quote only this same terminal original's flat metadata component. Read the
-/// already prepared row inventory without acquiring output/capture, invoking
-/// current or traversing values. The original reservation and issuer still
-/// validate their nominal Run/Scope and complete constructor backing.
-pub fn original_observation_issuance_metadata_bytes(
-  active : Execution,
-  limits : ObservationIssuanceLimits,
-) -> Int64? {
-  if prepared_observation_issuance_metadata_bytes(limits) is None {
-    return None
-  }
-  guard original_observation_issuance_slot_count(active) is Some(count) &&
-    active.call_scope is Some(scope) &&
-    count <= limits.max_slots else {
-    return None
-  }
-  observation_issuance_source_storage(
-    observation_issuance_metadata_bytes(limits.max_wire_bytes, count, 1, 0),
-    observation_scope_source_count(scope).to_int64(),
-  )
 }
 
 ///|
@@ -114,31 +65,47 @@ pub fn original_model_observation_requirements(
     return None
   }
   let mut count = 0
-  let mut source_references = 0L
   for index, active in owners {
     guard active.run_binding is Some(bound) &&
       physical_equal(bound.compiled, original.compiled) &&
       physical_equal(bound.definition, original.definition) &&
       active.plan is Some(plan) &&
       physical_equal(plan, plans[index]) &&
-      active.call_scope is Some(scope) &&
+      active.call_scope is Some(_) &&
       original_observation_issuance_slot_count(active) is Some(slots) &&
       slots <= 2147483645 - count else {
       return None
     }
     count += slots
-    source_references += observation_scope_source_count(scope).to_int64()
+  }
+  let source_inventory = original_observation_sources(owners)
+  guard @publication_host.client_compiled_run_infer_observation_policy(
+      original.compiled,
+    )
+    is Some(policy_cid) &&
+    original_observation_wire_geometry(
+      @publication.run_evidence_value_identity(
+        @publication_host.client_compiled_run_template(original.compiled),
+      ),
+      policy_cid,
+      count,
+      owners.length(),
+      source_inventory,
+      generations.length(),
+    )
+    is Some((max_wire_bytes, _)) else {
+    return None
   }
   let limits : ObservationIssuanceLimits = {
     max_slots: count,
-    max_wire_bytes: 16384,
+    max_wire_bytes,
     max_work: count + 2,
   }
   model_observation_projection_bytes(
     limits.max_wire_bytes,
     count,
     owners.length(),
-    source_references,
+    source_inventory.references,
     generations.length(),
   ).map(bytes => (limits, bytes))
 }
@@ -273,9 +240,11 @@ struct ObservationIssuanceState {
   artifacts : Array[@publication.RunEvidenceValue]
   policy_cid : String
   sources : Array[@publication.ModelSourceObservation]
+  source_interval : (String, String)?
   mut funding : ObservationIssuanceFunding?
   writer : @encode.Writer
   limits : ObservationIssuanceLimits
+  max_nodes : Int32
   count : Int32
   mut index : Int32
   mut phase : ObservationIssuancePhase
@@ -451,35 +420,6 @@ pub fn start_complete_observation_issuance(
 }
 
 ///|
-/// Consume the same original borrow, not a caller-supplied Ledger. The original
-/// execution/Run and handed-off read are checked before extra metadata state.
-/// The caller retains this full publication borrow beyond issuer cleanup until
-/// its actual Store/alias custody retires; no physical ACK is inferred here.
-pub fn start_original_observation_issuance(
-  active : Execution,
-  capacity : @model.OriginalModelPublicationCapacity,
-  limits : ObservationIssuanceLimits,
-  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
-) -> Result[ObservationIssuance, Issue] {
-  if !original_infer_publication_owner_current(active) ||
-    !@model.original_model_publication_capacity_current(
-      capacity,
-      active.model.unwrap(),
-      active.call_scope.unwrap(),
-    ) {
-    return Err(Model(@model.OutputIdentity))
-  }
-  // Even this receiver list is created only under the existing original grant.
-  start_observation_issuance_owned(
-    [active],
-    None,
-    Some(capacity),
-    limits,
-    generations,
-  )
-}
-
-///|
 /// All compiler-retained original Model occurrences share ONE existing
 /// publication borrow on their SAME parent Ledger. Original execution/Scope,
 /// ordered Plan membership and complete Run inventory remain mandatory.
@@ -513,7 +453,7 @@ fn start_observation_issuance_owned(
   if limits.max_slots < 0 ||
     (original_capacity is None && limits.max_slots > 128) ||
     limits.max_wire_bytes < 1 ||
-    limits.max_wire_bytes > 16384 ||
+    (original_capacity is None && limits.max_wire_bytes > 16384) ||
     limits.max_work < 1 {
     return Err(InvalidAdvance)
   }
@@ -571,7 +511,6 @@ fn start_observation_issuance_owned(
     }
   }
   let mut count = 0
-  let mut source_references = 0L
   for index in 0..<owners.length() {
     let active = owners[index]
     guard active.run_binding is Some(current) &&
@@ -580,7 +519,7 @@ fn start_observation_issuance_owned(
       @publication.publication_contract_identity(bound.definition) &&
       active.plan is Some(plan) &&
       physical_equal(plan, plans[index]) &&
-      active.call_scope is Some(scope) &&
+      active.call_scope is Some(_) &&
       active.rows is Some(rows) &&
       active.model is Some(model) &&
       !active.reclaimed &&
@@ -597,13 +536,31 @@ fn start_observation_issuance_owned(
       return Err(Model(@model.ItemLimit))
     }
     count += calls
-    source_references += observation_scope_source_count(scope).to_int64()
   }
+  let source_inventory = original_observation_sources(owners)
   guard @publication_host.client_compiled_run_infer_observation_policy(
       bound.compiled,
     )
     is Some(policy_cid) else {
     return Err(Model(@model.OutputIdentity))
+  }
+  let template = @publication_host.client_compiled_run_template(bound.compiled)
+  let max_nodes = match original_capacity {
+    None => 1024
+    Some(_) => {
+      guard original_observation_wire_geometry(
+          @publication.run_evidence_value_identity(template),
+          policy_cid,
+          count,
+          owners.length(),
+          source_inventory,
+          generations.length(),
+        )
+        is Some((_, nodes)) else {
+        return Err(InvalidAdvance)
+      }
+      nodes
+    }
   }
   guard observation_issuance_source_storage(
       observation_issuance_metadata_bytes(
@@ -612,7 +569,7 @@ fn start_observation_issuance_owned(
         owners.length(),
         generations.length(),
       ),
-      source_references,
+      source_inventory.references,
     )
     is Some(workspace) else {
     return Err(Model(@model.InvalidLimits))
@@ -678,7 +635,11 @@ fn start_observation_issuance_owned(
     }
     output_uses.push(output)
   }
-  let writer = @encode.writer(limits.max_wire_bytes, 1024, 20) catch {
+  let writer = @encode.writer(
+    limits.max_wire_bytes,
+    max_nodes,
+    OBSERVATION_WIRE_DEPTH,
+  ) catch {
     _ => {
       retire_observation_issuance_metadata(funding) |> ignore
       release()
@@ -687,7 +648,7 @@ fn start_observation_issuance_owned(
   }
   let artifacts : Array[@publication.RunEvidenceValue] = []
   let sources : Array[@publication.ModelSourceObservation] = Array(
-    capacity=source_references.to_int(),
+    capacity=source_inventory.references.to_int(),
   )
   let slots : Array[(@model.VerifiedModelCapture, Int32)] = []
   for index in 0..<owners.length() {
@@ -730,14 +691,16 @@ fn start_observation_issuance_owned(
     slots,
     compiled: bound.compiled,
     definition: bound.definition,
-    template: @publication_host.client_compiled_run_template(bound.compiled),
+    template,
     generations: generations.copy(),
     artifacts,
     sources,
+    source_interval: source_inventory.interval,
     policy_cid,
     funding: Some(funding),
     writer,
     limits,
+    max_nodes,
     count,
     index: 0,
     phase: Begin,
@@ -789,97 +752,17 @@ fn emit_observation_issuance_step(
   }
   match state.phase {
     Begin => {
-      @encode.begin_object(writer)
-      for
-        (name, value) in [
-          ("version", "actql-observation-set/0.1"),
-          (
-            "invocation_template_cid",
-            @publication.run_evidence_value_identity(state.template),
-          ),
-          ("data_policy_cid", state.policy_cid),
-          (
-            "consistency",
-            if !state.sources.is_empty() {
-              "independent_snapshots"
-            } else {
-              "no_external_sources"
-            },
-          ),
-        ] {
-        @encode.key(writer, name)
-        @encode.string_value(writer, value)
+      guard emit_observation_prefix(
+        writer,
+        @publication.run_evidence_value_identity(state.template),
+        state.policy_cid,
+        Original(state.artifacts),
+        Original(state.sources),
+        state.source_interval,
+        Original(generations),
+      ) else {
+        return Err(Model(@model.OutputIdentity))
       }
-      @encode.key(writer, "captured_input_artifact_cids")
-      @encode.begin_array(writer)
-      for artifact in state.artifacts {
-        @encode.string_value(
-          writer,
-          @publication.run_evidence_value_identity(artifact),
-        )
-      }
-      @encode.end_array(writer)
-      @encode.key(writer, "source_evidence_cids")
-      @encode.begin_array(writer)
-      for source in state.sources {
-        @encode.string_value(
-          writer,
-          @publication.run_evidence_value_identity(source.source),
-        )
-      }
-      @encode.end_array(writer)
-      for
-        (index, name) in [
-          (0, "capture_started_at"),
-          (1, "capture_completed_at"),
-        ] {
-        @encode.key(writer, name)
-        match @publication.model_source_observation_interval(state.sources) {
-          None => @encode.null_value(writer)
-          Some((started, completed)) =>
-            @encode.string_value(
-              writer,
-              if index == 0 {
-                started
-              } else {
-                completed
-              },
-            )
-        }
-      }
-      @encode.key(writer, "replayability")
-      @encode.begin_object(writer)
-      @encode.key(writer, "materialized")
-      // Content proofs exist only after verified physical Store custody. The
-      // Model-only path still cannot invent availability from a successful call.
-      @encode.bool_value(writer, !generations.is_empty())
-      @encode.key(writer, "availability_evidence_cids")
-      @encode.begin_array(writer)
-      for generation in generations {
-        guard @publication.bound_content_generation_availability(generation)
-          is Some(cid) else {
-          return Err(Model(@model.OutputIdentity))
-        }
-        @encode.string_value(writer, cid)
-      }
-      @encode.end_array(writer)
-      @encode.end_object(writer)
-      if !generations.is_empty() {
-        @encode.key(writer, "content_generation_cids")
-        @encode.begin_array(writer)
-        for generation in generations {
-          guard @publication.bound_content_generation_value(generation)
-            is Some(value) else {
-            return Err(Model(@model.OutputIdentity))
-          }
-          @encode.string_value(
-            writer,
-            @publication.run_evidence_value_identity(value),
-          )
-        }
-        @encode.end_array(writer)
-      }
-      @encode.key(writer, "model_slot_capture_cids")
       @encode.begin_array(writer)
       state.phase = if state.count == 0 { Finalize } else { Slot }
     }
@@ -913,8 +796,8 @@ fn emit_observation_issuance_step(
           "observation_set",
           @encode.finish(writer),
           state.limits.max_wire_bytes,
-          1024,
-          20,
+          state.max_nodes,
+          OBSERVATION_WIRE_DEPTH,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Model(@model.InvocationEvidence(issue)))
@@ -925,8 +808,8 @@ fn emit_observation_issuance_step(
           observation,
           state.bindings,
           state.limits.max_wire_bytes,
-          1024,
-          20,
+          state.max_nodes,
+          OBSERVATION_WIRE_DEPTH,
         )
       } else {
         @publication.issue_content_model_run_invocation(
@@ -935,8 +818,8 @@ fn emit_observation_issuance_step(
           state.bindings,
           generations,
           state.limits.max_wire_bytes,
-          1024,
-          20,
+          state.max_nodes,
+          OBSERVATION_WIRE_DEPTH,
         )
       }
       let invocation = match issued {

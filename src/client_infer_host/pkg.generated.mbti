@@ -140,7 +140,7 @@ pub fn issue_original_local_model_effect_artifact_with_context(LocalModelObserva
 
 pub fn issue_original_local_model_effect_invocation(LocalModelObservation, Int32, Int32, Int32) -> @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
 
-pub fn issue_original_local_model_observation_from_scope(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> LocalModelObservation?
+pub fn issue_original_local_model_observation_from_scope(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt) -> LocalModelObservation?
 
 pub fn issue_original_local_model_unit_acquired_evidence(LocalModelUnitObservation, @run_publication.PublicationContract, ModelResultImports, Int32, Int32, Int32, ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelUnitAcquisition, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
 
@@ -148,7 +148,7 @@ pub fn issue_original_local_model_unit_effect_artifact(LocalModelUnitObservation
 
 pub fn issue_original_whole_model_unit_invocation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedCompletedUnitResults, Int32, @physical_strategy_host.CapturedCompletedUnitResultHandoff, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool, (Int32) -> Bool, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[@run_publication_host.ClientLocalUnitInvocation[@run_publication_host.ClientWholeLocalUnitOriginal], @run_publication_host.ClientEffectLocalInvocationIssue]
 
-pub fn issue_preconsumer_original_model_acquired_evidence(OutputUse, Array[PreconsumerModelUnitInput], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?, parent_ledger? : @physical_resources.Ledger?) -> Result[PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
+pub fn issue_preconsumer_original_model_acquired_evidence(OutputUse, Array[PreconsumerModelUnitInput], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, before_body~ : (String, @encode_core.EncodingConstructionGeometry) -> Bool, parent_ledger~ : @physical_resources.Ledger) -> Result[PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
 
 pub fn issue_preconsumer_original_model_unit_artifact(PreconsumerModelUnitEvidence, @run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalResultArtifactIssue]
 
@@ -160,7 +160,7 @@ pub fn keyed_root_capacity(@run_publication_host.ClientInferOccurrence, @executi
 
 pub fn local_component(Execution, (Issue) -> @connector_sdk.FixedComputeIssue, retain_completed? : (Execution) -> Bool, allow_cleanup? : (Execution) -> Bool, host_await_io? : Bool, original_step? : ((Execution) -> Result[Unit, @connector_sdk.FixedComputeIssue], (Execution, Bool) -> Result[Unit, @connector_sdk.FixedComputeIssue])?, output_workspace? : @execution_relation.GeneratedSequence?, fund_original_phases? : Bool, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> Result[@local.ManagedProviderExecution, Issue]
 
-pub fn local_model_observation_projection_capacity(@run_publication_host.ClientInferCallScope, @execution_relation.CompletedRelationExportReceipt, Int32, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
+pub fn local_model_observation_projection_capacity(@run_publication_host.ClientInferCallScope, @execution_relation.CompletedRelationExportReceipt, ObservationIssuance, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
 pub fn matches(Execution, @run_publication_host.PreparedClientProgram) -> Bool
 
@@ -219,8 +219,6 @@ pub fn original_model_resource_invalidation_current(Execution, @run_publication_
 pub fn original_model_resource_park_current(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]) -> @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]?
 
 pub fn original_model_unparked_read_capacity_available(Execution, @run_publication_host.ClientModelReadScope, Int64, Int64) -> Bool
-
-pub fn original_observation_issuance_metadata_bytes(Execution, ObservationIssuanceLimits) -> Int64?
 
 pub fn original_observation_issuance_slot_count(Execution) -> Int32?
 
@@ -288,8 +286,6 @@ pub fn prepared_input_scope_snapshot(Execution, @model_execution.ModelPreparedCa
 
 pub fn prepared_input_unit_id(Execution, @model_execution.ModelPreparedCallSet) -> String?
 
-pub fn prepared_observation_issuance_metadata_bytes(ObservationIssuanceLimits, owners? : Int32) -> Int64?
-
 pub fn project_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), Issue]
 
 pub fn read_saved_input_scope(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, String, String, () -> Bool) -> Result[@run_publication_host.ClientInferSavedCallScope, @run_publication_host.ClientInferCallScopeIssue]
@@ -333,8 +329,6 @@ pub fn start_original_composed(@run_publication_host.ClientInferOccurrence, @run
 pub fn start_original_generated(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @model_execution.ModelProvider, Limits, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64) -> Result[Execution, Issue]
 
 pub fn start_original_model_preparation(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
-
-pub fn start_original_observation_issuance(Execution, @model_execution.OriginalModelPublicationCapacity, ObservationIssuanceLimits, generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[ObservationIssuance, Issue]
 
 pub fn start_original_restored_composed(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, Array[String], () -> Bool, @run_publication_host.ClientInferSavedCallScope, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, reference_issuer? : @value_admission.ReferenceIssuer, input_body_read? : @run_publication_host.ClientModelReadPreparation?) -> Result[Execution, Issue]
 

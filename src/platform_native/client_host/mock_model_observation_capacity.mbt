@@ -63,30 +63,11 @@ fn native_mock_publication_actual_capacity(
 fn NativeClientMockModelWork::observation_issuer_capacity(
   self : Self,
 ) -> @execution.ExecutionCapacity? {
-  if self.grouped_observation_extent is Some(_) {
-    return self.grouped_observation_extent
+  match self.observation_extent {
+    Some(ResultObservationExtent(extent) | EffectObservationExtent(extent)) =>
+      Some(extent)
+    None => None
   }
-  guard self.active is Some(active) &&
-    self.prepared is Some(prepared) &&
-    @model.prepared_model_call_count(prepared) is Some(count) &&
-    count <= 2147483645 &&
-    @infer.original_observation_issuance_metadata_bytes(active, {
-      max_slots: count,
-      max_wire_bytes: 16384,
-      max_work: count + 2,
-    })
-    is Some(metadata) &&
-    @execution.execution_capacity(metadata, metadata) is Some(issuer) else {
-    return None
-  }
-  guard @execution.add_execution_capacity(
-      self._retained_observation_capacity,
-      issuer,
-    )
-    is Some(payload) else {
-    return None
-  }
-  native_mock_publication_actual_capacity(payload)
 }
 
 ///|
@@ -130,6 +111,7 @@ fn NativeClientMockModelWork::local_observation_projection_capacity(
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> @execution.ExecutionCapacity? {
   guard self.active is Some(active) &&
+    self.observation is Some(issued) &&
     active.call_scope is Some(scope) &&
     @execution.execution_capacity(
       self.publication_retained,
@@ -139,10 +121,7 @@ fn NativeClientMockModelWork::local_observation_projection_capacity(
     return None
   }
   @infer.local_model_observation_projection_capacity(
-    scope,
-    receipt,
-    self._retained_limits.identity.wire.max_bytes,
-    held,
+    scope, receipt, issued, held,
   )
 }
 

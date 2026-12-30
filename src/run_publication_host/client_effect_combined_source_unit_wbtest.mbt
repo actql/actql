@@ -1,4 +1,38 @@
 ///|
+// Before the downstream task runs, the full Effect inventory cannot be
+// pinned. Only the already bound, checked producer ports may be borrowed.
+fn issue_restored_model_unit_evidence(
+  compiled : ClientCompiledRun,
+  scope : ClientInferCallScope,
+  saved : ClientInferSavedCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  count : Int32,
+  port : (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  issue_saved_model_acquisition(
+    compiled,
+    scope,
+    saved,
+    model,
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    BoundPorts(count, port),
+    before_body,
+    Some(model).iter(),
+  )
+}
+
+///|
 fn combined_unit_finish_export(
   exported : @strategy.CapturedEffectLocalResultExport,
 ) -> (

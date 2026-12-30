@@ -68,6 +68,19 @@ fn run_evidence_identity_field(name : String) -> String? {
 }
 
 ///|
+/// Add the registered self CID's wire geometry to the same measured body
+/// that issuance seals. No identity or encoded bytes are created here.
+pub fn measure_run_evidence_identity(
+  writer : @encode.Writer,
+  name : String,
+) -> Bool raise @encode.EncodeFailure {
+  guard run_evidence_identity_field(name) is Some(field) else { return false }
+  @encode.key(writer, field)
+  @encode.emit_measurement(writer, ("sha256:".length() + 64 + 2, 1, 0))
+  true
+}
+
+///|
 fn run_evidence_value(
   name : String,
   identity_field : String,

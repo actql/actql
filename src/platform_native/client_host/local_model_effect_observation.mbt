@@ -160,12 +160,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::collect_local_effect_model_unit_observ
         ports.with_request(journal, () => {
           let receipt = original.local_receipt.require_original_effect_model_source_input()
           guard @infer.issue_original_local_model_observation_from_scope(
-              output,
-              issuer,
-              receipt,
-              wire.max_bytes,
-              wire.max_nodes,
-              wire.max_depth,
+              output, issuer, receipt,
             )
             is Some(observation) else {
             refuse_model_effect_input(

@@ -50,14 +50,14 @@ test "original first input scan retains its body through Model and the same acce
   ).unwrap()
   let outcome_receipt = local_model_observation_test_export(outcomes)
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
   let observation = issue_original_local_model_observation_from_scope(
-    held, issued, outcome_receipt, 10000, 1000, 20,
+    held, issued, outcome_receipt,
   ).unwrap()
   let work = @relation.completed_relation_identity_scan_work(scan)
   let bodies = original_local_model_observation_input_bodies(observation).unwrap()

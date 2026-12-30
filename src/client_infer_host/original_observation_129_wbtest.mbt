@@ -46,27 +46,95 @@ test "original same Model publication capacity issues all129 completed slots whi
     start_observation_issuance(active, legacy, limits) is Err(InvalidAdvance),
   )
   assert_eq(@resources.ledger_usage(legacy), before)
-  let required = original_observation_issuance_metadata_bytes(active, limits).unwrap()
+  let required = observation_issuance_metadata_bytes(
+    limits.max_wire_bytes,
+    129,
+    1,
+    0,
+  )
   let small = reserve_original_infer_publication_capacity(
     active,
     required - 1L,
     0L,
   ).unwrap()
-  let refused = start_original_observation_issuance(active, small, limits)
+  let refused = start_complete_original_observation_issuance(
+    [active],
+    small,
+    limits,
+  )
   assert_true(refused is Err(Model(@model.Ledger(@resources.RetentionLimit))))
   assert_true(release_original_infer_publication_capacity(small).unwrap())
   let capacity = reserve_original_infer_publication_capacity(
     active, required, 0L,
   ).unwrap()
-  let issued = start_original_observation_issuance(active, capacity, limits).unwrap()
+  let issued = start_complete_original_observation_issuance(
+    [active],
+    capacity,
+    limits,
+  ).unwrap()
   assert_false(cleanup(active).unwrap())
   issuance_finish(issued)
-  assert_eq(
-    @publication.model_observation_slot_count(
-      observation_issuance_value(issued).unwrap().0,
-    ),
-    Some(129),
+  let (observation, _) = observation_issuance_value(issued).unwrap()
+  assert_eq(@publication.model_observation_slot_count(observation), Some(129))
+  let (measured, _) = original_model_observation_requirements([active], [
+    active.plan.unwrap(),
+  ]).unwrap()
+  let original_bytes = @utf8.encode(
+    @publication.run_evidence_value_json(observation),
+  ).length()
+  assert_eq(measured.max_wire_bytes, original_bytes)
+  let compiled = active.run_binding.unwrap().compiled
+  let template_cid = @publication.run_evidence_value_identity(
+    @publication_host.client_compiled_run_template(compiled),
   )
+  let policy_cid = @publication_host.client_compiled_run_infer_observation_policy(
+    compiled,
+  ).unwrap()
+  let (bytes, nodes) = original_observation_wire_geometry(
+    template_cid,
+    policy_cid,
+    1000,
+    1,
+    { references: 0L, interval: None, },
+    0,
+  ).unwrap()
+  // Verify the 1,000-slot codec geometry on the same JSON shape. The
+  // repeated identities are measurement data, never accepted evidence.
+  let document = @publication.run_evidence_value_json(observation)
+  let admitted = @json.parse(document)
+  guard admitted is Object(fields) else { abort("observation fixture") }
+  let cid = @publication.model_observation_slot_at(observation, 0).unwrap()
+  fields["model_slot_capture_cids"] = Json::array(
+    Array::make(1000, Json::string(cid)),
+  )
+  let body = @canonical.from_json(admitted, nodes, 20, bytes)
+  assert_eq(
+    @utf8.encode(@canonical.stringify_value(body, bytes, nodes, 20)).length(),
+    bytes,
+  )
+  assert_eq(bytes - original_bytes, 74 * (1000 - 129))
+  let started = "2026-10-12T00:00:00.000Z"
+  let completed = "2026-10-12T00:00:01.000Z"
+  fields["consistency"] = Json::string("independent_snapshots")
+  fields["source_evidence_cids"] = Json::array([Json::string(cid)])
+  fields["capture_started_at"] = Json::string(started)
+  fields["capture_completed_at"] = Json::string(completed)
+  let (source_bytes, source_nodes) = original_observation_wire_geometry(
+    template_cid,
+    policy_cid,
+    1000,
+    1,
+    { references: 1L, interval: Some((started, completed)), },
+    0,
+  ).unwrap()
+  let external = @canonical.from_json(admitted, source_nodes, 20, source_bytes)
+  assert_eq(
+    @utf8.encode(
+      @canonical.stringify_value(external, source_bytes, source_nodes, 20),
+    ).length(),
+    source_bytes,
+  )
+  assert_eq(source_nodes, nodes + 1)
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_false(cleanup(active).unwrap())
   assert_true(release_original_infer_publication_capacity(capacity).unwrap())

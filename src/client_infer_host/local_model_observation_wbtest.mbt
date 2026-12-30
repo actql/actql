@@ -116,7 +116,7 @@ test "local Model semantic projection preserves non-success outcomes across dist
     let (audit, _) = observation_issuance_value(issued).unwrap()
     audit_cids.push(@publication.run_evidence_value_identity(audit))
     let projected = issue_original_local_model_observation_from_scope(
-      held, issued, outcome_receipt, 4096, 1024, 20,
+      held, issued, outcome_receipt,
     ).unwrap()
     local_cids.push(
       @publication.captured_effect_dependency_body_cid(
@@ -200,14 +200,14 @@ test "local Model observation binds original complete relations before Result su
     output(held).unwrap(),
   )
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()
   assert_true(
     issue_original_local_model_observation_from_scope(
-      held, issued, outcome_receipt, 4096, 1024, 20,
+      held, issued, outcome_receipt,
     )
     is None,
   )
@@ -215,18 +215,18 @@ test "local Model observation binds original complete relations before Result su
   let before = @resources.ledger_usage(ledger)
   assert_true(
     issue_original_local_model_observation_from_scope(
-      held, issued, filtered_receipt, 4096, 1024, 20,
+      held, issued, filtered_receipt,
     )
     is None,
   )
   assert_true(
     issue_original_local_model_observation_from_scope(
-      held, issued, input_receipt, 4096, 1024, 20,
+      held, issued, input_receipt,
     )
     is None,
   )
   let observation = issue_original_local_model_observation_from_scope(
-    held, issued, outcome_receipt, 4096, 1024, 20,
+    held, issued, outcome_receipt,
   ).unwrap()
   let body = original_local_model_observation_body(observation).unwrap()
   let scope = active.call_scope.unwrap()
@@ -288,7 +288,7 @@ test "local Model observation binds original complete relations before Result su
   let foreign_use = acquire_output(foreign).unwrap()
   assert_true(
     issue_original_local_model_observation_from_scope(
-      foreign_use, issued, outcome_receipt, 4096, 1024, 20,
+      foreign_use, issued, outcome_receipt,
     )
     is None,
   )

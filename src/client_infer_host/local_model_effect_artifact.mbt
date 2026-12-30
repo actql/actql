@@ -339,8 +339,8 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
-  parent_ledger~ : @resources.Ledger? = None,
+  before_body~ : (String, @encode.EncodingConstructionGeometry) -> Bool,
+  parent_ledger~ : @resources.Ledger,
 ) -> Result[
   PreconsumerModelUnitEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -353,15 +353,8 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   let scopes = Array(capacity=originals.length())
   for input in originals {
     let held = input.held
-    guard parent_ledger
-      .map(parent => {
-        held.owner.model
-        .map(model => {
-          @model.original_completed_model_matches_parent(model, parent)
-        })
-        .unwrap_or(false)
-      })
-      .unwrap_or(true) &&
+    guard held.owner.model is Some(model) &&
+      @model.original_completed_model_matches_parent(model, parent_ledger) &&
       held.owner.call_scope is Some(scope) &&
       prepare_preconsumer_model_unit_observation(
         held,
@@ -406,9 +399,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     outputs.all(output => output.current(compiled, definition))
   }
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
-  let funded = before_body.map(fund => {
-    (kind, geometry) => fund(kind, geometry) && current()
-  })
+  let funded = (kind, geometry) => before_body(kind, geometry) && current()
   let held = owner.input.held
   let result = @publication_host.issue_effect_model_unit_acquisition(
     observations,
@@ -426,7 +417,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     max_bytes,
     max_nodes,
     max_depth,
-    funded,
+    Some(funded),
   )
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
   let group = match result {

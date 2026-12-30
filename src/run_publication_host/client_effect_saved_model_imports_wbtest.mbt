@@ -1,4 +1,34 @@
 ///|
+// Seal the same Model invocation with its checked empty Source inventory.
+fn issue_source_free_model_client_effect_evidence(
+  compiled : ClientCompiledRun,
+  call_scope : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  saved_scope~ : ClientInferSavedCallScope? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  issue_original_source_free_model_acquisition(
+    compiled,
+    call_scope,
+    model,
+    Some(model).iter(),
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    saved_scope,
+    before_body,
+  )
+}
+
+///|
 // The existing actual compiler/Values fixture supplies explicit semantic Scope
 // DATA. These checks establish original-context identity/currentness only;
 // they are not Source/Model execution, funding or an imported-evidence success.

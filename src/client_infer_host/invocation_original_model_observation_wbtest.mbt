@@ -85,8 +85,8 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
     let capacity = reserve_original_infer_publication_capacity(
       active, 65664L, 7L,
     ).unwrap()
-    let issued = start_original_observation_issuance(
-      active,
+    let issued = start_complete_original_observation_issuance(
+      [active],
       capacity,
       issuance_limits(),
     ).unwrap()
@@ -176,11 +176,11 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
     let metadata = local_model_observation_projection_capacity(
       scope,
       receipt,
-      4096,
+      issued,
       @relation.execution_capacity(0L, 0L).unwrap(),
     ).unwrap()
     let projecting = local_model_observation_projection_capacity(
-      scope, receipt, 4096, scan_capacity,
+      scope, receipt, issued, scan_capacity,
     ).unwrap()
     // The real projection quote adds the writers to the existing scan peak.
     let overlapping = @relation.add_execution_capacity(metadata, scan_capacity).unwrap()
@@ -202,12 +202,12 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
     let filtered_receipt = local_model_observation_test_export(filtered)
     assert_true(
       issue_original_local_model_observation_from_scope(
-        held, issued, filtered_receipt, 4096, 1024, 20,
+        held, issued, filtered_receipt,
       )
       is None,
     )
     let projected = issue_original_local_model_observation_from_scope(
-      held, issued, receipt, 4096, 1024, 20,
+      held, issued, receipt,
     ).unwrap()
     let input_scan = active.identity.unwrap()
     let input_work = @relation.completed_relation_identity_scan_work(input_scan)
@@ -271,9 +271,7 @@ test "original Model observation keeps unfiltered outcomes distinct from its Res
       original_local_model_observation_input_bodies(projected) is None,
     )
     assert_true(
-      issue_original_local_model_observation_from_scope(
-        held, issued, receipt, 4096, 1024, 20,
-      )
+      issue_original_local_model_observation_from_scope(held, issued, receipt)
       is None,
     )
     @relation.cancel_completed_relation_export_receipt(filtered_receipt)
@@ -293,8 +291,8 @@ test "original Model observation refuses a foreign Saved scope with equal input 
   assert_eq(calls.val, 1)
   let original = active.run_binding.unwrap()
   let capacity = reserve_original_infer_publication_capacity(active, 65664L, 7L).unwrap()
-  let issued = start_original_observation_issuance(
-    active,
+  let issued = start_complete_original_observation_issuance(
+    [active],
     capacity,
     issuance_limits(),
   ).unwrap()

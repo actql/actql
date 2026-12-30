@@ -34,8 +34,8 @@ pub fn prepare_installed_effect_model_unit_evidence(
     max_bytes,
     max_nodes,
     max_depth,
-    parent_ledger=Some(parent),
-    before_body=Some(fn(kind, shape) {
+    parent_ledger=parent,
+    before_body=fn(kind, shape) {
       if failure is Some(_) {
         return false
       }
@@ -49,7 +49,7 @@ pub fn prepare_installed_effect_model_unit_evidence(
           false
         }
       }
-    }),
+    },
   )
   if failure is Some(issue) {
     return Err(Run(issue))
