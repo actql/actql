@@ -910,16 +910,18 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
       )
       if custody is None &&
         original_publication_capacity_failure(failure) is Some(confirmed) {
-        self.defer_model_result_capacity_failure(
+        self.defer_returned_model_result_failure(
           operation,
           FirstValuesStart(work.start),
           publisher,
           reference,
           run.compiled,
+          [],
           confirmed,
-          retain,
+          Some(retain),
           returned_source_credentials=[],
         )
+        |> ignore
       }
       finish_failure(failure)
     }

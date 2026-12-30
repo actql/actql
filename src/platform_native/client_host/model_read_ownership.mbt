@@ -362,9 +362,9 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   } else {
     None
   }
-  let start = match (refused, failure.model_start, failure.failed_start) {
-    (Some(_), Some(start), _) => start
-    (None, _, Some(start)) => FirstValuesStart(start)
+  let start = match (failure.model_start, failure.failed_start) {
+    (Some(start), _) => start
+    (None, Some(start)) if refused is None => FirstValuesStart(start)
     _ => return Ok(NoModelInputRefusal)
   }
   let dispatch_refusal = match failure.issue {
@@ -372,9 +372,38 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       Some(ModelDispatchFailure(refusal))
     _ => None
   }
-  guard refused is Some(_) ||
-    dispatch_refusal is Some(_) ||
-    works.iter().all(work => !work.entry_recorded) else {
+  if refused is None && dispatch_refusal is None {
+    // Only an entered execution/export selects this cleanup. A suspension,
+    // stale fence, or unacknowledged Journal operation is not its failure.
+    match failure.issue {
+      Execution(
+        ModelApprovalPending(_)
+        | Fenced
+        | Driver(
+          Execution(
+            Stopped
+            | ForeignCapture
+            | ForeignCandidate
+            | ActivationNotAuthorized,
+          ),
+        ),
+      ) => return Ok(NoModelInputRefusal)
+      Execution(_) | Export(_) => ()
+      _ => return Ok(NoModelInputRefusal)
+    }
+    if operation.receiver.capture.defer_returned_model_result_failure(
+        operation,
+        start,
+        publisher,
+        reference,
+        self.compiled,
+        works,
+        original_values_terminal_failure(failure.issue),
+        retain_capacity,
+        returned_source_credentials=[],
+      ) {
+      return Ok(DeferredModelInputRefusal)
+    }
     return Ok(NoModelInputRefusal)
   }
   async fn stop() -> Bool noraise {
@@ -416,6 +445,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
           @host.client_compiled_run_result_names(self.compiled),
           observed_at(),
           values_failure=dispatch_refusal,
+          returned_models=None,
           returned_source_credentials=[],
         )
         .map(_ => None)
@@ -446,6 +476,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
           Some(original) => original.values_failure()
           None => dispatch_refusal
         },
+        returned_models=None,
         returned_source_credentials=[],
       )
       .map(state => RecordedModelInputRefusal(state))

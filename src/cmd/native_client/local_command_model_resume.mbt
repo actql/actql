@@ -150,30 +150,42 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
   self.run_reply = Some(RunJson)
   let (wire, observe) = self.with_command_preparation_read(
     (host, capture) => {
-      self.run_original_model_resume(
-        host,
-        capture,
-        configuration,
-        CheckpointModelReplay(selected),
-        input_root,
-        command,
-        child,
-      )
+      Ok(
+        self.run_original_model_resume(
+          host,
+          capture,
+          configuration,
+          CheckpointModelReplay(selected),
+          input_root,
+          command,
+          child,
+        ),
+      ) catch {
+        ClientStop(message) => Err(message)
+      }
     },
     (_, reply) => {
       if !approve_waits &&
-        reply is Some(ResumeState(wire) | ResumeWaiting(wire)) {
+        reply is Ok(Some(ResumeState(wire) | ResumeWaiting(wire))) {
         return (wire, false)
       }
       let stopped = Ref(None)
       command_preparation_result(
         self.close_business_children(Some(run => stopped.val = Some(run))),
       )
-      guard @local_host.native_model_resume_observation(reply, stopped.val)
-        is Some(observation) else {
-        stop("LocalOriginalModelClaimUnavailable")
+      let wire = match reply {
+        Ok(original) => original
+        Err(message) => {
+          guard stopped.val is Some(run) && run.confirmed_unpublished() else {
+            stop(message)
+          }
+          None
+        }
       }
-      observation
+      @local_host.native_model_resume_observation(wire, stopped.val).unwrap_or_else(() => {
+          stop("LocalOriginalModelClaimUnavailable")
+        },
+      )
     },
   )
   self.reply_outcome = Some(Ok(wire))

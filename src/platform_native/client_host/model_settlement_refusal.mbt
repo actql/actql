@@ -349,6 +349,7 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
         model_settlement_refusal=Some(refusal),
         values_failure=refusal.values_failure(),
         stopped_effect=effect,
+        returned_models=None,
         returned_source_credentials~,
       )
     })

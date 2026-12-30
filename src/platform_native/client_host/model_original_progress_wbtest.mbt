@@ -831,3 +831,55 @@ test "only the same pre-Entry Raw refusal can stop after successful Read return"
     }
   }
 }
+
+///|
+test "returned Model work distinguishes settled calls and untouched slots from unresolved originals" {
+  let scope = "scope"
+  let saved : NativeRecoveredModelAttempt = {
+    cid: "saved-attempt",
+    has_ordinal: true,
+  }
+  let count = (state : Bool?) => {
+    let reservation = state.map(settled => (1L, if settled { 2L } else { 1L }))
+    @model.model_call_recovery_inventory(2, reservation, slot => {
+      Ok(if slot == 0 && state is Some(_) { (state, 1L) } else { (None, 0L) })
+    }).unwrap()
+  }
+  let empty_census = count(None)
+  let settled_census = count(Some(true))
+  let pending_census = count(Some(false))
+  let untouched : NativeModelRecoveryInventory = {
+    inventory: empty_census,
+    slots: [Untouched, Untouched],
+  }
+  let settled : NativeModelRecoveryInventory = {
+    inventory: settled_census,
+    slots: [Settled(saved), Untouched],
+  }
+  let entered = [(scope, Some((0, saved.cid)))]
+  assert_true(untouched.is_final_for_returned_work(scope, []))
+  assert_true(settled.is_final_for_returned_work(scope, entered))
+  assert_true(settled.is_final_for_returned_work(scope, [(scope, None)]))
+  assert_false(untouched.is_final_for_returned_work(scope, entered))
+  assert_false(
+    settled.is_final_for_returned_work(scope, [(scope, Some((0, "foreign")))]),
+  )
+  assert_false(
+    settled.is_final_for_returned_work(scope, [(scope, Some((1, saved.cid)))]),
+  )
+  let pending : NativeModelRecoveryInventory = {
+    inventory: pending_census,
+    slots: [Pending(saved), Untouched],
+  }
+  let no_ordinal : NativeModelRecoveryInventory = {
+    ..settled,
+    slots: [Settled({ ..saved, has_ordinal: false, }), Untouched],
+  }
+  let wrong_order : NativeModelRecoveryInventory = {
+    ..settled,
+    slots: [Untouched, Settled(saved)],
+  }
+  assert_false(pending.is_final_for_returned_work(scope, entered))
+  assert_false(no_ordinal.is_final_for_returned_work(scope, entered))
+  assert_false(wrong_order.is_final_for_returned_work(scope, entered))
+}

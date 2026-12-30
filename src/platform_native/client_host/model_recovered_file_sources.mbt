@@ -465,29 +465,21 @@ fn[Input] defer_recovered_source_reservation_refusal(
     binding: publisher.store_binding,
     clock: request.clock,
   })
-  let mut unconfirmed = None
-  receiver.run_stop_after_return = Some(() => {
-    if unconfirmed is Some(issue) {
-      return Err(issue)
-    }
-    let saved = journal
-      .with_original_read(_ => {
-        journal.finish_returned_run_in_original_read(
-          start,
-          publisher,
-          claim.selected.reference(),
-          recovery.plan.compiled,
-          (request.clock)(),
-          source_failure=Some(refusal),
-          returned_source_credentials=[],
-        )
-      })
-      .bind(result => result)
-    if saved is Err(issue) && issue.requires_transaction_reconciliation() {
-      unconfirmed = Some(issue)
-    }
-    saved.map(_ => None)
-  })
+  if capture_returned_work_model_scopes(start, [], publisher) is Some(scopes) {
+    journal.defer_returned_model_work_failure(
+      operation,
+      start,
+      publisher,
+      claim.selected.reference(),
+      @host.client_compiled_run_result_names(recovery.plan.compiled),
+      scopes,
+      SourceRefusal(refusal),
+      request.clock,
+      None,
+      [],
+    )
+    |> ignore
+  }
 }
 
 ///|
@@ -993,16 +985,18 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
               ) {
               return Err(refuse(issue))
             }
-            self.defer_model_result_capacity_failure(
+            self.defer_returned_model_result_failure(
               operation,
               work.start,
               publisher,
               reference,
               run.compiled,
+              models,
               failure,
-              retain,
+              Some(retain),
               returned_source_credentials=work.returned_source_credentials,
             )
+            |> ignore
           }
           Err(issue)
         }
@@ -1128,18 +1122,8 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       }
       if settlement_terminal is Some((publisher, reference)) &&
         failure.failed_acquisition is Some(stopped) &&
-        works.length() == reads.graphs().length() &&
-        works
-        .iter()
-        .all(work => {
-          physical_equal(work.capture, operation.receiver.capture) &&
-          @host.client_request_identity_relation(
-            work.request,
-            stopped.start.request(),
-          )
-          is SameRequest &&
-          work.has_no_new_dispatch()
-        }) {
+        capture_returned_work_model_scopes(stopped.start, works, publisher)
+        is Some(scopes) {
         self.retain_source_failure(
           operation,
           failure,
@@ -1153,6 +1137,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             // owner and handles that return in its own cleanup.
             ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_) => None
           },
+          returned_models=Some(scopes),
         )
         return if stopped.cancel_only {
           Err(failure.issue())

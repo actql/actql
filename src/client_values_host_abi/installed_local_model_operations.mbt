@@ -434,10 +434,12 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
       stopped.val = Some(run)
     })
     .map_err(issue => Submission(issue))
-  // A confirmed capacity refusal was already recorded by the original stop
-  // owner. Reconciliation can now read it through the current Run authority.
+  // An acknowledged stop can supply the original terminal reply after return.
   let result = if closed is Ok(_) &&
-    submission.model.acknowledged_capacity_failure {
+    (
+      submission.model.acknowledged_capacity_failure ||
+      (stopped.val is Some(run) && run.confirmed_unpublished())
+    ) {
     Ok(())
   } else {
     installed_operation_with_return(published, closed).bind(_ => {

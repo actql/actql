@@ -934,6 +934,7 @@ pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_or
             names,
             at,
             execution_unknown=true,
+            returned_models=None,
             returned_source_credentials=[],
           )
       }

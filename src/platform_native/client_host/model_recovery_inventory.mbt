@@ -283,3 +283,166 @@ fn read_native_model_recovery_slot(
     (slot, bytes + extent.unwrap_or(0L))
   })
 }
+
+///|
+/// Model attempt custody selected before the original local children return.
+/// The current writer still checks their saved census and physical return.
+priv struct NativeReturnedWorkModelScopes {
+  scopes : Array[@publication.BoundModelInvocationScope]
+  entered : Array[(String, (Int32, String)?)]
+}
+
+///|
+fn capture_returned_work_model_scopes(
+  start : NativeValuesWorkStart,
+  works : Array[NativeClientMockModelWork],
+  publisher : NativeLocalPublisherBinding,
+) -> NativeReturnedWorkModelScopes? {
+  let scopes = []
+  let entered = []
+  match start {
+    ResumedModelValuesStart(resumed) => {
+      let (scope, preceding) = match resumed.owner {
+        CheckpointOwner(claim) =>
+          (claim.original.input.scope, claim.original.preceding)
+        SettledOwner(original) =>
+          (original.saved.input.scope, original.preceding)
+      }
+      scopes.push(scope)
+      for previous in preceding {
+        scopes.push(previous.input.scope)
+      }
+    }
+    FirstValuesStart(_) | ResumedTargetReadValuesStart(_) => ()
+  }
+  for work in works {
+    guard publisher.authority.capture is Some(capture) &&
+      physical_equal(work.capture, capture) &&
+      physical_equal(work.definition, publisher.definition) &&
+      @host.client_request_identity_relation(work.request, publisher.request)
+      is @host.SameRequest &&
+      !work.entry_recording &&
+      work.entry_issue is None &&
+      !(work.active is Some(active) && @infer.unknown_calls(active)) else {
+      return None
+    }
+    match work.scope {
+      Some(scope) => {
+        let cid = @publication.model_invocation_scope_cid(scope)
+        if !scopes.any(original => {
+            @publication.model_invocation_scope_cid(original) == cid
+          }) {
+          scopes.push(scope)
+        }
+        if work.has_new_model_entry {
+          entered.push((cid, work.entry_attempt))
+        }
+      }
+      None => if !work.has_no_new_dispatch() { return None }
+    }
+  }
+  Some({ scopes, entered, })
+}
+
+///|
+/// The same writer checks the complete ordinal/capacity census. Re-read the
+/// originals behind the settled indices; a header, pending Entry, missing
+/// settlement, or unaccounted capacity cannot establish physical completion.
+fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
+  self : Self,
+  work : NativeReturnedWorkModelScopes,
+  run : NativeClientRunRecord,
+  publisher : NativeLocalPublisherBinding,
+  queries : NativeLocalJournalReadQueries,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let (fund, _) = self.original_model_resume_read_funding()
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  let indexed = match
+    read_native_model_captured_input_scope_index(
+      operations.reads.read_bounded,
+      definition_cid,
+      fund,
+    ) {
+    Ok(index) => index.map(row => row.1).unwrap_or([])
+    Err(issue) => return Err(issue)
+  }
+  let scope_ids : Set[String] = Set([], capacity=work.scopes.length())
+  for scope in work.scopes {
+    scope_ids.insert(@publication.model_invocation_scope_cid(scope))
+  }
+  guard indexed.iter().all(location => scope_ids.contains(location.scope_cid)) else {
+    return Err(CustodyLost)
+  }
+  for scope in work.scopes {
+    let (_, definition, _) = @publication.model_invocation_scope_run(scope)
+    let cid = @publication.model_invocation_scope_cid(scope)
+    guard definition == definition_cid else { return Err(CustodyLost) }
+    let original = match
+      read_native_model_recovery_inventory(
+        scope,
+        None,
+        queries,
+        operations,
+        self.max_snapshot_bytes,
+        (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard original.is_final_for_returned_work(cid, work.entered) else {
+      return Err(CustodyLost)
+    }
+    match
+      recheck_model_settlement_refusal_prefix(
+        run,
+        publisher.store_binding,
+        cid,
+        original.inventory.entered_slots,
+        None,
+        self.max_snapshot_bytes,
+        operations.reads,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+fn NativeModelRecoveryInventory::is_final_for_returned_work(
+  self : Self,
+  scope : String,
+  entered : Array[(String, (Int32, String)?)],
+) -> Bool {
+  let count = self.inventory.entered_slots
+  guard !self.inventory.unresolved &&
+    count >= 0 &&
+    count <= self.slots.length() &&
+    self.inventory.slots == self.slots.length() else {
+    return false
+  }
+  for index, slot in self.slots {
+    if index < count {
+      guard slot is Settled({ has_ordinal: true, .. }) else { return false }
+    } else if !(slot is Untouched) {
+      return false
+    }
+  }
+  entered
+  .iter()
+  .all(original => {
+    original.0 != scope ||
+    (match original.1 {
+      None => count > 0
+      Some((slot, expected)) =>
+        slot >= 0 &&
+        slot < count &&
+        self.slots[slot] is Settled(attempt) &&
+        attempt.cid == expected
+    })
+  })
+}

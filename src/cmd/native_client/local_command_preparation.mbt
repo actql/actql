@@ -935,7 +935,10 @@ fn LocalCommandPreparationOriginal::close_run_work(
         run => {
           match run {
             RetainedRun(id, state) =>
-              observe({ delivery_run_id: Some(id), wire: state.state_wire(), })
+              observe({
+                delivery_run_id: state.original_manifest().map(_ => id),
+                wire: state.state_wire(),
+              })
             WaitingRun(wire) => observe({ delivery_run_id: None, wire, })
           }
         }

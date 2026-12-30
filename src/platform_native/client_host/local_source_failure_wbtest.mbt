@@ -1369,3 +1369,21 @@ test "Model resume uses one confirmed capacity refusal across source preparation
     assert_true(recovered_model_capacity_refusal(deferred) is None)
   }
 }
+
+///|
+test "Model evidence refusal cannot establish a returned stop from a lost owner" {
+  assert_false(returned_model_observation_refusal(Model(Model(OutputIdentity))))
+  assert_false(
+    returned_model_observation_refusal(Model(Model(Ledger(ForeignOwner)))),
+  )
+  assert_false(
+    returned_model_observation_refusal(
+      Model(Model(Authorization(Authorization(@authorization.Denied)))),
+    ),
+  )
+  assert_false(returned_model_observation_refusal(Model(Model(UnknownCalls))))
+  assert_false(returned_model_observation_refusal(Original(TransactionUnknown)))
+  assert_true(
+    returned_model_observation_refusal(Model(Model(Ledger(ExecutionLimit)))),
+  )
+}

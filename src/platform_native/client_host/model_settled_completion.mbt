@@ -966,6 +966,7 @@ fn NativeLocalJournalCapture::retain_initial_model_terminal(
     observed_at,
     model_failure=failure,
     execution_unknown=failure is None,
+    returned_models=None,
     returned_source_credentials=[],
   )
 }

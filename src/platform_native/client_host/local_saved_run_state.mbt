@@ -264,6 +264,14 @@ pub enum NativeStoppedRun {
 }
 
 ///|
+/// The returned original is a terminal observation with no publication.
+pub fn NativeStoppedRun::confirmed_unpublished(self : Self) -> Bool {
+  self is RetainedRun(_, original) &&
+  original.is_unpublished_terminal() &&
+  !original.needs_physical_reconciliation()
+}
+
+///|
 fn NativeClientRunJournal::retain_published_run_stop(
   self : Self,
   reference : NativeClientSubmissionReference,

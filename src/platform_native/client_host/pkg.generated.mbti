@@ -5740,6 +5740,7 @@ pub enum NativeStoppedRun {
   RetainedRun(String, @run_publication_host.ClientRunStateOriginal)
   WaitingRun(String)
 }
+pub fn NativeStoppedRun::confirmed_unpublished(Self) -> Bool
 
 pub(all) enum NativeTerminalContentIssue {
   TerminalContentCurrent

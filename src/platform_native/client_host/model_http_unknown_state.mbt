@@ -197,6 +197,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           model_failure=Some(proof),
+          returned_models=None,
           returned_source_credentials=[],
         )
       RefusedModel(start, refusal) =>
@@ -208,6 +209,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           at,
           failure_message=Some("The current Account refused Model activation"),
           values_failure=refusal.map(reason => ModelDispatchFailure(reason)),
+          returned_models=None,
           returned_source_credentials=[],
         )
       UnknownModel(start, entry) =>
@@ -219,6 +221,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           at,
           execution_unknown=true,
           stopped_http_entry=Some(entry),
+          returned_models=None,
           returned_source_credentials=[],
         )
       AcknowledgedCancellation =>

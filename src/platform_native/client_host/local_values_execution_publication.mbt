@@ -472,6 +472,7 @@ async fn[E] NativePurePublication::stage_values(
               reference,
               compiled,
               now(),
+              returned_models=None,
               returned_source_credentials=[],
             )
           })
@@ -546,6 +547,7 @@ async fn[E] NativePurePublication::stage_acquired(
             run.compiled,
             now,
             model_reads=None,
+            returned_models=None,
           )
           stopped
         }
@@ -641,6 +643,7 @@ async fn[E] NativePurePublication::stage_acquired(
                 run.compiled,
                 now,
                 model_reads=None,
+                returned_models=None,
                 values_failure=capacity_failure,
                 observe_capacity_failure=capacity_failure.map(_ => {
                   state => retain(ObservedCapacityFailure(state))
@@ -778,6 +781,37 @@ fn original_publication_capacity_failure(
 }
 
 ///|
+/// An evidence issuer can refuse because its original owner or Read was
+/// lost. OutputIdentity alone cannot distinguish that from malformed output.
+fn returned_model_observation_refusal(
+  issue : NativeClientMockModelIssue,
+) -> Bool {
+  match issue {
+    Model(
+      Model(
+        OutputIdentity
+        | Authorization(_)
+        | Egress(_)
+        | Cancelled
+        | Deadline
+        | Provider(_)
+        | UnknownCalls
+        | Session(_)
+        | CallEntryRefused
+        | Ledger(
+          ForeignOwner
+          | ClosedHolding
+          | ClosedReservation
+          | ResourceParked,
+        ),
+      ),
+    ) => false
+    Model(_) | Encoding => true
+    _ => false
+  }
+}
+
+///|
 /// Publish the scheduled Model's original Values result using the same
 /// prepared save and terminal acknowledgement as ordinary Local execution.
 fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
@@ -810,16 +844,16 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     }
     retain(BusinessEntered(true))
   }
-  let observed = model
-    .finish_model_run_observation(
-      models,
-      graphs,
-      generations=match
-        work.terminal_content.bind(content => content.generation) {
-        Some(generation) => [generation]
-        None => []
-      },
-    )
+  let observed = model.finish_model_run_observation(
+    models,
+    graphs,
+    generations=match
+      work.terminal_content.bind(content => content.generation) {
+      Some(generation) => [generation]
+      None => []
+    },
+  )
+  let inputs = observed
     .map_err(refuse_model)
     .bind(_ => {
       work
@@ -830,9 +864,34 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
-  let inputs = match observed.bind(value => returned.map(_ => value)) {
+  let inputs = match inputs.bind(value => returned.map(_ => value)) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => {
+      // The completed Model's evidence issuer runs before a Result writer.
+      // The original Journal, after return, decides whether its calls settled.
+      if returned is Ok(_) &&
+        observed is Err(cause) &&
+        returned_model_observation_refusal(cause) &&
+        return_unpublished_model_content(
+          operation,
+          work.terminal_content.bind(content => content.custody),
+          retain,
+        ) {
+        self.defer_returned_model_result_failure(
+          operation,
+          work.start,
+          publisher,
+          reference,
+          run.compiled,
+          models,
+          UnpublishedValues(None),
+          Some(retain),
+          returned_source_credentials=[],
+        )
+        |> ignore
+      }
+      return Err(issue)
+    }
   }
   let content = match
     native_model_content_result_binding(
@@ -880,7 +939,8 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     result_payload_bytes,
     retain,
     refuse,
-    model=Some(model),
+    model,
+    models,
   )
 }
 
@@ -1303,7 +1363,8 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
   result_payload_bytes : Int64,
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-  model~ : NativeClientMockModelWork? = None,
+  model : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
 ) -> Result[NativeClientSavedRunState, E] {
   let return_original_read = () => {
     operation
@@ -1321,7 +1382,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
       staged.intent,
       staged.occurrence,
       result_payload_bytes.to_int(),
-      model_leader=model,
+      model_leader=Some(model),
       retain_service=Some(service => retain(RetainedService(service))),
     ) {
     Ok(value) => value
@@ -1332,7 +1393,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
           publisher,
           reference,
           compiled,
-          model~,
+          model=Some(model),
           terminal_content~,
           retain~,
           returned_source_credentials=[],
@@ -1349,16 +1410,18 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
           ) {
           return Err(refuse(Preparation(issue)))
         }
-        self.defer_model_result_capacity_failure(
+        self.defer_returned_model_result_failure(
           operation,
           work.start,
           publisher,
           reference,
           compiled,
+          models,
           failure,
-          retain,
+          Some(retain),
           returned_source_credentials=[],
         )
+        |> ignore
       }
       return Err(refuse(Preparation(issue)))
     }
@@ -1376,7 +1439,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     Atomic(terminal),
     evidence_entries,
     retain,
-    model~,
+    model=Some(model),
     terminal_content~,
   )
   .map_err(refuse)
@@ -1398,45 +1461,45 @@ fn return_unpublished_model_content(
 }
 
 ///|
-/// Record a confirmed Result preparation refusal after the original Work and
-/// its execution scope have returned.
-fn NativeLocalJournalCapture::defer_model_result_capacity_failure(
+/// Retain the original Model identities before returning the Result work.
+fn NativeLocalJournalCapture::defer_returned_model_result_failure(
   self : Self,
   operation : NativeLocalStoreOperation,
   start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
+  works : Array[NativeClientMockModelWork],
   failure : NativeLocalValuesTerminalFailure,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  retain : ((NativeLocalValuesPublicationStage) -> Unit)?,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Unit {
-  guard operation.receiver.run_stop_after_return is None else { return }
-  operation.receiver.run_stop_after_return = Some(() => {
-    let observed_at = match start {
-      FirstValuesStart(_) | ResumedTargetReadValuesStart(_) =>
+) -> Bool {
+  guard operation.receiver.run_stop_after_return is None &&
+    capture_returned_work_model_scopes(start, works, publisher)
+    is Some(returned) else {
+    return false
+  }
+  let clock = match start {
+    FirstValuesStart(_) | ResumedTargetReadValuesStart(_) =>
+      () => {
         @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(
           "",
         )
-      ResumedModelValuesStart(original) => (original.clock)()
-    }
-    self
-    .with_original_read(_ => {
-      self
-      .retain_original_work_failure_in_original_read(
-        start,
-        publisher,
-        reference,
-        @host.client_compiled_run_result_names(compiled),
-        observed_at,
-        values_failure=Some(failure),
-        returned_source_credentials~,
-      )
-      .map(saved => retain(ObservedCapacityFailure(saved)))
-    })
-    .bind(value => value)
-    .map(_ => None)
-  })
+      }
+    ResumedModelValuesStart(original) => original.clock
+  }
+  self.defer_returned_model_work_failure(
+    operation,
+    start,
+    publisher,
+    reference,
+    @host.client_compiled_run_result_names(compiled),
+    returned,
+    ValuesRefusal(failure),
+    clock,
+    retain.map(observe => saved => observe(ObservedCapacityFailure(saved))),
+    returned_source_credentials,
+  )
 }
