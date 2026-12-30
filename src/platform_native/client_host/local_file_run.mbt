@@ -63,7 +63,6 @@ pub struct NativeLocalFileRun {
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
   priv mut model_content : NativeLocalScheduledContent?
-  mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   priv mut pending_placed_transfer_cleanup : NativeLocalPendingTransferCleanup?
 }
 
@@ -85,7 +84,6 @@ pub fn NativeLocalFileRun::new() -> Self {
     acquisition_failure: None,
     model_recovery: None,
     model_content: None,
-    model_terminal: None,
     pending_placed_transfer_cleanup: None,
   }
 }
@@ -1029,16 +1027,4 @@ pub fn NativeLocalFileRun::close_after_execution(
     release_managed()
   }
   before_entry() && self.close_entry_after_original_return()
-}
-
-///|
-/// Retain the Model observation after the same execution and its physical
-/// children return. The pending writer owns the original observation.
-pub fn NativeLocalFileRun::finish_model_terminal(
-  self : Self,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.model_terminal is Some(terminal) else { return Ok(()) }
-  terminal
-  .bind(terminal => terminal.retain_after_file_return())
-  .map(_ => self.model_terminal = None)
 }

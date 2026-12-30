@@ -1360,6 +1360,14 @@ fn native_business_journal_loan_case(
       })
       .bind(value => value)
     })
+    arena.enter_domain_retained_execution_cleanup(execution).unwrap()
+    assert_true(
+      operation.finish_pending_run_stop(None)
+      is Err(OriginalResourceScopePending),
+    )
+    assert_eq(calls.val, 0)
+    assert_true(operation.receiver.run_stop_after_return is Some(_))
+    arena.leave_domain_retained_execution(execution).unwrap()
     operation.finish_pending_run_stop(None).unwrap()
     operation.finish_pending_run_stop(None).unwrap()
     assert_eq(calls.val, 1)

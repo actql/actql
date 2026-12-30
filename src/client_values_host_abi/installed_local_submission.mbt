@@ -391,9 +391,7 @@ fn InstalledLocalSubmission::close_request(
       )
       self.entered = false
     }
-    self.file
-    .finish_model_terminal()
-    .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+    Ok(())
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }

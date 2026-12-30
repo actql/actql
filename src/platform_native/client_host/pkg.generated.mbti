@@ -1718,8 +1718,6 @@ pub(all) struct NativeFileEffectRowTerminal {
   receipt : @actql/actql/run_publication.PublicationContract
 }
 
-type NativeFileModelTerminal
-
 pub(all) enum NativeHostInitializationIssue {
   Initial(@host_bootstrap.NativeBackedInitializationIssue)
   Host(@client_local_host.ClientHostInitializationIssue)
@@ -2922,7 +2920,6 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
-  mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   // private fields
 }
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, publication_original~ : (String, NativeLocalRunPolicyBinding?), site? : NativeLocalSiteInventory?, project_files? : ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, project_workspace? : Int64, query_contracts~ : (String, String)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
@@ -2934,7 +2931,6 @@ pub fn NativeLocalFileRun::close_work(Self) -> Bool
 pub fn NativeLocalFileRun::declared_sources(Self) -> NativeLocalDeclaredFileSources?
 pub async fn NativeLocalFileRun::drive_original_whole_model(Self, NativeLocalHostConnection, NativeLocalStoreOperation, @publication_store.Store, NativeOriginalWholeModelFileEntry, Array[String], String, () -> String, (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?, NativeLocalModelReadOwnership, Array[NativeClientMockModelWork], @actql/actql/run_publication.PublicationContract, (NativeClientMockModelIssue) -> Unit, yield_turn? : async () -> Bool noraise) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise
 pub fn NativeLocalFileRun::file_diagnostic_publication(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @program_check.CheckEnvironment) -> String?
-pub fn NativeLocalFileRun::finish_model_terminal(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_project_source_inputs(Self) -> Bool
 pub fn NativeLocalFileRun::has_work(Self) -> Bool

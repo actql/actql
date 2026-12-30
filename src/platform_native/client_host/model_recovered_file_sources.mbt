@@ -1281,8 +1281,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             is Some(physical_stop_confirmed) {
             // Only a single remaining Model can own the unknown attempt.
             // Keep the Entry until the File owner has returned every child.
-            if self.model_terminal is None &&
-              failure.model_start is Some(FirstValuesStart(start)) &&
+            if failure.model_start is Some(FirstValuesStart(start)) &&
               joined_unfinished_file_model(works.length(), reads.completions())
               is Some(index) &&
               operation.defer_unknown_http_stop(

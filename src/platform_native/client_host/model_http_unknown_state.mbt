@@ -143,7 +143,7 @@ priv struct NativeFileModelStopNotice {
 }
 
 ///|
-struct NativeFileModelTerminal {
+priv struct NativeFileModelTerminal {
   capture : NativeLocalJournalCapture
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
@@ -337,17 +337,15 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
     return Err(model_issue(Model(issue)))
   }
   guard work.acknowledged_http_stop(active) else { return Ok(None) }
-  if file is Some(file) {
-    guard file.model_terminal is None else { return Ok(None) }
-    file.model_terminal = Some(
-      Ok(
-        work.file_model_terminal(
-          self.publisher,
-          self.reference,
-          AcknowledgedCancellation,
-        ),
-      ),
+  if file is Some(_) {
+    let terminal = work.file_model_terminal(
+      self.publisher,
+      self.reference,
+      AcknowledgedCancellation,
     )
+    guard operation.defer_file_model_terminal(Ok(terminal)) else {
+      return Ok(None)
+    }
     return Ok(Some(DeferredFileModelCancellation))
   }
   work.with_scheduled_model_original_read(
