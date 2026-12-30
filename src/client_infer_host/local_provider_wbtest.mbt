@@ -718,11 +718,14 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   let model_task = @environment.model_execution_task(
     @publication_host.client_infer_plan_graph_execution_contract(plan),
   )
+  let (proof_retained, _) = @model.durable_model_attempt_proof_bounds(
+    model_task, 1,
+  ).unwrap()
   let model_retained = @model.durable_model_attempt_retained_bytes(
       model_task,
       limits.model.max_request_bytes + limits.model.max_response_bytes,
     ).unwrap() +
-    @model.durable_model_attempt_proof_retained_bytes(model_task).unwrap()
+    proof_retained
   let usage = @resources.ledger_usage(ledger)
   let sibling = @resources.reserve_capacity(
     ledger,

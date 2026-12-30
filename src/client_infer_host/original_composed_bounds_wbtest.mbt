@@ -31,10 +31,12 @@ test "prepared composed bounds precede Run construction with the same Host and P
     @publication_host.client_infer_plan_graph_execution_contract(graph),
   )
   let per_item = @model.durable_model_attempt_retained_bytes(task, 66536L).unwrap()
-  let per_proof = @model.durable_model_attempt_proof_retained_bytes(task).unwrap()
+  let (proof_retained, _) = @model.durable_model_attempt_proof_bounds(
+    task, model_items,
+  ).unwrap()
   assert_eq(
     bounds.model.ledger.retained_bytes,
-    6553600L + (per_item + per_proof) * model_items.to_int64(),
+    6553600L + per_item * model_items.to_int64() + proof_retained,
   )
   assert_eq(bounds.model.max_work, bounds.input.max_work)
   assert_eq(bounds.model.ledger.execution_bytes, 6553600L)
@@ -157,4 +159,80 @@ test "prepared bounds and later original binding refuse foreign owners graphs an
     )
     is Err(OriginalCapacity(@publication_host.ForeignInput)),
   )
+}
+
+///|
+test "the checked Model Plan quotes the same number of retained proofs and one writer" {
+  // The same fixture Task with max_items=1000 and its independently computed
+  // canonical identity. The input author selects the bound on each Plan.
+  let environment = infer_fixture_environment
+    .replace(old="\"max_items\":2", new="\"max_items\":1000")
+    .replace(
+      old="sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560",
+      new="sha256:329a425ffadf857d6c8aaafac7b2ed57e6d3c5e42a19cc2dd280446e5bd92e68",
+    )
+  let policy = @input.client_local_resource_policy()
+  let physical = @input.client_local_preparation_initial_limits(policy).unwrap()
+  let sequence_limits = {
+    ..@publication_host.client_standard_values_sequence_limits(),
+    max_rows: @input.client_local_materialized_row_ceiling(policy).unwrap(),
+  }
+  for items in [1, 128, 129, 1000] {
+    let rows : Array[String] = []
+    for index in 0..<items {
+      rows.push("{\"id\":\"" + index.to_string() + "\",\"text\":\"hello\"}")
+    }
+    let program = infer_fixture_program.replace(
+      old="[{\"id\":\"a\",\"text\":\"hello\"}]",
+      new="[" + rows.join(",") + "]",
+    )
+    let prepared = fixture_prepared(
+      source=program,
+      host_items=items,
+      environment_wire=environment,
+    )
+    let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
+      prepared,
+    ).unwrap()
+    let graph = call_identity_plan(
+      prepared,
+      attempts=1000,
+      wire_bytes=67108864L,
+      occurrence=Some(occurrence),
+      sequence_limits=Some(sequence_limits),
+    )
+    let bounds = prepared_composed_bounds(occurrence, graph).unwrap()
+    let task = @environment.model_execution_task(
+      @publication_host.client_infer_plan_graph_execution_contract(graph),
+    )
+    let (proof_retained, proof_execution) = @model.durable_model_attempt_proof_bounds(
+      task, items,
+    ).unwrap()
+    let per_item = @model.durable_model_attempt_retained_bytes(task, 66536L).unwrap()
+    let component = standard_limits().model.ledger
+    assert_eq(bounds.model.max_items, items)
+    assert_eq(bounds.model.ledger.holdings, items)
+    assert_eq(
+      bounds.model.ledger.retained_bytes,
+      Int64::min(
+        physical.retained_bytes,
+        component.retained_bytes + per_item * items.to_int64() + proof_retained,
+      ),
+    )
+    assert_eq(
+      bounds.model.ledger.execution_bytes,
+      Int64::min(
+        physical.execution_bytes,
+        component.execution_bytes + proof_execution,
+      ),
+    )
+    if items <= 128 {
+      assert_eq(bounds.model.ledger.execution_bytes, component.execution_bytes)
+    } else {
+      assert_true(proof_execution > proof_retained)
+      assert_true(
+        bounds.model.ledger.execution_bytes > component.execution_bytes,
+      )
+    }
+  }
 }

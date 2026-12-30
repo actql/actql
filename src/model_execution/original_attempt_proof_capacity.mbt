@@ -14,12 +14,29 @@ priv enum ModelAttemptProofReport {
 }
 
 ///|
-pub fn durable_model_attempt_proof_retained_bytes(
+// Quote the checked inventory alongside the other Model reservations. Proofs
+// stay live across attempts; one writer's workspace overlaps that inventory.
+pub fn durable_model_attempt_proof_bounds(
   task : @environment.ModelTaskContract,
-) -> Int64? {
-  model_attempt_proof_construction(task, WithProviderReport).map(parts => {
-    parts.0
+  items : Int32,
+) -> (Int64, Int64)? {
+  guard model_attempt_proof_construction(task, WithProviderReport)
+    is Some((per_item, workspace)) &&
+    @relation.checked_preparation_add_product(0L, per_item, items.to_int64())
+    is Some(retained) else {
+    return None
+  }
+  if !original_model_attempt_proof_required(items) {
+    return Some((retained, 0L))
+  }
+  @relation.checked_preparation_add_product(retained, workspace, 1L).map(execution => {
+    (retained, execution)
   })
+}
+
+///|
+fn original_model_attempt_proof_required(items : Int32) -> Bool {
+  items > 128
 }
 
 ///|
@@ -127,7 +144,9 @@ fn prepare_original_model_attempt_proof(
   slot_cid : String,
 ) -> Result[Unit, ModelExecutionIssue] {
   if state.original_startup is None ||
-    @relation.prepared_infer_rows_count(state.rows) <= 128 ||
+    !original_model_attempt_proof_required(
+      @relation.prepared_infer_rows_count(state.rows),
+    ) ||
     !model_slot_send_eligible(state, slot) ||
     !(state.source is Provider(_)) {
     return Ok(())
@@ -164,7 +183,9 @@ fn prepare_original_model_attempt_report(
   request : ModelRequest,
 ) -> Result[Unit, ModelExecutionIssue] {
   if state.original_startup is None ||
-    @relation.prepared_infer_rows_count(state.rows) <= 128 {
+    !original_model_attempt_proof_required(
+      @relation.prepared_infer_rows_count(state.rows),
+    ) {
     return Ok(())
   }
   // The original flat proof was prepaid during request construction. Only

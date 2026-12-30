@@ -129,7 +129,7 @@ pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relati
 
 pub fn default_portable_generation_http() -> @wire.PortableGenerationHttp
 
-pub fn durable_model_attempt_proof_retained_bytes(@check_environment.ModelTaskContract) -> Int64?
+pub fn durable_model_attempt_proof_bounds(@check_environment.ModelTaskContract, Int32) -> (Int64, Int64)?
 
 pub fn durable_model_attempt_retained_bytes(@check_environment.ModelTaskContract, Int64) -> Int64?
 

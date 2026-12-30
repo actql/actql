@@ -328,7 +328,7 @@ pub fn model_execution_attempt_evidence(
     return Err(issue)
   }
   if execution.state.original_startup is Some(_) &&
-    execution.state.requests.length() > 128 &&
+    original_model_attempt_proof_required(execution.state.requests.length()) &&
     !original_model_attempt_proof_capacity_current(execution.state) {
     return Err(Ledger(@resources.RetentionLimit))
   }

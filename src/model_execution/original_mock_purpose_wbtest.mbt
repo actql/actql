@@ -381,3 +381,125 @@ test "original response lookup retains Unknown without another invocation budget
     Some(quantities.per_attempt),
   )
 }
+
+///|
+test "original proof growth fits the Plan quote and rejects either execution ceiling one byte short" {
+  let rows = prepared_capacity_test_rows()
+  let task = @infer.model_task(@relation.prepared_infer_rows_owner(rows))
+  let (base_proof, base_workspace) = model_attempt_proof_construction(
+    task,
+    BaseProof,
+  ).unwrap()
+  let (reported_proof, reported_workspace) = model_attempt_proof_construction(
+    task,
+    WithProviderReport,
+  ).unwrap()
+  let attempt_execution = physical_preflight_metadata_bytes
+  for count in [1, 128, 129, 1000] {
+    let (proof_retained, proof_execution) = durable_model_attempt_proof_bounds(
+      task, count,
+    ).unwrap()
+    assert_eq(proof_retained, reported_proof * count.to_int64())
+    if count <= 128 {
+      assert_eq(proof_execution, 0L)
+    } else {
+      assert_eq(proof_execution, proof_retained + reported_workspace)
+    }
+    let exact_execution = 5L + attempt_execution + proof_execution
+    let base = prepared_capacity_test_limits(100L + proof_retained)
+    for (component_shortage, parent_shortage) in [(0L, 0L), (1L, 0L), (0L, 1L)] {
+      let component = {
+        ..base,
+        ledger: {
+          ..base.ledger,
+          execution_bytes: exact_execution - component_shortage,
+        },
+      }
+      let parent = {
+        ..base,
+        ledger: {
+          ..base.ledger,
+          execution_bytes: exact_execution - parent_shortage,
+        },
+      }
+      let original = original_startup_test_grant(rows, parent, None)
+      let provider = install_model_provider("models/fixture", _ => {
+        abort("accounting for closed proof growth must not dispatch")
+      }).unwrap()
+      let startup = {
+        ..original,
+        shared_mock: Some({
+          provider,
+          limits: component,
+          publication_retained: 0L,
+          publication_execution: 0L,
+          publication_planning: 0,
+          outcome: None,
+        }),
+      }
+      let active = start_model_owned(
+        rows,
+        Provider(provider),
+        "sha256:" + "a".repeat(64),
+        component,
+        None,
+        durable_calls=true,
+        send_mask=Some([false, false]),
+        original_startup=Some(startup),
+      ).unwrap()
+      let state = active.state
+      if count > 128 {
+        state.reservations[0] = @resources.reserve_attempt(
+          state.ledger,
+          0L,
+          0L,
+          attempt_execution,
+        ).unwrap()
+        for _ in 0..<count {
+          grow_original_model_attempt_proof(state, base_proof, base_workspace).unwrap()
+        }
+        for _ in 0..<(count - 1) {
+          grow_original_model_attempt_proof(
+            state,
+            reported_proof - base_proof,
+            reported_workspace,
+            preserve_workspace=true,
+          ).unwrap()
+        }
+      }
+      let before = @resources.ledger_usage(state.ledger)
+      let admitted = if count <= 128 {
+        check_original_mock_capacity(state, 0L, attempt_execution).bind(_ => {
+          @resources.reserve_attempt(state.ledger, 0L, 0L, attempt_execution)
+          .map(token => state.reservations[0] = token)
+          .map_err(issue => Ledger(issue))
+        })
+      } else {
+        grow_original_model_attempt_proof(
+          state,
+          reported_proof - base_proof,
+          reported_workspace,
+          preserve_workspace=true,
+        )
+      }
+      if component_shortage == 0L && parent_shortage == 0L {
+        admitted.unwrap()
+        assert_eq(
+          @resources.ledger_usage(state.ledger).reserved_execution_bytes,
+          exact_execution,
+        )
+      } else {
+        assert_true(admitted is Err(Ledger(@resources.ExecutionLimit)))
+        assert_eq(@resources.ledger_usage(state.ledger), before)
+      }
+      assert_true(request_model_cancel(active))
+      advance_model_execution(active, 1).unwrap() |> ignore
+      assert_true(cleanup_model_execution(active).unwrap())
+      assert_eq(@resources.ledger_usage(state.ledger).live_reservations, 0)
+      assert_eq(
+        @resources.ledger_usage(state.ledger).reserved_execution_bytes,
+        0L,
+      )
+    }
+  }
+}

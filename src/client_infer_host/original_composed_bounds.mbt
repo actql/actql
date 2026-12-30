@@ -68,21 +68,36 @@ pub fn prepared_composed_bounds(
       model.max_request_bytes + model.max_response_bytes,
     )
     is Some(per_item_retained) &&
-    @model.durable_model_attempt_proof_retained_bytes(task)
-    is Some(per_item_proof) else {
+    @model.durable_model_attempt_proof_bounds(task, items)
+    is Some((proof_retained, proof_execution)) &&
+    @relation.checked_preparation_add_product(
+      proof_retained,
+      per_item_retained,
+      items.to_int64(),
+    )
+    is Some(item_retained) &&
+    @relation.checked_preparation_add_product(
+      component.retained_bytes,
+      item_retained,
+      1L,
+    )
+    is Some(retained) &&
+    @relation.checked_preparation_add_product(
+      component.execution_bytes,
+      proof_execution,
+      1L,
+    )
+    is Some(execution) else {
     return Err(Model(@model.InvalidLimits))
   }
-  let retained_bytes = Int64::min(
-    physical.retained_bytes,
-    component.retained_bytes +
-    items.to_int64() * (per_item_retained + per_item_proof),
-  )
+  let retained_bytes = Int64::min(physical.retained_bytes, retained)
+  let execution_bytes = Int64::min(physical.execution_bytes, execution)
   Ok(
     infer_execution_limits(input_rows, {
       ..model,
       max_items: items,
       max_work: infer_input_work,
-      ledger: { ..component, holdings: items, retained_bytes, },
+      ledger: { ..component, holdings: items, retained_bytes, execution_bytes, },
     }),
   )
 }
@@ -120,11 +135,12 @@ pub fn check_original_composed_preparation(
 /// limits record, and its result carrier. The attempt/codec measure covers
 /// the scalar inventory records and result carriers, without allocating their
 /// prospective writer, Map, evidence payload, Scope, or Run Ledger.
+/// Include the proof bound pair and the checked byte sums' result carriers.
 pub fn prepared_composed_bounds_construction() -> @relation.PreparationRepresentationUnits {
   {
-    record_headers: 20L + 3L * 3L + 16L,
-    reference_slots: 32L + 3L + 5L,
-    scalar_words: 78L + 3L * 9L + 52L,
+    record_headers: 20L + 3L * 3L + 16L + 6L,
+    reference_slots: 32L + 3L + 5L + 6L,
+    scalar_words: 78L + 3L * 9L + 52L + 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
