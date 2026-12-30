@@ -311,3 +311,91 @@ test "inline run requires its format and excludes both kinds of file selection" 
     )
   }
 }
+
+///|
+test "Native Program text shares exact UTF-8 limits across inline and ordinary files" {
+  let (context, root) = check_cli_fixture("program-input-byte-limit")
+  let files = effect_finite_cli_ok(
+    @local_filesystem.open_private_root(root),
+    "program.inputs",
+  )
+  let small = "SELECT 1 AS id -- é"
+  let remote_limit = @utf8.encode(small).length()
+  let exact = small + "x".repeat(65536 - remote_limit)
+  let overflow = exact + "x"
+  for
+    (name, text) in [
+      ("exact.sql", exact),
+      ("over.sql", overflow),
+      ("small.sql", small),
+    ] {
+    let encoded = @utf8.encode(text)
+    let writer = effect_finite_cli_ok(
+      files.create_writer(name + ".stage", encoded.length().to_int64()),
+      "program.writer",
+    )
+    effect_finite_cli_ok(writer.append(encoded), "program.append")
+    effect_finite_cli_ok(writer.seal(name), "program.seal") |> ignore
+  }
+  effect_finite_cli_ok(files.close(), "program.inputs.close")
+  let child = public_program_arguments("run", ["example.sql", "--format", "sql"]).subcommand.unwrap().1
+  let inline : NativeProgramSource = {
+    input: InlineProgram(exact),
+    format: "sql",
+    read_only: false,
+  }
+  let file : NativeProgramSource = {
+    ..inline,
+    input: ProgramFile("exact.sql"),
+  }
+  let maximum = 65536L
+  let read_local = path => local_input_text_file(root, path, maximum)
+  assert_eq(inline.read(maximum, read_local), exact)
+  assert_eq(file.read(maximum, read_local), exact)
+  for
+    input in [
+      { ..inline, input: InlineProgram(overflow), },
+      { ..file, input: ProgramFile("over.sql"), },
+    ] {
+    let refused = try {
+      ignore(input.read(maximum, read_local))
+      false
+    } catch {
+      ClientStop(_) => true
+    }
+    assert_true(refused)
+  }
+  // Exercise the check on decoded text even when the physical file reader
+  // has already supplied it.
+  let common_file_issue = try {
+    ignore(file.read(maximum, _ => overflow))
+    "unexpected success"
+  } catch {
+    ClientStop(message) => message
+  }
+  assert_eq(common_file_issue, "LocalInputExtentUnavailable")
+  let remote_inline : NativeProgramSource = {
+    ..inline,
+    input: InlineProgram(small),
+  }
+  let remote_file : NativeProgramSource = {
+    ..file,
+    input: ProgramFile("small.sql"),
+  }
+  let encoded = remote_source_input(remote_file, child, root, remote_limit)
+  assert_eq(
+    remote_source_input(remote_inline, child, root, remote_limit),
+    encoded,
+  )
+  assert_eq(local_explain_field(encoded, "text"), Json::string(small))
+  for input in [remote_inline, remote_file] {
+    let refused = try {
+      ignore(remote_source_input(input, child, root, remote_limit - 1))
+      false
+    } catch {
+      ClientStop(_) => true
+    }
+    assert_true(refused)
+  }
+  effect_finite_cli_ok(context.host.close(), "program.host.close")
+}

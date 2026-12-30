@@ -136,6 +136,7 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
   construct_local_business_intent(
     input.operation,
     input.arguments,
+    native_owned_program_maximum,
     (file, json) => self.business_input_text(input, file, json),
     units => self.reserve_business_intake(units),
   )
@@ -161,6 +162,7 @@ fn LocalCommandPreparationOriginal::construct_replayed_business_intent(
   construct_local_business_intent(
     operation,
     child,
+    native_owned_program_maximum,
     (file, json) => {
       read_local_business_input(
         root,
@@ -179,6 +181,7 @@ fn LocalCommandPreparationOriginal::construct_replayed_business_intent(
 fn construct_local_business_intent(
   operation : String,
   child : @argparse.Matches,
+  maximum : Int64,
   read : (String, Bool) -> String raise ClientStop,
   reserve_inline : (Int64) -> Unit raise ClientStop,
 ) -> @run_host.ClientSubmittedIntent raise ClientStop {
@@ -188,7 +191,8 @@ fn construct_local_business_intent(
   guard @frontend.select_format(format) is Ok(_) else {
     stop("UnsupportedLocalSourceFormat")
   }
-  let text = source.read(path => read(path, false), reserve_inline)
+  source.reserve_inline_intake(reserve_inline)
+  let text = source.read(maximum, path => read(path, false))
   let declarations = match optional(child, "parameter-declarations-file") {
     None => ""
     Some(file) => {

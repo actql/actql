@@ -187,6 +187,7 @@ fn local_intent_wire(
   let intent = construct_local_business_intent(
     operation,
     child,
+    65536L,
     (file, json) => {
       let text = local_input_text_file(root, file, 65536L)
       if json {

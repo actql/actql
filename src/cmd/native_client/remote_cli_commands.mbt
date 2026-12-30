@@ -30,13 +30,10 @@ fn remote_source_input(
     ) {
     stop("unsupported AQL source format")
   }
+  let byte_limit = maximum.to_int64()
+  let text = source.read(byte_limit, path => text_file(root, path, byte_limit))
   let source : Map[String, Json] = Map([
-    (
-      "text",
-      Json::string(
-        source.read(path => text_file(root, path, maximum.to_int64()), _ => ()),
-      ),
-    ),
+    ("text", Json::string(text)),
     ("format", Json::string(format)),
   ])
   if optional(child, "parameter-declarations-file") is Some(name) {

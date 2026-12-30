@@ -120,11 +120,12 @@ fn local_explain_for_environment(
     Ok(value) => value
     Err(_) => stop("InvalidLocalQueryContext")
   }
+  let maximum = 65536L
   let prepared = match
     @local_host.prepare_native_client_program(
       Unsubmitted,
-      source.read(path => local_input_text_file(input_root, path, 65536L), _ => {
-        ()
+      source.read(maximum, path => {
+        local_input_text_file(input_root, path, maximum)
       }),
       format,
       environment,

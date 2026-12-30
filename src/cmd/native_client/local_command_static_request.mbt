@@ -151,11 +151,11 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
     if declarations is Some(_) && format != Sql && format != Text {
       stop("external declarations require aql-text or sql")
     }
+    source.reserve_inline_intake(units => self.reserve_business_intake(units))
     {
-      document: source.read(
-        path => self.business_input_text(producer, path, false),
-        units => self.reserve_business_intake(units),
-      ),
+      document: source.read(native_owned_program_maximum, path => {
+        self.business_input_text(producer, path, false)
+      }),
       format,
       declarations,
       parameters,

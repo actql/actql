@@ -41,20 +41,38 @@ fn native_program_source(
 }
 
 ///|
-// File reads keep their existing Local or Remote physical owner. The
-// already-decoded inline text takes the same submitted-document path.
+// Match the existing bounded text reader's signed byte representation.
+// An adopted Local Request still reserves and checks its own payload budget.
+let native_owned_program_maximum : Int64 = 2147483518L
+
+///|
+// Only owned intake needs to back an argv payload. The physical file reader
+// already reserves its observed file size before taking the original Reader.
+fn NativeProgramSource::reserve_inline_intake(
+  self : Self,
+  reserve : (Int64) -> Unit raise ClientStop,
+) -> Unit raise ClientStop {
+  if self.input is InlineProgram(text) {
+    reserve(text.length().to_int64() * 3L)
+  }
+}
+
+///|
+// Check preserved UTF-8 bytes for both representations. Physical file reads
+// still enforce their limit before obtaining the Reader or allocating payload.
 fn NativeProgramSource::read(
   self : Self,
+  maximum : Int64,
   read_file : (String) -> String raise ClientStop,
-  reserve_inline : (Int64) -> Unit raise ClientStop,
 ) -> String raise ClientStop {
-  match self.input {
+  let text = match self.input {
     ProgramFile(path) => read_file(path)
-    InlineProgram(source) => {
-      reserve_inline(source.length().to_int64() * 3L)
-      source
-    }
+    InlineProgram(source) => source
   }
+  guard @scalar.admit_utf8_length64(text, maximum) is Ok(_) else {
+    stop("LocalInputExtentUnavailable")
+  }
+  text
 }
 
 ///|
