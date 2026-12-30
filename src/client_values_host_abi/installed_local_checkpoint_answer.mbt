@@ -449,6 +449,7 @@ async fn answer_configured_checkpoint(
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
             let answer = model.journal.resolve_signed_model_checkpoint_cooperatively(
+              runtime,
               model.selected,
               model.authorization,
               model.principal,
@@ -457,29 +458,8 @@ async fn answer_configured_checkpoint(
               model.store,
               model.resolution_wire,
               model.approval_wire,
-              () => {
-                if !await_installed_local_turn(yield_turn) {
-                  return Err(@installed_host.OriginalResourceScopePending)
-                }
-                let original_scope = @host.client_request_authority_scope_cid(
-                  model.selected.request(),
-                )
-                journal
-                .bind_configured_checkpoint_resolution_in_original_read(
-                  runtime,
-                  principal,
-                  () => current_account(principal),
-                  expected_scope=Some(original_scope),
-                )
-                .bind(policy => {
-                  guard policy.subjects() == (model.principal, model.connection) &&
-                    policy.sdk_publication_store() is Some(installation) &&
-                    installation.namespace_id == model.namespace_id else {
-                    return Err(@installed_host.Journal(AuthorizationDenied))
-                  }
-                  Ok(())
-                })
-              },
+              () => current_account(principal),
+              () => await_installed_local_turn(yield_turn),
             )
             model.reply(answer)
           }

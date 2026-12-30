@@ -1202,6 +1202,7 @@ pub fn NativeLocalJournalCapture::resolve_signed_model_checkpoint(
 /// before any continuation can use an observation made before that turn.
 pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperatively(
   self : Self,
+  runtime : NativeLocalPackagedRuntime,
   selected : NativeLocalCheckpointSelection,
   authorization : NativeLocalModelAuthorizationOriginal,
   principal : String,
@@ -1210,7 +1211,8 @@ pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperat
   store : @publication_store.Store,
   resolution_wire : String,
   approval_wire : String?,
-  yield_turn : async () -> Result[Unit, NativeLocalAdoptionIssue] noraise,
+  current_account : () -> Bytes?,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[
   @host.ClientConfiguredCheckpointReply,
   NativeLocalRegisteredModelAnswerIssue,
@@ -1218,6 +1220,7 @@ pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperat
   guard self.async_read is Some(read) else {
     return Err(RegisteredModelAnswerOriginal(OriginalResourceScopePending))
   }
+  let scope = @host.client_request_authority_scope_cid(selected.request())
   let first = self.stage_registered_model_answer(
     selected,
     authorization,
@@ -1231,10 +1234,31 @@ pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperat
     match next {
       Ok(ModelAnswerDone(reply)) => break Ok(reply)
       Ok(ModelAnswerNext(step)) => {
-        if yield_turn() is Err(issue) {
-          break Err(RegisteredModelAnswerOriginal(issue))
+        if !yield_turn() {
+          break Err(RegisteredModelAnswerOriginal(OriginalResourceScopePending))
         }
-        match self.refresh_registered_model_answer_read(read) {
+        // Drop the previous turn's observations before reselecting the
+        // current peer and runtime. The next synchronous step can then use
+        // observations from this turn of the same physical Read.
+        let ready = self
+          .refresh_registered_model_answer_read(read)
+          .bind(_ => {
+            self.bind_configured_checkpoint_resolution_in_original_read(
+              runtime,
+              principal,
+              current_account,
+              expected_scope=Some(scope),
+            )
+          })
+          .bind(policy => {
+            guard policy.subjects() == (principal, connection) &&
+              policy.sdk_publication_store() is Some(installation) &&
+              installation.namespace_id == namespace_id else {
+              return Err(Journal(AuthorizationDenied))
+            }
+            self.require_registered_model_answer_read(read).map(_ => ())
+          })
+        match ready {
           Ok(_) => continue step()
           Err(issue) => break Err(RegisteredModelAnswerOriginal(issue))
         }
@@ -1264,6 +1288,22 @@ fn NativeLocalJournalCapture::refresh_registered_model_answer_read(
   self : Self,
   read : NativeLocalAsyncRead,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .require_registered_model_answer_read(read)
+  .bind(host => {
+    host.journal.invalidate_operation_record()
+    host.journal.admitted_adoption = None
+    host.epoch.invalidate_custody()
+    self.clear_read_operation_observations()
+    host.check_binding()
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::require_registered_model_answer_read(
+  self : Self,
+  read : NativeLocalAsyncRead,
+) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   guard self.async_read is Some(owner) &&
     physical_equal(owner, read) &&
     !read.returned &&
@@ -1273,15 +1313,7 @@ fn NativeLocalJournalCapture::refresh_registered_model_answer_read(
     !host.journal.transaction_active else {
     return Err(OriginalResourceScopePending)
   }
-  self
-  .check_original_read_lifetime()
-  .bind(_ => {
-    host.journal.invalidate_operation_record()
-    host.journal.admitted_adoption = None
-    host.epoch.invalidate_custody()
-    self.clear_read_operation_observations()
-    host.check_binding()
-  })
+  self.check_original_read_lifetime().map(_ => host)
 }
 
 ///|
