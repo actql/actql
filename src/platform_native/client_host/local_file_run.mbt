@@ -188,10 +188,12 @@ fn NativeLocalFileRun::prepare_input_environment(
   if selected_mock is Some(original) && original.saved_only {
     return Err(OriginalUnavailable)
   }
-  let prepared = if context.source is None && selected_mock is Some(mock) {
-    guard journal.configuration_in_original_read() is Ok(account) &&
-      account.bootstrap_profile() ==
-      Some(@authorization.local_mock_profile_identity()) else {
+  if context.source is None && selected_mock is Some(mock) {
+    guard mock.account_profile is Some(account_profile) &&
+      original_mock_account_matches(
+        journal.configuration_in_original_read(),
+        account_profile,
+      ) else {
       return Err(OriginalUnavailable)
     }
     let listings = []
@@ -236,9 +238,6 @@ fn NativeLocalFileRun::prepare_input_environment(
       context.environment,
     )
   }
-  prepared.bind(environment => {
-    journal.admit_selected_mock_model_tasks(environment, principal)
-  })
 }
 
 ///|
@@ -276,7 +275,11 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     None
   }
   let base = match
-    self.prepare_input_environment(journal, runtime, context, principal) {
+    self
+    .prepare_input_environment(journal, runtime, context, principal)
+    .bind(environment => {
+      journal.borrow_adopted_sdk_mock_environment(environment, principal)
+    }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

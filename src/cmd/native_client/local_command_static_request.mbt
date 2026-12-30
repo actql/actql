@@ -181,6 +181,7 @@ fn LocalCommandPreparationOriginal::model_registrations(
 fn LocalCheckContext::static_models(
   self : Self,
   original : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
 ) -> @local_host.NativeStaticModelSettings {
   let mock = original.project.bind(project => project.mock_declarations)
@@ -193,7 +194,9 @@ fn LocalCheckContext::static_models(
     mock=task => {
       mock.bind(project => {
         project
-        .select_request_mock_model_task(task, self.environment)
+        .select_request_mock_model_task(task, self.environment, () => {
+          capture.configuration_in_original_read()
+        })
         .to_option()
         .map(pair => pair.0)
       })
@@ -274,7 +277,7 @@ fn LocalCheckContext::prepare_static_model_graphs(
       input,
       kind,
       selected,
-      self.static_models(original, configuration),
+      self.static_models(original, capture, configuration),
       contracts,
       step => {
         original.with_business_request(capture, () => step()) catch {
@@ -457,7 +460,7 @@ fn LocalCheckContext::project_request(
     capture.checked_static_model_tasks(
       parent,
       producer,
-      self.static_models(original, configuration),
+      self.static_models(original, capture, configuration),
     )
   let report = original.with_business_request(capture, () => {
     if static_plan is Some((kind, infers)) {

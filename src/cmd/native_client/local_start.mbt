@@ -118,23 +118,7 @@ async fn local_submission_start(
   approved_preparation~ : @local_host.NativeLocalApprovedPreparation? = None,
 ) -> String raise ClientStop {
   let current = () => business.current(host, settings, environment)
-  if !current() {
-    stop("LocalBusinessOriginalUnavailable")
-  }
   let scope = business.scope
-  let selection : LocalRunSubmission = match approved_preparation {
-    None => business.select_run_submission(settings, child)
-    Some(approved) =>
-      {
-        reference: @local_host.native_client_submitted_intent_reference(
-          approved.submitted(),
-        ),
-        attempt: approved.attempt(),
-        fresh: false,
-      }
-  }
-  let reference = selection.reference
-  let attempt = selection.attempt
   let capture = business.capture
   let observe_retained = (
     reference : @local_host.NativeClientSubmissionReference,
@@ -161,6 +145,94 @@ async fn local_submission_start(
     )
     local_saved_run_reply(saved.state())
   }
+  let name = optional(child, "request-name")
+  let authority : @local_host.NativeLocalSubmissionAuthority = match name {
+    Some(name) => {
+      let policy = local_named_submission_policy(business.configuration)
+      guard policy.sdk_publication_store() is Some(store) &&
+        store.namespace_id == business.run_installation.namespace_id else {
+        stop("LocalNamedSubmissionPolicyUnavailable")
+      }
+      AdoptedPolicy(policy, { name: Some(name), restart: None, })
+    }
+    None => SelectedSubjects(settings.principal, settings.connection, current)
+  }
+  if business.model_compilation is Err(BeforeAdmission(failure)) {
+    if approved_preparation is None {
+      // A retained primary diagnostic alone cannot revoke the Read. An
+      // invalid Host/Read cannot disclose history even if preparation failed.
+      guard business.original_selection_current(host, settings, environment) else {
+        stop("LocalBusinessOriginalUnavailable")
+      }
+      guard capture.local_submission_current_in_original_read(
+        settings.principal,
+        settings.connection,
+        scope,
+      ) else {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      // A preparation failure may race an original admission. Reuse the
+      // read-only election and never nominate a new candidate in this path.
+      let named = match authority {
+        AdoptedPolicy(policy, { name: Some(name), .. }) => Some((policy, name))
+        _ => None
+      }
+      let observed = observe_local_submission_candidate(
+        capture,
+        settings.principal,
+        settings.connection,
+        scope,
+        business.intent,
+        business.submission.map(selected => selected.reference),
+        Some(business.run_installation.namespace_id),
+        named,
+      )
+      if observed is Some(record) {
+        let retained = @local_host.native_client_submitted_intent(record)
+        if name is None &&
+          @run_host.client_submitted_intent_wire(retained) !=
+          @run_host.client_submitted_intent_wire(business.intent) {
+          stop("LocalSubmissionIntentConflict")
+        }
+        match @local_host.native_local_submission_record_phase(record) {
+          HeldPreparation =>
+            return business.original.local_held_request_reply(host, record)
+          AlreadyAdmitted(_) =>
+            return observe_retained(
+              @local_host.native_client_submitted_intent_reference(record),
+            )
+          PreparationRefused(code, classification) => {
+            guard local_captured_run_operation_allowed(
+              capture, settings, scope, "read",
+            ) else {
+              stop("LocalSubmissionAuthorizationDenied")
+            }
+            local_stop_recorded_preparation_refusal(code, classification)
+          }
+          AwaitingAdmission if name is Some(_) =>
+            stop("LocalSubmissionAcceptanceUnknown")
+          AwaitingAdmission => ()
+        }
+      }
+    }
+    return business.original.stop_model_preparation(failure)
+  }
+  if !current() {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  let selection : LocalRunSubmission = match approved_preparation {
+    None => business.select_run_submission(settings, child)
+    Some(approved) =>
+      {
+        reference: @local_host.native_client_submitted_intent_reference(
+          approved.submitted(),
+        ),
+        attempt: approved.attempt(),
+        fresh: false,
+      }
+  }
+  let reference = selection.reference
+  let attempt = selection.attempt
   let observe_original = () => observe_retained(reference)
   let correlate_failure = message => {
     let publication = business.original.business.bind(owner => {
@@ -177,18 +249,6 @@ async fn local_submission_start(
       primary=business.original.primary,
     )
   }
-  let name = optional(child, "request-name")
-  let authority : @local_host.NativeLocalSubmissionAuthority = match name {
-    Some(name) => {
-      let policy = local_named_submission_policy(business.configuration)
-      guard policy.sdk_publication_store() is Some(store) &&
-        store.namespace_id == business.run_installation.namespace_id else {
-        stop("LocalNamedSubmissionPolicyUnavailable")
-      }
-      AdoptedPolicy(policy, { name: Some(name), restart: None, })
-    }
-    None => SelectedSubjects(settings.principal, settings.connection, current)
-  }
   try {
     let run = business.run_installation
     let refusal_policy = () => {
@@ -201,13 +261,8 @@ async fn local_submission_start(
       (business.input_refusal, business.model_compilation) {
       (Some(refusal), _) =>
         Some(InitialInput(refusal_policy(), refusal.problem()))
-      (_, Err((_, code))) =>
-        Some(
-          PreparedInput(
-            refusal_policy(),
-            (code, @run_host.client_submit_problem_classification(code)),
-          ),
-        )
+      (_, Err(ConfirmedRefusal(_, problem))) =>
+        Some(PreparedInput(refusal_policy(), problem))
       _ => None
     }
     let original = match
@@ -235,7 +290,8 @@ async fn local_submission_start(
           is PreparationRefused(code, classification) else {
           stop("LocalSubmissionAcceptanceUnknown")
         }
-        if business.model_compilation is Err((issue, original)) &&
+        if business.model_compilation
+          is Err(ConfirmedRefusal(issue, (original, _))) &&
           original == code {
           business.original.retain_primary(CommandBusinessModelHttp(issue))
         }

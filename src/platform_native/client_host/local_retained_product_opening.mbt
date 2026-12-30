@@ -1208,9 +1208,7 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
           at, protected_account, read_effective_account, retain_adoption,
         )
         .map(journal => {
-          if journal.original_resources is Some(resources) {
-            resources.mock_project = self.mock_project
-          }
+          self.retain_sdk_mock_project(journal)
           retain_journal(journal)
           None
         })
@@ -1229,9 +1227,7 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   )
   .map_err(issue => AdoptedSdkJournal(issue))
   .bind(journal => {
-    if journal.original_resources is Some(resources) {
-      resources.mock_project = self.mock_project
-    }
+    self.retain_sdk_mock_project(journal)
     retain_journal(journal)
     if source_profile is Some(profile) &&
       !self.matches_sdk_source_profile(profile) {

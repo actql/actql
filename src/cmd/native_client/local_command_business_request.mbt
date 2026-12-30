@@ -542,7 +542,9 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
         input,
         self.installed_contracts,
         occurrence => {
-          mock.select_request_mock_model(occurrence, self.environment)
+          mock.select_request_mock_model(occurrence, self.environment, () => {
+            self.capture.configuration_in_original_read()
+          })
         },
         step => {
           self.original.with_business_request(self.capture, () => step()) catch {

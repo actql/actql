@@ -342,10 +342,7 @@ fn InstalledLocalCheckWork::static_models(
     runtime=owner.runtime,
     mock=task => {
       journal
-      .select_sdk_mock_model_task_in_original_read(
-        task,
-        @host.client_local_model_task_limits(),
-      )
+      .select_sdk_mock_model_task_in_original_read(task)
       .to_option()
       .map(pair => pair.0)
     },

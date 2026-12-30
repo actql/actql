@@ -70,7 +70,32 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
 ///|
 priv enum LocalCommandModelPreparationIssue {
   ModelPreparationStop(String)
-  ModelPreparationRefusal(@local_host.NativeClientModelHttpIssue, String)
+  ModelPreparationOccurrence(@local_host.NativeOriginalModelHttpExecutionIssue)
+}
+
+///|
+fn LocalCommandModelPreparationIssue::transport_issue(
+  self : Self,
+) -> @local_host.NativeClientModelHttpIssue? {
+  match self {
+    ModelPreparationOccurrence(
+      ModelHttpBinding(issue)
+      | ModelHttpInstallation(issue),
+    ) => Some(issue)
+    _ => None
+  }
+}
+
+///|
+fn[T] LocalCommandPreparationOriginal::stop_model_preparation(
+  self : Self,
+  failure : LocalCommandModelPreparationIssue,
+) -> T raise ClientStop {
+  match failure {
+    ModelPreparationStop(message) => stop(message)
+    ModelPreparationOccurrence(issue) =>
+      stop(self.model_occurrence_issue(issue))
+  }
 }
 
 ///|
@@ -82,10 +107,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   runtime : LocalPackagedRuntime,
   route : @local_host.NativeLocalModelRoute,
   environment : @checked.CheckEnvironment,
-) -> Result[
-  LocalCommandModelCompilation,
-  (@local_host.NativeClientModelHttpIssue, String),
-] raise ClientStop {
+) -> Result[LocalCommandModelCompilation, LocalCommandModelPreparationIssue] raise ClientStop {
   guard @run_host.prepared_client_composed_infer_count(prepared) is Some(count) &&
     count > 0 else {
     stop("LocalOriginalModelUnavailable")
@@ -132,7 +154,9 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       }
       occurrence => {
         mock
-        .select_request_mock_model(occurrence, environment)
+        .select_request_mock_model(occurrence, environment, () => {
+          capture.configuration_in_original_read()
+        })
         .map_err(message => ModelPreparationStop(message))
       }
     }
@@ -178,11 +202,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       ModelPreparationStop("LocalOriginalModelCompilationUnavailable")
     },
   )
-  match plan {
-    Err(ModelPreparationStop(message)) => stop(message)
-    Err(ModelPreparationRefusal(issue, code)) => Err((issue, code))
-    Ok(plan) => Ok({ program: prepared, plan, })
-  }
+  plan.map(plan => { program: prepared, plan, })
 }
 
 ///|
@@ -228,14 +248,7 @@ fn LocalCommandPreparationOriginal::original_http_model_preparation(
       originals=Some(original_executions),
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
     )
-    .map_err(issue => {
-      if issue is (ModelHttpBinding(original) | ModelHttpInstallation(original)) &&
-        original.preparation_refusal_problem() is Some((code, _)) {
-        ModelPreparationRefusal(original, code)
-      } else {
-        ModelPreparationStop(self.model_occurrence_issue(issue))
-      }
-    })
+    .map_err(issue => ModelPreparationOccurrence(issue))
     .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))
   }
 }

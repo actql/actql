@@ -21,7 +21,11 @@ priv struct LocalProjectMockDeclarations {
   )?
   mut declared : @local_host.NativeLocalDeclaredFileSources?
   mut model_started : Bool
-  mut model_environment : (@checked.CheckEnvironment, @checked.CheckEnvironment)?
+  mut model_environment : (
+    @checked.CheckEnvironment,
+    @checked.CheckEnvironment,
+    @authorization.BootstrapProfile?,
+  )?
   mut model_failure : LocalProjectMockModelIssue?
   mut model_retire_index : Int32
   mut closing : Bool
@@ -350,7 +354,10 @@ fn local_project_mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
 fn LocalProjectMockDeclarations::bind_model_environment(
   self : Self,
   base : @checked.CheckEnvironment,
-  admit : () -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue],
+  admit : () -> Result[
+    (@checked.CheckEnvironment, @authorization.BootstrapProfile),
+    LocalProjectMockModelIssue,
+  ],
 ) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
   if self.closing || self.retired || !self.model_started {
     return Err(ForeignOriginal)
@@ -358,18 +365,18 @@ fn LocalProjectMockDeclarations::bind_model_environment(
   if self.model_failure is Some(issue) {
     return Err(issue)
   }
-  if self.model_environment is Some((original, prepared)) {
+  if self.model_environment is Some((original, prepared, _)) {
     return if physical_equal(original, base) {
       Ok(prepared)
     } else {
       Err(ForeignOriginal)
     }
   }
-  let prepared = if self.models.is_empty() {
-    base
+  let (prepared, account_profile) = if self.models.is_empty() {
+    (base, None)
   } else {
     match admit() {
-      Ok(value) => value
+      Ok((check, account_profile)) => (check, Some(account_profile))
       Err(issue) => {
         self.model_failure = Some(issue)
         return Err(issue)
@@ -378,7 +385,7 @@ fn LocalProjectMockDeclarations::bind_model_environment(
   }
   // Retain the Environment before admitting any execution contract whose
   // original Task it owns. A later failure still retires this same Project.
-  self.model_environment = Some((base, prepared))
+  self.model_environment = Some((base, prepared, account_profile))
   if self.models.is_empty() {
     return Ok(prepared)
   }
@@ -392,86 +399,34 @@ fn LocalProjectMockDeclarations::bind_model_environment(
   let limits = @run_host.client_local_model_task_limits()
   for entry in self.models {
     guard entry.normalized is Some(normalized) &&
+      entry.installation is Some(installation) &&
       self.model_profile is Some(profile) else {
       self.model_failure = Some(ForeignOriginal)
       return Err(ForeignOriginal)
     }
-    let task = match
-      @compiler_environment.resolve_model_task(
-        selected,
-        @compiler_environment.public_model_task_declaration_identity(
-          entry.declaration,
-        ).0,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
-        self.model_failure = Some(Task(issue))
-        return Err(Task(issue))
-      }
-    }
-    let (wire, cid, retry, _, backoff, _) = match
-      @compiler_environment.model_mock_execution_materials(
-        profile, normalized, limits,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
-        self.model_failure = Some(Task(issue))
-        return Err(Task(issue))
-      }
-    }
-    let execution = match
-      @compiler_environment.read_model_execution_contract(
-        task,
-        @utf8.encode(wire),
-        cid,
-        limits.bodies,
-        limits.max_work,
-      ) {
-      Ok(value) => value
-      Err(_) => {
-        self.model_failure = Some(Environment)
-        return Err(Environment)
-      }
-    }
-    entry.execution = Some(execution)
-    if !@compiler_environment.model_mock_execution_matches(
-        profile, normalized, execution,
-      ) {
-      self.model_failure = Some(ForeignOriginal)
-      return Err(ForeignOriginal)
-    }
-    // Consume the SAME prompt and policies already selected above. Retain the
-    // admitted implementation once; a later Model caller must not regenerate
-    // execution material, reparse dependencies or replace this installation.
-    let prompt = @compiler_environment.normalized_public_model_task_materials(
-      normalized,
-    )
-    let dependencies = match
-      @model.read_original_model_mock_dependencies(
-        entry.installation.unwrap(),
-        execution,
-        Some(@utf8.encode(prompt.2)),
-        Some(@utf8.encode(retry)),
-        Some(@utf8.encode(backoff)),
-        limits.bodies,
-        limits.max_work,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
-        self.model_failure = Some(Dependencies(issue))
-        return Err(Dependencies(issue))
-      }
-    }
     match
-      @model.admit_original_model_mock_provider(
-        entry.installation.unwrap(),
-        execution,
-        dependencies,
+      @local_host.prepare_original_mock_model_execution(
+        selected,
+        entry.declaration,
+        profile,
+        normalized,
+        installation,
+        limits,
       ) {
-      Ok(value) => entry.admitted = Some(value)
-      Err(issue) => {
-        self.model_failure = Some(Provider(issue))
-        return Err(Provider(issue))
+      Ok((execution, admitted)) => {
+        entry.execution = Some(execution)
+        entry.admitted = Some(admitted)
+      }
+      Err(cause) => {
+        let issue : LocalProjectMockModelIssue = match cause {
+          Contract => Environment
+          ForeignOriginal => ForeignOriginal
+          Task(issue) => Task(issue)
+          Dependencies(issue) => Dependencies(issue)
+          Provider(issue) => Provider(issue)
+        }
+        self.model_failure = Some(issue)
+        return Err(issue)
       }
     }
   }
@@ -548,33 +503,6 @@ fn local_command_project_environment(
       stop("InvalidProjectBindings")
     }
   }
-}
-
-///|
-// Immutable implementation lookup only. Current Account/dispatch, original
-// Model Scope, constructor funding and per-Run execution stay with their
-// existing owners. Equal separately admitted execution DATA cannot select it.
-fn LocalProjectMockDeclarations::model_provider(
-  self : Self,
-  execution : @compiler_environment.ModelExecutionContract,
-) -> Result[@model.ModelProvider, LocalProjectMockModelIssue] {
-  guard !self.closing &&
-    !self.retired &&
-    self.model_failure is None &&
-    self.model_environment is Some(_) else {
-    return Err(ForeignOriginal)
-  }
-  for entry in self.models {
-    if entry.execution is Some(original) && physical_equal(original, execution) {
-      guard entry.admitted is Some(admitted) &&
-        @model.admitted_model_provider_for(admitted, execution)
-        is Some(provider) else {
-        return Err(ForeignOriginal)
-      }
-      return Ok(provider)
-    }
-  }
-  Err(ForeignOriginal)
 }
 
 ///|

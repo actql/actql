@@ -14,7 +14,7 @@ fn LocalProjectMockDeclarations::verify_static_request_policy(
     return None
   }
   let same_environment = match self.model_environment {
-    Some((_, original)) if physical_equal(original, environment) => true
+    Some((_, original, _)) if physical_equal(original, environment) => true
     _ =>
       match self.source_environment {
         Some((_, original)) => physical_equal(original, environment)

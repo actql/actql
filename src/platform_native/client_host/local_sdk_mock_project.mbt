@@ -3,6 +3,10 @@ priv struct NativeLocalSdkMockModel {
   declaration : @environment.PublicModelTaskDeclaration
   normalized : @environment.NormalizedPublicModelTask
   mut installation : @model.ModelMockInstallation?
+  mut execution : (
+    @environment.ModelExecutionContract,
+    @model.AdmittedModelProvider,
+  )?
   answers : @mock_model.ModelMockAnswers
 }
 
@@ -14,6 +18,8 @@ priv struct NativeLocalSdkMockProject {
   targets : Array[(String, String)]
   sources : Array[LocalProjectMockSourceDeclaration]
   profile : @environment.ModelMockProfile?
+  mut account_profile : @authorization.BootstrapProfile?
+  mut model_environment : (@checked.CheckEnvironment, @checked.CheckEnvironment)?
   models : Array[NativeLocalSdkMockModel]
   mut retired : Int32
 }
@@ -205,6 +211,8 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       targets,
       sources: declarations,
       profile,
+      account_profile: None,
+      model_environment: None,
       models: [],
       retired: 0,
     }
@@ -269,6 +277,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
           normalized,
           answers,
           installation: Some(installation),
+          execution: None,
         })
         add_local_mock_account_task(subjects, normalized)
       }
@@ -277,6 +286,23 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
   }
+}
+
+///|
+/// The SDK's adopted Mock entrance has already checked the saved Account
+/// profile (or created its current genesis). Retain that original identity
+/// when lending the Project to this Journal; never infer it at dispatch.
+fn NativeLocalRetainedProductOpening::retain_sdk_mock_project(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+) -> Unit {
+  guard self.mock_project is Some(project) &&
+    journal.original_resources is Some(resources) &&
+    journal.original_host() is Some(host) else {
+    return
+  }
+  project.account_profile = host.session.configuration.bootstrap_profile()
+  resources.mock_project = Some(project)
 }
 
 ///|
@@ -296,8 +322,10 @@ fn NativeLocalRetainedProductOpening::close_sdk_mock_project(
         }
       }
       if self.mock_project is Some(project) {
+        project.model_environment = None
         while project.retired < project.models.length() {
           let model = project.models[project.retired]
+          model.execution = None
           if model.installation is Some(installation) {
             guard @model.retire_original_model_mock(installation) is Ok(true) else {
               return Err(OriginalResourceScopePending)
@@ -334,9 +362,127 @@ pub fn NativeLocalJournalCapture::sdk_mock_project_selected(
 }
 
 ///|
-/// Lend the tasks owned by the selected Mock project after Source declarations
-/// have selected the final checker wire in the original Read.
-fn NativeLocalJournalCapture::admit_selected_mock_model_tasks(
+/// Adopt the exact Project checker and Model executions on the installation
+/// Read. Its retained metadata stays with the Host, outside each request's
+/// metadata loan. Saved-only openings can still observe their old Results.
+pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_adoption(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  capacity_policy : Json?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.original_resources is Some(resources) &&
+    resources.mock_project is Some(project) &&
+    !project.saved_only &&
+    !project.models.is_empty() &&
+    project.model_environment is None else {
+    return Ok(())
+  }
+  self
+  .with_original_read_owned(
+    _ => {
+      self.prepare_sdk_mock_model_adoption_in_original_read(
+        project, runtime, capacity_policy,
+      )
+    },
+    None,
+    HostInstallation,
+  )
+  .bind(result => result)
+  .map(value => {
+    let (base, checked, bound) = value
+    for index, model in project.models {
+      model.execution = Some(bound[index])
+    }
+    project.model_environment = Some((base, checked))
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_sdk_mock_model_adoption_in_original_read(
+  self : Self,
+  project : NativeLocalSdkMockProject,
+  runtime : NativeLocalPackagedRuntime,
+  capacity_policy : Json?,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @checked.CheckEnvironment,
+    Array[(@environment.ModelExecutionContract, @model.AdmittedModelProvider)],
+  ),
+  NativeLocalAdoptionIssue,
+] {
+  let policy = match self.bind_adopted_sdk_run_policy_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    self.bind_adopted_sdk_runtime_in_original_read(
+      runtime,
+      policy,
+      capacity_policy~,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let context = match
+    self
+    .adopted_sdk_request_environment_in_original_read(policy)
+    .bind(context => {
+      self.registered_effect_request_environment_in_original_read(
+        runtime,
+        context,
+        policy.effect_preparation_visibility(self),
+      )
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (principal, _) = policy.subjects()
+  let file = NativeLocalFileRun::new()
+  defer file.retire_declarations()
+  let base = match
+    file.prepare_input_environment(self, runtime, context, principal) {
+    Ok(value) => value
+    Err(Authority(issue)) => return Err(issue)
+    Err(_) => return Err(CustodyLost)
+  }
+  let (checked, bound_account) = match
+    self.admit_mock_model_task_environment_in_original_read(
+      base,
+      principal,
+      project.models.length(),
+      index => project.models.get(index).bind(model => model.installation),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard project.account_profile == Some(bound_account) &&
+    project.profile is Some(profile) &&
+    @checked.checking_environment_model_tasks(checked) is Some(tasks) else {
+    return Err(CustodyLost)
+  }
+  let bounds = @host.client_local_model_task_limits()
+  let bound = Array(capacity=project.models.length())
+  for model in project.models {
+    guard model.installation is Some(installation) &&
+      prepare_original_mock_model_execution(
+        tasks,
+        model.declaration,
+        profile,
+        model.normalized,
+        installation,
+        bounds,
+      )
+      is Ok(execution) else {
+      return Err(CustodyLost)
+    }
+    bound.push(execution)
+  }
+  Ok((base, checked, bound))
+}
+
+///|
+fn NativeLocalJournalCapture::borrow_adopted_sdk_mock_environment(
   self : Self,
   environment : @checked.CheckEnvironment,
   principal : String,
@@ -346,14 +492,24 @@ fn NativeLocalJournalCapture::admit_selected_mock_model_tasks(
     !project.models.is_empty() else {
     return Ok(environment)
   }
-  self
-  .admit_mock_model_task_environment_in_original_read(
-    environment,
-    principal,
-    project.models.length(),
-    index => project.models.get(index).bind(model => model.installation),
-  )
-  .map_err(issue => Authority(issue))
+  guard project.account_profile is Some(account_profile) &&
+    original_mock_account_matches(
+      self.configuration_in_original_read(),
+      account_profile,
+    ) else {
+    return Err(Authority(ForeignAccount))
+  }
+  guard project.model_environment is Some((base, checked)) &&
+    @checked.checking_environment_matches_retained_base(base, environment) else {
+    return Err(Authority(CustodyLost))
+  }
+  for model in project.models {
+    if self.current_original_mock_task(principal, model.installation)
+      is Err(issue) {
+      return Err(Authority(issue))
+    }
+  }
+  Ok(checked)
 }
 
 ///|
@@ -363,7 +519,6 @@ fn NativeLocalJournalCapture::admit_selected_mock_model_tasks(
 pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_occurrence(
   self : Self,
   occurrence : @host.ClientInferOccurrence,
-  limits : @environment.ModelTaskLimits,
 ) -> Result[
   (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
   NativeClientMockModelIssue,
@@ -371,7 +526,7 @@ pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_occurrence(
   guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
     return Err(ForeignOriginal)
   }
-  self.select_sdk_mock_model_task_in_original_read(task, limits)
+  self.select_sdk_mock_model_task_in_original_read(task)
 }
 
 ///|
@@ -379,7 +534,6 @@ pub fn NativeLocalJournalCapture::prepare_sdk_mock_model_occurrence(
 pub fn NativeLocalJournalCapture::select_sdk_mock_model_task_in_original_read(
   self : Self,
   task : @environment.ModelTaskContract,
-  limits : @environment.ModelTaskLimits,
 ) -> Result[
   (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
   NativeClientMockModelIssue,
@@ -387,56 +541,23 @@ pub fn NativeLocalJournalCapture::select_sdk_mock_model_task_in_original_read(
   guard self.original_resources is Some(resources) &&
     resources.mock_project is Some(project) &&
     project.profile is Some(profile) &&
-    self.configuration_in_original_read() is Ok(account) &&
-    account.bootstrap_profile() ==
-    Some(@authorization.local_mock_profile_identity()) &&
-    @environment.select_public_mock_model_task(task, profile, project.models, model => {
-      (model.declaration, Some(model.normalized))
-    })
-    is Some(model) &&
-    model.installation is Some(installation) else {
+    project.account_profile is Some(account_profile) &&
+    project.retired == 0 else {
     return Err(ForeignOriginal)
   }
-  guard @environment.model_mock_execution_materials(
-      profile,
-      model.normalized,
-      limits,
-    )
-    is Ok((wire, cid, retry, _, backoff, _)) &&
-    @environment.read_model_execution_contract(
-      task,
-      @utf8.encode(wire),
-      cid,
-      limits.bodies,
-      limits.max_work,
-    )
-    is Ok(execution) &&
-    @environment.model_mock_execution_matches(
-      profile,
-      model.normalized,
-      execution,
-    ) else {
-    return Err(ForeignOriginal)
-  }
-  let (_, _, prompt, _) = @environment.normalized_public_model_task_materials(
-    model.normalized,
+  select_original_mock_model_task(
+    task,
+    profile,
+    project.models,
+    model => (model.declaration, Some(model.normalized)),
+    model => {
+      guard model.installation is Some(installation) &&
+        model.execution is Some((execution, admitted)) else {
+        return None
+      }
+      Some((installation, execution, admitted))
+    },
+    self.configuration_in_original_read(),
+    account_profile,
   )
-  guard @model.read_original_model_mock_dependencies(
-      installation,
-      execution,
-      Some(@utf8.encode(prompt)),
-      Some(@utf8.encode(retry)),
-      Some(@utf8.encode(backoff)),
-      limits.bodies,
-      limits.max_work,
-    )
-    is Ok(dependencies) &&
-    @model.admit_original_model_mock_provider(
-      installation, execution, dependencies,
-    )
-    is Ok(admitted) &&
-    @model.admitted_model_provider_for(admitted, execution) is Some(provider) else {
-    return Err(ForeignOriginal)
-  }
-  Ok((execution, MockModel(profile, provider)))
 }

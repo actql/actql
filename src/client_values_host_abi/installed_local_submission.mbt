@@ -1051,6 +1051,54 @@ fn installed_local_ready_outcome(
 }
 
 ///|
+fn observe_existing_installed_submission(
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  submitted : InstalledLocalSubmissionReference,
+  input : InstalledLocalSubmissionInput,
+  namespace_id : String,
+  scope : String,
+  now : Double,
+  defer_recovery~ : Bool = false,
+  retain_admission~ : (@installed_host.NativeClientSubmittedRunAdmission) -> Unit = _ => {
+    ()
+  },
+) -> Result[String?, InstalledLocalSubmissionIssue] {
+  if submitted.name is Some((name, _)) {
+    return installed_local_named_existing_reply(
+      journal,
+      policy,
+      submitted,
+      scope,
+      journal
+      .resolve_local_submission_name_in_original_read(
+        policy,
+        name,
+        input.intent(),
+        None,
+        scope,
+        now,
+      )
+      .map_err(issue => {
+        @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
+      }),
+      defer_recovery~,
+    )
+  }
+  installed_local_observe_accepted_reply(
+    journal,
+    policy,
+    submitted,
+    input,
+    namespace_id,
+    scope,
+    now,
+    defer_recovery~,
+    retain_admission~,
+  )
+}
+
+///|
 fn installed_local_observe_accepted_reply(
   journal : @installed_host.NativeLocalJournalCapture,
   policy : @installed_host.NativeLocalRunPolicyBinding,
@@ -1245,8 +1293,7 @@ async fn InstalledLocalSubmission::run_computation(
   let cooperative_read = registration => {
     @engine.installed_engine_read(physical.engine, registration)
   }
-  let (selected, model, preparation_refusal, model_failure) = if inputs
-    is Some(inputs) {
+  let (selected, model, preparation_refusal) = if inputs is Some(inputs) {
     guard @installed_host.native_client_submitted_preparation(preparation)
       is Computation(prepared) else {
       return Err(Configuration)
@@ -1297,28 +1344,49 @@ async fn InstalledLocalSubmission::run_computation(
           .map(value => Some(value))
         })
       },
+      issue => {
+        match issue {
+          ModelWork(Transport(cause)) => Some(cause)
+          _ => None
+        }
+      },
+      approved=approved_preparation is Some(_),
     )
     match prepared {
       Ok((selected, model)) =>
-        (Some(selected), model.bind(value => value), None, None)
+        (Some(selected), model.bind(value => value), None)
       Err(InputsRefused(InitialRefusal(_, refusal))) =>
         (
           None,
           None,
           Some(@installed_host.InitialInput(policy, refusal.problem())),
-          None,
         )
       Err(InputsRefused(issue)) => return Err(PureInputs(issue))
-      Err(ModelPreparationFailed(ModelWork(Transport(cause)), _)) if approved_preparation
-        is None &&
-        cause.preparation_refusal_problem() is Some(problem) =>
-        (None, None, Some(@installed_host.PreparedInput(policy, problem)), None)
-      Err(ModelPreparationFailed(issue, Some(inputs))) =>
-        (Some(inputs), None, None, Some(issue))
-      Err(ModelPreparationFailed(issue, None)) => return Err(issue)
+      Err(ModelPreparation(ConfirmedRefusal(_, problem))) =>
+        (None, None, Some(@installed_host.PreparedInput(policy, problem)))
+      Err(ModelPreparation(BeforeAdmission(issue))) => {
+        // Preparation is fallible after the initial presence check. Observe a
+        // concurrent winner through the original Read, without recording an
+        // intent or reentering recovery for an already approved preparation.
+        guard approved_preparation is None else { return Err(issue) }
+        return observe_existing_installed_submission(
+          journal,
+          policy,
+          submitted,
+          input,
+          installation.namespace_id,
+          scope,
+          now,
+        ).bind(reply => {
+          match reply {
+            Some(value) => Ok(value)
+            None => Err(issue)
+          }
+        })
+      }
     }
   } else {
-    (None, None, None, None)
+    (None, None, None)
   }
   try {
     let outcome = journal.begin_prepared_local_submission(
@@ -1428,9 +1496,6 @@ async fn InstalledLocalSubmission::run_computation(
       Err(Recording(Journal(issue)) | Refusal(issue)) =>
         return Err(Journal(issue))
       Err(Recovery(issue)) => return Err(issue)
-    }
-    if model_failure is Some(issue) {
-      return Err(issue)
     }
     let reference = @installed_host.native_client_submitted_intent_reference(
       original,
@@ -2278,43 +2343,19 @@ async fn run_installed_local_submission(
         let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
           None,
         )
-        let existing = if submitted.name is Some((name, _)) {
-          require_installed_local_submission(
-            installed_local_named_existing_reply(
-              journal,
-              policy,
-              submitted,
-              scope,
-              journal
-              .resolve_local_submission_name_in_original_read(
-                policy,
-                name,
-                input.intent(),
-                None,
-                scope,
-                now,
-              )
-              .map_err(issue => {
-                @installed_host.NativeLocalSubmissionRecordIssue::Journal(issue)
-              }),
-              defer_recovery=true,
-            ),
-          )
-        } else {
-          require_installed_local_submission(
-            installed_local_observe_accepted_reply(
-              journal,
-              policy,
-              submitted,
-              input,
-              installation.namespace_id,
-              scope,
-              now,
-              defer_recovery=true,
-              retain_admission=admission => accepted.val = Some(admission),
-            ),
-          )
-        }
+        let existing = require_installed_local_submission(
+          observe_existing_installed_submission(
+            journal,
+            policy,
+            submitted,
+            input,
+            installation.namespace_id,
+            scope,
+            now,
+            defer_recovery=true,
+            retain_admission=admission => accepted.val = Some(admission),
+          ),
+        )
         if existing is Some(reply) {
           if accepted.val is Some(admitted) &&
             original.retained_carrier_cleanup() is None &&

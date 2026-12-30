@@ -9,7 +9,10 @@ pub fn NativeLocalJournalCapture::admit_mock_model_task_environment_in_original_
   count : Int32,
   borrow_installation : (Int32) -> @model.ModelMockInstallation?,
   before_admit~ : () -> Unit = () => (),
-) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+) -> Result[
+  (@checked.CheckEnvironment, @authorization.BootstrapProfile),
+  NativeLocalAdoptionIssue,
+] {
   guard self.configuration_in_original_read() is Ok(account) &&
     account.bootstrap_profile() is Some(profile) &&
     @authorization.is_known_local_mock_profile(profile) else {
@@ -36,21 +39,10 @@ pub fn NativeLocalJournalCapture::admit_mock_model_task_environment_in_original_
   }
   let tasks = Array(capacity=count)
   for index in 0..<count {
-    guard borrow_installation(index) is Some(installation) &&
-      @model.original_model_mock_declaration(installation) is Ok(task) else {
-      return Err(CustodyLost)
-    }
-    let (_, resource, _, _) = @environment.normalized_public_model_task_materials(
-      task,
-    )
-    guard self.authorize_in_original_read({
-        principal,
-        connection: "mock",
-        resource,
-        operation: "infer",
-      })
-      is Ok(@authorization.Allow(_)) else {
-      return Err(ForeignAccount)
+    let task = match
+      self.current_original_mock_task(principal, borrow_installation(index)) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     tasks.push(task)
   }
@@ -79,5 +71,161 @@ pub fn NativeLocalJournalCapture::admit_mock_model_task_environment_in_original_
       wire,
       admit_model_tasks=true,
     )
+  })
+  .map(environment => (environment, profile))
+}
+
+///|
+fn NativeLocalJournalCapture::current_original_mock_task(
+  self : Self,
+  principal : String,
+  original : @model.ModelMockInstallation?,
+) -> Result[@environment.NormalizedPublicModelTask, NativeLocalAdoptionIssue] {
+  guard original is Some(installation) &&
+    @model.original_model_mock_declaration(installation) is Ok(task) else {
+    return Err(CustodyLost)
+  }
+  let (_, resource, _, _) = @environment.normalized_public_model_task_materials(
+    task,
+  )
+  guard self.authorize_in_original_read({
+      principal,
+      connection: "mock",
+      resource,
+      operation: "infer",
+    })
+    is Ok(@authorization.Allow(_)) else {
+    return Err(ForeignAccount)
+  }
+  Ok(task)
+}
+
+///|
+fn original_mock_account_matches(
+  account : Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ],
+  expected : @authorization.BootstrapProfile,
+) -> Bool {
+  account is Ok(current) &&
+  current.bootstrap_profile() == Some(expected) &&
+  @authorization.is_known_local_mock_profile(expected)
+}
+
+///|
+/// Select the checked Task, execution and provider already bound by the same
+/// Project owner. Selection never constructs a replacement execution.
+pub fn[Entry] select_original_mock_model_task(
+  task : @environment.ModelTaskContract,
+  profile : @environment.ModelMockProfile,
+  originals : Array[Entry],
+  declaration : (Entry) -> (
+    @environment.PublicModelTaskDeclaration,
+    @environment.NormalizedPublicModelTask?,
+  ),
+  material : (Entry) -> (
+    @model.ModelMockInstallation,
+    @environment.ModelExecutionContract,
+    @model.AdmittedModelProvider,
+  )?,
+  account : Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ],
+  account_profile : @authorization.BootstrapProfile,
+) -> Result[
+  (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
+  NativeClientMockModelIssue,
+] {
+  guard original_mock_account_matches(account, account_profile) &&
+    @environment.select_public_mock_model_task(
+      task, profile, originals, declaration,
+    )
+    is Some(original) &&
+    material(original) is Some((installation, execution, admitted)) &&
+    @model.original_model_mock_declaration(installation) is Ok(normalized) &&
+    declaration(original).1 is Some(selected) &&
+    physical_equal(normalized, selected) &&
+    physical_equal(task, @environment.model_execution_task(execution)) &&
+    @environment.model_mock_execution_matches(profile, normalized, execution) &&
+    @model.admitted_model_provider_for(admitted, execution) is Some(provider) &&
+    @model.original_model_mock_provider(installation) is Ok(owner) &&
+    physical_equal(owner, provider) else {
+    return Err(ForeignOriginal)
+  }
+  Ok((execution, MockModel(profile, provider)))
+}
+
+///|
+pub enum NativeLocalMockExecutionPreparationIssue {
+  Contract
+  ForeignOriginal
+  Task(@environment.ModelTaskIssue)
+  Dependencies(@environment.ModelDependencyIssue)
+  Provider(@model.ModelProviderAdmissionIssue)
+}
+
+///|
+pub fn prepare_original_mock_model_execution(
+  tasks : @environment.ModelTasks,
+  declaration : @environment.PublicModelTaskDeclaration,
+  profile : @environment.ModelMockProfile,
+  normalized : @environment.NormalizedPublicModelTask,
+  installation : @model.ModelMockInstallation,
+  limits : @environment.ModelTaskLimits,
+) -> Result[
+  (@environment.ModelExecutionContract, @model.AdmittedModelProvider),
+  NativeLocalMockExecutionPreparationIssue,
+] {
+  let task = match
+    @environment.resolve_model_task(
+      tasks,
+      @environment.public_model_task_declaration_identity(declaration).0,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Task(issue))
+  }
+  let (wire, cid, retry, _, backoff, _) = match
+    @environment.model_mock_execution_materials(profile, normalized, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(Task(issue))
+  }
+  guard @environment.read_model_execution_contract(
+      task,
+      @utf8.encode(wire),
+      cid,
+      limits.bodies,
+      limits.max_work,
+    )
+    is Ok(execution) else {
+    return Err(Contract)
+  }
+  guard @environment.model_mock_execution_matches(
+    profile, normalized, execution,
+  ) else {
+    return Err(ForeignOriginal)
+  }
+  let (_, _, prompt, _) = @environment.normalized_public_model_task_materials(
+    normalized,
+  )
+  @model.read_original_model_mock_dependencies(
+    installation,
+    execution,
+    Some(@utf8.encode(prompt)),
+    Some(@utf8.encode(retry)),
+    Some(@utf8.encode(backoff)),
+    limits.bodies,
+    limits.max_work,
+  )
+  .map_err(issue => {
+    NativeLocalMockExecutionPreparationIssue::Dependencies(issue)
+  })
+  .bind(dependencies => {
+    @model.admit_original_model_mock_provider(
+      installation, execution, dependencies,
+    )
+    .map(admitted => (execution, admitted))
+    .map_err(issue => Provider(issue))
   })
 }

@@ -217,6 +217,57 @@ fn local_named_submission_issue(
 }
 
 ///|
+fn observe_local_submission_candidate(
+  capture : @local_host.NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  scope : String,
+  intent : @run_host.ClientSubmittedIntent,
+  reference : @local_host.NativeClientSubmissionReference?,
+  namespace_id : String?,
+  name : (@local_host.NativeLocalRunPolicyBinding, String)?,
+) -> @local_host.NativeClientSubmittedIntentRecord? raise ClientStop {
+  match name {
+    Some((policy, name)) =>
+      match
+        capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          None,
+          scope,
+          @env.now().to_double(),
+        ) {
+        Ok(UnresolvedName) => None
+        Ok(UnresolvedNamedSubmissionHistory) =>
+          stop("LocalSubmissionAcceptanceUnknown")
+        Ok(NamedSubmission(_, record)) => Some(record)
+        Err(issue) => {
+          local_report_submission_failure(issue)
+          stop(local_named_submission_issue(issue))
+        }
+      }
+    None => {
+      guard reference is Some(reference) else { return None }
+      match
+        local_host_result(
+          capture.lookup_submitted_intent_in_original_read(
+            principal,
+            connection,
+            scope,
+            reference,
+            @env.now().to_double(),
+            namespace_id~,
+          ),
+        ) {
+        UnresolvedSubmissionHistory => None
+        Submitted(record) => Some(record)
+      }
+    }
+  }
+}
+
+///|
 // Read the supplied original once before business preparation. An admitted
 // Run returns its saved state without checking/compiling the current Program.
 // A preparing intent retains its exact original input for the existing first
@@ -272,44 +323,16 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
     input_root, operation, child,
   )
   let name = optional(child, "request-name")
-  let observed = match name {
-    Some(name) => {
-      let policy = local_named_submission_policy(configuration)
-      match
-        capture.resolve_local_submission_name_in_original_read(
-          policy,
-          name,
-          intent,
-          None,
-          scope,
-          @env.now().to_double(),
-        ) {
-        Ok(UnresolvedName) => None
-        Ok(UnresolvedNamedSubmissionHistory) =>
-          stop("LocalSubmissionAcceptanceUnknown")
-        Ok(NamedSubmission(_, record)) => Some(record)
-        Err(issue) => {
-          local_report_submission_failure(issue)
-          stop(local_named_submission_issue(issue))
-        }
-      }
-    }
-    None =>
-      match
-        local_host_result(
-          capture.lookup_submitted_intent_in_original_read(
-            settings.principal,
-            settings.connection,
-            scope,
-            selection.reference,
-            @env.now().to_double(),
-            namespace_id=configuration.submission_namespace(capture),
-          ),
-        ) {
-        UnresolvedSubmissionHistory => None
-        Submitted(record) => Some(record)
-      }
-  }
+  let observed = observe_local_submission_candidate(
+    capture,
+    settings.principal,
+    settings.connection,
+    scope,
+    intent,
+    Some(selection.reference),
+    configuration.submission_namespace(capture),
+    name.map(name => (local_named_submission_policy(configuration), name)),
+  )
   match observed {
     None => ExplicitSubmissionInput(selection, intent)
     Some(record) => {

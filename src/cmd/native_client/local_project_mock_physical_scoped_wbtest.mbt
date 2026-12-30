@@ -6,6 +6,26 @@ fn local_project_mock_json(wire : String) -> Json raise ClientStop {
 }
 
 ///|
+fn native_mock_selection_account(
+  task : String,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  @local_host.NativeLocalAdoptionIssue,
+] {
+  let wire = @authorization.local_mock_account_configuration({
+    account_id: "local-cli",
+    principal: "local-cli",
+    control_connection: "local",
+    sources: [],
+    model_tasks: [task],
+    request_target: None,
+    update_target: None,
+    signing_key_resource: None,
+  }).unwrap()
+  Ok(@authorization.admit_account_configuration_json(wire).unwrap())
+}
+
+///|
 fn native_project_mock_model_in_original_read(
   partial : Bool,
   environment : Bool,
@@ -45,10 +65,10 @@ fn native_project_mock_model_in_original_read(
       let entry = original.models[0]
       let execution = entry.execution.unwrap()
       assert_true(entry.admitted is Some(_))
-      let provider = original.model_provider(execution).unwrap()
-      assert_true(
-        physical_equal(provider, original.model_provider(execution).unwrap()),
-      )
+      let provider = @model.admitted_model_provider_for(
+        entry.admitted.unwrap(),
+        execution,
+      ).unwrap()
       assert_true(
         physical_equal(
           provider,
@@ -70,18 +90,31 @@ fn native_project_mock_model_in_original_read(
           task,
         ),
       )
+      let (_, resource, _, _) = @compiler_environment.normalized_public_model_task_materials(
+        entry.normalized.unwrap(),
+      )
+      let admitted_account = native_mock_selection_account(resource)
+      let account = () => admitted_account
       assert_true(
-        original.select_request_mock_model_task(task, base)
+        original.select_request_mock_model_task(task, base, account)
         is Err("LocalOriginalModelUnavailable"),
       )
       original.models.push(entry)
-      let ambiguous = original.select_request_mock_model_task(task, prepared)
+      let ambiguous = original.select_request_mock_model_task(
+        task, prepared, account,
+      )
       original.models.pop() |> ignore
       assert_true(ambiguous is Err("LocalOriginalModelUnavailable"))
       let selected = original
-        .select_request_mock_model_task(task, prepared)
+        .select_request_mock_model_task(task, prepared, account)
         .unwrap()
       assert_true(physical_equal(selected.0, execution))
+      assert_true(
+        original.select_request_mock_model_task(task, prepared, () => {
+          Err(ForeignAccount)
+        })
+        is Err("LocalOriginalModelUnavailable"),
+      )
       let materials = @compiler_environment.model_mock_execution_materials(
         original.model_profile.unwrap(),
         entry.normalized.unwrap(),
@@ -96,10 +129,17 @@ fn native_project_mock_model_in_original_read(
       ).unwrap()
       assert_false(physical_equal(execution, equal_execution))
       assert_true(
-        original.model_provider(equal_execution) is Err(ForeignOriginal),
+        @model.admitted_model_provider_for(
+          entry.admitted.unwrap(),
+          equal_execution,
+        )
+        is None,
       )
       assert_true(
-        physical_equal(provider, original.model_provider(execution).unwrap()),
+        physical_equal(
+          provider,
+          @model.admitted_model_provider_for(entry.admitted.unwrap(), execution).unwrap(),
+        ),
       )
       // Equal separately admitted DATA cannot replace this caller's base.
       assert_true(
@@ -119,6 +159,11 @@ fn native_project_mock_model_in_original_read(
           ModelTaskContracts,
         ),
         1,
+      )
+      original.retire()
+      assert_true(
+        original.select_request_mock_model_task(task, prepared, account)
+        is Err("LocalOriginalModelUnavailable"),
       )
     }
   }
@@ -1850,7 +1895,7 @@ fn LocalProjectMockDeclarations::prepare_source_publication(
   if self.closing || self.retired {
     return Err(ForeignOriginal)
   }
-  guard self.model_environment is Some((_, original)) &&
+  guard self.model_environment is Some((_, original, _)) &&
     physical_equal(original, environment) else {
     return Err(ForeignOriginal)
   }
@@ -1896,7 +1941,7 @@ fn LocalProjectMockDeclarations::prepare_model_environment(
     .map_err(issue => LocalProjectMockModelIssue::Task(issue))
     .bind(item => {
       match local_admitted_check_environment(item.0, item.1) {
-        Some(check) => Ok(check)
+        Some(check) => Ok((check, @authorization.local_mock_profile_identity()))
         None => Err(Environment)
       }
     })

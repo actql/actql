@@ -279,10 +279,7 @@ async fn InstalledLocalSubmission::run_file_effect(
           contracts,
           occurrence => {
             journal
-            .prepare_sdk_mock_model_occurrence(
-              occurrence,
-              @host.client_local_model_task_limits(),
-            )
+            .prepare_sdk_mock_model_occurrence(occurrence)
             .map_err(issue => ModelWork(issue))
           },
           step => self.with_request_preparation(journal, step),

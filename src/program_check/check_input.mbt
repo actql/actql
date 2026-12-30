@@ -169,8 +169,25 @@ pub fn checking_environment_cid(value : CheckEnvironment) -> String {
 }
 
 ///|
+/// A caller that owns the same installed environment may reuse its checker
+/// only for unchanged declaration bytes, semantic profiles and policy loans.
+pub fn checking_environment_matches_retained_base(
+  original : CheckEnvironment,
+  candidate : CheckEnvironment,
+) -> Bool {
+  checking_environment_cid(original) == checking_environment_cid(candidate) &&
+  checking_environment_profile_selection(original) ==
+  checking_environment_profile_selection(candidate) &&
+  checking_environment_request_value_policies_match(
+    candidate,
+    original.request_value_policies,
+  )
+}
+
+///|
 /// Observe checker selections independently of the private wire inventory.
 /// These declarations identify checking semantics, not execution authority.
+#derive(Eq)
 pub(all) struct CheckProfileSelection {
   expressions : @context.ExpressionProfiles
   operations : @context.PureOperationProfiles

@@ -4,6 +4,10 @@ fn LocalProjectMockDeclarations::select_request_mock_model(
   self : Self,
   occurrence : @run_host.ClientInferOccurrence,
   environment : @checked.CheckEnvironment,
+  account : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    @local_host.NativeLocalAdoptionIssue,
+  ],
 ) -> Result[
   (
     @compiler_environment.ModelExecutionContract,
@@ -15,7 +19,7 @@ fn LocalProjectMockDeclarations::select_request_mock_model(
     is Some(task) else {
     return Err("LocalOriginalModelUnavailable")
   }
-  self.select_request_mock_model_task(task, environment)
+  self.select_request_mock_model_task(task, environment, account)
 }
 
 ///|
@@ -23,6 +27,10 @@ fn LocalProjectMockDeclarations::select_request_mock_model_task(
   self : Self,
   task : @compiler_environment.ModelTaskContract,
   environment : @checked.CheckEnvironment,
+  account : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    @local_host.NativeLocalAdoptionIssue,
+  ],
 ) -> Result[
   (
     @compiler_environment.ModelExecutionContract,
@@ -32,26 +40,27 @@ fn LocalProjectMockDeclarations::select_request_mock_model_task(
 ] {
   guard !self.closing &&
     !self.retired &&
-    self.model_environment is Some((_, original_environment)) &&
+    self.model_failure is None &&
+    self.model_environment
+    is Some((_, original_environment, Some(account_profile))) &&
     physical_equal(original_environment, environment) &&
     self.model_profile is Some(profile) else {
     return Err("LocalOriginalModelUnavailable")
   }
-  guard @compiler_environment.select_public_mock_model_task(
-      task,
-      profile,
-      self.models,
-      entry => (entry.declaration, entry.normalized),
-    )
-    is Some(original) &&
-    original.execution is Some(execution) &&
-    original.normalized is Some(normalized) &&
-    original.installation is Some(_) &&
-    @compiler_environment.model_mock_execution_matches(
-      profile, normalized, execution,
-    ) &&
-    self.model_provider(execution) is Ok(provider) else {
-    return Err("LocalOriginalModelUnavailable")
-  }
-  Ok((execution, MockModel(profile, provider)))
+  @local_host.select_original_mock_model_task(
+    task,
+    profile,
+    self.models,
+    entry => (entry.declaration, entry.normalized),
+    entry => {
+      guard entry.installation is Some(installation) &&
+        entry.execution is Some(execution) &&
+        entry.admitted is Some(admitted) else {
+        return None
+      }
+      Some((installation, execution, admitted))
+    },
+    account(),
+    account_profile,
+  ).map_err(_ => "LocalOriginalModelUnavailable")
 }

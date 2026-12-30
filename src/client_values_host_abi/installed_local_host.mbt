@@ -1458,6 +1458,10 @@ pub fn client_installed_local_connect(
     original.saved_read is None else {
     return Err(installed_connection_public_issue(Adoption(Closed)))
   }
+  if journal.prepare_sdk_mock_model_adoption(runtime, original.capacity_policy)
+    is Err(issue) {
+    return Err(installed_connection_public_issue(Adoption(issue)))
+  }
   original
   .with_installed_connect_read(journal, recovery => {
     match journal.delegated_read_scope_in_original_read() {

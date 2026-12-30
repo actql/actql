@@ -8,12 +8,17 @@ test "The checked Model outcome precedes an unavailable physical Source without 
   let success : Result[
     (NativeLocalInstalledPureInputs, Unit?),
     NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
-  ] = prepare_native_local_pure_submission(missing, (route, source) => {
-    assert_true(route is OperatorRoute)
-    assert_true(source is Err(ModelSourceUnavailable(OperatorRoute)))
-    preparations += 1
-    Ok(())
-  })
+  ] = prepare_native_local_pure_submission(
+    missing,
+    (route, source) => {
+      assert_true(route is OperatorRoute)
+      assert_true(source is Err(ModelSourceUnavailable(OperatorRoute)))
+      preparations += 1
+      Ok(())
+    },
+    issue => Some(issue),
+    approved=false,
+  )
   assert_true(
     success is Err(InputsRefused(ModelSourceUnavailable(OperatorRoute))),
   )
@@ -22,14 +27,19 @@ test "The checked Model outcome precedes an unavailable physical Source without 
   let refused : Result[
     (NativeLocalInstalledPureInputs, Unit?),
     NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
-  ] = prepare_native_local_pure_submission(missing, (route, source) => {
-    assert_true(route is OperatorRoute)
-    assert_true(source is Err(ModelSourceUnavailable(OperatorRoute)))
-    preparations += 1
-    Err(NativeClientModelHttpIssue::ExecutionNotSelected)
-  })
+  ] = prepare_native_local_pure_submission(
+    missing,
+    (route, source) => {
+      assert_true(route is OperatorRoute)
+      assert_true(source is Err(ModelSourceUnavailable(OperatorRoute)))
+      preparations += 1
+      Err(NativeClientModelHttpIssue::ExecutionNotSelected)
+    },
+    issue => Some(issue),
+    approved=false,
+  )
   assert_true(
-    refused is Err(ModelPreparationFailed(ExecutionNotSelected, None)),
+    refused is Err(ModelPreparation(ConfirmedRefusal(ExecutionNotSelected, _))),
   )
   assert_eq(preparations, 2)
 
@@ -37,14 +47,14 @@ test "The checked Model outcome precedes an unavailable physical Source without 
   let interrupted : Result[
     (NativeLocalInstalledPureInputs, Unit?),
     NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
-  ] = prepare_native_local_pure_submission(Ok(selected), (_, _) => {
-    Err(NativeClientModelHttpIssue::ForeignOriginal)
-  })
+  ] = prepare_native_local_pure_submission(
+    Ok(selected),
+    (_, _) => Err(NativeClientModelHttpIssue::ForeignOriginal),
+    issue => Some(issue),
+    approved=false,
+  )
   assert_true(
-    interrupted
-    is Err(
-      ModelPreparationFailed(ForeignOriginal, Some(Model(OperatorRoute, None))),
-    ),
+    interrupted is Err(ModelPreparation(BeforeAdmission(ForeignOriginal))),
   )
 
   let uninstalled : Result[
@@ -56,7 +66,74 @@ test "The checked Model outcome precedes an unavailable physical Source without 
       preparations += 1
       Ok(())
     },
+    issue => Some(issue),
+    approved=false,
   )
   assert_true(uninstalled is Err(InputsRefused(ModelUnavailable)))
   assert_eq(preparations, 2)
+}
+
+///|
+test "Model preparation disposition does not vary with Source availability" {
+  let inputs : Array[
+    Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue],
+  ] = [
+    Ok(Model(OperatorRoute, None)),
+    Err(ModelSourceUnavailable(OperatorRoute)),
+  ]
+  for input in inputs {
+    let mut preparations = 0
+    let prepare = (_, _) => {
+      preparations += 1
+      Err(NativeClientModelHttpIssue::ForeignOriginal)
+    }
+    let stopped : Result[
+      (NativeLocalInstalledPureInputs, Unit?),
+      NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
+    ] = prepare_native_local_pure_submission(
+      input,
+      prepare,
+      issue => Some(issue),
+      approved=false,
+    )
+    assert_true(
+      stopped is Err(ModelPreparation(BeforeAdmission(ForeignOriginal))),
+    )
+    assert_eq(preparations, 1)
+
+    let refuse = (_, _) => Err(NativeClientModelHttpIssue::ExecutionNotSelected)
+    let fresh : Result[
+      (NativeLocalInstalledPureInputs, Unit?),
+      NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
+    ] = prepare_native_local_pure_submission(
+      input,
+      refuse,
+      issue => Some(issue),
+      approved=false,
+    )
+    assert_true(
+      fresh
+      is Err(
+        ModelPreparation(
+          ConfirmedRefusal(
+            ExecutionNotSelected,
+            ("ClientProgramUnsupported", _),
+          ),
+        ),
+      ),
+    )
+
+    let approved : Result[
+      (NativeLocalInstalledPureInputs, Unit?),
+      NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
+    ] = prepare_native_local_pure_submission(
+      input,
+      refuse,
+      issue => Some(issue),
+      approved=true,
+    )
+    assert_true(
+      approved is Err(ModelPreparation(BeforeAdmission(ExecutionNotSelected))),
+    )
+  }
 }

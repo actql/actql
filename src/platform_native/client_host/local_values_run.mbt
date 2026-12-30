@@ -1295,13 +1295,20 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
 ///|
 pub enum NativeLocalPurePreparationIssue[Failure] {
   InputsRefused(NativeLocalInstalledPureInputsIssue)
-  ModelPreparationFailed(Failure, NativeLocalInstalledPureInputs?)
+  ModelPreparation(NativeLocalPureModelPreparationIssue[Failure])
 }
 
 ///|
-/// An original Model occurrence can establish a terminal preparation refusal
-/// without a physical Source reader. If it cannot, keep the original input
-/// refusal. No provider can run until a complete input selection is admitted.
+pub enum NativeLocalPureModelPreparationIssue[Failure] {
+  BeforeAdmission(Failure)
+  ConfirmedRefusal(NativeClientModelHttpIssue, (String, String))
+}
+
+///|
+/// Classify Model preparation before allowing an initial admission. Checked
+/// Model policy can establish a refusal even without a physical Source.
+/// An approved preparation already has an original and cannot record a new
+/// initial refusal.
 pub fn[Model, Failure] prepare_native_local_pure_submission(
   selected : Result[
     NativeLocalInstalledPureInputs,
@@ -1311,20 +1318,31 @@ pub fn[Model, Failure] prepare_native_local_pure_submission(
     NativeLocalModelRoute,
     Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue],
   ) -> Result[Model, Failure] raise?,
+  transport_issue : (Failure) -> NativeClientModelHttpIssue?,
+  approved~ : Bool,
 ) -> Result[
   (NativeLocalInstalledPureInputs, Model?),
   NativeLocalPurePreparationIssue[Failure],
 ] raise? {
+  let classify = failure => {
+    if !approved &&
+      transport_issue(failure) is Some(cause) &&
+      cause.preparation_refusal_problem() is Some(problem) {
+      ModelPreparation(ConfirmedRefusal(cause, problem))
+    } else {
+      ModelPreparation(BeforeAdmission(failure))
+    }
+  }
   match selected {
     Ok(Model(route, source) as inputs) =>
       prepare_model(route, Ok(source))
       .map(model => (inputs, Some(model)))
-      .map_err(issue => ModelPreparationFailed(issue, Some(inputs)))
+      .map_err(classify)
     Ok(inputs) => Ok((inputs, None))
     Err(ModelSourceUnavailable(route) as issue) =>
       match prepare_model(route, Err(issue)) {
         Ok(_) => Err(InputsRefused(issue))
-        Err(failure) => Err(ModelPreparationFailed(failure, None))
+        Err(failure) => Err(classify(failure))
       }
     Err(issue) => Err(InputsRefused(issue))
   }

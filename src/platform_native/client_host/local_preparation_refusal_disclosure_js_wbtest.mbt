@@ -169,3 +169,78 @@ test "configured HTTPS withholds the saved preparation refusal after Account wit
     assert_true(record.run_admission is None)
   }
 }
+
+///|
+#cfg(target="js")
+test "An original submission name cannot disclose its retained intent after Account withdrawal" {
+  let (intent, _, prepared) = source_policy_preparation()
+  let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
+  defer close()
+  let principal = "operator"
+  let allowed = @utf8.encode(wire)
+  let revoked_wire = wire.replace(
+    old="\"entry_id\":\"write\",\"outcome\":\"allow\"",
+    new="\"entry_id\":\"write\",\"outcome\":\"deny\"",
+  )
+  assert_true(wire != revoked_wire)
+  let account = Ref(allowed)
+  let (reference, original, refused, restored) = capture
+    .with_original_read(_ => {
+      let (_, epoch) = capture
+        .issue_configured_https_epoch_in_original_read(
+          principal, allowed, 1000.0,
+        )
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "retained-name",
+      ).unwrap()
+      let write = capture
+        .admit_configured_https_write_in_original_read(
+          principal,
+          () => Some(account.val),
+          "selected-realization",
+        )
+        .unwrap()
+      let policy = capture
+        .bind_configured_https_write_policy_in_original_read(write)
+        .unwrap()
+      let selected = capture
+        .resolve_local_submission_name_in_original_read(
+          policy,
+          "retained-name",
+          intent,
+          Some(reference),
+          scope,
+          1001.0,
+        )
+        .unwrap()
+      account.val = @utf8.encode(revoked_wire)
+      let refused = capture.resolve_local_submission_name_in_original_read(
+        policy,
+        "retained-name",
+        intent,
+        None,
+        scope,
+        1002.0,
+      )
+      account.val = allowed
+      let restored = capture.resolve_local_submission_name_in_original_read(
+        policy,
+        "retained-name",
+        intent,
+        None,
+        scope,
+        1003.0,
+      )
+      (reference, selected, refused, restored)
+    })
+    .unwrap()
+  assert_true(refused is Err(Journal(AuthorizationDenied)))
+  guard original is NamedSubmission(true, original) &&
+    restored is Ok(NamedSubmission(false, saved)) else {
+    fail("Expected read-only recovery of the original name")
+  }
+  assert_eq(saved.reference.wire, reference.wire)
+  assert_eq(saved.revision, original.revision)
+  assert_true(saved.run_admission is None)
+}

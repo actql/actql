@@ -94,7 +94,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
       occurrence => {
         if route is MockRoute {
           return journal
-            .prepare_sdk_mock_model_occurrence(occurrence, limits)
+            .prepare_sdk_mock_model_occurrence(occurrence)
             .map_err(issue => ModelWork(issue))
         }
         owner

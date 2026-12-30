@@ -23,7 +23,9 @@ priv struct LocalCommandBusinessPreparation {
   input_refusal : @local_values.ClientLocalInitialRequirementsRefusal?
   model_compilation : Result[
     LocalCommandModelCompilation?,
-    (@local_host.NativeClientModelHttpIssue, String),
+    @local_host.NativeLocalPureModelPreparationIssue[
+      LocalCommandModelPreparationIssue,
+    ],
   ]
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
@@ -289,21 +291,28 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         )
       })
       let (selected, refusal, model) = match
-        @local_host.prepare_native_local_pure_submission(inputs, (route, _) => {
-          self.prepare_model_compilation(
-            capture,
-            prepared,
-            settings.model_http_installations.unwrap_or([]),
-            runtime,
-            route,
-            environment,
-          )
-        }) {
+        @local_host.prepare_native_local_pure_submission(
+          inputs,
+          (route, _) => {
+            self.prepare_model_compilation(
+              capture,
+              prepared,
+              settings.model_http_installations.unwrap_or([]),
+              runtime,
+              route,
+              environment,
+            ) catch {
+              ClientStop(message) => Err(ModelPreparationStop(message))
+            }
+          },
+          failure => failure.transport_issue(),
+          approved=resumed_input is Some(_),
+        ) {
         Ok((selected, model)) => (Some(selected), None, Ok(model))
         Err(InputsRefused(InitialRefusal(_, refusal))) if resumed_input is None =>
           (None, Some(refusal), Ok(None))
         Err(InputsRefused(issue)) => self.stop_original_pure_inputs(issue)
-        Err(ModelPreparationFailed(issue, _)) => (None, None, Err(issue))
+        Err(ModelPreparation(issue)) => (None, None, Err(issue))
       }
       if selected is Some(Values(requirements)) {
         command_preparation_result(
@@ -366,6 +375,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     installed_contracts: runtime.installed_contracts,
     assets: runtime.assets,
     submission: original_input.map(value => value.0),
+  }
+  if model_compilation is Err(BeforeAdmission(_)) {
+    return selection
   }
   if !selection.current(host, settings, environment) {
     stop("LocalSubmissionAuthorizationDenied")
@@ -448,11 +460,21 @@ fn LocalCommandBusinessPreparation::selection_current(
   settings : LocalHostSettings,
   environment : @checked.CheckEnvironment,
 ) -> Bool {
+  self.original.primary is None &&
+  self.original_selection_current(host, settings, environment)
+}
+
+///|
+fn LocalCommandBusinessPreparation::original_selection_current(
+  self : LocalCommandBusinessPreparation,
+  host : @local_host.NativeLocalHostConnection,
+  settings : LocalHostSettings,
+  environment : @checked.CheckEnvironment,
+) -> Bool {
   if !physical_equal(self.host, host) ||
     !physical_equal(self.environment, environment) ||
     self.original.closing ||
     self.original.closed ||
-    self.original.primary is Some(_) ||
     settings.principal != self.principal ||
     settings.connection != self.connection {
     return false
@@ -528,7 +550,7 @@ fn LocalCommandPreparationOriginal::command_source_context(
       !mock.closing &&
       !mock.retired &&
       mock.model_failure is None &&
-      mock.model_environment is Some((_, original)) &&
+      mock.model_environment is Some((_, original, _)) &&
       physical_equal(original, environment) else {
       stop("InvalidProjectBindings")
     }

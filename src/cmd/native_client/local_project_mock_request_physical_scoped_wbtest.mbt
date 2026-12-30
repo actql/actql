@@ -1017,13 +1017,9 @@ fn native_mock_readme_request_payload(
               assert_true(
                 physical_equal(
                   provider,
-                  original
-                  .model_provider(
-                    @run_host.client_infer_plan_graph_execution_contract(
-                      selected.graph,
-                    ),
-                  )
-                  .unwrap(),
+                  @model.original_model_mock_provider(
+                    original.models[0].installation.unwrap(),
+                  ).unwrap(),
                 ),
               )
               assert_true(selected._retained_limits.model.max_items > 0)
@@ -4895,7 +4891,16 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
     parent,
     input,
     contracts,
-    occurrence => self.select_request_mock_model(occurrence, environment),
+    occurrence => {
+      self.select_request_mock_model(occurrence, environment, () => {
+        guard @run_host.client_infer_occurrence_original_task(occurrence)
+          is Some(task) else {
+          return Err(ForeignAccount)
+        }
+        let (_, _, resource) = @compiler_environment.model_task_identity(task)
+        native_mock_selection_account(resource)
+      })
+    },
     step => step(),
     issue => {
       match issue {
