@@ -257,7 +257,7 @@ test "Content family advances actual generation inside the original Relation cha
         holdings: 0,
         transfer_bytes: 0L,
         retained_bytes: retained,
-        execution_bytes: executing,
+        execution_bytes: inventory[5],
       }).unwrap()
       let reservation = @resources.reserve_attempt(
         ledger, 0L, retained, executing,
@@ -307,9 +307,36 @@ test "Content family advances actual generation inside the original Relation cha
         }
         @resources.consume_reserved_attempt(ledger, reservation) is Ok(_)
       }
+      // This direct family fixture lends the same attempt reservation as the
+      // installed Logical Task start. Retained bounds and the one-short entry
+      // check above stay fixed while measured writer work grows on that owner.
+      let funded_execution = Ref(executing)
+      let funded = @execution.bind_generated_workspace_growth(
+        sequences[1],
+        dispatch.local_execution,
+        inventory[5],
+        extra => {
+          guard @execution.checked_preparation_add_product(executing, extra, 1L)
+            is Some(required) else {
+            return Err(@execution.WorkspaceUnavailable)
+          }
+          match
+            @resources.grow_execution_reservation_capacity(
+              ledger, reservation, retained, required,
+            ) {
+            Ok(_) => {
+              funded_execution.val = required
+              Ok(())
+            }
+            Err(ExecutionLimit | RetentionLimit) =>
+              Err(@execution.WorkspaceBudgetUnavailable)
+            Err(_) => Err(@execution.WorkspaceUnavailable)
+          }
+        },
+      ).unwrap()
       let active = @local_connector.start_managed_provider_with_execution(
         provider,
-        sequences[1],
+        funded,
         [read],
         dispatch_rows,
         10000,
@@ -372,6 +399,10 @@ test "Content family advances actual generation inside the original Relation cha
               step,
             ).unwrap()
             bytes.write_string(piece)
+            let piece_capacity = @resources.reservation_capacity_amounts(
+              ledger, reservation,
+            ).unwrap()
+            assert_eq(piece_capacity, (retained, funded_execution.val))
             assert_false(
               @client_local_host.acknowledge_client_local_content_piece(
                 step,
@@ -387,6 +418,10 @@ test "Content family advances actual generation inside the original Relation cha
               @client_local_host.acknowledge_client_local_content_piece(
                 step, revision,
               ),
+            )
+            assert_eq(
+              @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+              piece_capacity,
             )
           }
           Settling(1, ..) => {
@@ -481,10 +516,52 @@ test "Content family advances actual generation inside the original Relation cha
       )
       assert_true(totals.last().unwrap() > 0L)
       assert_false(@local_connector.cleanup_managed_provider(active).unwrap())
+      if input_rows > 0 {
+        assert_true(funded_execution.val > executing)
+      }
       assert_eq(
         @resources.ledger_usage(ledger).reserved_execution_bytes,
-        executing,
+        funded_execution.val,
       )
+      assert_eq(
+        @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+        (retained, funded_execution.val),
+      )
+      if !preserve && quantum == 1 {
+        // Reuse the actual funded writer's request against a ledger one byte
+        // short. A refused resize must leave the original attempt intact.
+        let one_short = @resources.create_ledger({
+          planning_work: 0,
+          attempts: 1,
+          holdings: 0,
+          transfer_bytes: 0L,
+          retained_bytes: retained,
+          execution_bytes: funded_execution.val - 1L,
+        }).unwrap()
+        let short_reservation = @resources.reserve_attempt(
+          one_short, 0L, retained, executing,
+        ).unwrap()
+        @resources.consume_reserved_attempt(one_short, short_reservation).unwrap()
+        assert_true(
+          @resources.grow_execution_reservation_capacity(
+            one_short,
+            short_reservation,
+            retained,
+            funded_execution.val,
+          )
+          is Err(ExecutionLimit),
+        )
+        assert_eq(
+          @resources.reservation_capacity_amounts(one_short, short_reservation).unwrap(),
+          (retained, executing),
+        )
+        @resources.settle_reservation(one_short, short_reservation).unwrap()
+        |> ignore
+        assert_eq(
+          @resources.ledger_usage(one_short).reserved_execution_bytes,
+          0L,
+        )
+      }
       physically_stopped.val = false
       physical_clean.val = false
       assert_true(@local_connector.cancel_managed_provider(active))
@@ -542,15 +619,29 @@ test "Content family advances actual generation inside the original Relation cha
         }
       }
       assert_eq(closes.val, 1)
+      // Physical cleanup does not settle the fixture-owned attempt. Its
+      // funded high-water mark stays on the same token until the owner settles.
       assert_eq(
         @resources.ledger_usage(ledger).reserved_execution_bytes,
-        executing,
+        funded_execution.val,
+      )
+      assert_eq(
+        @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+        (retained, funded_execution.val),
       )
       physical_clean.val = true
       assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
       assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
       assert_eq(closes.val, 2)
+      assert_eq(
+        @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+        (retained, funded_execution.val),
+      )
       @resources.settle_reservation(ledger, reservation).unwrap() |> ignore
+      assert_eq(
+        @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+        (0L, 0L),
+      )
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       assert_eq(@resources.ledger_usage(ledger).attempts, 1)
       assert_true(@execution.producer_read_available(read))
