@@ -179,9 +179,7 @@ pub fn graph_with_completed_keyed_source_input(
 // Plan-only coordinates from the SAME checked Direct requests. Inline Sources
 // beside an imported Unit have no produced data edge yet. Recording that exact
 // original input obligation is not a live supplied read or a completed task.
-fn graph_keyed_model_direct_plan_slots(
-  graph : CheckedDAG,
-) -> Array[LocalInputSlot]? {
+fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
   let slots = graph.supplied_slots.copy()
   let identity = @checked.source_identity(graph.program)
   for index in 0..<@checked.source_execution_count(graph.program) {
@@ -239,6 +237,19 @@ fn graph_keyed_model_direct_plan_slots(
     }
   }
   Some(slots)
+}
+
+///|
+/// Prove the future Direct inputs of this plan without lending a live read.
+pub fn graph_direct_plan_inputs_complete(graph : CheckedDAG) -> Bool {
+  guard graph_direct_plan_slots(graph) is Some(slots) else { return false }
+  ordered_data_inputs_complete(
+    graph.input_counts,
+    graph.data,
+    supplied_slots=slots,
+    captured_prefix=graph_captured_prefix(graph),
+    captures=Some(graph),
+  )
 }
 
 ///|
@@ -393,7 +404,7 @@ fn graph_keyed_model_plan_input(
 ) -> LocalInputSlot? {
   guard graph_keyed_model_checked_slot(graph, consumer, model_step)
     is Some(slot) &&
-    graph_keyed_model_direct_plan_slots(graph) is Some(planned_sources) else {
+    graph_direct_plan_slots(graph) is Some(planned_sources) else {
     return None
   }
   for index in 0..<@checked.source_execution_count(graph.program) {

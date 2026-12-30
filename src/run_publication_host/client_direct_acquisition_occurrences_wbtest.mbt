@@ -143,6 +143,8 @@ test "Effect Direct input after Values supplies its original receiving port" {
   ).unwrap()
   let graph = client_effect_program_view(prepared).graph
   assert_eq(@strategy.graph_captured_prefix(graph), 0)
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  assert_true(@strategy_view.graph_direct_plan_inputs_complete(graph))
   let direct = select_client_effect_direct_acquisition_occurrences(
     prepared,
     limits.effects.max_work,
@@ -158,6 +160,25 @@ test "Effect Direct input after Values supplies its original receiving port" {
   assert_true(@strategy.source_inputs_dag_matches_original(supplied, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(supplied))
   assert_false(supplied.is_capture_task(1))
+  let bounds = run_materials_limits()
+  let compiled = issue_prepared_client_effect_compilation(
+    prepared,
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+    source_free_policy=None,
+  )
+  match compiled {
+    Ok(_) => ()
+    Err(Graph(UnsupportedGraph)) =>
+      fail("the checked Direct plan is incomplete")
+    Err(Graph(InvalidEdge)) => fail("the checked Direct edge is invalid")
+    Err(_) => fail("the checked Direct plan hit a later compilation refusal")
+  }
   let foreign = prepare_client_effect_computation(
     Unsubmitted,
     document,

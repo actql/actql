@@ -270,7 +270,8 @@ fn client_task_plan_inputs_plannable(
   components : Array[ClientInferPlanGraph],
 ) -> Bool {
   let graph = value.graph
-  if @strategy.graph_ordered_inputs_complete(graph) {
+  if @strategy.graph_ordered_inputs_complete(graph) ||
+    @strategy_view.graph_direct_plan_inputs_complete(graph) {
     return true
   }
   if components.is_empty() {

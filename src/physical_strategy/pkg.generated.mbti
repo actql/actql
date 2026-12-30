@@ -81,6 +81,8 @@ pub fn graph_data_at(CheckedDAG, Int32) -> DataEdge?
 
 pub fn graph_data_count(CheckedDAG) -> Int32
 
+pub fn graph_direct_plan_inputs_complete(CheckedDAG) -> Bool
+
 pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_keyed_source_plan_input(CheckedDAG) -> LocalInputSlot?
