@@ -312,7 +312,6 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
   input_root : String,
   operation : String,
   child : @argparse.Matches,
-  original_store_held~ : Bool,
 ) -> LocalRunSubmissionPreflight raise ClientStop {
   let settings = configuration.settings
   let (file, attempt) = match
@@ -391,38 +390,105 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
         return ExplicitSubmissionInput(selection, original_intent)
       }
       match @local_host.native_local_submission_record_phase(record) {
-        HeldPreparation =>
-          RetainedPreparation(self.local_held_request_reply(host, record))
         PreparationRefused =>
           local_stop_saved_preparation_refusal(capture, settings, scope, record)
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
-        AlreadyAdmitted(admission) => {
-          let model_recovery = local_host_result(
-            capture.has_initial_model_recovery_in_original_read(
-              admission, retained,
-            ),
+        HeldPreparation | AlreadyAdmitted(_) =>
+          self.observe_retained_submission_record(
+            host, capture, settings, crypto, record,
           )
-          if !original_store_held && !model_recovery {
-            stop("LocalPublicationStoreLockUnavailable")
-          }
-          RetainedSubmissionRun(
-            local_public_run_state_selection(
-              host,
-              settings,
-              crypto,
-              retained,
-              capture=Some(capture),
-            ),
-            if model_recovery {
-              Some({ admission, intent: original_intent, })
-            } else {
-              None
-            },
-          )
-        }
       }
     }
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::observe_retained_submission_record(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+  record : @local_host.NativeClientSubmittedIntentRecord,
+) -> LocalRunSubmissionPreflight raise ClientStop {
+  match @local_host.native_local_submission_record_phase(record) {
+    HeldPreparation =>
+      RetainedPreparation(self.local_held_request_reply(host, record))
+    AlreadyAdmitted(admission) => {
+      let retained = @local_host.native_client_submitted_intent_reference(
+        record,
+      )
+      let model_recovery = local_host_result(
+        capture.has_initial_model_recovery_in_original_read(admission, retained),
+      )
+      if self.publication_entrance is None && !model_recovery {
+        stop("LocalPublicationStoreLockUnavailable")
+      }
+      RetainedSubmissionRun(
+        local_public_run_state_selection(
+          host,
+          settings,
+          crypto,
+          retained,
+          capture=Some(capture),
+        ),
+        if model_recovery {
+          Some({
+            admission,
+            intent: @local_host.native_client_submitted_intent(record),
+          })
+        } else {
+          None
+        },
+      )
+    }
+    _ => stop("LocalSubmissionAcceptanceUnknown")
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_initial_business_submission(
+  self : Self,
+  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  runtime : LocalPackagedRuntime,
+  crypto : @local_crypto.Library,
+  input_root : String,
+  operation : String,
+  child : @argparse.Matches,
+  preflight : LocalRunSubmissionPreflight,
+) -> (LocalRunSubmissionPreflight, LocalCommandBusinessPreparation?) raise ClientStop {
+  let original = match preflight {
+    RetainedPreparation(_) | RetainedSubmissionRun(_, _) =>
+      return (preflight, None)
+    ExplicitSubmissionInput(selection, intent) => Some((selection, intent))
+    FreshSubmissionInput => None
+  }
+  match
+    self.prepare_business_submission(
+      host,
+      capture,
+      configuration,
+      runtime,
+      input_root,
+      operation,
+      child,
+      original_input=original,
+    ) {
+    Ok(prepared) => (preflight, Some(prepared))
+    Err(record) =>
+      (
+        self.observe_retained_submission_record(
+          host,
+          capture,
+          configuration.settings,
+          crypto,
+          record,
+        ),
+        None,
+      )
   }
 }

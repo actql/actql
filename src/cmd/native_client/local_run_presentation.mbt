@@ -418,14 +418,15 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   let settings = configuration.settings
   let original_store_held = self.publication_entrance is Some(_)
   let preflight = self.local_explicit_submission_preflight(
-    host,
-    capture,
-    configuration,
-    crypto,
-    input_root,
-    operation,
-    child,
-    original_store_held~,
+    host, capture, configuration, crypto, input_root, operation, child,
+  )
+  if !original_store_held &&
+    preflight is (FreshSubmissionInput | ExplicitSubmissionInput(_, _)) {
+    stop("LocalPublicationStoreLockUnavailable")
+  }
+  let (preflight, selection) = self.prepare_initial_business_submission(
+    host, capture, configuration, runtime, crypto, input_root, operation, child,
+    preflight,
   )
   let json = child.flags.get("json").unwrap_or(false)
   if preflight is RetainedPreparation(wire) {
@@ -469,23 +470,9 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
       })
     }
   }
-  if !original_store_held {
-    stop("LocalPublicationStoreLockUnavailable")
+  guard selection is Some(selection) else {
+    stop("LocalSubmissionAcceptanceUnknown")
   }
-  let original_input = match preflight {
-    ExplicitSubmissionInput(selection, intent) => Some((selection, intent))
-    _ => None
-  }
-  let selection = self.prepare_business_submission(
-    host,
-    capture,
-    configuration,
-    runtime,
-    input_root,
-    operation,
-    child,
-    original_input~,
-  )
   guard self.host is Some(physical) && self.pair is Some(pair) else {
     stop("LocalBusinessOriginalUnavailable")
   }

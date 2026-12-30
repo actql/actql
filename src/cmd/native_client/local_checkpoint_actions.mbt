@@ -837,17 +837,20 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
       )
       (submitted, None)
     }
-    let business = self.prepare_business_submission(
-      host,
-      capture,
-      configuration,
-      runtime,
-      input_root,
-      operation,
-      child,
-      resumed_input=Some(original),
-      target_read~,
-    )
+    guard self.prepare_business_submission(
+        host,
+        capture,
+        configuration,
+        runtime,
+        input_root,
+        operation,
+        child,
+        resumed_input=Some(original),
+        target_read~,
+      )
+      is Ok(business) else {
+      stop("LocalSubmissionAcceptanceUnknown")
+    }
     local_effect_prepare_start(
       host,
       settings,
@@ -907,16 +910,19 @@ async fn LocalCommandPreparationOriginal::resume_approved_preparation(
     let sqlite = physical
       .borrow_local_host_sqlite(pair)
       .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-    let business = self.prepare_business_submission(
-      host,
-      capture,
-      configuration,
-      runtime,
-      input_root,
-      operation,
-      child,
-      resumed_input=Some(approved.submitted()),
-    )
+    guard self.prepare_business_submission(
+        host,
+        capture,
+        configuration,
+        runtime,
+        input_root,
+        operation,
+        child,
+        resumed_input=Some(approved.submitted()),
+      )
+      is Ok(business) else {
+      stop("LocalSubmissionAcceptanceUnknown")
+    }
     PresentedCommand(
       local_submission_start(
         host,

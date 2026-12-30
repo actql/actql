@@ -154,13 +154,14 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   values_max_rows : Int32?,
-  settings : LocalHostSettings,
-  scope : String,
-) -> (
-  @local_host.NativeClientSubmittedPreparation,
-  @run_host.ClientLocalNormalization?,
-  @run_host.ClientAuthoringContextPreparation?,
-) raise ClientStop {
+) -> Result[
+  (
+    @local_host.NativeClientSubmittedPreparation,
+    @run_host.ClientLocalNormalization?,
+    @run_host.ClientAuthoringContextPreparation?,
+  ),
+  (String, String),
+] raise ClientStop {
   guard self.business is Some(business) &&
     business.request_input is Some(input) &&
     business.request_parent is Some(parent) &&
@@ -168,7 +169,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
     stop("LocalBusinessOriginalUnavailable")
   }
   business.request_intent = Some(intent)
-  let prepared = self.with_business_request(capture, () => {
+  self.with_business_request(capture, () => {
     if business.request_intake_units > 0L {
       // construct_business_intent returned before this entry. Keep the same
       // typed output and retire only its completed transport/construction peak.
@@ -216,25 +217,6 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
       }
     }
   })
-  match prepared {
-    Ok(value) => value
-    Err((code, classification)) => {
-      guard capture.local_submission_current_in_original_read(
-        settings.principal,
-        settings.connection,
-        scope,
-      ) else {
-        stop("LocalSubmissionAuthorizationDenied")
-      }
-      let ClientStop(message) as refusal = local_preparation_problem_stop(
-        code,
-        classification,
-        describe_plain=true,
-      )
-      self.retain_primary(CommandApplication(message))
-      raise refusal
-    }
-  }
 }
 
 ///|

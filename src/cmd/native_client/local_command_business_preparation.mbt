@@ -51,7 +51,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   original_input~ : (LocalRunSubmission, @run_host.ClientSubmittedIntent)? = None,
   resumed_input~ : @local_host.NativeClientSubmittedIntentRecord? = None,
   target_read~ : @local_host.NativeLocalTargetReadPreparation? = None,
-) -> LocalCommandBusinessPreparation raise ClientStop {
+) -> Result[
+  LocalCommandBusinessPreparation,
+  @local_host.NativeClientSubmittedIntentRecord,
+] raise ClientStop {
   native_timing_begin(30)
   defer native_timing_end(30)
   guard self.journal is Some(journal) &&
@@ -242,15 +245,61 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let intent = self.with_business_request(capture, () => {
     self.construct_business_intent()
   })
-  let (preparation, normalization, authoring) = self.prepare_business_request(
-    capture,
-    intent,
-    environment,
-    publication,
-    run_installation.source_free.bind(values => values.values_max_rows),
-    settings,
-    scope,
-  )
+  let (preparation, normalization, authoring) = match
+    self.prepare_business_request(
+      capture,
+      intent,
+      environment,
+      publication,
+      run_installation.source_free.bind(values => values.values_max_rows),
+    ) {
+    Ok(prepared) => prepared
+    Err(problem) => {
+      guard capture.local_submission_current_in_original_read(
+        settings.principal,
+        settings.connection,
+        scope,
+      ) else {
+        stop("LocalSubmissionAuthorizationDenied")
+      }
+      if original_input is Some((selected, _)) &&
+        configuration.adopted_sdk() is Some(adopted) {
+        self.return_refused_business_preparation(capture)
+        let record = match
+          capture.record_rejected_local_submission_in_original_read(
+            adopted.policy,
+            scope,
+            selected.reference,
+            intent,
+            selected.attempt,
+            problem,
+            @env.now().to_double(),
+            name=optional(child, "request-name"),
+          ) {
+          Ok((original, _)) => original
+          Err(issue) => {
+            local_report_submission_failure(issue)
+            stop(local_named_submission_issue(issue))
+          }
+        }
+        match @local_host.native_local_submission_record_phase(record) {
+          PreparationRefused =>
+            local_stop_saved_preparation_refusal(
+              capture, settings, scope, record,
+            )
+          HeldPreparation | AlreadyAdmitted(_) => return Err(record)
+          AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
+        }
+      }
+      let ClientStop(message) as refusal = local_preparation_problem_stop(
+        problem.0,
+        problem.1,
+        describe_plain=true,
+      )
+      self.retain_primary(CommandApplication(message))
+      raise refusal
+    }
+  }
   if target_read is Some(original) {
     local_host_result(original.confirm_effect_preparation(preparation))
   }
@@ -383,7 +432,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     submission: original_input.map(value => value.0),
   }
   if model_compilation is Err(BeforeAdmission(_)) {
-    return selection
+    return Ok(selection)
   }
   if !selection.current(host, settings, environment) {
     stop("LocalSubmissionAuthorizationDenied")
@@ -412,7 +461,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       stage=Some("business-activation"),
     )
   }
-  selection
+  Ok(selection)
 }
 
 ///|

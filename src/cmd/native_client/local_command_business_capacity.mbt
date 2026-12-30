@@ -157,6 +157,31 @@ fn LocalCommandPreparationOriginal::finish_business_backing_scope(
 }
 
 ///|
+// Return the declined Request before writing its refusal or reading a
+// competing acceptance. The original Journal Read must reopen successfully.
+fn LocalCommandPreparationOriginal::return_refused_business_preparation(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+) -> Unit raise ClientStop {
+  guard self.business is Some(business) else {
+    stop("LocalBusinessOriginalUnavailable")
+  }
+  local_host_result(capture.suspend_original_read_for_preparation())
+  let closed = self
+    .close_business_request_children(business)
+    .bind(_ => {
+      self.close_business_operation(operation => {
+        operation.close_captured_journal_database()
+      })
+    })
+    .bind(_ => self.close_business_execution())
+  let resumed = capture
+    .resume_original_read_after_preparation()
+    .map_err(issue => CommandAdoption(issue))
+  command_preparation_result(closed.bind(_ => resumed))
+}
+
+///|
 // Retained-run presentation selects the existing Read/SQLite routing only.
 // The parsed Compute candidate is not an acquired execution or authority. No
 // domain, work Ledger, payload capacity or preparation grant is constructed.
