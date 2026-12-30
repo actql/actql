@@ -207,8 +207,14 @@ test "original Run ID reads exact retained identity without manufacturing absent
     "retained-run",
     operations=standalone_journal_access(host.database),
   )
-  let state = host.lookup_submitted_run_state_by_id(
-    crypto, "operator", "cli", "retained-run", 1002.0,
+  let state = host.lookup_submitted_run_state_with_operations(
+    crypto,
+    "operator",
+    "cli",
+    reference,
+    request,
+    1002.0,
+    operations=standalone_journal_access(host.database),
   )
   let after = journal.retained(request).unwrap().unwrap()
   let submission_after = journal

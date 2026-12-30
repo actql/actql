@@ -382,6 +382,12 @@ async test "retained Run observation shares the original snapshot while another 
       )
     })
     assert_true(denied is Ok(Ok(Err(Journal(AuthorizationDenied)))))
+    let missing = capture.with_original_read(_ => {
+      capture.lookup_submitted_run_state_by_id_in_original_read(
+        principal, connection, "never-admitted",
+      )
+    })
+    assert_true(missing is Ok(Ok(Err(Unavailable))))
     writer.rollback().unwrap()
     assert_eq(observe().state().wire(), before.state().wire())
   })

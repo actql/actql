@@ -106,60 +106,6 @@ fn saved_run_selection_current(
 }
 
 ///|
-/// Select one existing Run by its original ID, then use the same authenticated
-/// Submission/state reader. The current Journal locator supplies the authenticated Reference. Missing
-/// or ambiguous locators do not establish a Run, permission or replay right.
-pub fn NativeLocalHostConnection::lookup_submitted_run_state_by_id(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  run_id : String,
-  now : Double,
-) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
-  let operations = standalone_journal_access(self.database)
-  let selected = match
-    self.select_original_run_id(
-      crypto,
-      principal,
-      connection,
-      run_id,
-      operations~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let reference = selected.reference
-  let request = selected.request
-  let current = () => {
-    saved_run_selection_current(
-      self,
-      crypto,
-      principal,
-      connection,
-      selected.scope,
-    )
-  }
-  let state = match
-    self.lookup_submitted_run_state_with_operations(
-      crypto,
-      principal,
-      connection,
-      reference,
-      request,
-      now,
-      operations~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if !current() {
-    return Err(Journal(AuthorizationDenied))
-  }
-  Ok({ original: selected, state, })
-}
-
-///|
 // Shared journal readers validate the selected row/body/Run join. Keep only one
 // original selection, with no authority or caller-provided scan callback.
 fn NativeClientRunJournal::select_saved_state_run_id_locked(
