@@ -511,11 +511,51 @@ priv struct NativeLocalFailedSourceWork {
 }
 
 ///|
+priv enum NativeReturnedSourceTerminal {
+  ObserveSourceStop
+  AcknowledgedModelStop(NativeFileModelTerminal)
+}
+
+///|
 struct NativeLocalSourceAcquisitionFailure {
-  managed : @local.ClientInstalledManagedRun
+  source : NativeLocalFailedSourceWork
+  operation : NativeLocalStoreOperation
+  publisher : NativeLocalPublisherBinding
+  reference : NativeClientSubmissionReference
+  compiled : @host.ClientCompiledRun
   model_reads : NativeLocalModelReadOwnership?
   mut managed_return : Result[Unit, @local.ClientInstalledManagedRunIssue]?
-  finish : (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool
+  mut terminal : NativeReturnedSourceTerminal
+  finish : (
+    Result[Unit, @local.ClientInstalledManagedRunIssue],
+    NativeReturnedSourceTerminal,
+  ) -> Bool
+}
+
+///|
+/// Assign confirmed Model cancellation to the original Source return. Both
+/// still share the same physical children and the same terminal Write.
+fn NativeLocalFileRun::defer_acknowledged_file_model_cancellation(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  terminal : NativeFileModelTerminal,
+) -> Bool {
+  guard self.acquisition_failure is Some(failure) else {
+    return operation.defer_file_model_terminal(Ok(terminal))
+  }
+  guard terminal.observation is AcknowledgedCancellation &&
+    failure.source.cancel_only &&
+    failure.managed_return is None &&
+    failure.terminal is ObserveSourceStop &&
+    operation.receiver.run_stop_after_return is None &&
+    physical_equal(failure.operation, operation) &&
+    physical_equal(failure.publisher, terminal.publisher) &&
+    physical_equal(failure.compiled, terminal.compiled) &&
+    failure.reference.wire == terminal.reference.wire else {
+    return false
+  }
+  failure.terminal = AcknowledgedModelStop(terminal)
+  true
 }
 
 ///|
@@ -528,12 +568,12 @@ fn retire_late_source_acquisition(
   // The Model scopes were admitted before the first Source read. They still
   // own the preparation census after the File and Model children return.
   if failure.model_reads is Some(reads) &&
-    !(@local.quiesce_installed_managed_run(failure.managed) is Ok(_) &&
+    !(@local.quiesce_installed_managed_run(failure.source.managed) is Ok(_) &&
     reads.close() is Ok(true)) {
     return false
   }
   failure.managed_return = Some(
-    @local.retire_installed_managed_run(failure.managed),
+    @local.retire_installed_managed_run(failure.source.managed),
   )
   true
 }
@@ -544,7 +584,8 @@ fn finish_late_source_acquisition(
   clear : () -> Unit,
 ) -> Bool {
   guard pending is Some(failure) else { return true }
-  guard failure.managed_return is Some(returned) && (failure.finish)(returned) else {
+  guard failure.managed_return is Some(returned) &&
+    (failure.finish)(returned, failure.terminal) else {
     return false
   }
   clear()
@@ -606,7 +647,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
   let mut transaction_unconfirmed = false
-  let finish = returned => {
+  let finish = (returned, terminal) => {
     if transaction_unconfirmed {
       return false
     }
@@ -619,6 +660,11 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
           returned,
         ) else {
           return Err(OriginalResourceScopePending)
+        }
+        if terminal is AcknowledgedModelStop(terminal) {
+          return terminal
+            .retain_in_original_read(source.returned_source_credentials)
+            .map(_ => ())
         }
         if source.cancel_only {
           self
@@ -648,7 +694,17 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     }
     recorded is Ok(_)
   }
-  { managed: source.managed, model_reads, managed_return: None, finish, }
+  {
+    source,
+    operation,
+    publisher,
+    reference,
+    compiled,
+    model_reads,
+    managed_return: None,
+    terminal: ObserveSourceStop,
+    finish,
+  }
 }
 
 ///|

@@ -170,48 +170,48 @@ fn NativeClientMockModelWork::file_model_terminal(
 }
 
 ///|
-fn NativeFileModelTerminal::retain_after_file_return(
+fn NativeFileModelTerminal::retain_in_original_read(
   self : Self,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   let capture = self.capture
-  capture
-  .with_original_read(_ => {
-    let names = @host.client_compiled_run_result_names(self.compiled)
-    let at = (self.clock)()
-    match self.observation {
-      FailedModel(start, proof) =>
-        capture.retain_original_work_failure_in_original_read(
-          start,
-          self.publisher,
-          self.reference,
-          names,
-          at,
-          model_failure=Some(proof),
-          returned_models=None,
-          returned_source_credentials=[],
-        )
-      UnknownModel(start, entry) =>
-        capture.retain_original_work_failure_in_original_read(
-          start,
-          self.publisher,
-          self.reference,
-          names,
-          at,
-          execution_unknown=true,
-          stopped_http_entry=Some(entry),
-          returned_models=None,
-          returned_source_credentials=[],
-        )
-      AcknowledgedCancellation =>
-        capture.retain_acknowledged_model_cancellation(
-          self.publisher,
-          self.reference,
-          at,
-          names,
-        )
-    }
-  })
-  .bind(result => result)
+  let names = @host.client_compiled_run_result_names(self.compiled)
+  let at = (self.clock)()
+  match self.observation {
+    FailedModel(start, proof) =>
+      capture.retain_original_work_failure_in_original_read(
+        start,
+        self.publisher,
+        self.reference,
+        names,
+        at,
+        model_failure=Some(proof),
+        returned_models=None,
+        returned_source_credentials~,
+      )
+    UnknownModel(start, entry) =>
+      capture.retain_original_work_failure_in_original_read(
+        start,
+        self.publisher,
+        self.reference,
+        names,
+        at,
+        execution_unknown=true,
+        stopped_http_entry=Some(entry),
+        returned_models=None,
+        returned_source_credentials~,
+      )
+    AcknowledgedCancellation =>
+      capture.retain_acknowledged_model_cancellation(
+        self.publisher,
+        self.reference,
+        at,
+        names,
+        returned_source_credentials~,
+      )
+  }
 }
 
 ///|
@@ -222,6 +222,9 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
   at : String,
   names : Array[String],
   resumed~ : NativeClaimedModelResume? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   self
   .retain_cancelled_save_in_original_read(
@@ -241,7 +244,7 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
       }
     },
     model_settled=true,
-    returned_source_credentials=[],
+    returned_source_credentials~,
   )
   .map(result => result.state())
 }
@@ -337,13 +340,13 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
     return Err(model_issue(Model(issue)))
   }
   guard work.acknowledged_http_stop(active) else { return Ok(None) }
-  if file is Some(_) {
+  if file is Some(file) {
     let terminal = work.file_model_terminal(
       self.publisher,
       self.reference,
       AcknowledgedCancellation,
     )
-    guard operation.defer_file_model_terminal(Ok(terminal)) else {
+    guard file.defer_acknowledged_file_model_cancellation(operation, terminal) else {
       return Ok(None)
     }
     return Ok(Some(DeferredFileModelCancellation))
@@ -358,6 +361,7 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
         (work.current_time)(),
         @host.client_compiled_run_result_names(work.compiled),
         resumed=work.claimed_model_resume(),
+        returned_source_credentials=[],
       )
       .map(saved => Some(ObservedModelCancellation(saved)))
       .map_err(journal_issue)
@@ -396,6 +400,7 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
           (self.current_time)(),
           @host.client_compiled_run_result_names(self.compiled),
           resumed=Some(claim),
+          returned_source_credentials=[],
         )
         .map_err(issue => model_issue(Original(issue)))
       },
@@ -585,7 +590,11 @@ fn NativeLocalStoreOperation::defer_file_model_terminal(
   guard self.receiver.run_stop_after_return is None else { return false }
   self.receiver.run_stop_after_return = Some(() => {
     terminal
-    .bind(saved => saved.retain_after_file_return())
+    .bind(saved => {
+      saved.capture
+      .with_original_read(_ => saved.retain_in_original_read([]))
+      .bind(result => result)
+    })
     .map(state => {
       let returned = ReturnedUnpublished(state)
       if returned.returned_unpublished() is Some(_) {
