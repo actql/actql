@@ -2498,6 +2498,7 @@ fn Result::native_content_join_plan(
           work.to_string()
         @local_values.MetadataCapacityUnavailable =>
           "MetadataCapacityUnavailable"
+        ComputeStartup(_) => "compute-startup"
         @local_values.AlreadyBound => "AlreadyBound"
         @local_values.Retired => "Retired"
         @local_values.CleanupPending => "CleanupPending"

@@ -2891,6 +2891,7 @@ test "managed row ceiling above a provider batch remains the same finite parent 
         ForeignOriginal => "ForeignOriginal"
         InsufficientCapacity => "InsufficientCapacity"
         MetadataCapacityUnavailable => "MetadataCapacityUnavailable"
+        ComputeStartup(_) => "ComputeStartup"
         Sequence(_) => "Sequence"
         _ => "Other"
       }

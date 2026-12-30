@@ -360,6 +360,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         business.request_body,
         () => business.request_body = None,
         whole_plan~,
+        requirements=self.requirements,
         source_free_max_work=self.run_installation.source_free.bind(values => {
           values.max_work
         }),

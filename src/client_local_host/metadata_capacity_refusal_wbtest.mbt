@@ -440,7 +440,7 @@ test "closed UNNEST metadata uses original proven demand independently of the Ho
       Some(previous) => assert_eq(plan.metadata_retained_bytes, previous)
     }
     assert_true(
-      source_free_installed_managed_preparation_owned(
+      prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         contracts,
         assets.values,

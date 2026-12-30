@@ -78,7 +78,7 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
     return Err(ForeignOriginal)
   }
   let original = match
-    source_free_installed_managed_preparation_owned(
+    prepare_installed_zero_acquisition_plan(
       Pure(prepared),
       installed_contracts,
       values_body,
@@ -101,7 +101,7 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
     Ok(value) => value
   }
   let selected = match
-    configure_installed_source_free_preparation(
+    attach_installed_compute_configuration(
       prepared, original, retained_output, provider_factory,
     ) {
     Err(issue) => return Err(issue)

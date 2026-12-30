@@ -378,7 +378,7 @@ test "Pure prepared module selects its original factory before Run and never cal
     let admission = @resources.prepare_node_managed_run_admission(
       reference, prepared,
     ).unwrap()
-    let raw = source_free_installed_managed_preparation_owned(
+    let raw = prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         contracts,
         assets.values,

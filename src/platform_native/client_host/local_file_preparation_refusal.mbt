@@ -127,6 +127,7 @@ fn managed_source_plan_refusal(
     | ModelRead(_)
     | ModelLayout(_)
     | SerializationPrefix(_)
+    | ComputeStartup(_)
     | DependencyInventory(_) => None
   }
 }

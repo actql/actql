@@ -122,6 +122,60 @@ fn installed_capture_rows(
 }
 
 ///|
+/// Quote the checked Compute tail under its existing budget. Dropping
+/// captured tasks does not erase any receiving ports in the remaining tail.
+fn quote_installed_compute(
+  owner : ClientLocalSequenceOwner,
+  graph : @strategy.CheckedDAG,
+  sequences : Array[@execution.GeneratedSequence],
+  max_rows : Int32,
+  first : Int32,
+  metered_rows~ : Int32? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  source_free_max_work~ : Int32? = None,
+) -> Result[
+  (ClientLocalCapacityPlan, ClientLocalSequenceCapacity),
+  ClientInstalledManagedRunIssue,
+] {
+  let inputs = Array::make(sequences.length(), 0)
+  for index in 0..<sequences.length() {
+    guard @strategy.graph_task_input_count(graph, first + index) is Some(count) else {
+      return Err(Unsupported)
+    }
+    inputs[index] = count
+  }
+  let source_free = first == 0 &&
+    @strategy.graph_source_free_inputs_complete(graph)
+  let capacity_plan = client_local_capacity_plan(
+    sequences,
+    max_rows,
+    scalar_values=true,
+    graph=Some(graph),
+    graph_offset=first,
+    metered_rows~,
+    content~,
+    source_free_max_work~,
+    meter_unbounded_inner_join=source_free &&
+      owner is Pure(prepared) &&
+      @publication_host.prepared_client_meters_inner_join(prepared),
+  )
+  if source_free && capacity_plan.metadata_quote is MetadataUnavailable {
+    return Err(MetadataCapacityUnavailable)
+  }
+  guard client_local_sequence_capacity_original(
+      sequences,
+      @strategy.graph_task_count(graph),
+      capacity_plan=Some(capacity_plan),
+      retained_inputs=Some(inputs),
+      max_rows~,
+    )
+    is Some(capacity) else {
+    return Err(Unsupported)
+  }
+  Ok((capacity_plan, capacity))
+}
+
+///|
 fn prepare_installed_compute_preparation(
   owner : ClientLocalSequenceOwner,
   source_free : ClientInstalledManagedSourceFreePreparation?,
@@ -138,6 +192,7 @@ fn prepare_installed_compute_preparation(
   physical_graph~ : @strategy.CheckedDAG? = None,
   whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
+  work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
   let graph = physical_graph.unwrap_or(installed_managed_owner_graph(owner))
   let (compute_sequences, capacity_plan, local_capacity) = match source_free {
@@ -158,39 +213,17 @@ fn prepare_installed_compute_preparation(
       for task in first..<sequences.length() {
         tail.push(sequences[task])
       }
-      let max_rows = rows.quote
-      let configuration = client_local_capacity_plan(
-        tail,
-        max_rows,
-        // Retain the same checked leaf proof for Compute and publication.
-        // Source or Effect purpose does not erase immutable input schemas.
-        // Nested/unproved fields still retain the existing general envelope.
-        scalar_values=true,
-        graph=Some(graph),
-        graph_offset=first,
-        // The original Run funds measured growth for every captured input.
-        // Only the Whole page quote needs its full row bound restored here.
-        metered_rows=rows.metered,
-      )
-      let inputs = Array::make(tail.length(), 0)
-      for task in first..<sequences.length() {
-        guard @strategy.graph_task_input_count(graph, task) is Some(count) else {
-          return Err(Unsupported)
-        }
-        inputs[task - first] = count
-      }
-      guard client_local_sequence_capacity_original(
+      let (configuration, capacity) = match
+        quote_installed_compute(
+          owner,
+          graph,
           tail,
-          @strategy.graph_task_count(graph),
-          capacity_plan=Some(configuration),
-          retained_inputs=Some(inputs),
-          max_rows~,
-          // Preparation-owned Runs reserve each actual provider/import/output
-          // on their original finite Ledger. A whole-Run maximum is only an
-          // estimate; legacy quote callers keep their strict inventory.
-        )
-        is Some(capacity) else {
-        return Err(Unsupported)
+          rows.quote,
+          first,
+          metered_rows=rows.metered,
+        ) {
+        Ok(quote) => quote
+        Err(issue) => return Err(issue)
       }
       (tail, configuration, capacity)
     }
@@ -209,6 +242,7 @@ fn prepare_installed_compute_preparation(
       provider_factory,
       compute_capabilities~,
       intermediate_rows=rows.intermediate,
+      work_policy~,
     ) {
     Some(value) => value
     None => return Err(Unsupported)
@@ -296,5 +330,133 @@ fn prepare_installed_compute_preparation(
     configuration,
     limits: compute_limits,
     tail_execution_bytes: actual_local_capacity.limits.execution_bytes,
+  })
+}
+
+///|
+fn prepare_installed_zero_acquisition_plan(
+  owner : ClientLocalSequenceOwner,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  mock_model : Bool,
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  source_free_max_work~ : Int32? = None,
+  query_time~ : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )? = None,
+  compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+) -> Result[
+  ClientInstalledManagedSourceFreePreparation,
+  ClientInstalledManagedRunIssue,
+] {
+  guard client_local_source_free_max_work(source_free_max_work) is Some(_) else {
+    return Err(Unsupported)
+  }
+
+  let graph = installed_managed_owner_graph(owner)
+  if !installed_managed_owner_shape_supported(
+      owner,
+      mock_model,
+      model~,
+      model_graphs~,
+      content~,
+    ) ||
+    @strategy.graph_captured_prefix(graph) != 0 ||
+    !@strategy.graph_source_free_inputs_complete(graph) {
+    return Err(Unsupported)
+  }
+  let task_count = @strategy.graph_task_count(graph)
+  if task_count < 1 {
+    return Err(Unsupported)
+  }
+  let sequences = match
+    prepare_client_local_sequences_owned(
+      owner,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      query_time~,
+      source_free_max_work~,
+      compilation_limits~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if sequences.length() != task_count {
+    return Err(Unsupported)
+  }
+  let (capacity_plan, capacity) = match
+    quote_installed_compute(
+      owner,
+      graph,
+      sequences,
+      client_local_owner_sequence_limits(owner).max_rows,
+      0,
+      content~,
+      source_free_max_work~,
+    ) {
+    Ok(quote) => quote
+    Err(issue) => return Err(issue)
+  }
+  Ok({
+    owner,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    sequences,
+    capacity_plan,
+    configuration: None,
+    compilation: None,
+    _observed_query_time: query_time,
+    limits: capacity.limits,
+    provider_retained_bytes: capacity.provider_retained,
+    provider_execution_bytes: capacity.provider_execution,
+  })
+}
+
+///|
+// Both fixed purposes configure their same original sequences once. This
+// neither selects a purpose nor constructs a second Plan/Resource owner.
+fn attach_installed_compute_configuration(
+  prepared : @publication_host.PreparedClientProgram,
+  original : ClientInstalledManagedSourceFreePreparation,
+  retained_output : Bool,
+  provider_factory : (@execution.ExecutionCapacity) -> Array[
+    @local.ManagedProvider,
+  ],
+  work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
+) -> Result[
+  ClientInstalledManagedSourceFreePreparation,
+  ClientInstalledManagedRunIssue,
+] {
+  let compute = prepare_installed_compute_preparation(
+    Pure(prepared),
+    Some(original),
+    original.sequences,
+    installed_capture_rows(
+      prepared,
+      @publication_host.prepared_client_graph(prepared),
+      [],
+      [],
+    ),
+    [],
+    [],
+    [],
+    retained_output,
+    provider_factory,
+    work_policy~,
+  )
+  // Keep the configured module on the admitted sequence original.
+  compute.map(selected => {
+    ..original,
+    configuration: Some(selected.configuration),
+    limits: selected.limits,
   })
 }

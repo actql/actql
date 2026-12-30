@@ -2230,7 +2230,7 @@ test "ordinary Core constructor retains work origin while equal legacy limits re
   )
   assert_eq(calls.val, before)
   let assets = @publication_host.client_local_product_assets()
-  let legacy = source_free_installed_managed_preparation_owned(
+  let legacy = prepare_installed_zero_acquisition_plan(
     Pure(prepared),
     request_program_module_contracts(),
     assets.values,
@@ -2238,12 +2238,9 @@ test "ordinary Core constructor retains work origin while equal legacy limits re
     assets.ordered,
     false,
   ).unwrap()
-  let legacy = configure_installed_source_free_preparation(
-    prepared,
-    legacy,
-    true,
-    _ => [],
-  ).unwrap()
+  let legacy = attach_installed_compute_configuration(prepared, legacy, true, _ => {
+    []
+  }).unwrap()
   assert_eq(
     @local_driver.local_dispatch_preparation_work_policy(
       legacy.configuration.unwrap().dispatch,

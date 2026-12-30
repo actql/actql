@@ -185,6 +185,7 @@ pub(all) enum ClientInstalledManagedRunIssue {
   Sequence(@lower.SequenceIssue)
   SerializationPrefix(ClientSerializationPrefixIssue)
   MetadataCapacityUnavailable
+  ComputeStartup(@strategy.RunIssue)
   // Original step ordinal and selected work ceiling, not measured demand.
   RuntimeFragmentWorkLimit(Int32, Int32)
   DependencyInventory(@publication.CapturedEffectDependencyIssue)
@@ -400,121 +401,6 @@ fn installed_managed_owner_shape_supported(
 }
 
 ///|
-fn source_free_installed_managed_preparation_owned(
-  owner : ClientLocalSequenceOwner,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  mock_model : Bool,
-  model~ : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
-  content~ : ClientInstalledEffectContentPreparation? = None,
-  source_free_max_work~ : Int32? = None,
-  query_time~ : (
-    @publication_host.ClientQueryTimePreparation,
-    @publication_host.ClientRequestIdentity,
-  )? = None,
-  compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
-) -> Result[
-  ClientInstalledManagedSourceFreePreparation,
-  ClientInstalledManagedRunIssue,
-] {
-  guard client_local_source_free_max_work(source_free_max_work) is Some(_) else {
-    return Err(Unsupported)
-  }
-
-  let graph = installed_managed_owner_graph(owner)
-  if !installed_managed_owner_shape_supported(
-      owner,
-      mock_model,
-      model~,
-      model_graphs~,
-      content~,
-    ) ||
-    @strategy.graph_captured_prefix(graph) != 0 ||
-    !@strategy.graph_source_free_inputs_complete(graph) {
-    return Err(Unsupported)
-  }
-  let task_count = @strategy.graph_task_count(graph)
-  if task_count < 1 {
-    return Err(Unsupported)
-  }
-  let sequences = match
-    prepare_client_local_sequences_owned(
-      owner,
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      query_time~,
-      source_free_max_work~,
-      compilation_limits~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if sequences.length() != task_count {
-    return Err(Unsupported)
-  }
-  let inputs = Array::make(task_count, 0)
-  for index in 0..<@strategy.graph_data_count(graph) {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return Err(Unsupported)
-    }
-    let consumer = @strategy.data_edge_consumer(edge)
-    if consumer < 0 || consumer >= task_count {
-      return Err(Unsupported)
-    }
-    inputs[consumer] += 1
-  }
-  let max_rows = client_local_owner_sequence_limits(owner).max_rows
-  let meter_unbounded_inner_join = owner is Pure(prepared) &&
-    @publication_host.prepared_client_meters_inner_join(prepared)
-  let capacity_plan = client_local_capacity_plan(
-    sequences,
-    max_rows,
-    // All validated source-free graphs use the same task growth owner.
-    // Model, Content and Effect keep their separate physical obligations.
-    scalar_values=true,
-    graph=Some(graph),
-    meter_unbounded_inner_join~,
-    content~,
-    source_free_max_work~,
-  )
-  // Preserve the failed required quote before entering provider construction.
-  // Neither a genuine zero nor a graph-less calculator means quote failure.
-  if capacity_plan.metadata_quote is MetadataUnavailable {
-    return Err(MetadataCapacityUnavailable)
-  }
-  guard client_local_sequence_capacity(
-      sequences,
-      task_count,
-      capacity_plan=Some(capacity_plan),
-      retained_inputs=Some(inputs),
-      max_rows~,
-    )
-    is Some((limits, provider_retained_bytes, provider_execution_bytes)) else {
-    return Err(Unsupported)
-  }
-  Ok({
-    owner,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    sequences,
-    capacity_plan,
-    configuration: None,
-    compilation: None,
-    _observed_query_time: query_time,
-    limits,
-    provider_retained_bytes,
-    provider_execution_bytes,
-  })
-}
-
-///|
 /// Retain the actual selected module before its Run exists. The caller must
 /// already fund factory/module/control construction on its original initial
 /// preparation; the returned execution limits do not pay for that overlap.
@@ -534,26 +420,35 @@ pub fn prepare_installed_managed_source_free_with_contracts(
     @publication_host.ClientRequestIdentity,
   )? = None,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  requirements~ : ClientLocalRequirements? = None,
 ) -> Result[
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  let original = match
-    source_free_installed_managed_preparation_owned(
-      Pure(prepared),
-      installed_contracts,
-      values_body,
-      fragment_body,
-      ordered_body,
-      false,
-      query_time~,
-      source_free_max_work~,
-      compilation_limits~,
-    ) {
+  let draft = match requirements {
+    Some(quote) =>
+      installed_preparation_from_runtime_requirements(
+        prepared, installed_contracts, values_body, fragment_body, ordered_body,
+        quote, query_time, compilation_limits, source_free_max_work,
+      )
+    None =>
+      prepare_installed_zero_acquisition_plan(
+        Pure(prepared),
+        installed_contracts,
+        values_body,
+        fragment_body,
+        ordered_body,
+        false,
+        query_time~,
+        source_free_max_work~,
+        compilation_limits~,
+      )
+  }
+  let original = match draft {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  configure_installed_source_free_preparation(
+  attach_installed_compute_configuration(
     prepared,
     original,
     retained_output,
@@ -563,41 +458,76 @@ pub fn prepare_installed_managed_source_free_with_contracts(
 }
 
 ///|
-// Both fixed purposes configure their same original sequences once. This
-// neither selects a purpose nor constructs a second Plan/Resource owner.
-fn configure_installed_source_free_preparation(
+// The checked runtime tariff is independent of the read timestamp. Bind the
+// invocation to the original generated tasks without reissuing their quote.
+fn installed_preparation_from_runtime_requirements(
   prepared : @publication_host.PreparedClientProgram,
-  original : ClientInstalledManagedSourceFreePreparation,
-  retained_output : Bool,
-  provider_factory : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
-  work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  quote : ClientLocalRequirements,
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+  compilation_limits : @publication_host.ClientPureCompilationLimits?,
+  source_free_max_work : Int32?,
 ) -> Result[
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  let configuration = match
-    prepare_client_local_configuration(
-      @publication_host.prepared_client_graph(prepared),
-      original.capacity_plan,
-      original.provider_retained_bytes,
-      original.provider_execution_bytes,
-      retained_output,
-      provider_factory,
-      work_policy~,
-    ) {
-    Some(value) => value
-    None => return Err(Unsupported)
+  let (bytes, nodes, depth) = @publication_host.prepared_client_artifact_limits(
+    prepared,
+  )
+  guard quote.matches(
+      prepared, installed_contracts, values_body, fragment_body, ordered_body,
+    ) &&
+    quote.capacity_plan.graph_offset == 0 &&
+    quote.capacity_plan.imports.values.max_work ==
+    @execution.materialized_work_limit(source_free_max_work) &&
+    compilation_limits is Some(codec) &&
+    (codec.max_wire_bytes, codec.max_nodes, codec.max_depth) ==
+    (bytes, nodes, depth) else {
+    return Err(ForeignOriginal)
   }
-  let actual = match
-    client_prepared_local_configuration_capacity(configuration, original.limits) {
-    Some(value) => value
-    None => return Err(Unsupported)
+  let sequences = match query_time {
+    None => quote.sequences
+    Some((original, request)) => {
+      let bound = Array(capacity=quote.sequences.length())
+      for task, sequence in quote.sequences {
+        match
+          @publication_host.bind_client_query_time_sequence(
+            prepared,
+            task,
+            sequence,
+            original,
+            request,
+            LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+            LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
+          ) {
+          Err(_) => return Err(ForeignOriginal)
+          Ok(value) => bound.push(value)
+        }
+      }
+      bound
+    }
   }
-  // The raw sequence/policy inputs remain the same originals. The actual
-  // selected module and its sealed IO envelopes replace a late factory call.
-  Ok({ ..original, configuration: Some(configuration), limits: actual.limits, })
+  Ok({
+    owner: Pure(prepared),
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    sequences,
+    capacity_plan: { ..quote.capacity_plan, sequences, },
+    configuration: None,
+    compilation: None,
+    _observed_query_time: query_time,
+    limits: quote.capacity.limits,
+    provider_retained_bytes: quote.capacity.provider_retained,
+    provider_execution_bytes: quote.capacity.provider_execution,
+  })
 }
 
 ///|
@@ -791,7 +721,7 @@ fn installed_managed_run_requirements_owned(
       return Err(Unsupported)
     }
     let original = match
-      source_free_installed_managed_preparation_owned(
+      prepare_installed_zero_acquisition_plan(
         owner, installed_contracts, values_body, fragment_body, ordered_body, mock_model,
       ) {
       Ok(value) => value
@@ -1357,7 +1287,7 @@ fn prepare_installed_managed_run_ledger_owned(
       }
       None => {
         let original = match
-          source_free_installed_managed_preparation_owned(
+          prepare_installed_zero_acquisition_plan(
             owner,
             installed_contracts,
             values_body,
@@ -1462,40 +1392,8 @@ pub fn open_installed_managed_source_free_host(
     return Err(AlreadyBound)
   }
   value.source_free_opening = true
-  let opened = open_installed_managed_source_free_host_original(
-    value,
-    prepared,
-    request,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    retained_output,
-    provider_factory~,
-  )
-  value.source_free_opening = false
-  opened
-}
-
-///|
-fn open_installed_managed_source_free_host_original(
-  value : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  retained_output : Bool,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ] = _ => [],
-) -> Result[
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue]?,
-  ClientInstalledManagedRunIssue,
-] {
-  if value.source_free_captured is Some(_) {
-    return Err(AlreadyBound)
+  defer {
+    value.source_free_opening = false
   }
   if !value.reads.is_empty() {
     return Err(Unsupported)
@@ -1525,62 +1423,44 @@ fn open_installed_managed_source_free_host_original(
     Err(issue) => return Err(issue)
     Ok(ledger) => ledger
   }
-  if value.source_free_preparation is Some(original) &&
-    original.configuration is Some(configuration) {
-    let run = match
-      @strategy.open_source_free_dag(
-        @publication_host.prepared_client_graph(prepared),
-        ledger,
-      ) {
-      Ok(value) => value
-      Err(_) => return Ok(None)
-    }
-    // The existing Run owner retains its only issued graph before binding.
-    // A failed bind or reentrant current change cannot authorize another open.
-    value.source_free_captured = Some(run)
-    let host = bind_client_local_configuration(
-      run, configuration, 1L, 0L, 0L, 0L,
-    )
-    match require_installed_managed_run(value) {
-      Err(issue) => {
-        ignore(reject_client_local_run(run))
-        return Err(issue)
+  guard value.source_free_preparation is Some(original) else {
+    return Err(ForeignOriginal)
+  }
+  let configured = match original.configuration {
+    Some(configuration) => configuration
+    None => {
+      if installed_contracts.original.registry_body.length() > 100000 ||
+        values_body.length() > 100000 {
+        return Ok(None)
       }
-      Ok(parent) =>
-        if !physical_equal(parent, ledger) {
-          ignore(reject_client_local_run(run))
-          return Err(ForeignOriginal)
+      match
+        attach_installed_compute_configuration(
+          prepared, original, retained_output, provider_factory,
+        ) {
+        Ok(selected) => {
+          guard selected.configuration is Some(configuration) else {
+            return Ok(None)
+          }
+          configuration
         }
+        Err(issue) => return Err(issue)
+      }
     }
-    return Ok(host)
   }
-  // Explicit unconverted raw preparation callers keep their existing path.
-  // A nominal preprepared Run cannot reach this branch: begin_prepared above
-  // requires its actual configuration. No failure falls back into this path.
-  let opened = open_checked_local_host(
-    prepared,
-    None,
-    installed_contracts,
-    values_body,
-    1L,
-    0L,
-    0L,
-    0L,
-    fragment_body~,
-    ordered_body~,
-    retained_output~,
-    provider_factory~,
-    acquisition_ledger=Some(ledger),
-    source_free_preparation=value.source_free_preparation,
-  )
-  // Capture provenance at the actual issuer, never from a caller-provided
-  // graph, CID or merely equal Ledger. A second open cannot replace it.
-  if opened is Some(host) {
-    value.source_free_captured = Some(
-      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
-    )
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (host, _, _) = open_current_installed_compute(
+    value,
+    ledger,
+    configured,
+    original.sequences,
+    () => @strategy.open_source_free_dag(graph, ledger),
+  ) catch {
+    Managed(issue) => return Err(issue)
+    Run(issue) => return Err(ComputeStartup(issue))
+    Configuration => return Ok(None)
+    _ => return Err(Unsupported)
   }
-  Ok(opened)
+  Ok(Some(host))
 }
 
 ///|

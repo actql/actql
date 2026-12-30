@@ -1190,6 +1190,7 @@ fn InstalledLocalSubmission::adopt_run(
     InstalledLocalSubmissionIssue,
   ])?,
   source_free_max_work~ : Int32? = None,
+  requirements~ : @client.ClientLocalRequirements? = None,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
   guard self.parent is Some(parent) else { return Err(Configuration) }
   self.with_request_preparation(journal, () => {
@@ -1215,6 +1216,7 @@ fn InstalledLocalSubmission::adopt_run(
           () => self.body = None,
           whole_plan~,
           source_free_max_work~,
+          requirements~,
         )
         .map_err(installed_local_computation_request_issue),
       )
@@ -1690,6 +1692,7 @@ async fn InstalledLocalSubmission::run_computation(
           request,
           run,
           prepare_capture,
+          requirements=inputs.values.bind(values => values.requirements),
           source_free_max_work=installation.source_free.bind(values => {
             values.max_work
           }),

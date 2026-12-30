@@ -576,6 +576,12 @@ priv struct LocalSequenceFragmentInventory {
 }
 
 ///|
+const LOCAL_SEQUENCE_CONSTRUCTION_WORK : Int32 = 100000
+
+///|
+const LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES : Int32 = 10000
+
+///|
 fn prepare_client_local_sequences_owned(
   prepared : ClientLocalSequenceOwner,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -637,8 +643,6 @@ fn prepare_client_local_sequences_owned(
   }
   // Generated-sequence and QueryTime APIs take wiring work and entry counts,
   // not artifact bytes/nodes. Keep their original independent recipe bounds.
-  let sequence_construction_work = 100000
-  let sequence_construction_entries = 10000
   let graph = match prepared {
     Pure(value) => @publication_host.prepared_client_graph(value)
     Effect(value) =>
@@ -993,8 +997,8 @@ fn prepare_client_local_sequences_owned(
         sequence,
         contexts,
         [@lower.node_id(node)],
-        sequence_construction_work,
-        sequence_construction_entries,
+        LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+        LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
       ).map_err(issue => {
         @publication_host.ClientTaskSequenceIssue::Generated(issue)
       })
@@ -1009,8 +1013,8 @@ fn prepare_client_local_sequences_owned(
         sequence,
         contexts,
         [@lower.node_id(node)],
-        sequence_construction_work,
-        sequence_construction_entries,
+        LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+        LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
       ).map_err(issue => {
         @publication_host.ClientTaskSequenceIssue::Generated(issue)
       })
@@ -1023,8 +1027,8 @@ fn prepare_client_local_sequences_owned(
             contracts,
             contexts,
             task_limits,
-            sequence_construction_work,
-            sequence_construction_entries,
+            LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+            LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
             prepared_sequence=Some(sequence),
           )
         Effect(value) =>
@@ -1034,8 +1038,8 @@ fn prepare_client_local_sequences_owned(
             contracts,
             contexts,
             task_limits,
-            sequence_construction_work,
-            sequence_construction_entries,
+            LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+            LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
             prepared_sequence=Some(sequence),
           )
       }
@@ -1080,13 +1084,23 @@ fn prepare_client_local_sequences_owned(
         let bound = match prepared {
           Pure(value) =>
             @publication_host.bind_client_query_time_sequence(
-              value, task, sequence, original, request, sequence_construction_work,
-              sequence_construction_entries,
+              value,
+              task,
+              sequence,
+              original,
+              request,
+              LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+              LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
             )
           Effect(value) =>
             @publication_host.bind_client_effect_query_time_sequence(
-              value, task, sequence, original, request, sequence_construction_work,
-              sequence_construction_entries,
+              value,
+              task,
+              sequence,
+              original,
+              request,
+              LOCAL_SEQUENCE_CONSTRUCTION_WORK,
+              LOCAL_SEQUENCE_CONSTRUCTION_ENTRIES,
             )
         }
         match bound {

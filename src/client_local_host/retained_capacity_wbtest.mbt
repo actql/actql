@@ -392,7 +392,7 @@ test "Source-free whole-run maximum does not veto finite runtime admission" {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let original = source_free_installed_managed_preparation_owned(
+  let original = prepare_installed_zero_acquisition_plan(
     Pure(prepared),
     contracts,
     assets.values,

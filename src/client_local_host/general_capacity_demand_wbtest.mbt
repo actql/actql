@@ -73,7 +73,7 @@ test "closed text UNION keeps its checked finite demand through installed prepar
   let retained = tasks.to_int64() *
     (provider + exports + plan.metadata_retained_bytes) +
     ports.to_int64() * imports
-  let original = source_free_installed_managed_preparation_owned(
+  let original = prepare_installed_zero_acquisition_plan(
     Pure(prepared),
     installed,
     assets.values,
@@ -321,7 +321,7 @@ test "closed nested value demand keeps the original bounded rectangle instead of
   assert_true(client_local_capacity_plan_matches(plan, sequences, rows))
   // Actual original Local compiler/provider consumer, with its own explicit
   // component Ledger. This is not an ordinary Host admission or normal ABI.
-  let original = source_free_installed_managed_preparation_owned(
+  let original = prepare_installed_zero_acquisition_plan(
       Pure(prepared),
       installed,
       assets.values,
@@ -497,7 +497,7 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
   )
-  let preliminary = source_free_installed_managed_preparation_owned(
+  let preliminary = prepare_installed_zero_acquisition_plan(
       Pure(prepared),
       installed,
       assets.values,
@@ -507,7 +507,7 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
     )
     .to_option()
     .unwrap()
-  let original = configure_installed_source_free_preparation(
+  let original = attach_installed_compute_configuration(
     prepared,
     preliminary,
     true,

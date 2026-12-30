@@ -458,4 +458,34 @@ test "runtime admission keeps a caller's smaller retained byte budget" {
     .unwrap()
     .unwrap()
   assert_eq(selected.maximum_limits(), supplied)
+  let (bytes, nodes, depth) = @publication_host.prepared_client_artifact_limits(
+    prepared,
+  )
+  let installed = prepare_installed_managed_source_free_with_contracts(
+    prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    retained_output=false,
+    provider_factory=_ => [],
+    compilation_limits=Some({
+      ..@publication_host.client_standard_pure_compilation_limits(),
+      max_wire_bytes: bytes,
+      max_nodes: nodes,
+      max_depth: depth,
+    }),
+    requirements=Some(selected),
+  ).unwrap()
+  assert_true(physical_equal(installed.sequences, selected.sequences))
+  assert_true(
+    prepare_bounded_source_free_runtime_requirements(
+      prepared,
+      contracts,
+      assets,
+      { ..supplied, transfer_bytes: supplied.transfer_bytes - 1L, },
+      use_supplied_runtime_budget=true,
+    )
+    is Ok(None),
+  )
 }

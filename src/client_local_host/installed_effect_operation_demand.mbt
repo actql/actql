@@ -690,7 +690,7 @@ pub fn prepare_installed_effect_managed_source_plan(
   let source_free = if @strategy.graph_captured_prefix(graph) == 0 {
     Some(
       match
-        source_free_installed_managed_preparation_owned(
+        prepare_installed_zero_acquisition_plan(
           Effect(prepared),
           installed_contracts,
           values_body,

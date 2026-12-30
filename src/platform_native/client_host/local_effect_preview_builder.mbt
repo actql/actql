@@ -51,6 +51,7 @@ pub fn native_local_effect_dependency_inventory_detail(
     Sequence(_) => "Sequence"
     SerializationPrefix(_) => "SerializationPrefix"
     MetadataCapacityUnavailable => "MetadataCapacityUnavailable"
+    ComputeStartup(_) => "ComputeStartup"
     RuntimeFragmentWorkLimit(_, _) => "RuntimeFragmentWorkLimit"
     DependencyInventory(issue) =>
       "DependencyInventory(" +

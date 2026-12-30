@@ -962,11 +962,15 @@ fn open_installed_managed_capture_host_owned(
     Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
-  let run = match open(plan, ledger) {
-    Err(issue) => raise Run(issue)
-    Ok(run) => run
-  }
-  bind_retained_installed_capture_host(value, plan, ledger, run, bind_compute~)
+  guard plan.configuration is Some(configuration) else { raise Configuration }
+  open_current_installed_compute(
+    value,
+    ledger,
+    configuration,
+    plan.sequences,
+    () => open(plan, ledger),
+    bind=bind_compute.map(prepare => run => prepare(plan, run)),
+  )
 }
 
 ///|
@@ -1176,12 +1180,68 @@ fn bind_retained_installed_capture_host(
     ignore(reject_client_local_run(run))
     raise Configuration
   }
+  bind_current_installed_compute(
+    value,
+    ledger,
+    configuration,
+    plan.sequences,
+    run,
+    bind=bind_compute.map(prepare => run => prepare(plan, run)),
+  )
+}
+
+///|
+fn open_current_installed_compute(
+  value : ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  configuration : ClientPreparedLocalConfiguration,
+  sequences : Array[@execution.GeneratedSequence],
+  open : () -> Result[@strategy.CapturedDAG, @strategy.RunIssue] raise ClientInstalledCaptureHostIssue,
+  bind~ : ((@strategy.CapturedDAG) -> Result[
+    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+    Error,
+  ])? = None,
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
+  let run = match open() {
+    Err(issue) => raise Run(issue)
+    Ok(run) => run
+  }
+  bind_current_installed_compute(
+    value,
+    ledger,
+    configuration,
+    sequences,
+    run,
+    bind~,
+  )
+}
+
+///|
+fn bind_current_installed_compute(
+  value : ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  configuration : ClientPreparedLocalConfiguration,
+  sequences : Array[@execution.GeneratedSequence],
+  run : @strategy.CapturedDAG,
+  bind~ : ((@strategy.CapturedDAG) -> Result[
+    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+    Error,
+  ])? = None,
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   value.source_free_captured = Some(run)
   let host : Result[
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
     ClientInstalledCaptureHostIssue,
-  ] = match bind_compute {
-    Some(bind) => bind(plan, run).map_err(issue => Compute(issue))
+  ] = match bind {
+    Some(bind) => bind(run).map_err(issue => Compute(issue))
     None =>
       match
         bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L) {
@@ -1205,7 +1265,7 @@ fn bind_retained_installed_capture_host(
       ignore(reject_client_local_run(run))
       raise issue
     }
-    Ok(host) => (host, run, plan.sequences)
+    Ok(host) => (host, run, sequences)
   }
 }
 

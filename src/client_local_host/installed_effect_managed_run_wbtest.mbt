@@ -127,7 +127,7 @@ test "installed Effect quotes the checked 200-row Values demand for Compute" {
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let original = source_free_installed_managed_preparation_owned(
+  let original = prepare_installed_zero_acquisition_plan(
     Effect(prepared),
     contracts,
     source_query_original_values,

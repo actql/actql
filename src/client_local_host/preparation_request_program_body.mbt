@@ -627,6 +627,7 @@ pub fn[I] prepare_request_program_module_body(
     @publication.PublicationContract,
   )? = None,
   runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  requirements~ : ClientLocalRequirements? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   prepare_request_program_module_body_owned(
     owner,
@@ -640,6 +641,7 @@ pub fn[I] prepare_request_program_module_body(
     invocation~,
     source_free_max_work~,
     runtime_compilation_limits~,
+    requirements~,
   )
 }
 
@@ -785,6 +787,7 @@ fn[I] prepare_request_program_module_body_owned(
     @publication.PublicationContract,
   )? = None,
   runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+  requirements~ : ClientLocalRequirements? = None,
   dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
@@ -889,6 +892,7 @@ fn[I] prepare_request_program_module_body_owned(
                   query_time~,
                   source_free_max_work~,
                   compilation_limits=runtime_compilation_limits,
+                  requirements~,
                 ) {
                 Err(issue) => return Err(Installed(issue))
                 Ok(value) => {

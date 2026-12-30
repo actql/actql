@@ -92,6 +92,7 @@ fn[I] adopt_original_local_values_request(
   request : @host.ClientRequestIdentity,
   run : NativeLocalValuesRunDefinition,
   source_free_max_work~ : Int32? = None,
+  requirements~ : @local.ClientLocalRequirements? = None,
 ) -> Result[@local.ClientInstalledManagedRun, NativeLocalValuesRequestIssue] {
   let limits = @local.request_program_compilation_limits(owner, input) catch {
     issue => return Err(Limits(issue))
@@ -116,6 +117,7 @@ fn[I] adopt_original_local_values_request(
     invocation~,
     runtime_compilation_limits=Some(limits),
     source_free_max_work~,
+    requirements~,
   ) catch {
     issue => return Err(Plan(issue))
   }
@@ -186,6 +188,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
   returned : () -> Unit,
   whole_plan~ : @local.ClientInstalledManagedCapturePlan? = None,
   source_free_max_work~ : Int32? = None,
+  requirements~ : @local.ClientLocalRequirements? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeLocalComputationRequestIssue,
@@ -215,6 +218,7 @@ pub fn[I] NativeLocalValuesRunDefinition::adopt_computation_request(
     request,
     self,
     source_free_max_work~,
+    requirements~,
   ).map_err(issue => ComputationValuesRequest(issue))
 }
 

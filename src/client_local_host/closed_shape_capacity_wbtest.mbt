@@ -77,7 +77,7 @@ test "closed checked Values derive their row envelopes" {
       )
     }
     assert_true(
-      source_free_installed_managed_preparation_owned(
+      prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         prepare_installed_sequence_contracts(
           assets.registry,
@@ -191,7 +191,7 @@ test "Values and Cross JOIN admit 1001 small rows without a Host relation ceilin
     let prepared = preparation_with_relation_row_policy(cross_join, None).unwrap()
     assert_eq(@publication_host.prepared_client_values_max_rows(prepared), 1001)
     assert_true(
-      source_free_installed_managed_preparation_owned(
+      prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         contracts,
         assets.values,

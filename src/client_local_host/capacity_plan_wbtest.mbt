@@ -251,7 +251,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
     let retained = tasks.to_int64() *
       (provider + export_bytes + plan.metadata_retained_bytes) +
       ports.to_int64() * import_bytes
-    let accepted = source_free_installed_managed_preparation_owned(
+    let accepted = prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         prepare_installed_sequence_contracts(
           assets.registry,
@@ -386,7 +386,7 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       "PROOF_INVENTORY tasks=\{tasks} original_owners=\{inventory._observed_owner_count} work=\{inventory._observed_work_used}",
     )
 
-    let admitted = source_free_installed_managed_preparation_owned(
+    let admitted = prepare_installed_zero_acquisition_plan(
         Pure(prepared),
         prepare_installed_sequence_contracts(
           assets.registry,

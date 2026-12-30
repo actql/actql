@@ -414,6 +414,10 @@ fn prepare_native_client_local_values_work(
           model,
           backing=Some(backing),
         ) {
+        Err(ComputeStartup(issue)) =>
+          return Err(
+            local_values_work_failure(Execution(Driver(Execution(issue)))),
+          )
         Err(_) => return Err(local_values_work_failure(Configuration))
         Ok(value) => value
       }

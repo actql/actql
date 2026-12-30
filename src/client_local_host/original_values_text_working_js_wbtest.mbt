@@ -109,7 +109,7 @@ test "original few long Values retain their complete text working demand" {
     )
     is None,
   )
-  let original = source_free_installed_managed_preparation_owned(
+  let original = prepare_installed_zero_acquisition_plan(
     Pure(prepared),
     installed,
     assets.values,
@@ -380,6 +380,7 @@ fn original_bound_text_working_case(mode : Int32) -> Unit raise {
       let detail = match issue {
         InsufficientCapacity => "InsufficientCapacity"
         MetadataCapacityUnavailable => "MetadataCapacityUnavailable"
+        ComputeStartup(_) => "ComputeStartup"
         RuntimeFragmentWorkLimit(step, work) =>
           "RuntimeFragmentWorkLimit:" +
           step.to_string() +

@@ -96,7 +96,7 @@ test "closed Carrier facts configure every original task without replacing provi
       )
       is None,
     )
-    let original = source_free_installed_managed_preparation_owned(
+    let original = prepare_installed_zero_acquisition_plan(
       Pure(prepared),
       installed,
       assets.values,
