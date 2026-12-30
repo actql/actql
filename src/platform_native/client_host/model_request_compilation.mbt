@@ -120,16 +120,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_compilati
   result_policy_wire : String,
   has_source : Bool,
   in_preparation : (() -> Result[Unit, Issue]) -> Result[Unit, Issue],
-  bind : (@host.ClientInferOccurrence) -> Result[
+  bind : (NativeModelHttpPlan, @host.ClientInferOccurrence) -> Result[
     (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
     Issue,
   ],
   refuse : (NativeLocalModelPlanningIssue) -> Issue,
 ) -> Result[NativeLocalModelCompilationPlan, Issue] {
   let count = occurrences.length()
+  let http_plan : NativeModelHttpPlan = { configurations: None, }
   let mut selected = None
   for index, occurrence in occurrences {
-    let (execution, installation) = match bind(occurrence) {
+    let (execution, installation) = match bind(http_plan, occurrence) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -366,20 +367,56 @@ pub fn NativeOriginalModelHttpExecutionIssue::transport_issue(
 }
 
 ///|
-/// Repeated occurrences in one Program reuse its selected configuration's
-/// first admitted execution. The SDK's single occurrence needs no cache.
-pub fn NativeLocalJournalCapture::select_original_model_http_execution(
+/// The plan owns one table for its original checked configurations. Each
+/// occurrence still binds under the original Read and verifies its own Task.
+struct NativeModelHttpPlan {
+  mut configurations : (
+    Array[NativeModelHttpConfiguration],
+    Array[NativeModelHttpExecution?],
+  )?
+}
+
+///|
+fn NativeLocalJournalCapture::select_original_model_http_execution(
   self : Self,
+  plan : NativeModelHttpPlan,
   occurrence : @host.ClientInferOccurrence,
   configurations : Array[NativeModelHttpConfiguration],
   limits : @environment.ModelTaskLimits,
-  originals~ : Array[NativeModelHttpExecution?]? = None,
 ) -> Result[NativeModelHttpExecution, NativeOriginalModelHttpExecutionIssue] {
   guard select_native_model_http_configuration(occurrence, configurations)
     is Some(index) else {
     return Err(ModelHttpSelection)
   }
-  let original = originals.bind(values => values.get(index).bind(value => value))
+  let executions = match plan.configurations {
+    Some((original, executions)) => {
+      guard physical_equal(original, configurations) else {
+        return Err(ModelHttpBinding(ForeignOriginal))
+      }
+      executions
+    }
+    None => {
+      let slots = configurations.length().to_int64()
+      guard @execution.preparation_representation_cost({
+          record_headers: 2L + slots,
+          reference_slots: 2L * slots + 2L,
+          scalar_words: 2L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        })
+        is Some(retained) else {
+        return Err(ModelHttpBinding(ForeignOriginal))
+      }
+      if self.fund_model_http_material_in_original_read(retained, retained)
+        is Err(issue) {
+        return Err(ModelHttpBinding(issue))
+      }
+      let executions = Array::make(configurations.length(), None)
+      plan.configurations = Some((configurations, executions))
+      executions
+    }
+  }
+  let original = executions[index]
   self
   .prepare_model_http_execution_in_original_read(
     configurations[index],
@@ -389,8 +426,8 @@ pub fn NativeLocalJournalCapture::select_original_model_http_execution(
   )
   .map_err(issue => ModelHttpBinding(issue))
   .map(execution => {
-    if originals is Some(values) && original is None {
-      values[index] = Some(execution)
+    if original is None {
+      executions[index] = Some(execution)
     }
     execution
   })
@@ -402,11 +439,10 @@ pub fn NativeLocalJournalCapture::select_original_model_http_execution(
 pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
+  plan : NativeModelHttpPlan,
   configurations : Array[NativeModelHttpConfiguration],
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
-  originals~ : Array[NativeModelHttpExecution?]? = None,
-  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[
   (NativeModelHttpExecution, NativeModelHttpInstallation),
   NativeOriginalModelHttpExecutionIssue,
@@ -416,14 +452,11 @@ pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_re
   }
   self
   .select_original_model_http_execution(
-    occurrence,
-    configurations,
-    limits,
-    originals~,
+    plan, occurrence, configurations, limits,
   )
   .bind(execution => {
-    let admitted = match diagnostic_ceiling {
-      Some(ceiling) =>
+    let admitted = match runtime.model_transport {
+      NativeCommandModelTransport(ceiling) =>
         self.admit_model_http_installation_in_original_read(
           runtime,
           execution,
@@ -431,7 +464,7 @@ pub fn NativeLocalJournalCapture::prepare_native_model_occurrence_in_original_re
           limits.bodies,
           ceiling,
         )
-      None =>
+      RuntimeWithoutNativeModelTransport =>
         self.admit_saved_model_http_installation_in_original_read(
           runtime,
           execution,

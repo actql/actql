@@ -538,7 +538,6 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
         .bind(project => project.mock_declarations)
         .bind(declared => declared.file_sources),
       ),
-      diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
     )
     match models {
       Ok(value) => Some(value)

@@ -935,7 +935,6 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
   registered~ : NativeRegisteredEffectPlan? = None,
   listings~ : NativeLocalListingOrigins,
-  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Array[NativeLocalEffectModelInput], E] {
   let mut occurrences = []
   match
@@ -957,35 +956,12 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
     Ok(value) => value
     Err(issue) => return Err(refuse(Configuration(issue)))
   }
-  let slots = configurations.length().to_int64()
-  guard @execution.preparation_representation_cost({
-      record_headers: 2L + slots,
-      reference_slots: 2L * slots + 2L,
-      scalar_words: 2L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(retained) else {
-    return Err(refuse(Bounds))
-  }
-  match self.fund_model_http_material_in_original_read(retained, retained) {
-    Ok(_) => ()
-    Err(issue) => return Err(refuse(Configuration(issue)))
-  }
-  let originals : Array[NativeModelHttpExecution?] = Array::make(
-    configurations.length(),
-    None,
-  )
+  let http_plan : NativeModelHttpPlan = { configurations: None, }
   let mut models = None
   for index, occurrence in occurrences {
     let (execution, installation) = match
       self.prepare_native_model_occurrence_in_original_read(
-        runtime,
-        configurations,
-        occurrence,
-        limits,
-        originals=Some(originals),
-        diagnostic_ceiling~,
+        runtime, http_plan, configurations, occurrence, limits,
       ) {
       Ok(value) => value
       Err(issue) => return Err(refuse(Selection(issue)))

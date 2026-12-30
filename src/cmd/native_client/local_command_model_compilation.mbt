@@ -180,7 +180,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         is Some(mock) else {
         stop("LocalOriginalModelUnavailable")
       }
-      occurrence => {
+      (_, occurrence) => {
         mock
         .select_request_mock_model(occurrence, environment, () => {
           capture.configuration_in_original_read()
@@ -220,7 +220,7 @@ fn LocalCommandPreparationOriginal::original_http_model_preparation(
   installations : Array[LocalModelHttpInstallationSettings],
   runtime : LocalPackagedRuntime,
   limits : @compiler_environment.ModelTaskLimits,
-) -> ((@run_host.ClientInferOccurrence) -> Result[
+) -> ((@local_host.NativeModelHttpPlan, @run_host.ClientInferOccurrence) -> Result[
   (
     @compiler_environment.ModelExecutionContract,
     @local_host.NativeLocalEffectModelProvider,
@@ -235,26 +235,14 @@ fn LocalCommandPreparationOriginal::original_http_model_preparation(
       })
     None => self.read_model_http_configurations(capture, installations, limits)
   }
-  // A repeated checked occurrence can borrow only the execution selected
-  // from its exact configuration and by the same Program.
-  let slots = configurations.length().to_int64()
-  let retained = local_host_metadata_price(
-    local_host_metadata_units(2L + slots, 2L * slots + 2L, 2L, 0L),
-  )
-  local_host_metadata_prepare(retained, retained)
-  let original_executions : Array[@local_host.NativeModelHttpExecution?] = Array::make(
-    configurations.length(),
-    None,
-  )
-  occurrence => {
+  (http_plan, occurrence) => {
     capture
     .prepare_native_model_occurrence_in_original_read(
       runtime.physical,
+      http_plan,
       configurations,
       occurrence,
       limits,
-      originals=Some(original_executions),
-      diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
     )
     .map_err(issue => ModelPreparationOccurrence(issue))
     .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))

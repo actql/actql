@@ -94,7 +94,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
       result_policy_wire,
       @host.prepared_client_has_checked_sources(prepared),
       step => self.with_request_preparation(journal, step),
-      occurrence => {
+      (http_plan, occurrence) => {
         if route is MockRoute {
           return journal
             .prepare_sdk_mock_model_occurrence(occurrence)
@@ -141,7 +141,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
               }
               journal
               .prepare_native_model_occurrence_in_original_read(
-                runtime, originals, occurrence, limits,
+                runtime, http_plan, originals, occurrence, limits,
               )
               .map_err(issue => {
                 ModelWork(

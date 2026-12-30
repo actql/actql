@@ -150,6 +150,7 @@ pub(all) enum NativeStaticModelIssue {
 priv struct StaticModelRead {
   journal : NativeLocalJournalCapture
   settings : NativeStaticModelSettings
+  http_plan : NativeModelHttpPlan
   mut configurations : Array[NativeModelHttpConfiguration]?
 }
 
@@ -215,7 +216,12 @@ fn StaticModelRead::select(
   }
   if occurrence is Some(original) {
     return self.journal
-      .select_original_model_http_execution(original, configs, limits)
+      .select_original_model_http_execution(
+        self.http_plan,
+        original,
+        configs,
+        limits,
+      )
       .map(value => Some(value.execution_contract()))
       .map_err(issue => StaticOccurrence(issue))
   }
@@ -237,6 +243,7 @@ pub fn[I] NativeLocalJournalCapture::checked_static_model_tasks(
   let read : StaticModelRead = {
     journal: self,
     settings,
+    http_plan: { configurations: None, },
     configurations: None,
   }
   @local.request_checked_model_tasks_available(
@@ -314,6 +321,7 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
   let read : StaticModelRead = {
     journal: self,
     settings,
+    http_plan: { configurations: None, },
     configurations: None,
   }
   let route = settings.registrations.select(kind)
