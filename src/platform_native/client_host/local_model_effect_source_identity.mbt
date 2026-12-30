@@ -157,9 +157,14 @@ fn NativeLocalFileEffectWork::identify_model_effect_capture(
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   })
   grow_scan(start)
+  // This scan describes the already admitted Source before the Model's input
+  // selection. The Model item limit still applies when building its input.
+  guard @execution_query.captured_source_row_count(source) is Some(source_rows) else {
+    raise NativeLocalFileEffectModelIssue::SourceIdentity(Capture(Unavailable))
+  }
   let scan = @execution_query.start_captured_source_cell_identity(
       source,
-      limits.identity.rows,
+      source_rows,
       limits.output_values,
       limits.identity.wire,
       limits.identity.logical_wire,
