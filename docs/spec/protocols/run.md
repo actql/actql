@@ -1216,7 +1216,7 @@ original borrowed compiler material, emitted structural facts and overlapping
 retention. Parameter identity binding is not permission to disclose parameter
 values. Sample access and control grants remain separate.
 
-<!-- requirement-block: explanation-facts-original-run-reference explanation-facts-saved-originals explanation-facts-missing-not-projected explanation-facts-no-historical-reconstruction -->
+<!-- requirement-block: explanation-facts-original-run-reference explanation-facts-saved-originals explanation-facts-missing-not-projected explanation-facts-confirmed-refusal explanation-facts-no-historical-reconstruction -->
 `actql-run-explanation-view/0.1` MUST bind the complete original Run reference.
 A saved read MUST use retained originals from the same authorized read.
 When available, `plan_view` holds the saved compiler Plan and can accompany

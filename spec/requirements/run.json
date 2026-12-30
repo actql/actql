@@ -1412,7 +1412,7 @@
     },
     {
       "requirement_id": "actql.protocol.run/explanation-facts-saved-originals",
-      "statement_sha256": "eeafb664c54353ed8d9887d0d50b8ebac496c17fa672286370645c34d9b6519d",
+      "statement_sha256": "863542eccd6142a08fd5597bac3b9c1b8901e03084505041a0c7b9b803ca2ab8",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -1423,7 +1423,18 @@
     },
     {
       "requirement_id": "actql.protocol.run/explanation-facts-missing-not-projected",
-      "statement_sha256": "0b1b07db34e34c0b9ad608e32c93d4fbde1e4776660fba8ebe1d7b31f36586cf",
+      "statement_sha256": "2da1375daffb7d3509ada4bd69af1486816f88861bb5a88205eea42da0ef5999",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "interactive-run-control",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.protocol.run/explanation-facts-confirmed-refusal",
+      "statement_sha256": "5a86d085190011d22146b1daf1a304711c2c8f350c911ab29202f135292bcefb",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -1434,7 +1445,7 @@
     },
     {
       "requirement_id": "actql.protocol.run/explanation-facts-no-historical-reconstruction",
-      "statement_sha256": "73095c309ceedbf31555e52d47aac98d929fbd141b1c757560df2de132fae86b",
+      "statement_sha256": "93559db3a21b4c43f817854a525f7d4c20fbf4d2e81b063eff05872dc2b3b37d",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",

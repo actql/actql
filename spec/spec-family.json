@@ -2192,7 +2192,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:bb1e81d16a84e3e40d398958edfa6067403973ff55c1131c2db5ec10ec960b19"
+          "document_cid": "sha256:161f4906df34e6cb428282a1fe9dc6cfc88149e723a2c485b407ecfca32aeafa"
         },
         {
           "owner": "actql.protocol.artifacts",
@@ -2265,7 +2265,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:bb1e81d16a84e3e40d398958edfa6067403973ff55c1131c2db5ec10ec960b19"
+          "document_cid": "sha256:161f4906df34e6cb428282a1fe9dc6cfc88149e723a2c485b407ecfca32aeafa"
         }
       ]
     },
@@ -2401,7 +2401,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:bb1e81d16a84e3e40d398958edfa6067403973ff55c1131c2db5ec10ec960b19"
+          "document_cid": "sha256:161f4906df34e6cb428282a1fe9dc6cfc88149e723a2c485b407ecfca32aeafa"
         },
         {
           "owner": "actql.protocol.artifacts",
@@ -2594,7 +2594,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:bb1e81d16a84e3e40d398958edfa6067403973ff55c1131c2db5ec10ec960b19"
+          "document_cid": "sha256:161f4906df34e6cb428282a1fe9dc6cfc88149e723a2c485b407ecfca32aeafa"
         },
         {
           "owner": "actql.protocol.artifacts",
@@ -2604,7 +2604,7 @@
         {
           "owner": "actql.protocol.run",
           "version": "actql/0.1",
-          "document_cid": "sha256:b25172652d077d7c6013c8c89ce9e85cd727db10968c9c5671c82371a10bad29"
+          "document_cid": "sha256:de346732685787efcd2e9183390ec28f43dc026639a064509da4c7d74c975aa5"
         },
         {
           "owner": "actql.protocol.discovery",
