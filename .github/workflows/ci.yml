@@ -88,7 +88,7 @@ jobs:
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'listing256-packed' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
@@ -3831,7 +3831,10 @@ jobs:
     # A successful (or skipped) job under the required name can satisfy branch
     # protection. Never publish Draft-only evidence under that name.
     name: ${{ inputs.diagnostic_job && 'diagnostic-only' || github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'draft-preparation' || 'check' }}
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !inputs.diagnostic_job && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() &&
+      !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux &&
+      (!inputs.diagnostic_job || (inputs.diagnostic_job == 'listing256-packed' && !cancelled() && github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/diagnostics/w-327-2058-first-03' && !inputs.native_macos && !inputs.diagnostic_test_pattern)) }}
     needs: [select-targets, preflight, lint, core, host, host-connectors, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
@@ -3843,17 +3846,44 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: ${{ inputs.diagnostic_job == 'listing256-packed' && 3 || 1 }}
       - name: Set up pinned Node for the required gate and evidence consumers
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.22.0
           cache: npm
       - uses: ./.github/actions/typescript-emit-cache
+        if: ${{ !inputs.diagnostic_job }}
       - name: Prepare original TypeScript gate inputs
+        if: ${{ !inputs.diagnostic_job }}
         run: npm ci
+      - name: Admit the three existing LIST_FILES diagnostic artifacts
+        if: inputs.diagnostic_job == 'listing256-packed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIAGNOSTIC_ROOT: ${{ runner.temp }}/listing256-packed
+        run: |
+          mkdir "$DIAGNOSTIC_ROOT"
+          for id in 18209308854 18208909139 18209043815; do
+            gh api "repos/actql/actql/actions/artifacts/$id" \
+              --jq '{id,name,digest,workflow_run:{id:.workflow_run.id,head_sha:.workflow_run.head_sha}}' \
+              > "$DIAGNOSTIC_ROOT/$id.json"
+            gh api "repos/actql/actql/actions/artifacts/$id/zip" > "$DIAGNOSTIC_ROOT/$id.zip"
+          done
+          python3 scripts/diagnostics/listing256/stage-artifacts.py "$DIAGNOSTIC_ROOT" > "$DIAGNOSTIC_ROOT/verified.json"
+      - name: Exercise the original signed LIST_FILES Model resume once
+        if: inputs.diagnostic_job == 'listing256-packed'
+        run: bash scripts/diagnostics/listing256/run-one.sh "$RUNNER_TEMP/listing256-packed"
+      - name: Retain bounded LIST_FILES diagnostic evidence
+        if: ${{ always() && inputs.diagnostic_job == 'listing256-packed' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: listing256-packed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/listing256-packed/evidence/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Require every selected integration obligation
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+        if: ${{ !inputs.diagnostic_job && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
         env:
           RESULTS_PATH: ${{ runner.temp }}/actql-ci-results.json
           CI_PLAN_PATH: ${{ runner.temp }}/actql-ci-plan.json
