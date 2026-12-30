@@ -367,8 +367,8 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
       journal.fund_saved_result_read_metadata(capacity, capacity) &&
       specification.issue() is Ok(original) &&
       original.bind_content_profile((peak, retained) => {
-        journal.fund_saved_result_read_metadata(peak, peak, retain_output=false) &&
-        journal.fund_saved_result_read_metadata(retained, retained)
+        journal.fund_project_read_construction(peak, false) is Ok(_) &&
+        journal.fund_project_read_construction(retained, true) is Ok(_)
       })
       is Some(catalog) else {
       return Err(Environment)

@@ -389,26 +389,38 @@ test "Project contents lends the admitted listing and response profile only to i
   let original = issue()
   let mut requested = 0L
   let mut retained = 0L
+  let mut physical = None
+  let bytes = @execution.preparation_representation_cost
   assert_true(
-    original.bind_content_profile((bytes, held) => {
-      requested = bytes
-      retained = held
+    original.bind_content_profile((peak, held) => {
+      requested = bytes(peak).unwrap()
+      retained = bytes(held).unwrap()
+      physical = native_read_construction_placement(peak)
       false
     })
     is None,
   )
   assert_true(requested > retained && retained > 0L)
+  let placement = physical.unwrap()
+  if @resources.has_managed_allocator_placement() {
+    assert_true(placement > 0L && placement < requested)
+  } else {
+    assert_eq(placement, 0L)
+  }
   assert_true(
-    original.bind_content_profile((bytes, _) => bytes <= requested - 1L) is None,
+    original.bind_content_profile((peak, _) => {
+      bytes(peak).unwrap() <= requested - 1L
+    })
+    is None,
   )
   let catalog = original
-    .bind_content_profile((bytes, held) => {
-      bytes == requested && held == retained
+    .bind_content_profile((peak, held) => {
+      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
     })
     .unwrap()
   let other = issue()
-    .bind_content_profile((bytes, held) => {
-      bytes == requested && held == retained
+    .bind_content_profile((peak, held) => {
+      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
     })
     .unwrap()
   let declaration = catalog.declaration
