@@ -6306,8 +6306,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         };
         const modelWork = () => {
           const records = storeEvidence();
-          return {entries: records.filter(row => row[0] === 'client_model_call_originals').length,
-            settlements: records.filter(row => row[0] === 'client_model_call_settlements').length};
+          const entries = records.filter(row => row[0] === 'client_model_call_originals');
+          const settlements = records.filter(row => row[0] === 'client_model_call_settlements');
+          const attempts = new Set(entries.map(row => row[1]));
+          for (const [, attempt] of settlements) {
+            assert(attempts.has(attempt), 'Each Model settlement belongs to its original entered attempt');
+          }
+          return {entries: entries.length, settlements: settlements.length};
         };
         const retainedCheckpointCid = (runId: string) => {
           const database = new DatabaseSync(journal, {readOnly: true});
