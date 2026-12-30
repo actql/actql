@@ -2964,6 +2964,10 @@ jobs:
     needs: [select-targets, client-packages, native-cli-linux-local]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["approvals","source"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -2988,7 +2992,7 @@ jobs:
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test packed CLI Model and Effect approval and cold Result delivery
         id: packed-cli-model-approval
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           ACTQL_TEST_CLI_APPROVAL_TRACE: ${{ runner.temp }}/cli-085-observations.jsonl
@@ -3004,13 +3008,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Reject an unclassified Site before packed CLI Model submission
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-cli-unclassified-site-only --keep-artifacts
       - name: Test packed CLI Model approval for a composed File and HTTP Pure program
         id: packed-cli-file-http-pure
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           ACTQL_TEST_CLI_APPROVAL_TRACE: ${{ runner.temp }}/cli-file-http-pure-observations.jsonl
@@ -3026,49 +3030,49 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Test packed Graph Raw capacity refusal and cold replay
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --graph-raw-capacity-only
       - name: Test packed PATCH application capacity refusal and cold replay
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --effect-application-capacity-only
       - name: Test packed Source JOIN INFER Effect approval and process recovery
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'approvals' && steps.client-inputs.outcome == 'success' }}
         # One installation of this job's exact tarballs covers ordinary Source
         # and composed Programs on Local and HTTPS.
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs
       - name: Test consecutive Model approvals before Effect approval on CLI
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-cli-site-only --model-approval-twice
       - name: Test consecutive Model approvals before Effect approval on Local and HTTPS SDK
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-sdk-site-only --model-approval-twice
       - name: Test confirmed Model store capacity refusal after approval on Local and HTTPS SDK
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-sdk-site-only --model-approval-twice --model-approval-store-capacity
       - name: Test packed Model recovery after Entry persistence and before settlement
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-entry-unknown
       - name: Test packed Model response timeout after approval with and without a write
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-response-timeout
       - name: Test consecutive Source read approvals on CLI and SDK
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scope != 'source' && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --source-approval-chain

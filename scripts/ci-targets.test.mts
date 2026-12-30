@@ -1447,6 +1447,33 @@ test('ordinary external REST acceptance installs the accepted same-run Python wh
   assert.match(install.run!, /ACTQL_CONNECTOR_ADDITION_PYTHON/u);
 });
 
+test('Packed composition isolates Source recovery and runs each command once', () => {
+  const job = jobs['client-packed-composition'];
+  const script = 'node scripts/test-packed-salesforce-source.mjs';
+  const checks = job.steps.filter(step => step.run?.includes(script));
+  const evaluate = (expression: string, context: Record<string, unknown>) =>
+    runInNewContext(expression.slice(3, -2).trim(), context, {timeout: 100});
+  const scopes = (diagnostic_job = '') => Array.from(evaluate(job.strategy.matrix.scope!, {
+    inputs: {diagnostic_job}, fromJSON: JSON.parse,
+  }) as string[]);
+  const selected = (scope: string, diagnostic_job = '') => checks.filter(step =>
+    evaluate(step.if!.replace(/steps\.([a-z-]+)/gu, "steps['$1']"), {
+      matrix: {scope}, inputs: {diagnostic_job}, cancelled: () => false,
+      steps: {'client-inputs': {outcome: 'success'}, 'composition-native': {outcome: 'success'}},
+    }));
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(job['timeout-minutes'], 30);
+  assert.equal(checks.length, 12);
+  assert.deepEqual(scopes(), ['approvals', 'source']);
+  assert.deepEqual(selected('source').map(step => step.run), [script]);
+  assert.deepEqual(selected('approvals'), checks.filter(step => step.run !== script));
+  const diagnostic = 'client-packed-composition';
+  assert.deepEqual(scopes(diagnostic), ['all']);
+  assert.deepEqual(selected('all', diagnostic).map(step => step.run), [
+    script + ' --graph-raw-capacity-only', script + ' --effect-application-capacity-only', script,
+  ]);
+});
+
 test('Source acceptance shards partition all ordinary cases and preserve one diagnostic job', t => {
   const job = jobs['phase2-source-run'];
   const evaluate = (expression: string, context: Record<string, unknown>) =>
