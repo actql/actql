@@ -106,14 +106,14 @@ fn client_effect_values_unit_pinned(
 fn issue_source_free_effect_unit_invocation(
   owner : PreparedClientEffectComputation,
   unit : Int32,
-  captured : @strategy.CapturedEffectInputs?,
+  custody : ClientEffectLocalArtifactCustody?,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let (unit_definition_cid, used_values_cid, local_contracts_cid, policy_cid) = match
-    checked_source_free_effect_unit(owner, unit, captured) {
+    checked_source_free_effect_unit(owner, unit, custody) {
     Ok(identity) => identity
     Err(issue) => return Err(issue)
   }
@@ -137,7 +137,7 @@ fn issue_source_free_effect_unit_invocation(
 fn checked_source_free_effect_unit(
   owner : PreparedClientEffectComputation,
   unit : Int32,
-  captured : @strategy.CapturedEffectInputs?,
+  custody : ClientEffectLocalArtifactCustody?,
 ) -> Result[(String, String, String, String), ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
@@ -148,7 +148,17 @@ fn checked_source_free_effect_unit(
     @checked.unit_pipeline(program, unit) is Some(pipeline) else {
     return Err(MissingUnit)
   }
-  if (unit != 0 && !client_effect_values_unit_pinned(owner, unit, captured)) ||
+  let original = match custody {
+    None => unit == 0
+    Some(EffectInputs(inputs)) =>
+      unit == 0 || client_effect_values_unit_pinned(owner, unit, Some(inputs))
+    Some(AcquiredUnit(inputs)) =>
+      @strategy.captured_effect_local_unit_inputs_match_computation(
+        inputs,
+        owner.graph,
+      )
+  }
+  if !original ||
     @pipeline.input_count(pipeline) != 0 ||
     !@pipeline.starts_with_values(pipeline) ||
     @checked.unit_result_import_count(program, unit) != Some(0) ||
@@ -354,7 +364,7 @@ pub fn issue_source_free_captured_client_effect_local_invocation(
   issue_source_free_effect_unit_invocation(
     owner,
     unit,
-    Some(inputs),
+    Some(EffectInputs(inputs)),
     max_wire_bytes,
     max_nodes,
     max_depth,

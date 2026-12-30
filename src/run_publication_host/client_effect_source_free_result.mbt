@@ -51,7 +51,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
   run_definition : @publication.PublicationContract,
   captured_definition_cid : String?,
   unit : Int32,
-  name : String,
+  names : Array[String],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -77,7 +77,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
   }
   let occurrence = receiver.occurrence
   let program = @strategy.graph_program(compiled.owner.graph)
-  guard unit == 0 && occurrence.stage > unit else {
+  guard unit >= 0 && occurrence.stage > unit else {
     return Err(ForeignDefinition)
   }
   let reachable = FixedArray::make(occurrence.stage + 1, false)
@@ -94,7 +94,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
         is Some((producer, result)) else {
         return Err(ForeignDefinition)
       }
-      if producer == unit && result == name {
+      if producer == unit && names.contains(result) {
         reachable[unit] = true
       } else if producer > unit {
         reachable[producer] = true
@@ -184,15 +184,19 @@ pub fn issue_client_effect_preconsumer_imports(
 }
 
 ///|
-/// Issue the private artifact of the original Values producer for its checked
-/// Model consumer. The final Run observation is outside this producer's custody.
-pub fn issue_preconsumer_computed_effect_result(
+/// Issue the complete private Result inventory of the original computed Unit.
+/// Sibling Results share one Invocation. Only checked imports can borrow them.
+pub fn issue_preconsumer_computed_effect_results(
   compiled : ClientCompiledRun,
   receiver : ClientInferPlanGraph,
   run_definition : @publication.PublicationContract,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  receipt : @execution.CompletedRelationExportReceipt,
+  results : Array[
+    (
+      @strategy.CapturedEffectLocalResultExport,
+      @execution.CompletedRelationExportReceipt,
+    ),
+  ],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -202,21 +206,43 @@ pub fn issue_preconsumer_computed_effect_result(
 ) -> Result[
   (
     ClientEffectLocalInvocation,
-    ClientEffectLocalResultArtifact,
+    Array[ClientEffectLocalResultArtifact],
     @publication.PublicationContract,
   ),
   ClientEffectLocalResultArtifactIssue,
 ] {
   guard compiled.compilation is Effects(allowed) else { return Err(ForeignRun) }
   let owner = allowed.compilation.owner
-  let result = @strategy.captured_effect_local_result_export_result(exported)
-  let borrow = @strategy.captured_effect_local_result_borrow(result)
-  let unit = @strategy.captured_effect_local_result_stage(result)
-  let name = @execution.managed_result_occurrence_name(
-    @strategy.captured_any_result_borrow_occurrence(borrow),
-  )
-  if @strategy.captured_effect_local_unit_result_count(inputs) != 1 {
+  guard results.length() ==
+    @strategy.captured_effect_local_unit_result_count(inputs) &&
+    results.get(0) is Some((first, _)) else {
     return Err(ForeignDefinition)
+  }
+  let results = results.copy()
+  let first = @strategy.captured_effect_local_result_export_result(first)
+  let unit = @strategy.captured_effect_local_result_stage(first)
+  let names = Array(capacity=results.length())
+  for index, (exported, receipt) in results {
+    let result = @strategy.captured_effect_local_result_export_result(exported)
+    guard @strategy.captured_effect_local_unit_result_at(inputs, index)
+      is Some(expected) &&
+      physical_equal(result, expected) &&
+      @strategy.captured_effect_local_unit_result_export_matches_receipt(
+        inputs, exported, receipt,
+      ) &&
+      @strategy.captured_effect_local_result_export_matches_computed_unit(
+        exported,
+        owner.graph,
+        unit,
+      ) else {
+      return Err(ForeignExport)
+    }
+    let borrow = @strategy.captured_effect_local_result_borrow(result)
+    names.push(
+      @execution.managed_result_occurrence_name(
+        @strategy.captured_any_result_borrow_occurrence(borrow),
+      ),
+    )
   }
   let captured_definition_cid = @strategy.captured_effect_local_unit_inputs_run_definition_cid(
     inputs,
@@ -226,7 +252,7 @@ pub fn issue_preconsumer_computed_effect_result(
     None =>
       match
         checked_preconsumer_source_free_effect_result_policy(
-          compiled, receiver, run_definition, captured_definition_cid, unit, name,
+          compiled, receiver, run_definition, captured_definition_cid, unit, names,
           retention, max_bytes, max_nodes, max_depth,
         ) {
         Ok(original) =>
@@ -262,22 +288,16 @@ pub fn issue_preconsumer_computed_effect_result(
   let current = () => {
     @strategy.captured_effect_local_unit_inputs_run_definition_cid(inputs) ==
     captured_definition_cid &&
-    @strategy.captured_effect_local_unit_result_export_retained(
-      inputs, exported,
-    ) &&
     imported
     .map(value => client_effect_imported_evidence_current(value, owner, custody))
     .unwrap_or(true)
   }
-  if !current() ||
-    !@strategy.captured_effect_local_unit_result_export_matches_receipt(
-      inputs, exported, receipt,
-    ) ||
-    !@strategy.captured_effect_local_result_export_matches_computed_unit(
-      exported,
-      owner.graph,
-      unit,
-    ) {
+  let retained = exported => {
+    @strategy.captured_effect_local_unit_result_export_retained(
+      inputs, exported,
+    )
+  }
+  if !current() || !results.all(result => retained(result.0)) {
     return Err(ForeignExport)
   }
   let fund_body = (kind, geometry) => fund([(kind, geometry)]) && current()
@@ -287,7 +307,7 @@ pub fn issue_preconsumer_computed_effect_result(
       guard issue_source_free_effect_unit_invocation(
           owner,
           unit,
-          None,
+          Some(custody),
           max_bytes,
           max_nodes,
           max_depth,
@@ -306,48 +326,63 @@ pub fn issue_preconsumer_computed_effect_result(
       (invocation, scope, [])
     }
   }
-  let geometry = match
-    measure_client_effect_unit_result_artifact(
-      owner,
-      invocation,
-      relations,
-      scope,
-      retention,
-      policy,
-      name,
-      receipt,
-      allowed.admission,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let artifacts = Array(capacity=results.length())
+  for index, (exported, receipt) in results {
+    let name = names[index]
+    let result = @strategy.captured_effect_local_result_export_result(exported)
+    let borrow = @strategy.captured_effect_local_result_borrow(result)
+    let geometry = match
+      measure_client_effect_unit_result_artifact(
+        owner,
+        invocation,
+        relations,
+        scope,
+        retention,
+        policy,
+        name,
+        receipt,
+        allowed.admission,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if !fund(geometry) || !current() || !retained(exported) {
+      return Err(ForeignExport)
+    }
+    let definition = match
+      issue_client_effect_local_result_definition(
+        owner, unit, name, max_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(_) => return Err(ForeignDefinition)
+    }
+    let artifact = match
+      build_client_effect_local_result_artifact(
+        AcquiredUnit(inputs),
+        ResultSource(borrow, definition),
+        invocation,
+        receipt,
+        None,
+        retention,
+        @publication.publication_contract_identity(scope),
+        policy,
+        @publication.run_publication_execution_context(allowed.admission),
+        relations.map(@publication.publication_contract_identity),
+        max_bytes,
+        max_nodes,
+        max_depth,
+        scope=Some(scope),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    artifacts.push(artifact)
   }
-  if !fund(geometry) || !current() {
+  if !current() || !results.all(result => retained(result.0)) {
     return Err(ForeignExport)
   }
-  let definition = match
-    issue_client_effect_local_result_definition(
-      owner, unit, name, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignDefinition)
-  }
-  build_client_effect_local_result_artifact(
-    AcquiredUnit(inputs),
-    ResultSource(borrow, definition),
-    invocation,
-    receipt,
-    None,
-    retention,
-    @publication.publication_contract_identity(scope),
-    policy,
-    @publication.run_publication_execution_context(allowed.admission),
-    relations.map(@publication.publication_contract_identity),
-    max_bytes,
-    max_nodes,
-    max_depth,
-    scope=Some(scope),
-  ).map(artifact => (invocation, artifact, scope))
+  Ok((invocation, artifacts, scope))
 }

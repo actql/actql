@@ -56,7 +56,12 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     #|    {"from":"graph","node_rows":{"definition":"Record"}},
     #|    {"select":[{"id":"source_id"},"text","amount"],"as":"selected"}],
     #|  "results":{"rows":{"from":"selected","fields":["id","text","amount"]}}
-    #|},{"id":"classify","inputs":{"rows":{"result":{"stage":"graph_rows","result":"rows"}}},"steps":[
+    #|},{"id":"values_rows","inputs":{},"steps":[
+    #|    {"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"a","text":"joined"}]},"as":"seed"}],
+    #|  "results":{"ids":{"from":"seed","fields":["id"]},"text_rows":{"from":"seed","fields":["id","text"]}}
+    #|},{"id":"classify","inputs":{"rows":{"result":{"stage":"graph_rows","result":"rows"}},"ids":{"result":{"stage":"values_rows","result":"ids"}},"text_rows":{"result":{"stage":"values_rows","result":"text_rows"}}},"steps":[
+    #|    {"from":"rows","join":{"with":"ids","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","amount":"left.amount"}},"as":"filtered"},
+    #|    {"from":"filtered","join":{"with":"text_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","amount":"left.amount","text":"right.text"}},"as":"input"},
     #|    {"assert_rows":{"unique_by":["id"]},"as":"checked"},
     #|    {"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},
     #|    {"join":{"with":"checked","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"value":"right.amount"}},"as":"effect_rows"}],
@@ -159,9 +164,9 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     1000,
     20,
   ).unwrap()
-  let borrow = (candidate, selected, captured, unit, port, bounds) => {
+  let borrow = (candidate, selected, captured, unit, ports, bounds) => {
     checked_preconsumer_source_free_effect_result_policy(
-      candidate, selected, definition, captured, unit, port, bounds, 10000, 1000,
+      candidate, selected, definition, captured, unit, ports, bounds, 10000, 1000,
       20,
     )
   }
@@ -169,14 +174,14 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
   let (_, missing, model) = model_local_invocation_for(
     compiled, receiver, occurrence,
   )
-  assert_eq(client_infer_occurrence_result_import_count(occurrence), 1)
+  assert_eq(client_infer_occurrence_result_import_count(occurrence), 3)
   assert_true(
     issue_source_free_model_client_effect_evidence(
       compiled, missing, model, retention, 10000, 1000, 20,
     )
     is Err(Invocation(IncompleteResultImports)),
   )
-  let policy = borrow(compiled, receiver, available, 0, "rows", retention).unwrap()
+  let policy = borrow(compiled, receiver, available, 0, ["rows"], retention).unwrap()
   assert_true(physical_equal(policy, original))
   assert_eq(
     @publication.captured_effect_dependency_body_cid(policy),
@@ -186,20 +191,39 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     @publication.captured_effect_dependency_body_json(policy),
     policy_wire,
   )
+  // Both independent Values Result ports are checked at the later Unit.
+  for name in ["ids", "text_rows"] {
+    assert_true(
+      physical_equal(
+        borrow(compiled, receiver, available, 1, [name], retention).unwrap(),
+        original,
+      ),
+    )
+  }
   assert_true(
-    borrow(compiled, receiver, available, 1, "rows", retention)
+    physical_equal(
+      borrow(compiled, receiver, available, 1, ["ids", "text_rows"], retention).unwrap(),
+      original,
+    ),
+  )
+  assert_true(
+    borrow(compiled, receiver, available, 1, ["rows"], retention)
     is Err(ForeignDefinition),
   )
   assert_true(
-    borrow(compiled, receiver, available, 0, "another", retention)
+    borrow(compiled, receiver, available, 2, ["ids"], retention)
     is Err(ForeignDefinition),
   )
   assert_true(
-    borrow(compiled, { ..receiver, }, available, 0, "rows", retention)
+    borrow(compiled, receiver, available, 0, ["another"], retention)
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    borrow(compiled, { ..receiver, }, available, 0, ["rows"], retention)
     is Err(ForeignRun),
   )
   assert_true(
-    borrow(compiled, receiver, None, 0, "rows", retention) is Err(ForeignRun),
+    borrow(compiled, receiver, None, 0, ["rows"], retention) is Err(ForeignRun),
   )
   assert_true(
     borrow(
@@ -207,7 +231,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
       receiver,
       Some("sha256:" + "c".repeat(64)),
       0,
-      "rows",
+      ["rows"],
       retention,
     )
     is Err(ForeignRun),
@@ -218,7 +242,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
       receiver,
       available,
       0,
-      "rows",
+      ["rows"],
       retention,
     )
     is Err(ForeignRun),
@@ -231,7 +255,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     20,
   ).unwrap()
   assert_true(
-    borrow(compiled, receiver, available, 0, "rows", other_retention)
+    borrow(compiled, receiver, available, 0, ["rows"], other_retention)
     is Err(Context(@publication.ForeignRetention)),
   )
 }

@@ -464,16 +464,16 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
     managed_tasks~,
   )
   if preparation is ComputedUnit(_, _, _) {
-    guard selected.results is [entry] &&
-      selected.original is None &&
-      entry.exported is Some(_) &&
-      entry.stream is None else {
+    guard selected.original is None &&
+      selected.results.all(entry => {
+        entry.exported is Some(_) && entry.stream is None
+      }) else {
       refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
     }
   }
   let inputs = selected.inputs
   let artifacts = []
-  let mut values_original = None
+  let computed_results = []
   for entry in selected.results {
     let exported = entry.exported.require_original_effect_model_source_input()
     let (_, receipt) = finish_original_effect_source_result_export(
@@ -491,26 +491,10 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
           run, plan, request, inputs, exported, combined, receipt, admission, definition,
           bytes, nodes, depth,
         )
-      ComputedUnit(work, retention, imported) =>
-        @local.prepare_installed_effect_model_computed_unit_artifact(
-          run,
-          plan,
-          request,
-          work.compiled,
-          work.graph,
-          inputs,
-          exported,
-          receipt,
-          retention,
-          bytes,
-          nodes,
-          depth,
-          imported~,
-        ).map(value => {
-          let (invocation, artifact, scope) = value
-          values_original = Some((invocation, scope))
-          artifact
-        })
+      ComputedUnit(_, _, _) => {
+        computed_results.push((exported, receipt))
+        continue
+      }
       CompletedUnit(evidence, _, _) =>
         @infer.prepare_installed_effect_model_unit_artifact(
           run,
@@ -539,8 +523,27 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
         @host.client_effect_combined_source_unit_invocation(combined),
         AcquiredSource(combined),
       )
-    ComputedUnit(_, _, imported) => {
-      let (invocation, scope) = values_original.require_original_effect_model_source_input()
+    ComputedUnit(work, retention, imported) => {
+      let (invocation, issued, scope) = @local.prepare_installed_effect_model_computed_unit_artifacts(
+          run,
+          plan,
+          request,
+          work.compiled,
+          work.graph,
+          inputs,
+          computed_results,
+          retention,
+          bytes,
+          nodes,
+          depth,
+          imported~,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+        .require_native_local_effect_proposal(report)
+      for index, artifact in issued {
+        selected.results[index].artifact = Some(artifact)
+        artifacts.push(artifact)
+      }
       (invocation, ComputedResult(scope, imported))
     }
     CompletedUnit(evidence, acquired, scan) =>

@@ -266,7 +266,8 @@ pub fn issue_source_free_exported_client_effect_local_result_artifact(
     ) {
     return Err(ForeignExport)
   }
-  if checked_source_free_effect_unit(owner, unit, Some(inputs)) is Err(_) ||
+  if checked_source_free_effect_unit(owner, unit, Some(EffectInputs(inputs)))
+    is Err(_) ||
     !client_effect_local_invocation_matches(invocation, owner, unit) {
     return Err(ForeignInvocation)
   }

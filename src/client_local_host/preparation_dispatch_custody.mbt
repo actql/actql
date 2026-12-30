@@ -1564,15 +1564,19 @@ pub fn prepare_installed_effect_model_source_unit_artifact(
 ///|
 /// Fund the original producer artifact on the installed Model Plan and pass
 /// the same checked Run and Model component to the common evidence issuer.
-pub fn prepare_installed_effect_model_computed_unit_artifact(
+pub fn prepare_installed_effect_model_computed_unit_artifacts(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   receiver : @publication_host.ClientInferPlanGraph,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  receipt : @execution.CompletedRelationExportReceipt,
+  results : Array[
+    (
+      @strategy.CapturedEffectLocalResultExport,
+      @execution.CompletedRelationExportReceipt,
+    ),
+  ],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -1581,7 +1585,7 @@ pub fn prepare_installed_effect_model_computed_unit_artifact(
 ) -> Result[
   (
     @publication_host.ClientEffectLocalInvocation,
-    @publication_host.ClientEffectLocalResultArtifact,
+    Array[@publication_host.ClientEffectLocalResultArtifact],
     @publication.PublicationContract,
   ),
   ClientEffectUnitPreparationIssue,
@@ -1598,13 +1602,12 @@ pub fn prepare_installed_effect_model_computed_unit_artifact(
     return Err(Run(ForeignOriginal))
   }
   let mut refusal = None
-  let result = @publication_host.issue_preconsumer_computed_effect_result(
+  let result = @publication_host.issue_preconsumer_computed_effect_results(
     compiled,
     receiver,
     model.definition,
     inputs,
-    exported,
-    receipt,
+    results,
     retention,
     max_bytes,
     max_nodes,
