@@ -688,15 +688,29 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
           assert.deepEqual(replay.value, submitted);
         }
         assert.deepEqual(await explainSaved('explain-replayed-run'), before);
-        assert.deepEqual((await lookup('replayed-lookup')).ref, ref);
-        const competingInputs = document.format === 'json' ? [] : [
-          ['different-body', '--source', source.replace('id = 1', 'id = 2'), '--format', document.format],
-          ['different-format', '--program-file', document.file],
-        ];
+        const retained = await lookup('replayed-lookup');
+        assert.deepEqual(retained.ref, ref);
+        const competingInputs: [string, ...string[]][] = [];
+        if (document.format !== 'json') {
+          const alternateFormat = 'aql-text';
+          assert.equal(document.format, 'aql');
+          assert.notEqual(document.format, alternateFormat);
+          assert.equal(await readFile(join(project, document.file), 'utf8'), source);
+          const changed = source.replace('id = 1', 'id = 2');
+          assert.notEqual(changed, source);
+          competingInputs.push(
+            ['different-body', '--source', changed, '--format', document.format],
+            ['different-format', '--program-file', document.file, '--format', alternateFormat],
+          );
+        }
         for (const [label, ...competing] of competingInputs) {
-          await assert.rejects(native(label!, 'run', ...competing, '--json', ...cliNamedArgs),
-            (error: {code?: number; stderr?: string}) =>
-              error.code === 1 && Boolean(error.stderr?.includes('LocalSubmissionIntentConflict')));
+          await assert.rejects(native(label, 'run', ...competing, '--json', ...cliNamedArgs),
+            (error: {code?: number; stdout?: string; stderr?: string}) =>
+              error.code === 1 && error.stdout?.trim() === '' &&
+              /\bLocalSubmissionIntentConflict\b/u.test(error.stderr ?? ''));
+        }
+        if (competingInputs.length > 0) {
+          assert.deepEqual(await lookup('lookup-after-conflicts'), retained);
         }
       } else if (testCase.store) {
         const checkpoint = state.checkpoint?.id ?? state.checkpoint?.checkpoint_id;
