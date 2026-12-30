@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';
 import {createServer, type ServerOptions} from 'node:https';
 
 type PackedInferReply = {id: string; risk: string; reason?: string | null; completionTokens?: number; errorStatus?: number};
+export type PackedInferHttpEvent = 'request_validated' | 'reply_ready' | 'response_finished' | 'response_closed';
 
 export function packedInferHttpPeer(tls: ServerOptions,
   reply: (text: string) => PackedInferReply | Promise<PackedInferReply>,
-  {model = 'packed-risk-model', instructions = 'Classify urgency.'} = {}) {
+  {model = 'packed-risk-model', instructions = 'Classify urgency.', observe}: {
+    model?: string;
+    instructions?: string;
+    observe?: (text: string, event: PackedInferHttpEvent) => void;
+  } = {}) {
   let failure: unknown;
   const server = createServer(tls, async (request, response) => {
     try {
@@ -23,7 +28,13 @@ export function packedInferHttpPeer(tls: ServerOptions,
       assert.equal(typeof text, 'string');
       assert.deepEqual(messages, [{role: 'system', content: instructions},
         {role: 'user', content: JSON.stringify({text})}]);
+      if (observe !== undefined) {
+        observe(text, 'request_validated');
+        response.once('finish', () => observe(text, 'response_finished'));
+        response.once('close', () => observe(text, 'response_closed'));
+      }
       const {id, risk, reason = null, completionTokens = 2, errorStatus} = await reply(text);
+      observe?.(text, 'reply_ready');
       if (errorStatus !== undefined) {
         response.writeHead(errorStatus, {'content-type': 'application/json'}).end(JSON.stringify({
           error: {message: 'Fixture provider refused the request'},

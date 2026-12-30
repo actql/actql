@@ -23,7 +23,7 @@ import {mock} from 'node:test';
 import {cancelPausedModelRun, modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {holdModelCancellation, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
-import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
+import {packedInferHttpPeer, type PackedInferHttpEvent} from './packed-infer-http-peer.mjs';
 import {instructions as acquiredModelInstructions} from './installed-acquired-infer-fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' |
@@ -482,6 +482,10 @@ if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
 }
 const observe = (name: string, detail: Observation['detail']) => {
   observations.push({name, detail});
+  if (phase === 'batch-model-answers' && name === 'dispatch_cleanup_completed' && detail.ref) {
+    const run = batchRunLabels.get(detail.ref.runDefinitionCid);
+    if (run !== undefined) recordBatchStage(name, run);
+  }
 };
 // Optional observation acceptance reuses this real public lifecycle. It does
 // not replace the Model/Checkpoint fixtures or manufacture any Owner facts.
@@ -532,6 +536,18 @@ async function assertModelCheckpointAudience(summary: CheckpointSummary) {
   }
 }
 const deadline = wallClockNow() + 20_000;
+type BatchRun = 'A' | 'B' | 'C';
+type BatchStage = 'checkpoint_observed' | 'answers_signed' | 'first_answer_reply' |
+  'second_answer_reply' | 'status_observed' | 'terminal_observed' | 'dispatch_cleanup_completed' |
+  PackedInferHttpEvent;
+const batchRuns = ['A', 'B', 'C'] as const;
+const batchRunLabels = new Map<string, BatchRun>();
+const batchTimeline: {stage: BatchStage; remainingMs: number; run?: BatchRun}[] = [];
+function recordBatchStage(stage: BatchStage, run?: BatchRun) {
+  if (phase !== 'batch-model-answers') return;
+  batchTimeline.push({stage, remainingMs: deadline - wallClockNow(), run});
+}
+
 async function until<T>(check: () => T | Promise<T>, {allowFailed = false} = {}): Promise<NonNullable<T>> {
   do {
     const value = await check();
@@ -687,7 +703,13 @@ async function openAdoptedModelProvider() {
     return reply;
   };
   provider = packedInferHttpPeer({key: readFileSync(path('host.key')), cert: certificate}, reply,
-    acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredModelInstructions} : undefined);
+    {
+      ...(acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredModelInstructions} : {}),
+      ...(phase === 'batch-model-answers' ? {observe: (text, stage) => {
+        const run = batchRuns[batchInputs.indexOf(text)];
+        if (run !== undefined) recordBatchStage(stage, run);
+      }} : {}),
+    });
   const peer = provider.server;
   if (phase === 'approve-host-close' && stopPeer !== undefined) {
     peer.prependOnceListener('request', (_request, response) => {
@@ -928,7 +950,9 @@ const execute = async () => { try {
       const submissionRef = client!.newSubmission({nonce: `batch-${id}`});
       const selected = await client!.start({...program, stages: [modelStage(unitId, [batchInputs[index]])]},
         {submissionRef});
+      if (phase === 'batch-model-answers') batchRunLabels.set(selected.ref.runDefinitionCid, batchRuns[index]);
       await until(async () => (await selected.status()).status === 'waiting_checkpoint' || undefined);
+      recordBatchStage('checkpoint_observed', batchRuns[index]);
       runs.push(selected);
     }
     const readPages = async () => {
@@ -952,6 +976,7 @@ const execute = async () => { try {
       signCheckpointAnswer(b, 'rejected', signer),
       signCheckpointAnswer(c, 'rejected', signer),
     ]);
+    recordBatchStage('answers_signed');
     const references = runs.map(run => run.ref);
     const mixedAnswers = [approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB];
     if (phase === 'batch-model-answers') {
@@ -959,6 +984,7 @@ const execute = async () => { try {
         resolutionCid: saved.resolution_cid, intent: saved.resume_intent, verified: saved.verified_wire,
       }));
       const first = await client!.resolveCheckpoints(mixedAnswers);
+      recordBatchStage('first_answer_reply');
       assert.deepEqual((await client!.checkpoints()).items, [c]);
       const before = retained();
       assert.ok(before[0].intent);
@@ -975,6 +1001,7 @@ const execute = async () => { try {
       assert.equal(originalClaim.generation, '1');
       assert.equal(JSON.parse(before[1].intent).state, 'pending');
       const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
+      recordBatchStage('second_answer_reply');
       const after = retained();
       assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
       assert.equal(after[2].intent, null);
@@ -984,6 +1011,7 @@ const execute = async () => { try {
       assert.deepEqual(JSON.parse(after[2].verified!).resolution, JSON.parse(rejectC.resolutionWire));
       assert.deepEqual((await client!.checkpoints()).items, []);
       const states = await Promise.all(runs.map(run => run.status()));
+      recordBatchStage('status_observed');
       const statuses = states.map(state => state.status);
       const batchObservation = (observed: typeof states) => {
         // Capture only the last public states and the original saved evidence
@@ -997,10 +1025,11 @@ const execute = async () => { try {
             database.exec('BEGIN');
             const checkpoints = savedBatchCheckpoints(database, references);
             const slots = database.prepare(`SELECT json_extract(CAST(entry.body AS TEXT), '$.slot') AS slot,
-                EXISTS (SELECT 1 FROM actql_records AS settlement
-                  WHERE settlement.namespace = 'client_model_call_settlements'
-                    AND settlement.record_key = entry.record_key) AS settled
+                settlement.record_key IS NOT NULL AS settled,
+                json_extract(CAST(settlement.body AS TEXT), '$.settled_at') AS settledAt
               FROM actql_records AS entry
+              LEFT JOIN actql_records AS settlement ON settlement.namespace = 'client_model_call_settlements'
+                AND settlement.record_key = entry.record_key
               WHERE entry.namespace = 'client_model_call_originals'
                 AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
               ORDER BY slot`);
@@ -1042,13 +1071,15 @@ const execute = async () => { try {
                 (state.status === 'succeeded' && state.control?.physical_stop === 'confirmed')) return state;
           }).catch(error => {
             batchTerminalWaitFailure = {
-              waitingFor: index === 0 ? 'A' : 'B',
+              waitingFor: batchRuns[index],
               remainingAtWaitMs: deadline - pollStartedAt,
               remainingAtFailureMs: deadline - wallClockNow(),
+              timeline: batchTimeline.slice(),
               original: batchObservation(polled),
             };
             throw error;
           });
+          recordBatchStage('terminal_observed', batchRuns[index]);
           assert.equal(terminal.run_id, states[index].run_id);
           approvedTerminal.push({status: terminal.status, physicalStop: terminal.control?.physical_stop});
         }
@@ -2292,6 +2323,7 @@ const execute = async () => { try {
   const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
   output({state,
     ...(batchTerminalWaitFailure === undefined ? {} : {batchTerminalWaitFailure}),
+    ...(phase === 'batch-model-answers' && batchTerminalWaitFailure === undefined ? {batchTimeline} : {}),
     error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
     cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
     ...(submission?.kind === 'preparation_failed' || submission?.kind === 'not_accepted'
