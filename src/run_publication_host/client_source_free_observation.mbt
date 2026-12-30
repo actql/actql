@@ -70,26 +70,6 @@ fn issue_client_source_free_invocation(
 }
 
 ///|
-pub fn issue_client_values_source_free_invocation(
-  compilation : ClientValuesCompilation,
-  data_policy_cid : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  (@publication.RunEvidenceValue, @publication.PublicationContract),
-  @publication.RunEvidenceValueIssue,
-] {
-  issue_client_source_free_invocation(
-    client_values_compilation_template(compilation),
-    data_policy_cid,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 /// A source-free checked task graph uses the same no-external-source
 /// observation as a direct Values compilation, bound to its own template.
 pub fn issue_client_task_source_free_invocation(
@@ -181,14 +161,6 @@ pub fn issue_client_compiled_local_values_invocation(
     return Err(@publication.RunEvidenceReferenceMismatch("local_values_policy"))
   }
   match value.compilation {
-    Values(compilation) =>
-      issue_client_values_source_free_invocation(
-        compilation,
-        bodies[0].1,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      )
     Tasks(compilation) =>
       issue_client_task_source_free_invocation(
         compilation,

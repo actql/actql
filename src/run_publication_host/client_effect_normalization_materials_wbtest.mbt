@@ -208,7 +208,7 @@ test "ordinary material admission cannot silently discard Effect normalization c
       issue_prepared_client_effect_run_materials(allowed, definition).unwrap(),
     ] {
     assert_true(
-      admit_client_values_run_materials(
+      admit_client_task_run_materials(
         body,
         @publication.publication_contract_identity(definition),
         { text_time: false, veca: false, },
@@ -222,7 +222,7 @@ test "ordinary material admission cannot silently discard Effect normalization c
         run_materials_manifests(),
         run_materials_limits(),
       )
-      is Err(MaterialsProgram(EffectNotSupported("source"))),
+      is Err(Input(MaterialsProgram(EffectNotSupported("source")))),
     )
   }
 }

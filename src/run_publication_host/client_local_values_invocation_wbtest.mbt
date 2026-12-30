@@ -1,6 +1,6 @@
 ///|
 fn local_values_invocation_fixture(
-  tasks : Bool,
+  fixed_limits : Bool,
   document~ : String = run_materials_document,
 ) -> (
   PreparedClientProgram,
@@ -21,43 +21,31 @@ fn local_values_invocation_fixture(
     None,
     limits.preparation,
   ).unwrap()
-  let compiled = if tasks {
-    let compilation = issue_prepared_client_task_compilation(
-      prepared,
-      run_materials_manifests(),
-      limits.sequence,
-      1000,
-      1000,
-      65536,
-      8192,
-      64,
-    ).unwrap()
-    issue_client_task_compiled_run(
-      prepared,
-      compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2099-01-01T00:00:00.000Z",
-    ).unwrap()
-  } else {
-    let compilation = issue_prepared_client_values_compilation(
-      prepared,
-      run_materials_manifests(),
-      limits.sequence,
-      limits.max_sequence_steps,
-      limits.max_sequence_work,
-      65536,
-      8192,
-      64,
-    ).unwrap()
-    issue_client_values_compiled_run(
-      prepared,
-      compilation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "2099-01-01T00:00:00.000Z",
-    ).unwrap()
-  }
+  let compilation = issue_prepared_client_task_compilation(
+    prepared,
+    run_materials_manifests(),
+    limits.sequence,
+    if fixed_limits {
+      1000
+    } else {
+      limits.max_sequence_steps
+    },
+    if fixed_limits {
+      1000
+    } else {
+      limits.max_sequence_work
+    },
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
   let definition = issue_client_compiled_run_definition(
     compiled, "local-values", "original-run", "2026-10-12T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
@@ -74,7 +62,7 @@ let local_values_original_policy_wire : String =
 let local_values_original_policy_cid : String = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
 
 ///|
-test "Local Values invocation keeps the original unknown policy in both compilation alternatives" {
+test "Local Values invocation keeps the original unknown policy under both task budgets" {
   for tasks in [false, true] {
     let (prepared, compiled, definition) = local_values_invocation_fixture(
       tasks,

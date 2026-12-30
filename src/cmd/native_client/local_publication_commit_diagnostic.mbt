@@ -49,7 +49,6 @@ fn local_publication_preparation_owner_cause(
     Syntax(_) => 4L
     Preparation(_) => 5L
     Installed(_) => 6L
-    Compilation(_) => 7L
     Initial(_) => 8L
     Capacity(original) =>
       match original {

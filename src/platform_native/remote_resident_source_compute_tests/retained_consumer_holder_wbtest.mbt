@@ -645,8 +645,6 @@ fn retained_consumer_holder_case(
               @host.MaterialsProgram(@host.EffectNotSupported(_)) =>
                 "saved-output:program-effect-not-supported"
               @host.MaterialsProgram(_) => "saved-output:materials-program"
-              @host.MaterialsCompilation(_) =>
-                "saved-output:materials-compilation"
               @host.MaterialsEvidence(name) =>
                 match name {
                   "normalization_journal"
@@ -664,7 +662,6 @@ fn retained_consumer_holder_case(
                 "saved-output:materials-definition"
               @host.MaterialsRunMismatch =>
                 "saved-output:materials-run-mismatch"
-              @host.MaterialsBinding(_) => "saved-output:materials-binding"
               @host.MaterialsConstructionRefused(_) =>
                 "saved-output:materials-construction-refused"
               @host.MaterialsEncoding(_, _) => "saved-output:materials-encoding"

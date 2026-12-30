@@ -165,7 +165,7 @@ test "interrupted fragment output emission exposes no completed text or hash" {
 test "actual Values compiler retains independent complete output contract identity" {
   let prepared = values_compilation_parts_prepared()
   let limits = prepared_client_values_sequence_limits(prepared)
-  let compiled = issue_prepared_client_values_compilation(
+  let compiled = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
     limits,
@@ -175,12 +175,30 @@ test "actual Values compiler retains independent complete output contract identi
     100000,
     100,
   ).unwrap()
+  let fragment = issue_prepared_client_values_fragment(
+    compiled.owner,
+    0,
+    limits,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let task = issue_prepared_client_task_fragment(
+    compiled.owner,
+    0,
+    limits,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_true(compiled.plan.plan.wire.contains(task.wire))
+  assert_eq(task.output_contract_cid, fragment.output_contract_cid)
   assert_eq(
-    compiled.fragment.output_contract_wire,
+    fragment.output_contract_wire,
     "{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"}",
   )
   assert_eq(
-    compiled.fragment.output_contract_cid,
+    fragment.output_contract_cid,
     "sha256:999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c",
   )
 }

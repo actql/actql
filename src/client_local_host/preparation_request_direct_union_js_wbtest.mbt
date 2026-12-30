@@ -520,15 +520,9 @@ test "CTE forty-branch same Request continues through actual module body prepara
     Ok(_) => "ok"
     Err(
       Construction(
-        Graph(Fragment(AoA(Pipeline(Sequence(@lower.SequenceLimit))))),
-      ),
-    ) => "Construction.Graph.Fragment.AoA.Pipeline.Sequence.SequenceLimit"
-    Err(
-      Construction(
         TaskGraph(Fragment(Pipeline(Sequence(@lower.SequenceLimit)))),
       ),
     ) => "Construction.TaskGraph.Fragment.Pipeline.Sequence.SequenceLimit"
-    Err(Construction(Graph(_))) => "Construction.Graph.other"
     Err(Construction(TaskGraph(_))) => "Construction.TaskGraph.other"
     Err(Construction(_)) => "Construction.other"
     Err(Installed(Sequence(@lower.SequenceLimit))) =>
@@ -555,7 +549,6 @@ test "CTE forty-branch same Request continues through actual module body prepara
 test "module full-sequence projection classifies only original typed budget refusals" {
   let failures : Array[ClientRequestProgramPlanIssue] = [
     Installed(Sequence(SequenceLimit)),
-    Construction(Graph(Fragment(AoA(Pipeline(Sequence(SequenceLimit)))))),
     Construction(TaskGraph(Fragment(Pipeline(Sequence(SequenceLimit))))),
   ]
   for original in failures {

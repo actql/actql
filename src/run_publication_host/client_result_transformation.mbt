@@ -77,7 +77,6 @@ pub fn prepare_client_compiled_result_transformation(
     return Err(MissingResult)
   }
   let originals = match compiled.compilation {
-    Values(value) => value.plan.result_plans
     Tasks(value) => value.plan.plan.result_plans
     Effects(allowed) => allowed.compilation.compiled.plan.plan.result_plans
   }

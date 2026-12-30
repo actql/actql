@@ -136,8 +136,8 @@ test "Run observation originals refuse foreign authorization context before capt
   let (_, compiled, definition) = local_values_invocation_fixture(false)
   let original = capture_client_run_observation_originals(compiled, definition).unwrap()
   let foreign = match compiled.compilation {
-    Values(value) =>
-      issue_client_values_compiled_run(
+    Tasks(value) =>
+      issue_client_task_compiled_run(
         compiled.owner,
         value,
         "sha256:" + "c".repeat(64),

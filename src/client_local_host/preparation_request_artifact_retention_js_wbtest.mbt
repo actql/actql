@@ -254,10 +254,7 @@ test "default JSON100k retains its original intent before the same artifact cons
       )
     Err(_) => fail("JSON100k changed typed constructor family")
   }
-  assert_true(
-    artifact is @publication_host.Values(_) ||
-    artifact is @publication_host.Tasks(_),
-  )
+  assert_true(artifact is @publication_host.Tasks(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -2172,7 +2172,6 @@ pub(all) enum ClientClosedValuesPreparationIssue {
   Syntax(@stage_syntax.SyntaxError)
   Preparation(@run_publication_host.ClientProgramPreparationIssue)
   Installed(ClientInstalledManagedRunIssue)
-  Compilation(@run_publication_host.ClientValuesCompilationIssue)
   Initial(@physical_resources.ImportedChildLedgerIssue)
   Capacity(@physical_resources.PreparationCapacityIssue)
   Work(@physical_resources.PreparationWorkIssue)

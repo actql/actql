@@ -290,7 +290,6 @@ fn whole_source_result_publication_fixture(
     Err(Construction(issue)) => {
       let label = match issue {
         InvalidLimits => "InvalidLimits"
-        Graph(_) => "Graph"
         TaskGraph(Fragment(Pipeline(Sequence(_)))) =>
           "TaskGraph.Fragment.Pipeline.Sequence"
         TaskGraph(Fragment(Pipeline(_))) => "TaskGraph.Fragment.Pipeline"

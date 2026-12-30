@@ -6,7 +6,6 @@ fn local_compilation_plan_tag(
 ) -> Int64 {
   match issue {
     InvalidLimits => 1L
-    Graph(_) => 2L
     TaskGraph(_) => 3L
     Material(_) => 4L
     Facts(_) => 5L

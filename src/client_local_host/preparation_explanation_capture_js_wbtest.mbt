@@ -30,14 +30,6 @@ fn original_explanation_capture_fixture(
   let run = begin_request_program_managed_run(parent, request).unwrap()
   let artifact = installed_managed_run_compilation_original(run, prepared).unwrap()
   let compiled = match artifact {
-    Values(value) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        value,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     Tasks(value) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,
@@ -435,14 +427,6 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     is Err(ForeignOriginal),
   )
   let compiled = match artifact {
-    Values(value) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        value,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     Tasks(value) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,

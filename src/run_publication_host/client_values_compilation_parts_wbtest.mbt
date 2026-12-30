@@ -19,7 +19,7 @@ fn values_compilation_parts_prepared() -> PreparedClientProgram {
 test "Values compilation parts retain the original checked components without reissuance" {
   let prepared = values_compilation_parts_prepared()
   let limits = run_materials_limits()
-  let parts = issue_prepared_client_values_executable_plan_parts(
+  let (plan, template, graph) = issue_prepared_client_task_plan_parts(
     prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -29,17 +29,14 @@ test "Values compilation parts retain the original checked components without re
     10000,
     100,
   ).unwrap()
-  let compiled = issue_client_values_compilation_with_parts(
-    prepared, parts, 100000, 10000, 100,
+  let compiled = finish_client_task_compilation(
+    prepared, plan, template, graph, 100000, 10000, 100,
   ).unwrap()
   assert_true(physical_equal(compiled.owner, prepared))
-  assert_eq(compiled.plan.transformations.length(), 0)
-  assert_true(physical_equal(compiled.plan, parts.plan))
-  assert_true(physical_equal(compiled.template, parts.template))
-  assert_true(physical_equal(compiled.fragment, parts.fragment))
-  // Standalone public issuers keep their existing bytes. Their independent
-  // calls here are compatibility controls, not work of one compilation.
-  let standalone = issue_prepared_client_values_executable_plan(
+  assert_eq(compiled.plan.plan.transformations.length(), 0)
+  assert_true(physical_equal(compiled.plan, plan))
+  assert_true(physical_equal(compiled.template, template))
+  let standalone = issue_prepared_client_task_executable_plan(
     prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -49,16 +46,20 @@ test "Values compilation parts retain the original checked components without re
     10000,
     100,
   ).unwrap()
-  assert_eq(parts.plan.wire, standalone.wire)
-  assert_eq(parts.plan.cid, standalone.cid)
-  assert_eq(parts.plan.fact_manifest_wire, standalone.fact_manifest_wire)
+  assert_eq(plan.plan.wire, standalone.plan.wire)
+  assert_true(
+    plan.plan.wire.contains(
+      "\"plan_fact_manifest_cid\":\"" + plan.plan.fact_manifest_cid + "\"",
+    ),
+  )
+  assert_eq(plan.plan.cid, standalone.plan.cid)
+  assert_eq(plan.plan.fact_manifest_wire, standalone.plan.fact_manifest_wire)
   assert_eq(
-    @publication.run_evidence_value_json(parts.template),
+    @publication.run_evidence_value_json(template),
     @publication.run_evidence_value_json(
-      issue_prepared_source_free_client_bound_template(
+      issue_client_task_bound_template(
         prepared,
         run_materials_manifests(),
-        limits.sequence,
         100000,
         10000,
         100,
@@ -66,10 +67,9 @@ test "Values compilation parts retain the original checked components without re
     ),
   )
   assert_eq(
-    parts.fragment.wire,
-    issue_prepared_client_values_fragment(
+    graph.wire,
+    issue_prepared_client_task_plan_graph(
       prepared,
-      0,
       limits.sequence,
       100000,
       10000,
@@ -87,7 +87,7 @@ test "Values compilation parts reject a CID-equal foreign checked owner" {
     prepared_client_identity(prepared),
     prepared_client_identity(foreign),
   )
-  let parts = issue_prepared_client_values_executable_plan_parts(
+  let (plan, template, graph) = issue_prepared_client_task_plan_parts(
     prepared,
     run_materials_manifests(),
     run_materials_limits().sequence,
@@ -97,17 +97,15 @@ test "Values compilation parts reject a CID-equal foreign checked owner" {
     10000,
     100,
   ).unwrap()
-  assert_true(
-    issue_client_values_compilation_with_parts(
-      foreign, parts, 100000, 10000, 100,
-    )
-    is Err(Plan(Graph(UnsupportedGraph))),
-  )
-  let compiled = issue_client_values_compilation_with_parts(
-    prepared, parts, 100000, 10000, 100,
+  let compiled = finish_client_task_compilation(
+    prepared, plan, template, graph, 100000, 10000, 100,
   ).unwrap()
   assert_true(
-    issue_client_values_compiled_run(
+    client_task_static_plan_view(foreign, compiled, 100000, 10000, 100)
+    is Err(ForeignCompilation),
+  )
+  assert_true(
+    issue_client_task_compiled_run(
       foreign,
       compiled,
       "sha256:" + "a".repeat(64),
@@ -123,7 +121,7 @@ test "Values compilation parts preserve original preparation and encoding limits
   let prepared = values_compilation_parts_prepared()
   for maximum in [0, -1] {
     assert_true(
-      issue_prepared_client_values_compilation(
+      issue_prepared_client_task_compilation(
         prepared,
         run_materials_manifests(),
         run_materials_limits().sequence,
@@ -137,7 +135,7 @@ test "Values compilation parts preserve original preparation and encoding limits
     )
   }
   assert_true(
-    issue_prepared_client_values_compilation(
+    issue_prepared_client_task_compilation(
       prepared,
       run_materials_manifests(),
       run_materials_limits().sequence,

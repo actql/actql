@@ -10,11 +10,10 @@ fn executable_plan_emission_array(
 }
 
 ///|
-test "original Values and Task compilations retain complete prior Plan emission" {
+test "original Task compilations retain complete prior Plan emission" {
   for tasks in [false, true] {
     let (_, compiled, _) = local_values_invocation_fixture(tasks)
     let original = match compiled.compilation {
-      Values(value) => value.plan
       Tasks(value) => value.plan.plan
       Effects(_) => abort("unexpected Effect compilation")
     }

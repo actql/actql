@@ -1,5 +1,5 @@
 ///|
-test "first Facts geometry precedes key issuance and equals retained Values and Tasks originals" {
+test "first Facts geometry precedes key issuance and equals retained Task originals" {
   for tasks in [false, true] {
     let (prepared, compiled, _) = local_values_invocation_fixture(tasks)
     let geometry = measure_client_compiled_explanation_facts(
@@ -99,8 +99,8 @@ test "Request compiler geometry is available before Run issuance and rejects a f
   let tasks : ClientRunCompilation = Tasks(
     structural_explanation_compiled(prepared),
   )
-  let values : ClientRunCompilation = Values(
-    issue_prepared_client_values_compilation(
+  let bounded : ClientRunCompilation = Tasks(
+    issue_prepared_client_task_compilation(
       prepared,
       run_materials_manifests(),
       run_materials_limits().sequence,
@@ -111,7 +111,7 @@ test "Request compiler geometry is available before Run issuance and rejects a f
       100,
     ).unwrap(),
   )
-  for compilation in [tasks, values] {
+  for compilation in [tasks, bounded] {
     // No ClientCompiledRun, authorization or definition exists at this call.
     let plan_geometry = measure_client_pure_compilation_static_plan_view(
       compilation, prepared, 1000000, 100000, 100,
@@ -134,14 +134,6 @@ test "Request compiler geometry is available before Run issuance and rejects a f
     let compiled = match compilation {
       Tasks(original) =>
         issue_client_task_compiled_run(
-          prepared,
-          original,
-          "sha256:" + "a".repeat(64),
-          "sha256:" + "b".repeat(64),
-          "2099-01-01T00:00:00.000Z",
-        ).unwrap()
-      Values(original) =>
-        issue_client_values_compiled_run(
           prepared,
           original,
           "sha256:" + "a".repeat(64),

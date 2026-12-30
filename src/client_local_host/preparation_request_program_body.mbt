@@ -471,7 +471,6 @@ pub fn request_program_plan_issue_is_sequence_limit(
 ) -> Bool {
   match issue {
     Installed(Sequence(SequenceLimit))
-    | Construction(Graph(Fragment(AoA(Pipeline(Sequence(SequenceLimit))))))
     | Construction(TaskGraph(Fragment(Pipeline(Sequence(SequenceLimit))))) =>
       true
     _ => false

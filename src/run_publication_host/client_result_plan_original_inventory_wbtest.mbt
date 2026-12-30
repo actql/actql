@@ -52,11 +52,10 @@ test "complete Result inventory retains both direct and transformed original Pla
 }
 
 ///|
-test "compiled Values and Tasks Result readers consume the retained artifact Plans" {
+test "compiled Task Result readers consume the retained artifact Plans" {
   for tasks in [false, true] {
     let (_, compiled, _) = local_values_invocation_fixture(tasks)
     let originals = match compiled.compilation {
-      Values(value) => value.plan.result_plans
       Tasks(value) => value.plan.plan.result_plans
       _ => fail("unexpected Effect fixture")
     }

@@ -1,4 +1,21 @@
 ///|
+/// Host-selected physical Site coordinates. Selection does not grant Site
+/// access; current authority, grant, budget and movement checks remain with
+/// the installing Host and the common Remote runtime.
+pub(all) struct ClientValuesSiteSelection {
+  site_key : String
+  site_generation : Int32
+  runtime_bundle_cid : String
+  connector_registration : String
+  connector_revision : String
+  strategy_revision : String
+  obligations_cid : String
+  budget_cid : String
+  evidence_issuer_capability_cid : String
+  grant_cid : String
+}
+
+///|
 /// A placement offer from the adopted Site inventory. The estimate comes
 /// from the existing task/Transfer planner. Eligibility still depends on the
 /// original registered implementation and current Site authority.

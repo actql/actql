@@ -1,7 +1,6 @@
 ///|
 pub(all) enum ClientValuesExecutablePlanIssue {
   InvalidLimits
-  Graph(ClientValuesPlanGraphIssue)
   TaskGraph(ClientTaskPlanGraphIssue)
   Material(ClientExecutionMaterialIssue)
   Facts(ClientPublicationPlanFactIssue)
@@ -11,13 +10,7 @@ pub(all) enum ClientValuesExecutablePlanIssue {
 }
 
 ///|
-pub(all) enum ClientValuesExecutablePlanAdmissionIssue {
-  Issue(ClientValuesExecutablePlanIssue)
-  MismatchedPlan
-}
-
-///|
-/// A complete private Plan for one checked, direct REL.values task. Its
+/// A complete private Plan for the checked task graph. Its
 /// separate fact manifest must be retained alongside the Plan for admission.
 pub struct ClientValuesExecutablePlan {
   wire : String
@@ -61,15 +54,6 @@ pub struct ClientTaskExecutablePlan {
 }
 
 ///|
-// Same-construction immutable parts, not a cache, capability or new Owner.
-priv struct ClientValuesExecutablePlanParts {
-  owner : PreparedClientProgram
-  plan : ClientValuesExecutablePlan
-  template : @publication.RunEvidenceValue
-  fragment : ClientValuesFragmentNode
-}
-
-///|
 pub fn client_task_executable_plan_wire(
   value : ClientTaskExecutablePlan,
 ) -> String {
@@ -88,34 +72,6 @@ pub fn client_task_executable_plan_fact_manifest_wire(
   value : ClientTaskExecutablePlan,
 ) -> String {
   value.plan.fact_manifest_wire
-}
-
-///|
-pub fn client_values_executable_plan_wire(
-  value : ClientValuesExecutablePlan,
-) -> String {
-  value.wire
-}
-
-///|
-pub fn client_values_executable_plan_cid(
-  value : ClientValuesExecutablePlan,
-) -> String {
-  value.cid
-}
-
-///|
-pub fn client_values_executable_plan_fact_manifest_wire(
-  value : ClientValuesExecutablePlan,
-) -> String {
-  value.fact_manifest_wire
-}
-
-///|
-pub fn client_values_executable_plan_fact_manifest_cid(
-  value : ClientValuesExecutablePlan,
-) -> String {
-  value.fact_manifest_cid
 }
 
 ///|
@@ -147,91 +103,6 @@ fn[T] client_plan_emit_array(
     emit_value(value, writer)
   }
   @encode.end_array(writer)
-}
-
-///|
-/// Close the single-step Values graph with all checked Result-publication
-/// limits, their witnesses, and exact enforcement bindings. This supported
-/// path has no external source, Effect, barrier, or additional profile fact.
-/// The result is compilation material, not Run acceptance or Host authority.
-pub fn issue_prepared_client_values_executable_plan(
-  value : PreparedClientProgram,
-  manifests : ClientCompilationManifests,
-  sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientValuesExecutablePlan, ClientValuesExecutablePlanIssue] {
-  issue_prepared_client_values_executable_plan_parts(
-    value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-    max_nodes, max_depth,
-  ).map(parts => parts.plan)
-}
-
-///|
-fn issue_prepared_client_values_executable_plan_parts(
-  value : PreparedClientProgram,
-  manifests : ClientCompilationManifests,
-  sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  plan_encoding_nodes_out~ : Ref[Int64]? = None,
-) -> Result[ClientValuesExecutablePlanParts, ClientValuesExecutablePlanIssue] {
-  if !client_pure_compilation_limits_valid(
-      max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    return Err(InvalidLimits)
-  }
-  let (graph, fragment, aoa) = match
-    issue_prepared_client_values_plan_graph_parts(
-      value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(parts) => parts
-    Err(issue) => return Err(Graph(issue))
-  }
-  let template = match
-    issue_source_free_client_bound_template_from_aoa(
-      value, manifests, aoa, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(template) => template
-    Err(issue) => return Err(Material(Template(issue)))
-  }
-  let material = match
-    issue_prepared_client_execution_material_with_template(
-      value,
-      manifests,
-      template,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-      result_plans=graph.result_plans,
-    ) {
-    Ok(material) => material
-    Err(issue) => return Err(Material(issue))
-  }
-  issue_prepared_client_executable_plan_with_parts(
-    value,
-    graph.wire,
-    graph.transformations,
-    material,
-    max_facts,
-    max_witnesses,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    result_plans=graph.result_plans,
-    plan_encoding_nodes_out~,
-  ).map(plan => {
-    // This Values result has no task-reader continuation. Do not retain its
-    // temporary parsed trees in a standalone Plan or completed compilation.
-    plan.read_originals = None
-    { owner: value, plan, template, fragment, }
-  })
 }
 
 ///|
@@ -551,37 +422,4 @@ fn issue_prepared_client_executable_plan_with_parts(
   } catch {
     _ => Err(Encoding)
   }
-}
-
-///|
-/// Reissue every supported Values Plan component before admitting saved
-/// material. Host request and Run authorization remain separate checks.
-pub fn admit_prepared_client_values_executable_plan(
-  value : PreparedClientProgram,
-  saved_wire : String,
-  saved_fact_manifest_wire : String,
-  manifests : ClientCompilationManifests,
-  sequence_limits : @lower.SequenceLimits,
-  max_facts : Int32,
-  max_witnesses : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  ClientValuesExecutablePlan,
-  ClientValuesExecutablePlanAdmissionIssue,
-] {
-  let issued = match
-    issue_prepared_client_values_executable_plan(
-      value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
-      max_nodes, max_depth,
-    ) {
-    Ok(plan) => plan
-    Err(issue) => return Err(Issue(issue))
-  }
-  if saved_wire != issued.wire ||
-    saved_fact_manifest_wire != issued.fact_manifest_wire {
-    return Err(MismatchedPlan)
-  }
-  Ok(issued)
 }

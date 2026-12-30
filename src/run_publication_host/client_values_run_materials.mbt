@@ -61,30 +61,17 @@ pub(all) enum ClientValuesRunMaterialsIssue {
   MaterialsEnvironment
   MaterialsParameters
   MaterialsProgram(ClientProgramPreparationIssue)
-  MaterialsCompilation(ClientValuesCompilationIssue)
   /// A prepared invocation or Run authorization body is not that evidence.
   MaterialsEvidence(String)
   MaterialsAdmission(@publication.RunPublicationAdmissionIssue)
   MaterialsDefinition(@publication.RunPublicationAdmissionIssue)
   /// The rebuilt Run is not the Run the dispatch names.
   MaterialsRunMismatch
-  MaterialsBinding(ClientValuesRunBindingIssue)
   /// The same Local preparation refused the next codec constructor.
   MaterialsConstructionRefused(String)
   /// A funded original projection failed at this exact encoding boundary.
   MaterialsEncoding(String, @encode.EncodeFailure)
   MaterialsNormalization(ClientLocalNormalizationIssue)
-}
-
-///|
-/// A source-free Values Run rebuilt by this Site from typed run materials.
-/// It proves only that the materials describe the dispatched Run; execution
-/// is still admitted by the Site's own delegation, grant and capacity.
-pub(all) struct ClientValuesRunMaterials {
-  prepared : PreparedClientProgram
-  compilation : ClientValuesCompilation
-  admission : @publication.RunPublicationAdmission
-  run_definition : @publication.PublicationContract
 }
 
 ///|
@@ -96,34 +83,6 @@ let client_run_materials_fields : Array[String] = [
   "run_id", "scope_id", "source_free_result_policy_cid", "source_free_result_policy_json",
   "valid_until", "version",
 ]
-
-///|
-/// Project an existing source-free Run, never compile a replacement Plan or
-/// issue new authority. The retained input is checked against the original
-/// checked identity; the existing compilation, admission and definition remain
-/// the only owners of the executable Run. JSON quoting counts against the wire
-/// cap, independently of the bounds of each retained input body.
-pub fn issue_client_values_run_materials(
-  prepared : PreparedClientProgram,
-  compilation : ClientValuesCompilation,
-  admission : @publication.RunPublicationAdmission,
-  definition : @publication.PublicationContract,
-  environment : @checked.CheckEnvironment,
-  environment_wire : String,
-  program : String,
-  parameters_wire : String?,
-) -> Result[String, ClientValuesRunMaterialsIssue] {
-  match
-    bind_source_free_client_values_run(
-      prepared, compilation, admission, definition,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(MaterialsBinding(issue))
-  }
-  issue_client_run_materials_input(
-    prepared, admission, definition, environment, environment_wire, program, parameters_wire,
-  )
-}
 
 ///|
 fn decode_client_run_materials_parameters(
@@ -867,130 +826,6 @@ fn read_client_run_materials_input(
     created_at: body.created_at,
     valid_until: body.valid_until,
   })
-}
-
-///|
-/// Rebuild a source-free Values Run from `actql-remote-run-materials/0.1`
-/// and admit it only when its Run definition CID equals
-/// `expected_run_definition_cid`.
-///
-/// The Program, check environment and parameters are checked again here; the
-/// compiled Plan and invocation template are recomputed by the ordinary
-/// compiler and are never taken from the materials. The prepared invocation
-/// and Run authorization are received evidence, admitted by their owners and
-/// never issued by this Site. The CID match is an identity check, not an
-/// execution permission.
-pub fn admit_client_values_run_materials(
-  materials : String,
-  expected_run_definition_cid : String,
-  expressions : @context.ExpressionProfiles,
-  operations : @context.PureOperationProfiles,
-  manifests : ClientCompilationManifests,
-  limits : ClientValuesRunMaterialsLimits,
-  numeric_profile_cid~ : String? = None,
-) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue] {
-  let input = match
-    read_client_run_materials_input(
-      materials,
-      expressions,
-      operations,
-      limits,
-      numeric_profile_cid~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  admit_client_values_run_materials_input(
-    input, expected_run_definition_cid, manifests, limits,
-  )
-}
-
-///|
-fn admit_client_values_run_materials_input(
-  input : ClientRunMaterialsInput,
-  expected_run_definition_cid : String,
-  manifests : ClientCompilationManifests,
-  limits : ClientValuesRunMaterialsLimits,
-) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue] {
-  let {
-    prepared,
-    prepared_wire,
-    authorization_wire,
-    scope_id,
-    run_id,
-    created_at,
-    valid_until,
-    ..
-  } = input
-  let compilation = match
-    issue_prepared_client_values_compilation(
-      prepared,
-      manifests,
-      limits.sequence,
-      limits.max_sequence_steps,
-      limits.max_sequence_work,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(MaterialsCompilation(issue))
-  }
-  let evidence = fn(name : String, wire : String) {
-    @publication.admit_run_evidence_value(
-      name,
-      wire,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
-    ).map_err(_ => MaterialsEvidence(name))
-  }
-  let prepared_invocation = match
-    evidence("prepared_invocation", prepared_wire) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let authorization = match evidence("run_authorization", authorization_wire) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let admission = match
-    admit_prepared_client_run_publication(
-      prepared,
-      client_values_compilation_template(compilation),
-      prepared_invocation,
-      authorization,
-      client_values_compilation_compiled_plan(compilation),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(MaterialsAdmission(issue))
-  }
-  let run_definition = match
-    @publication.issue_run_definition(
-      admission,
-      scope_id,
-      run_id,
-      @publication.empty_initial_input_artifact_set_cid(),
-      created_at,
-      valid_until,
-      limits.max_evidence_bytes,
-      limits.max_evidence_nodes,
-      limits.max_evidence_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(MaterialsDefinition(issue))
-  }
-  if @publication.publication_contract_identity(run_definition) !=
-    expected_run_definition_cid {
-    return Err(MaterialsRunMismatch)
-  }
-  match
-    bind_source_free_client_values_run(
-      prepared, compilation, admission, run_definition,
-    ) {
-    Ok(_) => Ok({ prepared, compilation, admission, run_definition, })
-    Err(issue) => Err(MaterialsBinding(issue))
-  }
 }
 
 ///|

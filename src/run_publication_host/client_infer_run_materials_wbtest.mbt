@@ -568,7 +568,7 @@ test "saved plural INFER refuses omitted duplicate swapped foreign and corrupt i
 }
 
 ///|
-test "saved plural INFER remains bounded and refuses Values Source and Effect readers" {
+test "saved plural INFER remains bounded and refuses ordinary Task Source and Effect readers" {
   let (prepared, _, definition, wire) = plural_infer_run_materials_fixture()
   let body = parse_plan_identity_value(wire, 262144, 32, 2).unwrap()
   guard @canonical.object_field(body, "infer_execution_contracts_json")
@@ -609,17 +609,6 @@ test "saved plural INFER remains bounded and refuses Values Source and Effect re
     calendar: false,
     text_rank: false,
   }
-  assert_true(
-    admit_client_values_run_materials(
-      wire,
-      cid,
-      expressions,
-      operations,
-      run_materials_manifests(),
-      run_materials_limits(),
-    )
-    is Err(MaterialsEvidence("infer_execution_contracts")),
-  )
   assert_true(
     admit_client_task_run_materials(
       wire,
@@ -764,7 +753,7 @@ test "saved INFER materials refuse another Run and replaced original contract" {
 }
 
 ///|
-test "saved INFER materials do not enter legacy Values or ordinary Task readers" {
+test "saved INFER materials do not enter ordinary Task readers" {
   let (_, _, definition, wire) = infer_run_materials_fixture()
   let cid = @publication.publication_contract_identity(definition)
   let expressions : @context.ExpressionProfiles = {
@@ -778,17 +767,6 @@ test "saved INFER materials do not enter legacy Values or ordinary Task readers"
     calendar: false,
     text_rank: false,
   }
-  assert_true(
-    admit_client_values_run_materials(
-      wire,
-      cid,
-      expressions,
-      operations,
-      run_materials_manifests(),
-      run_materials_limits(),
-    )
-    is Err(MaterialsEvidence("infer_execution_contract")),
-  )
   assert_true(
     admit_client_task_run_materials(
       wire,

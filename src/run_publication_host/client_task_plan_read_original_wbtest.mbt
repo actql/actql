@@ -165,21 +165,10 @@ test "task original reader returns extra trees before refused continuation" {
 }
 
 ///|
-test "standalone and Values Plan projections do not retain task reader trees" {
+test "standalone and compiled Plan projections do not retain task reader trees" {
   let owner = values_compilation_parts_prepared()
   let limits = run_materials_limits()
   let manifests = run_materials_manifests()
-  let values = issue_prepared_client_values_executable_plan(
-    owner,
-    manifests,
-    limits.sequence,
-    32,
-    64,
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  assert_true(values.read_originals is None)
   let tasks = issue_prepared_client_task_executable_plan(
     owner,
     manifests,
@@ -191,7 +180,7 @@ test "standalone and Values Plan projections do not retain task reader trees" {
     100,
   ).unwrap()
   assert_true(tasks.plan.read_originals is None)
-  let parts = issue_prepared_client_values_executable_plan_parts(
+  let compiled = issue_prepared_client_task_compilation(
     owner,
     manifests,
     limits.sequence,
@@ -201,16 +190,5 @@ test "standalone and Values Plan projections do not retain task reader trees" {
     10000,
     100,
   ).unwrap()
-  assert_true(parts.plan.read_originals is None)
-  let compiled = issue_prepared_client_values_compilation(
-    owner,
-    manifests,
-    limits.sequence,
-    32,
-    64,
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  assert_true(compiled.plan.read_originals is None)
+  assert_true(compiled.plan.plan.read_originals is None)
 }

@@ -14,7 +14,7 @@ test "compiled Run original definition projection never binds or accepts same CI
     None,
     limits.preparation,
   ).unwrap()
-  let issuer_compilation = issue_prepared_client_values_compilation(
+  let issuer_compilation = issue_prepared_client_task_compilation(
     issuer_prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -26,7 +26,7 @@ test "compiled Run original definition projection never binds or accepts same CI
   ).unwrap()
   let execution_context = "sha256:" + "a".repeat(64)
   let host_policy = "sha256:" + "b".repeat(64)
-  let allowed = issue_client_values_compiled_run(
+  let allowed = issue_client_task_compiled_run(
     issuer_prepared, issuer_compilation, execution_context, host_policy, "2099-01-01T00:00:00.000Z",
   ).unwrap()
 
@@ -35,7 +35,7 @@ test "compiled Run original definition projection never binds or accepts same CI
     client_compiled_run_has_infers(allowed),
     !client_compiled_run_infers(allowed).is_empty(),
   )
-  let unbound = issue_client_values_compiled_run(
+  let unbound = issue_client_task_compiled_run(
     issuer_prepared, issuer_compilation, execution_context, host_policy, "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let issued = issue_client_compiled_run_definition(
@@ -77,7 +77,7 @@ test "validating retained Definition bytes preserves the same live original bind
     None,
     limits.preparation,
   ).unwrap()
-  let issuer_compilation = issue_prepared_client_values_compilation(
+  let issuer_compilation = issue_prepared_client_task_compilation(
     issuer_prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -89,7 +89,7 @@ test "validating retained Definition bytes preserves the same live original bind
   ).unwrap()
   let execution_context = "sha256:" + "a".repeat(64)
   let host_policy = "sha256:" + "b".repeat(64)
-  let allowed = issue_client_values_compiled_run(
+  let allowed = issue_client_task_compiled_run(
     issuer_prepared, issuer_compilation, execution_context, host_policy, "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let issued = issue_client_compiled_run_definition(
@@ -114,7 +114,7 @@ test "validating retained Definition bytes preserves the same live original bind
   assert_true(client_compiled_run_has_original_definition(allowed, issued))
 
   // An unbound cold compiler still binds its actually restored Definition.
-  let cold = issue_client_values_compiled_run(
+  let cold = issue_client_task_compiled_run(
     issuer_prepared, issuer_compilation, execution_context, host_policy, "2099-01-01T00:00:00.000Z",
   ).unwrap()
   check_client_compiled_run_definition(cold, copied).unwrap()

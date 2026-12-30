@@ -15,12 +15,6 @@ fn client_pure_compilation_original_plan(
   compilation : ClientRunCompilation,
 ) -> Result[@publication.PublicationContract, ClientCompiledRunPlanIssue] {
   match compilation {
-    Values(value) => {
-      if !physical_equal(value.owner, original) {
-        return Err(ForeignCompilation)
-      }
-      Ok(value.compiled_plan)
-    }
     Tasks(value) => {
       if !physical_equal(value.owner, original) {
         return Err(ForeignCompilation)
@@ -79,15 +73,6 @@ pub fn client_compiled_run_static_plan_view(
     return Err(ForeignCompilation)
   }
   let view = match compiled.compilation {
-    Values(compilation) =>
-      client_values_static_plan_view(
-        original,
-        compilation,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        inspect_installed~,
-      )
     Tasks(compilation) =>
       client_task_static_plan_view(
         original,
@@ -115,12 +100,6 @@ fn capture_client_compiled_static_plan_original(
     return Err(ForeignCompilation)
   }
   let plan = match compiled.compilation {
-    Values(compilation) => {
-      if !physical_equal(compilation.owner, original) {
-        return Err(Projection(ForeignCompilation))
-      }
-      compilation.compiled_plan
-    }
     Tasks(compilation) => {
       if !physical_equal(compilation.owner, original) {
         return Err(Projection(ForeignCompilation))

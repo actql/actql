@@ -64,7 +64,6 @@ pub fn bind_client_model_read_scopes(
   // Borrow the private compiler Array in place. No copied inventory or
   // temporary public getter projection is needed before this comparison.
   let originals = match compiled.compilation {
-    Values(_) => return Err(ForeignRun)
     Tasks(original) => original.infers
     Effects(original) => original.compilation.compiled.infers
   }

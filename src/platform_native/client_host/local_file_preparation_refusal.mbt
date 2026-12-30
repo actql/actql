@@ -93,7 +93,7 @@ fn source_program_plan_refusal(
       source_preparation_limit()
     Preparation(Capacity(Resource(cause)) | Initial(Resource(cause))) =>
       native_local_source_installation_problem(cause)
-    Construction(Graph(UnsupportedGraph) | TaskGraph(UnsupportedGraph))
+    Construction(TaskGraph(UnsupportedGraph))
     | TaskCompilation(Graph(UnsupportedGraph)) => unsupported_source_plan()
     _ => None
   }

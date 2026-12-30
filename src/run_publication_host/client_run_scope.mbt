@@ -86,7 +86,7 @@ pub fn ClientPreparationContext::prepare(
   guard identity.program_definition_cid ==
     client_request_program_cid(self.request) &&
     identity.parameter_values_cid == client_request_parameters_cid(self.request) &&
-    compiled.compilation is (Values(_) | Tasks(_)) &&
+    compiled.compilation is Tasks(_) &&
     !client_compiled_run_has_infers(compiled) &&
     !prepared_client_has_checked_sources(compiled.owner) &&
     compiled.source_free_result_policy is Some(policy) &&
@@ -328,7 +328,7 @@ pub fn ClientPreparationMaterial::matches_compilation(
 ) -> Bool {
   self.artifact.checkpoint.created_at == issued_at &&
   @publication.publication_contract_identity(retention) == self.retention_cid &&
-  compiled.compilation is (Values(_) | Tasks(_)) &&
+  compiled.compilation is Tasks(_) &&
   !client_compiled_run_has_infers(compiled) &&
   !prepared_client_has_checked_sources(compiled.owner) &&
   compiled.source_free_result_policy is Some(policy) &&

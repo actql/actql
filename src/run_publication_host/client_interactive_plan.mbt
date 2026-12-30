@@ -12,32 +12,6 @@ pub(all) enum ClientInteractivePlanIssue {
 }
 
 ///|
-/// Read only the exact compiler-issued Values owner. Shape/CID admission
-/// alone is not compiler provenance and cannot be substituted here.
-/// The trusted read consumer must explicitly declare installed Inspect. This
-/// portable issuer does not infer Host support from a schema or compilation.
-pub fn client_values_static_plan_view(
-  prepared : PreparedClientProgram,
-  compiled : ClientValuesCompilation,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  inspect_installed~ : Bool = false,
-) -> Result[String, ClientInteractivePlanIssue] {
-  if !physical_equal(compiled.owner, prepared) {
-    return Err(ForeignCompilation)
-  }
-  issue_client_static_plan_view(
-    prepared,
-    compiled.compiled_plan,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    inspect_installed,
-  )
-}
-
-///|
 /// Logical occurrences come from the original checked Stage IR, not the
 /// physical task split, generated backend nodes or caller-supplied JSON.
 pub fn client_task_static_plan_view(

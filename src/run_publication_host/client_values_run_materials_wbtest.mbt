@@ -79,7 +79,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
     None,
     limits.preparation,
   ).unwrap()
-  let issuer_compilation = issue_prepared_client_values_compilation(
+  let issuer_compilation = issue_prepared_client_task_compilation(
     issuer_prepared,
     run_materials_manifests(),
     limits.sequence,
@@ -91,7 +91,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
   ).unwrap()
   let execution_context = "sha256:" + "a".repeat(64)
   let host_policy = "sha256:" + "b".repeat(64)
-  let allowed = issue_client_values_compiled_run(
+  let allowed = issue_client_task_compiled_run(
     issuer_prepared, issuer_compilation, execution_context, host_policy, "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let issued = issue_client_compiled_run_definition(
@@ -127,7 +127,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
     ("version", Some("actql-remote-run-materials/0.1")),
   ]
   let admit = fn(body : String, expected : String) {
-    admit_client_values_run_materials(
+    admit_client_task_run_materials(
       body,
       expected,
       { text_time: false, veca: false, },
@@ -136,7 +136,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
       limits,
     )
   }
-  let projected = issue_client_values_run_materials(
+  let projected = issue_client_task_run_materials(
     issuer_prepared,
     issuer_compilation,
     client_compiled_run_admission(allowed),
@@ -165,7 +165,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
     issued_cid,
   )
   assert_true(
-    issue_client_values_run_materials(
+    issue_client_task_run_materials(
       issuer_prepared,
       issuer_compilation,
       client_compiled_run_admission(allowed),
@@ -175,10 +175,10 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
       run_materials_document.replace(old="{\"id\":2}", new="{\"id\":3}"),
       None,
     )
-    is Err(MaterialsRunMismatch),
+    is Err(Input(MaterialsRunMismatch)),
   )
   assert_true(
-    issue_client_values_run_materials(
+    issue_client_task_run_materials(
       issuer_prepared,
       issuer_compilation,
       client_compiled_run_admission(allowed),
@@ -188,10 +188,10 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
       run_materials_document,
       None,
     )
-    is Err(MaterialsEnvironment),
+    is Err(Input(MaterialsEnvironment)),
   )
   assert_true(
-    issue_client_values_run_materials(
+    issue_client_task_run_materials(
       issuer_prepared,
       issuer_compilation,
       client_compiled_run_admission(allowed),
@@ -201,14 +201,14 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
       run_materials_document,
       Some(" ".repeat(65537)),
     )
-    is Err(MaterialsParameters),
+    is Err(Input(MaterialsParameters)),
   )
   // The Run definition CID of this fixed fixture, pinned independently of
   // the issuer: a change in what the CID covers, or in how the Site
   // rebuilds the Run, moves it. The Program definition CID has the same
   // shape and is not it.
   assert_eq(
-    issued_cid, "sha256:23bdc92bbce72e2b52062a6159ca28c2854e66afff6b496a795a466bb585afda",
+    issued_cid, "sha256:6f91bfb95394bef401eccaa273902758c9af1e3b1d3b41e9baf5afc7fed9613d",
   )
   assert_eq(
     prepared_client_identity(issuer_prepared).program_definition_cid,
@@ -220,10 +220,19 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
     @publication.publication_contract_identity(rebuilt.run_definition),
     issued_cid,
   )
+  // The Task Plan identifies its complete graph. The former fragment-only
+  // Run cannot stand in for it, even with identical Program and scope.
+  assert_true(
+    admit(
+      run_materials_json(fields),
+      "sha256:23bdc92bbce72e2b52062a6159ca28c2854e66afff6b496a795a466bb585afda",
+    )
+    is Err(RunMismatch),
+  )
   // The CID of another Run, including the Program definition CID, is refused.
   let program_cid = prepared_client_identity(issuer_prepared).program_definition_cid
   assert_true(
-    admit(run_materials_json(fields), program_cid) is Err(MaterialsRunMismatch),
+    admit(run_materials_json(fields), program_cid) is Err(RunMismatch),
   )
   // A different Program, Run identity or lifetime rebuilds a different Run.
   let replace = fn(name : String, value : String?) raise {
@@ -243,11 +252,11 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
   )
   assert_true(
     admit(replace("run_id", Some("cloud-run-2")), issued_cid)
-    is Err(MaterialsRunMismatch),
+    is Err(RunMismatch),
   )
   assert_true(
     admit(replace("valid_until", Some("2098-01-01T00:00:00.000Z")), issued_cid)
-    is Err(MaterialsRunMismatch),
+    is Err(RunMismatch),
   )
   // Each inner body is bounded by its own owner's limit; a body past it is
   // refused before anything is rebuilt.
@@ -278,27 +287,27 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
       ),
       issued_cid,
     )
-    is Err(MaterialsEvidence("prepared_invocation")),
+    is Err(Input(MaterialsEvidence("prepared_invocation"))),
   )
   // The body is an exact, flat, bounded object.
   assert_true(
     admit(replace("version", Some("actql-remote-run-materials")), issued_cid)
-    is Err(MaterialsMalformed),
+    is Err(Input(MaterialsMalformed)),
   )
   assert_true(
     admit(run_materials_json([..fields, ("extra", Some("field"))]), issued_cid)
-    is Err(MaterialsMalformed),
+    is Err(Input(MaterialsMalformed)),
   )
   assert_true(
     admit("[".repeat(100000) + "]".repeat(100000), issued_cid)
-    is Err(MaterialsMalformed),
+    is Err(Input(MaterialsMalformed)),
   )
   assert_true(
     admit(
       replace("check_environment_cid", Some("sha256:" + "0".repeat(64))),
       issued_cid,
     )
-    is Err(MaterialsEnvironment),
+    is Err(Input(MaterialsEnvironment)),
   )
 }
 

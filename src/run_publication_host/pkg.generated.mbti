@@ -262,8 +262,6 @@ pub fn admit_client_task_run_materials(String, String, @pipeline_check_context.E
 
 pub fn admit_client_transfer_input(@remote_site_protocol.RemoteInputBinding, Int32, Int32, Int32, Int64) -> Result[ClientTransferInput, ClientTransferInputIssue]
 
-pub fn admit_client_values_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], numeric_profile_cid? : String?) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue]
-
 pub fn admit_client_workerd_runtime(String, String, String) -> Result[ClientWorkerdRuntime, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn[E] admit_funded_client_project_model_registry(String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectBindingsIssue) -> E, settle? : ((Int64) -> Result[Unit, E])?) -> Result[ClientProjectModelRegistry, E]
@@ -309,10 +307,6 @@ pub fn admit_prepared_client_task_fragment(PreparedClientProgram, Int32, String,
 pub fn admit_prepared_client_task_plan_graph(PreparedClientProgram, String, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphAdmissionIssue]
 
 pub fn admit_prepared_client_values_aoa_identity(PreparedClientProgram, Int32, String, String, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[Unit, ClientValuesAoAAdmissionIssue]
-
-pub fn admit_prepared_client_values_compilation(PreparedClientProgram, String, String, String, String, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientValuesCompilation, ClientValuesCompilationAdmissionIssue]
-
-pub fn admit_prepared_client_values_executable_plan(PreparedClientProgram, String, String, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientValuesExecutablePlan, ClientValuesExecutablePlanAdmissionIssue]
 
 pub fn admit_prepared_client_values_execution_material(PreparedClientProgram, String, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientExecutionMaterial, ClientExecutionMaterialAdmissionIssue]
 
@@ -445,8 +439,6 @@ pub fn bind_prepared_client_compiler_contracts(PreparedClientProgram, @execution
 pub fn bind_prepared_client_effect_original_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientEffectIssuedNormalizationMaterials, request? : ClientRequestIdentity?) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue]
 
 pub fn bind_prepared_client_effect_run(PreparedClientEffectComputation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Result[PreparedClientEffectRun, ClientEffectRunIssue]
-
-pub fn bind_source_free_client_values_run(PreparedClientProgram, ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Result[ClientValuesRunBinding, ClientValuesRunBindingIssue]
 
 pub fn bind_transferred_client_effect_local_result_artifact(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectResultImport, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, ClientEffectProducerArtifact, ClientRetainedTaskInput, ClientRetainedInputCurrent, () -> Bool) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectTransferredArtifactIssue]
 
@@ -2494,24 +2486,6 @@ pub fn client_values_aoa_identity_cid(ClientValuesAoAIdentity) -> String
 
 pub fn client_values_aoa_identity_wire(ClientValuesAoAIdentity) -> String
 
-pub fn client_values_compilation_compiled_plan(ClientValuesCompilation) -> @run_publication.PublicationContract
-
-pub fn client_values_compilation_plan(ClientValuesCompilation) -> ClientValuesExecutablePlan
-
-pub fn client_values_compilation_plan_node_id(ClientValuesCompilation) -> String
-
-pub fn client_values_compilation_result_names(ClientValuesCompilation) -> Array[String]
-
-pub fn client_values_compilation_template(ClientValuesCompilation) -> @run_publication.RunEvidenceValue
-
-pub fn client_values_executable_plan_cid(ClientValuesExecutablePlan) -> String
-
-pub fn client_values_executable_plan_fact_manifest_cid(ClientValuesExecutablePlan) -> String
-
-pub fn client_values_executable_plan_fact_manifest_wire(ClientValuesExecutablePlan) -> String
-
-pub fn client_values_executable_plan_wire(ClientValuesExecutablePlan) -> String
-
 pub fn client_values_fragment_logical_cid(ClientValuesFragmentNode) -> String
 
 pub fn client_values_fragment_node_id(ClientValuesFragmentNode) -> String
@@ -2522,17 +2496,7 @@ pub fn client_values_fragment_output_contract_wire(ClientValuesFragmentNode) -> 
 
 pub fn client_values_fragment_wire(ClientValuesFragmentNode) -> String
 
-pub fn client_values_operation_explanation(PreparedClientProgram, ClientValuesCompilation, Int32, Int32) -> Result[ClientOperationExplanation, ClientInteractivePlanIssue]
-
 pub fn client_values_plan_graph_wire(ClientValuesPlanGraph) -> String
-
-pub fn client_values_run_binding_definition_cid(ClientValuesRunBinding) -> String
-
-pub fn client_values_run_binding_result_name(ClientValuesRunBinding) -> String
-
-pub fn client_values_run_binding_task_key(ClientValuesRunBinding) -> String
-
-pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
 
 pub fn client_waiting_checkpoint_indexes(ClientRequestIdentity, @run_publication.PublicationContract, @checkpoint_runtime.SealedCheckpoint, Int64, String) -> Result[(ClientJournalPhysicalRow, ClientJournalPhysicalMutation), ClientCheckpointJournalIssue]
 
@@ -2806,8 +2770,6 @@ pub fn issue_client_compiled_source_free_task_invocation(ClientCompiledRun, @run
 
 pub fn issue_client_compiled_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, String, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
-pub fn issue_client_compiled_values_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
 pub fn issue_client_compiled_whole_source_invocation(ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @sourceview_resolution.SourceAcquisition, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_effect_acquired_evidence(PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, @run_publication.PublicationContract, Int32, Int32, Int32, unit? : Int32, publication_retention? : @run_publication.PublicationContract?) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
@@ -2893,12 +2855,6 @@ pub fn issue_client_task_invocation(PreparedClientProgram, ClientTaskCompilation
 pub fn issue_client_task_run_materials(PreparedClientProgram, ClientTaskCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @program_check.CheckEnvironment, String, String, String?) -> Result[String, ClientTaskRunMaterialsIssue]
 
 pub fn issue_client_task_source_free_invocation(ClientTaskCompilation, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
-pub fn issue_client_values_compiled_run(PreparedClientProgram, ClientValuesCompilation, String, String, String) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
-
-pub fn issue_client_values_run_materials(PreparedClientProgram, ClientValuesCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @program_check.CheckEnvironment, String, String, String?) -> Result[String, ClientValuesRunMaterialsIssue]
-
-pub fn issue_client_values_source_free_invocation(ClientValuesCompilation, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_whole_local_result_artifact(ClientWholeLocalUnitPublication, Int32, @physical_strategy_host.CapturedCompletedUnitResultHandoff, Int32, Int32, Int32, Int32, () -> Bool, (String, @encode_core.EncodingConstructionGeometry) -> Bool) -> Result[ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientEffectLocalResultArtifactIssue]
 
@@ -3013,10 +2969,6 @@ pub fn issue_prepared_client_task_fragment(PreparedClientProgram, Int32, @loweri
 pub fn issue_prepared_client_task_plan_graph(PreparedClientProgram, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue]
 
 pub fn issue_prepared_client_values_aoa_identity(PreparedClientProgram, Int32, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientValuesAoAIdentity, ClientValuesAoAIdentityIssue]
-
-pub fn issue_prepared_client_values_compilation(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue]
-
-pub fn issue_prepared_client_values_executable_plan(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientValuesExecutablePlan, ClientValuesExecutablePlanIssue]
 
 pub fn issue_prepared_client_values_execution_material(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientExecutionMaterial, ClientExecutionMaterialIssue]
 
@@ -3175,8 +3127,6 @@ pub fn observe_prepared_client_multi_infer_plan_encoding(PreparedClientProgram, 
 pub fn observe_prepared_client_serialization_plan_encoding(PreparedClientProgram, ClientSerializationPlanGraph, ClientCompilationManifests, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
 
 pub fn observe_prepared_client_task_plan_encoding(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue]
-
-pub fn observe_prepared_client_values_plan_encoding(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32, Int32, Int32, nodes_out~ : @ref.Ref[Int64]) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue]
 
 pub fn open_client_keyed_lookup_dag(PreparedClientProgram, ClientKeyedLookupInput, @physical_resources.Ledger) -> Result[@physical_strategy_host.CapturedDAG, ClientKeyedRequestIssue]
 
@@ -4747,7 +4697,6 @@ pub(all) enum ClientCompiledRunIssue {
   Policy(ClientAllowedRunEvidenceIssue)
   Admission(@run_publication.RunPublicationAdmissionIssue)
   Contract(@run_publication.PublicationContractIssue)
-  ValuesBinding(ClientValuesRunBindingIssue)
   TaskBinding(ClientTaskRunBindingIssue)
   EffectBinding(ClientEffectCompiledRunIssue)
 }
@@ -8777,7 +8726,6 @@ pub(all) struct ClientRunCancellationFacts {
 }
 
 pub(all) enum ClientRunCompilation {
-  Values(ClientValuesCompilation)
   Tasks(ClientTaskCompilation)
   Effects(ClientEffectAllowedRun)
 }
@@ -9906,29 +9854,6 @@ pub(all) enum ClientValuesAoAIdentityIssue {
   Encoding
 }
 
-pub struct ClientValuesCompilation {
-  owner : PreparedClientProgram
-  plan : ClientValuesExecutablePlan
-  template : @run_publication.RunEvidenceValue
-  compiled_plan : @run_publication.PublicationContract
-  fragment : ClientValuesFragmentNode
-  result_names : Array[String]
-}
-
-pub(all) enum ClientValuesCompilationAdmissionIssue {
-  Issue(ClientValuesCompilationIssue)
-  MismatchedCompilation
-}
-
-pub(all) enum ClientValuesCompilationIssue {
-  Plan(ClientValuesExecutablePlanIssue)
-  Material(ClientExecutionMaterialIssue)
-  AoA(ClientValuesAoAIdentityIssue)
-  Fragment(ClientValuesFragmentIssue)
-  Template(@run_publication.RunEvidenceValueIssue)
-  CompiledPlan(@run_publication.PublicationContractIssue)
-}
-
 pub struct ClientValuesExecutablePlan {
   wire : String
   cid : String
@@ -9939,14 +9864,8 @@ pub struct ClientValuesExecutablePlan {
   // private fields
 }
 
-pub(all) enum ClientValuesExecutablePlanAdmissionIssue {
-  Issue(ClientValuesExecutablePlanIssue)
-  MismatchedPlan
-}
-
 pub(all) enum ClientValuesExecutablePlanIssue {
   InvalidLimits
-  Graph(ClientValuesPlanGraphIssue)
   TaskGraph(ClientTaskPlanGraphIssue)
   Material(ClientExecutionMaterialIssue)
   Facts(ClientPublicationPlanFactIssue)
@@ -10009,31 +9928,15 @@ pub(all) enum ClientValuesPlanGraphIssue {
   Encoding
 }
 
-type ClientValuesRunBinding
-
-pub(all) enum ClientValuesRunBindingIssue {
-  ForeignRun
-  UnsupportedProgram
-}
-
-pub(all) struct ClientValuesRunMaterials {
-  prepared : PreparedClientProgram
-  compilation : ClientValuesCompilation
-  admission : @run_publication.RunPublicationAdmission
-  run_definition : @run_publication.PublicationContract
-}
-
 pub(all) enum ClientValuesRunMaterialsIssue {
   MaterialsMalformed
   MaterialsEnvironment
   MaterialsParameters
   MaterialsProgram(ClientProgramPreparationIssue)
-  MaterialsCompilation(ClientValuesCompilationIssue)
   MaterialsEvidence(String)
   MaterialsAdmission(@run_publication.RunPublicationAdmissionIssue)
   MaterialsDefinition(@run_publication.RunPublicationAdmissionIssue)
   MaterialsRunMismatch
-  MaterialsBinding(ClientValuesRunBindingIssue)
   MaterialsConstructionRefused(String)
   MaterialsEncoding(String, @encode_core.EncodeFailure)
   MaterialsNormalization(ClientLocalNormalizationIssue)

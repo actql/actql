@@ -100,25 +100,6 @@ pub fn check_resident_execution_scope(
 }
 
 ///|
-/// The rebuilt Run must be live at the Site's own clock `at` (an ISO 8601
-/// UTC timestamp): after its creation, before its validity and the
-/// authorization's expiry. Checked at receipt and again before start.
-pub fn check_resident_run_current(
-  materials : @host.ClientValuesRunMaterials,
-  at : String,
-) -> Result[Unit, ResidentDispatchRefusal] {
-  if @publication.run_publication_start_current(
-      materials.admission,
-      materials.run_definition,
-      at,
-    ) {
-    Ok(())
-  } else {
-    Err(NotCurrent)
-  }
-}
-
-///|
 pub fn check_resident_materials_current(
   materials : @host.ClientRunMaterials,
   at : String,

@@ -39,7 +39,7 @@ test "Local generated execution consumes the original compilation full sequence"
     20,
   ).unwrap()
   ignore(
-    @publication_host.issue_prepared_client_values_compilation(
+    @publication_host.issue_prepared_client_task_compilation(
       prepared, manifests, limits, 1000, 1000, 1000000, 100000, 100,
     ).unwrap(),
   )

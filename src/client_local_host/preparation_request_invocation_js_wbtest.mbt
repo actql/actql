@@ -25,14 +25,6 @@ fn request_invocation_issue_run(
   artifact : @publication_host.ClientRunCompilation,
 ) -> @publication_host.ClientCompiledRun {
   match artifact {
-    @publication_host.Values(value) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        value,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2027-01-01T00:00:00.000Z",
-      ).unwrap()
     @publication_host.Tasks(value) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,
@@ -428,19 +420,6 @@ test "ordinary invocation refuses independently compiled equal Plan bytes" {
     f.prepared,
   )
   let independent : @publication_host.ClientRunCompilation = match f.artifact {
-    @publication_host.Values(_) =>
-      @publication_host.Values(
-        @publication_host.issue_prepared_client_values_compilation(
-          f.prepared,
-          manifests,
-          sequence,
-          limits.max_facts,
-          limits.max_witnesses,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ).unwrap(),
-      )
     @publication_host.Tasks(_) =>
       @publication_host.Tasks(
         @publication_host.issue_prepared_client_task_compilation(
@@ -458,10 +437,6 @@ test "ordinary invocation refuses independently compiled equal Plan bytes" {
   }
   let wire = (artifact : @publication_host.ClientRunCompilation) => {
     match artifact {
-      @publication_host.Values(original) =>
-        @publication_host.client_values_executable_plan_wire(
-          @publication_host.client_values_compilation_plan(original),
-        )
       @publication_host.Tasks(original) =>
         @publication_host.client_task_executable_plan_wire(
           @publication_host.client_task_compilation_plan(original),

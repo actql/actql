@@ -440,10 +440,6 @@ test "actual Request compilation records original final Plan encoding node debit
   )
   let plan = parent.program_source_free.unwrap()
   let wire = match plan.compilation.unwrap() {
-    @publication_host.Values(original) =>
-      @publication_host.client_values_executable_plan_wire(
-        @publication_host.client_values_compilation_plan(original),
-      )
     @publication_host.Tasks(original) =>
       @publication_host.client_task_executable_plan_wire(
         @publication_host.client_task_compilation_plan(original),
@@ -493,10 +489,6 @@ test "Request final Plan encoding refusal preserves its original spent phase wit
     provider_factory=_ => [],
   )
   let wire = match baseline.program_source_free.unwrap().compilation.unwrap() {
-    @publication_host.Values(original) =>
-      @publication_host.client_values_executable_plan_wire(
-        @publication_host.client_values_compilation_plan(original),
-      )
     @publication_host.Tasks(original) =>
       @publication_host.client_task_executable_plan_wire(
         @publication_host.client_task_compilation_plan(original),

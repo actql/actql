@@ -233,7 +233,7 @@ test "execution material geometry uses the original semantic Program and Result 
   let measurement = measure_prepared_client_execution_material(
     value, manifests, 100000, 10000, 100,
   ).unwrap()
-  let compilation = issue_prepared_client_values_compilation(
+  let compilation = issue_prepared_client_task_compilation(
     value,
     manifests,
     run_materials_limits().sequence,
@@ -243,7 +243,7 @@ test "execution material geometry uses the original semantic Program and Result 
     10000,
     100,
   ).unwrap()
-  let wire = client_values_executable_plan_wire(compilation.plan)
+  let wire = compilation.plan.plan.wire
   let plan = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()
   guard @canonical.object_field(plan, "execution_material") is Some(material) else {
     assert_true(false)

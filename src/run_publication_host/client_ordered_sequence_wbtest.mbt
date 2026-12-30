@@ -49,7 +49,7 @@ test "public ordered Plan uses registered params and exact prior slot references
   ).unwrap()
   assert_eq(client_task_compilation_result_names(compilation), ["answer"])
   assert_true(
-    issue_prepared_client_values_compilation(
+    issue_prepared_client_task_compilation(
       prepared,
       run_materials_manifests(),
       limits.sequence,

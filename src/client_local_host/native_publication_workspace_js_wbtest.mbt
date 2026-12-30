@@ -223,14 +223,6 @@ fn native_publication_workspace_component(
   if snapshot || sealed_replay {
     let plan = run.source_free_preparation.unwrap()
     let compiled = match plan.compilation.unwrap() {
-      @publication_host.Values(artifact) =>
-        @publication_host.issue_client_values_compiled_run(
-          prepared,
-          artifact,
-          "sha256:" + "a".repeat(64),
-          "sha256:" + "b".repeat(64),
-          "2099-01-01T00:00:00.000Z",
-        ).unwrap()
       @publication_host.Tasks(artifact) =>
         @publication_host.issue_client_task_compiled_run(
           prepared,

@@ -1,6 +1,5 @@
 ///|
 pub(all) enum ClientRunCompilation {
-  Values(ClientValuesCompilation)
   Tasks(ClientTaskCompilation)
   Effects(ClientEffectAllowedRun)
 }
@@ -37,7 +36,6 @@ struct ClientCompiledRunDefinitionFacts {
 
 ///|
 priv enum ClientCompiledRunDefinitionBinding {
-  ValuesDefinition(ClientValuesRunBinding)
   TaskDefinition(ClientTaskRunBinding)
   EffectDefinition(PreparedClientEffectRun)
 }
@@ -50,7 +48,6 @@ pub(all) enum ClientCompiledRunIssue {
   Policy(ClientAllowedRunEvidenceIssue)
   Admission(@publication.RunPublicationAdmissionIssue)
   Contract(@publication.PublicationContractIssue)
-  ValuesBinding(ClientValuesRunBindingIssue)
   TaskBinding(ClientTaskRunBindingIssue)
   EffectBinding(ClientEffectCompiledRunIssue)
 }
@@ -76,14 +73,13 @@ pub fn client_compiled_run_matches_tasks(
     Tasks(original) =>
       physical_equal(value.owner, owner) &&
       physical_equal(original, compilation)
-    Values(_) | Effects(_) => false
+    Effects(_) => false
   }
 }
 
 ///|
-/// Match the original Pure artifact retained by a Request. The existing Task
-/// predicate remains its owner; Values compares its own compiler original.
-/// Equal Plan bytes and Effect artifacts cannot substitute for either one.
+/// Match the original Pure task retained by a Request. Equal Plan bytes
+/// and Effect artifacts cannot substitute for that owner.
 pub fn client_compiled_run_matches_pure_compilation(
   value : ClientCompiledRun,
   owner : PreparedClientProgram,
@@ -91,12 +87,6 @@ pub fn client_compiled_run_matches_pure_compilation(
 ) -> Bool {
   match compilation {
     Tasks(original) => client_compiled_run_matches_tasks(value, owner, original)
-    Values(original) =>
-      match value.compilation {
-        Values(actual) =>
-          physical_equal(value.owner, owner) && physical_equal(actual, original)
-        Tasks(_) | Effects(_) => false
-      }
     Effects(_) => false
   }
 }
@@ -108,7 +98,6 @@ pub fn client_compiled_run_result_names(
   value : ClientCompiledRun,
 ) -> Array[String] {
   match value.compilation {
-    Values(compilation) => client_values_compilation_result_names(compilation)
     Tasks(compilation) => client_task_compilation_result_names(compilation)
     Effects(allowed) =>
       client_effect_compilation_result_names(allowed.compilation)
@@ -122,7 +111,6 @@ pub fn client_compiled_run_infer(
   value : ClientCompiledRun,
 ) -> ClientInferPlanGraph? {
   match value.compilation {
-    Values(_) => None
     Tasks(compilation) => compilation.infer
     Effects(allowed) => allowed.compilation.compiled.infer
   }
@@ -134,7 +122,6 @@ pub fn client_compiled_run_infers(
   value : ClientCompiledRun,
 ) -> Array[ClientInferPlanGraph] {
   match value.compilation {
-    Values(_) => []
     Tasks(compilation) => compilation.infers.copy()
     Effects(allowed) => allowed.compilation.compiled.infers.copy()
   }
@@ -145,7 +132,6 @@ pub fn client_compiled_run_infers(
 /// This is a shape check, not admission, permission or a selected component.
 pub fn client_compiled_run_has_infers(value : ClientCompiledRun) -> Bool {
   match value.compilation {
-    Values(_) => false
     Tasks(compilation) => !compilation.infers.is_empty()
     Effects(allowed) => !allowed.compilation.compiled.infers.is_empty()
   }
@@ -173,7 +159,7 @@ pub fn client_compiled_run_matches_effect(
     Effects(allowed) =>
       physical_equal(allowed.compilation, compilation) &&
       physical_equal(compilation.owner, owner)
-    Values(_) | Tasks(_) => false
+    Tasks(_) => false
   }
 }
 
@@ -210,7 +196,6 @@ pub fn client_compiled_run_infer_observation_policy(
       } else {
         prepared_client_publication_data_policy_cid(value.owner)
       }
-    Values(_) => None
   }
 }
 
@@ -352,7 +337,6 @@ pub fn client_compiled_run_result_transformation(
     return Err(ForeignOwner)
   }
   let selections = match value.compilation {
-    Values(compilation) => compilation.plan.transformations
     Tasks(compilation) => compilation.plan.plan.transformations
     Effects(_) => return Err(ForeignOwner)
   }
@@ -375,38 +359,12 @@ pub fn issue_client_local_compiled_run(
   until : String,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   match compilation {
-    Values(original) =>
-      issue_client_values_compiled_run(
-        prepared, original, scope, configuration_cid, until,
-      )
     Tasks(original) =>
       issue_client_task_compiled_run(
         prepared, original, scope, configuration_cid, until,
       )
     Effects(_) => Err(ForeignOwner)
   }
-}
-
-///|
-pub fn issue_client_values_compiled_run(
-  owner : PreparedClientProgram,
-  compilation : ClientValuesCompilation,
-  execution_context_cid : String,
-  host_policy_cid : String,
-  expires_at : String,
-) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
-  if !physical_equal(owner, compilation.owner) {
-    return Err(ForeignOwner)
-  }
-  issue_client_compiled_run(
-    owner,
-    Values(compilation),
-    compilation.template,
-    compilation.compiled_plan,
-    execution_context_cid,
-    host_policy_cid,
-    expires_at,
-  )
 }
 
 ///|
@@ -453,7 +411,6 @@ pub fn client_compiled_run_serialization(
   match value.compilation {
     Tasks(compilation) => compilation.serialization
     Effects(allowed) => allowed.compilation.compiled.serialization
-    _ => None
   }
 }
 
@@ -620,10 +577,6 @@ fn client_compiled_run_definition_facts_match(
     return false
   }
   match (original.compilation, value.compilation, original.binding) {
-    (Values(before), Values(after), ValuesDefinition(binding)) =>
-      physical_equal(before, after) &&
-      client_values_run_binding_definition_cid(binding) ==
-      @publication.publication_contract_identity(definition)
     (Tasks(before), Tasks(after), TaskDefinition(binding)) =>
       physical_equal(before, after) &&
       client_task_run_binding_definition_cid(binding) ==
@@ -647,15 +600,6 @@ fn bind_client_compiled_run_definition(
   definition : @publication.PublicationContract,
 ) -> Result[ClientCompiledRunDefinitionBinding?, ClientCompiledRunIssue] {
   match value.compilation {
-    Values(compilation) =>
-      bind_source_free_client_values_run(
-        value.owner,
-        compilation,
-        value.admission,
-        definition,
-      )
-      .map(binding => Some(ValuesDefinition(binding)))
-      .map_err(issue => ValuesBinding(issue))
     Tasks(compilation) =>
       bind_client_task_run(
         value.owner,
@@ -722,31 +666,6 @@ pub fn admit_client_compiled_run_definition(
 }
 
 ///|
-pub fn issue_client_compiled_values_invocation(
-  value : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  data_policy_cid : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  (@publication.RunEvidenceValue, @publication.PublicationContract),
-  @publication.RunEvidenceValueIssue,
-] {
-  if check_client_compiled_run_definition(value, definition) is Err(_) {
-    return Err(@publication.RunEvidenceReferenceMismatch("values_run"))
-  }
-  match value.compilation {
-    Values(compilation) =>
-      issue_client_values_source_free_invocation(
-        compilation, data_policy_cid, max_wire_bytes, max_nodes, max_depth,
-      )
-    Tasks(_) | Effects(_) =>
-      Err(@publication.RunEvidenceReferenceMismatch("values_run"))
-  }
-}
-
-///|
 pub fn issue_client_compiled_source_free_task_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -766,15 +685,14 @@ pub fn issue_client_compiled_source_free_task_invocation(
       issue_client_task_source_free_invocation(
         compilation, data_policy_cid, max_wire_bytes, max_nodes, max_depth,
       )
-    Values(_) | Effects(_) =>
-      Err(@publication.RunEvidenceReferenceMismatch("task_run"))
+    Effects(_) => Err(@publication.RunEvidenceReferenceMismatch("task_run"))
   }
 }
 
 ///|
 /// Dispatch the already selected original source-free compilation through its
 /// existing semantic issuer. The Host supplies no kind discriminator, and the
-/// Values/Tasks issuers retain their original definition and input laws.
+/// Task issuer retains the original definition and input laws.
 pub fn issue_client_compiled_source_free_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -787,10 +705,6 @@ pub fn issue_client_compiled_source_free_invocation(
   @publication.RunEvidenceValueIssue,
 ] {
   match value.compilation {
-    Values(_) =>
-      issue_client_compiled_values_invocation(
-        value, definition, data_policy_cid, max_wire_bytes, max_nodes, max_depth,
-      )
     Tasks(_) =>
       issue_client_compiled_source_free_task_invocation(
         value, definition, data_policy_cid, max_wire_bytes, max_nodes, max_depth,
@@ -838,8 +752,7 @@ pub fn issue_client_compiled_task_invocation(
         max_nodes,
         max_depth,
       )
-    Values(_) | Effects(_) =>
-      Err(@publication.RunEvidenceReferenceMismatch("task_run"))
+    Effects(_) => Err(@publication.RunEvidenceReferenceMismatch("task_run"))
   }
 }
 
@@ -883,8 +796,7 @@ pub fn issue_client_compiled_multi_task_invocation(
         max_nodes,
         max_depth,
       )
-    Values(_) | Effects(_) =>
-      Err(@publication.RunEvidenceReferenceMismatch("task_run"))
+    Effects(_) => Err(@publication.RunEvidenceReferenceMismatch("task_run"))
   }
 }
 
@@ -983,7 +895,6 @@ pub fn client_compiled_run_infer_originals_match(
   plans : Array[ClientInferPlanGraph],
 ) -> Bool {
   let originals = match value.compilation {
-    Values(_) => return false
     Tasks(compilation) => compilation.infers
     Effects(allowed) => allowed.compilation.compiled.infers
   }

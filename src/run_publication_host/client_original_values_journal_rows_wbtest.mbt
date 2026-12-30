@@ -14,11 +14,11 @@ fn saved_values_journal_test_original(
   started : String,
 ) -> SavedValuesJournalTestOriginal raise {
   let (prepared, fixture, _) = local_values_invocation_fixture(false)
-  guard fixture.compilation is Values(compilation) else {
+  guard fixture.compilation is Tasks(compilation) else {
     fail("Values fixture")
   }
   let valid_until = "2026-10-13T00:00:00.000Z"
-  let compiled = issue_client_values_compiled_run(
+  let compiled = issue_client_task_compiled_run(
     prepared,
     compilation,
     "sha256:" + "a".repeat(64),

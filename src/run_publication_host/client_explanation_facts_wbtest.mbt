@@ -51,7 +51,7 @@ test "explanation filter and projection borrow the original typed predicate and 
   let document =
     #|{"version":"actql/0.1","id":"explanation-filter-project","stages":[{"id":"main","inputs":{},"steps":[{"as":"original","values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":1,"label":"first"},{"id":2,"label":"é"}]}},{"from":"original","filter":"id > 1","as":"filtered"},{"from":"filtered","select":["label","id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["label","id"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = input_result_prepared(document)
-  let compiled = issue_prepared_client_values_compilation(
+  let compiled = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
     run_materials_limits().sequence,
@@ -67,7 +67,7 @@ test "explanation filter and projection borrow the original typed predicate and 
     is @pipeline.Unary(original_filter) else {
     fail("expected original checked filter")
   }
-  let filter = client_values_operation_explanation(prepared, compiled, 0, 1).unwrap()
+  let filter = client_task_operation_explanation(prepared, compiled, 0, 1).unwrap()
   guard client_operation_explanation_meaning(filter, prepared).unwrap()
     is Filter(predicate) else {
     fail("missing typed predicate")
@@ -79,7 +79,7 @@ test "explanation filter and projection borrow the original typed predicate and 
     ),
   )
   assert_true(@expression.result_type(predicate).shape is @contract.Boolean)
-  let projection = client_values_operation_explanation(prepared, compiled, 0, 2).unwrap()
+  let projection = client_task_operation_explanation(prepared, compiled, 0, 2).unwrap()
   guard client_operation_explanation_meaning(projection, prepared).unwrap()
     is Projection(fields) else {
     fail("missing checked projection")

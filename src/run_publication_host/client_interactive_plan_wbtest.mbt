@@ -237,7 +237,7 @@ test "static map retains checked chain occurrences rather than physical task coo
   let document =
     #|{"version":"actql/0.1","id":"static-chain","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"original"},{"from":"original","filter":"id > 1","as":"filtered"},{"from":"filtered","select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = input_result_prepared(document)
-  let compilation = issue_prepared_client_values_compilation(
+  let compilation = issue_prepared_client_task_compilation(
     prepared,
     run_materials_manifests(),
     run_materials_limits().sequence,
@@ -247,7 +247,7 @@ test "static map retains checked chain occurrences rather than physical task coo
     100000,
     100,
   ).unwrap()
-  let wire = client_values_static_plan_view(
+  let wire = client_task_static_plan_view(
     prepared, compilation, 100000, 10000, 100,
   ).unwrap()
   let view = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()

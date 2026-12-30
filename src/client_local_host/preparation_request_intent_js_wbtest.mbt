@@ -1097,44 +1097,6 @@ fn request_numeric_100000_profile_fixture(
       let detail = match issue {
         @publication_host.InvalidLimits => "InvalidLimits"
         @publication_host.Encoding => "Encoding"
-        @publication_host.Graph(@publication_host.InvalidLimits) =>
-          "Graph.InvalidLimits"
-        @publication_host.Graph(@publication_host.UnsupportedGraph) =>
-          "Graph.UnsupportedGraph"
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.InvalidLimits),
-        ) => "Graph.Fragment.InvalidLimits"
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.AoA(inner)),
-        ) => {
-          let reason = match inner {
-            @publication_host.Pipeline(@publication_host.MissingTask) =>
-              "Pipeline.MissingTask"
-            @publication_host.Pipeline(@publication_host.Sequence(_)) =>
-              "Pipeline.Sequence"
-            @publication_host.Pipeline(@publication_host.NotSingleValues) =>
-              "Pipeline.NotSingleValues"
-            @publication_host.Pipeline(@publication_host.Encoding) =>
-              "Pipeline.Encoding"
-            @publication_host.NoncanonicalPipeline => "NoncanonicalPipeline"
-            @publication_host.Encoding => "Encoding"
-          }
-          "Graph.Fragment.AoA." + reason
-        }
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.MissingCheckedOutput),
-        ) => "Graph.Fragment.MissingCheckedOutput"
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.OutputMismatch),
-        ) => "Graph.Fragment.OutputMismatch"
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.UnrepresentableOutput),
-        ) => "Graph.Fragment.UnrepresentableOutput"
-        @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.Encoding),
-        ) => "Graph.Fragment.Encoding"
-        @publication_host.Graph(@publication_host.Root(_)) => "Graph.Root"
-        @publication_host.Graph(@publication_host.Encoding) => "Graph.Encoding"
         @publication_host.TaskGraph(_) => "TaskGraph"
         @publication_host.Material(_) => "Material"
         @publication_host.Facts(_) => "Facts"

@@ -66,8 +66,6 @@ test "compiled Run map uses the retained compiler occurrence owner without anoth
       Ok(wire),
     )
     let expected = match compiled.compilation {
-      Values(original) =>
-        client_values_static_plan_view(prepared, original, 65536, 8192, 64)
       Tasks(original) =>
         client_task_static_plan_view(prepared, original, 65536, 8192, 64)
       Effects(_) => fail("unexpected Effect fixture")

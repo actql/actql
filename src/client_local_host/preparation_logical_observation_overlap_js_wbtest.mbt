@@ -38,14 +38,6 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
   }
   let artifact = installed_managed_run_compilation_original(run, prepared).unwrap()
   let compiled = match artifact {
-    Values(value) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        value,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     Tasks(value) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,

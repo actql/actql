@@ -600,8 +600,6 @@ test "configured Native query result keeps answer and public Source keeps main" 
       provider_factory=_ => [],
     )
     let names = match artifact {
-      @publication_host.Values(original) =>
-        @publication_host.client_values_compilation_result_names(original)
       @publication_host.Tasks(original) =>
         @publication_host.client_task_compilation_result_names(original)
       _ => fail("Expected the same Pure compilation")
@@ -645,8 +643,6 @@ test "configured Native query result preserves explicit Source exports" {
       provider_factory=_ => [],
     )
     let names = match artifact {
-      @publication_host.Values(original) =>
-        @publication_host.client_values_compilation_result_names(original)
       @publication_host.Tasks(original) =>
         @publication_host.client_task_compilation_result_names(original)
       _ => fail("Expected the same Pure compilation")

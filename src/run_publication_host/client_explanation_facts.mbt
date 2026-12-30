@@ -57,24 +57,6 @@ pub fn client_task_operation_explanation(
 }
 
 ///|
-pub fn client_values_operation_explanation(
-  prepared : PreparedClientProgram,
-  compiled : ClientValuesCompilation,
-  stage : Int32,
-  occurrence : Int32,
-) -> Result[ClientOperationExplanation, ClientInteractivePlanIssue] {
-  if !physical_equal(compiled.owner, prepared) {
-    return Err(ForeignCompilation)
-  }
-  issue_client_operation_explanation(
-    prepared,
-    compiled.compiled_plan,
-    stage,
-    occurrence,
-  )
-}
-
-///|
 fn issue_client_operation_explanation(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,

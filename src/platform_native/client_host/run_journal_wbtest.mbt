@@ -111,7 +111,7 @@ fn journal_test_prepared_run_result(
       })
   }
   let compilation = match
-    @host.issue_prepared_client_values_compilation(
+    @host.issue_prepared_client_task_compilation(
       prepared,
       manifests,
       {
@@ -142,7 +142,7 @@ fn journal_test_prepared_run_result(
       })
   }
   let compiled = match
-    @host.issue_client_values_compiled_run(
+    @host.issue_client_task_compiled_run(
       prepared,
       compilation,
       scope,
@@ -214,13 +214,15 @@ fn journal_test_manifest_issue(
 
 ///|
 fn journal_test_compilation_issue(
-  issue : @host.ClientValuesCompilationIssue,
+  issue : @host.ClientTaskCompilationIssue,
 ) -> String {
   match issue {
     Plan(_) => "Plan"
     Material(_) => "Material"
-    AoA(_) => "AoA"
-    Fragment(_) => "Fragment"
+    Graph(_) => "Graph"
+    Encoding => "Encoding"
+    ForeignInferOwner => "ForeignInferOwner"
+    ForeignSerializationOwner => "ForeignSerializationOwner"
     Template(_) => "Template"
     CompiledPlan(_) => "CompiledPlan"
   }
@@ -235,7 +237,6 @@ fn journal_test_compiled_issue(issue : @host.ClientCompiledRunIssue) -> String {
     Policy(_) => "Policy"
     Admission(_) => "Admission"
     Contract(_) => "Contract"
-    ValuesBinding(_) => "ValuesBinding"
     TaskBinding(_) => "TaskBinding"
     EffectBinding(_) => "EffectBinding"
   }

@@ -35,23 +35,17 @@ fn counted_compiled_definition_binding(
 }
 
 ///|
-test "issuer retains the completed typed Values and Tasks bindings" {
+test "issuer retains the completed typed Task bindings" {
   for tasks in [false, true] {
     let (_, compiled, definition) = local_values_invocation_fixture(tasks)
     let original = compiled.definition_binding.unwrap()
-    match (tasks, original.binding) {
-      (false, ValuesDefinition(binding)) =>
-        assert_eq(
-          client_values_run_binding_definition_cid(binding),
-          @publication.publication_contract_identity(definition),
-        )
-      (true, TaskDefinition(binding)) =>
-        assert_eq(
-          client_task_run_binding_definition_cid(binding),
-          @publication.publication_contract_identity(definition),
-        )
-      _ => fail("issuer retained the wrong binding kind")
+    guard original.binding is TaskDefinition(binding) else {
+      fail("missing task binding")
     }
+    assert_eq(
+      client_task_run_binding_definition_cid(binding),
+      @publication.publication_contract_identity(definition),
+    )
     let full = Ref(0)
     counted_compiled_definition_binding(compiled, definition, full).unwrap()
     check_client_compiled_run_definition(compiled, definition).unwrap()

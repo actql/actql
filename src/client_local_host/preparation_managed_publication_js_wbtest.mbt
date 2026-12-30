@@ -44,7 +44,7 @@ fn managed_publication_actual_compilation(
     1000,
     20,
   ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_values_compilation(
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
     prepared,
     manifests,
     @publication_host.client_standard_values_sequence_limits(),
@@ -54,7 +54,7 @@ fn managed_publication_actual_compilation(
     8192,
     64,
   ).unwrap()
-  let compiled = @publication_host.issue_client_values_compiled_run(
+  let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
     "sha256:" + "a".repeat(64),
@@ -261,14 +261,6 @@ test "same authored Unicode sort Program reserves publication on its original ch
   )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
-    @publication_host.Values(artifact) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        artifact,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     @publication_host.Tasks(artifact) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,
@@ -483,14 +475,6 @@ test "same original Request publishes nested Array Result without flat leaf proo
   )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
-    @publication_host.Values(artifact) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        artifact,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     @publication_host.Tasks(artifact) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,
@@ -695,14 +679,6 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
   )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
-    @publication_host.Values(artifact) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        artifact,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     @publication_host.Tasks(artifact) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,

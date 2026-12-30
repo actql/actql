@@ -2388,14 +2388,6 @@ fn collection_request_publication_case(
   // Consume the SAME compilation retained by this Request's existing Plan.
   // This does not compile another Program or substitute a serialized body.
   let compiled = match plan.compilation.unwrap() {
-    Values(original) =>
-      @publication_host.issue_client_values_compiled_run(
-        prepared,
-        original,
-        "sha256:" + "a".repeat(64),
-        "sha256:" + "b".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-      ).unwrap()
     Tasks(original) =>
       @publication_host.issue_client_task_compiled_run(
         prepared,

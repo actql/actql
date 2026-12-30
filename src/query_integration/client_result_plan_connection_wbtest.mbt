@@ -83,7 +83,7 @@ test "checked Result Plan routes ordering through a separate exact fragment" {
     20,
   ).unwrap()
   assert_true(
-    @publication_host.issue_prepared_client_values_compilation(
+    @publication_host.issue_prepared_client_task_compilation(
       prepared, manifests, sequence, 32, 64, 100000, 10000, 100,
     )
     is Ok(_),
@@ -104,11 +104,11 @@ test "checked Result Plan routes ordering through a separate exact fragment" {
     limits.program,
   ).unwrap()
   let logical = fn(owner) {
-    let compilation = @publication_host.issue_prepared_client_values_compilation(
+    let compilation = @publication_host.issue_prepared_client_task_compilation(
       owner, manifests, sequence, 32, 64, 100000, 10000, 100,
     ).unwrap()
     let body = @publication.publication_contract_json(
-      @publication_host.client_values_compilation_compiled_plan(compilation),
+      @publication_host.client_task_compilation_compiled_plan(compilation),
     )
     guard (@json.parse(body) catch { _ => abort("invalid JSON") })
       is Object(fields) else {
@@ -118,10 +118,10 @@ test "checked Result Plan routes ordering through a separate exact fragment" {
   }
   assert_false(logical(prepared) == logical(ascending))
   let policy = "sha256:" + "1".repeat(64)
-  let compilation = @publication_host.issue_prepared_client_values_compilation(
+  let compilation = @publication_host.issue_prepared_client_task_compilation(
     prepared, manifests, sequence, 32, 64, 100000, 10000, 100,
   ).unwrap()
-  let compiled = @publication_host.issue_client_values_compiled_run(
+  let compiled = @publication_host.issue_client_task_compiled_run(
     prepared, compilation, policy, policy, "2027-01-01T00:00:00.000Z",
   ).unwrap()
   let selected = @publication_host.client_compiled_run_result_transformation(

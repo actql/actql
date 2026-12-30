@@ -911,57 +911,37 @@ test "ordinary values document prepares one named Effect-free result" {
       @run_publication_host.ClientExecutionMaterialAdmissionIssue::MismatchedMaterial,
     ),
   )
-  let executable = @run_publication_host.issue_prepared_client_values_executable_plan(
+  let executable = @run_publication_host.issue_prepared_client_task_executable_plan(
     prepared, compiler_manifests, aoa_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
   assert_true(
-    @run_publication_host.client_values_executable_plan_cid(executable).has_prefix(
+    @run_publication_host.client_task_executable_plan_cid(executable).has_prefix(
       "sha256:",
     ),
   )
-  let executable_wire = @run_publication_host.client_values_executable_plan_wire(
+  let executable_wire = @run_publication_host.client_task_executable_plan_wire(
     executable,
   )
-  let manifest_wire = @run_publication_host.client_values_executable_plan_fact_manifest_wire(
+  let manifest_wire = @run_publication_host.client_task_executable_plan_fact_manifest_wire(
     executable,
-  )
-  assert_true(
-    executable_wire.contains(
-      "\"plan_fact_manifest_cid\":\"" +
-      @run_publication_host.client_values_executable_plan_fact_manifest_cid(
-        executable,
-      ) +
-      "\"",
-    ),
   )
   assert_true(executable_wire.contains(material_wire))
-  assert_eq(
-    @run_publication_host.client_values_executable_plan_cid(
-      @run_publication_host.admit_prepared_client_values_executable_plan(
-        prepared, executable_wire, manifest_wire, compiler_manifests, aoa_limits,
-        32, 64, 100000, 10000, 100,
-      ).unwrap(),
-    ),
-    @run_publication_host.client_values_executable_plan_cid(executable),
-  )
+  let task_graph = @run_publication_host.issue_prepared_client_task_plan_graph(
+    prepared, aoa_limits, 100000, 10000, 100,
+  ).unwrap()
+  let graph_wire = @run_publication_host.client_task_plan_graph_wire(task_graph)
   assert_true(
-    @run_publication_host.admit_prepared_client_values_executable_plan(
+    @run_publication_host.admit_prepared_client_task_plan_graph(
       prepared,
-      executable_wire.replace(old="\"answer\"", new="\"foreign\""),
-      manifest_wire,
-      compiler_manifests,
+      graph_wire.replace(old="\"answer\"", new="\"foreign\""),
       aoa_limits,
-      32,
-      64,
       100000,
       10000,
       100,
     )
-    is Err(
-      @run_publication_host.ClientValuesExecutablePlanAdmissionIssue::MismatchedPlan,
-    ),
+    is Err(MismatchedGraph),
   )
-  let compilation = @run_publication_host.issue_prepared_client_values_compilation(
+  let compilation = @run_publication_host.issue_prepared_client_task_compilation(
     prepared, compiler_manifests, aoa_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
   // Equal content does not make a separately prepared owner interchangeable.
@@ -973,7 +953,7 @@ test "ordinary values document prepares one named Effect-free result" {
     limits,
   ).unwrap()
   let policy_cid = "sha256:" + "1".repeat(64)
-  let allowed = @run_publication_host.issue_client_values_compiled_run(
+  let allowed = @run_publication_host.issue_client_task_compiled_run(
     prepared, compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
   ).unwrap()
   assert_true(
@@ -983,7 +963,7 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.client_compiled_run_matches(allowed, foreign_prepared),
   )
   assert_true(
-    @run_publication_host.issue_client_values_compiled_run(
+    @run_publication_host.issue_client_task_compiled_run(
       foreign_prepared, compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
     )
     is Err(@run_publication_host.ClientCompiledRunIssue::ForeignOwner),
@@ -992,13 +972,13 @@ test "ordinary values document prepares one named Effect-free result" {
     allowed, "local", "values-owner-run", "2026-09-27T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
   ).unwrap()
   assert_true(
-    @run_publication_host.bind_source_free_client_values_run(
+    @run_publication_host.bind_client_task_run(
       foreign_prepared,
       compilation,
       @run_publication_host.client_compiled_run_admission(allowed),
       run_definition,
     )
-    is Err(@run_publication_host.ClientValuesRunBindingIssue::ForeignRun),
+    is Err(@run_publication_host.ClientTaskRunBindingIssue::ForeignRun),
   )
   let restored = @run_publication_host.admit_client_compiled_run_definition(
     allowed,
@@ -1008,37 +988,35 @@ test "ordinary values document prepares one named Effect-free result" {
     @publication.publication_contract_identity(restored),
     @publication.publication_contract_identity(run_definition),
   )
-  let task_compilation = @run_publication_host.issue_prepared_client_task_compilation(
+  let replay = @run_publication_host.issue_prepared_client_task_compilation(
     prepared, compiler_manifests, aoa_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
-  assert_true(
-    @run_publication_host.issue_client_task_compiled_run(
-      foreign_prepared, task_compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
-    )
-    is Err(@run_publication_host.ClientCompiledRunIssue::ForeignOwner),
+  let replay_plan = @run_publication_host.client_task_compilation_plan(replay)
+  assert_eq(
+    @run_publication_host.client_task_executable_plan_wire(replay_plan),
+    executable_wire,
   )
-  let task_allowed = @run_publication_host.issue_client_task_compiled_run(
-    prepared, task_compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  let task_definition = @run_publication_host.issue_client_compiled_run_definition(
-    task_allowed, "local", "tasks-owner-run", "2026-09-27T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  assert_true(
-    @run_publication_host.bind_client_task_run(
-      foreign_prepared,
-      task_compilation,
-      @run_publication_host.client_compiled_run_admission(task_allowed),
-      task_definition,
-    )
-    is Err(@run_publication_host.ClientTaskRunBindingIssue::ForeignRun),
+  assert_eq(
+    @run_publication_host.client_task_executable_plan_fact_manifest_wire(
+      replay_plan,
+    ),
+    manifest_wire,
+  )
+  assert_eq(
+    @publication.run_evidence_value_json(
+      @run_publication_host.client_task_compilation_template(replay),
+    ),
+    @publication.run_evidence_value_json(
+      @run_publication_host.client_task_compilation_template(compilation),
+    ),
   )
   let compiled_wire = @publication.publication_contract_json(
-    @run_publication_host.client_values_compilation_compiled_plan(compilation),
+    @run_publication_host.client_task_compilation_compiled_plan(compilation),
   )
   assert_true(
     compiled_wire.contains(
       "\"executable_plan_cid\":\"" +
-      @run_publication_host.client_values_executable_plan_cid(executable) +
+      @run_publication_host.client_task_executable_plan_cid(executable) +
       "\"",
     ),
   )
@@ -1048,26 +1026,7 @@ test "ordinary values document prepares one named Effect-free result" {
   assert_true(compiled_wire.contains("\"aoa_ir_version\":\"aoa-pipeline:0.1\""))
   assert_eq(
     @publication.publication_contract_json(
-      @run_publication_host.client_values_compilation_compiled_plan(
-        @run_publication_host.admit_prepared_client_values_compilation(
-          prepared,
-          executable_wire,
-          manifest_wire,
-          @publication.run_evidence_value_json(
-            @run_publication_host.client_values_compilation_template(
-              compilation,
-            ),
-          ),
-          compiled_wire,
-          compiler_manifests,
-          aoa_limits,
-          32,
-          64,
-          100000,
-          10000,
-          100,
-        ).unwrap(),
-      ),
+      @run_publication_host.client_task_compilation_compiled_plan(replay),
     ),
     compiled_wire,
   )
