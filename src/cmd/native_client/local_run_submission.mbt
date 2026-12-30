@@ -182,12 +182,27 @@ priv enum LocalRunSubmissionPreflight {
 
 ///|
 fn local_named_submission_policy(
-  configuration : LocalCommandConfiguration,
+  capture : @local_host.NativeLocalJournalCapture,
+  namespace_id : String?,
 ) -> @local_host.NativeLocalRunPolicyBinding raise ClientStop {
-  guard configuration.adopted_sdk() is Some(original) else {
+  let policy = match
+    capture.bind_adopted_sdk_run_policy_for_submission_in_original_read(
+      local_source_answer=None,
+    ) {
+    Ok(policy) => policy
+    Err(issue) => {
+      local_report_submission_failure(issue)
+      match issue {
+        CustodyLost => stop("LocalNamedSubmissionPolicyUnavailable")
+        _ => stop(local_named_submission_issue(issue))
+      }
+    }
+  }
+  guard policy.sdk_publication_store() is Some(store) &&
+    Some(store.namespace_id) == namespace_id else {
     stop("LocalNamedSubmissionPolicyUnavailable")
   }
-  original.policy
+  policy
 }
 
 ///|
@@ -347,6 +362,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
     input_root, operation, child,
   )
   let name = optional(child, "request-name")
+  let namespace_id = configuration.submission_namespace(capture)
   let observed = observe_local_submission_candidate(
     capture,
     settings.principal,
@@ -354,8 +370,10 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
     scope,
     intent,
     Some(selection.reference),
-    configuration.submission_namespace(capture),
-    name.map(name => (local_named_submission_policy(configuration), name)),
+    namespace_id,
+    name.map(name => {
+      (local_named_submission_policy(capture, namespace_id), name)
+    }),
   )
   match observed {
     None => ExplicitSubmissionInput(selection, intent)

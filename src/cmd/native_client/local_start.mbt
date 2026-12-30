@@ -148,11 +148,10 @@ async fn local_submission_start(
   let name = optional(child, "request-name")
   let authority : @local_host.NativeLocalSubmissionAuthority = match name {
     Some(name) => {
-      let policy = local_named_submission_policy(business.configuration)
-      guard policy.sdk_publication_store() is Some(store) &&
-        store.namespace_id == business.run_installation.namespace_id else {
-        stop("LocalNamedSubmissionPolicyUnavailable")
-      }
+      let policy = local_named_submission_policy(
+        capture,
+        Some(business.run_installation.namespace_id),
+      )
       AdoptedPolicy(policy, { name: Some(name), restart: None, })
     }
     None => SelectedSubjects(settings.principal, settings.connection, current)
