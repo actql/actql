@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -21,6 +21,8 @@ import {
   observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
   observeProjectFileStoreSealedPayloadBytes, projectFileStoreAttemptDelta,
 } from './project-file-store-ledger-observation.mjs';
+import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
+  from './project-file-store-reviewer.mjs';
 
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
@@ -121,7 +123,7 @@ try {
       assert.equal(items.length, 1);
       const signingKey = createPrivateKey(await readFile(key));
       const signed = await signCheckpointAnswer(items[0], 'approved', {
-        keyId: 'file-store-key', reviewerId: 'file-store-reviewer',
+        keyId: ${JSON.stringify(projectFileStoreReviewer.keyId)}, reviewerId: ${JSON.stringify(projectFileStoreReviewer.id)},
         authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, signingKey),
       });
       if (approveCut) cutRef = ref;
@@ -287,8 +289,7 @@ async function prepareInstalledStore(
   account.entries.push(
     permission('effect-reviewer-run', 'run', 'resolve'),
     permission('effect-host-attestation', 'key/initial-host-attestation', 'sign'),
-    {...permission('read-destination-files', 'files', 'read'), connection: {any_of: ['destination']}},
-    {...permission('review-destination-files', 'files', 'effect'), connection: {any_of: ['destination']}, outcome: 'delegate'},
+    ...projectFileStorePermissions('operator', writeAuthorized),
   );
   if (sourceFiles?.length) {
     account.entries.push(
@@ -305,30 +306,12 @@ async function prepareInstalledStore(
   if (wideEnvironment && sourceFiles?.length) account.entries.push(
     {...permission('read-csv-events', 'events', 'read'), connection: {any_of: ['source']}},
   );
-  if (writeAuthorized) account.entries.push(
-    {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
-  );
-  const key = join(operator, 'reviewer.key.pem');
+  const key = join(operator, projectFileStoreReviewer.privateKeyFile);
   const host = join(operator, 'host.json');
   if (entry === 'sdk') {
-    const {privateKey, publicKey} = generateKeyPairSync('ed25519');
-    const publicKeyPem = publicKey.export({type: 'spki', format: 'pem'});
-    await Promise.all([
-      writeFile(key, privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'}),
-      writeFile(join(operator, 'reviewer.pub.pem'), publicKeyPem, {mode: 0o600, flag: 'wx'}),
-      writeFile(host, canonicalText({version: 'actql-host/0.1', signers: {
-        'file-store-reviewer': {principal: 'operator', key_id: 'file-store-key',
-          private_key: './reviewer.key.pem', public_key: './reviewer.pub.pem', checkpoint_kinds: ['effect_set']},
-      }}), {mode: 0o600, flag: 'wx'}),
-      writeFile(join(configuration, 'reviewer.json'), canonicalText({
-        version: 'actql-config/0.1', native: {effect_reviewer: {
-          enabled: true, principal: 'operator', connection: 'cli', key_id: 'file-store-key',
-          reviewer_id: 'file-store-reviewer', public_key_pem: publicKeyPem,
-        }},
-      }), {flag: 'wx'}),
-    ]);
-    nativeLocal.reviewer_file = 'reviewer.json';
-    nativeLocal.installation_files.push('host.json', 'reviewer.json');
+    await writeProjectFileStoreReviewer(configuration, operator, 'operator', 'cli');
+    nativeLocal.reviewer_file = projectFileStoreReviewer.selectionFile;
+    nativeLocal.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
   } else {
     await writeFile(host, canonicalText({version: 'actql-host/0.1'}), {mode: 0o600, flag: 'wx'});
   }

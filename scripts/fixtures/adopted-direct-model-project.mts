@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, realpath, rename, writeFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
@@ -11,6 +12,8 @@ import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {adoptedSourcePolicy, modelObservationPolicy} from './native-file-model-effect-policy.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {nativeDependentModelOutputPolicy, type ModelDependencyPositions} from './native-dependent-model-run.mjs';
+import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
+  from './project-file-store-reviewer.mjs';
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMetadataPeer, isAdoptedDirectModelCase,
   type adoptedDirectModelCases} from './direct-model-physical.fixture.mjs';
@@ -23,7 +26,7 @@ const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
-    dependentModel?: ModelDependencyPositions}};
+    dependentModel?: ModelDependencyPositions; signedStoreReview?: true}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -227,8 +230,16 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       await write(join(directory, 'host.json'), {version: 'actql-host/0.1'});
       configuration.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
       configuration.native.local.effect_review_readers = [principal, ...metadataPeers].sort();
-      account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']),
-        permit('store-destination', 'files', ['effect', 'files.write', 'read'], 'destination'));
+      account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']));
+      if (fixture?.signedStoreReview) {
+        assert.equal(caseId, 'direct-project');
+        await writeProjectFileStoreReviewer(directory, join(homedir(), '.config', 'actql'), principal, connection);
+        configuration.native.local.reviewer_file = projectFileStoreReviewer.selectionFile;
+        configuration.native.local.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
+        account.entries.push(...projectFileStorePermissions(principal, true));
+      } else {
+        account.entries.push(permit('store-destination', 'files', ['effect', 'files.write', 'read'], 'destination'));
+      }
       const read = await json(join(directory, 'read.json'));
       delete read.native.result_read.data_policy_cids;
       read.native.result_read.accepted_run_policy = true;

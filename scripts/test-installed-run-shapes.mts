@@ -15,6 +15,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
+import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
 import matrix from './fixtures/installed-run-shape-cases.json' with {type: 'json'};
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 
@@ -52,7 +53,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
-const [project, phase, document, format, reference, checkpointId, anotherModel, deadline] = process.argv.slice(1);
+const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
@@ -100,16 +101,22 @@ try {
       const run = await client.attach(lookup.admission.ref);
       if (phase === 'approve') {
         const {items} = await client.checkpoints({checkpointId});
-        assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [['model_invocation', checkpointId]]);
-        const key = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
+        assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [[checkpointKind, checkpointId]]);
+        const store = checkpointKind === 'effect_set';
+        const keyFile = store
+          ? join(process.env.HOME, '.config', 'actql', ${JSON.stringify(projectFileStoreReviewer.privateKeyFile)})
+          : join(project, 'source/direct-model-reviewer-key.pem');
+        const key = createPrivateKey(await readFile(keyFile));
         const answer = await signCheckpointAnswer(items[0], 'approved', {
-          keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer',
+          keyId: store ? ${JSON.stringify(projectFileStoreReviewer.keyId)} : 'direct-model-reviewer-key',
+          reviewerId: store ? ${JSON.stringify(projectFileStoreReviewer.id)} : 'direct-model-reviewer',
           authorityScopeCid: run.ref.authorityScopeCid, sign: bytes => sign(null, bytes, key),
         });
-        assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
+        assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => [item.status, item.decision]),
+          [['committed', 'approved']]);
       }
       const state = phase === 'cold' ? await run.status()
-        : await run.wait(phase === 'approve' && anotherModel === 'false' ? {until: 'terminal', signal: signal()}
+        : await run.wait(phase === 'approve' && nextCheckpoint === 'false' ? {until: 'terminal', signal: signal()}
           : {signal: signal()});
       const rows = state.status === 'succeeded' ? await run.result('answer').all({signal: signal()}) : undefined;
       if (phase === 'cold') assert.equal(physicalStarts, 0);
@@ -132,7 +139,7 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   storage?: ReturnType<typeof journalCounts>;
   verifiedRefusal?: {problem: unknown; coldLookup: Lookup; coldAdditionalRequests: number};
-  verified?: {approvals: number; cold: ReturnType<typeof terminal>; rows: unknown;
+  verified?: {approvals: number; effectApproval?: string; cold: ReturnType<typeof terminal>; rows: unknown;
     writes: number; coldAdditionalRequests: number}};
 
 function journalCounts(journal: string) {
@@ -191,6 +198,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     fixture: {
       modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
       ...(dependentModel ? {dependentModel} : {}),
+      ...(testCase.store ? {signedStoreReview: true} : {}),
       ...(testCase.csv ? {
         resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
         modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
@@ -224,10 +232,11 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     return (await command).stdout;
   }
   const native = async (phase: string, ...args: string[]) => JSON.parse(await child(phase, [...nativeArgs, ...args], project));
-  const sdk = async (phase: string, label = phase, checkpoint = '', anotherModel = false) =>
+  const sdk = async (phase: string, label = phase,
+    approval?: {checkpoint: string; kind: 'model_invocation' | 'effect_set'; nextCheckpoint: boolean}) =>
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
-        checkpoint, String(anotherModel), String(deadline)], consumer));
+        approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline)], consumer));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
   const lookupPhase = (saved: Lookup) => {
@@ -258,7 +267,9 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     await mkdir(home, {mode: 0o700});
     const operator = join(home, '.config', 'actql');
     await mkdir(operator, {recursive: true, mode: 0o700});
-    await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {mode: 0o600});
+    if (!testCase.store) {
+      await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {mode: 0o600});
+    }
     const policy = project + '-program.json';
     await writeFile(policy, canonicalText(document), {flag: 'wx'});
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
@@ -339,11 +350,34 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
       if (entry === 'cli') {
         state = await native('approve-' + index, 'approve', checkpoint, '--signer', reviewer, '--wait', '--json');
       } else {
-        const answer = await sdk('approve', 'approve-' + index, checkpoint, index + 1 < testCase.expectedPosts.length);
+        const answer = await sdk('approve', 'approve-' + index, {checkpoint, kind: 'model_invocation',
+          nextCheckpoint: index + 1 < testCase.expectedPosts.length || testCase.store});
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
       }
+      report.lastState = terminal(state);
+    }
+    let effectApproval: string | undefined;
+    if (testCase.store) {
+      assert.equal(state.run_id, report.runId);
+      assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(terminal(state)));
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.checkpoint?.kind, 'effect_set');
+      const checkpoint = state.checkpoint?.id ?? state.checkpoint?.checkpoint_id;
+      assert(checkpoint && !answered.has(checkpoint));
+      assert.equal(report.requests, testCase.expectedPosts.length);
+      assert.equal(journalCounts(journal).client_effect_row_receipt, 0);
+      assert.deepEqual(await readdir(destination), []);
+      if (entry === 'cli') {
+        state = await native('approve-effect', 'approve', checkpoint, '--signer', projectFileStoreReviewer.id, '--wait', '--json');
+      } else {
+        const answer = await sdk('approve', 'approve-effect', {checkpoint, kind: 'effect_set', nextCheckpoint: false});
+        assert.deepEqual(answer.ref, ref);
+        state = answer.state;
+        rows = answer.rows;
+      }
+      effectApproval = checkpoint;
       report.lastState = terminal(state);
     }
     assert.equal(state.run_id, report.runId);
@@ -387,7 +421,8 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     assert.equal(report.requests, testCase.expectedPosts.length);
     assert.ifError(peerError);
     report.storage = beforeCold;
-    report.verified = {approvals: answered.size, cold: terminal(cold.state), rows: cold.rows,
+    report.verified = {approvals: answered.size, ...(effectApproval ? {effectApproval} : {}),
+      cold: terminal(cold.state), rows: cold.rows,
       writes: testCase.store ? 1 : 0, coldAdditionalRequests: report.requests - requestsBeforeCold};
     report.phase = 'complete';
   } catch (error) {
