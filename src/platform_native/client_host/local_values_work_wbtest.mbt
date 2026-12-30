@@ -19,6 +19,25 @@ fn open_native_client_local_values_work(
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
+  let requirements = match requirements {
+    Some(original) => original
+    None => {
+      // Quote from the installed assets so refusal fixtures can still pass
+      // malformed bodies to the work entry and test its check order.
+      let assets = @host.client_local_product_assets()
+      @local.prepare_source_free_local_requirements(
+        prepared,
+        installed_contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+      ).unwrap()
+    }
+  }
+  let backing = match ledger {
+    Some(original) => original
+    None => @resources.create_ledger(requirements.maximum_limits()).unwrap()
+  }
   prepare_native_client_local_values_work(
     journal,
     request,
@@ -32,7 +51,7 @@ fn open_native_client_local_values_work(
     finalization_quantum,
     max_finalization_rounds,
     current,
-    ledger~,
+    backing~,
     original_access~,
     requirements~,
     managed~,

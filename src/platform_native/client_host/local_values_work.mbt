@@ -280,9 +280,9 @@ fn prepare_native_client_local_values_work(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   current : () -> Bool,
-  ledger~ : @resources.Ledger? = None,
+  backing~ : @resources.Ledger,
   original_access~ : NativeLocalValuesOriginalAccess? = None,
-  requirements~ : @local.ClientLocalRequirements? = None,
+  requirements~ : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
   debug_start~ : NativeLocalDebugStart? = None,
   decision_store~ : @publication_store.Store? = None,
@@ -296,8 +296,8 @@ fn prepare_native_client_local_values_work(
       ),
     )
   }
-  let model = match (scheduled_model, managed, original_access, requirements) {
-    (Some(_), Some(owner), Some(_), Some(requirements)) =>
+  let model = match (scheduled_model, managed, original_access) {
+    (Some(_), Some(owner), Some(_)) =>
       requirements.matches(
         prepared, installed_contracts, values_body, fragment_body, ordered_body,
       ) &&
@@ -384,24 +384,9 @@ fn prepare_native_client_local_values_work(
     Ok(value) => value
     Err(issue) => return Err(local_values_work_failure(Normalization(issue)))
   }
-  let requirements = match requirements {
-    Some(original) => original
-    None =>
-      match
-        @local.prepare_source_free_local_requirements(
-          prepared, installed_contracts, values_body, fragment_body, ordered_body,
-        ) {
-        Some(original) => original
-        None => return Err(local_values_work_failure(Configuration))
-      }
-  }
-  // A supplied Ledger remains the existing Resource Owner. A refused setup
-  // cannot fall back to the legacy constructor and silently obtain a new one.
+  // Both hosts borrow the Ledger owned by the original Request.
   let selected = match managed {
-    Some(original) => {
-      guard ledger is Some(backing) else {
-        return Err(local_values_work_failure(Configuration))
-      }
+    Some(original) =>
       match
         @local.open_installed_managed_source_free_host(
           original,
@@ -421,33 +406,16 @@ fn prepare_native_client_local_values_work(
         Err(_) => return Err(local_values_work_failure(Configuration))
         Ok(value) => value
       }
-    }
     None =>
-      match ledger {
-        Some(original) =>
-          @local.open_source_free_local_retained_host_on_ledger(
-            prepared,
-            original,
-            installed_contracts,
-            values_body,
-            fragment_body,
-            ordered_body,
-            requirements=Some(requirements),
-          )
-        None =>
-          @local.open_source_free_local_retained_host(
-            prepared,
-            installed_contracts,
-            values_body,
-            1L,
-            0L,
-            0L,
-            0L,
-            fragment_body~,
-            ordered_body~,
-            requirements=Some(requirements),
-          )
-      }
+      @local.open_source_free_local_retained_host_on_ledger(
+        prepared,
+        backing,
+        installed_contracts,
+        values_body,
+        fragment_body,
+        ordered_body,
+        requirements=Some(requirements),
+      )
   }
   guard selected is Some(setup) else {
     return Err(local_values_work_failure(Configuration))
