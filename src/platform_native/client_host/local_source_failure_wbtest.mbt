@@ -515,6 +515,29 @@ test "only confirmed File listing evidence capacity supplies an Effect terminal 
 }
 
 ///|
+test "Pure and Effect retain the same unresolved Source provider outcome after return" {
+  assert_false(source_provider_outcome_unresolved(None))
+  for
+    (failure, pending) in [
+      (HttpAsyncQueryUnresolved, true),
+      (HttpStatus(429), false),
+      (HttpInvalidResponse, false),
+      (AccountDenied, false),
+    ] {
+    assert_eq(source_provider_outcome_unresolved(Some(failure)), pending)
+    for resumed in [false, true] {
+      let issue = NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure)
+      guard file_effect_terminal_failure(issue, resumed~)
+        is Some(SourceRefused(original)) else {
+        fail("missing Source refusal")
+      }
+      assert_eq(source_provider_outcome_unresolved(Some(original)), pending)
+      assert_eq(original.diagnostic(), failure.diagnostic())
+    }
+  }
+}
+
+///|
 test "keyed Source content reports a confirmed Store capacity refusal" {
   let failure = keyed_content_persist_failure(Database(CapacityExceeded))
   assert_eq(

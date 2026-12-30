@@ -1028,6 +1028,7 @@ pub struct NativeLocalFileEffectSources {
   restored_queries : Array[NativeRecoveredEffectQuery]
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
+  priv mut unresolved_provider : NativeLocalSourceReadFailure?
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
@@ -1046,6 +1047,7 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     restored_queries: [],
     sources: [],
     site_returns: [],
+    unresolved_provider: None,
     returned_source_credentials: [],
     source_failures: [],
     captured_inputs: [],
@@ -1253,6 +1255,11 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
             read_scope,
           })
           self.acquisition.site_returns.push(obtained.close)
+          if source_provider_outcome_unresolved(obtained.failure) {
+            // Preserve the provider observation even if the final authority
+            // check refuses to deliver the Rows from this Read.
+            self.acquisition.unresolved_provider = obtained.failure
+          }
           obtained
         }
         Ok(read_current_registered_effect_source(require_current, read)) catch {

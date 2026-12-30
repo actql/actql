@@ -36,6 +36,14 @@ pub enum NativeLocalSourceReadFailure {
 }
 
 ///|
+// Closing the local Read is not proof that a possibly accepted job stopped.
+fn source_provider_outcome_unresolved(
+  failure : NativeLocalSourceReadFailure?,
+) -> Bool {
+  failure is Some(HttpAsyncQueryUnresolved)
+}
+
+///|
 pub fn native_local_file_filesystem_refusal() -> String {
   "LocalOriginalSourceWorkUnavailable:source-filesystem"
 }
@@ -79,9 +87,9 @@ fn site_read_work_issue(
       AccountDenied
       | DelegationUnavailable
       | HttpIdentityMismatch
-      | HttpAsyncQueryUnresolved
       | SourceUnavailable,
     ) => Configuration
+    Some(_) if source_provider_outcome_unresolved(failure) => Configuration
     Some(issue) => SiteReadFailure(issue)
   }
 }
@@ -479,7 +487,8 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
       guard finish_stopped_source_execution(operation, source.managed, returned) else {
         return Err(primary)
       }
-      if source.cancel_only {
+      let unknown = source_provider_outcome_unresolved(source.failure)
+      if source.cancel_only && !unknown {
         return match
           self.finish_returned_source_cancellation(
             source, publisher, reference, compiled,
@@ -490,7 +499,6 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
           Err(_) | Ok(None) => Err(primary)
         }
       }
-      let unknown = source.failure is Some(HttpAsyncQueryUnresolved)
       if requested && !unknown {
         return self
           .finish_original_pure_cancelled(
@@ -600,9 +608,10 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
     ResumedModelValuesStart(_) => Ok(Failed)
     ResumedTargetReadValuesStart(_) => Err(Journal(CustodyLost))
   }
+  let execution_unknown = source_provider_outcome_unresolved(source_failure)
   match observation {
     Ok(AlreadyTerminal) => Ok(())
-    Ok(Cancelled) if !(source_failure is Some(HttpAsyncQueryUnresolved)) =>
+    Ok(Cancelled) if !execution_unknown =>
       self
       .finish_cancelled_local_values_in_original_read(
         publisher,
@@ -619,7 +628,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         reference,
         @host.client_compiled_run_result_names(compiled),
         now,
-        execution_unknown=source_failure is Some(HttpAsyncQueryUnresolved),
+        execution_unknown~,
         source_failure~,
         values_failure~,
         returned_source_credentials~,
@@ -643,7 +652,8 @@ fn NativeLocalJournalCapture::finish_returned_source_cancellation(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
-  guard source.start is FirstValuesStart(first) else {
+  guard source.start is FirstValuesStart(first) &&
+    !source_provider_outcome_unresolved(source.failure) else {
     return Err(Journal(CustodyLost))
   }
   self
@@ -1547,6 +1557,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     Ok(publisher) => publisher
     Err(issue) => return Err(Publisher(issue))
   }
+  let source_pending = source_provider_outcome_unresolved(
+    match (self.acquisition.unresolved_provider, effect_failure) {
+      (Some(_) as original, _) => original
+      (None, Some(SourceRefused(failure))) => Some(failure)
+      (None, _) => None
+    },
+  )
   // A confirmed settlement refusal must not fall through to the
   // transport-unknown path if ownership or return cannot be proved.
   let (observed, owner) = unsettled_model_owner(models, work => {
@@ -1556,7 +1573,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   if observed && evidence is None {
     return Err(Journal(Journal(CustodyLost)))
   }
-  if evidence is Some(SettlementCapacity | RawCapacity) {
+  if !source_pending && evidence is Some(SettlementCapacity | RawCapacity) {
     guard targets_returned &&
       owner is Some(work) &&
       self.first.model_compiled is Some(compiled) &&
@@ -1612,7 +1629,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   })
   // Keep the entered call alive through the same terminal transaction as
   // a standalone Model. A saved Entry alone is not physical stop evidence.
-  if start is ResumedModelValuesStart(resumed) && (observed || unsettled_call) {
+  if !source_pending &&
+    start is ResumedModelValuesStart(resumed) &&
+    (observed || unsettled_call) {
     guard self.resumed_model is Some((_, group)) &&
       targets_returned &&
       owner is Some(work) &&
@@ -1663,8 +1682,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     _ => Ok(None)
   }
   let stopped_entry = match unfinished {
-    Some(work) => work.stopped_single_file_model_entry(publisher)
-    None => Ok(None)
+    Some(work) if !source_pending =>
+      work.stopped_single_file_model_entry(publisher)
+    _ => Ok(None)
   }
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
@@ -1689,7 +1709,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       ),
     ) &&
     !models.iter().all(work => work.has_no_new_dispatch())
-  let execution_unknown = unsettled_call || !returned || source_compute_unproved
+  let execution_unknown = source_pending ||
+    unsettled_call ||
+    !returned ||
+    source_compute_unproved
   if !returned && start is ResumedModelValuesStart(_) {
     return Err(Journal(CustodyLost))
   }

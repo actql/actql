@@ -291,26 +291,25 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   ) => {
     // A failed current read proves neither cancellation nor a failed Run.
     // Keep only the original start for a cancellation check after return.
-    let cancel_only = match issue {
-      OriginalOperation(Start(NeedsOriginalReconciliation)) => true
-      OriginalOperation(Start(Journal(cause))) if local_file => {
-        guard cause is Physical(Busy | Collision) else { return None }
-        true
-      }
-      _ =>
-        !retain_failure &&
-        operation.receiver.source_control is Some({ stop_requested: true, .. })
-    }
+    let source_pending = source_provider_outcome_unresolved(failure)
+    let cancel_only = !source_pending &&
+      (match issue {
+        OriginalOperation(Start(NeedsOriginalReconciliation)) => true
+        OriginalOperation(Start(Journal(cause))) if local_file => {
+          guard cause is Physical(Busy | Collision) else { return None }
+          true
+        }
+        _ =>
+          !retain_failure &&
+          operation.receiver.source_control
+          is Some({ stop_requested: true, .. })
+      })
     guard cancel_only || retain_failure else { return None }
     // A resumed owner can attest only the determined failure of the work
     // it received. Cancellation and unknown provider outcomes have their
     // own original proof and remain outside this terminal path.
     if !(start is FirstValuesStart(_)) &&
-      (
-        cancel_only ||
-        failure is None ||
-        failure is Some(HttpAsyncQueryUnresolved)
-      ) {
+      (cancel_only || failure is None || source_pending) {
       return None
     }
     Some(NativeLocalFailedSourceWork::{
