@@ -83,7 +83,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' || selection === '--joined-https-model-lease' ||
+    selection === '--project-model-approval' || selection === '--project-model-approval-csv-int64' ||
+    largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' || selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
@@ -5244,17 +5245,18 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
-type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store';
+type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store' | 'csv-int64';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = []) {
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
   const valuesStoreOnly = cases === 'values-store';
+  const csvInt64Only = cases === 'csv-int64';
   const scenario = 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal'
-    : valuesStoreOnly ? 'values-model-store' : 'project-model-approval');
+    : valuesStoreOnly ? 'values-model-store' : csvInt64Only ? 'project-model-approval-csv-int64' : 'project-model-approval');
   await mkdir(root, {mode: 0o700});
   const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
@@ -5293,10 +5295,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       // Both installations use exactly the same VALUES Program and reviewer.
-      for (const variant of ['none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
+      const variants = csvInt64Only ? ['csv-int64'] as const : [
+        'none', 'unused-declared', 'file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
         'values-file-store', 'declared', 'declared-file-store', 'csv', 'csv-file-store', 'sdk-open-csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store',
         'later-lookup-file-store', 'independent-lookup-file-store', 'two-lookup-file-store',
-        'resident-first-lookup-file-store', 'resident-last-lookup-file-store'] as const) {
+        'resident-first-lookup-file-store', 'resident-last-lookup-file-store',
+      ] as const;
+      for (const variant of variants) {
         const valuesStore = variant === 'values-file-store';
         if (valuesStore !== valuesStoreOnly ||
           (largeFileOnly ? variant !== 'large-file' : cases === 'without-large-file' && variant === 'large-file')) continue;
@@ -5306,12 +5311,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const declared = variant.startsWith('declared');
         const sdkOpen = variant === 'sdk-open-csv-file-store';
         if (sdkOpen && entry !== 'cli') continue;
-        const csv = variant === 'csv' || variant === 'csv-file-store' || sdkOpen;
+        const signed64 = variant === 'csv-int64';
+        const csv = variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
         const sources = valuesStore ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large ? 'file-store'
-          : variant === 'unused-declared' ? 'declared' : sdkOpen ? 'csv-file-store' : variant;
+          : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
         const project = join(root, name);
@@ -5353,7 +5359,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           sources, ...fixtureArguments],
           {cwd: consumer, env, timeout: 30000});
         const store = variant.endsWith('file-store');
-        const format = valuesStore ? 'aql' : store || large || declared || csv ? 'sql' : 'json';
+        const format = valuesStore || signed64 ? 'aql' : store || large || declared || csv ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
@@ -5373,6 +5379,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f ") +
               'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version'
           : declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
+          : signed64 ? 'SELECT id, name AS text FROM local.events WHERE id = 1'
           : csv ? csvModelInput
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
@@ -5398,7 +5405,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             "rhs AS (" + branch('right_file', variant !== 'independent-lookup-file-store') + ") " +
             'SELECT a.outcome AS outcome FROM lhs AS a JOIN rhs AS b ON a.outcome = b.outcome MAX_OUTPUT_ROWS 1'
           : select + infer;
-        await writeFile(program, valuesStore ? valuesModelStoreProgram : format === 'sql'
+        await writeFile(program, valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram));
         const lookupOriginals = () => {
@@ -5599,7 +5606,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.equal(cold.value.rows[0].row_count, 1);
           assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength('{"outcome":"ok"}\n'));
           assert.equal(cold.value.rows[0].contentCid, 'sha256:' + createHash('sha256').update('{"outcome":"ok"}\n').digest('hex'));
-        } else if (format === 'sql') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
+        } else if (format !== 'json') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         let planPid: number | undefined;
@@ -5628,7 +5635,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           ...(planPid === undefined ? {} : {planPid})});
       }
     }
-    if (largeFileOnly || valuesStoreOnly) return;
+    if (largeFileOnly || valuesStoreOnly || csvInt64Only) return;
     const project = join(root, 'unselected-execution');
     const home = join(root, 'home-unselected-execution');
     const providerBefore = {modelSends, restGets};
@@ -6277,6 +6284,8 @@ try {
     await checkProjectModelApproval(largeModelApprovalEntry);
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval('all');
+  } else if (selection === '--project-model-approval-csv-int64') {
+    await checkProjectModelApproval('csv-int64');
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
   } else if (selection === '--local-file-predicates') {

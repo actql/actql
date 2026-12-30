@@ -124,3 +124,52 @@ test "WITH row watermark retains the actual surviving key label correspondence" 
     )
   }
 }
+
+///|
+test "explicit and omitted INFER keys retain the original exact Signed64 domain" {
+  let environment = infer_member_environment()
+  let source = @wire.admit(
+    @source.parse_json(
+      (
+        #|{"values":{"schema":{"id":{"type":"int64","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"9007199254740992","text":"first"},{"id":"9007199254740993","text":"second"}]},"as":"tickets"}
+      ),
+      construction_limits().source.source,
+    ).unwrap(),
+    construction_limits().source.tree,
+  ).unwrap()
+  let base = infer_member_context(environment)
+  let context = {
+    ..base,
+    inputs: [
+      {
+        relation: [{ value: "tickets", quoted: false, }],
+        name: "tickets",
+        source: GeneratedValues(source),
+        visible_fields: ["id", "text"],
+        graph_bindings: [],
+      },
+    ],
+  }
+  let prefix = "FROM tickets |> ASSERT UNIQUE BY (id) |> INFER `model-task:risk-score.v1`"
+  for script in [false, true] {
+    let explicit = compile_infer_defaults(
+      prefix + " ITEM KEY (id) INPUT (text) AS assessment",
+      context,
+      script,
+    ).unwrap()
+    let omitted = compile_infer_defaults(
+      prefix + " INPUT (text) AS assessment",
+      context,
+      script,
+    ).unwrap()
+    assert_eq(semantic(explicit), semantic(omitted))
+    for program in [explicit, omitted] {
+      let key = infer_defaults_checked_input_key(
+        check_shorthand_identity_program(program, environment),
+      )
+      assert_true(
+        infer_defaults_object_field(key, "id").shape is @contract.Signed64,
+      )
+    }
+  }
+}

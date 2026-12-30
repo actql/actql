@@ -1,18 +1,4 @@
 ///|
-fn infer_scalar_key(field : KeyField) -> Bool {
-  guard field.contract is Some(c) &&
-    !c.nullable &&
-    field.positional_identity is None else {
-    return false
-  }
-  match c.shape {
-    @contract.Text(_) | Number | Boolean | Decimal(..) | Date | Timestamp =>
-      true
-    _ => false
-  }
-}
-
-///|
 fn infer_same_records(a : @carrier.Knowledge, b : @carrier.Knowledge) -> Bool {
   if physical_equal(a, b) {
     return true
@@ -66,13 +52,7 @@ fn infer_read_key(
       None => infer_fail(item, UnknownKeyField(name))
     }
     let c = field.contract
-    if c.nullable ||
-      !(c.shape is @contract.Text(_) ||
-      c.shape is Number ||
-      c.shape is Boolean ||
-      c.shape is Decimal(..) ||
-      c.shape is Date ||
-      c.shape is Timestamp) {
+    if !eligible(plain_key_field(field.name, Some(c)), ScalarIdentity) {
       infer_fail(item, InvalidKeyType(name))
     }
     fields.push({ field: field.name, contract: c, })
@@ -103,7 +83,8 @@ fn infer_matches_key(
           infer_spend(b, source)
           let candidate = key_alias_at(witness, component, alias_index).unwrap()
           infer_charge(b, source, @row.reference_name(candidate.name))
-          if candidate.name == field.field && infer_scalar_key(candidate) {
+          if candidate.name == field.field &&
+            eligible(candidate, ScalarIdentity) {
             used[component] = true
             found = true
             break
@@ -193,7 +174,7 @@ fn infer_resolve_key(
           infer_spend(b, source)
           let candidate = key_alias_at(witness, component, alias_index).unwrap()
           infer_charge(b, source, @row.reference_name(candidate.name))
-          if infer_scalar_key(candidate) {
+          if eligible(candidate, ScalarIdentity) {
             match selected {
               Some(prior) => if prior.name != candidate.name { multiple = true }
               None => selected = Some(candidate)
