@@ -25,9 +25,16 @@ pub fn[T] project_registered_sdk_report(
 ) -> ModelSavedSdkReport {
   let report = read_registered_sdk_report(provider, decoded, reader)
   (
-    report.text, report.finish, report.input_tokens, report.output_tokens,
-    report.model, report.request_id, report.reason, Some(report.complete),
-    report.metadata_name, report.metadata_value,
+    report.text,
+    report.finish,
+    report.input_tokens,
+    report.output_tokens,
+    report.model,
+    report.request_id,
+    report.reason,
+    Some(report.complete),
+    report.metadata_name,
+    report.metadata_value,
   )
 }
 

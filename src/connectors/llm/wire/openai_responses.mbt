@@ -106,13 +106,19 @@ fn[T] openai_responses_part(
 
 ///|
 fn openai_responses_message(root : @decode.Cursor) -> StructuredResult {
-  guard openai_responses_part(root, response_field, value => {
-      if @decode.array_length(value) == Some(1) {
-        @decode.element_at(value, 0)
-      } else {
-        None
-      }
-    }, response_text) is Some((message, part)) else {
+  guard openai_responses_part(
+      root,
+      response_field,
+      value => {
+        if @decode.array_length(value) == Some(1) {
+          @decode.element_at(value, 0)
+        } else {
+          None
+        }
+      },
+      response_text,
+    )
+    is Some((message, part)) else {
     return InvalidResponse
   }
   if response_field(message, "status") is Some(status) &&

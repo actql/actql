@@ -84,7 +84,17 @@ extern "js" fn installed_sdk_settled_response_fixture(
 
 ///|
 test "saved SDK decode lends one text and omits normalized default facts" {
-  let report = read_installed_sdk_report(installed_sdk_settled_response_fixture(true))
-  assert_eq(report, Some((Some("{}"), "stop", None, None, None, None, None, Some(true), None, None)))
-  assert_eq(read_installed_sdk_report(installed_sdk_settled_response_fixture(false)), None)
+  let report = read_installed_sdk_report(
+    installed_sdk_settled_response_fixture(true),
+  )
+  assert_eq(
+    report,
+    Some(
+      (Some("{}"), "stop", None, None, None, None, None, Some(true), None, None),
+    ),
+  )
+  assert_eq(
+    read_installed_sdk_report(installed_sdk_settled_response_fixture(false)),
+    None,
+  )
 }
