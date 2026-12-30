@@ -48,7 +48,13 @@ pub fn native_select_project_init_template(
   deal_review : Bool,
 ) -> String? {
   @startup.select_project_init_template(
-    { explicit_host_default, default_template, source_free, churn_risk, deal_review },
+    {
+      explicit_host_default,
+      default_template,
+      source_free,
+      churn_risk,
+      deal_review,
+    },
     requested,
     explicit_host,
   )

@@ -118,8 +118,11 @@ pub fn registered_sdk_credential_replacement(
   header_maximum : Double,
 ) -> String? {
   guard credential_token_fits(token, token_maximum) &&
-    header_bytes - marker.length().to_double() + prefix.length().to_double() +
-    token.length().to_double() <= header_maximum else {
+    header_bytes -
+    marker.length().to_double() +
+    prefix.length().to_double() +
+    token.length().to_double() <=
+    header_maximum else {
     return None
   }
   Some(prefix + token)

@@ -47,5 +47,9 @@ pub fn select_project_init_template(
     "deal-review-mock" => support.deal_review
     _ => false
   }
-  if available { Some(name) } else { None }
+  if available {
+    Some(name)
+  } else {
+    None
+  }
 }
