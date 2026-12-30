@@ -97,6 +97,7 @@ options(
     "preparation_text_bound_views_js_wbtest.mbt": [ "js" ],
     "preparation_dispatch_failure_js_wbtest.mbt": [ "js" ],
     "resource_lifecycle_regressions_wbtest.mbt": [ "js" ],
+    "installed_analytic_default_wbtest.mbt": [ "js" ],
     "closed_values_copy_text_js_wbtest.mbt": [ "js" ],
     "closed_values_replace_text_js_wbtest.mbt": [ "js" ],
     "installed_effect_catalog_group_js_wbtest.mbt": [ "js" ],
