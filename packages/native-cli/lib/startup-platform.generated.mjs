@@ -12406,9 +12406,9 @@ function _M0FP45actql5actql20physical__operations7startup19valid__abi__version(t
   return !(_bind === undefined);
 }
 function _M0FP45actql5actql20physical__operations7startup34native__runtime__manifest__membersN6appendS3223(_env, entry) {
-  const total = _env._2;
-  const paths = _env._1;
-  const members = _env._0;
+  const paths = _env._2;
+  const members = _env._1;
+  const total = _env._0;
   if (_M0MPC15array5Array8containsGsE(paths, entry.path)) {
     const _bind = _M0FP45actql5actql20physical__operations7startup15runtime__refuseGuE(2);
     if (_bind.$tag === 1) {
@@ -12435,7 +12435,7 @@ function _M0FP45actql5actql20physical__operations7startup34native__runtime__mani
   const members = new _M0TPB5ArrayGRP45actql5actql20physical__operations7startup30ClientNativeLocalRuntimeMemberE([], 0);
   const paths = new _M0TPB5ArrayGsE([], 0);
   const total = new _M0TPB8MutLocalGlE(0n);
-  const _env = { _0: members, _1: paths, _2: total };
+  const _env = { _0: total, _1: members, _2: paths };
   const licenses = new _M0TPB5ArrayGsE([], 0);
   const _bind = _M0FP45actql5actql20physical__operations7startup17runtime__elements(root, "licenses", 1, 8);
   let _bind$2;
