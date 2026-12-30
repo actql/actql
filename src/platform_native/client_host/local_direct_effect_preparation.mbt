@@ -819,6 +819,7 @@ priv struct NativeDirectEffectRows {
 
 ///|
 priv enum NativeDirectRegisteredRowIssue {
+  DirectRowApplicationChanged
   DirectRowRequest(NativeLocalInitialHostAttestationIssue)
   DirectRowResource(@local.ClientInstalledManagedRunIssue)
   DirectRowJournal(
@@ -850,6 +851,7 @@ fn NativeDirectRegisteredRowIssue::application_issue(
       SavedEffectAnswerResume(HostAttestationJournal(CapacityExceeded))
     DirectRowResource(Ledger(issue) | Resource(Resource(issue))) =>
       SavedEffectAnswerApplication(Resource(issue))
+    DirectRowApplicationChanged => SavedEffectAnswerAdoption(CustodyLost)
     DirectRowNotSent(_, issue) => issue.application_issue()
     DirectRowReturn => SavedEffectAnswerAdoption(OriginalResourceScopePending)
     DirectRowNeedsReconciliation(_) =>
@@ -1493,53 +1495,52 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
     Err(issue) => raise DirectRegisteredApplication(issue)
   }
   let mut ledger = prepared.ledger
-  // The original Preview fixes member order and each member's failure policy.
-  for (member_index, first) in ready {
-    for ordinal in first..<registered.members[member_index].count {
-      if !progress.ready_at(member_index, ordinal) {
-        break
-      }
+  match
+    drive_effect_application_ready_rows(progress, ready, async fn(
+      member_index,
+      ordinal,
+    ) noraise {
       guard target.members[member_index].direct_delivery() is Some(delivery) else {
-        raise DirectRegisteredPreparation(
-          SavedEffectAnswerAdoption(CustodyLost),
-        )
+        return Err(DirectRowApplicationChanged)
       }
-      match
-        self.drive_direct_registered_row(
-          journal,
-          operation,
-          store,
-          policy,
-          run,
-          delivery,
-          prepared.application,
-          ledger,
-          member_index,
-          ordinal,
-          record_current,
-          stop,
-          primitives,
-        ) {
-        Ok((next, state)) => {
-          if progress.settle(member_index, ordinal, state) is Err(issue) {
-            raise DirectRegisteredPreparation(registered_progress_issue(issue))
-          }
-          ledger = next
-        }
-        Err(
-          DirectRowNotSent(next, _)
-          | DirectRowNeedsReconciliation(Some(next)) as stopped,
-        ) =>
-          // The exact successor remains available for an order-wide stop.
-          return {
-            ..prepared,
-            ledger: next,
-            refusal: DirectApplyInterrupted(stopped.application_issue()),
-          }
-        Err(issue) =>
-          raise DirectRegisteredApplication(issue.application_issue())
+      self
+      .drive_direct_registered_row(
+        journal,
+        operation,
+        store,
+        policy,
+        run,
+        delivery,
+        prepared.application,
+        ledger,
+        member_index,
+        ordinal,
+        record_current,
+        stop,
+        primitives,
+      )
+      .map(pair => {
+        let (next, state) = pair
+        ledger = next
+        state
+      })
+    }) {
+    EffectApplicationAdvanced => ()
+    EffectApplicationInvalid(issue) =>
+      raise DirectRegisteredPreparation(registered_progress_issue(issue))
+    EffectApplicationStopped(DirectRowApplicationChanged as issue) =>
+      raise DirectRegisteredPreparation(issue.application_issue())
+    EffectApplicationStopped(
+      DirectRowNotSent(next, _)
+      | DirectRowNeedsReconciliation(Some(next)) as stopped,
+    ) =>
+      return {
+        ..prepared,
+        ledger: next,
+        refusal: DirectApplyInterrupted(stopped.application_issue()),
       }
-    }
+    EffectApplicationStopped(issue) =>
+      raise DirectRegisteredApplication(issue.application_issue())
   }
   { ..prepared, ledger, refusal: DirectApplyCurrent, }
 }
@@ -1691,8 +1692,9 @@ fn charge_direct_registered_exchange(
   transfer : Int64,
   send : @credential_resource.NativeLocalCredentialExchange[Unit],
 ) -> @credential_resource.NativeLocalCredentialExchange[
-  NativeDirectEffectExchangeIssue,
+  NativeRegisteredEffectExchangeIssue,
 ] {
+  let observe = observe_registered_effect_exchange(send)
   async fn(request, current) noraise {
     if @local.start_installed_effect_operation(physical).bind(_ => {
         @local.charge_installed_effect_operation(
@@ -1701,26 +1703,26 @@ fn charge_direct_registered_exchange(
         )
       })
       is Err(_) {
-      return Err(@effect.DefinitelyNotSent(DirectExchangeResource))
+      return Err(@effect.DefinitelyNotSent(RegisteredExchangeResource))
     }
-    match send(request, current) {
+    match observe(request, current) {
       Ok(response) =>
         @local.charge_installed_effect_operation(
           physical,
           response.body.length().to_int64(),
         )
         .map(_ => response)
-        .map_err(_ => @effect.PossiblySent(DirectExchangeResource))
-      Err(@effect.PossiblySent(_)) =>
+        .map_err(_ => @effect.PossiblySent(RegisteredExchangeResource))
+      Err(@effect.PossiblySent(issue)) =>
         match
           @local.mark_installed_effect_operation_transfer_uncertain(
             physical, transfer,
           ) {
-          Ok(_) => Err(@effect.PossiblySent(DirectExchangePhysical))
-          Err(_) => Err(@effect.PossiblySent(DirectExchangeResource))
+          Ok(_) => Err(@effect.PossiblySent(issue))
+          Err(_) => Err(@effect.PossiblySent(RegisteredExchangeResource))
         }
-      Err(@effect.DefinitelyNotSent(_)) =>
-        Err(@effect.DefinitelyNotSent(DirectExchangePhysical))
+      Err(@effect.DefinitelyNotSent(issue)) =>
+        Err(@effect.DefinitelyNotSent(issue))
     }
   }
 }
@@ -1948,7 +1950,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
           next,
           @host.DirectHttpUnsent(
             DirectEffectResource(
-              CredentialExchangePhysical(DirectExchangePhysical),
+              CredentialExchangePhysical(RegisteredExchangePhysical),
             ) as issue,
           ),
         ),
@@ -1988,7 +1990,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
             BodyByteLimit
             | BodyTransport(
               DirectEffectResource(
-                CredentialExchangePhysical(DirectExchangePhysical),
+                CredentialExchangePhysical(RegisteredExchangePhysical),
               ),
             ),
           ),

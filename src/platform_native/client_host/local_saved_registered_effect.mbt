@@ -1062,6 +1062,37 @@ fn registered_http_set_progress(
 }
 
 ///|
+priv enum EffectApplicationProgress[Stop] {
+  EffectApplicationAdvanced
+  EffectApplicationStopped(Stop)
+  EffectApplicationInvalid(@effect.EffectSetProgressIssue)
+}
+
+///|
+/// Step the preflighted coordinates in canonical order. Only the returned
+/// row's confirmed progress can expose the next ordinal in that member.
+async fn[Stop] drive_effect_application_ready_rows(
+  progress : @effect.EffectSetProgress,
+  ready : Array[(Int32, Int32)],
+  attempt : async (Int32, Int32) -> Result[@effect.EffectItemProgress, Stop] noraise,
+) -> EffectApplicationProgress[Stop] noraise {
+  for (member_index, first) in ready {
+    let mut ordinal = first
+    while progress.ready_at(member_index, ordinal) {
+      match attempt(member_index, ordinal) {
+        Ok(state) =>
+          if progress.settle(member_index, ordinal, state) is Err(issue) {
+            return EffectApplicationInvalid(issue)
+          }
+        Err(issue) => return EffectApplicationStopped(issue)
+      }
+      ordinal += 1
+    }
+  }
+  EffectApplicationAdvanced
+}
+
+///|
 // Already terminal rows were counted during admission. Reopening their
 // receipts can verify that outcome but may never advance a second row.
 fn settle_registered_row(
@@ -1252,138 +1283,137 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // A saved response has no send permission. Recover every attempted row,
-  // including those of later members, before considering any new dispatch.
-  for restoring in [true, false] {
-    if restoring && untouched {
-      continue
+  let attempt = async fn(member_index, ordinal, saved) noraise {
+    let selected = registered.members[member_index]
+    let row = rows[selected.offset + ordinal]
+    let terminal = match (selected.physical, row) {
+      (RegisteredHttp(physical), RegisteredHttpRow(request)) =>
+        self.drive_registered_http_attempt(
+          continuation, original, policy, operation, ledger, run_id, member_index,
+          ordinal, request, saved, physical,
+        )
+      (RegisteredStore(installation, _), RegisteredStoreRow(_, request)) =>
+        match file_store {
+          Some(owner) =>
+            self.drive_registered_store_attempt(
+              continuation,
+              original,
+              operation,
+              store,
+              ledger,
+              installation,
+              member_index,
+              ordinal,
+              row.ledger_item().dispatch_key_cid,
+              request,
+              saved,
+              owner,
+            )
+          None => Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+        }
+      _ => Err(SavedEffectAnswerResume(HostAttestationUnavailable))
     }
-    if !restoring {
-      let frontier = progress.frontier()
-      if frontier.ready.is_empty() {
-        break
+    terminal.bind(receipt => {
+      match receipt {
+        Some(receipt) => {
+          guard registered_effect_terminal_progress(receipt.head) is Some(state) else {
+            return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+          }
+          self.receipts.push(receipt)
+          Ok(state)
+        }
+        None => Ok(ItemUnknown)
       }
-      match
-        continuation.preflight_registered_effect_ledger(
-          operation,
-          original,
-          rows,
-          progress.effect_ids(),
-        ) {
-        Ok(_) => ()
-        Err(HostAttestationJournal(CapacityExceeded)) if !untouched =>
-          return self.finish_registered_preflight_refusal(
-            continuation, operation, rows, false,
-          )
-        Err(issue) => return Err(SavedEffectAnswerResume(issue))
-      }
-      match
-        registered.preflight_ready(frontier, async fn(
-          member_index,
-          first,
-          selected,
-        ) noraise {
-          self.check_registered_unsent(
-            continuation, policy, operation, ledger, run_id, member_index, first,
-            rows, selected,
-          )
-        }) {
-        Ok(RegisteredPreflightReady(_)) => ()
-        Ok(RegisteredPreflightRefused) =>
-          return self.finish_registered_preflight_refusal(
-            continuation, operation, rows, untouched,
-          )
-        Ok(RegisteredPreflightCapacityRefused(issue)) | Err(issue) =>
-          return Err(issue)
-      }
-    }
+    })
+  }
+  // Recover original responses and receipts in their original inventory
+  // order before admitting another dispatch from any member.
+  if !untouched {
     for member_index, selected in registered.members {
       for ordinal in 0..<selected.count {
-        let row = rows[selected.offset + ordinal]
         let saved = saved_row(selected.offset + ordinal)
-        if restoring == (saved is RegisteredUnsent) {
+        if saved is RegisteredUnsent {
           continue
         }
-        if saved is RegisteredUnsent {
-          // Halt blocks only this member. Other ready members remain independent.
-          if !progress.ready_at(member_index, ordinal) {
-            break
-          }
-          if continuation.renew_registered_resume_if_due(operation)
-            is Err(issue) {
-            return Err(SavedEffectAnswerResume(issue))
-          }
-        }
-        let terminal = match (selected.physical, row) {
-          (RegisteredHttp(physical), RegisteredHttpRow(request)) =>
-            self.drive_registered_http_attempt(
-              continuation, original, policy, operation, ledger, run_id, member_index,
-              ordinal, request, saved, physical,
-            )
-          (RegisteredStore(installation, _), RegisteredStoreRow(_, request)) =>
-            match file_store {
-              Some(owner) =>
-                self.drive_registered_store_attempt(
-                  continuation,
-                  original,
-                  operation,
-                  store,
-                  ledger,
-                  installation,
-                  member_index,
-                  ordinal,
-                  row.ledger_item().dispatch_key_cid,
-                  request,
-                  saved,
-                  owner,
-                )
-              None => Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-            }
-          _ => Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-        }
-        match terminal {
-          Ok(receipt) => {
-            let state : @effect.EffectItemProgress = match receipt {
-              Some(receipt) => {
-                self.receipts.push(receipt)
-                match registered_effect_terminal_progress(receipt.head) {
-                  Some(value) => value
-                  None =>
-                    return Err(
-                      SavedEffectAnswerResume(HostAttestationUnavailable),
-                    )
-                }
-              }
-              None => ItemUnknown
-            }
-            if settle_registered_row(
-                progress, member_index, ordinal, saved, state,
-              )
-              is Err(issue) {
-              return Err(issue)
-            }
-          }
-          Err(issue) if issue is SavedEffectAnswerApplication(Resource(_)) &&
-            issue.application_capacity_refusal() &&
-            saved is RegisteredUnsent &&
-            !(untouched && self.receipts.is_empty() && ordinal == 0) =>
-            return self.finish_registered_preflight_refusal(
-              continuation, operation, rows, false,
-            )
-          Err(
-            SavedEffectAnswerResume(
-              HostAttestationJournal(Checkpoint(CurrentEffectWriteDenied)),
-            ),
-          ) if saved is RegisteredUnsent =>
-            return self.finish_registered_preflight_refusal(
-              continuation,
-              operation,
-              rows,
-              untouched && self.receipts.is_empty() && ordinal == 0,
-            )
-          Err(issue) => return Err(issue)
+        let restored = attempt(member_index, ordinal, saved).bind(state => {
+          settle_registered_row(progress, member_index, ordinal, saved, state)
+        })
+        if restored is Err(issue) {
+          return Err(issue)
         }
       }
+    }
+  }
+  let frontier = progress.frontier()
+  if !frontier.ready.is_empty() {
+    match
+      continuation.preflight_registered_effect_ledger(
+        operation,
+        original,
+        rows,
+        progress.effect_ids(),
+      ) {
+      Ok(_) => ()
+      Err(HostAttestationJournal(CapacityExceeded)) if !untouched =>
+        return self.finish_registered_preflight_refusal(
+          continuation, operation, rows, false,
+        )
+      Err(issue) => return Err(SavedEffectAnswerResume(issue))
+    }
+    let ready = match
+      registered.preflight_ready(frontier, async fn(
+        member_index,
+        first,
+        selected,
+      ) noraise {
+        self.check_registered_unsent(
+          continuation, policy, operation, ledger, run_id, member_index, first, rows,
+          selected,
+        )
+      }) {
+      Ok(RegisteredPreflightReady(ready)) => ready
+      Ok(RegisteredPreflightRefused) =>
+        return self.finish_registered_preflight_refusal(
+          continuation, operation, rows, untouched,
+        )
+      Ok(RegisteredPreflightCapacityRefused(issue)) | Err(issue) =>
+        return Err(issue)
+    }
+    let mut advanced = !untouched
+    match
+      drive_effect_application_ready_rows(progress, ready, async fn(
+        member_index,
+        ordinal,
+      ) noraise {
+        if continuation.renew_registered_resume_if_due(operation) is Err(issue) {
+          return Err(SavedEffectAnswerResume(issue))
+        }
+        attempt(member_index, ordinal, RegisteredUnsent).map(state => {
+          advanced = true
+          state
+        })
+      }) {
+      EffectApplicationAdvanced => ()
+      EffectApplicationInvalid(issue) =>
+        return Err(registered_progress_issue(issue))
+      EffectApplicationStopped(issue) if advanced &&
+        issue is SavedEffectAnswerApplication(Resource(_)) &&
+        issue.application_capacity_refusal() =>
+        return self.finish_registered_preflight_refusal(
+          continuation, operation, rows, false,
+        )
+      EffectApplicationStopped(
+        SavedEffectAnswerResume(
+          HostAttestationJournal(Checkpoint(CurrentEffectWriteDenied)),
+        ),
+      ) =>
+        return self.finish_registered_preflight_refusal(
+          continuation,
+          operation,
+          rows,
+          !advanced,
+        )
+      EffectApplicationStopped(issue) => return Err(issue)
     }
   }
   match progress.outcome() {
@@ -1435,12 +1465,14 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_http_attempt(
     }
     Some((dispatch : @effect.EffectLedgerEntry) => {
       transfer.observe(
-        (physical.exchange)(
-          ordinal,
-          dispatch.dispatch_key_cid,
-          dispatch.canonical_request_cid,
+        observe_registered_effect_exchange(
+          (physical.exchange)(
+            ordinal,
+            dispatch.dispatch_key_cid,
+            dispatch.canonical_request_cid,
+          ),
         ),
-        physical.unsent,
+        RegisteredExchangeResource,
       )
     })
   } else {
@@ -1456,7 +1488,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_http_attempt(
     row,
     saved,
     exchange,
-    physical.unsent,
+    () => {
+      self.return_registered_effect_transfer(ledger, physical.return_transport)
+    },
     async fn(dispatch, response) noraise {
       if self.return_registered_effect_transfer(
           ledger,

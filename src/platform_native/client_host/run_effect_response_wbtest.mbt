@@ -702,7 +702,7 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         5,
       ),
       (
-        "client-approved-effect-http-proven-unsent", false, false, false, true, 1,
+        "client-approved-effect-http-proven-unsent", false, false, false, true, 5,
       ),
     ] {
     let database = epoch_test_database(name)
@@ -782,20 +782,37 @@ async test "approved Effect reuses its original HTTP observation across reopen w
       assert_true(
         first
         is Ok(
-          @effect.Acquired(EffectHttpUncertain(@connector_io.BodyByteLimit)),
-        ),
-      )
-    } else if proven_unsent {
-      assert_true(
-        first
-        is Ok(
           @effect.Acquired(
-            EffectHttpProvenUnsent("request refused before send"),
+            (_, EffectHttpUncertain(@connector_io.BodyByteLimit)),
           ),
         ),
       )
+    } else if proven_unsent {
+      guard first
+        is Ok(
+          @effect.Acquired(
+            (dispatch, EffectHttpProvenUnsent("request refused before send")),
+          ),
+        ) else {
+        fail(
+          "a proven unsent observation must retain its acknowledged dispatch",
+        )
+      }
+      assert_true(physical_equal(dispatch.journal, journal))
+      assert_eq(Some(dispatch.dispatching.cid), observed_dispatch.val)
+      assert_eq(provider_sends, 0)
+      let unknown = journal
+        .record_effect_row_unknown_with_operations(
+          dispatch,
+          standalone_journal_access(database),
+          recovered=(claimant, () => 1002L),
+        )
+        .unwrap()
+      assert_true(unknown.state is @effect.Unknown)
+      assert_eq(unknown.prior_entry_cid, Some(dispatch.dispatching.cid))
     } else if receives_response {
-      guard first is Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) else {
+      guard first
+        is Ok(@effect.Acquired((_, EffectHttpResponseSaved(dispatch)))) else {
         fail("the saved response must return its original dispatch")
       }
       assert_true(physical_equal(dispatch.journal, journal))
@@ -814,7 +831,12 @@ async test "approved Effect reuses its original HTTP observation across reopen w
         first
         is Ok(
           @effect.Acquired(
-            EffectHttpUncertain(@connector_io.BodyTransport("lost HTTP reply")),
+            (
+              _,
+              EffectHttpUncertain(
+                @connector_io.BodyTransport("lost HTTP reply"),
+              ),
+            ),
           ),
         ),
       )

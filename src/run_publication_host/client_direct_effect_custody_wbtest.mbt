@@ -331,7 +331,7 @@ async test "Direct Effect records a possibly sent request and refuses another se
 }
 
 ///|
-async test "Direct HTTP advances a separate Effect member after the original Unknown" {
+async test "Direct HTTP advances an independent member after durable uncertainty or proven no send" {
   let (run, original, _, original_preview) = direct_effect_test_plan()
   let fixture = checkpoint_reconciliation_fixture()
   guard @json.parse(fixture.preview_wire) is Object(document) &&
@@ -422,59 +422,94 @@ async test "Direct HTTP advances a separate Effect member after the original Unk
     FixedArray::from_array(claims),
     (_, _, _, _) => Ok(()),
   ).unwrap()
-  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
-  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
-  direct_effect_test_commit(rows, prepared.write).unwrap()
-  let fund = (_, _, _) => Ok(())
-  let sends : Array[String] = []
-  let journal : ClientDirectEffectHttpJournal[String] = {
-    commit_dispatch: (write, _) => direct_effect_test_commit(rows, write),
-    with_response_read: _ => abort("No response bytes are available"),
-    commit_observation: (_, next) => direct_effect_test_commit(rows, next.write),
-    fund_dispatch: fund,
-    fund_observation: fund,
-  }
-  let send : ClientEffectHttpSend[String] = dispatch => {
-    sends.push(dispatch.logical_item_locator_cid)
-    Err(@effect.PossiblySent("lost reply"))
-  }
-  guard prepared.prepare_dispatch([claims[0]], fund)
-    is Ok(AppendEffectDispatchBatch(active, _, _)) else {
-    fail("expected fresh original dispatch")
-  }
-  assert_true(
-    active.prepare_dispatch([claims[1]], fund)
-    is Err(EffectDispatchNeedsReconciliation),
-  )
-  guard prepared.drive_http_row(claims[0], journal, send, 4096)
-    is Ok(@effect.Acquired((next, DirectHttpUnknown(_)))) else {
-    fail("expected exact original Unknown")
-  }
-  assert_true(
-    next.drive_http_row(claims[0], journal, send, 4096)
-    is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
-  )
-  guard next.drive_http_row(claims[1], journal, send, 4096)
-    is Ok(@effect.Acquired((finished, DirectHttpUnknown(_)))) else {
-    fail("the independent member must get its own first dispatch")
-  }
-  assert_eq(sends, [claims[0].locator.cid, claims[1].locator.cid])
-  let observed : Result[
-    ClientDirectEffectReceipts,
-    ClientEffectDispatchWriteIssue[String],
-  ] = finished.read_receipts(
-    preview,
-    [[claims[0]], [claims[1]]],
-    (table, key, _) => Ok(rows.get((table, key))),
-    fund,
-  )
-  let receipts = observed.unwrap()
-  assert_true(
-    @publication.effect_set_apply_receipt_publication_disposition(
-      receipts.outcomes,
+  for proven_unsent in [true, false] {
+    let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+    rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+    direct_effect_test_commit(rows, prepared.write).unwrap()
+    let fund = (_, _, _) => Ok(())
+    let sends : Array[String] = []
+    let mut started = None
+    let journal : ClientDirectEffectHttpJournal[String] = {
+      commit_dispatch: (write, _) => direct_effect_test_commit(rows, write),
+      with_response_read: _ => abort("No response bytes are available"),
+      commit_observation: (_, next) => {
+        direct_effect_test_commit(rows, next.write)
+      },
+      fund_dispatch: fund,
+      fund_observation: fund,
+    }
+    let send : ClientEffectHttpSend[String] = dispatch => {
+      if proven_unsent &&
+        dispatch.logical_item_locator_cid == claims[0].locator.cid {
+        started = Some(dispatch)
+        return Err(@effect.DefinitelyNotSent("proven unsent"))
+      }
+      sends.push(dispatch.logical_item_locator_cid)
+      Err(@effect.PossiblySent("lost reply"))
+    }
+    guard prepared.prepare_dispatch([claims[0]], fund)
+      is Ok(AppendEffectDispatchBatch(active, _, _)) else {
+      fail("expected fresh original dispatch")
+    }
+    assert_true(
+      active.prepare_dispatch([claims[1]], fund)
+      is Err(EffectDispatchNeedsReconciliation),
     )
-    is NeedsReconciliation,
-  )
+    let next = match prepared.drive_http_row(claims[0], journal, send, 4096) {
+      Ok(@effect.Acquired((next, DirectHttpUnknown(_)))) if !proven_unsent =>
+        next
+      Ok(@effect.Acquired((next, DirectHttpUnsent("proven unsent")))) if started
+        is Some(dispatch) => {
+        assert_eq(sends, [])
+        assert_true(
+          next.prepare_dispatch([claims[1]], fund)
+          is Err(EffectDispatchNeedsReconciliation),
+        )
+        let stage : Result[
+          ClientDirectEffectLedgerPlan?,
+          ClientEffectDispatchWriteIssue[String],
+        ] = next.prepare_unknown([dispatch], fund)
+        let returned = stage.unwrap().unwrap()
+        direct_effect_test_commit(rows, returned.write).unwrap()
+        returned
+      }
+      _ =>
+        fail("expected the acknowledged dispatch and its original observation")
+    }
+    assert_true(
+      next.drive_http_row(claims[0], journal, send, 4096)
+      is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
+    )
+    guard next.drive_http_row(claims[1], journal, send, 4096)
+      is Ok(@effect.Acquired((finished, DirectHttpUnknown(_)))) else {
+      fail("the independent member must get its own first dispatch")
+    }
+    assert_eq(
+      sends,
+      if proven_unsent {
+        [claims[1].locator.cid]
+      } else {
+        [claims[0].locator.cid, claims[1].locator.cid]
+      },
+    )
+    assert_true(next.entries.last() is Some({ state: @effect.Unknown, .. }))
+    let observed : Result[
+      ClientDirectEffectReceipts,
+      ClientEffectDispatchWriteIssue[String],
+    ] = finished.read_receipts(
+      preview,
+      [[claims[0]], [claims[1]]],
+      (table, key, _) => Ok(rows.get((table, key))),
+      fund,
+    )
+    let receipts = observed.unwrap()
+    assert_true(
+      @publication.effect_set_apply_receipt_publication_disposition(
+        receipts.outcomes,
+      )
+      is NeedsReconciliation,
+    )
+  }
 }
 
 ///|

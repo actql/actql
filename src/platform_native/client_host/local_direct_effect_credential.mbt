@@ -1,8 +1,51 @@
 ///|
-priv enum NativeDirectEffectExchangeIssue {
-  DirectExchangePhysical
-  DirectExchangeFenced
-  DirectExchangeResource
+priv enum NativeRegisteredEffectExchangeIssue {
+  RegisteredExchangePhysical
+  RegisteredExchangeFenced
+  RegisteredExchangeResource
+}
+
+///|
+/// The transport's own gate distinguishes an authority refusal from an
+/// exchange that returned without sending or receiving the mutation.
+fn[Cause] observe_registered_effect_exchange(
+  send : @credential_resource.NativeLocalCredentialExchange[Cause],
+) -> @credential_resource.NativeLocalCredentialExchange[
+  NativeRegisteredEffectExchangeIssue,
+] {
+  async fn(request, current) noraise {
+    let mut fenced = false
+    let observed = send(request, () => {
+      let permitted = current()
+      if !permitted {
+        fenced = true
+      }
+      permitted
+    })
+    match observed {
+      Ok(response) => Ok(response)
+      Err(@effect.DefinitelyNotSent(_)) =>
+        Err(
+          @effect.DefinitelyNotSent(
+            if fenced {
+              RegisteredExchangeFenced
+            } else {
+              RegisteredExchangePhysical
+            },
+          ),
+        )
+      Err(@effect.PossiblySent(_)) =>
+        Err(
+          @effect.PossiblySent(
+            if fenced {
+              RegisteredExchangeFenced
+            } else {
+              RegisteredExchangePhysical
+            },
+          ),
+        )
+    }
+  }
 }
 
 ///|
@@ -20,9 +63,9 @@ fn NativeDirectEffectTransportIssue::application_issue(
       SavedEffectAnswerResume(HostAttestationCredential(issue))
     DirectEffectResource(
       CredentialExchangePhysical(
-        DirectExchangePhysical
-        | DirectExchangeFenced
-        | DirectExchangeResource,
+        RegisteredExchangePhysical
+        | RegisteredExchangeFenced
+        | RegisteredExchangeResource,
       ),
     ) => SavedEffectAnswerResume(HostAttestationUnavailable)
     DirectEffectPhysicalScope(issue) => SavedEffectAnswerStoreOperation(issue)
@@ -35,7 +78,7 @@ priv enum NativeDirectEffectTransportIssue {
   DirectEffectIssuer(NativeLocalCredentialIssuerIssue)
   DirectEffectResource(
     @credential_resource.NativeLocalCredentialExchangeIssue[
-      NativeDirectEffectExchangeIssue,
+      NativeRegisteredEffectExchangeIssue,
     ],
   )
   DirectEffectPhysicalScope(NativeLocalStoreOperationIssue)
@@ -249,7 +292,7 @@ async fn NativeDirectRegisteredDelivery::observe_direct_effect_mutation(
   dispatch : @effect.EffectLedgerEntry,
   dispatch_current : (NativeLocalJournalCapture) -> Bool,
   exchange : @credential_resource.NativeLocalCredentialExchange[
-    NativeDirectEffectExchangeIssue,
+    NativeRegisteredEffectExchangeIssue,
   ],
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
@@ -319,23 +362,7 @@ async fn NativeDirectRegisteredDelivery::observe_direct_effect_mutation(
           row.operation,
           @utf8.encode(row.request.body),
           current,
-          async fn(request, live) noraise {
-            let mut fenced = false
-            let received = exchange(request, () => {
-              let permitted = live()
-              if !permitted {
-                fenced = true
-              }
-              permitted
-            })
-            match received {
-              Err(@effect.DefinitelyNotSent(DirectExchangePhysical)) if fenced =>
-                Err(@effect.DefinitelyNotSent(DirectExchangeFenced))
-              Err(@effect.PossiblySent(DirectExchangePhysical)) if fenced =>
-                Err(@effect.PossiblySent(DirectExchangeFenced))
-              _ => received
-            }
-          },
+          exchange,
         )
         .map(value => value.http_receipt())
         .map_err(issue => {
@@ -375,7 +402,7 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
   confirmation : NativeRegisteredEffectRead[String, Unit],
   require_original : (NativeLocalJournalCapture) -> Bool,
   exchange : @credential_resource.NativeLocalCredentialExchange[
-    NativeDirectEffectExchangeIssue,
+    NativeRegisteredEffectExchangeIssue,
   ],
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
@@ -414,7 +441,7 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
   observation : NativeRegisteredEffectRead[Reply, Unit],
   require_original : (NativeLocalJournalCapture) -> Bool,
   exchange : @credential_resource.NativeLocalCredentialExchange[
-    NativeDirectEffectExchangeIssue,
+    NativeRegisteredEffectExchangeIssue,
   ],
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,

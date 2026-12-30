@@ -577,7 +577,7 @@ fn NativeLocalEffectResumeOriginal::select_operator_effect_http_installation_in_
 /// Use the shared approved Effect progression for one already checked row.
 /// The original Write owns both credential custody and the new dispatch. The
 /// same driver only calls the physical port after that Write and Read return.
-async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_http(
+async fn NativeLocalEffectResumeOriginal::drive_operator_approved_effect_http(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   run_id : String,
@@ -590,16 +590,20 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
   max_response_bytes : Int32,
   installed_operation : @credential_resource.NativeCredentialOperation,
   exchange : (@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[
-    Cause,
+    NativeRegisteredEffectExchangeIssue,
   ],
-  unsent : Cause,
   installation~ : NativeEffectHttpInstallation,
   controlled? : NativeLocalStoreOperation,
 ) -> Result[
   @effect.EffectSendClaim[
-    NativeClientEffectHttpObservation[
-      @credential_resource.NativeLocalCredentialExchangeIssue[Cause],
-    ],
+    (
+      NativeClientEffectDispatchClaim,
+      NativeClientEffectHttpObservation[
+        @credential_resource.NativeLocalCredentialExchangeIssue[
+          NativeRegisteredEffectExchangeIssue,
+        ],
+      ],
+    ),
     @effect.EffectLedgerEntry?,
   ],
   NativeLocalInitialHostAttestationIssue,
@@ -637,10 +641,12 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     .map(prepared => retained.val = Some(prepared))
   }
   let invoke : @host.ClientEffectHttpSend[
-    @credential_resource.NativeLocalCredentialExchangeIssue[Cause],
+    @credential_resource.NativeLocalCredentialExchangeIssue[
+      NativeRegisteredEffectExchangeIssue,
+    ],
   ] = dispatch => {
     let refused = @effect.DefinitelyNotSent(
-      @credential_resource.CredentialExchangePhysical(unsent),
+      @credential_resource.CredentialExchangePhysical(RegisteredExchangeFenced),
     )
     guard retained.val is Some(prepared) else { return Err(refused) }
     retained.val = None
@@ -648,7 +654,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
     .observe_operator_effect_http_use(
       prepared,
       exchange(dispatch),
-      unsent,
+      RegisteredExchangeFenced,
       controlled?,
     )
     .map(response => response.http_receipt())
@@ -1592,7 +1598,7 @@ priv enum NativeSavedRegisteredEffectRow {
 }
 
 ///|
-async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row(
+async fn NativeLocalEffectResumeOriginal::drive_saved_registered_http_row(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   policy : NativeLocalRunPolicyBinding,
@@ -1603,9 +1609,12 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
   row : NativeRegisteredEffectHttpRow,
   saved : NativeSavedRegisteredEffectRow,
   exchange : ((@effect.EffectLedgerEntry) -> @credential_resource.NativeLocalCredentialExchange[
-    Cause,
+    NativeRegisteredEffectExchangeIssue,
   ])?,
-  unsent : Cause,
+  return_mutation : async () -> Result[
+    Unit,
+    NativeLocalInitialHostAttestationIssue,
+  ] noraise,
   project : async (
     NativeClientEffectDispatchClaim,
     NativeRegisteredEffectSavedResponse,
@@ -1651,13 +1660,41 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           row.response_bytes,
           row.operation,
           send,
-          unsent,
           installation={ row, member_index, ordinal, },
           controlled~,
         ) {
-        Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) =>
+        Ok(@effect.Acquired((dispatch, EffectHttpResponseSaved(_)))) =>
           Ok(Some(dispatch))
-        Ok(@effect.Acquired(EffectHttpUncertain(_))) => Ok(None)
+        Ok(
+          @effect.Acquired(
+            (
+              _,
+              EffectHttpUncertain(
+                BodyByteLimit
+                | BodyTransport(
+                  CredentialExchangePhysical(RegisteredExchangePhysical),
+                ),
+              ),
+            ),
+          ),
+        ) => Ok(None)
+        Ok(
+          @effect.Acquired(
+            (
+              dispatch,
+              EffectHttpProvenUnsent(
+                CredentialExchangePhysical(RegisteredExchangePhysical),
+              ),
+            ),
+          ),
+        ) =>
+          return_mutation()
+          .bind(_ => {
+            self.retain_returned_registered_http_unknown(
+              controlled, dispatch, row,
+            )
+          })
+          .map(_ => None)
         Ok(_) => Err(HostAttestationUnavailable)
         Err(issue) => Err(issue)
       }
@@ -1675,6 +1712,41 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
       })
     },
   )
+}
+
+///|
+/// The acknowledged dispatch stays fenced even when its returned transport
+/// proves no send. The same claim and the absence of a response must still
+/// hold in the original observation Write before another row may advance.
+fn NativeLocalEffectResumeOriginal::retain_returned_registered_http_unknown(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+  dispatch : NativeClientEffectDispatchClaim,
+  row : NativeRegisteredEffectHttpRow,
+) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
+  guard self.action is Some(Claimed(claim)) &&
+    self.effect_http_observation_writer(Some(controlled)) is Some(retain) else {
+    return Err(HostAttestationUnavailable)
+  }
+  retain((journal, operations, _) => {
+    guard self.authority_current(resume_write=true, require_uncancelled=true) &&
+      self.configured_effect_target_current({
+        principal: self.principal,
+        connection: row.connection,
+        resource: row.resource,
+        operation: "effect",
+      })
+      is Ok(true) else {
+      return Err(AuthorizationDenied)
+    }
+    journal
+    .record_effect_row_unknown_with_operations(
+      dispatch,
+      operations,
+      recovered=(claim, () => @env.now().reinterpret_as_int64()),
+    )
+    .map(_ => ())
+  })
 }
 
 ///|
