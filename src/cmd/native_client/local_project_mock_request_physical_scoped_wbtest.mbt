@@ -4426,24 +4426,6 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   let (publication, _) = project
     .prepare_source_publication(environment)
     .unwrap()
-  let facility = native_mock_readme_request_facility()
-  facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
-  let (preparation, borrow) = @local_host.prepare_native_client_submitted_request_input(
-    facility.parent,
-    facility.input,
-    intent,
-    environment,
-    publication,
-    verify_request_value_policy=Some(subject => {
-      project.verify_static_request_policy(environment, subject)
-    }),
-  ).native_file_route_value(
-    "prepare leading DELETE on its original Effect Request",
-  )
-  guard @local_host.native_client_submitted_preparation(preparation)
-    is EffectComputation(prepared) else {
-    fail("expected the retained checked Effect")
-  }
   let assets = @run_host.client_local_product_assets()
   let contracts = @local_values.prepare_installed_sequence_contracts(
     assets.registry,
@@ -4451,16 +4433,74 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  guard project.prepare_request_models(
+  let writers : @local_host.NativeLocalEffectWriters = SelectedEffectWriters(
+    ProjectEffectWriters(project.write_installations.unwrap()),
+  )
+  let compile = fn(
+    preparation,
+    models,
+    graphs,
+    sources,
+    writers,
+  ) raise ClientStop {
+    local_effect_first_compilation(
+      preparation,
+      "sha256:" + "a".repeat(64),
+      "sha256:" + "b".repeat(64),
+      "local-test",
+      "model-leading-delete",
+      "2026-10-10T00:00:00.000Z",
+      "2099-01-01T00:00:00.000Z",
+      infers=graphs,
+      models~,
+      source_inputs=sources,
+      writers~,
+    )
+  }
+  let prepare = fn() raise {
+    let facility = native_mock_readme_request_facility()
+    facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
+    let (preparation, borrow) = @local_host.prepare_native_client_submitted_request_input(
       facility.parent,
       facility.input,
-      prepared,
+      intent,
       environment,
-      contracts,
+      publication,
+      verify_request_value_policy=Some(subject => {
+        project.verify_static_request_policy(environment, subject)
+      }),
+    ).native_file_route_value(
+      "prepare leading DELETE on its original Effect Request",
     )
-    is Ok(models) else {
-    fail("expected the original Model plan")
+    guard @local_host.native_client_submitted_preparation(preparation)
+      is EffectComputation(prepared) else {
+      fail("expected the retained checked Effect")
+    }
+    guard project.prepare_request_models(
+        facility.parent,
+        facility.input,
+        prepared,
+        environment,
+        contracts,
+      )
+      is Ok(models) else {
+      fail("expected the original Model plan")
+    }
+    (facility, preparation, borrow, prepared, models)
   }
+  let close = fn(facility : NativeMockReadmeRequestFacility, borrow) {
+    @local_host.return_native_client_submitted_request_body(borrow).unwrap()
+    |> ignore
+    ignore(
+      @local_values.abort_request_preparation_after_cleanup(facility.parent),
+    )
+    facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
+    facility.arena.close_domain_retained_execution(facility.physical).unwrap()
+    @local_values.abort_request_preparation_after_cleanup(facility.parent).unwrap()
+    facility.arena.close_domain_after_owner_ack(facility.domain).unwrap()
+    facility.arena.try_close().unwrap()
+  }
+  let (facility, preparation, borrow, prepared, models) = prepare()
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
@@ -4497,24 +4537,6 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     sources[0]._retained_coordinates != sources[1]._retained_coordinates,
   )
   let graphs = models.map(model => model.graph)
-  let first = fn(graphs, sources, writers) raise ClientStop {
-    local_effect_first_compilation(
-      preparation,
-      "sha256:" + "a".repeat(64),
-      "sha256:" + "b".repeat(64),
-      "local-test",
-      "model-leading-delete",
-      "2026-10-10T00:00:00.000Z",
-      "2099-01-01T00:00:00.000Z",
-      infers=graphs,
-      models~,
-      source_inputs=sources,
-      writers~,
-    )
-  }
-  let writers : @local_host.NativeLocalEffectWriters = SelectedEffectWriters(
-    ProjectEffectWriters(project.write_installations.unwrap()),
-  )
   // A missing Model binding or writer must still refuse before execution.
   for
     (supplied_graphs, supplied_writers) in [
@@ -4522,18 +4544,20 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
       (graphs, NoEffectWriters),
       (graphs, SelectedEffectWriters(ProjectEffectWriters([]))),
     ] {
-    try first(supplied_graphs, sources, supplied_writers) catch {
+    try
+      compile(preparation, models, supplied_graphs, sources, supplied_writers)
+    catch {
       ClientStop(reason) => assert_eq(reason, "ClientProgramUnsupported")
     } noraise {
       _ => fail("missing target or Model must refuse before Effect compilation")
     }
   }
-  let compiled = first(graphs, sources, writers) catch {
+  let compiled = compile(preparation, models, graphs, sources, writers) catch {
     ClientStop(reason) => fail("Expected leading DELETE to compile: " + reason)
   }
   // Recompiling cannot replace the live custody even with the same checked
   // Program and writers. Reuse the material issued to the original compiler.
-  try first(graphs, [], writers) catch {
+  try compile(preparation, models, graphs, [], writers) catch {
     ClientStop(reason) =>
       assert_eq(reason, "LocalEffectOriginalMaterialsUnavailable")
   } noraise {
@@ -4569,14 +4593,18 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     @run_host.check_client_compiled_run_definition(model, compiled.definition)
     is Ok(_),
   )
-  @local_host.return_native_client_submitted_request_body(borrow).unwrap()
-  |> ignore
-  ignore(@local_values.abort_request_preparation_after_cleanup(facility.parent))
-  facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
-  facility.arena.close_domain_retained_execution(facility.physical).unwrap()
-  @local_values.abort_request_preparation_after_cleanup(facility.parent).unwrap()
-  facility.arena.close_domain_after_owner_ack(facility.domain).unwrap()
-  facility.arena.try_close().unwrap()
+  let original_wire = compiled.materials_wire
+  close(facility, borrow)
+  // The reader does not contribute to the checked material wire. Compare
+  // separate original preparations so neither can replace the other's custody.
+  let (facility, preparation, borrow, _, models) = prepare()
+  let graphs = models.map(model => model.graph)
+  let without_reader = compile(preparation, models, graphs, [], writers) catch {
+    ClientStop(reason) =>
+      fail("Expected a fresh reader-free compilation: " + reason)
+  }
+  assert_eq(without_reader.materials_wire, original_wire)
+  close(facility, borrow)
 }
 
 ///|
