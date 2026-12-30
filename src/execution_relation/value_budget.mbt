@@ -60,6 +60,7 @@ priv struct ValueBudget {
   after_reservation : (() -> Bool)?
   mut retention_funded : Int64
   mut storage_nodes : Int32
+  mut reference_wire_nodes : Int64
   mut storage_text : Int32
   mut storage_bytes : Int64
   // Only a schema-proved reference-free managed receipt discards each payload
@@ -90,6 +91,7 @@ fn value_budget(
       after_reservation,
       retention_funded: 0L,
       storage_nodes: 0,
+      reference_wire_nodes: 0L,
       storage_text: 0,
       storage_bytes: 0L,
       row_scratch_start: None,
@@ -605,6 +607,9 @@ fn charge_stepped_admitted_value(
     }
     @admitted.Reference(reference) =>
       if @admitted.reference_available(reference) {
+        // Each reference costs one semantic value. Its retained wire can
+        // expand into several encoder nodes during the same bounded traversal.
+        budget.reference_wire_nodes += @admitted.reference_wire_nodes(reference).to_int64() - 1L
         charge_stepped_admitted_text(
           budget,
           @admitted.reference_wire(reference),

@@ -242,6 +242,8 @@ pub fn reference_same_issuer(ReferenceValue, ReferenceValue) -> Bool
 
 pub fn reference_wire(ReferenceValue) -> String
 
+pub fn reference_wire_nodes(ReferenceValue) -> Int32
+
 pub fn signed64_comparison_literal_value(Double) -> Value?
 
 pub fn signed64_progression_count(Int64, Int64, Int64) -> Int32?
@@ -523,6 +525,7 @@ pub struct ReferenceValue {
   domain : ReferenceDomain
   envelope : @canonical_json.CanonicalValue
   wire : String
+  wire_nodes : Int32
   authorize : () -> Bool
 }
 

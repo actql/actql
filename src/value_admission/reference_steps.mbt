@@ -23,6 +23,7 @@ struct ReferenceAdmission {
   mut writer : @encode.Writer?
   mut emission : @identity.CanonicalEmit?
   mut wire : String?
+  mut wire_nodes : Int32
   mut nodes : Int32
   mut text_bytes : Int32
 }
@@ -62,6 +63,7 @@ pub fn start_reference_admission(
     writer: None,
     emission: None,
     wire: None,
+    wire_nodes: 0,
     nodes: 0,
     text_bytes: 0,
   })
@@ -124,11 +126,11 @@ pub fn advance_reference_admission(
       }
     }
     ReferenceFinishWire => {
-      value.wire = Some(
-        @encode.finish(value.writer.unwrap()) catch {
-          _ => return reference_admission_fail(value, InvalidWire)
-        },
-      )
+      let (wire, _, nodes, _) = @encode.finish_text_usage(value.writer.unwrap()) catch {
+        _ => return reference_admission_fail(value, InvalidWire)
+      }
+      value.wire = Some(wire)
+      value.wire_nodes = nodes
       value.writer = None
       value.phase = ReferenceIssueValue
     }
@@ -139,6 +141,7 @@ pub fn advance_reference_admission(
           value.contract,
           value.envelope.unwrap(),
           value.wire.unwrap(),
+          value.wire_nodes,
         ) {
         Ok(checked) => checked
         Err(issue) => return reference_admission_fail(value, issue)

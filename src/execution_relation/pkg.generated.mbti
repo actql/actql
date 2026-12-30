@@ -729,7 +729,7 @@ pub fn completed_segment_inputs_has_original_pipeline_input(CompletedSegmentInpu
 
 pub fn completed_segment_inputs_output(CompletedSegmentInputs, GeneratedSequence, Array[(Int32, Int32, ProducerRead)]) -> CompletedOutput?
 
-pub fn completed_serialization_geometry_usage(CompletedSerializationGeometry, CompletedOutput) -> ValueUsage?
+pub fn completed_serialization_geometry_usage(CompletedSerializationGeometry, CompletedOutput) -> (ValueUsage, Int64)?
 
 pub fn completed_source_input_matches_read(CompletedOutput, SuppliedRelationRead) -> Bool
 

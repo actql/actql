@@ -620,7 +620,7 @@ fn measure_client_serialization_workspace(
   geometry : @execution.CompletedSerializationGeometry,
 ) -> ClientSerializationWorkspaceLimits? {
   guard @execution.completed_serialization_geometry_usage(geometry, output)
-    is Some(usage) else {
+    is Some((usage, measured_wire_nodes)) else {
     return None
   }
   let export_limits = limits.export_limits
@@ -636,8 +636,10 @@ fn measure_client_serialization_workspace(
   let bytes = usage.text_bytes.to_int64() * 6L + nodes * 32L
   let payload = export_limits.payload_wire
   let logical = export_limits.logical_wire
-  let payload_nodes = Int64::min(payload.max_nodes.to_int64(), nodes).to_int()
-  let logical_nodes = Int64::min(logical.max_nodes.to_int64(), nodes + 3L).to_int()
+  let extra_wire_nodes = Int64::max(0L, measured_wire_nodes - usage.nodes.to_int64())
+  let wire_nodes = nodes + extra_wire_nodes
+  let payload_nodes = Int64::min(payload.max_nodes.to_int64(), wire_nodes).to_int()
+  let logical_nodes = Int64::min(logical.max_nodes.to_int64(), wire_nodes + 3L).to_int()
   let slots = 2L * payload_nodes.to_int64() +
     logical_nodes.to_int64() +
     8L * fields.to_int64() +
@@ -647,7 +649,7 @@ fn measure_client_serialization_workspace(
     ..limits,
     generation_nodes: Int64::min(
       limits.generation_nodes.to_int64(),
-      Int64::max(nodes, export_limits.schema.max_nodes.to_int64()),
+      Int64::max(wire_nodes, export_limits.schema.max_nodes.to_int64()),
     ).to_int(),
     identity_slots: Int64::min(limits.identity_slots.to_int64(), slots).to_int(),
     export_limits: {

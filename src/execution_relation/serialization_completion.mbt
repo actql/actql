@@ -129,18 +129,19 @@ pub fn start_completed_serialization_measure(
 struct CompletedSerializationGeometry {
   source : CompletedOutput
   usage : ValueUsage
+  wire_nodes : Int64
 }
 
 ///|
 pub fn completed_serialization_geometry_usage(
   geometry : CompletedSerializationGeometry,
   original : CompletedOutput,
-) -> ValueUsage? {
+) -> (ValueUsage, Int64)? {
   if !physical_equal(geometry.source, original) ||
     !completed_output_available(original) {
     return None
   }
-  Some(geometry.usage)
+  Some((geometry.usage, geometry.wire_nodes))
 }
 
 ///|
@@ -166,7 +167,11 @@ pub fn advance_completed_serialization_measure(
         usage.text_bytes > budget.limits.max_text_bytes {
         Err(CaptureLimit)
       } else {
-        Ok(Some({ source, usage: { ..usage, work: 0, }, }))
+        Ok(Some({
+          source,
+          usage: { ..usage, work: 0, },
+          wire_nodes: original.receipt.nodes.to_int64(),
+        }))
       },
       0,
     )
@@ -238,6 +243,7 @@ pub fn advance_completed_serialization_measure(
             text_bytes: budget.text,
             work: budget.work,
           },
+          wire_nodes: budget.nodes.to_int64() + budget.reference_wire_nodes,
         }),
       )
     } else {

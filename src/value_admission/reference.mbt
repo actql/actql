@@ -40,6 +40,7 @@ pub struct ReferenceValue {
   domain : ReferenceDomain
   envelope : @identity.CanonicalValue
   wire : String
+  wire_nodes : Int32
   authorize : () -> Bool
 }
 
@@ -261,7 +262,7 @@ fn issue_parsed_reference(
   ) catch {
     _ => return Err(InvalidWire)
   }
-  let canonical = @identity.stringify_value(
+  let (canonical, _, nodes, _) = @identity.stringify_value_with_usage(
     envelope,
     limits.max_bytes,
     limits.max_nodes,
@@ -269,7 +270,7 @@ fn issue_parsed_reference(
   ) catch {
     _ => return Err(InvalidWire)
   }
-  admit_reference_envelope(issuer, contract, envelope, canonical)
+  admit_reference_envelope(issuer, contract, envelope, canonical, nodes)
 }
 
 ///|
@@ -280,6 +281,7 @@ fn admit_reference_envelope(
   contract : @contract.Contract,
   envelope : @identity.CanonicalValue,
   canonical : String,
+  nodes : Int32,
 ) -> Result[CheckedValue, ReferenceIssue] {
   let (identity, domain) = match reference_identity(contract, envelope) {
     Ok(value) => value
@@ -291,7 +293,7 @@ fn admit_reference_envelope(
         Resource(_) => resource
         Content(_) => content
       }
-      return admit_reference_envelope(selected, contract, envelope, canonical)
+      return admit_reference_envelope(selected, contract, envelope, canonical, nodes)
     }
     Reissue(resolve) => {
       guard resolve(contract, canonical) is Some(source) &&
@@ -320,6 +322,7 @@ fn admit_reference_envelope(
           domain,
           envelope,
           wire: canonical,
+          wire_nodes: nodes,
           authorize: () => authorize(canonical),
         }),
       })
@@ -413,6 +416,12 @@ pub fn reference_compatible(
 ///|
 pub fn reference_wire(value : ReferenceValue) -> String {
   value.wire
+}
+
+///|
+/// Writer node count of the same admitted canonical envelope.
+pub fn reference_wire_nodes(value : ReferenceValue) -> Int32 {
+  value.wire_nodes
 }
 
 ///|
