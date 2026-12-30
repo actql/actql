@@ -4488,20 +4488,8 @@ fn original_composed_keyed_consumer(
       1000,
       32,
     ).unwrap()
-    let retention = @publication.seal_publication_contract(
-      "result_retention_policy",
-      "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"sha256:" +
-      "1".repeat(64) +
-      "\",\"effective_data_policy_cid\":\"sha256:" +
-      "2".repeat(64) +
-      "\",\"available_until\":\"2026-11-06T01:00:00.000Z\",\"delete_by\":\"2026-11-06T02:00:00.000Z\",\"extension_ceiling_at\":\"2026-11-06T03:00:00.000Z\",\"metadata_retention_policy_cid\":\"sha256:" +
-      "3".repeat(64) +
-      "\",\"metadata_delete_by\":\"2026-11-06T04:00:00.000Z\",\"clock_contract_cid\":\"sha256:" +
-      "4".repeat(64) +
-      "\"}",
-      10000,
-      1000,
-      32,
+    let completed_lookup = @publication_host.client_keyed_lookup_native_completion(
+      lookup,
     ).unwrap()
     let original = @publication_host.prepare_client_effect_model_unit_observations(
       model.compiled,
@@ -4509,93 +4497,84 @@ fn original_composed_keyed_consumer(
       [(call_scope, body)],
       1024,
     ).unwrap()
-    let issued = @publication_host.issue_effect_model_unit_acquisition(
+    let group = @publication_host.issue_effect_model_unit_acquisition(
       original,
       call_scope,
       Some(source_closure),
       @publication_host.Captured(None),
-      retention,
+      completed_lookup.retention,
       16384,
       1024,
       20,
       None,
+    ).unwrap()
+    let acquired = group.for_scope(call_scope).unwrap()
+    let invocation = @publication_host.client_effect_model_acquired_invocation(
+      acquired,
     )
-    if !whole {
-      let program = @checked.effect_program_static_checked_computation(
-        @publication_host.prepared_client_effect_computation_candidate(prepared),
+    let direct = @publication_host.client_effect_model_acquired_direct_sources(
+      acquired,
+    )
+    guard @json.parse(
+        @publication_host.client_effect_local_invocation_json(invocation),
       )
+      is Object(invocation_body) &&
+      invocation_body["observation_cids"] is Array(observations) else {
+      fail("original Model Unit invocation")
+    }
+    assert_true(
+      observations.contains(
+        Json::string(
+          @publication.publication_contract_identity(completed_lookup.evidence),
+        ),
+      ),
+    )
+    assert_eq(direct.length(), 2)
+    direct_effect_originals.val = direct
+    for index, evidence in direct {
+      if source_identity_bodies {
+        let raw = @publication_host.client_effect_acquired_relation_dependency_bodies(
+          evidence,
+        ).unwrap()
+        let source_raw = @query.captured_source_relation_dependency_bodies(
+          whole_identities[index],
+          sources[index],
+        ).unwrap()
+        assert_eq(raw, [
+          ("relation_value", source_raw.0),
+          ("relation_schema", source_raw.1),
+        ])
+      }
       assert_true(
-        @checked.unit_result_import_count(
-          program,
-          @publication_host.client_infer_occurrence_coordinates(
-            model._occurrence,
-          ).1,
-        ).unwrap() >
-        0,
-      )
-      assert_true(
-        issued
-        is Err(
-          @publication_host.Invocation(
-            @publication_host.IncompleteResultImports,
-          ),
+        physical_equal(
+          @publication_host.client_effect_acquired_invocation(evidence),
+          invocation,
         ),
       )
-    } else {
-      let acquired = issued.unwrap().for_scope(call_scope).unwrap()
-      let invocation = @publication_host.client_effect_model_acquired_invocation(
-        acquired,
+      let bodies = @publication_host.client_effect_acquired_dependency_bodies(
+        evidence,
       )
-      let direct = @publication_host.client_effect_model_acquired_direct_sources(
-        acquired,
-      )
-      assert_eq(direct.length(), 2)
-      direct_effect_originals.val = direct
-      for index, evidence in direct {
-        if source_identity_bodies {
-          let raw = @publication_host.client_effect_acquired_relation_dependency_bodies(
-            evidence,
-          ).unwrap()
-          let source_raw = @query.captured_source_relation_dependency_bodies(
-            whole_identities[index],
-            sources[index],
-          ).unwrap()
-          assert_eq(raw, [
-            ("relation_value", source_raw.0),
-            ("relation_schema", source_raw.1),
-          ])
-        }
-        assert_true(
-          physical_equal(
-            @publication_host.client_effect_acquired_invocation(evidence),
-            invocation,
-          ),
-        )
-        let bodies = @publication_host.client_effect_acquired_dependency_bodies(
-          evidence,
-        )
-        assert_eq(
-          bodies.iter().find_first(pair => pair.0 == "request_values").unwrap().1,
-          "{}",
-        )
-        assert_true(bodies.iter().any(pair => pair.0 == "acquisition_relation"))
-        assert_true(bodies.iter().any(pair => pair.0 == "source_evidence"))
-      }
       assert_eq(
-        @publication_host.client_infer_composed_source_observations(
-          source_closure,
-        ).length(),
-        3,
+        bodies.iter().find_first(pair => pair.0 == "request_values").unwrap().1,
+        "{}",
       )
-      // Two Direct relations do not stand in for the third/keyed Source proof.
-      assert_true(
-        @publication_host.client_infer_composed_keyed_lookup(
-          source_closure,
-          model._occurrence,
-        )
-        is Some(_),
-      )
+      assert_true(bodies.iter().any(pair => pair.0 == "acquisition_relation"))
+      assert_true(bodies.iter().any(pair => pair.0 == "source_evidence"))
     }
+    assert_eq(
+      @publication_host.client_infer_composed_source_observations(
+        source_closure,
+      ).length(),
+      3,
+    )
+    // Two Direct relations do not stand in for the third/keyed Source proof.
+    assert_true(
+      @publication_host.client_infer_composed_keyed_lookup(
+        source_closure,
+        model._occurrence,
+      )
+      is Some(_),
+    )
   }
 
   if following {
@@ -5291,17 +5270,19 @@ test "keyed body reentrant cleanup defers backing retirement and preserves spent
 }
 
 ///|
-test "actual Whole Source originals supply Model Direct acquisition evidence without Query conversion" {
+test "Whole Source originals supply the Model Unit alongside its completed Keyed lookup" {
   original_composed_keyed_consumer(
     whole=true,
+    captured_source_metadata=true,
+    pre_dispatch_plan=true,
+    native_transport=true,
+    native_activation=true,
+    declared_activation_record=true,
     source_identity_bodies=true,
+    declared_raw_page=true,
+    declared_dependency_closure=true,
     direct_effect_evidence=true,
   )
-}
-
-///|
-test "Query Result-import Model retains its existing direct-only Invocation refusal" {
-  original_composed_keyed_consumer(direct_effect_evidence=true)
 }
 
 ///|

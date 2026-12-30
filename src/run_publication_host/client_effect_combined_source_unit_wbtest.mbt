@@ -1858,9 +1858,36 @@ fn combined_source_unit_completed_fixture(
         ).unwrap()
         if model_scope_imports {
           assert_mixed_model_acquisition_relations(acquired)
+          // Keep the actual Source ancestors and Model input, but omit the
+          // checked Result port. Source originals do not satisfy a Result import.
+          let without_result = {
+            ..scope,
+            result_inputs: [],
+            original_result_inputs: [],
+          }
+          let compiled = client_effect_allowed_component_run(allowed, None)
+          let original = prepare_client_effect_model_unit_observations(
+            compiled,
+            without_result,
+            [(without_result, model)],
+            10000,
+          ).unwrap()
+          assert_true(
+            issue_effect_model_unit_acquisition(
+              original,
+              without_result,
+              Some(sources),
+              Captured(None),
+              retention,
+              100000,
+              10000,
+              100,
+              None,
+            )
+            is Err(Invocation(IncompleteResultImports)),
+          )
           // A saved producer must lend the very same checked Result before
           // the receiving Model exists. It cannot pin the final inventory.
-          let compiled = client_effect_allowed_component_run(allowed, None)
           let snapshot = client_infer_call_scope_snapshot(scope).unwrap()
           let available = Ref(true)
           let saved = read_client_infer_saved_call_scope(
