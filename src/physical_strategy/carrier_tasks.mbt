@@ -429,6 +429,15 @@ fn select_infer_relation_suffix(
       return None
     }
   }
+  if content is Some(step) {
+    let serialization = @lower.node_at(prepared, step).unwrap()
+    let producers = serialization_input_model_producers(
+      graph, stage, serialization, work,
+    )
+    if !producers.contains((stage, infer)) {
+      return None
+    }
+  }
   Some(terminal)
 }
 
@@ -618,20 +627,20 @@ fn keyed_source_result_prefix_end(
 }
 
 ///|
-/// Follow the encoder's checked inputs across original Result edges. A Model
-/// elsewhere in the graph does not give this encoder a selected input.
-fn serialization_follows_imported_model(
+/// Follow the encoder's checked inputs to their Model producers. A Model
+/// beside the input, or upstream of a different Result port, is not a producer.
+fn serialization_input_model_producers(
   graph : CheckedDAG,
   stage : Int32,
   serialization : @lower.PreparedNode,
   work : Ref[Int32],
-) -> Bool raise CarrierWorkStop {
-  guard !graph.data.is_empty() &&
-    @lower.node_input_target(serialization, 0) is Some(input) else {
-    return false
+) -> Array[(Int32, Int32)] raise CarrierWorkStop {
+  guard @lower.node_input_target(serialization, 0) is Some(input) else {
+    return []
   }
   let pending = [(stage, input)]
   let visited : Map[(Int32, Int32), Bool] = Map([])
+  let producers = []
   while pending.pop() is Some((owner, target)) {
     carrier_work(work)
     match target {
@@ -647,21 +656,23 @@ fn serialization_follows_imported_model(
         }
         visited[coordinate] = true
         let prepared = @lower.bound_preparation(graph.owners[owner])
-        guard @lower.node_at(prepared, step) is Some(node) else { return false }
-        if owner != stage && @lower.payload(node) is @lower.Infer(_) {
-          return true
+        guard @lower.node_at(prepared, step) is Some(node) else { return [] }
+        if @lower.payload(node) is @lower.Infer(_) {
+          carrier_work(work)
+          producers.push(coordinate)
+          continue
         }
         for index in 0..<@lower.node_input_count(node) {
           carrier_work(work)
           guard @lower.node_input_target(node, index) is Some(parent) else {
-            return false
+            return []
           }
           pending.push((owner, parent))
         }
       }
     }
   }
-  false
+  producers
 }
 
 ///|
@@ -740,10 +751,14 @@ fn carrier_segment_prefix_end(
           infer = Some(step)
         }
         @lower.Serialize(_) => {
-          if infer is Some(original) {
-            return infer_graph_prefix_end(graph, stage, original, work)
+          if infer is Some(original) &&
+            infer_graph_prefix_end(graph, stage, original, work) is Some(end) {
+            return Some(end)
           }
-          if !serialization_follows_imported_model(graph, stage, node, work) {
+          if graph.data.is_empty() ||
+            !serialization_input_model_producers(graph, stage, node, work).any(producer => {
+              producer.0 != stage
+            }) {
             return None
           }
           break

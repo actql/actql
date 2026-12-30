@@ -606,6 +606,74 @@ test "Serialize prefix follows the bound input instead of the previous step" {
 }
 
 ///|
+test "Serialize selects a preceding Model only when its checked input comes from that Model" {
+  let (_, environment) = client_infer_prefix_test_environment()
+  let document =
+    #|{"version":"actql/0.1","id":"content-input-lineage","stages":[
+    #|  {"id":"offer","inputs":{},"steps":[{"as":"offered","values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"offered"}]}}],"results":{"rows":{"from":"offered","fields":["id"]}}},
+    #|  {"id":"publish","inputs":{"previous":{"result":{"stage":"offer","result":"rows"}}},"steps":[
+    #|    {"as":"seed","values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"a","text":"first"}]}},
+    #|    {"as":"unique","from":"seed","assert_rows":{"unique_by":["id"]}},
+    #|    {"as":"inferred","from":"unique","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}}},
+    #|    {"as":"projected","from":"chosen_input","select":["id"]},
+    #|    {"as":"ordered_key","from":"projected","assert_rows":{"unique_by":["id"]}},
+    #|    {"as":"attachment","from":"ordered_key","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":1,"max_bytes":512}}}
+    #|  ],"results":{model_publication"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}
+    #|],"results":{"answer":{"from":{"stage":"publish","result":"answer"}}}}
+  for
+    (input, original_target, selected_step) in [
+      ("inferred", @pipeline.Step(2), Some(5)),
+      ("unique", @pipeline.Step(1), None),
+      ("previous", @pipeline.Input(0), None),
+    ] {
+    // The separately published Model still consumes its original assertion
+    // when the Content input comes solely from the imported Result.
+    let model_publication = if input == "previous" {
+      (
+        #|"model_answer":{"from":"inferred","fields":["id","outcome"]},
+      )
+    } else {
+      ""
+    }
+    let prepared = match
+      prepare_effect_free_client_program(
+        document
+        .replace(old="chosen_input", new=input)
+        .replace(old="model_publication", new=model_publication),
+        Json,
+        environment,
+        None,
+        client_standard_program_preparation_limits(),
+      ) {
+      Ok(value) => value
+      Err(Check(diagnostic)) =>
+        match @checked.diagnostic_cause(diagnostic) {
+          Closure(UnresolvedOperation(site)) =>
+            fail("\{input}: unresolved operation at \{site.stage}/\{site.step}")
+          issue => raise issue
+        }
+      Err(Graph(issue)) => fail("\{input}: \{@debug.to_string(issue)}")
+      Err(_) => fail("\{input}: fixture preparation refused")
+    }
+    guard prepared_client_serialization_occurrences(prepared) is [(task, step)] else {
+      fail("\{input}: expected one original Content occurrence")
+    }
+    let graph = prepared.graph
+    assert_eq(@strategy.graph_task_unit_index(graph, task), Some(1))
+    assert_eq(step, 5)
+    assert_eq(@strategy.graph_task_selected_step(graph, task), selected_step)
+    let owner = @lower.bound_preparation(
+      @strategy.graph_task_owner(graph, task).unwrap(),
+    )
+    assert_true(
+      @lower.payload(@lower.node_at(owner, 2).unwrap()) is @lower.Infer(_),
+    )
+    let projected = @lower.node_at(owner, 3).unwrap()
+    assert_eq(@lower.node_input_target(projected, 0), Some(original_target))
+  }
+}
+
+///|
 fn serialization_completed_test_input(
   barrier : @lower.PreparedSerialization,
   text_bytes~ : Int32 = 10000,
