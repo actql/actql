@@ -240,6 +240,50 @@ test "finite Policy original routing retains its first issuance without resampli
           @host.client_local_run_policy_original_body(packet),
           @host.client_local_run_policy_original_body(original),
         )
+        host.journal.invalidate_operation_submission()
+        host.journal.invalidate_operation_record()
+        let run_reads = Ref(0)
+        let reads = operations.reads
+        let observe : NativeClientJournalOperationAccess = {
+          ..operations,
+          reads: {
+            ..reads,
+            read: (table, key) => {
+              if table == "client_runs" {
+                run_reads.val += 1
+              }
+              (reads.read)(table, key)
+            },
+          },
+        }
+        let withheld = policy.prepare_submission_policy_with_operations(
+          reference,
+          preparation,
+          request,
+          "not-a-new-time",
+          1004.0,
+          () => false,
+          current_submission,
+          () => false,
+          operations=observe,
+        )
+        assert_true(withheld is Err(AuthorizationDenied))
+        assert_eq(run_reads.val, 0)
+        calls.clear()
+        guard policy.prepare_submission_policy_with_operations(
+            reference,
+            preparation,
+            request,
+            "not-a-new-time",
+            1004.0,
+            current_read,
+            current_submission,
+            current_submission,
+            operations~,
+          )
+          is Ok(Accepted(_)) else {
+          fail("Expected the same admitted Run after RunRead was restored")
+        }
         // Authentication still advances the original monotonic epoch clock. It
         // cannot issue another Run, replace its intent or resample the saved Policy.
         assert_true(
@@ -324,6 +368,20 @@ test "finite Policy original routing refuses changed current before Run admissio
         ).unwrap()
         current.val = false
         calls.clear()
+        assert_true(
+          policy.prepare_submission_policy_with_operations(
+            reference,
+            preparation,
+            request,
+            observed_at,
+            1003.0,
+            () => false,
+            authorized,
+            authorized,
+            operations~,
+          )
+          is Err(AuthorizationDenied),
+        )
         assert_true(
           policy.accept_submitted_run_with_operations(
             reference,

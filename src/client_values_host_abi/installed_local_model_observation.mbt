@@ -47,7 +47,11 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
   let result = journal.with_original_read_async(
     host => {
       let current_policy = () => {
-        installed_local_submit_policy(journal, authority)
+        installed_local_submit_policy(
+          journal,
+          authority,
+          ObserveRetainedSubmission,
+        )
       }
       let policy = match current_policy() {
         Ok(value) => value

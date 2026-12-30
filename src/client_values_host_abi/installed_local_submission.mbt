@@ -2026,21 +2026,35 @@ pub fn client_installed_configured_https_submit(
 }
 
 ///|
+priv enum InstalledLocalSubmitPolicyPurpose {
+  PrepareNewSubmission
+  ObserveRetainedSubmission
+}
+
+///|
 fn installed_local_submit_policy(
   journal : @installed_host.NativeLocalJournalCapture,
   authority : InstalledLocalSubmitAuthority,
+  purpose : InstalledLocalSubmitPolicyPurpose,
   source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
 ) -> Result[
   @installed_host.NativeLocalRunPolicyBinding,
   InstalledLocalSubmissionIssue,
 ] {
   match authority {
-    AdoptedLocal =>
-      journal
-      .bind_adopted_sdk_run_policy_in_original_read(
-        local_source_answer=source_answer,
-      )
-      .map_err(issue => Journal(issue))
+    AdoptedLocal => {
+      let selected = match purpose {
+        PrepareNewSubmission =>
+          journal.bind_adopted_sdk_run_policy_for_submission_in_original_read(
+            local_source_answer=source_answer,
+          )
+        ObserveRetainedSubmission =>
+          journal.bind_adopted_sdk_run_policy_in_original_read(
+            local_source_answer=source_answer,
+          )
+      }
+      selected.map_err(issue => Journal(issue))
+    }
     ConfiguredHttps(principal, realization, account) =>
       journal
       .admit_configured_https_write_in_original_read(
@@ -2129,7 +2143,11 @@ async fn submit_installed_local(
                 }
                 AdoptedLocal => authority
               }
-              installed_local_submit_policy(journal, maintenance_authority)
+              installed_local_submit_policy(
+                journal,
+                maintenance_authority,
+                ObserveRetainedSubmission,
+              )
               .map(policy => Some(policy))
               .map_err(issue => Submission(issue))
             },
@@ -2251,17 +2269,17 @@ async fn run_installed_local_submission(
             }
           }
         }
+        let purpose = match entry {
+          SubmitOriginal(_) => PrepareNewSubmission
+          ResumeCheckpoint(_) => ObserveRetainedSubmission
+        }
         let policy = require_installed_local_submission(
-          match (entry, authority) {
-            (SubmitOriginal(_), AdoptedLocal) =>
-              journal
-              .bind_adopted_sdk_run_policy_for_submission_in_original_read(
-                local_source_answer=source_answer,
-              )
-              .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-            _ =>
-              installed_local_submit_policy(journal, authority, source_answer~)
-          },
+          installed_local_submit_policy(
+            journal,
+            authority,
+            purpose,
+            source_answer~,
+          ),
         )
         let (principal, connection) = policy.subjects()
         let scope = match policy.configured_https_write() {
@@ -2374,6 +2392,7 @@ async fn run_installed_local_submission(
                     installed_local_submit_policy(
                       journal,
                       authority,
+                      ObserveRetainedSubmission,
                       source_answer~,
                     )
                 }

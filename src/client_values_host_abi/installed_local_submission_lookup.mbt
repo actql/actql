@@ -567,7 +567,12 @@ async fn lookup_installed_submission(
       original
       .with_installed_source_control_read(
         journal => {
-          let policy = match installed_local_submit_policy(journal, authority) {
+          let policy = match
+            installed_local_submit_policy(
+              journal,
+              authority,
+              ObserveRetainedSubmission,
+            ) {
             Ok(value) => value
             Err(
               Journal(issue)
