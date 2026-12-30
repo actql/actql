@@ -1884,8 +1884,6 @@ pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @ru
 
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
-pub fn start_client_acquired_infer_input(@run_publication_host.PreparedClientProgram, Int32, Int32, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
-
 pub fn start_client_acquired_serialization_prefix(@run_publication_host.PreparedClientProgram, Int32, Int32, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @physical_resources.Ledger, workspace? : @execution_relation.ExecutionCapacity?, keyed? : @run_publication_host.ClientKeyedLookupInput?) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue]
 
 pub fn start_client_completed_infer_input(@run_publication_host.ClientInferOccurrence, @execution_relation.CompletedOutput, @execution_relation.InferPreparationLimits) -> Result[ClientInferInputExecution, ClientInferInputIssue]

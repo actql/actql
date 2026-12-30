@@ -77,9 +77,8 @@ pub(all) enum ClientInferCallScopeIssue {
 }
 
 ///|
-/// Bind the completed input and its exact export receipt. An acquired input
-/// supplies its checked capture owner, never a caller-provided CID map. Opaque
-/// invocation bindings still require their separate authority admission.
+/// Bind the completed input and its exact export receipt. Opaque invocation
+/// bindings still require their separate authority admission.
 pub fn issue_prepared_client_infer_call_scope(
   owner : PreparedClientProgram,
   plan : ClientInferPlanGraph,
@@ -89,21 +88,13 @@ pub fn issue_prepared_client_infer_call_scope(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  captured~ : ClientInferCapturedInput? = None,
 ) -> Result[ClientInferCallScope, ClientInferCallScopeIssue] {
   guard prepared_client_infer_execution_occurrence(owner, step)
     is Some(occurrence) else {
     return Err(ForeignOwner)
   }
   issue_client_infer_occurrence_call_scope(
-    occurrence,
-    plan,
-    input,
-    receipt,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    captured~,
+    occurrence, plan, input, receipt, max_wire_bytes, max_nodes, max_depth,
   )
 }
 
@@ -118,7 +109,6 @@ pub fn issue_client_infer_occurrence_call_scope(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  captured~ : ClientInferCapturedInput? = None,
   sources~ : ClientInferComposedSources? = None,
   generation~ : ClientSerializationGeneration? = None,
   result_inputs~ : Array[ClientInferResultArtifactInput] = [],
@@ -132,7 +122,7 @@ pub fn issue_client_infer_occurrence_call_scope(
   let generated_sources = match generation {
     None => None
     Some(value) => {
-      if captured is Some(_) || sources is Some(_) {
+      if sources is Some(_) {
         return Err(ForeignInput)
       }
       guard client_serialization_generation_sources_for_infer(
@@ -145,14 +135,7 @@ pub fn issue_client_infer_occurrence_call_scope(
     }
   }
   if sources is Some(value) &&
-    (
-      captured is Some(_) ||
-      !client_infer_composed_sources_matches(value, occurrence)
-    ) {
-    return Err(ForeignInput)
-  }
-  if captured is Some(value) &&
-    client_infer_captured_input_source(value, owner, step) is None {
+    !client_infer_composed_sources_matches(value, occurrence) {
     return Err(ForeignInput)
   }
   // These issuer-owned bindings retain actual completed producer Artifacts,
@@ -191,7 +174,6 @@ pub fn issue_client_infer_occurrence_call_scope(
     }
   }
   if client_infer_occurrence_has_captured_sources(occurrence) &&
-    captured is None &&
     sources is None &&
     generated_sources is None &&
     !all_result_inputs {
@@ -242,15 +224,6 @@ pub fn issue_client_infer_occurrence_call_scope(
     for (name, cid) in result_bindings {
       @encode.key(writer, name)
       @encode.string_value(writer, cid)
-    }
-    if !all_result_inputs &&
-      captured is Some(value) &&
-      !result_bindings.any(binding => binding.0 == value.name) {
-      @encode.key(writer, value.name)
-      @encode.string_value(
-        writer,
-        @publication.run_evidence_value_identity(value.logical),
-      )
     }
     if !all_result_inputs && sources is Some(value) {
       for input in value.inputs {
@@ -333,22 +306,18 @@ pub fn issue_client_infer_occurrence_call_scope(
     input,
     artifact,
     effective,
-    source: captured.map(value => value.observation),
+    source: None,
     sources: match generated_sources {
       Some(originals) => originals.map(item => item.1)
       None =>
         sources.map(client_infer_composed_source_observations).unwrap_or([])
     },
-    named_sources: match captured {
-      Some(value) => [(value.name, value.observation)]
+    named_sources: match generated_sources {
+      Some(originals) => originals
       None =>
-        match generated_sources {
-          Some(originals) => originals
-          None =>
-            sources
-            .map(client_infer_composed_named_source_observations)
-            .unwrap_or([])
-        }
+        sources
+        .map(client_infer_composed_named_source_observations)
+        .unwrap_or([])
     },
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,

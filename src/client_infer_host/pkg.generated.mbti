@@ -301,7 +301,7 @@ pub fn standard_limits() -> Limits
 
 pub fn standard_model_attempt_transfer_bytes() -> Int64
 
-pub fn start(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, String, Limits, plan? : @run_publication_host.ClientInferPlanGraph?, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
+pub fn start(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, String, Limits, plan? : @run_publication_host.ClientInferPlanGraph?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
 pub fn start_complete_observation_issuance(Array[Execution], @physical_resources.Ledger, ObservationIssuanceLimits, generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[ObservationIssuance, Issue]
 
@@ -331,7 +331,7 @@ pub fn start_original_retained_composed(@run_publication_host.ClientInferPlanGra
 
 pub fn start_preconsumer_model_unit_identity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, retain_body? : Bool) -> Result[@execution_relation.CompletedRelationIdentityScan, @execution_relation.CompletedExportIssue]
 
-pub fn start_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.VerifiedModelCapture, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
+pub fn start_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.VerifiedModelCapture, Limits, @run_publication_host.ClientInferPlanGraph, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
 pub fn start_restored_composed_input(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, @model_execution.ModelProvider, String, String, String, Array[String], () -> Bool, Limits, sources? : @run_publication_host.ClientInferComposedSources?, saved_scope? : @run_publication_host.ClientInferSavedCallScope?, reference_issuer? : @value_admission.ReferenceIssuer, root? : (@execution_relation.GeneratedSequence?, @physical_resources.Ledger)?, original_read? : (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])?) -> Result[Execution, Issue]
 
@@ -341,13 +341,13 @@ pub fn start_restored_generated_input(@run_publication_host.PreparedClientProgra
 
 pub fn[R : @client_local_host.ClientInferRetainedRows] start_restored_generated_input_rows(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientInferPlanGraph, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, String, String, String, R, () -> Bool, Limits, fragment_body? : String?, ordered_body? : String?, original? : (@run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64)?) -> Result[Execution, Issue]
 
-pub fn start_restored_input(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, @run_publication_host.ClientInferPlanGraph, String, String, String, Array[String], () -> Bool, Limits, acquired_input? : @run_publication_host.ClientInferCapturedInput?, saved_scope? : @run_publication_host.ClientInferSavedCallScope?, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Execution, Issue]
+pub fn start_restored_input(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, @run_publication_host.ClientInferPlanGraph, String, String, String, Array[String], () -> Bool, Limits, saved_scope? : @run_publication_host.ClientInferSavedCallScope?, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Execution, Issue]
 
-pub fn[R : @client_local_host.ClientInferRetainedRows] start_restored_input_rows(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, @run_publication_host.ClientInferPlanGraph, String, String, String, R, () -> Bool, Limits, acquired_input? : @run_publication_host.ClientInferCapturedInput?, saved_scope? : @run_publication_host.ClientInferSavedCallScope?, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Execution, Issue]
+pub fn[R : @client_local_host.ClientInferRetainedRows] start_restored_input_rows(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelProvider, @run_publication_host.ClientInferPlanGraph, String, String, String, R, () -> Bool, Limits, saved_scope? : @run_publication_host.ClientInferSavedCallScope?, fragment_body? : String?, ordered_body? : String?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Execution, Issue]
 
-pub fn start_restored_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @run_publication.ModelCaptureBundleRead, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
+pub fn start_restored_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @run_publication.ModelCaptureBundleRead, Limits, @run_publication_host.ClientInferPlanGraph, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
-pub fn start_restored_slot_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelSlotReplayRead, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
+pub fn start_restored_slot_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelSlotReplayRead, Limits, @run_publication_host.ClientInferPlanGraph, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
 pub fn start_serialized(@run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedOutput, @model_execution.ModelProvider, Limits) -> Result[Execution, Issue]
 
@@ -420,7 +420,6 @@ pub struct Execution {
   mut physical_preflight : ((@model_execution.ModelRequest) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue])?
   mut egress_admission : @run_publication_host.ClientInferEgressAdmission?
   mut final_quantity_usage : @physical_resources.QuantityUsage?
-  mut acquired_input : @run_publication_host.ClientInferCapturedInput?
   composed_sources : @run_publication_host.ClientInferComposedSources?
   mut serialized_output : @execution_relation.CompletedOutput?
   mut serialized_generation : @run_publication_host.ClientSerializationGeneration?

@@ -90,49 +90,6 @@ pub fn start_client_infer_input(
 }
 
 ///|
-/// Start the Local segment after source capture without replaying the scan.
-/// The caller owns the capture until this input execution is reclaimed.
-pub fn start_client_acquired_infer_input(
-  prepared : @publication_host.PreparedClientProgram,
-  task : Int32,
-  step : Int32,
-  source : @query.CapturedInputSource,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  mapping : @execution.InferPreparationLimits,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
-  guard @publication_host.client_acquired_infer_prefix_owner(
-      prepared, task, step,
-    )
-    is Some(owner) &&
-    @publication_host.prepare_client_query_acquisition(prepared, task, 0)
-    is Ok(query) &&
-    @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
-    capture + 1 < step else {
-    return Err(UnsupportedProgram)
-  }
-  guard prepare_client_infer_prefix(
-      prepared,
-      task,
-      step,
-      installed_contracts,
-      values_body,
-      fragment_body~,
-      ordered_body~,
-    )
-    is Some(prefix) else {
-    return Err(UnsupportedProgram)
-  }
-  start_client_captured_infer_input_sequence(
-    owner, prefix, capture, step, source, execution, measurement, mapping,
-  )
-}
-
-///|
 /// Consume the original capture with the supplied immutable prefix. Selecting
 /// its suffix neither regenerates a sequence nor replays the acquired scan.
 fn start_client_captured_infer_input_sequence(

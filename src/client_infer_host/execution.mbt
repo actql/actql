@@ -143,7 +143,6 @@ pub struct Execution {
   mut physical_preflight : @model.ModelPhysicalPreflight?
   mut egress_admission : @publication_host.ClientInferEgressAdmission?
   mut final_quantity_usage : @resources.QuantityUsage?
-  mut acquired_input : @publication_host.ClientInferCapturedInput?
   composed_sources : @publication_host.ClientInferComposedSources?
   mut serialized_output : @relation.CompletedOutput?
   mut serialized_generation : @publication_host.ClientSerializationGeneration?
@@ -168,7 +167,6 @@ pub fn start(
   fixed_request_cid : String,
   limits : Limits,
   plan~ : @publication_host.ClientInferPlanGraph? = None,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
@@ -181,7 +179,6 @@ pub fn start(
     fixed_request_cid,
     limits,
     plan,
-    acquired_input~,
     fragment_body~,
     ordered_body~,
   )
@@ -431,7 +428,6 @@ pub fn start_replay(
   capture : @model.VerifiedModelCapture,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
@@ -447,7 +443,6 @@ pub fn start_replay(
     @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
     Some(plan),
-    acquired_input~,
     fragment_body~,
     ordered_body~,
   )
@@ -468,7 +463,6 @@ pub fn start_restored_replay(
   capture : @publication.ModelCaptureBundleRead,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
@@ -484,7 +478,6 @@ pub fn start_restored_replay(
     @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
     Some(plan),
-    acquired_input~,
     fragment_body~,
     ordered_body~,
   )
@@ -505,7 +498,6 @@ pub fn start_restored_slot_replay(
   read : @model.ModelSlotReplayRead,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
@@ -521,7 +513,6 @@ pub fn start_restored_slot_replay(
     @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
     Some(plan),
-    acquired_input~,
     fragment_body~,
     ordered_body~,
   )
@@ -562,7 +553,6 @@ fn start_owned(
   fixed_request_cid : String,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph?,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
@@ -572,13 +562,6 @@ fn start_owned(
     is Some(occurrence) else {
     return Err(Input(@input.UnsupportedProgram))
   }
-  if acquired_input is Some(captured) &&
-    @publication_host.client_infer_captured_input_source(
-      captured, prepared, step,
-    )
-    is None {
-    return Err(CallScope(ForeignInput))
-  }
   start_occurrence(
     occurrence,
     Some(prepared),
@@ -587,39 +570,19 @@ fn start_owned(
     limits,
     plan,
     limits => {
-      if acquired_input is Some(captured) {
-        let input_source = @publication_host.client_infer_captured_input_source(
-          captured, prepared, step,
-        ).unwrap()
-        @input.start_client_acquired_infer_input(
-          prepared,
-          0,
-          step,
-          input_source,
-          sequence_contracts,
-          values,
-          limits.input,
-          limits.measurement,
-          limits.mapping,
-          fragment_body~,
-          ordered_body~,
-        )
-      } else {
-        @input.start_client_infer_input(
-          prepared,
-          0,
-          step,
-          sequence_contracts,
-          values,
-          limits.input,
-          limits.measurement,
-          limits.mapping,
-          fragment_body~,
-          ordered_body~,
-        )
-      }
+      @input.start_client_infer_input(
+        prepared,
+        0,
+        step,
+        sequence_contracts,
+        values,
+        limits.input,
+        limits.measurement,
+        limits.mapping,
+        fragment_body~,
+        ordered_body~,
+      )
     },
-    acquired_input~,
   )
 }
 
@@ -635,7 +598,6 @@ fn start_occurrence(
     @input.ClientInferInputExecution,
     @input.ClientInferInputIssue,
   ],
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   composed_sources~ : @publication_host.ClientInferComposedSources? = None,
   root~ : (
     @relation.GeneratedSequence,
@@ -710,7 +672,6 @@ fn start_occurrence(
     prepared,
     occurrence,
     input,
-    acquired_input,
     composed_sources,
     serialized_output: None,
     serialized_generation: None,
@@ -1436,7 +1397,6 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
             100000,
             10000,
             100,
-            captured=active.acquired_input,
             sources=active.composed_sources,
             generation=active.serialized_generation,
             result_inputs~,
@@ -2124,7 +2084,6 @@ pub fn cleanup(active : Execution) -> Result[Bool, Issue] {
       active.dispatch_admission = None
       active.physical_preflight = None
       active.egress_admission = None
-      active.acquired_input = None
       // Release only our borrowed root after the existing input owner settles.
       // Reclamation of the generated bytes remains with their original owner.
       active.serialized_output = None

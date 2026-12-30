@@ -303,7 +303,6 @@ pub fn start_restored_input(
   rows : Array[String],
   custody_available : () -> Bool,
   limits : Limits,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
@@ -322,7 +321,6 @@ pub fn start_restored_input(
     rows,
     custody_available,
     limits,
-    acquired_input~,
     saved_scope~,
     fragment_body~,
     ordered_body~,
@@ -344,7 +342,6 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_input_rows(
   rows : R,
   custody_available : () -> Bool,
   limits : Limits,
-  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
   saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
   fragment_body~ : String? = None,
   ordered_body~ : String? = None,
@@ -358,23 +355,12 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_input_rows(
   }
   if @publication_host.client_acquired_infer_prefix_owner(prepared, 0, step)
     is Some(_) &&
-    acquired_input is None &&
     saved_scope is None {
     return Err(CallScope(ForeignInput))
   }
-  if acquired_input is Some(captured) &&
-    @publication_host.client_infer_captured_input_source(
-      captured, prepared, step,
-    )
-    is None {
-    return Err(CallScope(ForeignInput))
-  }
   if saved_scope is Some(saved) &&
-    (
-      acquired_input is Some(_) ||
-      !@publication_host.client_infer_saved_call_scope_matches_occurrence(
-        saved, occurrence, plan,
-      )
+    !@publication_host.client_infer_saved_call_scope_matches_occurrence(
+      saved, occurrence, plan,
     ) {
     return Err(CallScope(ForeignInput))
   }
@@ -404,7 +390,6 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_input_rows(
         reference_issuer?,
       )
     },
-    acquired_input~,
   ).map(active => {
     active.durable_calls = true
     active.saved_call_scope = saved_scope
