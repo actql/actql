@@ -458,7 +458,15 @@ pub fn pending_model_call_settlement_original(
 /// The installed custody adapter acknowledges only after exact Store originals
 /// and the existing journal observation agree. This cannot start a send by itself.
 pub fn acknowledge_model_call_settlement(value : ModelCallSettlement) -> Bool {
-  if check_model_original_resources_mutable(value.owner.state) is Err(_) {
+  let owner = value.owner
+  guard !owner.advancing else { return false }
+  // Resource currentness can reenter the owner. Keep the same settlement
+  // exclusive until its acknowledgement and possible shrink both finish.
+  owner.advancing = true
+  defer {
+    owner.advancing = false
+  }
+  if check_model_original_resources_mutable(owner.state) is Err(_) {
     return false
   }
   if model_call_settlement_slot(value) is None {
@@ -471,7 +479,7 @@ pub fn acknowledge_model_call_settlement(value : ModelCallSettlement) -> Bool {
     // Physical cleanup callbacks run on a later advance. That return owns
     // the proof shrink for this original call.
     call.settlement_acknowledged = true
-  } else if !retain_settled_model_attempt_proof(value.owner.state, value.slot) {
+  } else if !retain_settled_model_attempt_proof(owner.state, value.slot) {
     // A synchronous response has already returned to its owner. Its exact
     // settlement can return construction backing without another I/O step.
     return false
