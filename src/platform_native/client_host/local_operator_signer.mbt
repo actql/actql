@@ -24,24 +24,30 @@ fn operator_signer_selection(
 }
 
 ///|
-fn NativeLocalHostConnection::matches_registered_model_signer(
+fn NativeLocalHostConnection::matches_registered_model_reviewer(
   self : Self,
   installation : NativeLocalSigningInstallationSelection,
   installed : NativeLocalInstalledEffectReviewer,
-  signer : String?,
-  proof_key : String?,
+  choice : NativeLocalRegisteredModelReviewerChoice,
 ) -> Bool {
   let reviewer = installed.reviewer
-  let configuration = match self.session.settings.execution_site_host {
-    Err(_) => return false
-    Ok(Some(configuration)) if configuration.has_explicit_signers() =>
-      configuration
-    Ok(_) => return signer is None || signer == Some(reviewer.reviewer_id)
+  guard self.session.settings.execution_site_host is Ok(configuration) else {
+    return false
   }
-  let name = if proof_key is Some(_) { None } else { signer }
+  // Supplied proof must name this adopted Reviewer. The operator's named PEM
+  // selector applies when this Host needs to produce the Reviewer proof.
+  let signer = match choice {
+    VerifyModelReviewerProof(actor, key_id) =>
+      return actor == reviewer.reviewer_id && key_id == reviewer.key_id
+    ChooseLocalModelSigner(name) => name
+  }
+  guard configuration is Some(configuration) &&
+    configuration.has_explicit_signers() else {
+    return signer is None || signer == Some(reviewer.reviewer_id)
+  }
   guard operator_signer_selection(
       configuration,
-      name,
+      signer,
       reviewer.principal,
       reviewer.key_id,
       @checkpoint.ModelInvocation,

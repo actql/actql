@@ -29,6 +29,12 @@ priv enum NativeLocalRegisteredModelAnswerInput {
 }
 
 ///|
+priv enum NativeLocalRegisteredModelReviewerChoice {
+  ChooseLocalModelSigner(String?)
+  VerifyModelReviewerProof(String, String)
+}
+
+///|
 priv struct NativeLocalRegisteredModelReview {
   original : NativeLocalModelSigningOriginal
   waiting : @host.ClientModelWaitingOriginal
@@ -177,8 +183,7 @@ fn NativeLocalJournalCapture::select_registered_model_reviewer(
   checkpoint : @host.ClientCheckpointJournalRecord,
   principal : String,
   connection : String,
-  signer : String?,
-  key_id~ : String? = None,
+  choice : NativeLocalRegisteredModelReviewerChoice,
 ) -> Result[
   (NativeLocalSigningInstallationSelection, NativeLocalInstalledEffectReviewer),
   NativeLocalRegisteredModelAnswerIssue,
@@ -215,13 +220,9 @@ fn NativeLocalJournalCapture::select_registered_model_reviewer(
     }
     if reviewer.principal != principal ||
       reviewer.connection != connection ||
-      (key_id is Some(_) && signer != Some(reviewer.reviewer_id)) ||
-      (key_id is Some(selected_key) && selected_key != reviewer.key_id) ||
       !permitted.contains(authority) ||
       !original_authorization.authorities.contains(authority) ||
-      !host.matches_registered_model_signer(
-        installation, installed, signer, key_id,
-      ) {
+      !host.matches_registered_model_reviewer(installation, installed, choice) {
       continue
     }
     guard selected is None else { return Err(RegisteredModelAnswerUnavailable) }
@@ -239,9 +240,8 @@ fn NativeLocalRegisteredModelReview::registered_reviewer(
   authorization : NativeLocalModelAuthorizationOriginal,
   principal : String,
   connection : String,
-  signer : String?,
+  choice : NativeLocalRegisteredModelReviewerChoice,
   now : () -> Double,
-  key_id~ : String? = None,
 ) -> Result[
   (NativeLocalEffectReviewerBinding, NativeLocalSigningKeyOriginal),
   NativeLocalRegisteredModelAnswerIssue,
@@ -256,8 +256,7 @@ fn NativeLocalRegisteredModelReview::registered_reviewer(
       self.waiting.checkpoint,
       principal,
       connection,
-      signer,
-      key_id~,
+      choice,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -379,7 +378,13 @@ fn NativeLocalRegisteredModelReview::sign_registered_model_reviewer_answer(
   NativeLocalRegisteredModelAnswerIssue,
 ] {
   let (reviewer, key) = match
-    self.registered_reviewer(authorization, principal, connection, signer, now) {
+    self.registered_reviewer(
+      authorization,
+      principal,
+      connection,
+      ChooseLocalModelSigner(signer),
+      now,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -577,9 +582,8 @@ fn NativeLocalRegisteredModelReview::admit_signed_model_reviewer_answer(
       authorization,
       principal,
       connection,
-      Some(proof.actor),
+      VerifyModelReviewerProof(proof.actor, proof.key_id),
       now,
-      key_id=Some(proof.key_id),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1677,8 +1681,8 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
   NativeLocalRegisteredModelAnswerIssue,
 ] {
   let limits = native_checkpoint_limits()
-  let (signer, key_id) = match input {
-    SignRegisteredModelAnswer(signer, _) => (signer, None)
+  let choice = match input {
+    SignRegisteredModelAnswer(signer, _) => ChooseLocalModelSigner(signer)
     ResolveSignedModelAnswer(resolution_wire, _) => {
       guard @checkpoint.read_checkpoint_resolution_proof_input(
           resolution_wire, limits,
@@ -1686,7 +1690,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
         is Ok(proof) else {
         return Err(RegisteredModelAnswerUnavailable)
       }
-      (Some(proof.actor), Some(proof.key_id))
+      VerifyModelReviewerProof(proof.actor, proof.key_id)
     }
   }
   let (installation, reviewer) = match
@@ -1695,8 +1699,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
       recorded.checkpoint,
       principal,
       connection,
-      signer,
-      key_id~,
+      choice,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
