@@ -25,6 +25,20 @@ import {observeModelProvider, readCommittedModelRunState, readFirstModelEntryBef
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
+type PackedInferFailurePhase = 'operation' | 'client-close' | 'host-close' | 'fixture';
+
+function reportFailurePhase(phase: PackedInferFailurePhase, failure: unknown) {
+  const name = failure instanceof ClientError ? 'ClientError'
+    : failure instanceof assert.AssertionError ? 'AssertionError'
+    : failure instanceof DOMException && failure.name === 'AbortError' ? 'AbortError'
+    : failure instanceof DOMException && failure.name === 'TimeoutError' ? 'TimeoutError'
+    : failure instanceof Error ? 'Error' : 'Unknown';
+  const rawCode = failure instanceof Error && 'code' in failure ? failure.code : undefined;
+  const code = typeof rawCode === 'string' && /^[A-Z][A-Za-z0-9_]{0,79}$/u.test(rawCode)
+    ? rawCode : undefined;
+  console.error(JSON.stringify({phase, name, ...(code === undefined ? {} : {code})}));
+}
+
 const [mode, transport, input] = process.argv.slice(2);
 if (mode === 'capture-first-unknown' || mode === 'capture-before-model-entry') {
   const cut = mode === 'capture-first-unknown' ? 'produce-first-unknown' : 'produce-before-model-entry';
@@ -328,6 +342,11 @@ try {
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
   const modelCredential = mode === 'replay' || cliReplay ? join(directory, 'source/model.key') : undefined;
   if (coldDatabase !== undefined) renameSync(coldDatabase, coldDatabase + '.withheld');
+  let failureReported = false;
+  const reportFailure = (phase: PackedInferFailurePhase, failure: unknown) => {
+    failureReported = true;
+    reportFailurePhase(phase, failure);
+  };
   try {
     // Preserve the adopted definitions while removing the private file used
     // to lend a send. The saved settlement must suffice on a cold Host.
@@ -335,6 +354,7 @@ try {
     if (cliReplay) await replayWithNativeCli();
     else await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
+      onHostCloseError: failure => reportFailure('host-close', failure),
       ...((captureReplay || concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
         beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
       inferEvidence: usageSelected ? {
@@ -389,8 +409,16 @@ try {
           const expected = mode === 'approval-approve' ? 1 : 0;
           assert.deepEqual(evidence, {authorized: expected, captured: expected, recorded: expected});
         }
+      } catch (failure) {
+        reportFailure('operation', failure);
+        throw failure;
+      } finally {
+        try { await client.close(); }
+        catch (failure) {
+          reportFailure('client-close', failure);
+          throw failure;
+        }
       }
-      finally { await client.close(); }
     });
     if (carrierFault !== undefined && verifiedCarrierOverlap) {
       const returned = carrierFault.status();
@@ -398,8 +426,9 @@ try {
       assert.equal(returned.reservedBytes, 0);
     }
   } catch (failure) {
+    if (!failureReported) reportFailure('fixture', failure);
     capacityObservation?.reportFailure(directory);
-    throw failure;
+    throw new Error('Packed inference scenario failed');
   } finally {
     if (modelCredential !== undefined && existsSync(modelCredential + '.withheld')) {
       renameSync(modelCredential + '.withheld', modelCredential);
