@@ -516,7 +516,7 @@ async fn check_whole_source_publication_fixture(
       is None,
     )
     let plan = selected.ordered_query(projection, dialect, 8192).unwrap()
-    let completed = plan.take.completed_prefix()
+    let completed = plan.take.completed_prefix().unwrap()
     assert_eq(completed.at_source, Some(1))
     assert_eq(completed.at_receipt, 1)
     let statement = plan.sql.projection.statement

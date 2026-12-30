@@ -41,6 +41,22 @@ pub struct CompletedPrefix {
 }
 
 ///|
+fn checked_completed_prefix(
+  at_source : Int32?,
+  at_receipt : Int32?,
+) -> CompletedPrefix? {
+  let receipt = match (at_receipt, at_source) {
+    (Some(receipt), _) | (None, Some(receipt)) => receipt
+    (None, None) => return None
+  }
+  guard receipt >= 0 else { return None }
+  if at_source is Some(source) && (source < 0 || source > receipt) {
+    return None
+  }
+  Some({ at_source, at_receipt: receipt, })
+}
+
+///|
 /// A Query receiver evaluates the original Filter and Select. A provider
 /// prefilter can reduce candidates, but completes neither of those operations.
 pub fn query_receipt_completed_prefix(
@@ -49,7 +65,7 @@ pub fn query_receipt_completed_prefix(
   guard @acquisition.query_acquisition_capture(query) is @pipeline.Step(select) else {
     return None
   }
-  Some({ at_source: None, at_receipt: select, })
+  checked_completed_prefix(None, Some(select))
 }
 
 ///|
@@ -59,7 +75,7 @@ pub fn query_receipt_completed_prefix(
 /// for this attempt, including when neither is in the provider-only prefix.
 pub fn CheckedOrderedSourceTake::completed_prefix(
   self : Self,
-) -> CompletedPrefix {
+) -> CompletedPrefix? {
   ordered_receipt_completed_prefix(
     @pipeline.sort_order_step(self.order),
     self.take_step,
@@ -72,7 +88,7 @@ fn ordered_receipt_completed_prefix(
   sort : Int32,
   take : Int32,
   output : Int32,
-) -> CompletedPrefix {
+) -> CompletedPrefix? {
   // ordered_source_steps permits only name-preserving Select besides the
   // checked Sort and Take. A gap is therefore projection performed on receipt.
   let at_source = if sort == 0 {
@@ -84,7 +100,7 @@ fn ordered_receipt_completed_prefix(
   } else {
     None
   }
-  { at_source, at_receipt: output, }
+  checked_completed_prefix(at_source, Some(output))
 }
 
 ///|

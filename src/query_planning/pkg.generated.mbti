@@ -207,7 +207,7 @@ pub struct CheckedOrderedSourceTake {
   count : Int64
   offset : Int64
 }
-pub fn CheckedOrderedSourceTake::completed_prefix(Self) -> CompletedPrefix
+pub fn CheckedOrderedSourceTake::completed_prefix(Self) -> CompletedPrefix?
 
 pub struct CheckedSourcePushdown {
   operations : Array[SourcePushdownAssessment]
