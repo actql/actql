@@ -309,7 +309,6 @@ fn prepare_client_serialization_prefix_owned(
 priv enum ClientSerializationPrefixInput {
   CheckedRelationPrefix
   CapturedRelationRange(Int32)
-  CompletedRelationPort
 }
 
 ///|
@@ -369,11 +368,11 @@ fn prepare_client_serialization_prefix_from_input(
     source
   }
   let producer = match input {
-    CompletedRelationPort =>
+    CheckedRelationPrefix =>
       @publication_host.client_serialization_relation_producer(
         graph, task, barrier,
       )
-    CheckedRelationPrefix | CapturedRelationRange(_) => None
+    CapturedRelationRange(_) => None
   }
   guard prepare_client_local_sequences_owned(
       prepared,
@@ -394,7 +393,7 @@ fn prepare_client_serialization_prefix_from_input(
     return None
   }
   match input {
-    CheckedRelationPrefix | CompletedRelationPort => Some(prefix)
+    CheckedRelationPrefix => Some(prefix)
     CapturedRelationRange(first) =>
       @execution.select_generated_sequence_range(prefix, first, terminal)
   }

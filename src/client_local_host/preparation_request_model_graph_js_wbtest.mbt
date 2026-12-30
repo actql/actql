@@ -4072,6 +4072,90 @@ test "checked Pure and Effect Model shape uses the original order and the final 
 }
 
 ///|
+test "Pure and Effect Content borrow the same checked Model relation port" {
+  let (environment, _) = effect_model_plan_source()
+  let contracts = request_program_module_contracts()
+  let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+  let prefix =
+    #|{"version":"actql/0.1","id":"model-relation-content","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"original"}]},"as":"input"}],"results":{"rows":{"from":"input","fields":["id"]}}},{"id":"main","inputs":{"previous":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"previous","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"sample"}}},"as":"inferred"},{"serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},
+  let result =
+    #|},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
+  let effect =
+    #|,"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"file"},"id":"row_count","set":{"Name":{"field":"row_count"}}}}}
+  let end =
+    #|}],"results":{"answer":{"from":{"stage":"main","result":"file"}}}}
+  for ordering in ["\"preserve_order\":true", "\"order_by\":[{\"id\":\"asc\"}]"] {
+    let body = prefix + ordering + result
+    let pure = @publication_host.prepare_effect_free_client_program(
+      body + end,
+      Json,
+      environment,
+      None,
+      @publication_host.client_standard_program_preparation_limits(),
+    ).unwrap()
+    let effect = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
+      body + effect + end,
+      Json,
+      environment,
+      None,
+      [],
+      @publication_host.client_standard_effect_computation_limits(),
+    ).unwrap()
+    let owners : Array[(ClientLocalSequenceOwner, Array[(Int32, Int32)])] = [
+      (
+        Pure(pure),
+        @publication_host.prepared_client_serialization_occurrences(pure),
+      ),
+      (
+        Effect(effect),
+        @publication_host.prepared_client_effect_serialization_occurrences(
+          effect,
+        ),
+      ),
+    ]
+    for (owner, occurrences) in owners {
+      assert_eq(occurrences.length(), 1)
+      let (task, step) = occurrences[0]
+      let graph = installed_managed_owner_graph(owner)
+      let barrier = match owner {
+        Pure(original) =>
+          @publication_host.prepare_client_serialization(
+            original,
+            task,
+            step,
+            max_work=10000,
+          ).unwrap()
+        Effect(original) =>
+          @publication_host.prepare_client_effect_serialization(
+            original,
+            task,
+            step,
+            max_work=10000,
+          ).unwrap()
+      }
+      assert_eq(step, 2)
+      assert_eq(
+        @publication_host.client_serialization_relation_producer(
+          graph, task, barrier,
+        ),
+        Some(1),
+      )
+      let generated = prepare_client_serialization_prefix_owned(
+        owner, task, step, contracts, values, fragment, ordered,
+      ).unwrap()
+      assert_true(
+        @execution.select_generated_sequence_step(generated, step) is Some(_),
+      )
+      assert_true(
+        @execution.generated_sequence_step_at(generated, 1)
+        is Some(@lower.CompletedProducerBoundary(1)),
+      )
+    }
+  }
+}
+
+///|
 test "terminal Content follows the original Model selected from the complete Request" {
   let document =
     #|{"version":"actql/0.1","id":"terminal-dependent-model-content","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}},{"id":"main","inputs":{"items":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"items","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"original"}}},"as":"first"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"outcome"}}},"as":"second"},{"select":["outcome","value"],"as":"projected"},{"serialize":{"format":"jsonl","fields":["outcome","value"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
