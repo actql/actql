@@ -108,9 +108,15 @@ fn model_local_invocation_for(
 ///|
 test "single Model local Invocation retains exact checked owner and Model input" {
   let (compiled, scope, body) = model_local_invocation_fixture()
-  let invocation = issue_single_model_client_effect_local_invocation(
-    compiled, scope, body, 10000, 1000, 20,
+  let original = prepare_client_effect_model_unit_observations(
+    compiled,
+    scope,
+    [(scope, body)],
+    1000,
   ).unwrap()
+  let invocation = original.unit
+    .issue([], original.models(), 10000, 1000, 20, None)
+    .unwrap()
   guard compiled.compilation is Effects(allowed) else {
     fail("Effect compiler")
   }
@@ -152,8 +158,11 @@ test "single Model local Invocation retains exact checked owner and Model input"
   )
   let (foreign, _, _) = model_local_invocation_fixture()
   assert_true(
-    issue_single_model_client_effect_local_invocation(
-      foreign, scope, body, 10000, 1000, 20,
+    prepare_client_effect_model_unit_observations(
+      foreign,
+      scope,
+      [(scope, body)],
+      1000,
     )
     is Err(ForeignCapturedInput),
   )
@@ -162,21 +171,24 @@ test "single Model local Invocation retains exact checked owner and Model input"
 ///|
 test "single Model local Invocation refuses a substituted input or codec refusal" {
   let (compiled, scope, body) = model_local_invocation_fixture()
+  let substituted = { ..scope, artifact: compiled.template, }
   assert_true(
-    issue_single_model_client_effect_local_invocation(
+    prepare_client_effect_model_unit_observations(
       compiled,
-      { ..scope, artifact: compiled.template, },
-      body,
-      10000,
+      substituted,
+      [(substituted, body)],
       1000,
-      20,
     )
     is Err(ForeignSourceObservation),
   )
+  let original = prepare_client_effect_model_unit_observations(
+    compiled,
+    scope,
+    [(scope, body)],
+    1000,
+  ).unwrap()
   assert_true(
-    issue_single_model_client_effect_local_invocation(
-      compiled, scope, body, 1, 1000, 20,
-    )
+    original.unit.issue([], original.models(), 1, 1000, 20, None)
     is Err(Encoding),
   )
 }
@@ -201,11 +213,15 @@ test "each original Model scope issues its own Invocation in a plural Effect com
     let (_, scope, body) = model_local_invocation_for(
       compiled, plan, occurrence,
     )
-    let issued = issue_single_model_client_effect_local_invocation(
-      compiled, scope, body, 10000, 1000, 20,
-    )
-    assert_eq(issued.map(_ => true), Ok(true))
-    let invocation = issued.unwrap()
+    let original = prepare_client_effect_model_unit_observations(
+      compiled,
+      scope,
+      [(scope, body)],
+      1000,
+    ).unwrap()
+    let invocation = original.unit
+      .issue([], original.models(), 10000, 1000, 20, None)
+      .unwrap()
     assert_true(
       client_effect_local_invocation_matches(
         invocation,
@@ -215,8 +231,11 @@ test "each original Model scope issues its own Invocation in a plural Effect com
     )
     let (foreign, _, _) = model_local_invocation_fixture()
     assert_true(
-      issue_single_model_client_effect_local_invocation(
-        foreign, scope, body, 10000, 1000, 20,
+      prepare_client_effect_model_unit_observations(
+        foreign,
+        scope,
+        [(scope, body)],
+        1000,
       )
       is Err(ForeignCapturedInput),
     )
@@ -233,11 +252,30 @@ test "plural Model scope selection never substitutes for required original impor
     let (_, scope, body) = model_local_invocation_for(
       compiled, plan, occurrence,
     )
+    let original = prepare_client_effect_model_unit_observations(
+      compiled,
+      scope,
+      [(scope, body)],
+      1000,
+    ).unwrap()
+    let sources : ClientInferComposedSources = {
+      occurrence,
+      inputs: [],
+      keyed: None,
+    }
     assert_true(
-      issue_single_model_client_effect_local_invocation(
-        compiled, scope, body, 10000, 1000, 20,
+      issue_effect_model_unit_acquisition(
+        original,
+        scope,
+        Some(sources),
+        Captured(None),
+        compiled.plan,
+        10000,
+        1000,
+        20,
+        None,
       )
-      is Err(IncompleteResultImports),
+      is Err(Invocation(IncompleteResultImports)),
     )
   }
 }

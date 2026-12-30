@@ -245,8 +245,12 @@ test "local Model observation binds original complete relations before Result su
   // This original fixture is Pure. An otherwise complete live Model cannot
   // acquire an Effect semantic Invocation from a different compilation role.
   assert_true(
-    issue_original_local_model_effect_invocation(observation, 4096, 1024, 20)
-    is None,
+    prepare_original_local_model_unit_observation(
+      observation,
+      [observation],
+      1024,
+    )
+    is Err(Invocation(ForeignCapturedInput)),
   )
   assert_true(
     @relation.completed_relation_export_matches_output(input_receipt, input),

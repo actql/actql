@@ -32,40 +32,6 @@ fn ClientInferCallScope::check_composed_sources(
 }
 
 ///|
-/// Contributing Direct/Whole Source Relations for one accepted Model context.
-/// This deliberately excludes the separate keyed output: a complete Artifact
-/// must also retain its actual admitted lookup provenance before publication.
-/// The caller backs the bounded metadata and retains the returned originals
-/// before its next fallible operation, as for acquired evidence generally.
-pub fn issue_single_model_client_effect_direct_source_evidence(
-  compiled : ClientCompiledRun,
-  scope : ClientInferCallScope,
-  model : @publication.CapturedEffectDependencyBody,
-  sources : ClientInferComposedSources,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  (ClientEffectLocalInvocation, Array[ClientEffectAcquiredEvidence]),
-  ClientEffectAcquiredEvidenceIssue,
-] {
-  if scope.check_composed_sources(sources, None) is Err(issue) {
-    return Err(issue)
-  }
-  let invocation = match
-    issue_single_model_client_effect_local_invocation(
-      compiled, scope, model, max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Invocation(issue))
-  }
-  build_model_effect_direct_sources(
-    invocation, sources, retention, max_bytes, max_nodes, max_depth,
-  ).map(entries => (invocation, entries))
-}
-
-///|
 fn build_model_effect_direct_sources(
   invocation : ClientEffectLocalInvocation,
   sources : ClientInferComposedSources,

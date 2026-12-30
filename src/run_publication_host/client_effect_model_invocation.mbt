@@ -261,33 +261,6 @@ pub fn ClientEffectModelUnitAcquisition::for_scope(
 }
 
 ///|
-/// Project one completed Model Unit's semantic identity. The retained compiler
-/// and input Scope choose the Unit and its complete Source observation closure;
-/// neither a Query requirement nor an input-free Unit is synthesized. The
-/// admitted Model body is semantic DATA, not physical completion or permission.
-/// The original Model owner supplies that body through its live output/issuer
-/// wrapper. Result export, Store custody and Preview remain separate checks.
-pub fn issue_single_model_client_effect_local_invocation(
-  compiled : ClientCompiledRun,
-  scope : ClientInferCallScope,
-  model : @publication.CapturedEffectDependencyBody,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  issue_model_effect_local_invocation(
-    compiled,
-    scope,
-    model,
-    Some(model).iter(),
-    None,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn issue_model_effect_local_invocation(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,

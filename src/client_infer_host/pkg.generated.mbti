@@ -134,8 +134,6 @@ pub fn identity_pending(Execution) -> Bool
 
 pub fn invocation_evidence(Execution, Int32) -> @run_publication.RunEvidenceValue?
 
-pub fn issue_original_local_model_effect_invocation(LocalModelObservation, Int32, Int32, Int32) -> @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
-
 pub fn issue_original_local_model_observation_from_scope(OutputUse, ObservationIssuance, @execution_relation.CompletedRelationExportReceipt) -> LocalModelObservation?
 
 pub fn issue_original_local_model_unit_acquired_evidence(LocalModelUnitObservation, @run_publication.PublicationContract, ModelResultImports, Int32, Int32, Int32, ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelUnitAcquisition, @run_publication_host.ClientEffectAcquiredEvidenceIssue]

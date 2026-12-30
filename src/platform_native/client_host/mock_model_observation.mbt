@@ -517,31 +517,6 @@ pub fn NativeClientMockModelWork::local_observation_original(
 }
 
 ///|
-/// Borrow the original Model's semantic Invocation under its existing output
-/// and complete issuer. The enclosing member-capture operation backs these
-/// metadata constructors before this entry; no Model capacity is reissued.
-pub fn NativeClientMockModelWork::local_effect_invocation(
-  self : Self,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> @host.ClientEffectLocalInvocation? {
-  guard !self.closing &&
-    !self.closed &&
-    !self.advancing &&
-    self.local_observation is Some(observation) else {
-    return None
-  }
-  self.advancing = true
-  defer {
-    self.advancing = false
-  }
-  @infer.issue_original_local_model_effect_invocation(
-    observation, max_wire_bytes, max_nodes, max_depth,
-  )
-}
-
-///|
 /// Original raw outcomes and schema emitted during the SAME local scan. The
 /// caller retains these aliases until before Work returns its publication
 /// backing. They are semantic DATA, not physical custody or another issuer.

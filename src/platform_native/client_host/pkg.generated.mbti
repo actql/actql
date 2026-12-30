@@ -1171,7 +1171,6 @@ pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self]
 pub fn NativeClientMockModelWork::finish_returned_model_dispatch(Self, @client_local_host.LocalModelDispatchRefusal?, () -> Unit, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue) -> Result[Unit, @client_local_host.LocalValuesExecutionIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::local_effect_invocation(Self, Int32, Int32, Int32) -> @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
 pub fn NativeClientMockModelWork::local_observation_dependency_bodies(Self) -> Array[(String, String)]?
 pub fn NativeClientMockModelWork::local_observation_dependency_originals(Self) -> Array[(String, String, String)]?
 pub fn NativeClientMockModelWork::local_observation_original(Self) -> @actql/actql/run_publication.CapturedEffectDependencyBody?

@@ -438,36 +438,6 @@ pub fn original_local_model_observation_body(
 }
 
 ///|
-/// The normal Model consumer supplies its SAME live output and complete issuer,
-/// not a caller-authored semantic body. The publication Host projects only the
-/// retained compiler/Scope; this neither executes the Model nor grants Effect
-/// publication. The caller backs the bounded metadata writers before entry.
-pub fn issue_original_local_model_effect_invocation(
-  value : LocalModelObservation,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> @publication_host.ClientEffectLocalInvocation? {
-  guard original_local_model_observation_current(value.held, value.issued) &&
-    value.held.owner.call_scope is Some(scope) else {
-    return None
-  }
-  let invocation = @publication_host.issue_single_model_client_effect_local_invocation(
-    value.issued.state.compiled,
-    scope,
-    value.body,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  ).to_option()
-  if original_local_model_observation_current(value.held, value.issued) {
-    invocation
-  } else {
-    None
-  }
-}
-
-///|
 /// Original Model input body retained during its FIRST pre-dispatch identity
 /// scan. Read only the same input Scope/receipt, with the existing live Model
 /// use and complete issuer. No rows, input identity or schema are regenerated.

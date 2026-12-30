@@ -4503,15 +4503,22 @@ fn original_composed_keyed_consumer(
       1000,
       32,
     ).unwrap()
-    let issued_direct = @publication_host.issue_single_model_client_effect_direct_source_evidence(
+    let original = @publication_host.prepare_client_effect_model_unit_observations(
       model.compiled,
       call_scope,
-      body,
-      source_closure,
+      [(call_scope, body)],
+      1024,
+    ).unwrap()
+    let issued = @publication_host.issue_effect_model_unit_acquisition(
+      original,
+      call_scope,
+      Some(source_closure),
+      @publication_host.Captured(None),
       retention,
       16384,
       1024,
       20,
+      None,
     )
     if !whole {
       let program = @checked.effect_program_static_checked_computation(
@@ -4527,7 +4534,7 @@ fn original_composed_keyed_consumer(
         0,
       )
       assert_true(
-        issued_direct
+        issued
         is Err(
           @publication_host.Invocation(
             @publication_host.IncompleteResultImports,
@@ -4535,7 +4542,13 @@ fn original_composed_keyed_consumer(
         ),
       )
     } else {
-      let (invocation, direct) = issued_direct.unwrap()
+      let acquired = issued.unwrap().for_scope(call_scope).unwrap()
+      let invocation = @publication_host.client_effect_model_acquired_invocation(
+        acquired,
+      )
+      let direct = @publication_host.client_effect_model_acquired_direct_sources(
+        acquired,
+      )
       assert_eq(direct.length(), 2)
       direct_effect_originals.val = direct
       for index, evidence in direct {

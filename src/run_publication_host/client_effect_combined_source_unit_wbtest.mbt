@@ -1221,6 +1221,7 @@ fn combined_source_unit_completed_fixture(
       combined.invocation.cid,
     )
     let mut retained_model_scope = None
+    let mut retained_model_acquisition = None
     if consumer_model {
       assert_true(
         client_effect_local_artifact_run_invocation_cid(artifact) is None,
@@ -1900,14 +1901,37 @@ fn combined_source_unit_completed_fixture(
               is Err(Invocation(ForeignCapturedInput)),
             )
           }
-          assert_true(
-            issue_single_model_client_effect_direct_source_evidence(
-              compiled, rebound, model, sources, retention, 100000, 10000, 100,
-            )
-            is Err(Invocation(ForeignCapturedInput)),
-          )
+          let unit = prepare_client_effect_model_unit_observations(
+            compiled,
+            rebound,
+            [(rebound, model)],
+            10000,
+          ).unwrap()
           let bound = Ref(true)
-          let issue = (size, fund) => {
+          let acquire = (
+            count : Int32,
+            fund : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+          ) => {
+            issue_effect_model_unit_acquisition(
+              unit,
+              rebound,
+              None,
+              Bound(count, index => {
+                if index == 0 && bound.val {
+                  Some((artifact, producer))
+                } else {
+                  None
+                }
+              }),
+              retention,
+              100000,
+              10000,
+              100,
+              fund,
+            )
+          }
+          assert_true(acquire(0, None) is Err(Invocation(ForeignCapturedInput)))
+          assert_true(
             issue_restored_model_unit_evidence(
               compiled,
               rebound,
@@ -1917,21 +1941,34 @@ fn combined_source_unit_completed_fixture(
               100000,
               10000,
               100,
-              size,
-              index => {
-                if index == 0 && bound.val {
-                  Some((artifact, producer))
-                } else {
-                  None
-                }
-              },
-              fund,
+              0,
+              _ => None,
+              None,
             )
-          }
-          assert_true(
-            issue(0, None) is Err(Invocation(IncompleteResultImports)),
+            is Err(Invocation(IncompleteResultImports)),
           )
-          let restored = issue(1, None).unwrap()
+          let live = acquire(1, None).unwrap()
+          let restored = live.for_scope(rebound).unwrap()
+          let expired_during_construction = Ref(false)
+          let refused_reentry = Ref(false)
+          assert_true(
+            acquire(
+              1,
+              Some((_, _) => {
+                available.val = false
+                expired_during_construction.val = true
+                refused_reentry.val = live.for_scope(rebound) is None &&
+                  acquire(1, None) is Err(Invocation(ForeignCapturedInput))
+                true
+              }),
+            )
+            is Err(Invocation(ForeignCapturedInput)),
+          )
+          assert_true(expired_during_construction.val)
+          assert_true(refused_reentry.val)
+          assert_true(live.for_scope(rebound) is None)
+          available.val = true
+          retained_model_acquisition = Some((live, rebound))
           assert_true(physical_equal(restored.call_scope, rebound))
           assert_true(
             client_effect_model_acquired_direct_sources(restored).is_empty(),
@@ -1950,7 +1987,7 @@ fn combined_source_unit_completed_fixture(
             snapshot,
           )
           assert_true(
-            issue(
+            acquire(
               1,
               Some((_, _) => {
                 bound.val = false
@@ -1960,19 +1997,7 @@ fn combined_source_unit_completed_fixture(
             is Err(Invocation(ForeignResultImport)),
           )
           bound.val = true
-          assert_true(
-            issue(
-              1,
-              Some((_, _) => {
-                available.val = false
-                true
-              }),
-            )
-            is Err(_),
-          )
-          assert_false(available.val)
-          available.val = true
-          assert_true(issue(1, None) is Ok(_))
+          assert_true(acquire(1, None) is Ok(_))
         }
         assert_true(physical_equal(acquired.call_scope, scope))
         // Both ancestors belong to the imported Unit, not to this Model.
@@ -2766,7 +2791,13 @@ fn combined_source_unit_completed_fixture(
     if retained_model_scope is Some(scope) {
       assert_true(client_infer_call_scope_generation_available(scope))
     }
+    if retained_model_acquisition is Some((acquired, original)) {
+      assert_true(acquired.for_scope(original) is Some(_))
+    }
     assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
+    if retained_model_acquisition is Some((acquired, original)) {
+      assert_true(acquired.for_scope(original) is None)
+    }
     if retained_model_scope is Some(scope) {
       assert_false(client_infer_call_scope_generation_available(scope))
     }
