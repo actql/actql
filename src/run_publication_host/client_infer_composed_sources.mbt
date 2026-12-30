@@ -100,13 +100,11 @@ pub fn admit_client_infer_composed_sources_owned(
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   let owner = occurrence.owner
   let graph = owner.graph
-  let whole = originals.any(original => original is Whole(_))
-  let direct = select_client_direct_acquisition_occurrences(owner, 1000000).to_option()
-  let count = if whole {
-    direct.map(client_direct_acquisition_occurrence_count).unwrap_or(0)
-  } else {
-    @strategy.graph_captured_prefix(graph)
+  guard select_client_direct_acquisition_occurrences(owner, 1000000)
+    is Ok(direct) else {
+    return Err(ForeignInput)
   }
+  let count = client_direct_acquisition_occurrence_count(direct)
   // A single keyed Unit retains the acquired prefix and its Model suffix in
   // one checked owner. The lookup proves both Source selections; it is not an
   // imported Stage edge or permission to reuse an unrelated capture.
@@ -120,13 +118,11 @@ pub fn admit_client_infer_composed_sources_owned(
   let direct_unit = count == 1 &&
     occurrence.task == 0 &&
     @strategy.graph_task_count(graph) == 1 &&
-    !whole &&
     client_infer_prefix_owner_for_input(owner, 0, occurrence.step, true)
     is Some(_)
   let same_unit = keyed_unit || direct_unit
   if !client_infer_occurrence_matches(occurrence, owner) ||
     count < 1 ||
-    (!whole && !same_unit && occurrence.task < count) ||
     captures.length() != count ||
     identities.length() != count ||
     originals.length() != count ||
@@ -134,133 +130,77 @@ pub fn admit_client_infer_composed_sources_owned(
     evidence.length() != count {
     return Err(ForeignInput)
   }
-  let incoming : Array[(Int32, Int32)] = []
-  for index in 0..<(if whole { 0 } else { @strategy.graph_data_count(graph) }) {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return Err(ForeignInput)
-    }
-    if @strategy.data_edge_consumer(edge) == occurrence.task {
-      incoming.push(
-        (@strategy.data_edge_producer(edge), @strategy.data_edge_input(edge)),
-      )
-    }
-  }
-  // Whole declarations are resolved per checked port below. A mixed Unit's
-  // one imported Result plus one inline Source is not two graph data edges.
-  if !whole && incoming.length() != (if same_unit { 0 } else { count }) {
-    return Err(ForeignInput)
-  }
+  let program = @strategy.graph_program(graph)
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
   let inputs : Array[ClientInferSourceInput] = []
   let names : Array[String] = []
-  for task in 0..<count {
-    let source_task = match originals[task] {
-      Query(_) => task
-      Whole(_) => {
-        guard direct is Some(direct) &&
-          client_direct_acquisition_occurrence_at(direct, task)
-          is Some((_, _, producer)) else {
-          return Err(ForeignInput)
-        }
-        producer
-      }
+  for slot in 0..<count {
+    let original = originals[slot]
+    let binding = direct.bindings[slot]
+    let check = direct.checks[slot]
+    if binding is CaptureTask(task) && task >= occurrence.task && !same_unit {
+      return Err(ForeignInput)
     }
-    let ports = incoming.filter(edge => edge.0 == source_task)
-    let (name, facts) = match originals[task] {
-      Query(requirement) => {
-        let name = if whole {
-          guard direct is Some(selected) &&
-            client_direct_acquisition_binding_at(selected, task)
-            is Some(CaptureTask(_)) &&
-            model_effect_source_port_name(
-              @strategy.graph_program(owner.graph),
-              occurrence.stage,
-              Query(requirement),
-            )
-            is Some(port) else {
-            return Err(ForeignInput)
-          }
-          port
-        } else if same_unit {
-          @planning.query_requirement_site(requirement).1
-        } else {
-          guard ports.length() == 1 &&
-            @pipeline.input_at(pipeline, ports[0].1) is Some((name, _)) else {
-            return Err(ForeignInput)
-          }
-          name
-        }
-        guard @planning.query_requirement_source_evidence_facts(requirement)
-          is Some(facts) else {
-          return Err(ForeignInput)
-        }
-        (name, facts)
-      }
-      Whole(original) => {
-        guard direct is Some(direct) &&
-          client_direct_acquisition_occurrence_at(direct, task)
-          is Some((stage, input, _)) &&
-          client_source_acquisition_matches_program(
-            owner, stage, input, original,
-          ) &&
-          @planning.source_acquisition_evidence_facts(original) is Some(facts) else {
-          return Err(ForeignInput)
-        }
-        let name = match
-          model_effect_source_port_name(
-            @strategy.graph_program(owner.graph),
-            occurrence.stage,
-            Whole(original),
-          ) {
-          Some(name) => name
-          None => return Err(ForeignInput)
-        }
-        if source_task != occurrence.task {
-          // An ordinary checked Stage edge names this exact producer. A keyed
-          // prefix adds its existing completed lookup proof to the same edge;
-          // the direct path retains its separate no-keyed-obligation check.
-          if keyed is Some(observed) &&
-            !client_composed_keyed_lookup_has_source_producer(
-              observed.lookup,
-              occurrence,
-              captures,
-              task,
-            ) {
-            return Err(ForeignInput)
-          }
-        }
-        (name, facts)
-      }
+    // A checked Result port carries the original Source through intervening
+    // Units. Its ancestry never replaces the actual Result Artifact input.
+    guard model_effect_checked_source_port_name(
+        program,
+        occurrence.stage,
+        check,
+      )
+      is Some(name) &&
+      @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(_)) &&
+      client_infer_source_tuple_matches(
+        owner,
+        captures[slot],
+        identities[slot],
+        original,
+        slot,
+        direct,
+      ) else {
+      return Err(ForeignInput)
     }
-    if inputs.any(previous => {
-        previous.name == name &&
-        !model_effect_originals_share_result_port(
-          @strategy.graph_program(owner.graph),
+    for previous in 0..<slot {
+      if names[previous] == name &&
+        !model_effect_checks_share_result_port(
+          program,
           occurrence.stage,
           name,
-          previous.original,
-          originals[task],
-        )
-      }) ||
-      !client_infer_source_tuple_matches(
-        owner,
-        captures[task],
-        identities[task],
-        originals[task],
-        task,
-        direct=if whole { direct } else { None },
+          direct.checks[previous],
+          check,
+        ) {
+        return Err(ForeignInput)
+      }
+    }
+    // Across Units, a Whole source under a keyed observation must also own
+    // the original lookup producer. Its receiving Result is a separate proof.
+    if original is Whole(_) &&
+      binding.task() != occurrence.task &&
+      keyed is Some(observed) &&
+      !client_composed_keyed_lookup_has_source_producer(
+        observed.lookup,
+        occurrence,
+        captures,
+        slot,
       ) {
       return Err(ForeignInput)
     }
+    let facts = match original {
+      Query(requirement) =>
+        @planning.query_requirement_source_evidence_facts(requirement)
+      Whole(acquisition) =>
+        @planning.source_acquisition_evidence_facts(acquisition)
+    }
+    guard facts is Some(facts) else { return Err(ForeignInput) }
     names.push(name)
     let source_ref = facts.source_ref
     let source_contract = facts.source_contract_cid
     if @publication.admit_completed_source_input_logical(
-        logicals[task],
-        @query.captured_source_relation_logical_cid(identities[task]),
-        @query.captured_source_relation_schema_cid(identities[task]),
+        logicals[slot],
+        @query.captured_source_relation_logical_cid(identities[slot]),
+        @query.captured_source_relation_schema_cid(identities[slot]),
         source_contract,
         "{\"stable\":false,\"keys\":[]}",
         100000,
@@ -272,8 +212,8 @@ pub fn admit_client_infer_composed_sources_owned(
     }
     let observation = match
       @publication.admit_model_source_observation(
-        evidence[task],
-        logicals[task],
+        evidence[slot],
+        logicals[slot],
         source_ref,
         source_contract,
         authority_scope_cid,
@@ -286,10 +226,10 @@ pub fn admit_client_infer_composed_sources_owned(
     }
     inputs.push({
       name,
-      source: captures[task],
-      identity: identities[task],
-      original: originals[task],
-      logical: logicals[task],
+      source: captures[slot],
+      identity: identities[slot],
+      original,
+      logical: logicals[slot],
       observation,
     })
   }
@@ -370,9 +310,9 @@ pub fn admit_client_infer_composed_sources_owned(
 }
 
 ///|
-// Resolve only the existing full captured-prefix boundary. A downstream Model
-// retains this provenance while Local supplies its actual completed Result
-// input; the Source closure is never a substitute for that producer port.
+// Resolve the first Model that receives the checked Source ancestry. A later
+// Model retains this provenance while Local supplies its actual completed
+// Result input; the Source closure cannot replace the producer port.
 fn client_infer_composed_source_origin(
   occurrence : ClientInferOccurrence,
 ) -> ClientInferOccurrence? {
@@ -404,71 +344,25 @@ fn client_infer_composed_source_origin(
 fn client_infer_composed_source_boundary(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  let graph = occurrence.owner.graph
-  if select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
-    is Ok(direct) {
-    let count = client_direct_acquisition_occurrence_count(direct)
-    let same_task = count > 0 &&
-      Array::makei(count, slot => slot).all(slot => {
-        client_direct_acquisition_occurrence_at(direct, slot).map(coordinate => {
-          coordinate.2 == occurrence.task
-        }) ==
-        Some(true)
-      })
-    if same_task {
-      guard prepared_client_composed_infer_occurrences(occurrence.owner)
-        is Some(models) else {
-        return false
-      }
-      return !models.any(previous => {
-        previous.task == occurrence.task &&
-        previous.step < occurrence.step &&
-        client_infer_composed_source_precedes(previous, occurrence)
-      })
-    }
-    if count != @strategy.graph_captured_prefix(graph) {
-      let program = @strategy.graph_program(graph)
-      if count == 0 ||
-        !direct.checks.all(check => {
-          model_effect_checked_source_port_name(
-            program,
-            occurrence.stage,
-            check,
-          )
-          is Some(_)
-        }) {
-        return false
-      }
-      guard prepared_client_composed_infer_occurrences(occurrence.owner)
-        is Some(models) else {
-        return false
-      }
-      return !models.any(previous => {
-        previous.task < occurrence.task &&
-        direct.checks.all(check => {
-          model_effect_checked_source_port_name(program, previous.stage, check)
-          is Some(_)
-        }) &&
-        client_infer_composed_source_precedes(previous, occurrence)
-      })
-    }
-  }
-  let count = @strategy.graph_captured_prefix(graph)
-  if count < 1 || occurrence.task < count {
+  let owner = occurrence.owner
+  let program = @strategy.graph_program(owner.graph)
+  guard select_client_direct_acquisition_occurrences(owner, 1000000)
+    is Ok(direct) &&
+    !direct.checks.is_empty() &&
+    direct.checks.all(check => {
+      model_effect_checked_source_port_name(program, occurrence.stage, check)
+      is Some(_)
+    }) &&
+    prepared_client_composed_infer_occurrences(owner) is Some(models) else {
     return false
   }
-  let incoming : Array[Int32] = []
-  for index in 0..<@strategy.graph_data_count(graph) {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return false
-    }
-    if @strategy.data_edge_consumer(edge) == occurrence.task {
-      incoming.push(@strategy.data_edge_producer(edge))
-    }
-  }
-  incoming.length() == count &&
-  Array::makei(count, task => task).all(task => {
-    incoming.filter(producer => producer == task).length() == 1
+  !models.any(previous => {
+    previous.task < occurrence.task &&
+    direct.checks.all(check => {
+      model_effect_checked_source_port_name(program, previous.stage, check)
+      is Some(_)
+    }) &&
+    client_infer_composed_source_precedes(previous, occurrence)
   })
 }
 
@@ -536,23 +430,10 @@ pub fn client_infer_composed_sources_matches(
     !value.inputs.is_empty() else {
     return false
   }
-  let direct = if value.inputs.any(input => input.original is Whole(_)) {
-    guard select_client_direct_acquisition_occurrences(
-        occurrence.owner,
-        1000000,
-      )
-      is Ok(inputs) &&
-      client_direct_acquisition_occurrence_count(inputs) ==
-      value.inputs.length() else {
-      return false
-    }
-    Some(inputs)
-  } else {
-    guard @strategy.graph_captured_prefix(occurrence.owner.graph) ==
-      value.inputs.length() else {
-      return false
-    }
-    None
+  guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
+    is Ok(direct) &&
+    client_direct_acquisition_occurrence_count(direct) == value.inputs.length() else {
+    return false
   }
   for task in 0..<value.inputs.length() {
     let input = value.inputs[task]
@@ -562,7 +443,7 @@ pub fn client_infer_composed_sources_matches(
         input.identity,
         input.original,
         task,
-        direct~,
+        direct,
       ) {
       return false
     }
@@ -868,32 +749,20 @@ fn client_infer_source_tuple_matches(
   identity : @query.CapturedSourceRelationIdentity,
   original : ClientInferSourceOriginal,
   slot : Int32,
-  direct~ : ClientDirectAcquisitionOccurrences? = None,
+  direct : ClientDirectAcquisitionOccurrences,
 ) -> Bool {
   match original {
     Query(requirement) => {
-      let task = match direct {
-        None => slot
-        Some(inputs) => {
-          guard client_direct_acquisition_binding_at(inputs, slot)
-            is Some(CaptureTask(task)) else {
-            return false
-          }
-          task
-        }
+      guard client_direct_acquisition_binding_at(direct, slot)
+        is Some(CaptureTask(task)) else {
+        return false
       }
       client_captured_task_tuple_matches(
         owner, source, identity, requirement, task,
       )
     }
     Whole(acquisition) => {
-      let checked = match direct {
-        Some(_) => direct
-        None =>
-          select_client_direct_acquisition_occurrences(owner, 1000000).to_option()
-      }
-      guard checked is Some(inputs) &&
-        client_direct_acquisition_occurrence_at(inputs, slot)
+      guard client_direct_acquisition_occurrence_at(direct, slot)
         is Some((stage, input, task)) &&
         client_source_acquisition_matches_program(
           owner, stage, input, acquisition,

@@ -62,12 +62,18 @@ fn bind_client_keyed_captured_source_metadata(
     @row_host.row_captured_inputs_source_at(composed.captures, index)
     is Some(same_source) &&
     physical_equal(source, same_source) &&
+    select_client_direct_acquisition_occurrences(
+      client_composed_keyed_original_program(composed),
+      1000000,
+    )
+    is Ok(direct) &&
     client_infer_source_tuple_matches(
       client_composed_keyed_original_program(composed),
       source,
       identity,
       original,
       index,
+      direct,
     ) &&
     client_keyed_left_available(lookup.left) else {
     return Err(Assembly("foreign_captured_source_metadata"))

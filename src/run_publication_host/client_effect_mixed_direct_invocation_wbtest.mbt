@@ -269,12 +269,7 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
     ] {
     assert_true(
       client_infer_source_tuple_matches(
-        owner,
-        capture,
-        identity,
-        original,
-        slot,
-        direct=Some(direct),
+        owner, capture, identity, original, slot, direct,
       ),
     )
     assert_false(
@@ -284,7 +279,7 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
         identity,
         original,
         (slot + 1) % 3,
-        direct=Some(direct),
+        direct,
       ),
     )
   }

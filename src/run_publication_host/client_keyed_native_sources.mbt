@@ -266,7 +266,7 @@ fn build_client_keyed_native_source_evidence(
     identity,
     original,
     index,
-    direct=Some(direct),
+    direct,
   ) else {
     return Err(ForeignLeft)
   }

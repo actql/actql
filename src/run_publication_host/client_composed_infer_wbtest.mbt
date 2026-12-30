@@ -490,6 +490,39 @@ test "historical INFER source scope follows the original checked Result through 
       resolved[0].1.source_data_policy_cid,
       original.source_data_policy_cid,
     )
+    let (capture, identity, requirement, evidence, logical) = pure_three_source_capture(
+      prepared,
+      0,
+      Ref(true),
+    )
+    let admit = occurrence => {
+      admit_client_infer_composed_sources(
+        occurrence,
+        [capture],
+        [identity],
+        [requirement],
+        [logical],
+        [evidence],
+        "sha256:" + "a".repeat(64),
+        "2026-11-11T00:00:00.000Z",
+        "2026-11-11T00:00:02.000Z",
+      )
+    }
+    let admitted = admit(occurrence).unwrap()
+    assert_true(client_infer_composed_sources_matches(admitted, occurrence))
+    assert_eq(admitted.inputs.length(), 1)
+    assert_eq(admitted.inputs[0].name, resolved[0].0)
+    assert_true(physical_equal(admitted.inputs[0].source, capture))
+    assert_true(physical_equal(admitted.inputs[0].identity, identity))
+    let foreign = prepare_effect_free_client_program(
+      document + stages.join(",") + ending,
+      Json,
+      client_composed_effect_test_environment(base),
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+    let other = prepared_client_composed_infer_occurrence(foreign).unwrap()
+    assert_true(admit(other) is Err(ForeignInput))
   }
 }
 
