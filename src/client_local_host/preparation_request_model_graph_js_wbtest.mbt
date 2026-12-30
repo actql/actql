@@ -3478,9 +3478,25 @@ fn request_captured_models_original_case(
   recovered~ : Bool = false,
   read_headroom~ : (Bool, Int64)? = None,
   whole_position~ : Int32? = None,
+  residual_position~ : Int32? = None,
 ) -> Unit raise {
-  let row_document =
+  let base_row_document =
     #|{"version":"actql/0.1","id":"request-two-captured-models","stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"classify","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"classify-second","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"classify","result":"rows"}},"second":{"from":{"stage":"classify-second","result":"rows"}}}}
+  let row_document = if residual_position is Some(position) {
+    let prefix =
+      #|{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}}
+    let residual =
+      #|{"select":["id","amount"],"as":"selected"},{"from":"selected","derive":{"extra":{"literal":1}},"as":"derived"}],"results":{"rows":{"from":"derived","fields":["id","amount"]}}}
+    let parts = base_row_document.split(prefix).to_array()
+    assert_eq(parts.length(), 3)
+    parts[0].to_owned() +
+    (if position == 0 { residual } else { prefix }) +
+    parts[1].to_owned() +
+    (if position == 1 { residual } else { prefix }) +
+    parts[2].to_owned()
+  } else {
+    base_row_document
+  }
   let native_document =
     #|{"version":"actql/0.1","id":"request-native-source-two-models","stages":[{"id":"input","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"first","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"steps":[{"from":"rows","derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"steps":[{"from":"rows","derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
   let whole_document =
@@ -3615,9 +3631,50 @@ fn request_captured_models_original_case(
       is Err(Preparation(ForeignOriginal)),
     )
   }
-  assert_eq(has_query, !native && !whole)
+  assert_eq(has_query, !native && !whole && residual_position is None)
   if !native {
     assert_eq(selected_positions.val, 2)
+  }
+  if residual_position is Some(position) {
+    assert_eq(sources.length(), 2)
+    let graph = @publication_host.prepared_client_graph(prepared)
+    let complete = sources.map(route => {
+      guard route is @sourceviews.WholeInputRoute(original) else {
+        fail("the capture cannot discharge the requested output port")
+      }
+      original
+    })
+    let physical = @strategy.prepare_source_inputs_dag(graph, complete).unwrap()
+    for index in 0..<2 {
+      let (stage, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
+        direct, index,
+      ).unwrap()
+      assert_false(physical.is_capture_task(task))
+      assert_eq(
+        @strategy.graph_stage_target_task(
+          physical,
+          stage,
+          @pipeline.Step(if index == position { 2 } else { 1 }),
+        ),
+        Some(task),
+      )
+      assert_eq(
+        @strategy.graph_stage_target_task(physical, stage, @pipeline.Step(0)),
+        None,
+      )
+    }
+    assert_true(
+      @publication_host.bind_client_direct_model_source_routes(
+        direct,
+        [sources[1], sources[0]],
+        _ => true,
+      )
+      is Err(ForeignRequest),
+    )
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+    return
   }
   if whole_position is Some(position) {
     assert_eq(sources.length(), 2)
@@ -4494,6 +4551,17 @@ fn request_captured_models_original_case(
 test "Model Request retains Query and Whole routes at both original positions" {
   for index in 0..<2 {
     request_captured_models_original_case(false, whole_position=Some(index))
+  }
+}
+
+///|
+test "Model Request executes the checked residual output before lending either original position" {
+  for position in 0..<2 {
+    request_captured_models_original_case(
+      false,
+      whole_position=Some(1 - position),
+      residual_position=Some(position),
+    )
   }
 }
 

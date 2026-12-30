@@ -1124,6 +1124,8 @@ pub fn seal_task_numeric_reductions(CapturedDAG, TaskExecution) -> Bool
 
 pub fn select_captured_managed_registration(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration) -> Result[Unit, RunIssue]
 
+pub fn select_checked_source_acquisition_route(@physical_strategy.CheckedDAG, Int32, @sourceview_resolution.PipelineRequests, Int32, @ref.Ref[Int32]) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @sourceview_resolution.SourceAcquisitionRouteIssue]
+
 pub fn settle_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn settle_resident_environment(CapturedDAG, ResidentEnvironment) -> Result[Unit, @physical_resources.LedgerIssue]

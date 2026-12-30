@@ -968,7 +968,13 @@ fn infer_scope_expected_whole_sources(
       return Err(ForeignInput)
     }
     let facts = match
-      @acquisition.select_source_acquisition_route(requests, input, 1000000) {
+      @strategy.select_checked_source_acquisition_route(
+        owner.graph,
+        stage,
+        requests,
+        input,
+        Ref(1000000),
+      ) {
       Ok(@acquisition.QueryRoute(acquisition)) =>
         @planning.query_acquisition_source_evidence_facts(acquisition)
       Ok(@acquisition.WholeInputRoute(acquisition)) => {

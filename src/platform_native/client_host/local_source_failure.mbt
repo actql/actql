@@ -386,6 +386,27 @@ fn finish_original_local_source_failure(file : NativeLocalFileRun) -> Bool {
 }
 
 ///|
+/// Transfer the original failed Source Work to the shared post-return stop.
+fn NativeLocalFileRun::retain_source_failure(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  failed : NativeClientRelationFileWorkFailure,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  now : () -> String,
+) -> Unit {
+  if failed.failed_acquisition is Some(source) {
+    self.acquisition_failure = Some(
+      operation.receiver.capture.defer_late_source_failure(
+        operation, source, publisher, reference, compiled, now,
+      ),
+    )
+    failed.failed_acquisition = None
+  }
+}
+
+///|
 /// Resume only the original failed work after its physical close.
 /// Keep the original owner until the terminal Write is confirmed.
 fn NativeLocalJournalCapture::defer_late_source_failure(

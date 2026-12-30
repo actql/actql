@@ -1054,6 +1054,25 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             content_publication.map(value => (value.0, reference))
           })
       }
+      if settlement_terminal is Some((publisher, reference)) &&
+        failure.failed_acquisition is Some(_) &&
+        works
+        .iter()
+        .all(work => {
+          !work.has_new_model_entry &&
+          !work.entry_recording &&
+          work.entry_issue is None
+        }) {
+        self.retain_source_failure(
+          operation,
+          failure,
+          publisher,
+          reference,
+          reads.compiled,
+          clock,
+        )
+        return Err(failure.issue())
+      }
       if failure.issue() is LocalExecution(Fenced) &&
         failure.model_start is Some(start) &&
         settlement_terminal is Some((publisher, reference)) {

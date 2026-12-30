@@ -409,9 +409,32 @@ test "Source failure waits for the same physical close before retrying its termi
   let saved = finish(operations).unwrap().unwrap()
   assert_eq(close_attempts.val, 3)
   assert_true(saved.is_unpublished_terminal())
-  assert_true(saved.wire().contains("\"status\":\"failed\""))
+  assert_true(
+    saved.owner_observation()
+    is Some({ status: Failed, physical_stop_confirmed: true, .. }),
+  )
   assert_eq(saved.control_revision(), start.observed_revision + 1L)
   assert_true(observe() is Ok(AlreadyTerminal))
+  let reopened = epoch_test_database(name)
+  defer reopened.close_checked().unwrap()
+  let cold_journal = open_native_client_run_journal(reopened, 8).unwrap()
+  let cold_reads = standalone_journal_access(reopened).reads
+  let (stored_reference, stored_run) = cold_journal
+    .transaction_with_reads(
+      () => {
+        cold_journal.saved_run_state_locked(
+          reference,
+          request,
+          reads=Some(cold_reads),
+        )
+      },
+      reads=Some(cold_reads),
+    )
+    .unwrap()
+  let cold = restore_native_saved_run_state(stored_reference, stored_run).unwrap().0.unwrap()
+  assert_eq(cold.wire(), saved.wire())
+  assert_eq(cold.control_revision(), saved.control_revision())
+  assert_false(cold_journal.claim_physical_start(request, true).unwrap())
   database.close_checked().unwrap()
 }
 

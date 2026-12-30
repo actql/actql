@@ -804,6 +804,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
+          failed_acquisition=failed_start(
+            issue,
+            None,
+            owner.placed_execution,
+            true,
+          ),
           cleanup=Some(() => owner.close_children()),
         ),
       )
@@ -938,6 +944,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       acquisition_failure is Some(_) ||
       owner.placed_execution ||
       deterministic_compute ||
+      (
+        access.base.primary is None &&
+        model_failure_holder.bind(value => value.val) is Some(_)
+      ) ||
       cancellation_requested() ||
       (
         model_graphs is None &&

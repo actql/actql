@@ -49,16 +49,9 @@ fn append_checked_local_unit_result_ports(
 ) -> Result[Unit, RunIssue] {
   for index in 0..<@ports.port_count(publications) {
     let port = @ports.port_at(publications, index).unwrap()
-    // A captured Unit can also publish a later computed Result. Resolve its
-    // exact checked target before falling back to that Unit's Source task.
-    // The ordinary pin still checks the original owner, target and lifetime.
-    let selected = match
-      graph_stage_target_task(graph, stage, @ports.port_target(port)) {
-      Some(task) => Some(task)
-      None if graph.is_capture_task(stage) => Some(stage)
-      None => None
-    }
-    guard selected is Some(task) && graph.owners_at(task) is Some(owner) else {
+    guard graph_stage_target_task(graph, stage, @ports.port_target(port))
+      is Some(task) &&
+      graph.owners_at(task) is Some(owner) else {
       return Err(ForeignCandidate)
     }
     let name = @ports.name(@ports.port_result(port))

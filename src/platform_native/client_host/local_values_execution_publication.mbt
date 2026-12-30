@@ -537,19 +537,14 @@ async fn[E] NativePurePublication::stage_acquired(
         Ok(_) => None
         Err(failure) => {
           let stopped = failure.take_closed_acquisition()
-          if failure.failed_acquisition is Some(source) {
-            original.acquisition_failure = Some(
-              self.journal.defer_late_source_failure(
-                operation,
-                source,
-                publisher,
-                selection.original.reference,
-                run.compiled,
-                now,
-              ),
-            )
-            failure.failed_acquisition = None
-          }
+          original.retain_source_failure(
+            operation,
+            failure,
+            publisher,
+            reference,
+            run.compiled,
+            now,
+          )
           stopped
         }
       }

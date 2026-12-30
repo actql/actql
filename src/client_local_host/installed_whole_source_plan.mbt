@@ -221,10 +221,13 @@ fn select_installed_source_input_graph(
     is Some(requests) else {
     return Err(SourceAcquisition(@publication_host.MissingRequests))
   }
-  @sourceviews.select_source_acquisition_route(requests, source_index, max_work).map_err(issue => {
-      SourceRoute(issue)
-    },
-  )
+  @strategy.select_checked_source_acquisition_route(
+    graph,
+    stage,
+    requests,
+    source_index,
+    Ref(max_work),
+  ).map_err(issue => SourceRoute(issue))
 }
 
 ///|

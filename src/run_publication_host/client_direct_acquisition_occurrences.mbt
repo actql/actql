@@ -192,10 +192,12 @@ fn client_direct_acquisition_occurrence_coordinate(
   }
   remaining.val -= tasks
   let route = match
-    @acquisition.select_source_acquisition_route(
+    @strategy.select_checked_source_acquisition_route(
+      graph,
+      subject.stage,
       requests,
       subject.input,
-      remaining.val,
+      remaining,
     ) {
     Ok(value) => value
     Err(@acquisition.QueryShape(@acquisition.WorkLimit))
@@ -204,22 +206,18 @@ fn client_direct_acquisition_occurrence_coordinate(
     Err(_) => return Err(UnsupportedShape)
   }
   let (target, pipeline, source_input) = match route {
-    @acquisition.QueryRoute(acquisition) => {
-      remaining.val -= @acquisition.query_acquisition_work(acquisition)
+    @acquisition.QueryRoute(acquisition) =>
       (
         @acquisition.query_acquisition_capture(acquisition),
         @acquisition.query_acquisition_pipeline(acquisition),
         false,
       )
-    }
-    @acquisition.WholeInputRoute(acquisition) => {
-      remaining.val -= @acquisition.source_acquisition_work(acquisition)
+    @acquisition.WholeInputRoute(acquisition) =>
       (
         @acquisition.source_acquisition_input(acquisition),
         @acquisition.source_acquisition_pipeline(acquisition),
         true,
       )
-    }
   }
   let task = match target {
     @pipeline.Step(step) =>

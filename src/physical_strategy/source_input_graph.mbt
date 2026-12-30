@@ -1,4 +1,60 @@
 ///|
+/// Select an original Source acquisition against the checked output demands
+/// on its owning task. A capture delivers only its own output port.
+pub fn select_checked_source_acquisition_route(
+  graph : CheckedDAG,
+  stage : Int32,
+  requests : @acquisition.PipelineRequests,
+  source : Int32,
+  remaining : Ref[Int32],
+) -> Result[
+  @acquisition.SourceAcquisitionRoute,
+  @acquisition.SourceAcquisitionRouteIssue,
+] {
+  guard @context.program_identity_stage_requests(
+      @checked.source_identity(graph.program),
+      stage,
+    )
+    is Some(original) &&
+    physical_equal(requests, original) else {
+    return Err(@acquisition.SourceInput(@acquisition.UnboundRequest))
+  }
+  let route = @acquisition.select_source_acquisition_route(
+    requests,
+    source,
+    remaining.val,
+  )
+  match route {
+    Ok(@acquisition.WholeInputRoute(input)) => {
+      remaining.val -= @acquisition.source_acquisition_work(input)
+      route
+    }
+    Ok(@acquisition.QueryRoute(query)) => {
+      remaining.val -= @acquisition.query_acquisition_work(query)
+      let capture = @acquisition.query_acquisition_capture(query)
+      guard capture is @pipeline.Step(step) &&
+        graph_stage_operation_task(graph, stage, step) is Some(task) else {
+        return Err(@acquisition.QueryShape(@acquisition.UnboundRequest))
+      }
+      if graph.data.length() > remaining.val {
+        return Err(@acquisition.QueryShape(@acquisition.WorkLimit))
+      }
+      remaining.val -= graph.data.length()
+      if !graph.data.any(edge => edge.producer == task && edge.target != capture) {
+        return route
+      }
+      @acquisition.derive_source_acquisition(requests, source, remaining.val)
+      .map(input => {
+        remaining.val -= @acquisition.source_acquisition_work(input)
+        @acquisition.WholeInputRoute(input)
+      })
+      .map_err(issue => @acquisition.SourceInput(issue))
+    }
+    Err(_) => route
+  }
+}
+
+///|
 /// Physical view of the same checked computation after whole Source input
 /// acquisition. The original root still executes all authored operations;
 /// no capture Step or completed task is fabricated. The initial implementation
