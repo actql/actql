@@ -174,10 +174,8 @@ test "one submitted Model Program selects the adopted route before dispatch and 
   let profile = @environment.install_model_mock_profile(
     @host.client_local_model_task_limits(),
   ).unwrap()
-  let unregistered = native_local_model_registrations(
-    None : (@environment.ModelMockProfile?, Array[String])?,
-    [],
-  )
+  let no_project : (@environment.ModelMockProfile?, Array[String])? = None
+  let unregistered = native_local_model_registrations(no_project, [])
   assert_true(
     unregistered.pure_route(
       http_available=true, registered_available=false, mock_available=true,
