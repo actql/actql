@@ -315,53 +315,39 @@ fn issue_selected_client_effect_compilation(
     @pipeline.starts_with_values(
       @lower.pipeline(@lower.bound_preparation(first)),
     )
-  let prefix = @strategy.graph_captured_prefix(graph)
-  // Acquired roots may feed further checked Local Units. Their actual graph
-  // edges, not the number of consumers, bind every input occurrence.
-  let mut acquired = prefix >= 1 && prefix <= units
-  if acquired {
-    // Acquisition coordinates come from the checked Direct originals. A
-    // complete Input can precede authored joins without becoming a Query Step.
-    acquired = select_client_effect_direct_acquisition_occurrences(
-        owner, 1000000,
-      )
-      .map(value => {
-        let count = client_direct_acquisition_occurrence_count(value)
-        if count == 0 {
-          return false
-        }
-        for index in 0..<count {
-          let (stage, input, _) = client_direct_acquisition_occurrence_at(
-            value, index,
-          ).unwrap()
-          guard @context.program_identity_stage_requests(
-              @checked.source_identity(@strategy.graph_program(graph)),
-              stage,
-            )
-            is Some(requests) else {
-            return false
+  // A Direct occurrence proves its owning capture task or receiving port,
+  // including a supplied port after a local generator in the same DAG.
+  let acquired = select_client_effect_direct_acquisition_occurrences(
+      owner,
+      client_standard_effect_computation_limits().effects.max_work,
+    )
+    .map(value => {
+      let count = client_direct_acquisition_occurrence_count(value)
+      if count == 0 {
+        return false
+      }
+      for index in 0..<count {
+        match client_direct_acquisition_binding_at(value, index) {
+          Some(SupplyPort(_, _)) => ()
+          Some(CaptureTask(_)) => {
+            let (stage, input, _) = client_direct_acquisition_occurrence_at(
+              value, index,
+            ).unwrap()
+            if prepare_client_query_acquisition_shape(
+                client_effect_program_view(owner),
+                stage,
+                input,
+              )
+              is Err(_) {
+              return false
+            }
           }
-          match
-            @strategy.select_checked_source_acquisition_route(
-              graph, stage, requests, input, 1000000,
-            ).0 {
-            Ok(@acquisition.WholeInputRoute(_)) => ()
-            Ok(@acquisition.QueryRoute(_)) =>
-              if prepare_client_query_acquisition_shape(
-                  client_effect_program_view(owner),
-                  stage,
-                  input,
-                )
-                is Err(_) {
-                return false
-              }
-            Err(_) => return false
-          }
+          None => return false
         }
-        true
-      })
-      .unwrap_or(false)
-  }
+      }
+      true
+    })
+    .unwrap_or(false)
 
   if !source_free && !acquired {
     return Err(UnsupportedProgram)

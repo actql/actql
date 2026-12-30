@@ -1,6 +1,6 @@
 ///|
 /// Select an original Source acquisition against the checked output demands
-/// on its owning task. A capture delivers only its own output port.
+/// on its owning task. Only a checked capture task can deliver a Query output.
 pub fn select_checked_source_acquisition_route(
   graph : CheckedDAG,
   stage : Int32,
@@ -45,7 +45,8 @@ pub fn select_checked_source_acquisition_route(
         return (Err(@acquisition.QueryShape(@acquisition.WorkLimit)), remaining)
       }
       let remaining = remaining - graph.data.length()
-      if !graph.data.any(edge => edge.producer == task && edge.target != capture) {
+      if graph.is_capture_task(task) &&
+        !graph.data.any(edge => edge.producer == task && edge.target != capture) {
         return (route, remaining)
       }
       match
@@ -121,12 +122,13 @@ pub fn prepare_source_input_dag(
 ///|
 /// Bind complete Direct inputs to their original task/input coordinates. Task
 /// numbering and all authored operations remain those of the checked graph.
+/// A local generator can precede a receiving task without a captured prefix.
 pub fn prepare_source_inputs_dag(
   original : CheckedDAG,
   acquisitions : Array[@acquisition.SourceAcquisition],
   captures~ : Array[(@acquisition.QueryAcquisition, Int32)] = [],
 ) -> Result[CheckedDAG, GraphIssue] {
-  if original.captured_prefix < 1 || acquisitions.is_empty() {
+  if acquisitions.is_empty() {
     return Err(UnsupportedIncoming(0))
   }
   let targets = original.targets.copy()
@@ -233,7 +235,7 @@ pub fn source_inputs_dag_matches_original(
   original : CheckedDAG,
 ) -> Bool {
   if !(graph.captured_prefix <= original.captured_prefix &&
-    !graph.source_free_root &&
+    graph.source_free_root == original.source_free_root &&
     physical_equal(graph.program, original.program) &&
     physical_equal(graph.owners, original.owners) &&
     physical_equal(graph.original_tasks, original.original_tasks) &&

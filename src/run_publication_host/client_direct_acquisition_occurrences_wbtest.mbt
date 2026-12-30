@@ -120,6 +120,58 @@ test "Direct occurrence selection preserves Effect ownership without granting Pu
 }
 
 ///|
+test "Effect Direct input after Values supplies its original receiving port" {
+  let values =
+    #|{"id":"seed","inputs":{},"steps":[{"as":"v","values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]}}],"results":{"rows":{"from":"v","fields":["value"]}}},
+  let authored =
+    #|"id":"apply","inputs":{"input":{"result":{"stage":"source","result":"out"}}},"steps":[{"select":["value"],"as":"selected"}]
+  let joined =
+    #|"id":"apply","inputs":{"seed_rows":{"result":{"stage":"seed","result":"rows"}},"source_rows":{"result":{"stage":"source","result":"out"}}},"steps":[{"from":"seed_rows","as":"selected","join":{"with":"source_rows","kind":"inner","max_output_rows":10,"on":[{"left":"value","right":"value"}],"select":{"value":"right.value"}}}]
+  let document = bound_effect_source_document
+    .replace(old="\"stages\":[", new="\"stages\":[" + values)
+    .replace(old=authored, new=joined)
+  let environment = source_input_program_environment()
+  let limits = client_standard_effect_computation_limits()
+  let prepared = prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let graph = client_effect_program_view(prepared).graph
+  assert_eq(@strategy.graph_captured_prefix(graph), 0)
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    prepared,
+    limits.effects.max_work,
+  ).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+  assert_eq(client_direct_acquisition_occurrence_at(direct, 0), Some((1, 0, 1)))
+  assert_eq(
+    client_direct_acquisition_binding_at(direct, 0),
+    Some(SupplyPort(1, 0)),
+  )
+  let source = prepare_client_effect_source_acquisition(prepared, 1, 0).unwrap()
+  let supplied = @strategy.prepare_source_inputs_dag(graph, [source]).unwrap()
+  assert_true(@strategy.source_inputs_dag_matches_original(supplied, graph))
+  assert_true(@strategy.graph_ordered_inputs_complete(supplied))
+  assert_false(supplied.is_capture_task(1))
+  let foreign = prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let replaced = prepare_client_effect_source_acquisition(foreign, 1, 0).unwrap()
+  assert_true(@strategy.prepare_source_inputs_dag(graph, [replaced]) is Err(_))
+}
+
+///|
 test "Direct occurrence selection retains unfiltered Input without manufacturing a Query capture" {
   let prepared = source_input_unfiltered_program()
   let selected = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
