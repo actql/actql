@@ -571,17 +571,16 @@ test('saved Story discards a delayed read or failure after its presentation scop
 test('saved Run Plan refuses each foreign Run reference dimension and malformed envelope', async () => {
   const expected = ref();
   const good = savedPlanReply(expected, fixture());
-  for (const bad of [
-    {...good, run_ref: {...expected, namespaceId: 'foreign'}},
-    {...good, run_ref: {...expected, authorityScopeCid: cid('c')}},
-    {...good, run_ref: {...expected, runDefinitionCid: cid('c')}},
-    {...good, version: 'foreign'},
-    {...good, extra: true},
-    {...good, plan_view: {...good.plan_view, compiled_plan_cid: cid('c')}},
-  ]) {
+  for (const [caseName, bad, code] of [
+    ['namespace', {...good, run_ref: {...expected, namespaceId: 'foreign'}}, 'ExplorerInvalidExplanation'],
+    ['authority scope', {...good, run_ref: {...expected, authorityScopeCid: cid('c')}}, 'ExplorerInvalidExplanation'],
+    ['Run definition', {...good, run_ref: {...expected, runDefinitionCid: cid('c')}}, 'ExplorerInvalidExplanation'],
+    ['version', {...good, version: 'foreign'}, 'ExplorerInvalidExplanation'],
+    ['unknown field', {...good, extra: true}, 'ExplorerInvalidExplanation'],
+    ['compiled Plan CID', {...good, plan_view: {...good.plan_view, compiled_plan_cid: cid('c')}}, 'ExplorerInvalidPlan'],
+  ] as const) {
     await assert.rejects(readExistingRunPlan(attachedClient({attach() {return {explain() {return bad;}};}}),
-      expected, ticket()), error => error instanceof Error && 'code' in error &&
-        (error.code === 'ExplorerInvalidExplanation' || error.code === 'ExplorerInvalidPlan'));
+      expected, ticket()), {code}, caseName);
   }
 });
 
