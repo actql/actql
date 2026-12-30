@@ -727,9 +727,10 @@ test "Native canonical Journal reopens preparing intent and refuses a changed co
         guard capture.lookup_submitted_intent_by_request_id_in_original_read(
             principal, connection, scope, request_id, 1002.0,
           )
-          is Ok(Some(Submitted(original))) else {
+          is Ok(Some(selected)) else {
           abort("Missing preparing Submission original")
         }
+        let original = selected.record
         let body = native_client_submitted_intent(original)
         if @host.client_submitted_intent_wire(body) !=
           @host.client_submitted_intent_wire(intent) ||

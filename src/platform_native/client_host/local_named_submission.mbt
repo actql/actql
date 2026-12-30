@@ -222,3 +222,84 @@ pub fn NativeLocalJournalCapture::require_submitted_run_read_in_original_read(
   )
   .map(_ => ())
 }
+
+///|
+/// A retained preparation refusal, after the original RunRead has been checked.
+pub struct NativeLocalSavedPreparationRefusal {
+  problem : (String, String)
+  phase : String
+}
+
+///|
+fn[Issue] select_saved_preparation_refusal(
+  record : NativeClientSubmittedIntentRecord,
+  scope : String,
+  require_current_run_read : () -> Result[Unit, Issue],
+  authorization_denied : Issue,
+  custody_lost : Issue,
+) -> Result[NativeLocalSavedPreparationRefusal, Issue] {
+  guard record.reference.epoch.authority_scope_cid == scope else {
+    return Err(authorization_denied)
+  }
+  require_current_run_read().bind(_ => {
+    guard native_client_submitted_preparation_problem(record) is Some(problem) else {
+      return Err(custody_lost)
+    }
+    Ok({
+      problem,
+      phase: native_client_submitted_preparation_refusal_phase(record),
+    })
+  })
+}
+
+///|
+/// Disclose a saved refusal only through the current RunRead of the same
+/// Submission scope. Submit permission alone cannot disclose the history.
+pub fn NativeLocalJournalCapture::read_saved_preparation_refusal_in_original_read(
+  self : Self,
+  record : NativeClientSubmittedIntentRecord,
+  scope : String,
+  principal : String,
+  connection : String,
+  https_write : NativeLocalConfiguredHttpsWrite?,
+) -> Result[NativeLocalSavedPreparationRefusal, NativeLocalAdoptionIssue] {
+  select_saved_preparation_refusal(
+    record,
+    scope,
+    () => {
+      self
+      .admit_submitted_run_read_in_original_read(
+        scope, principal, connection, https_write,
+      )
+      .map(_ => ())
+    },
+    NativeLocalAdoptionIssue::Journal(AuthorizationDenied),
+    NativeLocalAdoptionIssue::CustodyLost,
+  )
+}
+
+///|
+/// Compatibility lookup on the standalone Host uses its original RunRead
+/// and the same saved refusal projection.
+pub fn NativeLocalHostConnection::read_saved_preparation_refusal(
+  self : Self,
+  crypto : @crypto.Library,
+  record : NativeClientSubmittedIntentRecord,
+  scope : String,
+  principal : String,
+  connection : String,
+) -> Result[NativeLocalSavedPreparationRefusal, NativeClientRunJournalIssue] {
+  select_saved_preparation_refusal(
+    record,
+    scope,
+    () => {
+      if saved_run_selection_current(self, crypto, principal, connection, scope) {
+        Ok(())
+      } else {
+        Err(NativeClientRunJournalIssue::AuthorizationDenied)
+      }
+    },
+    NativeClientRunJournalIssue::AuthorizationDenied,
+    NativeClientRunJournalIssue::CustodyLost,
+  )
+}

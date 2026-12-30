@@ -143,9 +143,13 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   // may restore its Environment from the reopened original Read.
   let environment = if resumed_input is Some(_) &&
     configuration.environment is None {
-    local_resume_environment(capture, configuration)
+    local_command_project_source_environment(
+      local_resume_base_environment(capture, configuration),
+      Some(capture),
+      settings,
+    )
   } else {
-    local_command_project_environment(
+    local_command_project_source_environment(
       configuration.checked_environment(),
       Some(capture),
       settings,
@@ -542,22 +546,38 @@ fn LocalCommandPreparationOriginal::command_source_context(
 ) raise ClientStop {
   let settings = configuration.settings
   let environment = registered.environment
-  let declarations = if self.project.bind(project => project.mock_declarations)
-    is Some(mock) &&
-    selected is None {
+  let mock = self.project.bind(project => project.mock_declarations)
+  let declarations = if mock is Some(original) {
     guard !self.closing &&
       !self.closed &&
-      !mock.closing &&
-      !mock.retired &&
-      mock.model_failure is None &&
-      mock.model_environment is Some((_, original, _)) &&
-      physical_equal(original, environment) else {
+      !original.closing &&
+      !original.retired &&
+      original.model_failure is None &&
+      original.source_environment is Some((_, mock_sources)) &&
+      @checked.checking_environment_matches_retained_base(
+        mock_sources, environment,
+      ) else {
       stop("InvalidProjectBindings")
     }
-    Some(mock.borrowed_declarations())
+    Some(original.borrowed_declarations())
   } else {
     self.file.declared_sources()
   }
+  let model_failure = Ref(None)
+  let bind_mock = mock.map(original => {
+    environment => {
+      original
+      .bind_checked_request_mock_environment(
+        environment,
+        capture,
+        settings.principal,
+      )
+      .map_err(issue => {
+        model_failure.val = Some(issue)
+        @local_host.NativeLocalAdoptionIssue::CustodyLost
+      })
+    }
+  })
   match
     self.file.prepare_adopted_source_context(
       capture,
@@ -580,9 +600,14 @@ fn LocalCommandPreparationOriginal::command_source_context(
       static_request~,
       describe_site~,
       registered=self.runtime.map(runtime => (registered, runtime)),
+      admit_mock_environment=bind_mock,
       physical_workspace=native_project_directory_workspace(),
     ) {
     Ok(result) => result
+    Err(_) if model_failure.val is Some(issue) => {
+      self.retain_primary(CommandProjectMock(issue))
+      stop("InvalidProjectBindings")
+    }
     Err(issue) => local_command_file_preparation_failure(self, issue)
   }
 }

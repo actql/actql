@@ -101,6 +101,38 @@ fn NativeLocalJournalCapture::current_original_mock_task(
 }
 
 ///|
+/// Reuse only the checked base from this Project's installation and the same
+/// Account profile. Each Model Task still requires its current infer grant.
+pub fn NativeLocalJournalCapture::require_original_mock_environment_in_original_read(
+  self : Self,
+  retained_base : @checked.CheckEnvironment,
+  candidate : @checked.CheckEnvironment,
+  account_profile : @authorization.BootstrapProfile,
+  principal : String,
+  count : Int32,
+  borrow_installation : (Int32) -> @model.ModelMockInstallation?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard original_mock_account_matches(
+    self.configuration_in_original_read(),
+    account_profile,
+  ) else {
+    return Err(ForeignAccount)
+  }
+  guard @checked.checking_environment_matches_retained_base(
+    retained_base, candidate,
+  ) else {
+    return Err(CustodyLost)
+  }
+  for index in 0..<count {
+    if self.current_original_mock_task(principal, borrow_installation(index))
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 fn original_mock_account_matches(
   account : Result[
     @authorization.AdmittedAccountConfiguration,

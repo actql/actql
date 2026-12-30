@@ -201,14 +201,10 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(code, classification) => {
-            guard local_captured_run_operation_allowed(
-              capture, settings, scope, "read",
-            ) else {
-              stop("LocalSubmissionAuthorizationDenied")
-            }
-            local_stop_recorded_preparation_refusal(code, classification)
-          }
+          PreparationRefused(_, _) =>
+            local_stop_saved_preparation_refusal(
+              capture, settings, scope, record,
+            )
           AwaitingAdmission if name is Some(_) =>
             stop("LocalSubmissionAcceptanceUnknown")
           AwaitingAdmission => ()
@@ -285,7 +281,9 @@ async fn local_submission_start(
         return business.original.local_held_request_reply(host, record)
       Ok(ExistingRun(_, _, Some(saved))) => return local_saved_run_reply(saved)
       Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
-      Ok(RefusedPreparation(record, _)) => {
+      Ok(RefusedPreparation(record, false)) =>
+        local_stop_saved_preparation_refusal(capture, settings, scope, record)
+      Ok(RefusedPreparation(record, true)) => {
         guard @local_host.native_local_submission_record_phase(record)
           is PreparationRefused(code, classification) else {
           stop("LocalSubmissionAcceptanceUnknown")
@@ -305,8 +303,10 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(code, classification) =>
-            local_stop_recorded_preparation_refusal(code, classification)
+          PreparationRefused(_, _) =>
+            local_stop_saved_preparation_refusal(
+              capture, settings, scope, record,
+            )
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")

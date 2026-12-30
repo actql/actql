@@ -275,11 +275,7 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     None
   }
   let base = match
-    self
-    .prepare_input_environment(journal, runtime, context, principal)
-    .bind(environment => {
-      journal.borrow_adopted_sdk_mock_environment(environment, principal)
-    }) {
+    self.prepare_input_environment(journal, runtime, context, principal) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -301,6 +297,9 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     https_visibility~,
     describe_site~,
     registered=context.registered_effect.map(effect => (effect, runtime)),
+    admit_mock_environment=Some(environment => {
+      journal.borrow_adopted_sdk_mock_environment(environment, principal)
+    }),
   )
   .map(result => result.0)
 }
@@ -326,6 +325,10 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   physical_workspace~ : Int64 = 0L,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : NativeLocalSiteInventory? = None,
+  admit_mock_environment~ : ((@checked.CheckEnvironment) -> Result[
+    @checked.CheckEnvironment,
+    NativeLocalAdoptionIssue,
+  ])? = None,
   registered~ : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)? = None,
 ) -> Result[
   (
@@ -422,6 +425,14 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     https_visibility
   }
   let environment = http.map(value => value.0).unwrap_or(environment)
+  let environment = match admit_mock_environment {
+    None => environment
+    Some(admit) =>
+      match admit(environment) {
+        Ok(admitted) => admitted
+        Err(issue) => return Err(Authority(issue))
+      }
+  }
   native_local_request_source_publication(
     environment,
     declarations,

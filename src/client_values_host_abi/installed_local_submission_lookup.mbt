@@ -410,16 +410,18 @@ fn installed_local_recorded_submission_projection(
         "submissionRef": ref_json,
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
-    PreparationRefused(code, classification) =>
-      require_current_run_read().map(_ => {
+    PreparationRefused(_, _) =>
+      installed_local_read_saved_preparation_refusal(
+        journal, policy, scope, record,
+      )
+      .map_err(installed_local_submission_lookup_issue)
+      .map(refusal => {
         installed_local_preparation_problem_outcome(
           ref_json,
           intent,
-          (code, classification),
+          refusal.problem,
           refusal_report~,
-          phase=@installed_host.native_client_submitted_preparation_refusal_phase(
-            record,
-          ),
+          phase=refusal.phase,
         )
       })
   }

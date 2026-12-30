@@ -130,6 +130,13 @@ fn NativeLocalJournalCapture::confirm_initial_submission_attempt(
 }
 
 ///|
+/// The request-ID selector has already checked the current RunRead and Submit.
+pub struct NativeLocalRequestLookupRead {
+  record : NativeClientSubmittedIntentRecord
+  refusal : NativeLocalSavedPreparationRefusal?
+}
+
+///|
 /// Preserve the exact already-checked row selected by original request ID.
 /// The selector independently checks RunRead; the reply still requires Submit.
 /// Do not discard the row and repeat its clock, selection or full admission.
@@ -141,7 +148,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
   request_id : String,
   now : Double,
   namespace_id~ : String? = None,
-) -> Result[NativeClientSubmittedIntentLookup?, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalRequestLookupRead?, NativeLocalAdoptionIssue] {
   let selected = self.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -181,7 +188,24 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
     guard value is Some(record) else { return Ok(None) }
     self
     .confirm_initial_submission_attempt(record, namespace_id)
-    .map(_ => Some(Submitted(record)))
+    .bind(_ => {
+      if native_local_submission_record_phase(record)
+        is PreparationRefused(_, _) {
+        // The attempt custody check followed the request-ID selection fence.
+        // Disclose through current RunRead, using the already selected row.
+        self
+        .read_saved_preparation_refusal_in_original_read(
+          record,
+          expected_scope,
+          principal,
+          connection,
+          None,
+        )
+        .map(refusal => Some({ record, refusal: Some(refusal), }))
+      } else {
+        Ok(Some({ record, refusal: None, }))
+      }
+    })
   })
 }
 

@@ -437,7 +437,7 @@ fn LocalProjectMockDeclarations::bind_model_environment(
 // The existing caller has already selected its captured configuration/Read.
 // Keep those original bytes/current fences and supplement only the immutable
 // Project Task inventory before the SAME Request's first semantic check.
-fn local_command_project_environment(
+fn local_command_project_source_environment(
   base : @checked.CheckEnvironment,
   capture : @local_host.NativeLocalJournalCapture?,
   settings : LocalHostSettings,
@@ -478,31 +478,50 @@ fn local_command_project_environment(
     return environment
   }
   guard project.mock_declarations is Some(mock) else { return base }
-  let source = match mock.prepare_source_environment(base) {
+  match mock.prepare_source_environment(base) {
     Ok(value) => value
     Err(issue) => {
       original.retain_primary(CommandProjectMock(issue))
       stop("InvalidProjectBindings")
     }
   }
-  match
-    mock.bind_model_environment(source, () => {
-      guard capture is Some(journal) else { return Err(ForeignOriginal) }
-      journal
-      .admit_mock_model_task_environment_in_original_read(
-        source,
-        settings.principal,
-        mock.models.length(),
-        index => mock.models.get(index).bind(model => model.installation),
+}
+
+///|
+/// A final checked Source environment can borrow the exact adopted Mock Tasks,
+/// with their original execution contracts and current Account.
+fn LocalProjectMockDeclarations::bind_checked_request_mock_environment(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  capture : @local_host.NativeLocalJournalCapture,
+  principal : String,
+) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
+  guard !self.closing && !self.retired && self.model_failure is None else {
+    return Err(ForeignOriginal)
+  }
+  if self.model_environment is Some((base, checked, Some(profile))) {
+    return capture
+      .require_original_mock_environment_in_original_read(
+        base,
+        environment,
+        profile,
+        principal,
+        self.models.length(),
+        index => self.models.get(index).bind(model => model.installation),
       )
+      .map(_ => checked)
       .map_err(issue => WriteHost(issue))
-    }) {
-    Ok(value) => value
-    Err(issue) => {
-      original.retain_primary(CommandProjectMock(issue))
-      stop("InvalidProjectBindings")
-    }
   }
+  self.bind_model_environment(environment, () => {
+    capture
+    .admit_mock_model_task_environment_in_original_read(
+      environment,
+      principal,
+      self.models.length(),
+      index => self.models.get(index).bind(model => model.installation),
+    )
+    .map_err(issue => WriteHost(issue))
+  })
 }
 
 ///|

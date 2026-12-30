@@ -367,18 +367,16 @@ fn local_request_lookup(
       )
       .unwrap_or_else(() => stop("LocalRequestLookupUnavailable"))
       .unwrap_or_else(() => stop("LocalRequestHistoryUnavailable"))
-    guard observed is @local_host.Submitted(record) else {
-      stop("LocalRequestHistoryUnavailable")
-    }
     // The same Owner already checked RunRead and Submit around its one clock
     // and selected row. Keep that admitted row; do not look it up a second time.
     return local_submission_lookup_reply(
       host,
       settings,
       crypto,
-      @local_host.native_client_submitted_intent_reference(record),
+      @local_host.native_client_submitted_intent_reference(observed.record),
       scope,
-      observed,
+      Some(observed.record),
+      observed.refusal,
       capture~,
     )
   }
@@ -421,12 +419,35 @@ fn local_submission_lookup_selected(
     capture~,
     namespace_id~,
   )
-  if capture is Some(original) &&
-    observed is Submitted(record) &&
+  let refusal = if observed is Submitted(record) &&
     @local_host.native_local_submission_record_phase(record)
-    is PreparationRefused(_, _) &&
-    !local_captured_run_operation_allowed(original, settings, scope, "read") {
-    stop("LocalSubmissionLookupUnavailable")
+    is PreparationRefused(_, _) {
+    let projected = match capture {
+      Some(original) =>
+        original
+        .read_saved_preparation_refusal_in_original_read(
+          record,
+          scope,
+          settings.principal,
+          settings.connection,
+          None,
+        )
+        .to_option()
+      None =>
+        host
+        .read_saved_preparation_refusal(
+          crypto,
+          record,
+          scope,
+          settings.principal,
+          settings.connection,
+        )
+        .to_option()
+    }
+    guard projected is Some(_) else { stop("LocalSubmissionLookupUnavailable") }
+    projected
+  } else {
+    None
   }
   local_submission_lookup_reply(
     host,
@@ -434,7 +455,12 @@ fn local_submission_lookup_selected(
     crypto,
     reference,
     scope,
-    observed,
+    if observed is Submitted(record) {
+      Some(record)
+    } else {
+      None
+    },
+    refusal,
     capture~,
   )
 }
@@ -535,7 +561,8 @@ fn local_submission_lookup_reply(
   crypto : @local_crypto.Library,
   reference : @local_host.NativeClientSubmissionReference,
   scope : String,
-  observed : @local_host.NativeClientSubmittedIntentLookup,
+  observed : @local_host.NativeClientSubmittedIntentRecord?,
+  refusal : @local_host.NativeLocalSavedPreparationRefusal?,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let reference_json = @json.parse(
@@ -552,9 +579,8 @@ fn local_submission_lookup_reply(
     ),
   ])
   match observed {
-    UnresolvedSubmissionHistory =>
-      fields.set("history", Json::string("unresolved"))
-    Submitted(record) => {
+    None => fields.set("history", Json::string("unresolved"))
+    Some(record) => {
       fields.set("history", Json::string("retained"))
       fields.set(
         "intentCid",
@@ -581,18 +607,15 @@ fn local_submission_lookup_reply(
             .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnknown"))
         }
         AwaitingAdmission => fields.set("phase", Json::string("preparing"))
-        PreparationRefused(stored, category) => {
+        PreparationRefused(_, _) => {
+          guard refusal is Some(original) else {
+            stop("LocalSubmissionLookupUnavailable")
+          }
           let (code, classification) = @run_host.client_submission_problem_view(
-            stored, category,
+            original.problem.0,
+            original.problem.1,
           )
-          fields.set(
-            "phase",
-            Json::string(
-              @local_host.native_client_submitted_preparation_refusal_phase(
-                record,
-              ),
-            ),
-          )
+          fields.set("phase", Json::string(original.phase))
           fields.set("problem", {
             "code": Json::string(code),
             "classification": Json::string(classification),

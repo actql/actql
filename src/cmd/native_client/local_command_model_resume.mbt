@@ -794,11 +794,27 @@ fn local_resume_environment(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
 ) -> @checked.CheckEnvironment raise ClientStop {
-  local_command_project_environment(
+  let environment = local_command_project_source_environment(
     local_resume_base_environment(capture, configuration),
     Some(capture),
     configuration.settings,
   )
+  guard command_preparation_invocation.val is Some(owner) &&
+    owner.project.bind(project => project.mock_declarations) is Some(mock) else {
+    return environment
+  }
+  match
+    mock.bind_checked_request_mock_environment(
+      environment,
+      capture,
+      configuration.settings.principal,
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      owner.retain_primary(CommandProjectMock(issue))
+      stop("InvalidProjectBindings")
+    }
+  }
 }
 
 ///|

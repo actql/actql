@@ -486,30 +486,26 @@ fn NativeLocalJournalCapture::borrow_adopted_sdk_mock_environment(
   self : Self,
   environment : @checked.CheckEnvironment,
   principal : String,
-) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
   guard self.original_resources is Some(resources) &&
     resources.mock_project is Some(project) &&
     !project.models.is_empty() else {
     return Ok(environment)
   }
   guard project.account_profile is Some(account_profile) &&
-    original_mock_account_matches(
-      self.configuration_in_original_read(),
-      account_profile,
-    ) else {
-    return Err(Authority(ForeignAccount))
+    project.model_environment is Some((base, checked)) else {
+    return Err(CustodyLost)
   }
-  guard project.model_environment is Some((base, checked)) &&
-    @checked.checking_environment_matches_retained_base(base, environment) else {
-    return Err(Authority(CustodyLost))
-  }
-  for model in project.models {
-    if self.current_original_mock_task(principal, model.installation)
-      is Err(issue) {
-      return Err(Authority(issue))
-    }
-  }
-  Ok(checked)
+  self
+  .require_original_mock_environment_in_original_read(
+    base,
+    environment,
+    account_profile,
+    principal,
+    project.models.length(),
+    index => project.models.get(index).bind(model => model.installation),
+  )
+  .map(_ => checked)
 }
 
 ///|

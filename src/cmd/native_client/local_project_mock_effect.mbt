@@ -43,7 +43,9 @@ fn LocalProjectMockDeclarations::select_request_mock_model_task(
     self.model_failure is None &&
     self.model_environment
     is Some((_, original_environment, Some(account_profile))) &&
-    physical_equal(original_environment, environment) &&
+    @checked.checking_environment_matches_retained_base(
+      original_environment, environment,
+    ) &&
     self.model_profile is Some(profile) else {
     return Err("LocalOriginalModelUnavailable")
   }

@@ -98,7 +98,7 @@ fn local_check_context(
   let key = crypto
     .random_bytes(32)
     .unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
-  let environment = local_command_project_environment(
+  let environment = local_command_project_source_environment(
     environment, capture, settings,
   )
   let effect = match capture {

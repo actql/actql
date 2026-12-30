@@ -602,6 +602,18 @@ test "an unselected adopted local source and destination publish only authorized
             None,
             CurrentAccount,
             None,
+            admit_mock_environment=Some(candidate => {
+              guard @checked.checking_environment_matches_retained_base(
+                  original.check.environment,
+                  candidate,
+                ) &&
+                !@checked.checking_environment_matches_retained_base(
+                  base, candidate,
+                ) else {
+                return Err(CustodyLost)
+              }
+              Ok(candidate)
+            }),
             checking=true,
             static_request=true,
           )

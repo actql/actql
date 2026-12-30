@@ -268,6 +268,26 @@ fn observe_local_submission_candidate(
 }
 
 ///|
+fn[T] local_stop_saved_preparation_refusal(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  scope : String,
+  record : @local_host.NativeClientSubmittedIntentRecord,
+) -> T raise ClientStop {
+  guard capture.read_saved_preparation_refusal_in_original_read(
+      record,
+      scope,
+      settings.principal,
+      settings.connection,
+      None,
+    )
+    is Ok(refusal) else {
+    stop("LocalSubmissionAuthorizationDenied")
+  }
+  local_stop_recorded_preparation_refusal(refusal.problem.0, refusal.problem.1)
+}
+
+///|
 // Read the supplied original once before business preparation. An admitted
 // Run returns its saved state without checking/compiling the current Program.
 // A preparing intent retains its exact original input for the existing first
@@ -362,8 +382,8 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
       match @local_host.native_local_submission_record_phase(record) {
         HeldPreparation =>
           RetainedPreparation(self.local_held_request_reply(host, record))
-        PreparationRefused(code, classification) =>
-          local_stop_recorded_preparation_refusal(code, classification)
+        PreparationRefused(_, _) =>
+          local_stop_saved_preparation_refusal(capture, settings, scope, record)
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
