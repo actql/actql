@@ -170,9 +170,10 @@ try {
         }
         const saved = await run.status();
         assert.equal(saved.status, 'failed');
-        const expectedError = inputLimit ? 'ACTQL_E_UNPUBLISHED_RUN'
+        const expectedError = inputLimit ? 'ACTQL_E_EXECUTION_LIMIT'
           : tokenBudget ? 'ACTQL_E_MODEL_BUDGET_EXCEEDED' : 'ACTQL_E_MODEL_PROVIDER_ERROR';
         assert.equal(saved.terminal_error?.code, expectedError);
+        if (inputLimit) assert.equal(saved.terminal_error?.message, 'Model input exceeded its item limit');
         assert.ok(saved.control);
         assert.equal(saved.control.physical_stop, 'confirmed');
         assert.equal(saved.result_available, false);
