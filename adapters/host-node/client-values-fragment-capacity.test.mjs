@@ -185,37 +185,31 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     }), refusesSameReference);
     assert.deepEqual(records(directory), before);
 
-    // Submit both originals through the current Local Host in one turn.
-    // Observe the real attempt replies while the second call waits on the
-    // first one's use of the same reference.
-    const replies = [];
-    const refused = assert.rejects(client.startSource(overflow, {
+    // Start both calls in one turn. Receipt kinds witness the Host order:
+    // a different intent at an already recorded reference returns a conflict.
+    const refused = client.startSource(overflow, {
       format: 'json', submissionRef, attemptId: 'capacity-first',
-    }), error => {
-      refusesSameReference(error);
-      assert.deepEqual(getSubmissionAttempt(error)?.attemptRef,
-        {operation: 'submit', attemptId: 'capacity-first'});
-      const captured = getSubmissionInput(error);
-      assert.equal(captured?.kind, 'aql');
-      assert.equal(captured?.input.text, overflow);
-      replies.push('refused');
-      return true;
     });
-    const waiting = client.start(input, {
-      submissionRef, attemptId: 'capacity-waiting',
-    }).then(run => {
-      assert.deepEqual(getSubmissionAttempt(run)?.attemptRef,
-        {operation: 'submit', attemptId: 'capacity-waiting'});
-      const captured = getSubmissionInput(run);
-      assert.equal(captured?.kind, 'program');
-      assert.deepEqual(captured?.submissionRef, submissionRef);
-      assert.deepEqual(captured?.input, input);
-      replies.push('accepted');
-      return run;
-    });
-    assert.deepEqual(replies, [], 'both real calls are outstanding');
-    const [, run] = await Promise.all([refused, waiting]);
-    assert.deepEqual(replies, ['refused', 'accepted']);
+    const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
+    const [first, second] = await Promise.allSettled([refused, waiting]);
+    assert.equal(first.status, 'rejected');
+    refusesSameReference(first.reason);
+    const refusedAttempt = getSubmissionAttempt(first.reason);
+    assert.equal(refusedAttempt?.kind, 'refused');
+    assert.deepEqual(refusedAttempt.attemptRef, {operation: 'submit', attemptId: 'capacity-first'});
+    const refusedInput = getSubmissionInput(first.reason);
+    assert.equal(refusedInput?.kind, 'aql');
+    assert.equal(refusedInput.input.text, overflow);
+
+    assert.equal(second.status, 'fulfilled');
+    const run = second.value;
+    const acceptedAttempt = getSubmissionAttempt(run);
+    assert.equal(acceptedAttempt?.kind, 'recorded');
+    assert.deepEqual(acceptedAttempt.attemptRef, {operation: 'submit', attemptId: 'capacity-waiting'});
+    const acceptedInput = getSubmissionInput(run);
+    assert.equal(acceptedInput?.kind, 'program');
+    assert.deepEqual(acceptedInput.submissionRef, submissionRef);
+    assert.deepEqual(acceptedInput.input, input);
     assert.equal((await run.wait()).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), expected);
     const after = records(directory);
@@ -231,6 +225,26 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     assert.equal(saved.kind, 'ready');
     assert.deepEqual(saved.submissionRef, submissionRef);
     assert.deepEqual(saved.admission.ref, run.ref);
+    assert.equal(saved.intentCid, acceptedAttempt.outcome.intentCid);
+    assert.notEqual(saved.intentCid, refusedAttempt.intentCid);
+
+    // Verify the other side of the same admission fence with the same input.
+    // The retained Program now owns the reference, so the oversized intent
+    // conflicts before reaching the capacity check.
+    const beforeReplay = records(directory);
+    await assert.rejects(client.startSource(overflow, {
+      format: 'json', submissionRef, attemptId: 'capacity-after-admission',
+    }), error => {
+      assert.equal(error.code, 'SubmissionConflict');
+      const conflict = getSubmissionAttempt(error);
+      assert.equal(conflict?.kind, 'conflict');
+      assert.equal(conflict.reason, 'intent');
+      assert.equal(conflict.intentCid, refusedAttempt.intentCid);
+      assert.deepEqual(conflict.attemptRef, {operation: 'submit', attemptId: 'capacity-after-admission'});
+      assert.deepEqual(conflict.submissionRef, submissionRef);
+      return true;
+    });
+    assert.deepEqual(records(directory), beforeReplay);
   });
 });
 
