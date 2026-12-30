@@ -127,7 +127,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const declaredPolicies = new Map<string, ReturnType<typeof adoptedSourcePolicy>>();
   const sourceKey = (connector: string, resource: string) => `${connector}/${resource}`;
   if (sources !== undefined) {
-    assert.equal(caseId, 'direct-project');
+    assert(caseId === 'direct-project' || (caseId === 'direct-project-https' && sources === 'csv-file-store'),
+      `Unsupported Project sources for this fixture: ${caseId}, ${sources}`);
     const withStore = sources.endsWith('file-store');
     if (resident) {
       configuration.native.local.source_file = 'source-installation.json';
@@ -196,7 +197,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       await writeFile(join(project, 'data/first'), 'input', {flag: 'wx'});
       await write(join(directory, 'host.json'), {version: 'actql-host/0.1'});
       configuration.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
-      configuration.native.local.effect_review_readers = [principal];
+      configuration.native.local.effect_review_readers = [principal, ...metadataPeers].sort();
       account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']),
         permit('store-destination', 'files', ['effect', 'files.write', 'read'], 'destination'));
       const read = await json(join(directory, 'read.json'));
