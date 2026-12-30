@@ -137,6 +137,7 @@ fn target_selection_materials_admit(
     explicit_client_effect_material_limits(run_materials_limits()),
     effect_limits,
     expected_request=request,
+    graph=false,
   )
 }
 

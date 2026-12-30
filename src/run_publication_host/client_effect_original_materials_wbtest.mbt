@@ -218,6 +218,7 @@ test "original Effect materials project original Program environment request and
     wire,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    graph=false,
   ).unwrap()
   let writer = @encode.writer(65536, 8192, 64)
   @syntax.emit_program_source(prepared.source, writer)
@@ -273,6 +274,7 @@ test "original Effect materials preserve supplied Unicode and line ending values
     wire,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    graph=false,
   ).unwrap()
   let actual = body.parameters.unwrap()
   let object = @decode.open_object(actual).unwrap()
@@ -333,6 +335,7 @@ test "Effect material binding uses the supplied original compilation without rec
     effect_limits,
     original_compilation=Some(allowed.compilation),
     expected_request=Some(request),
+    graph=false,
   ).unwrap()
   assert_true(physical_equal(restored.prepared, prepared))
   assert_true(physical_equal(restored.compilation, allowed.compilation))
@@ -375,6 +378,7 @@ test "Effect material binding rejects changed authored input without a second Pr
       effect_limits,
       original_compilation=Some(allowed.compilation),
       expected_request=Some(request),
+      graph=false,
     )
     is Err(RunMismatch),
   )
@@ -419,6 +423,7 @@ test "Effect material binding requires the independently selected original Reque
         effect_limits,
         original_compilation=Some(allowed.compilation),
         expected_request=expected,
+        graph=false,
       )
       is Err(Request(IdentityMismatch)),
     )
@@ -452,6 +457,7 @@ test "Effect material binding rejects a different original compiler without rebu
       effect_limits,
       original_compilation=Some(foreign.compilation),
       expected_request=Some(request),
+      graph=false,
     )
     is Err(Binding(_)),
   )
@@ -500,6 +506,7 @@ test "Effect material binding reuses live custody and never displaces it with an
     original_compilation=Some(allowed.compilation),
     original_materials=Some(issued),
     expected_request=Some(request),
+    graph=false,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -524,6 +531,7 @@ test "Effect material binding reuses live custody and never displaces it with an
       effect_limits,
       original_compilation=Some(allowed.compilation),
       expected_request=Some(foreign),
+      graph=false,
     )
     is Err(Normalization(ForeignMaterials)),
   )
@@ -649,6 +657,7 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
       effect_limits,
       expected_request=Some(expected),
       retained_submission_input=submitted_input,
+      graph=false,
     )
   }
   assert_true(admit(wire, run, request, None) is Err(Request(IdentityMismatch)))

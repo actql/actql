@@ -769,6 +769,7 @@ test "funded material inverse retains normalization and authoring on its one ori
         },
         request_program_module_manifests(),
         limits,
+        graph=false,
       ),
     ) catch {
       issue => Err(issue)

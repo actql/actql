@@ -516,6 +516,7 @@ fn read_client_run_materials_body(
   materials : String,
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
+  graph~ : Bool,
   numeric_profile_cid~ : String? = None,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
@@ -624,6 +625,7 @@ fn read_client_run_materials_body(
           environment_cid,
           expressions,
           operations,
+          graph~,
           numeric_profile_cid~,
         )
         is Some(environment) else {
@@ -733,6 +735,7 @@ fn read_client_run_materials_input(
   allow_infer~ : Bool = false,
   numeric_profile_cid~ : String? = None,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
+  graph~ : Bool,
 ) -> Result[ClientRunMaterialsInput, ClientValuesRunMaterialsIssue] {
   let body = match
     read_client_run_materials_body(
@@ -740,6 +743,7 @@ fn read_client_run_materials_input(
       expressions,
       operations,
       numeric_profile_cid~,
+      graph~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

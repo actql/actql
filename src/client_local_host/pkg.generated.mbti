@@ -108,7 +108,7 @@ pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.Res
 
 pub fn admit_installed_rest_lists(InstalledHttpSourceAdoption, Array[@declared_list.RestListDefinition], transform? : ((String) -> String?)?, missing_decode_page? : String?) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]
 
-pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
+pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], graph~ : Bool) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
 
@@ -1312,7 +1312,7 @@ pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_pu
 
 pub fn prepare_installed_row_create_mapping(@client_row_source_host.RowDeclaration, String, String, Array[@client_row_source_host.RowMappingSource], (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowMapping, InstalledHttpSourceInstallationIssue]
 
-pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
+pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, graph~ : Bool) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
 

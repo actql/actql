@@ -1267,6 +1267,7 @@ pub fn[I] prepare_installed_saved_model_recovery(
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
+  graph~ : Bool,
 ) -> (
   @publication_host.ClientTaskRunMaterials,
   @publication_host.ClientAuthoringContextPreparation,
@@ -1303,6 +1304,7 @@ pub fn[I] prepare_installed_saved_model_recovery(
     operations,
     manifests,
     client_installed_model_recovery_materials_limits(),
+    graph~,
   )
   let compiled = match
     @publication_host.client_task_run_materials_compiled_original(materials).bind(compiled => {
@@ -1336,6 +1338,7 @@ pub fn[I] admit_request_model_recovery_materials(
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
   limits : @publication_host.ClientValuesRunMaterialsLimits,
+  graph~ : Bool,
 ) -> (
   @publication_host.ClientTaskRunMaterials,
   @publication_host.ClientAuthoringContextPreparation,
@@ -1391,6 +1394,7 @@ pub fn[I] admit_request_model_recovery_materials(
       }
       true
     }),
+    graph~,
   )
   let material = match material {
     Err(issue) =>

@@ -109,6 +109,27 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     allowed, "graph-policy-scope", "graph-policy-run", "2026-10-15T00:00:00.000Z",
     "2026-10-16T00:00:00.000Z",
   ).unwrap()
+  // A retained Program cannot select Graph support for its next Host.
+  let saved = issue_prepared_client_effect_run_materials(allowed, definition).unwrap()
+  let restore = graph => {
+    admit_client_effect_run_materials(
+      saved,
+      @publication.publication_contract_identity(definition),
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      run_materials_manifests(),
+      bounds.with_sequence(CheckedValues),
+      { ..limits, program: client_standard_program_preparation_limits(), },
+      graph~,
+    )
+  }
+  assert_true(restore(false) is Err(Program(_)))
+  let restored = restore(true).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(restored.run_definition),
+    @publication.publication_contract_identity(definition),
+  )
+  clear_prepared_client_effect_custody_after_cleanup(restored.prepared)
   let expected = serialization_plan_test_policy()
   let policy_cid = @publication.captured_effect_dependency_body_cid(expected)
   let policy_wire = @publication.captured_effect_dependency_body_json(expected)

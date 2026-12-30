@@ -247,6 +247,7 @@ pub fn client_values_host_admit_effect_run_materials(
     expected_request~,
     original_source=source_preparation,
     numeric_profile_cid~,
+    graph=false,
   ).map_err(issue => Materials(issue))
 }
 

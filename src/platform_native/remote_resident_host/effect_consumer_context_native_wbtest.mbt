@@ -123,6 +123,7 @@ fn effect_consumer_context_fixture(
     @host.explicit_client_effect_material_limits(base.admission.limits),
     base.limits,
     expected_request=Some(caller),
+    graph=false,
   ).unwrap()
   let consumer_fragment = @host.client_task_fragment_node_id(
     @host.issue_client_effect_task_fragment(original, 1).unwrap(),
@@ -266,6 +267,7 @@ test "direct consumer refuses a finite-profile candidate with an absent request"
     f.admission.manifests,
     @host.explicit_client_effect_material_limits(f.admission.limits),
     f.limits,
+    graph=false,
   ).unwrap()
   assert_eq(absent.request, None)
   assert_true(absent.normalization is Some(_))

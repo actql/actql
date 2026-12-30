@@ -30,7 +30,13 @@ pub fn NativeLocalHostConnection::restore_submitted_effect_material_original(
     Err(issue) => return Err(issue)
   }
   let materials = restore_original_effect_material_packet(
-    original, expressions, operations, manifests, limits, effect_limits,
+    original,
+    expressions,
+    operations,
+    manifests,
+    limits,
+    effect_limits,
+    graph=self.graph_snapshot_store_selected(),
   )
   // Recheck current original Host/adoption/Account and immutable custody after
   // the pure restore, including before returning a material refusal. Control
@@ -62,6 +68,7 @@ fn restore_original_effect_material_packet(
   manifests : @host.ClientCompilationManifests,
   limits : @host.ClientValuesRunMaterialsLimits,
   effect_limits : @host.ClientEffectComputationLimits,
+  graph~ : Bool,
   request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     @host.ClientEffectComputationIssue,
@@ -81,6 +88,7 @@ fn restore_original_effect_material_packet(
       manifests,
       limits.with_sequence(CheckedValues),
       effect_limits,
+      graph~,
       expected_request=Some(original.request),
       retained_submission_input~,
       before_compilation~,

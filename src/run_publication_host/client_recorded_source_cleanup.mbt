@@ -66,7 +66,13 @@ pub fn admit_recorded_client_source_cleanup_graph(
     return Err(InvalidBinding)
   }
   let input = match
-    read_client_run_materials_input(materials, expressions, operations, limits) {
+    read_client_run_materials_input(
+      materials,
+      expressions,
+      operations,
+      limits,
+      graph=false,
+    ) {
     Ok(value) => value
     Err(_) => return Err(InvalidBinding)
   }

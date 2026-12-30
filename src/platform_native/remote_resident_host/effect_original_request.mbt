@@ -94,6 +94,7 @@ fn retained_effect_consumer_materials(
       @host.explicit_client_effect_material_limits(admission.limits),
       limits,
       expected_request~,
+      graph=false,
     ).map_err(issue => ResidentRetainedExecutionIssue::EffectMaterials(issue))
   }
   let original = match read(original_wire) {

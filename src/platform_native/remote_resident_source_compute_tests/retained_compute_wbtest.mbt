@@ -330,6 +330,7 @@ fn retained_compute_effect_materials(
       max_evidence_depth: 100,
     },
     limits,
+    graph=false,
   ).unwrap()
   assert_eq(materials.request, Some(caller))
   (materials, caller)

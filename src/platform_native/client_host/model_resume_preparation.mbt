@@ -606,6 +606,7 @@ pub struct NativeSavedModelWorkPreparation[Providers] {
 /// Restore the compiler inputs under the installed Model's original Request.
 /// The caller owns the Request loan and must return it before claiming the Run.
 pub fn[Input] prepare_native_saved_model_request(
+  journal : NativeLocalJournalCapture,
   owner : @local.ClientRequestPreparation[Input],
   input : Input,
   request : @host.ClientRequestIdentity,
@@ -618,7 +619,7 @@ pub fn[Input] prepare_native_saved_model_request(
 ) raise NativeSavedModelCompilerIssue {
   if saved.effect is Some(effect) {
     return prepare_native_saved_effect_model_request(
-      owner, input, request, definition_cid, saved, effect,
+      journal, owner, input, request, definition_cid, saved, effect,
     )
   }
   let (materials, authoring, compiled) = @local.prepare_installed_saved_model_recovery(
@@ -630,6 +631,7 @@ pub fn[Input] prepare_native_saved_model_request(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     native_local_request_compilation_manifests(),
+    graph=journal.graph_snapshot_store_selected(),
   ) catch {
     issue => raise SavedTaskRecovery(issue)
   }
@@ -640,6 +642,7 @@ pub fn[Input] prepare_native_saved_model_request(
 /// Borrow the authenticated Effect packet only inside the existing recovery
 /// Request. Its payload never supplies the expected Request or Run identity.
 fn[Input] prepare_native_saved_effect_model_request(
+  journal : NativeLocalJournalCapture,
   owner : @local.ClientRequestPreparation[Input],
   input : Input,
   request : @host.ClientRequestIdentity,
@@ -723,6 +726,7 @@ fn[Input] prepare_native_saved_effect_model_request(
       manifests,
       limits,
       effects,
+      graph=journal.graph_snapshot_store_selected(),
       retained_submission_input=saved.effect_retained_input,
       before_compilation=Some(construction => {
         fund_saved_effect_model_compiler(

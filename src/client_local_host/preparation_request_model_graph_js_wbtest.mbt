@@ -4356,6 +4356,7 @@ fn request_captured_models_original_case(
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       manifests,
       codec,
+      graph=false,
     )
     let compiled = @publication_host.client_task_run_materials_compiled_original(
       materials,

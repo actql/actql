@@ -34,6 +34,7 @@ pub fn admit_client_run_materials(
       operations,
       limits,
       numeric_profile_cid~,
+      graph=false,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
@@ -72,7 +73,12 @@ pub fn inspect_client_run_materials_execution_family(
   limits : ClientProgramPreparationLimits,
 ) -> Result[ClientRunExecutionFamily, ClientValuesRunMaterialsIssue] {
   let body = match
-    read_client_run_materials_body(materials, expressions, operations) {
+    read_client_run_materials_body(
+      materials,
+      expressions,
+      operations,
+      graph=false,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

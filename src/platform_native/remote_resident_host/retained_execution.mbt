@@ -458,6 +458,7 @@ fn retained_effect_direct_materials(
       admission.manifests,
       @host.explicit_client_effect_material_limits(admission.limits),
       limits,
+      graph=false,
     ) {
     Ok(value) => value
     Err(issue) => return Err(EffectMaterials(issue))

@@ -16,6 +16,7 @@ fn normalization_materials_admit(
     limits,
     original_materials=original,
     expected_request~,
+    graph=false,
   ).unwrap()
 }
 
@@ -245,6 +246,7 @@ fn normalization_materials_untrusted_admission(
     limits,
     original_materials=original,
     expected_request~,
+    graph=false,
   )
 }
 

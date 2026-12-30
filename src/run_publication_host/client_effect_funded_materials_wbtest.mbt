@@ -172,13 +172,12 @@ test "funded material projection and inverse retain the complete large original 
     @utf8.encode(wire).length() > @remote.REMOTE_RUN_MATERIALS_MAX_BYTES,
   )
   assert_true(
-    read_client_run_materials_body(wire, { text_time: false, veca: false, }, {
-      rela: true,
-      sga: false,
-      tea: false,
-      calendar: false,
-      text_rank: false,
-    })
+    read_client_run_materials_body(
+      wire,
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      graph=false,
+    )
     is Err(MaterialsMalformed),
   )
   let read_purposes : Array[String] = []
@@ -197,6 +196,7 @@ test "funded material projection and inverse retain the complete large original 
       read_purposes.push(purpose)
       true
     }),
+    graph=false,
   ).unwrap()
   assert_true(physical_equal(restored.prepared, prepared))
   assert_true(physical_equal(restored.compilation, allowed.compilation))
@@ -220,6 +220,7 @@ test "funded material projection and inverse retain the complete large original 
         read_purposes.push(purpose)
         purpose != "environment_read"
       }),
+      graph=false,
     )
     is Err(Input(MaterialsConstructionRefused("environment_read"))),
   )
@@ -304,6 +305,7 @@ test "funded materials preserve original supplied Unicode and reject before its 
       purposes.push(purpose)
       true
     }),
+    graph=false,
   ).unwrap()
   assert_eq(purposes, [
     "run_materials_read", "parameters_read", "environment_read",
@@ -323,6 +325,7 @@ test "funded materials preserve original supplied Unicode and reject before its 
         purposes.push(purpose)
         purpose != "parameters_read"
       }),
+      graph=false,
     )
     is Err(MaterialsConstructionRefused("parameters_read")),
   )
@@ -364,6 +367,7 @@ test "nominal material inverse compares full original Environment before borrowi
         seen.push(purpose)
         true
       }),
+      graph=false,
     )
   }
   let restored = restore(wire, environment).unwrap()
@@ -384,6 +388,7 @@ test "nominal material inverse compares full original Environment before borrowi
     wire,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    graph=false,
   ).unwrap()
   let foreign = admit_client_check_environment(
     raw.environment_wire,
@@ -444,6 +449,7 @@ test "nominal material inverse rejects equal ModelTask bodies from another admit
         calls.val += 1
         true
       }),
+      graph=false,
     )
     is Err(Input(MaterialsEnvironment)),
   )

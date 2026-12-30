@@ -430,6 +430,7 @@ test "non-Model originals remain absent and generic materials cannot discard Mod
       { text_time: false, veca: false, },
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       run_materials_limits(),
+      graph=false,
     )
     is Err(MaterialsEvidence("infer_execution_contract")),
   )
@@ -506,6 +507,7 @@ test "serialized Model original reconstruction retains the Content component" {
       calls.val += 1
       Err(Binding(ForeignCompilation))
     }),
+    graph=false,
   )
   assert_true(refused is Err(Binding(ForeignCompilation)))
   assert_eq(calls.val, 1)
@@ -545,6 +547,7 @@ test "serialized Model original reconstruction retains the Content component" {
         }
       }
     }),
+    graph=false,
   ).unwrap()
   assert_eq(calls.val, 2)
   let measured = construction.val.unwrap()

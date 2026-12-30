@@ -107,6 +107,7 @@ test "source-free Content originals cannot smuggle an Effect policy into Values 
       { text_time: false, veca: false, },
       { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
       run_materials_limits(),
+      graph=false,
     )
   }
   assert_true(read(wire) is Ok(_))

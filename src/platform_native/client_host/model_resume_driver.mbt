@@ -248,6 +248,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
           .bind(_ => {
             let compiled = Ok(
               prepare_native_saved_model_request(
+                self,
                 request.parent,
                 request.input,
                 selected.request(),

@@ -979,6 +979,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
         native_local_request_compilation_manifests(),
         limits,
         effect_limits,
+        graph=self.capture.graph_snapshot_store_selected(),
         before_compilation=Some(input => {
           prepare_saved_effect_compiler_placement(
             entry,

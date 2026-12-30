@@ -133,6 +133,7 @@ fn delete_selection_admit(
     explicit_client_effect_material_limits(run_materials_limits()),
     limits,
     expected_request=Some(request),
+    graph=false,
   )
 }
 

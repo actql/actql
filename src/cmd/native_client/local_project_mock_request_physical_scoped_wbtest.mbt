@@ -831,6 +831,7 @@ fn native_mock_readme_request_payload(
                     } else {
                       None
                     },
+                    graph=false,
                   )
                 }
                 if check_policy {

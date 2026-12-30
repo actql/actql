@@ -86,6 +86,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
     manifests,
     explicit_client_effect_material_limits(limits),
     effect_limits,
+    graph=false,
   ).unwrap()
   assert_eq(restored.request, Some(request))
   let receipt_bindings = client_effect_run_receipt_bindings(
@@ -194,6 +195,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
       manifests,
       explicit_client_effect_material_limits(limits),
       effect_limits,
+      graph=false,
     )
     is Err(RunMismatch),
   )
@@ -219,6 +221,7 @@ test "Effect run materials preserve original evidence and reject replaced identi
       manifests,
       explicit_client_effect_material_limits(limits),
       effect_limits,
+      graph=false,
     )
     is Err(Input(MaterialsMalformed)),
   )
@@ -286,6 +289,7 @@ test "acquired Effect run materials retain the original two-task graph" {
     manifests,
     explicit_client_effect_material_limits(limits),
     effect_limits,
+    graph=false,
   ).unwrap()
   assert_true(restored.request is None)
   let graph = @strategy.checked_effect_computation_graph(
@@ -366,6 +370,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
       explicit_client_effect_material_limits(limits),
       effect_limits,
       expected_request=Some(request),
+      graph=false,
     )
     is Err(
       Compilation(
@@ -387,6 +392,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
       quoted_rows = Some(input.sequence.max_rows)
       Ok(())
     }),
+    graph=false,
   ).unwrap()
   assert_eq(quoted_rows, Some(200))
   assert_eq(

@@ -279,6 +279,7 @@ test "ordered File mutations use their original tuple journal and require File p
       explicit_client_effect_material_limits(bounds),
       client_standard_effect_computation_limits(),
       expected_request=Some(request),
+      graph=false,
     ).unwrap()
     assert_eq(restored.request, Some(request))
     let journal = restore_client_effect_run_normalization(restored).unwrap()

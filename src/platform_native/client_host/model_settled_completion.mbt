@@ -1107,6 +1107,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         .bind(_ => {
           let compiled = Ok(
             prepare_native_saved_model_request(
+              self,
               request.parent,
               request.input,
               settled.request,

@@ -82,6 +82,7 @@ fn admit_resident_effect_source_dispatch_owned(
       @host.explicit_client_effect_material_limits(admission.limits),
       effect_limits,
       expected_request~,
+      graph=false,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Materials(issue))

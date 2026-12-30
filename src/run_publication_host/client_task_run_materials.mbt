@@ -240,7 +240,13 @@ pub fn admit_client_task_run_materials(
   limits : ClientValuesRunMaterialsLimits,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
-    read_client_run_materials_input(materials, expressions, operations, limits) {
+    read_client_run_materials_input(
+      materials,
+      expressions,
+      operations,
+      limits,
+      graph=false,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
   }

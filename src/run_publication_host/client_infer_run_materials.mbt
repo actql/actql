@@ -113,6 +113,7 @@ pub fn admit_client_infer_run_materials(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
+  graph~ : Bool,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
     read_client_run_materials_input(
@@ -122,6 +123,7 @@ pub fn admit_client_infer_run_materials(
       limits,
       allow_infer=true,
       restore_normalization~,
+      graph~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
