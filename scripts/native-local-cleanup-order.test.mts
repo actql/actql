@@ -11,7 +11,10 @@ import {spawnSync} from 'node:child_process';
 test('Native Model local observation retains partial exports before issuer retirement', {timeout: 90_000}, t => {
   const source = readFileSync(new URL('../src/platform_native/client_host/mock_model_observation.mbt', import.meta.url), 'utf8');
   const capacities = readFileSync(new URL('../src/platform_native/client_host/mock_model_observation_capacity.mbt', import.meta.url), 'utf8');
-  const names = ['close_observation', 'prepare_local_observation', 'advance_local_observation', 'local_observation_original', 'local_observation_dependency_bodies'];
+  const work = readFileSync(new URL('../src/platform_native/client_host/mock_model_work.mbt', import.meta.url), 'utf8');
+  const extent = work.split('///|').find(value => value.includes('priv enum NativeObservationExtent {'));
+  const names = ['close_observation', 'prepare_local_observation', 'advance_local_observation',
+    'advance_local_observation_scan', 'local_observation_original', 'local_observation_dependency_bodies'];
   const bodies = names.map(name => {
     const block = source.split('///|').find(value => value.includes(`fn NativeClientMockModelWork::${name}(`));
     assert(block, name); return block.trim();
@@ -19,7 +22,9 @@ test('Native Model local observation retains partial exports before issuer retir
   const grow = capacities.split('///|').find(value => value.includes('fn NativeClientMockModelWork::grow_observation_capacity('));
   const startup = capacities.split('///|').find(value =>
     /^(?:pub )?fn native_client_mock_model_observation_capacity\(/mu.test(value));
-  assert(grow && startup);
+  const issuerCapacity = capacities.split('///|').find(value =>
+    value.includes('fn NativeClientMockModelWork::observation_issuer_capacity('));
+  assert(extent && grow && startup && issuerCapacity);
   const representation = readFileSync(new URL('../src/execution_relation/preparation_representation.mbt', import.meta.url), 'utf8');
   const arrayRepresentation = representation.split('///|').find(value =>
     value.includes('pub fn preparation_array_representation('));
@@ -96,7 +101,7 @@ pub(all) struct OriginalModelPublicationCapacity { events : Array[String]; mut r
 pub fn observation_issuance_value(_ : ObservationIssuance) -> Int? { Some(1) }
 pub fn acquire_output(owner : Execution) -> OutputUse? { owner.output.events.push("acquire"); Some({owner, released: false}) }
 pub fn borrow_original_model_observation_relations(held : OutputUse, _ : Int, _ : Int, _ : Int) -> (Int, @execution.CompletedOutput)? { Some((0, held.owner.output)) }
-pub fn issue_original_local_model_observation_from_scope(_ : OutputUse, _ : ObservationIssuance, receipt : @execution.CompletedRelationExportReceipt, _ : Int, _ : Int, _ : Int) -> LocalModelObservation? {
+pub fn issue_original_local_model_observation_from_scope(_ : OutputUse, _ : ObservationIssuance, receipt : @execution.CompletedRelationExportReceipt) -> LocalModelObservation? {
   receipt.output.events.push("project")
   if receipt.output.mode == 3 { None } else { Some({marker: 9}) }
 }
@@ -125,14 +130,15 @@ struct NativeClientMockModelWork {
   closing : Bool; closed : Bool; mut advancing : Bool
   mut publication_capacity : @infer.OriginalModelPublicationCapacity?
   mut publication_retained : Int64; mut publication_execution : Int64
-  mut grouped_observation_extent : @execution.ExecutionCapacity?
+  mut observation_extent : NativeObservationExtent?
   mut observation : @infer.ObservationIssuance?; active : @infer.Execution?
   mut local_use : @infer.OutputUse?; mut local_scan : @execution.CompletedRelationIdentityScan?
   mut local_receipt : @execution.CompletedRelationExportReceipt?; mut local_observation : @infer.LocalModelObservation?
   mut publication_inputs : (Array[String], Array[@publication.RunEvidenceValue])?
   compiled : Int; definition : Int; graph : Int; _retained_limits : Limits
 }
-fn NativeClientMockModelWork::observation_issuer_capacity(_self : Self) -> @execution.ExecutionCapacity? { Some({retained: 10L, execution: 10L}) }
+${extent}
+${issuerCapacity}
 fn NativeClientMockModelWork::local_observation_projection_capacity(self : Self, _ : @execution.CompletedRelationExportReceipt) -> @execution.ExecutionCapacity? { Some({retained: self.publication_retained+40L, execution: self.publication_execution+40L}) }
 ${grow}
 ${startup}
@@ -145,7 +151,10 @@ test "same production partial constructor and retirement matrix" {
     let work : NativeClientMockModelWork = {
       closing: false, closed: false, advancing: false,
       publication_capacity: Some(capacity), publication_retained: 10L, publication_execution: 10L,
-      grouped_observation_extent: Some({retained: 10L, execution: 10L}),
+      observation_extent: Some(
+        if mode == 5 { EffectObservationExtent({retained: 10L, execution: 10L}) }
+        else { ResultObservationExtent({retained: 10L, execution: 10L}) }
+      ),
       observation: Some(issuer), active: Some({output: {events, mode}}), local_use: None, local_scan: None,
       local_receipt: None, local_observation: None, compiled: 1, definition: 2, graph: 3,
       publication_inputs: Some((["original-input"], [{marker: 41}])),
@@ -196,12 +205,12 @@ test "same production partial constructor and retirement matrix" {
     assert_true(work.local_scan is None); assert_true(work.local_receipt is None)
     if mode == 5 {
       assert_false(capacity.released); assert_true(work.observation is Some(_))
-      assert_true(work.grouped_observation_extent is Some(_))
+      assert_true(work.observation_extent is Some(EffectObservationExtent(_)))
       issuer.pending = false; events.clear()
       assert_eq(work.close_observation(), Ok(true)); assert_eq(events, ["cancel", "issuer", "capacity"])
     }
     assert_true(capacity.released)
-    assert_true(work.grouped_observation_extent is None)
+    assert_true(work.observation_extent is None)
     assert_eq(work.publication_retained, 0L); assert_eq(work.publication_execution, 0L)
   }
 }
