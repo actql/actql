@@ -139,14 +139,16 @@ pub fn check_original_composed_preparation(
 }
 
 ///|
-/// Keep the installed preparation envelope for the selected bounds, including
-/// the immutable Local resource-policy projection. This does not allocate a
-/// Scope, provider or Run Ledger.
+/// Account for the fixed bounds records and the synchronous projection
+/// scratch. The three Local policy reads each construct a byte pair, a Ledger
+/// limits record, and its result carrier. The attempt/codec measure covers
+/// the scalar inventory records and result carriers, without allocating their
+/// prospective writer, Map, evidence payload, Scope, or Run Ledger.
 pub fn prepared_composed_bounds_construction() -> @relation.PreparationRepresentationUnits {
   {
-    record_headers: 20L,
-    reference_slots: 32L,
-    scalar_words: 78L,
+    record_headers: 20L + 3L * 3L + 16L,
+    reference_slots: 32L + 3L + 5L,
+    scalar_words: 78L + 3L * 9L + 52L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
