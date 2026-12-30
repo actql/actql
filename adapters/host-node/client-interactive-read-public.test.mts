@@ -97,7 +97,7 @@ test('Local wait can time out or abort without changing the saved Result', {time
 });
 
 for (const entrance of ['local', 'https'] as const) {
-  test(`${entrance}: a cold Host reopens the saved execution attempt for a single-row SQL Run`, async t => {
+  test(`${entrance}: a cold Host retains the saved Plan and execution attempt when Facts are refused`, async t => {
     const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-saved-execution-attempt-'));
     let completed = false;
     t.after(async () => {
@@ -123,31 +123,62 @@ for (const entrance of ['local', 'https'] as const) {
         finally {await client.close();}
       });
 
-    const {reference, attempts} = await withClient(async client => {
+    const {reference, original} = await withClient(async client => {
       const run = await client.run('SELECT 1 AS n', {format: 'sql',
         submissionRef: client.newSubmission({nonce: 'single-row-execution-attempt'})});
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       const explanation = await run.explain();
       assert.deepEqual(explanation.run_ref, run.ref);
+      assert.ok(explanation.plan_view);
+      assert.equal(explanation.explanation.state, 'projected');
       const attempts = explanation.execution_attempts;
       assert.ok(attempts);
       assert.equal(attempts.length, 1);
       assert.equal(attempts[0]?.site, 'local');
       assert.equal(attempts[0]?.candidates.filter(candidate => candidate.state === 'selected').length, 1);
-      return {reference: run.ref, attempts};
+      return {reference: run.ref, original: explanation};
     });
     assert.deepEqual(physicalStarts, [reference]);
 
-    await withClient(async client => {
+    const assertColdReply = (expected: typeof original) => withClient(async client => {
       const run = await client.attach(reference);
       assert.deepEqual(run.ref, reference);
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-      const explanation = await run.explain();
-      assert.deepEqual(explanation.run_ref, reference);
-      assert.deepEqual(explanation.execution_attempts, attempts);
+      assert.deepEqual(await run.explain(), expected);
       assert.deepEqual(await run.result('main').all(), [{n: 1}]);
+      assert.deepEqual(physicalStarts, [reference]);
     });
-    assert.deepEqual(physicalStarts, [reference]);
+    await assertColdReply(original);
+
+    const namespace = 'client_run_explanation_originals';
+    const journalPath = join(directory, 'state/client.sqlite3');
+    const originalFacts = (() => {
+      const journal = new DatabaseSync(journalPath);
+      try {
+        const rows = journal.prepare('SELECT record_key, body FROM actql_records WHERE namespace=?').all(namespace);
+        assert.equal(rows.length, 1);
+        const row = rows[0];
+        assert(typeof row.record_key === 'string' && row.body instanceof Uint8Array);
+        return {key: row.record_key, body: Buffer.from(row.body)};
+      } finally {journal.close();}
+    })();
+    const replaceFacts = (body: Uint8Array) => {
+      const journal = new DatabaseSync(journalPath);
+      try {
+        const update = journal.prepare('UPDATE actql_records SET body=? WHERE namespace=? AND record_key=?');
+        assert.equal(update.run(body, namespace, originalFacts.key).changes, 1);
+      } finally {journal.close();}
+    };
+    try {
+      for (const [body, code] of [
+        [Buffer.from('{'), 'RunExplanationEncodingRejected'],
+        [Buffer.alloc(1_000_001, 0x20), 'RunExplanationReadLimit'],
+      ] as const) {
+        replaceFacts(body);
+        await assertColdReply({...original, explanation: {state: 'refused', code}});
+      }
+    } finally {replaceFacts(originalFacts.body);}
+    await assertColdReply(original);
     completed = true;
   });
 }
