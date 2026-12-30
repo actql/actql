@@ -431,7 +431,31 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     assert.deepEqual((await submitted).ref, run.ref);
     return;
   }
-  const run = await client.startSource(sql, {format: 'sql'});
+  const submissionRef = extendedListing ? client.newSubmission() : undefined;
+  const run = await client.startSource(sql, {format: 'sql', submissionRef}).catch(async error => {
+    if (submissionRef !== undefined) {
+      // Preserve the original rejection. One read of its own Submission can
+      // tell preparation from a failure after the original listing began.
+      const getCount = requests.length;
+      const receivedBytes = bytesSent.reduce((total, size) => total + size, 0);
+      const lookupSignal = AbortSignal.timeout(2000);
+      try {
+        const original = await client.lookupSubmission(submissionRef, {signal: lookupSignal});
+        const state = original.kind === 'ready'
+          ? await (await client.attach(original.admission.ref, {signal: lookupSignal})).status({signal: lookupSignal})
+          : undefined;
+        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes,
+          credentialReads: value.secretCalls(), submission: original.kind,
+          runStatus: state?.status, revision: state?.revision, physicalStop: state?.control?.physical_stop,
+          terminalCode: state?.terminal_error?.code, lookupAdditionalGets: requests.length - getCount}));
+      } catch (lookupError) {
+        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes, credentialReads: value.secretCalls(),
+          submissionLookup: lookupError instanceof Error && 'code' in lookupError ? lookupError.code : 'unavailable',
+          lookupAdditionalGets: requests.length - getCount}));
+      }
+    }
+    throw error;
+  });
   const terminal = await run.wait({signal});
   if (exceedsEvidence) {
     assert.equal(terminal.status, 'failed', inspect(terminal, {depth: 8}));
