@@ -121,6 +121,73 @@ fn ClientEffectCheckpointOriginal::review_subject(
 }
 
 ///|
+/// Authenticate the original ReadAccess question in the same wire profile
+/// that issued it, further bounded by the current reader's limits.
+fn authenticate_effect_read_review_scope(
+  request : ClientRequestIdentity,
+  artifact : @checkpoint.SealedCheckpoint,
+  authorization : ClientEffectCheckpointAuthorization,
+  wire : String,
+  reader : @checkpoint.WireLimits,
+) -> @canonical.CanonicalValue? {
+  let checkpoint = artifact.checkpoint
+  let issued = client_checkpoint_journal_limits()
+  let bytes = reader.max_wire_bytes.min(issued.max_wire_bytes)
+  let nodes = reader.max_nodes.min(issued.max_nodes)
+  let depth = reader.max_depth.min(issued.max_depth)
+  let context = client_request_authority_scope_cid(request)
+  guard bytes > 0 &&
+    nodes > 0 &&
+    depth > 0 &&
+    checkpoint.subject is @checkpoint.RunUnit(unit_id~, run_definition_cid~, ..) &&
+    authorization.decision_subject_cid == checkpoint.required_artifact_cid &&
+    authorization.requested_claims == checkpoint.requirements &&
+    @scalar.admit_utf8_length(wire, bytes) is Ok(_) &&
+    @sha.text_hex(wire) is Ok(digest) &&
+    checkpoint.review_projection_cid == "sha256:" + digest &&
+    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+      max_input_bytes: bytes,
+      max_nodes: nodes,
+      max_depth: depth,
+    })
+    is Ok(parsed) else {
+    return None
+  }
+  try {
+    let review = @canonical.from_source(
+      parsed,
+      nodes,
+      depth,
+      bytes,
+      data_keys=true,
+    )
+    guard @canonical.object_field_count(review) == Some(3) &&
+      @canonical.object_field(review, "configuration_cid")
+      is Some(String(configuration)) &&
+      authorization.configuration_cid == Some(configuration) &&
+      @canonical.object_field(review, "context_cid")
+      is Some(String(review_context)) &&
+      review_context == context &&
+      @canonical.object_field(review, "scope") is Some(scope) &&
+      @canonical.object_field(scope, "run_definition_cid")
+      is Some(String(scope_definition)) &&
+      scope_definition == run_definition_cid &&
+      @canonical.object_field(scope, "unit_id") is Some(String(scope_unit)) &&
+      scope_unit == unit_id &&
+      @canonical.object_field(scope, "authority_scope_cid")
+      is Some(String(scope_context)) &&
+      scope_context == context &&
+      @canonical.cid_value(scope, bytes, nodes, depth) ==
+      checkpoint.required_artifact_cid else {
+      return None
+    }
+    Some(scope)
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// The same read may disclose a still waiting Review or the original Review
 /// of an answered Checkpoint. An expiry/cancellation has no Review to disclose.
 pub fn ClientEffectCheckpointOriginal::confirm_review_original(

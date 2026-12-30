@@ -806,66 +806,23 @@ fn ClientCheckpointJournalRecord::target_review_matches(
 ) -> Bool {
   let artifact = self.artifact
   let checkpoint = artifact.checkpoint
-  let context = client_request_authority_scope_cid(request)
-  let { max_wire_bytes: bytes, max_nodes: nodes, max_depth: depth, } = limits
   guard client_effect_run_checkpoint(artifact) &&
     checkpoint.kind == @checkpoint.ReadAccess &&
-    checkpoint.subject
-    is @checkpoint.RunUnit(run_id~, unit_id~, run_definition_cid~) &&
+    checkpoint.subject is @checkpoint.RunUnit(run_id~, ..) &&
     client_effect_target_index(run_id, checkpoint.checkpoint_id) is Some(index) &&
-    self.binding.authorization_context_cid == context &&
+    self.binding.authorization_context_cid ==
+    client_request_authority_scope_cid(request) &&
     self.effect_authorization is Some(gate) &&
-    gate.configuration_cid is Some(configuration) &&
-    gate.decision_subject_cid == checkpoint.required_artifact_cid &&
-    gate.requested_claims == checkpoint.requirements &&
-    @scalar.admit_utf8_length(wire, bytes) is Ok(_) &&
-    @sha.text_hex(wire) is Ok(digest) &&
-    checkpoint.review_projection_cid == "sha256:" + digest &&
-    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: bytes,
-      max_nodes: nodes,
-      max_depth: depth,
-    })
-    is Ok(parsed) else {
+    authenticate_effect_read_review_scope(request, artifact, gate, wire, limits)
+    is Some(scope) &&
+    @canonical.object_field_count(scope) == Some(7) &&
+    @canonical.object_field(scope, "version")
+    is Some(String("actql-effect-target-read-scope/0.1")) &&
+    @canonical.object_field(scope, "target") is Some(target) &&
+    @canonical.object_field(target, "index") is Some(Number(ordinal)) else {
     return false
   }
-  try {
-    let review = @canonical.from_source(
-      parsed,
-      nodes,
-      depth,
-      bytes,
-      data_keys=true,
-    )
-    guard @canonical.object_field_count(review) == Some(3) &&
-      @canonical.object_field(review, "configuration_cid")
-      is Some(String(config)) &&
-      config == configuration &&
-      @canonical.object_field(review, "context_cid") is Some(String(selected)) &&
-      selected == context &&
-      @canonical.object_field(review, "scope") is Some(scope) &&
-      @canonical.object_field_count(scope) == Some(7) &&
-      @canonical.object_field(scope, "version")
-      is Some(String("actql-effect-target-read-scope/0.1")) &&
-      @canonical.object_field(scope, "run_definition_cid")
-      is Some(String(definition)) &&
-      definition == run_definition_cid &&
-      @canonical.object_field(scope, "unit_id") is Some(String(unit)) &&
-      unit == unit_id &&
-      @canonical.object_field(scope, "authority_scope_cid")
-      is Some(String(scope_cid)) &&
-      scope_cid == context &&
-      @canonical.object_field(scope, "target") is Some(target) &&
-      @canonical.object_field(target, "index") is Some(Number(ordinal)) &&
-      ordinal == index.to_double() &&
-      @canonical.cid_value(scope, bytes, nodes, depth) ==
-      checkpoint.required_artifact_cid else {
-      return false
-    }
-    true
-  } catch {
-    _ => false
-  }
+  ordinal == index.to_double()
 }
 
 ///|

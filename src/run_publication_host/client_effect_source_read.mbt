@@ -29,33 +29,14 @@ fn admit_client_effect_source_read_scope(
   wire : String,
   limits : @checkpoint.WireLimits,
 ) -> ClientEffectSourceReviewScope? {
-  let checkpoint = artifact.checkpoint
   guard client_effect_source_read_checkpoint(artifact) &&
-    checkpoint.subject is @checkpoint.RunUnit(unit_id~, run_definition_cid~, ..) &&
-    authorization.decision_subject_cid == checkpoint.required_artifact_cid &&
-    authorization.requested_claims == checkpoint.requirements &&
-    @scalar.admit_utf8_length(wire, limits.max_wire_bytes) is Ok(_) &&
-    @sha.text_hex(wire) is Ok(digest) &&
-    "sha256:" + digest == checkpoint.review_projection_cid &&
-    requested_effect_stop_value(wire, limits) is Ok(review) &&
-    @canonical.object_field_count(review) == Some(3) &&
-    @canonical.object_field(review, "configuration_cid")
-    is Some(String(configuration)) &&
-    authorization.configuration_cid == Some(configuration) &&
-    @canonical.object_field(review, "context_cid") is Some(String(context)) &&
-    valid_client_request_cid(context) &&
-    @canonical.object_field(review, "scope") is Some(scope) &&
+    authenticate_effect_read_review_scope(
+      request, artifact, authorization, wire, limits,
+    )
+    is Some(scope) &&
     @canonical.object_field_count(scope) == Some(6) &&
     @canonical.object_field(scope, "version") is Some(String(version)) &&
     version == EFFECT_SOURCE_READ_SCOPE_VERSION &&
-    @canonical.object_field(scope, "run_definition_cid")
-    is Some(String(scope_definition)) &&
-    scope_definition == run_definition_cid &&
-    @canonical.object_field(scope, "authority_scope_cid")
-    is Some(String(authority_scope)) &&
-    authority_scope == client_request_authority_scope_cid(request) &&
-    @canonical.object_field(scope, "unit_id") is Some(String(scope_unit)) &&
-    scope_unit == unit_id &&
     @canonical.object_field(scope, "principal_id") is Some(String(principal)) &&
     !principal.is_empty() &&
     @canonical.object_field(scope, "occurrence") is Some(occurrence) &&
@@ -65,19 +46,7 @@ fn admit_client_effect_source_read_scope(
     task == task.to_int().to_double() else {
     return None
   }
-  let cid = @canonical.cid_value(
-    scope,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ) catch {
-    _ => return None
-  }
-  if cid == checkpoint.required_artifact_cid {
-    Some({ ordinal: task.to_int(), principal, occurrence, })
-  } else {
-    None
-  }
+  Some({ ordinal: task.to_int(), principal, occurrence, })
 }
 
 ///|

@@ -512,6 +512,49 @@ test "A signed read scope grants only the original Effect Source acquisition" {
     signing_only.check_committed_answer(account, reviewer, restored, created)
     is Ok(_),
   )
+  let (approval, _) = review
+    .check_committed_action(account, reviewer, restored, created)
+    .unwrap()
+  let disclosed = ClosedEffect({
+    request,
+    current: None,
+    checkpoint: restored,
+    companion: false,
+    approval: Some(approval),
+  })
+  let admission = client_standard_effect_computation_limits().effects
+  let reader : @checkpoint.WireLimits = {
+    max_wire_bytes: @utf8.encode(review.wire).length(),
+    max_nodes: admission.max_admission_nodes,
+    max_depth: admission.max_admission_depth,
+  }
+  let checkpoint_cid = waiting.artifact.checkpoint_cid
+  assert_eq(
+    disclosed.confirm_review_original(checkpoint_cid, review.wire, reader),
+    Ok(waiting.artifact.checkpoint.review_projection_cid),
+  )
+  for
+    restriction in [
+      { ..reader, max_wire_bytes: reader.max_wire_bytes - 1, },
+      { ..reader, max_nodes: 1, },
+      { ..reader, max_depth: 1, },
+    ] {
+    assert_true(
+      disclosed.confirm_review_original(
+        checkpoint_cid,
+        review.wire,
+        restriction,
+      )
+      is Err(InvalidMaterial),
+    )
+  }
+  assert_true(
+    disclosed.confirm_review_original(checkpoint_cid, review.wire + " ", {
+      ..reader,
+      max_wire_bytes: reader.max_wire_bytes + 1,
+    })
+    is Err(InvalidMaterial),
+  )
   assert_true(
     signing_only.restore_permit(account, reviewer, restored, created)
     is Err(InvalidMaterial),

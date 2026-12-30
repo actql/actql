@@ -285,6 +285,13 @@ test "stored target decision is single-subject, current and bound to the earlier
     assert_true(
       record.target_review_matches(inventory.owner.request, first.wire, limits),
     )
+    let admission = client_standard_effect_computation_limits().effects
+    assert_true(
+      record.target_review_matches(inventory.owner.request, first.wire, {
+        ..limits,
+        max_nodes: admission.max_admission_nodes,
+      }),
+    )
     assert_false(
       record.target_review_matches(inventory.owner.request, second.wire, limits),
     )
