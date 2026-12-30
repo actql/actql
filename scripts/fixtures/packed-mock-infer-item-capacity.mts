@@ -24,7 +24,12 @@ try {
     assert.equal(snapshot.runs, 1);
     assert.equal(snapshot.entries, testCase.sent);
     assert.equal(snapshot.settlements, testCase.sent);
-    if (testCase.sent === 0) {
+    if (testCase.sent > 0) {
+      assertMockInferItemRows(
+        await submitted.result('updates').all({signal: AbortSignal.timeout(30_000)}), testCase.sent,
+      );
+      assert.deepEqual(mockInferItemJournal('.'), snapshot);
+    } else {
       assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
       assert.equal(state.result_available, false);
       assert.equal(snapshot.publications, 0);

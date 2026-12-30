@@ -8,6 +8,8 @@ export const mockInferItemCases = [
   {name: 'join-100', count: 100, join: true, maxItems: null, sent: 100},
   {name: 'plain-101', count: 101, join: false, maxItems: null, sent: 101},
   {name: 'join-101', count: 101, join: true, maxItems: null, sent: 101},
+  {name: 'plain-400', count: 400, join: false, maxItems: null, sent: 400},
+  {name: 'join-400', count: 400, join: true, maxItems: null, sent: 400},
   {name: 'plain-1000', count: 1000, join: false, maxItems: null, sent: 1000},
   {name: 'join-1000', count: 1000, join: true, maxItems: null, sent: 1000},
   {name: 'plain-1001', count: 1001, join: false, maxItems: null, sent: 0},

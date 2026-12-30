@@ -781,6 +781,14 @@ async function observeNativeMockInferItemCapacity({root, cli}: RootCli) {
     assert.equal(beforeCold.runs, 1);
     assert.equal(beforeCold.entries, testCase.sent);
     assert.equal(beforeCold.settlements, testCase.sent);
+    const verifyResult = async () => {
+      const result = await cli(['result', state.run_id, '--result', 'updates', '--format', 'jsonl'], project);
+      const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+      assertMockInferItemRows(rows, testCase.sent);
+      return result.pid;
+    };
+    const initialReader = testCase.sent > 0 ? await verifyResult() : undefined;
+    assert.deepEqual(mockInferItemJournal(project), beforeCold);
     await unlink(join(project, file));
     const cold = await cli(['status', state.run_id, '--json'], project);
     assert(execution.pid && cold.pid);
@@ -790,9 +798,9 @@ async function observeNativeMockInferItemCapacity({root, cli}: RootCli) {
     assert.equal(saved.status, expectedStatus);
     assert.equal(saved.control?.physical_stop, 'confirmed');
     if (testCase.sent > 0) {
-      const result = await cli(['result', state.run_id, '--result', 'updates', '--format', 'jsonl'], project);
-      const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line));
-      assertMockInferItemRows(rows, testCase.sent);
+      const coldReader = await verifyResult();
+      assert(initialReader && coldReader);
+      assert.notEqual(initialReader, coldReader);
     } else {
       assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
       assert.deepEqual(saved.terminal_error, state.terminal_error);
