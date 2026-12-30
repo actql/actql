@@ -4204,7 +4204,6 @@ async function prepareDirectFileEffectHttpsAdoption(project: string, directory: 
     targetPermission('mock-read', 'read', 'allow'),
     targetPermission('mock-update', 'effect', 'delegate'),
   ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-  local.managed_root = project;
   local.source_file = 'config.json';
   local.effect_review_readers = [local.principal];
   local.initial_host_signing = {principal: local.principal, connection: local.connection, resource: attestation};
