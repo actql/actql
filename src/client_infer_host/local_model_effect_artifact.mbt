@@ -123,14 +123,17 @@ pub fn issue_original_local_model_unit_acquired_evidence(
 
 ///|
 /// Temporary census and owner for one Result proof. The underlying edge walk
-/// uses the existing completion traversal workspace and returns before the
-/// next Result. Reserve the additional member references on that same Work.
+/// keys every reached local operation as well as the original Model slots.
+/// Reserve its same-Unit task inventory on the original Work.
 pub fn original_model_unit_result_proof_capacity(
+  dag : @strategy.CapturedDAG,
+  unit : Int32,
   count : Int64,
 ) -> @relation.ExecutionCapacity? {
-  guard @relation.preparation_array_representation(1L, count, true)
-    is Some(outputs) &&
-    @shape.map_construction_extent(1L, count) is Some(model_slots) &&
+  guard @strategy.captured_model_unit_result_proof_task_slots(dag, unit)
+    is Some(slots) &&
+    @relation.preparation_array_representation(1L, count, true) is Some(outputs) &&
+    @shape.map_construction_extent(1L, slots.to_int64()) is Some(model_slots) &&
     @relation.preparation_representation_cost({
       ..outputs,
       record_headers: outputs.record_headers +

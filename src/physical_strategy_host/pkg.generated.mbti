@@ -406,6 +406,8 @@ pub fn captured_managed_transfer_receipt_matches(ManagedTransferReceipt, Managed
 
 pub fn captured_managed_transfer_receipt_source(ManagedTransferReceipt) -> Int32
 
+pub fn captured_model_unit_result_proof_task_slots(CapturedDAG, Int32) -> Int32?
+
 pub fn captured_next_managed_input_count(CapturedDAG) -> Int32?
 
 pub fn captured_next_managed_obligations(CapturedDAG, Int32) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]

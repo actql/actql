@@ -1432,7 +1432,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   }
   let (plans, generations) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
-      self.effect_capture is Some(_) &&
+      self.effect_capture is Some(captured) &&
       observation_owner.effect_model_output is Some(held) &&
       self.model_use is None else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
@@ -1474,7 +1474,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
       })
       is Some(bytes) &&
       @execution.execution_capacity(bytes, bytes) is Some(census) &&
-      @infer.original_model_unit_result_proof_capacity(unit_count)
+      @infer.original_model_unit_result_proof_capacity(
+        @strategy.captured_effect_run_dag(captured),
+        observed_unit,
+        unit_count,
+      )
       is Some(proof) &&
       @execution.add_execution_capacity(census, proof) is Some(quote) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable

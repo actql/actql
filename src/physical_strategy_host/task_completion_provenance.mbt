@@ -140,18 +140,60 @@ pub fn captured_operation_input_matches_model(
 }
 
 ///|
-// The positive entries index the supplied Model outputs. A reached Model
-// boundary is negative; a reached local operation is zero. That lets the
-// same bounded walk check both inputs of a JOIN without following a Model's
-// own input a second time.
+/// Count the distinct resident tasks of this actual Unit. Carrier splitting
+/// may place several checked steps on one physical task; it is one map entry.
+pub fn captured_model_unit_result_proof_task_slots(
+  run : CapturedDAG,
+  unit : Int32,
+) -> Int32? {
+  let graph = run.graph
+  guard !run.stopped && graph.stage_tasks_iter_at(unit) is Some(tasks) else {
+    return None
+  }
+  let mut previous = -1
+  let mut count = 0
+  for task in tasks {
+    if task < previous {
+      return None
+    }
+    if task != previous && !graph.is_capture_task(task) {
+      count += 1
+    }
+    previous = task
+  }
+  Some(count)
+}
+
+///|
 fn captured_model_unit_outputs_match_committed_result(
   run : CapturedDAG,
   unit : Int32,
   result : Int32,
   originals : Array[(Int32, @execution.CompletedOutput)],
 ) -> Bool {
+  guard captured_model_unit_result_proof_task_slots(run, unit) is Some(slots) else {
+    return false
+  }
+  captured_model_unit_outputs_fit_committed_result(
+    run, unit, result, originals, slots,
+  )
+}
+
+///|
+// The positive entries index the supplied Model outputs. A reached Model
+// boundary is negative; a reached local operation is zero. That lets the
+// same bounded walk check both inputs of a JOIN without following a Model's
+// own input a second time.
+fn captured_model_unit_outputs_fit_committed_result(
+  run : CapturedDAG,
+  unit : Int32,
+  result : Int32,
+  originals : Array[(Int32, @execution.CompletedOutput)],
+  slots : Int32,
+) -> Bool {
   let graph = run.graph
   guard !run.stopped &&
+    originals.length() <= slots &&
     graph_task_unit_index(graph, result) == Some(unit) &&
     run.done[result] &&
     run.lifetimes[result].live else {
@@ -177,12 +219,18 @@ fn captured_model_unit_outputs_match_committed_result(
     guard check(result, index) else { return false }
     visited[result] = -index
   } else {
+    guard visited.length() < slots else { return false }
     visited[result] = 0
     let mut found = false
+    // Checked graph builders emit all edges for a consumer together in
+    // increasing consumer order. Every producer precedes its consumer.
+    let mut previous_consumer = @graph.graph_task_count(graph)
     for index = @graph.graph_data_count(graph) - 1
         index >= 0
         index = index - 1 {
       let edge = @graph.graph_data_at(graph, index).unwrap()
+      guard edge.consumer <= previous_consumer else { return false }
+      previous_consumer = edge.consumer
       if visited.get(edge.consumer) != Some(0) ||
         graph_task_unit_index(graph, edge.producer) != Some(unit) ||
         graph.is_capture_task(edge.producer) {
@@ -198,7 +246,10 @@ fn captured_model_unit_outputs_match_committed_result(
           found = true
         }
         Some(_) => ()
-        None => visited[edge.producer] = 0
+        None => {
+          guard visited.length() < slots else { return false }
+          visited[edge.producer] = 0
+        }
       }
     }
     if !found {

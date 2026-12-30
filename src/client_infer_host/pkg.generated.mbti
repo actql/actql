@@ -212,7 +212,7 @@ pub fn original_model_resource_invalidation_current(Execution, @run_publication_
 
 pub fn original_model_resource_park_current(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]) -> @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]?
 
-pub fn original_model_unit_result_proof_capacity(Int64) -> @execution_relation.ExecutionCapacity?
+pub fn original_model_unit_result_proof_capacity(@physical_strategy_host.CapturedDAG, Int32, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn original_model_unparked_read_capacity_available(Execution, @run_publication_host.ClientModelReadScope, Int64, Int64) -> Bool
 

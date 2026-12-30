@@ -45,7 +45,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
     })
     is Some(geometry) &&
     @execution.execution_capacity(geometry, geometry) is Some(census) &&
-    @infer.original_model_unit_result_proof_capacity(count) is Some(proof) &&
+    @infer.original_model_unit_result_proof_capacity(dag, unit, count)
+    is Some(proof) &&
     @execution.add_execution_capacity(census, proof) is Some(quote) else {
     refuse_model_effect_input("LocalOriginalEffectModelReceiptUnavailable")
   }

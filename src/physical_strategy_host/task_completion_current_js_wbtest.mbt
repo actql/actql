@@ -79,7 +79,7 @@ fn task_completion_fixture_graph(
         artifacts: { bytes: 65536 * stages, nodes: 8192 * stages, depth: 32, },
         structure: {
           stages,
-          steps: 4 * stages,
+          steps: Int32::max(4 * stages, tasks.unwrap_or(0)),
           results: 4 * stages,
           parameters: 4,
           bindings: 128 * stages,
@@ -172,7 +172,7 @@ fn task_completion_fixture_sequence(
   ).unwrap()
   let owner = graph_task_owner(graph, task).unwrap()
   let prepared = @lower.prepare_sequence(owner, {
-    max_steps: 4,
+    max_steps: Int32::max(4, @lower.node_count(@lower.bound_preparation(owner))),
     max_rows: 10,
     max_cells: 100,
     max_bindings: 16,
@@ -779,23 +779,23 @@ test "ready and active operations prove model lineage from the exact DAG ports" 
 }
 
 ///|
-test "one completed Unit Result authenticates both joined producer ports" {
+test "one completed Unit Result authenticates both joined ports within its full task inventory" {
+  let program =
+    #|{"version":"actql/0.1","id":"boundary.unit-result-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","select":["n"],"as":"left_rows"},{"from":"b","select":["n"],"as":"right_rows"},{"from":"left_rows","join":{"kind":"inner","with":"right_rows","on":[{"left":"n","right":"n"}],"select":{"left_n":"left.n","right_n":"right.n"}},"as":"joined"},{"from":"joined","select":["left_n","right_n"],"as":"answer_rows"}],"results":{"rows":{"from":"answer_rows","fields":["left_n","right_n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let load = task_completion_fixture_require(task_completion_fixture_url())
-  let graph = task_completion_fixture_graph(
-    program=task_completion_same_unit_join_program,
-    tasks=Some(3),
-  )
+  let graph = task_completion_fixture_graph(program~, tasks=Some(6))
+  assert_eq(graph_task_count(graph), 6)
   let ledger = @resources.create_ledger({
     planning_work: 10000,
-    attempts: 3,
-    holdings: 3,
+    attempts: 6,
+    holdings: 6,
     transfer_bytes: 4096L,
     retained_bytes: 262144L,
     execution_bytes: 262144L,
   }).unwrap()
   let run = open_source_free_dag(graph, ledger).unwrap()
   retain_completion_receipts_for_fixture(run)
-  let targets = [@pipeline.Step(0), @pipeline.Step(1)]
+  let targets = Array::makei(6, task => @pipeline.Step(task))
   let completion = task_completion_fixture_sequence(load, graph, 0, [], targets)
   let outputs = targets.map(target => {
     @execution.completed_output(completion, target).unwrap()
@@ -815,32 +815,43 @@ test "one completed Unit Result authenticates both joined producer ports" {
       0L,
     ).unwrap()
   }
-  for task, output in outputs {
-    commit(task, output)
-  }
+  commit(0, outputs[0])
+  commit(1, outputs[1])
   let originals = [(0, outputs[0]), (1, outputs[1])]
   assert_false(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, originals),
   )
-  let left = captured_task_input(run, 2, 16, 4096, input_index=0).unwrap()
-  let right = captured_task_input(run, 2, 16, 4096, input_index=1).unwrap()
-  let target = @pipeline.Step(2)
-  let output = @execution.completed_output(
-    task_completion_fixture_sequence(load, graph, 2, [left, right], [target]),
-    target,
-  ).unwrap()
-  commit(2, output)
+  for task in 2..<6 {
+    captured_task_input(run, task, 16, 4096).unwrap() |> ignore
+    if task == 4 {
+      captured_task_input(run, task, 16, 4096, input_index=1).unwrap() |> ignore
+    }
+    commit(task, outputs[task])
+  }
+  let slots = captured_model_unit_result_proof_task_slots(run, 0).unwrap()
+  assert_eq(slots, 6)
   assert_true(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+    captured_model_unit_outputs_fit_committed_result(
+      run, 0, 5, originals, slots,
+    ),
+  )
+  assert_false(
+    captured_model_unit_outputs_fit_committed_result(
+      run,
+      0,
+      5,
+      originals,
+      slots - 1,
+    ),
   )
   assert_true(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, [
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, [
       (1, outputs[1]),
       (0, outputs[0]),
     ]),
   )
   assert_false(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, [
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, [
       (0, outputs[0]),
       (1, outputs[0]),
     ]),
@@ -851,17 +862,17 @@ test "one completed Unit Result authenticates both joined producer ports" {
     captured_model_unit_outputs_match_committed_result(run, 0, 0, revoked),
   )
   assert_false(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, revoked),
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, revoked),
   )
-  let original = run.lifetimes[2].completion.unwrap()
-  run.lifetimes[2].completion = Some({ ..original, committed_inputs: Some(1), })
+  let original = run.lifetimes[4].completion.unwrap()
+  run.lifetimes[4].completion = Some({ ..original, committed_inputs: Some(1), })
   assert_false(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, originals),
   )
-  run.lifetimes[2].completion = Some(original)
+  run.lifetimes[4].completion = Some(original)
   assert_true(retire_captured_task_outputs(run))
   assert_false(
-    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+    captured_model_unit_outputs_match_committed_result(run, 0, 5, originals),
   )
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
