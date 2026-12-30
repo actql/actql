@@ -1,4 +1,35 @@
 ///|
+test "Effect task turns borrow the original Request once at start and completion" {
+  for task in [0, 1] {
+    let active = Ref(false)
+    let borrows = Ref(0)
+    let entered : Array[Bool] = []
+    let boundaries : Array[Bool] = []
+    let (turn, boundary) = file_effect_task_request_turns(index => index == 1, action => {
+      borrows.val += 1
+      guard !active.val else { return false }
+      active.val = true
+      action()
+      active.val = false
+      true
+    })
+    for _ in 0..<2 {
+      assert_true(
+        turn(task, () => {
+          entered.push(active.val)
+          boundaries.push(boundary(task, () => entered.push(active.val)))
+        }),
+      )
+      assert_false(active.val)
+    }
+    assert_eq(borrows.val, 2)
+    assert_eq(boundaries, [true, true])
+    let turn_has_request = task == 0
+    assert_eq(entered, [turn_has_request, true, turn_has_request, true])
+  }
+}
+
+///|
 // An ordinary legacy Library fixture cannot acquire the original Read route.
 // These are actual Journal/descriptor refusal tests, not a funded pair positive.
 #cfg(target="native")

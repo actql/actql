@@ -50,6 +50,27 @@ pub(all) struct NativeLocalFileEffectWork {
 }
 
 ///|
+// Ordinary tasks already hold the Request at their boundaries. Physical
+// tasks own their turns and only borrow this Request at start and completion.
+fn file_effect_task_request_turns(
+  physical_task : (Int32) -> Bool,
+  borrow_request : (() -> Unit) -> Bool,
+) -> ((Int32, () -> Unit) -> Bool, (Int32, () -> Unit) -> Bool) {
+  let run = (task : Int32, at_boundary : Bool, action : () -> Unit) => {
+    if physical_task(task) == at_boundary {
+      borrow_request(action)
+    } else {
+      action()
+      true
+    }
+  }
+  (
+    (task, action) => run(task, false, action),
+    (task, action) => run(task, true, action),
+  )
+}
+
+///|
 fn NativeLocalFileEffectWork::model_graph(
   self : Self,
 ) -> @host.ClientInferPlanGraph {

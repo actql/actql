@@ -176,7 +176,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     Err(issue) => raise FileEffectPublisherUnavailable(issue)
   }
   let mut failure : Error? = None
-  let in_request = fn(_ : Int32, action : () -> Unit) {
+  let in_request = fn(action : () -> Unit) {
     try {
       ports.with_request(journal, () => action())
       true
@@ -262,6 +262,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
       )
     }
   }
+  let (task_turn, boundary_turn) = file_effect_task_request_turns(
+    task => task == content.task,
+    in_request,
+  )
   let outcome : Result[
     (@local.LocalValuesExecution, Array[(Int32, Double)]),
     (@local.LocalValuesExecutionFailure, Unit?),
@@ -270,15 +274,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     _ => if current() { Ok(()) } else { Err(()) },
     () => 0.0,
     () => current(),
-    with_task_turn=Some((task, action) => {
-      if task == content.task {
-        action()
-        true
-      } else {
-        in_request(task, action)
-      }
-    }),
-    with_task_boundary_turn=Some(in_request),
+    with_task_turn=Some(task_turn),
+    with_task_boundary_turn=Some(boundary_turn),
   )
   let execution = match outcome {
     Ok((value, _)) => value

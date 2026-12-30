@@ -220,6 +220,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       }
     }
   }
+  let (task_turn, boundary_turn) = file_effect_task_request_turns(
+    is_model_task, request_turn,
+  )
   let outcome = @local.drive_scheduled_local_tasks(
     tasks,
     next => {
@@ -307,25 +310,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     },
     () => 0.0,
     () => current(),
-    with_task_turn=Some((task, advance) => {
-      if is_model_task(task) {
-        // Scheduled Model polling owns its own Request/Read exchange.
-        advance()
-        true
-      } else {
-        request_turn(advance)
-      }
-    }),
-    with_task_boundary_turn=Some((task, boundary) => {
-      if is_model_task(task) {
-        // Binding the producer and committing its consumer both verify the
-        // original Query receipt. The scheduled Model polls outside this turn.
-        request_turn(boundary)
-      } else {
-        boundary()
-        true
-      }
-    }),
+    with_task_turn=Some(task_turn),
+    with_task_boundary_turn=Some(boundary_turn),
   )
   match outcome {
     Err((issue, cause)) => {
