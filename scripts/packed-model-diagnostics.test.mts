@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {effectBoundaryFailureData, effectCheckpointTerminalData} from
+import {DatabaseSync} from 'node:sqlite';
+import {effectBoundaryFailureData, effectCheckpointTerminalData, graphFailureUsage} from
   './fixtures/packed-infer-preparation-diagnostic.mjs';
 
 type MoonCause = {$tag: number; _0?: MoonCause};
@@ -90,4 +91,25 @@ test('packed Model recovery diagnostics retain bounded labels without original c
   assert.equal(failures.length, 16);
   assert.deepEqual(Object.keys(failures[0]).sort(), ['code', 'name']);
   assert.equal(JSON.stringify(failures).includes('private'), false);
+});
+
+test('Graph failure separates original Run settlements from installation usage without writing', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`CREATE TABLE actql_records(namespace TEXT, body BLOB);
+      CREATE TABLE actql_capacity_usage(namespace TEXT PRIMARY KEY, reserved_bytes INTEGER, reserved_objects INTEGER);
+      INSERT INTO actql_capacity_usage VALUES ('client_model_resource_cut', 721, 3), ('other', 300, 9);`);
+    const insert = db.prepare('INSERT INTO actql_records VALUES (?, ?)');
+    for (const id of ['first', 'second']) {
+      const body = Buffer.from(JSON.stringify({run_definition_cid: id, private: 'secret'}));
+      insert.run('client_model_call_originals', body);
+      insert.run('client_model_call_settlements', body);
+      insert.run('model_evidence_custody', body);
+      if (id === 'first') insert.run('client_model_call_originals', body);
+    }
+    db.exec('PRAGMA query_only = ON');
+    assert.deepEqual(graphFailureUsage(db, 'first'), {
+      run: {calls: 2, settlements: 1}, store: {holdings: 2, bytes: 721, objects: 3},
+    });
+  } finally {db.close();}
 });

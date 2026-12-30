@@ -871,7 +871,7 @@ import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {createInferFailureObserver, effectBoundaryFailureData,
-  effectCheckpointTerminalData} from './packed-infer-preparation-diagnostic.mjs';
+  effectCheckpointTerminalData, graphFailureUsage} from './packed-infer-preparation-diagnostic.mjs';
 import {userInfo} from 'node:os';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect} from '@actql/node';
@@ -2149,8 +2149,20 @@ try {
     }
     const expectedStatus = optionalKind && !optionalEnabled ? 'succeeded' : 'waiting_checkpoint';
     if (state.status !== expectedStatus) {
+      let graphUsage;
+      if (graphFamily) {
+        try {
+          const db = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'),
+            {readOnly: true});
+          try {
+            const retained = readModelApprovalRun(db, execution.ref);
+            assert.equal(JSON.parse(retained.run_definition).run_id, state.run_id);
+            graphUsage = graphFailureUsage(db, execution.ref.runDefinitionCid);
+          } finally {db.close();}
+        } catch {graphUsage = {unavailable: true};}
+      }
       const failure = {boundary: 'initial-composition-wait', ref: execution.ref,
-        requestId: submission.requestId, state, expectedStatus,
+        requestId: submission.requestId, state, expectedStatus, graphUsage,
         diagnostics: readFileSync('composition-custody.jsonl', 'utf8')
           .trim().split('\\n').filter(Boolean).slice(-16).map(line => JSON.parse(line))};
       writeFileSync('composition-failure.json', JSON.stringify(failure));

@@ -1,3 +1,4 @@
+import type {DatabaseSync} from 'node:sqlite';
 import {types as nodeTypes} from 'node:util';
 
 type Diagnostic = Record<string, unknown>;
@@ -229,5 +230,23 @@ export function withEffectFixturePreparationDiagnostic<Facts, Value>(
       } catch { /* Diagnostic failure cannot replace the original throw. */ }
       throw cause;
     }
+  };
+}
+
+// Call counts are scoped to the Run. Store usage covers the whole installation.
+export function graphFailureUsage(db: DatabaseSync, runDefinitionCid: string) {
+  const row = db.prepare(`
+    SELECT
+      (SELECT count(*) FROM actql_records WHERE namespace = 'client_model_call_originals'
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?) AS calls,
+      (SELECT count(*) FROM actql_records WHERE namespace = 'client_model_call_settlements'
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?) AS settlements,
+      (SELECT count(*) FROM actql_records WHERE namespace = 'model_evidence_custody') AS holdings,
+      reserved_bytes, reserved_objects
+    FROM (SELECT 1) LEFT JOIN actql_capacity_usage ON namespace = 'client_model_resource_cut'
+  `).get(runDefinitionCid, runDefinitionCid)!;
+  return {
+    run: {calls: row.calls, settlements: row.settlements},
+    store: {holdings: row.holdings, bytes: row.reserved_bytes, objects: row.reserved_objects},
   };
 }
