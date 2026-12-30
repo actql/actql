@@ -604,7 +604,12 @@ test "saved material geometry keeps long text distinct from original Value slots
 test "saved recovery counts escaped UTF-8 text independently of structure" {
   let unit = "é\\\"[{}]"
   let body = (scale : Int32) => {
-    "{\"text\":\"" + unit.repeat(512 * scale) + "\"}"
+    let payload = 4096 * scale - @utf8.encode("{\"text\":\"\"}").length()
+    let unit_bytes = @utf8.encode(unit).length()
+    "{\"text\":\"" +
+    unit.repeat(payload / unit_bytes) +
+    "x".repeat(payload % unit_bytes) +
+    "\"}"
   }
   let first = body(1)
   let (bytes, nodes, depth) = request_model_material_source_geometry(first).unwrap()
@@ -630,6 +635,7 @@ test "saved recovery counts escaped UTF-8 text independently of structure" {
   for scale in [1, 2, 4] {
     let text = body(scale)
     let original_bytes = @utf8.encode(text).length()
+    assert_eq(original_bytes, 4096 * scale)
     let delta = (original_bytes - bytes).to_int64()
     assert_eq(
       request_model_material_source_geometry(text),
@@ -647,7 +653,55 @@ test "saved recovery counts escaped UTF-8 text independently of structure" {
       delta * (byte_retention + byte_workspace),
     )
   }
-  assert_true(measure_model_recovery_capacity(1, _ => "{", 1) is None)
+}
+
+///|
+test "saved recovery preflight leaves incomplete syntax to the original decoder" {
+  let (_, request, definition) = model_recovery_effect_originals()
+  let input = [193]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  let wire = "{"
+  let result = restore_client_model_recovery_original_bodies(
+    owner,
+    input,
+    request,
+    definition,
+    wire,
+    "{}",
+    () => {
+      @publication_host.admit_client_effect_run_materials(
+        wire,
+        @publication.publication_contract_identity(definition),
+        { text_time: false, veca: false, },
+        {
+          rela: true,
+          sga: false,
+          tea: false,
+          calendar: false,
+          text_rank: false,
+        },
+        request_program_module_manifests(),
+        @publication_host.explicit_client_effect_material_limits(
+          client_installed_model_recovery_materials_limits(),
+        ),
+        @publication_host.client_standard_effect_computation_limits(),
+        graph=false,
+      ).map_err(issue => Some(issue))
+    },
+    _ => (),
+    _ => None,
+  )
+  assert_true(result is Err(Some(Input(MaterialsMalformed))))
+  let after = @resources.ledger_usage(owner.ledger)
+  assert_eq(after.live_reservations, before.live_reservations)
+  assert_eq(after.attempts, before.attempts)
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
 }
 
 ///|
