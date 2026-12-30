@@ -78,28 +78,6 @@ pub fn producer_read_matches_completed_output(
 }
 
 ///|
-/// Immutable provenance of an operation that has already completed. The
-/// scheduler may clear its temporary ProducerRead slot after commit; the sealed
-/// completion retains the exact consumed binding. This is not availability,
-/// pending-task completion authority or permission to execute another operation.
-pub fn completed_output_has_original_operation_input(
-  output : CompletedOutput,
-  original : CompletedOutput,
-  input_index : Int32,
-) -> Bool {
-  guard output.target is @pipeline.Step(step) else { return false }
-  for anchor in output.completion._producer_inputs {
-    if anchor.consumer_step == Some(step) &&
-      anchor.input_index == input_index &&
-      completed_operation_consumed_anchor(output.completion, anchor) &&
-      bound_producer_input_has_original_completion(anchor, original) {
-      return true
-    }
-  }
-  false
-}
-
-///|
 fn bound_producer_input_has_original_completion(
   bound : BoundProducerInput,
   original : CompletedOutput,
@@ -109,20 +87,6 @@ fn bound_producer_input_has_original_completion(
     original.completion.result_identity,
   ) &&
   bound.output.target == original.target
-}
-
-///|
-/// Immutable ordinary input provenance retained by the already-started managed
-/// task. This neither invokes its availability callback nor grants a new use.
-pub fn managed_input_binding_has_original_completion(
-  binding : ManagedInputBinding,
-  original : CompletedOutput,
-) -> Bool {
-  match binding.ordinary {
-    Some(input) =>
-      bound_producer_input_has_original_completion(input.bound, original)
-    None => false
-  }
 }
 
 ///|

@@ -599,8 +599,6 @@ pub fn completed_output_export_workspace_slots(ValueLimits, RowWireLimits) -> In
 
 pub fn completed_output_has_original_input_ancestor(CompletedOutput, CompletedOutput, Int32, Int32) -> Bool
 
-pub fn completed_output_has_original_operation_input(CompletedOutput, CompletedOutput, Int32) -> Bool
-
 pub fn completed_output_has_row_table(CompletedOutput) -> Bool
 
 pub fn completed_output_import_cumulative_work(CompletedOutputImport) -> Int64
@@ -1104,8 +1102,6 @@ pub fn managed_input_binding_available(ManagedInputBinding) -> Bool
 pub fn managed_input_binding_captured_rows(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> Int32?
 
 pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> ManagedInputBinding?
-
-pub fn managed_input_binding_has_original_completion(ManagedInputBinding, CompletedOutput) -> Bool
 
 pub fn managed_input_binding_has_original_reader(ManagedInputBinding, ProducerRead) -> Bool
 

@@ -593,6 +593,19 @@ test "completed JOIN keeps both exact producer ports through the same proof" {
   assert_true(captured_completion_derives_from(run, 2, 0, first, last, 1, 4))
   assert_true(captured_completion_derives_from(run, 2, 1, second, last, 1, 4))
   assert_false(captured_completion_derives_from(run, 2, 0, second, last, 1, 4))
+  assert_false(captured_completion_derives_from(run, 2, 0, output, last, 1, 4))
+  assert_true(run.inputs[2].all(input => input is None))
+  let observations = Ref(0)
+  let expired = @execution.restrict_completed_output(second, () => {
+    observations.val += 1
+    false
+  })
+  // Committed input evidence remains after clearing the temporary input slots.
+  // Comparing immutable occurrences borrows no availability callback.
+  assert_true(captured_completion_derives_from(run, 2, 1, expired, last, 1, 4))
+  assert_eq(observations.val, 0)
+  assert_false(@execution.completed_output_available(expired))
+  assert_eq(observations.val, 1)
   assert_false(captured_completion_derives_from(run, 2, 1, second, last, 0, 4))
   assert_false(captured_completion_derives_from(run, 2, 1, second, last, 1, 1))
   assert_true(retire_captured_task_outputs(run))
