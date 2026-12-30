@@ -52,6 +52,10 @@ fn effect_serialization_prefix_fixture(
       fail(
         "Effect serialization fixture request value policy construction failed",
       )
+    Err(ReadOnlyEffect) =>
+      fail(
+        "Unsubmitted Effect serialization fixture received a read-only refusal",
+      )
   }
 }
 
