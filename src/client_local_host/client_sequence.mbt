@@ -1061,8 +1061,17 @@ fn prepare_client_local_sequences_owned(
               let (values, _, measurement) = client_local_execution_limits(
                 source_free_max_work~,
               )
-              let logical : @lower.FragmentRowLimits = {
+              let wire = local_materialization_policy.relation_wire_bytes.to_int64()
+              let runtime : @lower.FragmentRowLimits = {
                 max_input_rows: fragment_rows,
+                max_value_bytes: wire,
+                max_live_value_bytes: local_materialization_policy.execution_bytes,
+                max_work: values.max_work.to_int64(),
+              }
+              // The initial quote covers the existing fixed workspace. The
+              // original Task grows it under the admitted run policy.
+              let prepaid : @lower.FragmentRowLimits = {
+                ..runtime,
                 max_value_bytes: Int32::min(
                   client_local_import_limits_for_rows(
                     client_local_default_row_profile(),
@@ -1071,25 +1080,15 @@ fn prepare_client_local_sequences_owned(
                   measurement.max_bytes,
                 ).to_int64(),
                 max_live_value_bytes: 100000L,
-                max_work: values.max_work.to_int64(),
               }
               let ordered = @lower.kernel_body(kernel)
                 is @lower.OrderedBindings(_)
-              let wire = local_materialization_policy.relation_wire_bytes.to_int64()
               let request = match
                 @lower.prepare_fragment_request(
                   fragment,
                   fragment_rows,
                   wire,
-                  row_limits=if ordered {
-                    Some({
-                      ..logical,
-                      max_value_bytes: wire,
-                      max_live_value_bytes: local_materialization_policy.execution_bytes,
-                    })
-                  } else {
-                    None
-                  },
+                  row_limits=if ordered { Some(runtime) } else { None },
                 ) {
                 Ok(value) => value
                 Err(_) => return Err(Unsupported)
@@ -1108,7 +1107,7 @@ fn prepare_client_local_sequences_owned(
                     max_links: physical.max_body_nodes,
                   },
                   physical,
-                  logical,
+                  prepaid,
                   ordered=if ordered { ordered_contract } else { None },
                   // Preserve the existing runtime body profile independently of
                   // the wider same-Request artifact codec. The fixed constructor
@@ -1125,6 +1124,13 @@ fn prepare_client_local_sequences_owned(
                 ) {
                 Ok(value) => value
                 Err(_) => return Err(Unsupported)
+              }
+              guard @execution.constrain_fragment_funded_live_bytes(
+                  context,
+                  runtime.max_live_value_bytes,
+                )
+                is Ok(context) else {
+                return Err(Unsupported)
               }
               contexts.push(context)
             }

@@ -434,7 +434,6 @@ pub fn fund_generated_serialization_workspace(
 pub fn borrow_generated_component_workspace(
   current : GeneratedSequence,
   segment : GeneratedSequence,
-  prepaid_model_prefix~ : Bool = false,
 ) -> GeneratedSequence? {
   let owner = generated_sequence_owner(current)
   let count = generated_sequence_step_count(segment)
@@ -442,9 +441,23 @@ pub fn borrow_generated_component_workspace(
     segment.working is None &&
     physical_equal(owner, generated_sequence_owner(segment)) &&
     physical_equal(current.contracts, segment.contracts) &&
-    physical_equal(current.query_time, segment.query_time) &&
+    (
+      segment.query_time is None ||
+      (
+        segment.query_time is Some(time) &&
+        current.query_time is Some(original) &&
+        physical_equal(original, time)
+      )
+    ) &&
     count > 0 else {
     return None
+  }
+  if physical_equal(current.sequence, segment.sequence) &&
+    physical_equal(current.contexts, segment.contexts) &&
+    current.retained_ids == segment.retained_ids &&
+    current.selected_steps == segment.selected_steps &&
+    current.selected_prefix_end == segment.selected_prefix_end {
+    return Some(current)
   }
   let prefix_end = if segment.selected_steps is None &&
     segment.selected_prefix_end is None {
@@ -464,18 +477,6 @@ pub fn borrow_generated_component_workspace(
   } else {
     segment.selected_prefix_end
   }
-  // The separately quoted literal Model prefix paid its complete output
-  // retention and working peak at Task entry. Keep the metered attachment on
-  // the whole Task for Model output. Seeing a prefix alone grants no backing.
-  if prepaid_model_prefix {
-    guard segment.selected_steps is None &&
-      prefix_end == Some(count - 1) &&
-      @lower.sequence_step(current.sequence, count)
-      is Some(@lower.InferBoundary(boundary)) &&
-      boundary == count else {
-      return None
-    }
-  }
   // Both selectors expose the original step coordinates in increasing
   // order. Match them without re-generating or renumbering the sequence.
   let mut selected = 0
@@ -489,11 +490,6 @@ pub fn borrow_generated_component_workspace(
           selected_steps: segment.selected_steps,
           selected_prefix_end: prefix_end,
           retained_ids: segment.retained_ids,
-          working: if prepaid_model_prefix {
-            None
-          } else {
-            current.working
-          },
         })
       }
     }

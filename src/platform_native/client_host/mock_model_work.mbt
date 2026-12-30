@@ -23,10 +23,10 @@ struct NativeClientMockModelWork {
   mut mock_output_policy : NativeModelPendingEgress?
   mut retained_mock_binding : @publication.RunEvidenceValue?
   mut output_dependencies : NativeRetainedModelDependencies?
-  mut effect_model_input : ((Array[@compute_local.ManagedProviderInput]) -> Result[
-    @infer.Execution,
-    @infer.Issue,
-  ])?
+  mut effect_model_input : ((
+    @execution.GeneratedSequence,
+    Array[@compute_local.ManagedProviderInput],
+  ) -> Result[@infer.Execution, @infer.Issue])?
   mut effect_model_output : @infer.OutputUse?
   _retained_provider : @model.ModelProvider
   _retained_limits : @infer.Limits

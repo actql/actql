@@ -283,7 +283,7 @@ pub fn bind_managed_table_input_occurrence(@lowering_relation.BoundPrepared, @re
 
 pub fn boolean_pair(@lowering_relation.ManyOperator, Value, Value) -> Result[Value, ScalarIssue]
 
-pub fn borrow_generated_component_workspace(GeneratedSequence, GeneratedSequence, prepaid_model_prefix? : Bool) -> GeneratedSequence?
+pub fn borrow_generated_component_workspace(GeneratedSequence, GeneratedSequence) -> GeneratedSequence?
 
 pub fn bound_producer_read_demand(@lowering_relation.BoundPrepared, BoundProducerInput) -> ProducerReadDemand?
 
@@ -748,6 +748,8 @@ pub fn completion_preparation_terminal_step(CompletionPreparation) -> Int32
 pub fn compose_preparation_representation(Array[PreparationRepresentationUnits]) -> PreparationRepresentationUnits?
 
 pub fn confirm_bounded_join_stop(BoundedJoinExecution) -> Bool
+
+pub fn constrain_fragment_funded_live_bytes(FragmentRuntimeContext, Int64) -> Result[FragmentRuntimeContext, FragmentRuntimeIssue]
 
 pub fn constrain_generated_aggregate_output(GeneratedSequence, Int32, String, AggregateOutputUnit, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 

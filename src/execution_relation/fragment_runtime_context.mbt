@@ -5,6 +5,7 @@ struct FragmentRuntimeContext {
   fragment : CheckedFragment
   kernel : @lower.PreparedKernel
   limits : LogicalLimits
+  funded_live_ceiling : Int64
   physical : RegistryLimits
   root_result_bytes : Int64?
   all_expression_roots : Bool
@@ -37,7 +38,8 @@ fn prepare_fragment_runtime_context(
   if limits.max_input_rows > rows || limits.max_value_bytes > bytes {
     return Err(ExceedsRequest)
   }
-  if @lower.fragment_request_row_limits(request) is Some(declared) {
+  let declared = @lower.fragment_request_row_limits(request)
+  if declared is Some(declared) {
     if limits.max_input_rows > declared.max_input_rows ||
       limits.max_value_bytes > declared.max_value_bytes ||
       limits.max_live_value_bytes > declared.max_live_value_bytes ||
@@ -64,10 +66,29 @@ fn prepare_fragment_runtime_context(
     fragment,
     kernel,
     limits,
+    funded_live_ceiling: declared
+    .map(value => value.max_live_value_bytes)
+    .unwrap_or(9223372036854775807L),
     physical,
     root_result_bytes: None,
     all_expression_roots: false,
     query_time: None,
+  })
+}
+
+///|
+/// Narrow live bytes on a funded task independently of its initial quote.
+/// Explicit Fragment request ceilings may further narrow the same guard.
+pub fn constrain_fragment_funded_live_bytes(
+  context : FragmentRuntimeContext,
+  maximum : Int64,
+) -> Result[FragmentRuntimeContext, FragmentRuntimeIssue] {
+  if maximum < 0L {
+    return Err(InvalidLimits)
+  }
+  Ok({
+    ..context,
+    funded_live_ceiling: Int64::min(context.funded_live_ceiling, maximum),
   })
 }
 
@@ -83,22 +104,15 @@ fn fragment_runtime_for_kernel(
   let limits = if growth is Some(working) {
     let request = context.fragment.candidate.material.request.request
     let (_, maximum) = @lower.fragment_request_ceilings(request)
-    match @lower.fragment_request_row_limits(request) {
-      Some(declared) =>
-        {
-          ..context.limits,
-          max_value_bytes: declared.max_value_bytes,
-          max_live_value_bytes: Int64::min(
-            declared.max_live_value_bytes,
-            working.live_ceiling,
-          ),
-        }
-      None =>
-        {
-          ..context.limits,
-          max_value_bytes: maximum,
-          max_live_value_bytes: working.live_ceiling,
-        }
+    {
+      ..context.limits,
+      max_value_bytes: @lower.fragment_request_row_limits(request)
+      .map(declared => declared.max_value_bytes)
+      .unwrap_or(maximum),
+      max_live_value_bytes: Int64::min(
+        context.funded_live_ceiling,
+        working.live_ceiling,
+      ),
     }
   } else {
     context.limits

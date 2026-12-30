@@ -142,10 +142,11 @@ pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(
 }
 
 ///|
-pub fn NativeLocalModelReadOwnership::open(
+fn NativeLocalModelReadOwnership::open(
   self : Self,
   index : Int32,
   work : NativeClientMockModelWork,
+  task_sequence : @execution.GeneratedSequence,
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
   inputs : Array[@compute_local.ManagedProviderInput],
@@ -198,6 +199,22 @@ pub fn NativeLocalModelReadOwnership::open(
     Some((original, bindings))
   } else {
     None
+  }
+  guard @execution.borrow_generated_component_workspace(task_sequence, prefix)
+    is Some(prefix) else {
+    return Err(ForeignOriginal)
+  }
+  let suffix = match suffix {
+    Some(original) => {
+      guard @execution.borrow_generated_component_workspace(
+          task_sequence, original,
+        )
+        is Some(selected) else {
+        return Err(ForeignOriginal)
+      }
+      Some(selected)
+    }
+    None => None
   }
   let (task_sources, task_inputs) = match
     work.original_model_task_ports(sources, inputs) {

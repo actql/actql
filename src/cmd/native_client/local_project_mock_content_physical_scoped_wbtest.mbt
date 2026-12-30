@@ -409,7 +409,7 @@ fn native_mock_readme_content_join(
     let provider = @infer.composed_local_provider(
       occurrence,
       limits,
-      _ => Err(@infer.InvalidAdvance),
+      (_, _) => Err(@infer.InvalidAdvance),
       _ => @compute_sdk.ComputeUnsupported,
       PrepaidModel,
     )

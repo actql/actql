@@ -428,7 +428,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   let child_provider = composed_local_provider(
     occurrence,
     standard_limits(),
-    _ => Err(InvalidAdvance),
+    (_, _) => Err(InvalidAdvance),
     _ => @connector.ComputeUnsupported,
     PrepaidModel,
     boundary_only=true,
@@ -579,7 +579,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   let selected_boundary = composed_local_provider(
     occurrence,
     limits,
-    inputs => {
+    (_, inputs) => {
       start_generated_inputs(
         compiled, generation, graph, inputs, provider, limits,
       )

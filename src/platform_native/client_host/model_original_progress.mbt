@@ -96,7 +96,7 @@ pub fn native_original_managed_model_provider(
   @infer.composed_local_provider(
     graph.occurrence,
     limits,
-    inputs => {
+    (task_sequence, inputs) => {
       guard current_work() is Some(work) &&
         current_reads() is Some(reads) &&
         reads.graphs.get(index) is Some(original) &&
@@ -104,7 +104,15 @@ pub fn native_original_managed_model_provider(
         return Err(@infer.InvalidAdvance)
       }
       reads
-      .open(index, work, prefix, suffix, inputs, works=group.map(get => get()))
+      .open(
+        index,
+        work,
+        task_sequence,
+        prefix,
+        suffix,
+        inputs,
+        works=group.map(get => get()),
+      )
       .map_err(issue => {
         retain_issue(issue)
         guard issue is Egress(egress) &&

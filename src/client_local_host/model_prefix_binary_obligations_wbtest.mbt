@@ -57,7 +57,7 @@ test "bounded binary obligations use only the same original Model prefix" {
   let provider = @infer_host.composed_local_provider(
     occurrence,
     limits,
-    _ => {
+    (_, _) => {
       starts.val += 1
       Err(@infer_host.InvalidAdvance)
     },

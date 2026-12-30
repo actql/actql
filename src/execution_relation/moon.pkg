@@ -46,6 +46,7 @@ import {
 import {
   "actql/actql/run_publication_host" @client_host,
   "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/physical_resources" @resources,
   "actql/actql/infer_typing" @infer,
   "actql/actql/connectors/slack/catalog" @slack,
   "moonbitlang/core/bench",

@@ -22,9 +22,18 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   funding : (@host.ClientModelReadPreparation, Int64, Int64),
   retention : @publication.PublicationContract,
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  task_sequence : @execution.GeneratedSequence,
   inputs : Array[@compute_local.ManagedProviderInput],
 ) -> Result[@infer.Execution, @infer.Issue] raise Error {
   let { sequence, sources, consumer, held, .. } = prepared
+  guard @execution.borrow_generated_component_workspace(task_sequence, sequence)
+    is Some(sequence) else {
+    return Err(
+      @infer.Input(
+        @local.Local(@connector.Execution(@execution.InputOwnership)),
+      ),
+    )
+  }
   let limits = work._retained_limits
   let (body, retained, execution) = funding
   let (task_sources, task_inputs) = require_model_effect_step(
@@ -216,7 +225,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     }
   }
   let mut first_input : NativePreparedEffectModelInput? = None
-  first.effect_model_input = Some(inputs => {
+  first.effect_model_input = Some((task_sequence, inputs) => {
     // Claim against the original ledger after the managed Task has reserved
     // its workspace, while its existing Request turn is entered.
     try {
@@ -236,6 +245,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         (input.held.read, input.held.retained, input.held.execution),
         retention,
         ports.report_proposal,
+        task_sequence,
         inputs,
       )
     } catch {
@@ -652,7 +662,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       started_at: first.started_at,
       plan: first.plan,
     }
-    work.effect_model_input = Some(inputs => {
+    work.effect_model_input = Some((task_sequence, inputs) => {
       self.open_effect_model_task_input(
         run,
         work,
@@ -660,6 +670,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
         (read, retained, execution),
         retention,
         ports.report_proposal,
+        task_sequence,
         inputs,
       ) catch {
         issue => {

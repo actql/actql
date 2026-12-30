@@ -555,7 +555,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
     @infer.composed_local_provider(
       selected.graph.occurrence,
       selected._retained_limits,
-      inputs => {
+      (task_sequence, inputs) => {
         guard model_work.get(index) is Some(work) else {
           return Err(@infer.InvalidAdvance)
         }
@@ -563,7 +563,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
           return Err(@infer.InvalidAdvance)
         }
         work.effect_model_input = None
-        open(inputs)
+        open(task_sequence, inputs)
       },
       model_fixed_compute_issue,
       OriginalRunModel(enter, leave),

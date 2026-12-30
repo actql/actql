@@ -83,7 +83,8 @@ fn bounded_group_logical(
       if found is Some(_) {
         return None
       }
-      found = match fragment_runtime_for_kernel(context, kernel) {
+      found = match
+        fragment_runtime_for_kernel(context, kernel, growth=generated.working) {
         Ok(value) => Some(value)
         Err(_) => return None
       }
@@ -809,7 +810,7 @@ fn start_bounded_group_with_input(
     }
   }
   let control : ControlBudget = { remaining: max_work, max_frames, }
-  let workspace = row_workspace(max_entries)
+  let workspace = working_row_workspace(generated, max_entries)
   let scope = bounded_group_logical(generated, kernel).map(budget => {
     (
       {

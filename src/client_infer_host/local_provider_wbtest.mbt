@@ -147,7 +147,7 @@ fn exercise_original_local_infer_provider(retained_prefix : Bool) -> Unit raise 
   let family = composed_local_provider(
     occurrence,
     limits,
-    inputs => {
+    (_, inputs) => {
       starts.val += 1
       let active = start_composed(
         occurrence,
@@ -633,16 +633,19 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     )
     .replace(old="\"from\":\"captured\"", new="\"from\":\"projected\"")
   let prepared = fixture_prepared(source~)
-  let (occurrence, prefix) = original_composed_test_input(prepared)
-  let suffix = @input.prepare_client_composed_infer_suffix(
+  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
-    occurrence,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  ).unwrap()
+  let installed = infer_fixture_installed_contracts()
+  let prefix = @input.prepare_client_composed_infer_prefix(
+    prepared, occurrence, installed, infer_fixture_values,
+  ).unwrap()
+  let suffix = @input.prepare_client_composed_infer_suffix(
+    prepared, occurrence, installed, infer_fixture_values,
   ).unwrap()
   let sequence = @input.prepare_client_local_sequences(
       prepared,
-      infer_fixture_installed_contracts(),
+      installed,
       infer_fixture_values,
       None,
       None,
@@ -664,7 +667,13 @@ test "composed Model Task leaves the checked Model allowance on its original Run
   let entered : Ref[@publication_host.ClientModelReadConsumer?] = Ref(None)
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
-  let open = inputs => {
+  let open = (task_sequence, inputs) => {
+    guard @relation.borrow_generated_component_workspace(task_sequence, prefix)
+      is Some(prefix) &&
+      @relation.borrow_generated_component_workspace(task_sequence, suffix)
+      is Some(suffix) else {
+      return Err(InvalidAdvance)
+    }
     // Capture the original Ledger only after the scheduler has admitted Task
     // capacity, as the installed provider does before opening a consumer.
     @publication_host.prepare_claimed_client_model_read(
@@ -771,9 +780,35 @@ test "composed Model Task leaves the checked Model allowance on its original Run
     task.retained_bytes,
     task.execution_bytes,
   ).unwrap()
+  let working = @relation.bind_generated_workspace_growth(
+    sequence,
+    limits.input,
+    standard.execution_bytes,
+    extra => {
+      @resources.grow_execution_reservation_capacity(
+        ledger,
+        task_reservation,
+        task.retained_bytes,
+        task.execution_bytes + extra,
+      ).map_err(issue => {
+        match issue {
+          @resources.ExecutionLimit => @relation.WorkspaceBudgetUnavailable
+          _ => @relation.WorkspaceUnavailable
+        }
+      })
+    },
+  ).unwrap()
+  assert_true(
+    @relation.borrow_generated_component_workspace(sequence, prefix) is None,
+  )
+  assert_true(
+    @relation.borrow_generated_component_workspace(working, sequence)
+    is Some(original) &&
+    physical_equal(working, original),
+  )
   let started = @local.start_managed_provider_with_inputs_and_execution(
     original,
-    sequence,
+    working,
     [],
     limits.output_rows,
     500000,

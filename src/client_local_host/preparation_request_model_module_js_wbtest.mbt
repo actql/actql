@@ -658,7 +658,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
       let provider = @infer_host.composed_local_provider(
         occurrence,
         provider_limits,
-        _ => {
+        (_, _) => {
           model_open_calls.val += 1
           Err(@infer_host.InvalidAdvance)
         },

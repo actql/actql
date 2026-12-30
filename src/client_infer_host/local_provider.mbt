@@ -58,7 +58,6 @@ pub(all) enum ComposedModelFunding {
 priv enum ComposedCapacityOwner {
   TaskModelAndRows
   RunModelTaskRows
-  RunModelAndRows
 }
 
 ///|
@@ -66,17 +65,12 @@ fn composed_local_capacity(
   sequence : @relation.GeneratedSequence,
   limits : Limits,
   owner : ComposedCapacityOwner,
-  initial_prefix? : @relation.ExecutionCapacity,
 ) -> @relation.ExecutionCapacity? {
-  guard (match initial_prefix {
-      Some(capacity) => Some(capacity)
-      None =>
-        @relation.generated_sequence_capacity(
-          sequence,
-          limits.input,
-          limits.measurement,
-        )
-    })
+  guard @relation.generated_sequence_capacity(
+      sequence,
+      limits.input,
+      limits.measurement,
+    )
     is Some(base) else {
     return None
   }
@@ -98,29 +92,17 @@ fn composed_local_capacity(
       },
       {
         unit: ValueNodeSlots,
-        count: if owner is RunModelAndRows {
-          0L
-        } else {
-          limits.output_values.max_nodes.to_int64()
-        },
+        count: limits.output_values.max_nodes.to_int64(),
         copies: 1,
       },
       {
         unit: DecodedTextBytes,
-        count: if owner is RunModelAndRows {
-          0L
-        } else {
-          limits.output_values.max_text_bytes.to_int64()
-        },
+        count: limits.output_values.max_text_bytes.to_int64(),
         copies: 1,
       },
       {
         unit: CanonicalWireBytes,
-        count: if owner is RunModelAndRows {
-          0L
-        } else {
-          limits.identity.logical_wire.max_bytes.to_int64()
-        },
+        count: limits.identity.logical_wire.max_bytes.to_int64(),
         copies: 1,
       },
     ],
@@ -141,20 +123,12 @@ fn composed_local_capacity(
       },
       {
         unit: ValueNodeSlots,
-        count: if owner is RunModelAndRows {
-          0L
-        } else {
-          limits.measurement.max_nodes.to_int64()
-        },
+        count: limits.measurement.max_nodes.to_int64(),
         copies: 1,
       },
       {
         unit: CanonicalWireBytes,
-        count: if owner is RunModelAndRows {
-          0L
-        } else {
-          limits.measurement.max_bytes.to_int64()
-        },
+        count: limits.measurement.max_bytes.to_int64(),
         copies: 1,
       },
     ],
@@ -230,36 +204,6 @@ pub fn keyed_root_capacity(
 }
 
 ///|
-/// A terminal Model's single checked UNIQUE prefix consumes its exact
-/// supplied relation view. The regular bounded row recipe still covers its
-/// key inventory and output. Model and result growth remain phase-funded.
-fn portable_supplied_unique_prefix_capacity(
-  prefix : @relation.GeneratedSequence,
-  limits : Limits,
-) -> @relation.ExecutionCapacity? {
-  let owner = @lower.bound_preparation(
-    @relation.generated_sequence_owner(prefix),
-  )
-  guard @relation.generated_sequence_step_count(prefix) == 1 &&
-    @relation.generated_sequence_step_index_at(prefix, 0) == Some(0) &&
-    @relation.generated_sequence_step_at(prefix, 0)
-    is Some(@lower.RowStep(kernel)) &&
-    @lower.kernel_body(kernel) is @lower.AssertUnique(_) &&
-    @lower.node_at(owner, 0) is Some(node) &&
-    @lower.node_input_count(node) == 1 &&
-    @lower.node_input_target(node, 0) == Some(@pipeline.Input(0)) &&
-    @lower.node_accepts_managed_relation_view(node, 0) &&
-    @relation.select_generated_sequence_step(prefix, 0) is Some(selected) else {
-    return None
-  }
-  @relation.generated_bounded_sequence_capacity(
-    selected,
-    limits.input,
-    limits.measurement,
-  )
-}
-
-///|
 /// Select only the original whole Unit at its checked Model boundary. The
 /// common Local driver supplies actual ordered producer reads. The installed
 /// Host opens and retains the existing A component before returning it, and
@@ -270,7 +214,10 @@ fn portable_supplied_unique_prefix_capacity(
 pub fn composed_local_provider(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
-  open : (Array[@local.ManagedProviderInput]) -> Result[Execution, Issue],
+  open : (@relation.GeneratedSequence, Array[@local.ManagedProviderInput]) -> Result[
+    Execution,
+    Issue,
+  ],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
   funding : ComposedModelFunding,
   retain_completed~ : (Execution) -> Bool = _ => true,
@@ -287,7 +234,7 @@ pub fn composed_local_provider(
       composed_local_provider_with_workspace(
         occurrence,
         limits,
-        (_, inputs, _) => open(inputs),
+        open,
         project_issue,
         funding,
         retain_completed~,
@@ -327,18 +274,16 @@ pub fn composed_local_provider(
 fn composed_local_provider_with_workspace(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
-  open : (
-    @relation.GeneratedSequence,
-    Array[@local.ManagedProviderInput],
-    @relation.GeneratedSequence?,
-  ) -> Result[Execution, Issue],
+  open : (@relation.GeneratedSequence, Array[@local.ManagedProviderInput]) -> Result[
+    Execution,
+    Issue,
+  ],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
   funding : ComposedModelFunding,
   retain_completed~ : (Execution) -> Bool = _ => true,
   allow_cleanup~ : (Execution) -> Bool = _ => true,
   boundary_only~ : Bool = false,
   input_prefix~ : @relation.GeneratedSequence? = None,
-  portable_vm~ : Bool = false,
 ) -> @local.ManagedProvider {
   let (original_step, owner) = match funding {
     PrepaidModel => (None, TaskModelAndRows)
@@ -348,96 +293,28 @@ fn composed_local_provider_with_workspace(
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
-  let initial_prefix = match input_prefix {
-    Some(prefix) if portable_vm &&
-      original_step is Some(_) &&
-      !boundary_only &&
-      @publication_host.client_infer_occurrence_terminal(occurrence) &&
-      physical_equal(
-        @relation.generated_sequence_owner(prefix),
-        @publication_host.client_infer_occurrence_preparation(occurrence),
-      ) &&
-      @relation.generated_sequence_step_count(prefix) == step => {
-      let mut exact = true
-      for index in 0..<step {
-        if @relation.generated_sequence_step_index_at(prefix, index) !=
-          Some(index) {
-          exact = false
-          break
-        }
-      }
-      if !exact {
-        None
-      } else if @publication_host.client_infer_occurrence_has_checked_sources(
-          occurrence,
-        ) {
-        portable_supplied_unique_prefix_capacity(prefix, limits)
-      } else {
-        @local.literal_unique_relation_chain_capacity(
-          prefix,
-          limits.input,
-          limits.measurement,
-        )
-      }
-    }
-    _ => None
-  }
-  let metered_output_start = match (input_prefix, initial_prefix) {
-    (Some(prefix), Some(base)) if limits.output_values.max_nodes > 0 ||
-      limits.output_values.max_text_bytes > 0 =>
-      composed_local_capacity(
-        prefix,
-        limits,
-        RunModelAndRows,
-        initial_prefix=base,
-      )
-    _ => None
-  }
   let provider = @local.managed_provider_with_task_workspace(
     sequence => {
       composed_local_sequence_matches(occurrence, sequence, boundary_only)
     },
     sequence => {
       if composed_local_sequence_matches(occurrence, sequence, boundary_only) {
-        composed_local_capacity(sequence, limits, owner, initial_prefix?)
+        composed_local_capacity(sequence, limits, owner)
       } else {
         None
       }
     },
-    (sequence, inputs, max_rows, max_value_bytes, _, task_workspace) => {
+    (sequence, inputs, max_rows, max_value_bytes, _, _) => {
       if !composed_local_sequence_matches(occurrence, sequence, boundary_only) ||
         max_rows < limits.output_rows ||
         max_value_bytes < 0 ||
-        opened.val ||
-        (
-          metered_output_start is Some(_) &&
-          !@relation.generated_output_workspace_matches(
-            sequence,
-            @publication_host.client_infer_occurrence_preparation(occurrence),
-            @pipeline.Step(step),
-            metered=true,
-          )
-        ) {
+        opened.val {
         return Err(@connector.ComputeUnsupported)
-      }
-      let prepaid_prefix = if metered_output_start is Some(_) {
-        guard input_prefix is Some(prefix) &&
-          @relation.borrow_generated_component_workspace(
-            sequence,
-            prefix,
-            prepaid_model_prefix=true,
-          )
-          is Some(prepaid) else {
-          return Err(project_issue(InvalidAdvance))
-        }
-        Some(prepaid)
-      } else {
-        None
       }
       // One physical component belongs to this task occurrence. Another
       // strategy attempt must not silently repeat saved Model calls.
       opened.val = true
-      let active = match open(sequence, inputs, prepaid_prefix) {
+      let active = match open(sequence, inputs) {
         Ok(value) => value
         Err(issue) => return Err(project_issue(issue))
       }
@@ -462,9 +339,6 @@ fn composed_local_provider_with_workspace(
         allow_cleanup~,
         host_await_io=original_step is Some(_),
         original_step~,
-        output_workspace=if portable_vm { Some(sequence) } else { None },
-        fund_original_phases=metered_output_start is Some(_),
-        task_workspace~,
       ).map_err(project_issue)
     },
   )
@@ -475,7 +349,6 @@ fn composed_local_provider_with_workspace(
       step,
       limits.input,
       limits.measurement,
-      metered_output_start~,
     )
   } else {
     provider

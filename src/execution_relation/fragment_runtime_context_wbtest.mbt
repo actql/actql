@@ -177,3 +177,133 @@ test "logical work policy reads the same original context and never an equal ker
     Some(10000000L),
   )
 }
+
+///|
+test "fragment initial quote stays fixed while a borrowed task enforces the admitted live ceiling" {
+  let fragment = check_generated_fragment(
+    admission_candidate("7"),
+    material_demands(),
+    registry_limits(),
+  ).unwrap()
+  let initial = prepare_fragment_runtime_context(
+    fragment,
+    {
+      max_input_rows: 2L,
+      max_value_bytes: 1000L,
+      max_live_value_bytes: 100000L,
+      max_work: 100000L,
+    },
+    registry_limits(),
+  ).unwrap()
+  let context = constrain_fragment_funded_live_bytes(initial, 100601L).unwrap()
+  let amount = 99822L
+  let additional = 779L
+  let fixed = fragment_runtime_for_kernel(context, context.kernel).unwrap()
+  reserve_borrowed_input_logical_bytes(fixed, amount).unwrap() |> ignore
+  assert_true(
+    reserve_borrowed_input_logical_bytes(fixed, additional)
+    is Err(LiveValueLimit),
+  )
+  for maximum in [100601L, 100600L] {
+    let requests = Ref(0)
+    let growth = {
+      ..working_growth_fixture(_ => {
+        requests.val += 1
+        Err(WorkspaceBudgetUnavailable)
+      }),
+      live_ceiling: maximum,
+    }
+    let budget = fragment_runtime_for_kernel(
+      context,
+      context.kernel,
+      growth=Some(growth),
+    ).unwrap()
+    let first = reserve_borrowed_input_logical_bytes(budget, amount).unwrap()
+    let last = reserve_borrowed_input_logical_bytes(budget, additional)
+    assert_eq(context.limits.max_live_value_bytes, 100000L)
+    assert_eq(last is Ok(_), maximum == 100601L)
+    if last is Ok(root) {
+      assert_eq(budget.live, 100601L)
+      release_logical_root(budget, root).unwrap()
+    }
+    release_logical_root(budget, first).unwrap()
+    assert_eq((budget.live, requests.val), (0L, 0))
+  }
+}
+
+///|
+test "fragment workspace grows the same ledger reservation and returns it after exact or one-byte-short admission" {
+  let context = prepare_fragment_runtime_context(
+    check_generated_fragment(
+      admission_candidate("7"),
+      material_demands(),
+      registry_limits(),
+    ).unwrap(),
+    {
+      max_input_rows: 2L,
+      max_value_bytes: 1000L,
+      max_live_value_bytes: 8L,
+      max_work: 100000L,
+    },
+    registry_limits(),
+  ).unwrap()
+  let context = constrain_fragment_funded_live_bytes(context, 1000L).unwrap()
+  let amount = 37L
+  let sibling_bytes = 7L
+  let original_bytes = 13L
+  let additional = amount * execution_capacity_unit_bytes(CanonicalWireBytes)
+  for short in [0L, 1L] {
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 2,
+      holdings: 2,
+      transfer_bytes: 0L,
+      retained_bytes: 0L,
+      execution_bytes: sibling_bytes + original_bytes + additional - short,
+    }).unwrap()
+    let sibling = @resources.reserve_capacity(ledger, 0L, sibling_bytes).unwrap()
+    let reservation = @resources.reserve_capacity(ledger, 0L, original_bytes).unwrap()
+    let growth = {
+      ..working_growth_fixture(bytes => {
+        @resources.grow_capacity_reservation(
+          ledger,
+          reservation,
+          0L,
+          original_bytes + bytes,
+        ).map_err(issue => {
+          match issue {
+            @resources.ExecutionLimit => WorkspaceBudgetUnavailable
+            _ => WorkspaceUnavailable
+          }
+        })
+      }),
+      initial_live: 0L,
+    }
+    let budget = fragment_runtime_for_kernel(
+      context,
+      context.kernel,
+      growth=Some(growth),
+    ).unwrap()
+    let root = reserve_logical_bytes(budget, amount, nodes=Some(0L))
+    assert_eq(root is Ok(_), short == 0L)
+    assert_eq(growth.budget_refused, short == 1L)
+    if root is Ok(value) {
+      release_logical_root(budget, value).unwrap()
+    }
+    let held = if short == 0L { additional } else { 0L }
+    let usage = @resources.ledger_usage(ledger)
+    assert_eq(usage.live_reservations, 2)
+    assert_eq(
+      usage.reserved_execution_bytes,
+      sibling_bytes + original_bytes + held,
+    )
+    assert_eq(usage.transferred_bytes, 0L)
+    @resources.settle_capacity(ledger, reservation).unwrap()
+    assert_eq(
+      @resources.ledger_usage(ledger).reserved_execution_bytes,
+      sibling_bytes,
+    )
+    @resources.settle_capacity(ledger, sibling).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  }
+}
