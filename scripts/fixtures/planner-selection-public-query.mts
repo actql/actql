@@ -63,8 +63,8 @@ const expectedColumns = [{name: 'id', contract: {type: 'number', nullable: false
 // Independently reconstructed from the complete authored identity preimages,
 // then checked against the pure owner; never derived from an executed Result.
 export const plannerSelectionRequirementCids = Object.freeze({
-  normal: 'sha256:63c079c5bdcb3558112af46aa818897a2a47684ab7457ecc7b54f4cff18acabb',
-  unsupportedPredicate: 'sha256:784f57a8ae59a49dff63899fa25cde0c583cfb6dfbdc313b95fe17a6faf453f4',
+  normal: 'sha256:520574b0542a7ef756488f683a5bd70bf7f9356026d9c9bef33a7f1b2f986433',
+  unsupportedPredicate: 'sha256:59f73ac6caa036a828dcd56d0f99fa8eb46250deaa676e3e6732bfd4b9d7b7a5',
 });
 const requirementCidFor = (item: PlannerCase) => item.filter === undefined
   ? plannerSelectionRequirementCids.normal : plannerSelectionRequirementCids.unsupportedPredicate;
