@@ -342,6 +342,31 @@ pub fn client_direct_acquisition_occurrence_at(
 }
 
 ///|
+/// The checked inventory is already in receiving-task order. Borrow only
+/// the positions of this task without walking the other acquisitions.
+pub fn client_direct_acquisition_task_range(
+  value : ClientDirectAcquisitionOccurrences,
+  task : Int32,
+) -> (Int32, Int32) {
+  let bindings = value.bindings
+  let mut lower = 0
+  let mut upper = bindings.length()
+  while lower < upper {
+    let middle = lower + (upper - lower) / 2
+    if bindings[middle].task() < task {
+      lower = middle + 1
+    } else {
+      upper = middle
+    }
+  }
+  let first = lower
+  while lower < bindings.length() && bindings[lower].task() == task {
+    lower += 1
+  }
+  (first, lower)
+}
+
+///|
 /// Borrow the route paired with the same checked occurrence, never a caller's
 /// ordinal interpreted as a task or port.
 pub fn client_direct_acquisition_binding_at(
@@ -358,17 +383,12 @@ pub fn client_direct_acquisition_task_coordinates(
   value : ClientDirectAcquisitionOccurrences,
   task : Int32,
 ) -> (Int32, Int32)? {
-  let mut coordinate = None
-  for index, binding in value.bindings {
-    if binding.task() == task {
-      if coordinate is Some(_) {
-        return None
-      }
-      let subject = @checked.source_execution_subject(value.checks[index])
-      coordinate = Some((subject.stage, subject.input))
-    }
+  let (first, end) = client_direct_acquisition_task_range(value, task)
+  if end - first != 1 {
+    return None
   }
-  coordinate
+  let subject = @checked.source_execution_subject(value.checks[first])
+  Some((subject.stage, subject.input))
 }
 
 ///|

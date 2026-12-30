@@ -22,6 +22,10 @@ test "Direct occurrence selection retains the original two captured tasks" {
     Some((1, 0)),
   )
   assert_eq(client_direct_acquisition_task_coordinates(selected, 2), None)
+  assert_eq(client_direct_acquisition_task_range(selected, -1), (0, 0))
+  assert_eq(client_direct_acquisition_task_range(selected, 0), (0, 1))
+  assert_eq(client_direct_acquisition_task_range(selected, 1), (1, 2))
+  assert_eq(client_direct_acquisition_task_range(selected, 2), (2, 2))
   assert_true(
     client_direct_acquisition_occurrences_match_program(selected, prepared),
   )
@@ -151,6 +155,9 @@ test "Effect Direct input after Values supplies its original receiving port" {
   ).unwrap()
   assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
   assert_eq(client_direct_acquisition_occurrence_at(direct, 0), Some((1, 0, 1)))
+  assert_eq(client_direct_acquisition_task_range(direct, 0), (0, 0))
+  assert_eq(client_direct_acquisition_task_range(direct, 1), (0, 1))
+  assert_eq(client_direct_acquisition_task_range(direct, 2), (1, 1))
   assert_eq(
     client_direct_acquisition_binding_at(direct, 0),
     Some(SupplyPort(1, 0)),

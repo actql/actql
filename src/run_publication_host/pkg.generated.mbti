@@ -816,6 +816,8 @@ pub fn client_direct_acquisition_occurrences_match_program(ClientDirectAcquisiti
 
 pub fn client_direct_acquisition_task_coordinates(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32)?
 
+pub fn client_direct_acquisition_task_range(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32)
+
 pub fn client_direct_effect_witness_anchor(Bytes) -> String?
 
 pub fn client_direct_result_root_name(ClientDirectResultRoot) -> String

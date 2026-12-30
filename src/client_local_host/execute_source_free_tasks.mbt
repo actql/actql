@@ -791,67 +791,65 @@ pub fn prepare_installed_pending_source_scope(
     }
   }
   let wait_supplied_inputs = Some(async fn(task, borrow_managed) noraise {
+    let (first, end) = @publication_host.client_direct_acquisition_task_range(
+      direct, task,
+    )
+    for occurrence in first..<end {
+      if occurrence != first && !require_current() {
+        return Err(Fenced)
+      }
+      match receive(task, occurrence) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    if keyed is Some(input) &&
+      keyed_task is Some(keyed_left) &&
+      task == keyed_left.task() {
+      let captures = []
       let count = @publication_host.client_direct_acquisition_occurrence_count(
         direct,
       )
       for occurrence in 0..<count {
-        if @publication_host.client_direct_acquisition_occurrence_at(
-            direct, occurrence,
-          )
-          is Some((_, _, receiving_task)) &&
-          receiving_task == task {
-          match receive(task, occurrence) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
+        guard installed_pending_source_capture_original(owner, occurrence)
+          is Some(capture) else {
+          return Err(UnsupportedGraph)
         }
+        captures.push(capture)
       }
-      if keyed is Some(input) &&
-        keyed_task is Some(keyed_left) &&
-        task == keyed_left.task() {
-        let captures = []
-        for occurrence in 0..<count {
-          guard installed_pending_source_capture_original(owner, occurrence)
-            is Some(capture) else {
-            return Err(UnsupportedGraph)
-          }
-          captures.push(capture)
-        }
-        let left = if keyed_left is @publication_host.CapturedLeft(_) {
-          guard captures is [capture] else { return Err(UnsupportedGraph) }
-          @row_source_host.row_capture_source(capture)
-          .map_err(_ => UnsupportedGraph)
-          .bind(source => {
-            @publication_host.prepare_client_keyed_capture_left_read(
-              input.acquisition,
-              source,
-              plan.capacity_plan.execution.rows.operation_entries,
-              Int32::min(
-                @publication_host.prepared_client_values_sequence_limits(
-                  prepared,
-                ).max_name_bytes,
-                plan.capacity_plan.measurement.max_bytes,
-              ),
-            ).map_err(input.refuse)
-          })
-        } else {
-          drive_installed_query_keyed_prefix(
-            owner, plan, run, input, captures, borrow_managed, require_current,
-          )
-        }
-        guard left is Ok(left) else { return left.map(_ => ()) }
-        let lookup = (input.receive)(
-          left,
-          captures,
-          @strategy.captured_dag_ledger(run),
-        )
-        return lookup.bind(value => {
-          @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
-            input.refuse,
-          )
+      let left = if keyed_left is @publication_host.CapturedLeft(_) {
+        guard captures is [capture] else { return Err(UnsupportedGraph) }
+        @row_source_host.row_capture_source(capture)
+        .map_err(_ => UnsupportedGraph)
+        .bind(source => {
+          @publication_host.prepare_client_keyed_capture_left_read(
+            input.acquisition,
+            source,
+            plan.capacity_plan.execution.rows.operation_entries,
+            Int32::min(
+              @publication_host.prepared_client_values_sequence_limits(prepared).max_name_bytes,
+              plan.capacity_plan.measurement.max_bytes,
+            ),
+          ).map_err(input.refuse)
         })
+      } else {
+        drive_installed_query_keyed_prefix(
+          owner, plan, run, input, captures, borrow_managed, require_current,
+        )
       }
-      Ok(())
+      guard left is Ok(left) else { return left.map(_ => ()) }
+      let lookup = (input.receive)(
+        left,
+        captures,
+        @strategy.captured_dag_ledger(run),
+      )
+      return lookup.bind(value => {
+        @publication_host.complete_client_keyed_lookup_dag_input(value, run).map_err(
+          input.refuse,
+        )
+      })
+    }
+    Ok(())
   })
   prepare_local_tasks_guarded(
     setup,
