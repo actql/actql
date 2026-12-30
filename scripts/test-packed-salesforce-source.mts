@@ -758,6 +758,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     await writeFile(join(root, 'model-calls.jsonl'), '');
     await writeFile(join(root, 'source-calls.jsonl'), '');
     await writeFile(join(root, 'composition-custody.jsonl'), '');
+    await writeFile(join(root, 'restart-boundaries.jsonl'), '');
   }
   if (composed && !siteModelApprovalOnly && !modelRouteMatrixCliOnly) {
     const fixture = await loadTwoSourceFixtures(join(repository,
