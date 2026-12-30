@@ -6507,3 +6507,87 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
+
+///|
+test "Request Model preparation uses the checked Content producer across declaration order" {
+  let model = fn(name) {
+    (
+      #|{"id":"$model","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"$model"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["outcome","value"]}}}
+    ).replace_all(old="$model", new=name)
+  }
+  let download =
+    #|{"id":"download","inputs":{"original":{"result":{"stage":"producer","result":"rows"}}},"steps":[{"from":"original","select":["outcome","value"],"as":"projected"},{"serialize":{"format":"jsonl","fields":["outcome","value"],"name":"one.jsonl","order_by":[{"field":"outcome","dir":"asc","nulls":"last"}],"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}
+  for order in [["producer", "audit"], ["audit", "producer"]] {
+    let stages = [model(order[0]), model(order[1]), download].join(",")
+    let document = (
+      #|{"version":"actql/0.1","id":"original-content-producer","stages":[$stages],"results":{"answer":{"from":{"stage":"download","result":"answer"}},"note":{"from":{"stage":"audit","result":"rows"}}}}
+    ).replace(old="$stages", new=stages)
+    let (parent, input, prepared) = request_model_input_fixture(
+      authored=Some(document),
+      model_copies=2,
+    )
+    let holder = borrow_request_model_plan_input(parent, input).unwrap()
+    let models = @publication_host.prepared_client_composed_infer_occurrences(
+      prepared,
+    ).unwrap()
+    let contracts = request_program_module_contracts()
+    let manifests = request_program_module_manifests()
+    let limits = @publication_host.client_standard_pure_compilation_limits()
+    let graphs = []
+    for model in models {
+      let (_, execution) = request_model_graph_inputs(
+        prepared,
+        selected=Some(model),
+      )
+      graphs.push(
+        prepare_request_model_graph(
+          parent,
+          input,
+          model,
+          execution,
+          contracts,
+          manifests~,
+          compilation_limits=limits,
+        ),
+      )
+    }
+    let compilation = prepare_request_models_compilation(
+      parent,
+      input,
+      graphs,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+      model_content_policy_wire=Some(request_graph_policy_wire),
+    )
+    let compiled = @publication_host.issue_client_task_compiled_run(
+      prepared,
+      compilation,
+      "sha256:" + "a".repeat(64),
+      "sha256:" + "b".repeat(64),
+      "2027-01-01T00:00:00.000Z",
+    ).unwrap()
+    let (slot, original, _) = @publication_host.client_compiled_run_terminal_model_content(
+      compiled,
+    ).unwrap()
+    assert_eq(slot, if order[0] == "producer" { 0 } else { 1 })
+    assert_true(physical_equal(original, graphs[slot]))
+    assert_false(
+      installed_managed_owner_shape_supported(
+        Pure(prepared),
+        BuiltModels([graphs[1], graphs[0]]),
+        NoEffectContent,
+      ),
+    )
+    assert_false(
+      installed_managed_owner_shape_supported(
+        Pure(prepared),
+        CheckedModels([models[slot]]),
+        NoEffectContent,
+      ),
+    )
+    @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  }
+}

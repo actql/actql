@@ -548,6 +548,8 @@ pub fn[E] check_unresolved_client_submitted_restart(ClientSubmittedJournalRestar
 
 pub fn checked_client_content_requires_source_free_policy(@physical_strategy.CheckedDAG) -> Bool
 
+pub fn checked_client_has_terminal_model_content(@physical_strategy.CheckedDAG) -> Bool
+
 pub fn checked_placed_client_task_obligations_cid(PreparedClientProgram, Int32) -> Result[String, @execution_relation.ManagedObligationIssue]
 
 pub fn checkpoint_journal_status_wire(@checkpoint_runtime.RunStateView, Int64, control? : @run_publication.RunControlFacts?) -> Result[String, ClientCheckpointJournalIssue]
@@ -3675,8 +3677,6 @@ pub fn prepared_client_graph(PreparedClientProgram) -> @physical_strategy.Checke
 pub fn prepared_client_has_checked_sources(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_has_graph_task_output(PreparedClientProgram) -> Bool
-
-pub fn prepared_client_has_terminal_model_content(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_identity(PreparedClientProgram) -> ClientProgramIdentity
 

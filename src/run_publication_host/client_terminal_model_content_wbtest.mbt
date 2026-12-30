@@ -4,7 +4,7 @@ fn assert_terminal_model_content_original(
   policy : @publication.CapturedEffectDependencyBody?,
   expected_slot : Int32,
 ) -> Unit raise {
-  assert_true(prepared_client_has_terminal_model_content(owner))
+  assert_true(checked_client_has_terminal_model_content(owner.graph))
   let occurrences = prepared_client_composed_infer_occurrences(owner).unwrap()
   assert_eq(occurrences.length(), 2)
   let bounds = run_materials_limits()
@@ -316,11 +316,51 @@ test "ordinary serialization has no Model producer when an independent Model is 
   assert_true(
     checked_client_content_producer(prepared.graph) is RelationContent,
   )
+  let (task, step) = client_graph_serialization_occurrences(prepared.graph)[0]
+  assert_true(
+    @strategy_view.graph_serialization_original_models(
+      prepared.graph,
+      task,
+      step,
+    )
+    is Some([]),
+  )
+  assert_true(
+    @strategy_view.graph_serialization_original_models(
+      prepared.graph,
+      task,
+      step + 1,
+    )
+    is None,
+  )
   assert_true(client_terminal_model_content_coordinates(model) is None)
-  assert_false(prepared_client_has_terminal_model_content(prepared))
+  assert_false(checked_client_has_terminal_model_content(prepared.graph))
   assert_true(
     checked_client_content_requires_source_free_policy(prepared.graph),
   )
+}
+
+///|
+test "Content projection without its original Model output keeps the checked refusal" {
+  let authored = terminal_model_content_test_document(
+    "model-task:risk-score.v1", 0, "",
+  )
+  let prepared = client_composed_infer_test_program(authored=Some(authored))
+  let (content_task, _) = client_graph_serialization_occurrences(prepared.graph)[0]
+  assert_true(checked_client_has_terminal_model_content(prepared.graph))
+  // The selected serializer's immediate SELECT is present, but the earlier
+  // Model that owns the original output is not part of this retained view.
+  let projected = @strategy_view.prepare_retained_task_projection(
+    prepared.graph,
+    content_task,
+  ).unwrap()
+  let graph = @strategy_view.retained_task_projection_graph(projected)
+  let (task, step) = client_graph_serialization_occurrences(graph)[0]
+  assert_true(
+    @strategy_view.graph_serialization_original_models(graph, task, step)
+    is Some([_]),
+  )
+  assert_true(checked_client_content_producer(graph) is UnsupportedContent)
 }
 
 ///|
@@ -333,7 +373,7 @@ test "terminal Content refuses two Models on the original input paths" {
   assert_true(
     checked_client_content_producer(prepared.graph) is UnsupportedContent,
   )
-  assert_false(prepared_client_has_terminal_model_content(prepared))
+  assert_false(checked_client_has_terminal_model_content(prepared.graph))
   assert_false(
     checked_client_content_requires_source_free_policy(prepared.graph),
   )

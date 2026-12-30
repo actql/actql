@@ -554,11 +554,16 @@ fn checked_client_content_producer(
   }
   let expected = match
     @strategy_view.graph_serialization_original_models(graph, task, step) {
-    [] => None
-    [(stage, step)] => Some((stage, step))
+    Some([]) => None
+    Some([(stage, step)]) => Some((stage, step))
     _ => return UnsupportedContent
   }
-  let mut selected = RelationContent
+  // Terminal Content must have a separate receiving task with the original
+  // Model result. An unbound Model cannot fall through as ordinary Content.
+  let mut selected = match expected {
+    None => RelationContent
+    Some(_) => UnsupportedContent
+  }
   let mut slot = 0
   guard visit_checked_client_infer_occurrences(graph, (
     model_task,
@@ -739,10 +744,10 @@ fn client_selected_relation_producer(
 ///|
 /// A Source route may prepare inputs for the same unique Model and Content
 /// edge that the compiler will bind to the original components.
-pub fn prepared_client_has_terminal_model_content(
-  prepared : PreparedClientProgram,
+pub fn checked_client_has_terminal_model_content(
+  graph : @strategy.CheckedDAG,
 ) -> Bool {
-  checked_client_content_producer(prepared.graph) is ModelContentOutput(_)
+  checked_client_content_producer(graph) is ModelContentOutput(_)
 }
 
 ///|

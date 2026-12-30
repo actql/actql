@@ -1226,7 +1226,7 @@ fn select_native_local_source_inputs(
       (
         @host.prepared_client_serialization_occurrences(prepared).is_empty() ||
         (if model is Some(_) {
-          @host.prepared_client_has_terminal_model_content(prepared)
+          @host.checked_client_has_terminal_model_content(graph)
         } else {
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         })

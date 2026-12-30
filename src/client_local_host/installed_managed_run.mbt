@@ -359,11 +359,7 @@ fn installed_managed_owner_shape_supported(
       if serialized.is_empty() || prefix is Some(_) {
         return true
       }
-      guard serialized is [point] && expected.last() is Some(last) else {
-        return false
-      }
-      @publication_host.client_terminal_model_content_coordinates(last) ==
-      Some(point)
+      @publication_host.checked_client_has_terminal_model_content(graph)
     }
   }
 }
