@@ -467,20 +467,22 @@ pub fn InstalledArenaHost::resume_domain_retained_execution_cleanup(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
 ) -> (Bool, Result[Unit, InstalledArenaRetainedExecutionIssue]) {
-  let scope = match self.observe_domain_retained_execution_scope(record) {
-    Ok(scope) => Ok(scope)
-    Err(_) => self.observe_domain_retained_execution_cleanup_scope(record)
-  }
-  let scope = match scope {
+  let scope = match self.observe_retained_execution_cleanup_placement(record) {
     Ok(scope) => Ok(scope)
     Err(primary) =>
       match self.finish_domain_retained_execution_failed_entry_cleanup(record) {
-        Ok(_) => self.observe_domain_retained_execution_cleanup_scope(record)
+        Ok(_) => self.observe_retained_execution_cleanup_placement(record)
         Err(_) => Err(primary)
       }
   }
   let result = match scope {
-    Ok(@resources.RetainedReadEntered) => Ok(())
+    Ok(@resources.RetainedReadEntered) => {
+      // The same physical frame is already entered. Retire normal use
+      // without issuing a second entry or acknowledging the later leave.
+      record.closing = true
+      record.ready = false
+      Ok(())
+    }
     Ok(@resources.RetainedReadUnentered) =>
       self.enter_domain_retained_execution_cleanup(record)
     Err(issue) => Err(issue)

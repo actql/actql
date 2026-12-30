@@ -205,6 +205,23 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
   let retained : Ref[Array[Int32]?] = Ref(None)
   let snapshot : Ref[@resources.LedgerUsage?] = Ref(None)
   retained_execution_physical_work(host, execution, page, retained, snapshot)
+  host.enter_domain_retained_execution(execution).unwrap()
+  assert_true(host.try_close() is Err(@bootstrap.ReadersPending))
+  assert_false(execution.closing)
+  assert_true(host.observe_domain_retained_execution_scope(execution) is Err(_))
+  assert_true(
+    host.resume_domain_retained_execution_cleanup(execution) is (true, Ok(_)),
+  )
+  assert_eq(
+    host.observe_domain_retained_execution_cleanup_scope(execution).unwrap(),
+    @resources.RetainedReadEntered,
+  )
+  assert_true(
+    host.confirm_domain_retained_execution_returned(execution) is Err(_),
+  )
+  assert_true(host.borrow_domain_retained_execution_ledger(execution) is Err(_))
+  host.leave_domain_retained_execution(execution).unwrap()
+  host.confirm_domain_retained_execution_returned(execution).unwrap()
   assert_true(
     host.close_domain_after_owner_ack(domain)
     is Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending)),
