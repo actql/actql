@@ -30,6 +30,24 @@ pub(all) enum PublicationContractIssue {
 }
 
 ///|
+/// Keep the bounded parser's first refusal available to retained readers.
+#derive(Eq, Debug)
+pub(all) enum PublicationWireReadIssue {
+  LimitExceeded
+  Contract(PublicationContractIssue)
+}
+
+///|
+pub fn PublicationWireReadIssue::contract_issue(
+  self : PublicationWireReadIssue,
+) -> PublicationContractIssue {
+  match self {
+    LimitExceeded => InvalidWire
+    Contract(issue) => issue
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum PublicationTransitionIssue {
   WrongContract
@@ -1228,8 +1246,21 @@ fn parse_contract_wire(
   max_depth : Int32,
   data_keys~ : Bool = false,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
+  read_contract_wire(wire, max_wire_bytes, max_nodes, max_depth, data_keys~).map_err(
+    PublicationWireReadIssue::contract_issue,
+  )
+}
+
+///|
+fn read_contract_wire(
+  wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  data_keys~ : Bool,
+) -> Result[@json.CanonicalValue, PublicationWireReadIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
-    return Err(InvalidLimits)
+    return Err(Contract(InvalidLimits))
   }
   let parse_limits : @source.ParseLimits = {
     max_input_bytes: max_wire_bytes,
@@ -1243,10 +1274,13 @@ fn parse_contract_wire(
       @source.parse_json(wire, parse_limits)
     }) {
     Ok(value) => value
-    Err(_) => return Err(InvalidWire)
+    Err({ issue: InputLimit | NodeLimit | DepthLimit, .. }) =>
+      return Err(LimitExceeded)
+    Err(_) => return Err(Contract(InvalidWire))
   }
   Ok(@json.from_source(node, max_nodes, max_depth, max_wire_bytes, data_keys~)) catch {
-    _ => Err(InvalidWire)
+    @json.InputLimit => Err(LimitExceeded)
+    _ => Err(Contract(InvalidWire))
   }
 }
 

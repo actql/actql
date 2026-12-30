@@ -113,6 +113,7 @@ for (const entrance of ['local', 'https'] as const) {
       t.after(() => setDefaultCACertificates(trust));
     }
     const ingress = tls === undefined ? {mode: 'local' as const} : {mode: 'remote' as const, tls};
+    const explanationLimits = {maxWireBytes: 65_536, maxNodes: 10_000, maxDepth: 64};
     const physicalStarts: RunReference[] = [];
     const withClient = <T,>(use: (client: Client) => Promise<T>) =>
       withPackedAdoptedHost({...ingress, directory, realization: 'source-free-values',
@@ -127,7 +128,7 @@ for (const entrance of ['local', 'https'] as const) {
       const run = await client.run('SELECT 1 AS n', {format: 'sql',
         submissionRef: client.newSubmission({nonce: 'single-row-execution-attempt'})});
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-      const explanation = await run.explain();
+      const explanation = await run.explain(explanationLimits);
       assert.deepEqual(explanation.run_ref, run.ref);
       assert.ok(explanation.plan_view);
       assert.equal(explanation.explanation.state, 'projected');
@@ -144,7 +145,7 @@ for (const entrance of ['local', 'https'] as const) {
       const run = await client.attach(reference);
       assert.deepEqual(run.ref, reference);
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-      assert.deepEqual(await run.explain(), expected);
+      assert.deepEqual(await run.explain(explanationLimits), expected);
       assert.deepEqual(await run.result('main').all(), [{n: 1}]);
       assert.deepEqual(physicalStarts, [reference]);
     });
@@ -172,6 +173,7 @@ for (const entrance of ['local', 'https'] as const) {
     try {
       for (const [body, code] of [
         [Buffer.from('{'), 'RunExplanationEncodingRejected'],
+        [Buffer.alloc(explanationLimits.maxWireBytes + 1, 0x20), 'RunExplanationReadLimit'],
         [Buffer.alloc(1_000_001, 0x20), 'RunExplanationReadLimit'],
       ] as const) {
         replaceFacts(body);

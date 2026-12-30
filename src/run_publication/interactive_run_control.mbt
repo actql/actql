@@ -9,11 +9,25 @@ pub fn parse_interactive_run_control_shape(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
+  read_interactive_run_control_shape(
+    name, wire, max_wire_bytes, max_nodes, max_depth,
+  ).map_err(PublicationWireReadIssue::contract_issue)
+}
+
+///|
+/// Closed interactive shape admission with a distinct input budget refusal.
+pub fn read_interactive_run_control_shape(
+  name : String,
+  wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@json.CanonicalValue, PublicationWireReadIssue] {
   if !generated_interactive_protocol_schema(name) {
-    return Err(UnknownContract)
+    return Err(Contract(UnknownContract))
   }
   let value = match
-    parse_contract_wire(
+    read_contract_wire(
       wire,
       max_wire_bytes,
       max_nodes,
@@ -25,7 +39,7 @@ pub fn parse_interactive_run_control_shape(
   }
   admit_interactive_run_control_value(
     name, wire, value, max_wire_bytes, max_nodes, max_depth,
-  )
+  ).map_err(issue => Contract(issue))
 }
 
 ///|

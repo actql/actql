@@ -140,7 +140,7 @@ pub fn retained_client_run_explanation_view(
           max_depth,
         ) {
         Ok(value) => (Some(value), None)
-        Err(Contract(InvalidWire | InvalidLimits)) => (None, Some(ReadLimit))
+        Err(Contract(InvalidLimits)) => (None, Some(ReadLimit))
         Err(_) => (None, Some(EncodingRejected))
       }
     (Retained(_), None) => return Err(ForeignOriginal)
@@ -302,11 +302,14 @@ fn parse_retained_explanation_shape(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[@canonical.CanonicalValue, @publication.PublicationContractIssue] {
-  guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
-    return Err(InvalidWire)
+) -> Result[@canonical.CanonicalValue, @publication.PublicationWireReadIssue] {
+  let bytes = match @scalar.admit_utf8_length(wire, max_bytes) {
+    Ok(0) | Err(MalformedUtf16(_)) => return Err(Contract(InvalidWire))
+    Err(InvalidLimit) => return Err(Contract(InvalidLimits))
+    Err(LimitExceeded) => return Err(LimitExceeded)
+    Ok(bytes) => bytes
   }
-  @publication.parse_interactive_run_control_shape(
+  @publication.read_interactive_run_control_shape(
     name,
     wire,
     bytes,
@@ -343,7 +346,7 @@ fn read_retained_explanation_plan(
     parse_retained_explanation_shape(
       "plan_view", view_wire, max_bytes, max_nodes, max_depth,
     ) {
-    Err(issue) => return Err(Contract(issue))
+    Err(issue) => return Err(Contract(issue.contract_issue()))
     Ok(value) => value
   }
   let plan_cid = @publication.publication_contract_identity(plan)
@@ -389,8 +392,9 @@ fn read_retained_explanation_facts(
     parse_retained_explanation_shape(
       "explanation_facts", facts_wire, max_bytes, max_nodes, max_depth,
     ) {
-    Err(InvalidField("self_cid")) => return Err(ForeignFacts)
-    Err(issue) => return Err(Contract(issue))
+    Err(LimitExceeded) => return Err(Contract(InvalidLimits))
+    Err(Contract(InvalidField("self_cid"))) => return Err(ForeignFacts)
+    Err(Contract(issue)) => return Err(Contract(issue))
     Ok(value) => value
   }
   for
@@ -460,7 +464,7 @@ pub fn retained_client_run_explanation_context(
     parse_retained_explanation_shape(
       "explanation_context", context_wire, max_bytes, max_nodes, max_depth,
     ) {
-    Err(issue) => return Err(Contract(issue))
+    Err(issue) => return Err(Contract(issue.contract_issue()))
     Ok(value) => value
   }
   let template = match

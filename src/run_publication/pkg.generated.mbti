@@ -1438,6 +1438,8 @@ pub fn[OriginalIssue] read_control_operation_history(String, () -> Bool, (@canon
 
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
+pub fn read_interactive_run_control_shape(String, String, Int32, Int32, Int32) -> Result[@canonical_json.CanonicalValue, PublicationWireReadIssue]
+
 pub fn read_model_capture_bundle(String, String, Int32, Int32, Int32) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue]
 
 pub fn read_model_original_resource_document(String, Int32, Int32, Int32) -> Result[ModelOriginalResourceDocument, PublicationContractIssue]
@@ -3389,6 +3391,13 @@ pub(all) enum PublicationUnknownRetryAction {
 }
 
 type PublicationValidationPlan
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublicationWireReadIssue {
+  LimitExceeded
+  Contract(PublicationContractIssue)
+}
+pub fn PublicationWireReadIssue::contract_issue(Self) -> PublicationContractIssue
 
 type QueryEvaluationTime
 

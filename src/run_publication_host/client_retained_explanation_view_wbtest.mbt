@@ -104,7 +104,7 @@ test "retained explanation reads exact compiler Facts and full original Run with
 }
 
 ///|
-test "retained explanation refuses separate Plan and Facts byte shortages" {
+test "retained explanation distinguishes Facts limits and encoding from Plan refusal" {
   let (prepared, compiled, definition) = local_values_invocation_fixture(false)
   let limits = (65536, 8192, 64)
   let (original, view) = capture_client_structural_explanation_plan_original(
@@ -157,25 +157,44 @@ test "retained explanation refuses separate Plan and Facts byte shortages" {
     is Err(Contract(InvalidWire) | InvalidReadLimits),
   )
   assert_eq(bindings.val, 0)
-  let limited = @publication.parse_interactive_run_control_shape(
-    "run_explanation_view",
-    render(response_budget, oversized_facts).unwrap(),
-    response_budget,
-    limits.1,
-    limits.2,
-  ).unwrap()
-  assert_eq(bindings.val, 1)
-  let explanation = @canonical.object_field(limited, "explanation").unwrap()
-  assert_eq(retained_explanation_text(explanation, "state"), Some("refused"))
-  assert_eq(
-    retained_explanation_text(explanation, "code"),
-    Some("RunExplanationReadLimit"),
-  )
-  let returned_plan = @canonical.object_field(limited, "plan_view").unwrap()
-  assert_eq(
-    @canonical.stringify_value(returned_plan, limits.0, limits.1, limits.2),
-    view,
-  )
+  let cases = [
+    (oversized_facts, "RunExplanationReadLimit"),
+    ("{", "RunExplanationEncodingRejected"),
+    (" " + facts, "RunExplanationEncodingRejected"),
+    ("", "RunExplanationEncodingRejected"),
+  ]
+  for (body, code) in cases {
+    let retained = @publication.parse_interactive_run_control_shape(
+      "run_explanation_view",
+      render(response_budget, body).unwrap(),
+      response_budget,
+      limits.1,
+      limits.2,
+    ).unwrap()
+    let explanation = @canonical.object_field(retained, "explanation").unwrap()
+    assert_eq(retained_explanation_text(explanation, "state"), Some("refused"))
+    assert_eq(retained_explanation_text(explanation, "code"), Some(code))
+    let returned_plan = @canonical.object_field(retained, "plan_view").unwrap()
+    assert_eq(
+      @canonical.stringify_value(returned_plan, limits.0, limits.1, limits.2),
+      view,
+    )
+  }
+  assert_eq(bindings.val, cases.length())
+  // The same bounded parser distinguishes input geometry from malformed
+  // bytes for both caller-selected node and depth ceilings.
+  for (nodes, depth) in [(1, limits.2), (limits.1, 1)] {
+    assert_true(
+      parse_retained_explanation_shape(
+        "explanation_facts",
+        facts,
+        limits.0,
+        nodes,
+        depth,
+      )
+      is Err(LimitExceeded),
+    )
+  }
 }
 
 ///|
