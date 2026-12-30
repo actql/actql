@@ -1517,6 +1517,20 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const consumer = join(shell.root, 'phase2-source-consumer');
   const platform = join(consumer, 'node_modules/@actql/cli-linux-x64-gnu');
   const duckdb = join(consumer, 'node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so');
+  const sourceRuns = originalInterop.find(step => step.name === 'Exercise installed Source Runs through the CLI, SDK, and HTTPS')!;
+  assert.equal(sourceRuns.env.SOURCE_RUN_SCOPE, '${{ matrix.scope }}');
+  assert(!sourceRuns['continue-on-error']);
+  assert.deepEqual(selected([sourceRuns], interop!), [sourceRuns]);
+  assert.deepEqual(selected([sourceRuns], 'all', diagnostic), [sourceRuns]);
+  assert(evaluate(sourceRuns.if!, previousFailure));
+  for (const [scope, options] of [[interop!, ['--interop-with-installed-run-shapes']], ['all', []]] as const) {
+    const argv = ['node', 'scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, ...options];
+    const observed = shell.run(sourceRuns.run!, {env: {SOURCE_RUN_SCOPE: scope}, stdout: {git: revision},
+      refuse: argv.join(' ')});
+    assert.deepEqual(observed.calls.map(({command, argv: args}) => [command, ...args]),
+      [['git', 'rev-parse', 'HEAD'], argv]);
+    assert.equal(observed.status, 7, observed.stderr);
+  }
   const acceptanceArgv = [
     ['scripts/test-installed-static-plan-explanation.mjs', consumer, platform, revision],
     ['scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, '--project-listing-union-content'],
