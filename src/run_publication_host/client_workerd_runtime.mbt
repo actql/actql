@@ -29,6 +29,6 @@ pub fn admit_client_workerd_runtime(
     }
     Ok({ wire, source_sha, assets, query_contracts, })
   } catch {
-    ProductRuntimeFailure(issue) => Err(issue)
+    failure => Err(@startup.native_runtime_manifest_issue(failure))
   }
 }

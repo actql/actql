@@ -1,5 +1,10 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/decode_core" @decode,
+  "actql/actql/source_value" @source,
+}
+
+import {
   "moonbitlang/core/string",
 } for "test"

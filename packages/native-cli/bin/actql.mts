@@ -7,8 +7,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {constants} from 'node:os';
-import {installedLocalRuntimeEnvironment} from '../lib/local-runtime.mjs';
-import {nativeExecutableAbiAvailable, nativeLauncherPlatform} from '../lib/startup-platform.generated.mjs';
+import {installedLocalRuntimeEnvironment, nativeExecutableAbiAvailable, nativeLauncherPlatform} from '../lib/local-runtime.mjs';
 import {prepareProjectInitialization, projectInitArguments} from '../lib/project-scaffold.mjs';
 
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';

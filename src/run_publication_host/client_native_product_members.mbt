@@ -136,10 +136,10 @@ fn product_inventory_read(
     let path = runtime_text(entry, "path")
     let parts = path.split("/").to_array()
     let hash = runtime_text(entry, "sha256")
-    let size = @decode.lookup(entry, "bytes")
+    let size = @decode.lookup_original_field(entry, "bytes")
       .bind(value => @decode.safe_integer(value).to_option())
       .unwrap_or_else(() => runtime_refuse(InvalidMember))
-    let mode = @decode.lookup(entry, "mode")
+    let mode = @decode.lookup_original_field(entry, "mode")
       .bind(value => @decode.safe_integer(value).to_option())
       .unwrap_or_else(() => runtime_refuse(InvalidMember))
     if parts.length() < 1 ||
@@ -178,7 +178,7 @@ pub fn admit_client_native_product_members(
   package_name : String,
 ) -> Result[ClientNativeProductMembers, ClientNativeLocalRuntimeIssue] {
   Ok(product_inventory_read(wire, source_sha, platform, package_name)) catch {
-    ProductRuntimeFailure(issue) => Err(issue)
+    failure => Err(@startup.native_runtime_manifest_issue(failure))
   }
 }
 

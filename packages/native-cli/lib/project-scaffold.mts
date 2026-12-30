@@ -6,7 +6,7 @@ import {constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
 import {basename, dirname, join, resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {checkProjectTemplateName, projectTemplateFiles, type ProjectTemplateName} from './project-template.mjs';
-import {nativeProjectInitSupportWire, nativeSelectProjectInitTemplate} from './startup-platform.generated.mjs';
+import {nativeProjectInitSupportWire, nativeSelectProjectInitTemplate} from './local-runtime.mjs';
 
 import type {Stats} from 'node:fs';
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';

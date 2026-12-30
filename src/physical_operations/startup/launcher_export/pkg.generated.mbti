@@ -10,6 +10,8 @@ pub fn native_launcher_platform(String, String, JsValue) -> String
 
 pub fn native_library_abi_key(String) -> String
 
+pub fn native_local_runtime_manifest_refusal(String, String, String) -> String?
+
 pub fn native_project_init_named_template(JsValue) -> Bool
 
 pub fn native_project_init_support_wire(JsValue, JsValue, JsValue, JsValue, JsValue) -> String

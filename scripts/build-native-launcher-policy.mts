@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {checkPureRuntime} from '../adapters/workers/moon-runtime.mjs';
+import {adaptWorkersRuntime} from '../adapters/workers/moon-runtime.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourcePackage = 'physical_operations/startup/launcher_export';
@@ -15,7 +15,6 @@ const artifact = output.trim().split('\n').map(line => JSON.parse(line) as {
 }).find(entry => entry.$message_type === 'artifact' && entry.package === `actql/actql/${sourcePackage}`
   && entry.target_backend === 'js');
 if (!artifact?.path) throw Error('MissingNativeLauncherPolicyArtifact');
-const bytes = readFileSync(artifact.path, 'utf8');
-checkPureRuntime(bytes);
+const bytes = adaptWorkersRuntime(readFileSync(artifact.path, 'utf8'));
 if (process.argv.includes('--write')) writeFileSync(destination, bytes);
 else if (readFileSync(destination, 'utf8') !== bytes) throw Error('StaleNativeLauncherPolicy');

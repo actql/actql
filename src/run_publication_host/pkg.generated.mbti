@@ -22,6 +22,7 @@ import {
   "actql/actql/logical_request_scope",
   "actql/actql/lowering_relation",
   "actql/actql/numeric_reduction",
+  "actql/actql/physical_operations/startup",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy",
   "actql/actql/physical_strategy_host",
@@ -203,9 +204,9 @@ pub fn admit_client_model_lookup_capture(ClientKeyedLookupInput, String, String,
 
 pub fn admit_client_model_review_continuation(@checkpoint_runtime.SealedCheckpoint, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
 
-pub fn admit_client_native_local_runtime(String, String, String, String) -> Result[ClientNativeLocalRuntime, ClientNativeLocalRuntimeIssue]
+pub fn admit_client_native_local_runtime(String, String, String, String) -> Result[ClientNativeLocalRuntime, @startup.ClientNativeLocalRuntimeIssue]
 
-pub fn admit_client_native_product_members(String, String, String, String) -> Result[ClientNativeProductMembers, ClientNativeLocalRuntimeIssue]
+pub fn admit_client_native_product_members(String, String, String, String) -> Result[ClientNativeProductMembers, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn admit_client_project_catalog(String) -> Result[ClientProjectCatalog, ClientProjectCatalogIssue]
 
@@ -263,7 +264,7 @@ pub fn admit_client_transfer_input(@remote_site_protocol.RemoteInputBinding, Int
 
 pub fn admit_client_values_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], numeric_profile_cid? : String?) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue]
 
-pub fn admit_client_workerd_runtime(String, String, String) -> Result[ClientWorkerdRuntime, ClientNativeLocalRuntimeIssue]
+pub fn admit_client_workerd_runtime(String, String, String) -> Result[ClientWorkerdRuntime, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn[E] admit_funded_client_project_model_registry(String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectBindingsIssue) -> E, settle? : ((Int64) -> Result[Unit, E])?) -> Result[ClientProjectModelRegistry, E]
 
@@ -1831,7 +1832,7 @@ pub fn client_native_local_finite_product_originals(String, String, String, Stri
 
 pub fn client_native_local_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, query_contracts? : (String, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
-pub fn client_native_local_runtime_members(ClientNativeLocalRuntime) -> Array[ClientNativeLocalRuntimeMember]
+pub fn client_native_local_runtime_members(ClientNativeLocalRuntime) -> Array[@startup.ClientNativeLocalRuntimeMember]
 
 pub fn client_native_local_runtime_original(ClientNativeLocalRuntime) -> String
 
@@ -1847,13 +1848,13 @@ pub fn client_native_local_scalar_values_profile_operation_at(ClientNativeLocalS
 
 pub fn client_native_local_scalar_values_profile_operation_count(ClientNativeLocalScalarValuesProfile) -> Int32
 
-pub fn client_native_product_census(ClientNativeProductMembers, String) -> Result[ClientNativeProductCensus, ClientNativeLocalRuntimeIssue]
+pub fn client_native_product_census(ClientNativeProductMembers, String) -> Result[ClientNativeProductCensus, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn client_native_product_census_at(ClientNativeProductCensus, Int32) -> ClientNativeProductCensusMember?
 
 pub fn client_native_product_census_count(ClientNativeProductCensus) -> Int32
 
-pub fn client_native_product_identity(String, String, String, String, String, String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
+pub fn client_native_product_identity(String, String, String, String, String, String) -> Result[ClientNativeProductIdentity, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn client_native_product_identity_wire(ClientNativeProductIdentity) -> String
 
@@ -1869,7 +1870,7 @@ pub fn client_native_product_members_source(ClientNativeProductMembers) -> Strin
 
 pub fn client_native_product_members_wire(ClientNativeProductMembers) -> String
 
-pub fn client_native_product_placement_census(ClientNativeProductPlacement, ClientNativeProductPart, String) -> Result[ClientNativeProductCensus, ClientNativeLocalRuntimeIssue]
+pub fn client_native_product_placement_census(ClientNativeProductPlacement, ClientNativeProductPart, String) -> Result[ClientNativeProductCensus, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn client_native_product_placement_parent_at(ClientNativeProductPlacement, ClientNativeProductPart, Int32) -> String?
 
@@ -3403,7 +3404,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(ClientRequestIdentity, Clie
 
 pub fn prepare_client_model_waiting_material(@run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, Int32, (Int32, Int32, Int32) -> Bool, source_captures? : ArrayView[String]) -> Result[ClientPreparedModelWaitingMaterial, ClientModelWaitingCheckpointIssue]
 
-pub fn prepare_client_native_product_placement(ClientNativeProductMembers, ClientNativeProductMembers, String, String) -> Result[ClientNativeProductPlacement, ClientNativeLocalRuntimeIssue]
+pub fn prepare_client_native_product_placement(ClientNativeProductMembers, ClientNativeProductMembers, String, String) -> Result[ClientNativeProductPlacement, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn prepare_client_node_model_read_layout(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[ClientModelReadPreparation, ClientModelPreparationLayoutIssue]
 
@@ -3801,7 +3802,7 @@ pub fn read_client_model_provider_defaults(String, String, String, String, @chec
 
 pub fn read_client_model_resume_input(@checkpoint_runtime.SealedCheckpoint, Bytes, Bytes, @checkpoint_runtime.WireLimits, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientModelCapturedInputReceipt, Bytes) -> Result[Bytes, ClientCheckpointJournalIssue]) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, ClientModelResumeInputOriginal, ClientModelSavedReviewReference), ClientCheckpointJournalIssue]
 
-pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
+pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn[E] read_client_pending_run_checkpoint(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], (String, String) -> Result[Bool, E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, observed_at? : String?) -> Result[ClientCheckpointPendingOriginal?, E]
 
@@ -4127,9 +4128,9 @@ pub fn validate_client_historical_run_state_original(@run_publication.Publicatio
 
 pub fn validate_client_local_run_policy_original_run(Bytes, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[Unit, ClientLocalRunPolicyProfileIssue]
 
-pub fn validate_client_native_local_runtime_compute_components(ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[Unit, ClientNativeLocalRuntimeIssue]
+pub fn validate_client_native_local_runtime_compute_components(ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[Unit, @startup.ClientNativeLocalRuntimeIssue]
 
-pub fn validate_client_native_local_runtime_library_components(ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[Unit, ClientNativeLocalRuntimeIssue]
+pub fn validate_client_native_local_runtime_library_components(ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[Unit, @startup.ClientNativeLocalRuntimeIssue]
 
 pub fn validate_client_native_local_scalar_runtime_pair_preparation(ClientNativeLocalScalarRuntimePair, ClientNativeLocalScalarValuesProfile, PreparedClientProgram) -> Result[Unit, ClientNativeLocalScalarRuntimePairIssue]
 
@@ -7583,23 +7584,7 @@ pub struct ClientNativeLocalRuntime {
   wire : String
   source_sha : String
   platform : String
-  members : Array[ClientNativeLocalRuntimeMember]
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ClientNativeLocalRuntimeIssue {
-  InvalidIdentity
-  InvalidManifest
-  InvalidMember
-  InvalidClosure
-  CapacityExceeded
-}
-
-pub(all) struct ClientNativeLocalRuntimeMember {
-  role : String
-  path : String
-  bytes : Int64
-  sha256 : String
+  members : Array[@startup.ClientNativeLocalRuntimeMember]
 }
 
 type ClientNativeLocalScalarRuntimePair
@@ -10277,6 +10262,10 @@ pub type ClientModelLookupSelection = (String, String, String, String) -> Bool
 pub type ClientModelResourceInvalidationRequest = @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]
 
 pub type ClientModelResourcePark = @physical_resources.OriginalResourcePark[ClientModelReadOrigin]
+
+pub using @startup {type ClientNativeLocalRuntimeIssue}
+
+pub using @startup {type ClientNativeLocalRuntimeMember}
 
 pub using @remote_site_protocol {type RemoteRetainedInputDestination as ClientRetainedInputDestination}
 

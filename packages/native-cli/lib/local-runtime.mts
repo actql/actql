@@ -1,13 +1,21 @@
 // Public installation data, not an execution, credential or read authority.
 // The Native adoption/Account/Policy owners still admit the selected originals.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {constants, closeSync, fstatSync, lstatSync, openSync, readSync} from 'node:fs';
 import {join} from 'node:path';
-import {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, validNativeAbiVersion,
-  nativeRuntimeHttpLibraryName, nativeRuntimeSystemDependency} from './startup-platform.generated.mjs';
+import {instantiate} from './startup-platform.generated.mjs';
 
 import type {BinaryLike} from 'node:crypto';
+
+// The generated startup policy is pure. Node supplies the same physical hash
+// seed used by the bounded object-key admission in the shared manifest codec.
+const {firstUnsupportedNativeLibraryAbi, nativeLibraryAbiKey, nativeLocalRuntimeManifestRefusal,
+  nativeRuntimeHttpLibraryName, nativeRuntimeSystemDependency, nativeExecutableAbiAvailable,
+  nativeLauncherPlatform, nativeProjectInitNamedTemplate, nativeProjectInitSupportWire,
+  nativeSelectProjectInitTemplate} = instantiate({hashSeed: randomBytes(4).readInt32LE(0)});
+export {nativeExecutableAbiAvailable, nativeLauncherPlatform, nativeProjectInitNamedTemplate,
+  nativeProjectInitSupportWire, nativeSelectProjectInitTemplate};
 
 type Member = {path: string; bytes: number; sha256: string};
 // Unchecked installation DATA; the closed checks below remain authoritative.
@@ -22,8 +30,6 @@ export const LOCAL_RUNTIME_MAX_BYTES = 64 * 1024 * 1024;
 const MANIFEST_MAX_BYTES = 65536;
 const DATA_MAX_BYTES = 65536;
 const LICENSE_MAX_BYTES = 1024 * 1024;
-const roles = ['environment', 'registry', 'values', 'fragment', 'ordered', 'result-policy',
-  'query', 'query-evidence'];
 export function nativeRemoteHttpLibraryName(platform: string) {
   const name = nativeRuntimeHttpLibraryName(platform, false);
   assert(name);
@@ -75,72 +81,41 @@ export function admitLocalLibraryBytes(bytes: Buffer, platform: string) {
   // A matching header is necessary, not ABI or execution acceptance.
 }
 
-export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, platform}: Expected) {
-  exact(value, ['sourceSha', 'platform', 'libraries', 'assets', 'licenses']);
-  assert.match(sourceSha, /^[a-f0-9]{40}$/u);
-  assert.equal(value.sourceSha, sourceSha);
-  assert(nativeRuntimeHttpLibraryName(platform, false)); assert.equal(value.platform, platform);
-  assert(Array.isArray(value.libraries) && value.libraries.length >= 2 && value.libraries.length <= 8);
-  assert(Array.isArray(value.assets) && value.assets.length >= 5 && value.assets.length <= 8);
-  assert(Array.isArray(value.licenses) && value.licenses.length >= 1 && value.licenses.length <= 8);
-  const paths = new Set(), libraryNames = new Set(), libraryRoles = new Set(), assetRoles = new Set();
-  const remotePath = `lib/${nativeRemoteHttpLibraryName(platform)}`;
-  const modelPath = `lib/${nativeModelHttpLibraryName(platform)}`;
-  let bytes = 0;
-  const member = (item: Member, prefix: string, maxBytes: number) => {
-    assert(filename(item.path.slice(prefix.length)) && item.path.startsWith(prefix));
-    assert(!paths.has(item.path)); paths.add(item.path);
-    assert(Number.isSafeInteger(item.bytes) && item.bytes > 0 && item.bytes <= maxBytes);
-    digest(item.sha256); bytes += item.bytes;
-    assert(bytes <= LOCAL_RUNTIME_MAX_BYTES);
+// Build-time callers supply plain manifest data. Observe own data descriptors
+// without invoking getters or a toJSON override. Installed files use raw text.
+function boundedManifestWire(value: LocalManifest) {
+  let remainingNodes = 8192, remainingText = MANIFEST_MAX_BYTES;
+  const text = (item: string) => {
+    remainingText -= item.length;
+    assert(remainingText >= 0);
+    return item;
   };
-  for (const item of value.licenses) {
-    exact(item, ['path', 'bytes', 'sha256']); member(item, 'licenses/', LICENSE_MAX_BYTES);
+  function property(owner: object, key: string, depth: number): unknown {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+    assert(descriptor && Object.hasOwn(descriptor, 'value'));
+    return read(descriptor.value, depth + 1);
   }
-  const licenses = new Set(value.licenses.map(item => item.path));
-  for (const item of value.libraries) {
-    exact(item, ['role', 'path', 'bytes', 'sha256', 'license', 'dependencies', 'abi']);
-    const minimum = nativeLibraryAbiKey(platform);
-    exact(item.abi, [minimum]);
-    assert(validNativeAbiVersion(item.abi[minimum]));
-    assert(['sqlite', 'crypto', 'dependency', 'remote-http', 'model-http'].includes(item.role));
-    if (item.role === 'remote-http') {
-      assert.equal(item.path, remotePath);
-    } else if (item.role === 'model-http') {
-      assert.equal(item.path, modelPath);
-    } else {
-      assert(item.path !== remotePath && item.path !== modelPath, 'HTTP member requires its original role');
-      libraryNames.add(item.path.slice(4));
+  function read(item: unknown, depth: number): unknown {
+    assert(--remainingNodes >= 0 && depth <= 64);
+    if (typeof item === 'string') return text(item);
+    if (typeof item === 'number') { assert(Number.isSafeInteger(item)); return item; }
+    if (item === null || typeof item === 'boolean') return item;
+    assert(item && typeof item === 'object');
+    if (Array.isArray(item)) {
+      assert(item.length <= remainingNodes && Object.keys(item).length === item.length);
+      return Array.from({length: item.length}, (_, index) => property(item, String(index), depth));
     }
-    if (item.role !== 'dependency') {
-      assert(!libraryRoles.has(item.role)); libraryRoles.add(item.role);
-    }
-    member(item, 'lib/', LOCAL_RUNTIME_MAX_BYTES);
-    assert(licenses.has(item.license));
-    assert(Array.isArray(item.dependencies) && item.dependencies.length <= 8);
-    assert.equal(new Set(item.dependencies).size, item.dependencies.length);
+    const keys = Object.keys(item);
+    assert(keys.length <= remainingNodes);
+    return Object.fromEntries(keys.map(key => [text(key), property(item, key, depth)]));
   }
-  assert(libraryRoles.has('sqlite') && libraryRoles.has('crypto'));
-  for (const item of value.libraries) for (const dependency of item.dependencies) {
-    // Only explicit bundled names or the selected platform's finite OS ABI.
-    // Homebrew paths, search directories and an ambient loader fallback fail.
-    if (item.role === 'remote-http' || item.role === 'model-http') {
-      assert(nativeRemoteHttpSystemDependency(platform, dependency));
-    } else {
-      assert(libraryNames.has(dependency) || nativeRuntimeSystemDependency(platform, dependency, false));
-    }
-  }
-  for (const item of value.assets) {
-    exact(item, ['role', 'path', 'bytes', 'sha256']);
-    assert(roles.includes(item.role) && !assetRoles.has(item.role)); assetRoles.add(item.role);
-    assert.equal(item.path, `data/${item.role}.json`); member(item, 'data/', DATA_MAX_BYTES);
-  }
-  for (const role of ['environment', 'registry', 'values', 'fragment', 'result-policy']) assert(assetRoles.has(role));
-  // The existing old five/six-member profile remains valid. New Query support
-  // requires BOTH original protocol members, never a partial/default contract.
-  assert.equal(assetRoles.has('query'), assetRoles.has('query-evidence'));
-  // Every packaged notice must apply to an actual bundled library.
-  assert(value.licenses.every(item => value.libraries.some(library => library.license === item.path)));
+  return JSON.stringify(read(value, 0));
+}
+
+export function validateLocalRuntimeManifest(value: LocalManifest, {sourceSha, platform}: Expected) {
+  const issue = nativeLocalRuntimeManifestRefusal(boundedManifestWire(value), sourceSha, platform);
+  assert(issue === undefined,
+    issue === 'RuntimeHttpMemberRole' ? 'HTTP member requires its original role' : 'Invalid Local runtime manifest');
   return value;
 }
 
@@ -203,7 +178,9 @@ function readInstalledLocalRuntimeManifest({root, expected, metadata}: Installed
       assert(named.isFile() && !named.isSymbolicLink() && named.dev === opened.dev && named.ino === opened.ino);
     } finally { closeSync(descriptor); }
     assert.equal(bytes.length, metadata.bytes); assert.equal(localRuntimeHash(bytes), metadata.sha256);
-    return validateLocalRuntimeManifest(JSON.parse(bytes.toString('utf8')), expected);
+    const wire = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    assert(nativeLocalRuntimeManifestRefusal(wire, expected.sourceSha, expected.platform) === undefined);
+    return JSON.parse(wire) as LocalManifest;
   } catch {
     throw Object.assign(Error('Native Local runtime identity or dependency mismatch; reinstall the fixed package cohort.'), {exitCode: 65});
   }

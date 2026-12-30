@@ -3,5 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "moonbitlang/core/encoding/utf8",
   "actql/actql/physical_operations/startup",
 }

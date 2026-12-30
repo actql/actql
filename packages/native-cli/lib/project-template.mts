@@ -1,4 +1,4 @@
-import {nativeProjectInitNamedTemplate} from './startup-platform.generated.mjs';
+import {nativeProjectInitNamedTemplate} from './local-runtime.mjs';
 
 // Project inputs from the public examples. These files select no Host
 // authority, signers, credential grants or runtime implementation.
