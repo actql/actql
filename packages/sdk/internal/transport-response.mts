@@ -1,7 +1,9 @@
-import {controlResponseWireLimit, countControlResponseBytes,
+import {controlResponseWireLimit, countResponseBytes,
   resourceResponseWireLimit} from './client-observation.generated.mjs';
 
 export const jsonPayloadWireBytes = resourceResponseWireLimit;
+
+const refuseControlResponseLimit = () => { throw new Error('HostControlResponseLimit'); };
 
 export async function boundedHostJson(response: Pick<Response, 'headers' | 'body'>,
   maxWireBytes = controlResponseWireLimit()): Promise<unknown> {
@@ -10,13 +12,14 @@ export async function boundedHostJson(response: Pick<Response, 'headers' | 'body
   if (!reader) throw new Error('InvalidHostControlResponse');
   let complete = false;
   try {
-    countControlResponseBytes(maxWireBytes, 0, Number(declared));
+    // A malformed hint never replaces the original measured body.
+    countResponseBytes(maxWireBytes, 0, Number(declared), refuseControlResponseLimit);
     const chunks: Uint8Array[] = [];
     let size = 0;
     while (true) {
       const {done, value} = await reader.read();
       if (done) break;
-      size = countControlResponseBytes(maxWireBytes, size, value.byteLength);
+      size = countResponseBytes(maxWireBytes, size, value.byteLength, refuseControlResponseLimit);
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);

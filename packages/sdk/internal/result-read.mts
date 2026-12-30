@@ -9,6 +9,7 @@ import {awaitValidation, captureReadOptions, captureResultRead, validationOutcom
 import {captureResponse, freezeInput, positive} from './data.mjs';
 import {ClientError, fail, ownedClientFailure, markOwnedFailure, ownedFailureCode,
   requestCancellationCause} from './errors.mjs';
+import {countResponseBytes, resultReadLimit, resultRowRetainedRefusal} from './client-observation.generated.mjs';
 import {resultDescriptionLimits, validDeliveryAttemptLookup, validResultDescription} from '@actql/client-wire';
 import type {ConfirmedProfile, DeliveryAttemptLookup, DeliveryObservationExplanation, DynamicRow, Execution, OperationExplanationOptions, ReadFailureExplanation, ReadOptions, Reader, Result, RunReference} from '../index.mjs';
 import type {LocalResultRows, LocalResultFrame} from '../host-port.mjs';
@@ -119,10 +120,13 @@ const readFailure = (cause: unknown, context: ReadContext, rowsYielded: number,
 };
 
 function tighter(requested: number | undefined, maximum: number) {
-  if (requested === undefined) return maximum;
-  if (!positive(requested) || requested > maximum) fail('InvalidReadLimit');
-  return requested;
+  const selected = resultReadLimit(requested, maximum);
+  if (selected === null) fail('InvalidReadLimit');
+  return selected;
 }
+
+const refuseResultWireLimit = () => fail('ResultWireLimit');
+const refuseResultRowWireLimit = () => fail('ResultRowWireLimit');
 
 // A decoded-value accounting bound, not an operating-system RSS measurement.
 function retainedValueBytes(value: unknown, raw = false) {
@@ -229,11 +233,12 @@ export function createResultFactory({ref, limits, lookupContext, redactErrors, t
       const acceptRow = async (row: unknown, size = retainedValueBytes(row, true)): Promise<RowOutput> => {
         // Charge the untouched decoded row before invoking application code.
         // A mutating/shrinking transform cannot reduce its collection charge.
-        if (size > maxRowRetainedValueBytes) fail('ResultRowRetainedLimit');
-        if (collection && (rawRows >= collection.maxRows ||
-            retainedBytes + size > collection.maxBytes)) {
-          fail('ResultRetainedLimit');
-        }
+        const refusal = resultRowRetainedRefusal(size, maxRowRetainedValueBytes, rawRows, retainedBytes,
+          collection?.maxRows, collection?.maxBytes);
+        if (refusal === 'ResultRowRetainedLimit') fail(refusal);
+        // For an in-process delivery, the admitted row acknowledges opening.
+        state = 'prefix';
+        if (refusal !== undefined) fail(refusal);
         retainedBytes += size;
         const rowIndex = rawRows++;
         controller.signal.throwIfAborted();
@@ -298,17 +303,12 @@ export function createResultFactory({ref, limits, lookupContext, redactErrors, t
               const value = frame.value;
               if (value === null || typeof value !== 'object' ||
                   Array.isArray(value)) fail('InvalidResultFrame');
-              if (byteLength > maxRowWireBytes) {
-                fail('ResultRowWireLimit');
-              }
-              wireBytes += byteLength;
-              if (wireBytes > maxWireBytes) fail('ResultWireLimit');
+              countResponseBytes(maxRowWireBytes, 0, byteLength, refuseResultRowWireLimit);
+              wireBytes = countResponseBytes(maxWireBytes, wireBytes, byteLength, refuseResultWireLimit);
               // Capture borrowed row fields once. Accounting and application
               // validation consume that same owned value, not later getters.
               const row = structuredClone(value);
               const size = retainedValueBytes(row, true);
-              if (size > maxRowRetainedValueBytes) fail('ResultRowRetainedLimit');
-              state = 'prefix';
               const output = await acceptRow(row, size);
               controller.signal.throwIfAborted();
               rowsYielded++;
@@ -331,10 +331,8 @@ export function createResultFactory({ref, limits, lookupContext, redactErrors, t
                 const item = line.slice(0, newline);
                 line = line.slice(newline + 1);
                 if (!item) fail('InvalidResultStream');
-                if (new TextEncoder().encode(item).byteLength >
-                    maxRowWireBytes) {
-                  fail('ResultRowWireLimit');
-                }
+                countResponseBytes(maxRowWireBytes, 0, new TextEncoder().encode(item).byteLength,
+                  refuseResultRowWireLimit);
                 let row: unknown;
                 try { row = JSON.parse(item); }
                 catch { fail('InvalidResultFrame'); }
@@ -343,18 +341,15 @@ export function createResultFactory({ref, limits, lookupContext, redactErrors, t
                     Array.isArray(row)) fail('InvalidResultFrame');
                 yield row as DynamicRow;
               }
-              if (new TextEncoder().encode(line).byteLength >
-                  maxRowWireBytes) {
-                fail('ResultRowWireLimit');
-              }
+              countResponseBytes(maxRowWireBytes, 0, new TextEncoder().encode(line).byteLength,
+                refuseResultRowWireLimit);
             };
             while (true) {
               controller.signal.throwIfAborted();
               const {done, value} = await stream.read();
               controller.signal.throwIfAborted();
               if (done) break;
-              wireBytes += value.byteLength;
-              if (wireBytes > maxWireBytes) fail('ResultWireLimit');
+              wireBytes = countResponseBytes(maxWireBytes, wireBytes, value.byteLength, refuseResultWireLimit);
               const sliceBytes = Math.min(8192, maxRowWireBytes);
               for (let offset = 0; offset < value.byteLength;
                 offset += sliceBytes) {

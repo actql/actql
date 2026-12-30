@@ -18,7 +18,7 @@ pub fn classify_host_http_failure(String, Int32, JsonData) -> HostHttpFailureRep
 
 pub fn control_response_wire_limit() -> Int32
 
-pub fn count_control_response_bytes(Double, Double, Double) -> Double
+pub fn count_response_bytes(Double, Double, Double, () -> Double) -> Double
 
 pub fn explanation_facts_match(JsonData) -> Bool
 
@@ -37,6 +37,10 @@ pub fn resolve_run_cancellation_revision(JsonData, (Double) -> Bool, () -> @js_a
 pub fn resource_response_wire_limit(Int32) -> Int32
 
 pub fn result_description_cids_match(JsonData, String) -> Bool
+
+pub fn result_read_limit(JsonData, Double) -> JsonData
+
+pub fn result_row_retained_refusal(Double, Double, Double, Double, JsonData, JsonData) -> String?
 
 pub fn review_content_matches_cid(Bytes, String) -> Bool
 

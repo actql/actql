@@ -17,9 +17,8 @@ pub fn review_response_wire_limit(payload_bytes : Int32) -> Int32 {
 }
 
 ///|
-/// Content-Length is only an early rejection hint. An unparseable hint leaves
-/// admission to the measured body, which is always checked as it arrives.
-pub fn count_control_response_bytes(
+/// Count the actual bytes supplied by the original reader against its limit.
+pub fn count_response_bytes(
   limit : Double,
   previous : Double,
   incoming : Double,
@@ -30,4 +29,36 @@ pub fn count_control_response_bytes(
   } else {
     Some(total)
   }
+}
+
+///|
+pub fn result_read_limit(requested : Double, maximum : Double) -> Double? {
+  if requested > 0.0 &&
+    requested <= maximum &&
+    requested <= 9007199254740991.0 &&
+    requested == requested.floor() {
+    Some(requested)
+  } else {
+    None
+  }
+}
+
+///|
+/// Charge the original decoded row before it reaches application validation.
+/// A collection cannot use that validation to shrink its original charge.
+pub fn result_row_retained_refusal(
+  size : Double,
+  row_limit : Double,
+  rows : Double,
+  bytes : Double,
+  collection : (Double, Double)?,
+) -> String? {
+  if size > row_limit {
+    return Some("ResultRowRetainedLimit")
+  }
+  if collection is Some((max_rows, max_bytes)) &&
+    (rows >= max_rows || count_response_bytes(max_bytes, bytes, size) is None) {
+    return Some("ResultRetainedLimit")
+  }
+  None
 }

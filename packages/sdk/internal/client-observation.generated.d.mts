@@ -39,7 +39,10 @@ export function verifyCheckpointReview(reply: unknown, checkpointCid: string, ma
   expectedProjection: unknown):
   {artifactCid: string; bytes: Uint8Array} | {code: 'InvalidHostCheckpointReview' | 'ReviewIntegrityFailed'};
 export function reviewContentMatchesCid(bytes: Uint8Array, cid: string): boolean;
-export function countControlResponseBytes(limit: number, previous: number, incoming: number): number;
+export function countResponseBytes(limit: number, previous: number, incoming: number, refuse: () => never): number;
+export function resultReadLimit(requested: unknown, maximum: number): number | null;
+export function resultRowRetainedRefusal(size: number, rowLimit: number, rows: number, bytes: number,
+  maxRows: number | undefined, maxBytes: number | undefined): string | undefined;
 
 export function hostOperationIsSubmission(operation: string): boolean;
 export function hostHttpResponseSucceeded(status: number): boolean;
