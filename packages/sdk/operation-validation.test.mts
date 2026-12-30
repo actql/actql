@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test, {mock, type TestContext} from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
@@ -7,7 +7,9 @@ import type {ClientHostOperation, WireClientBodyByOperation} from '@actql/client
 import type {Execution, CheckpointSummary, SignedCheckpointAnswer} from './index.mjs';
 import type {EmbeddedLocalOptions, InProcessHostRequest} from './host-port.mjs';
 import type {RuntimeHostPort} from './internal/transport.mjs';
+import type {AnswerEvidence, AnswerResolution} from './internal/checkpoint-answer-contract.generated.mjs';
 import {originalSubmission, readySubmissionAttempt, submissionEpoch} from './submission-fixture.mjs';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 
 
 // Count completed SDK wire-admission passes, not transport copies, cheap
@@ -18,6 +20,9 @@ const counterKey = Symbol.for('actql.sdk.operation-validation.test');
 (globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[counterKey] = admissions;
 const answerPasses = new Map<string, number>();
 (globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[Symbol.for('actql.sdk.operation-validation.answer.test')] = answerPasses;
+const answerIdentities: {wire: string; cid: string}[] = [];
+const identityKey = 'actql.sdk.operation-validation.identities.test';
+(globalThis as typeof globalThis & Record<symbol, typeof answerIdentities>)[Symbol.for(identityKey)] = answerIdentities;
 const names = ['admitAttachReference', 'admitAttachedRun', 'validClientAdmission',
   'validSubmissionAttempt', 'validSubmissionLookup',
   'validRequestLookup', 'validRequestCancellation', 'validCancellationAttempt',
@@ -57,6 +62,16 @@ export function createCheckpointAnswerCodec(...args) {
   });
 }`;
 const answerWrapperUrl = `data:text/javascript,${encodeURIComponent(answerWrapper)}`;
+const observationSource = new URL('./internal/client-observation.generated.mjs', import.meta.url).href;
+const observationWrapper = `import {canonicalBytesCid as original} from ${JSON.stringify(observationSource)};
+export * from ${JSON.stringify(observationSource)};
+export function canonicalBytesCid(bytes) {
+  const wire = Buffer.from(bytes).toString('utf8');
+  const cid = original(bytes);
+  globalThis[Symbol.for(${JSON.stringify(identityKey)})].push({wire, cid});
+  return cid;
+}`;
+const observationWrapperUrl = `data:text/javascript,${encodeURIComponent(observationWrapper)}`;
 const hook = registerHooks({resolve(specifier, context, nextResolve) {
   if (specifier === '@actql/client-wire' && context.parentURL?.includes('/packages/sdk/')) {
     return {url: wrapperUrl, shortCircuit: true};
@@ -65,7 +80,11 @@ const hook = registerHooks({resolve(specifier, context, nextResolve) {
       specifier === './internal/checkpoint-answer-construction.generated.mjs') {
     return {url: answerWrapperUrl, shortCircuit: true};
   }
-  return nextResolve(specifier, context);
+  const resolved = nextResolve(specifier, context);
+  // Observe the shared canonical byte identity operation with its real input
+  // and output. The current SDK does not send these preimages to WebCrypto.
+  return context.parentURL?.includes('/packages/sdk/') && resolved.url === observationSource
+    ? {url: observationWrapperUrl, shortCircuit: true} : resolved;
 }});
 const sdk = await import('./index.mjs');
 hook.deregister();
@@ -102,6 +121,12 @@ async function fixture(t: TestContext,
   return {client, calls};
 }
 const assertPasses = (expected: Record<string, number>) => assert.deepEqual(Object.fromEntries(admissions), expected);
+const checkpointIdentity = (value: unknown) => {
+  const wire = canonicalText(value);
+  return {wire, cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`};
+};
+const withoutFields = (value: object, ...excluded: string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !excluded.includes(key)));
 
 for (const kind of ['effect_set', 'model_invocation']) {
   for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']] as const) {
@@ -109,7 +134,7 @@ for (const kind of ['effect_set', 'model_invocation']) {
       const model: {summary: CheckpointSummary; decided_at: string} | undefined =
         kind === 'model_invocation' ? JSON.parse(readFileSync(new URL(
           '../../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8')) : undefined;
-      if (model) t.mock.timers.enable({apis: ['Date'], now: Date.parse(model.decided_at)});
+      t.mock.timers.enable({apis: ['Date'], now: Date.parse(model?.decided_at ?? '2026-10-18T00:01:00.000Z')});
       const summary = model?.summary ??
         {checkpointId: 'checkpoint', checkpointCid: cid('c'), kind,
           phase: 'commit', subject: {kind: 'run_unit', runId: 'run', runDefinitionCid: cid('b')},
@@ -118,10 +143,13 @@ for (const kind of ['effect_set', 'model_invocation']) {
           createdAt: '2026-10-18T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
           humanSummary: 'Original Effect'};
       const keys = generateKeyPairSync('ed25519');
-      let signatures = 0;
+      const signedCids: string[] = [];
       let sent: SignedCheckpointAnswer | undefined;
       const signer = {keyId: 'key', reviewerId: 'reviewer', authorityScopeCid: cid('f'),
-        sign(bytes: Uint8Array) {signatures++; return sign(null, bytes, keys.privateKey);}};
+        sign(bytes: Uint8Array) {
+          signedCids.push(Buffer.from(bytes).toString('utf8'));
+          return sign(null, bytes, keys.privateKey);
+        }};
       const f = await fixture(t, (operation, body) => {
         if (operation === 'checkpoints') return {items: [summary]};
         assert.equal(operation, 'resolve');
@@ -129,35 +157,54 @@ for (const kind of ['effect_set', 'model_invocation']) {
         return {results: [{checkpointCid: summary.checkpointCid, status: 'committed', decision,
           resolutionCid: JSON.parse(sent.resolutionWire).resolution_cid}]};
       });
-      const digests: string[] = [];
-      const digest = crypto.subtle.digest;
-      mock.method(crypto.subtle, 'digest', function (this: SubtleCrypto,
-        algorithm: Parameters<SubtleCrypto['digest']>[0], bytes: Parameters<SubtleCrypto['digest']>[1]) {
-        const original = ArrayBuffer.isView(bytes)
-          ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
-        digests.push(Buffer.from(original).toString('hex'));
-        return Reflect.apply(digest, this, [algorithm, bytes]);
-      });
-      try {
-        admissions.clear();
-        const answer = await f.client[action](summary.checkpointId, {signer});
-        assert.equal(admissions.get('validCheckpointLookup'), 1);
-        assert.equal(admissions.get('validCheckpointPage') ?? 0, 0,
-          'the captured lookup Summary is already admitted');
-        assert.equal(admissions.get('validResolveItem'), 1,
-          'one bounded envelope check retains the application signature output boundary');
-        assert.equal(admissions.get('validResolveResults'), 1);
-        assert.equal(digests.length, decision === 'approved' ? 5 : 2,
-          'only the distinct unsigned/signature-bearing/evidence preimages are hashed');
-        assert.equal(new Set(digests).size, digests.length,
-          'no constructor-produced CID preimage is hashed again');
-        assert.equal(signatures, decision === 'approved' ? 2 : 1);
-        assert.deepEqual(answer.signed[0], sent,
-          'the transport may copy the envelope, never change its signed bytes');
-        assert.equal(Object.isFrozen(answer.signed[0]), true);
-        assert.equal(JSON.parse(sent!.resolutionWire).decision, decision);
-        assert.deepEqual(f.calls, ['connect', 'checkpoints', 'resolve']);
-      } finally {mock.restoreAll();}
+      admissions.clear();
+      answerIdentities.length = 0;
+      const answer = await f.client[action](summary.checkpointId, {signer});
+      assert.equal(admissions.get('validCheckpointLookup'), 1);
+      assert.equal(admissions.get('validCheckpointPage') ?? 0, 0,
+        'the captured lookup Summary is already admitted');
+      assert.equal(admissions.get('validResolveItem'), 1,
+        'one bounded envelope check retains the application signature output boundary');
+      assert.equal(admissions.get('validResolveResults'), 1);
+      assert.ok(sent);
+      assert.deepEqual(answer.signed[0], sent, 'the transport preserves the original signed bytes');
+      assert.equal(Object.isFrozen(answer.signed[0]), true);
+      const resolution: AnswerResolution = JSON.parse(sent.resolutionWire);
+      assert.equal(resolution.decision, decision);
+      assert.equal(resolution.checkpoint_cid, summary.checkpointCid);
+      assert.equal(resolution.required_artifact_cid, summary.requiredArtifact.cid);
+      assert.equal(resolution.review_projection_cid, summary.reviewProjectionCid);
+      const unsignedResolution = checkpointIdentity(withoutFields(resolution, 'proof', 'resolution_cid'));
+      const signedResolution = checkpointIdentity(withoutFields(resolution, 'resolution_cid'));
+      assert.equal(resolution.resolution_cid, signedResolution.cid);
+      const approvalIdentities: typeof answerIdentities = [];
+      const approvalSignerCids: string[] = [];
+      if (decision === 'approved') {
+        const evidence: AnswerEvidence = JSON.parse(sent.approvalEvidenceWire);
+        assert.equal(evidence.kind, kind);
+        assert.equal(evidence.checkpoint_cid, summary.checkpointCid);
+        assert.equal(evidence.review_projection_cid, summary.reviewProjectionCid);
+        const approval = evidence.compatibility_approval;
+        const [selfField, selfCid] = 'attestation_cid' in approval
+          ? ['attestation_cid', approval.attestation_cid]
+          : ['run_scope_approval_cid', approval.run_scope_approval_cid];
+        const unsignedApproval = checkpointIdentity(withoutFields(approval, 'proof', selfField));
+        const signedApproval = checkpointIdentity(withoutFields(approval, selfField));
+        const evidenceIdentity = checkpointIdentity(evidence);
+        assert.equal(signedApproval.cid, selfCid);
+        assert.equal(evidenceIdentity.cid, resolution.approval_evidence_cid);
+        approvalIdentities.push(unsignedApproval, signedApproval, evidenceIdentity);
+        approvalSignerCids.push(unsignedApproval.cid);
+      } else {
+        assert.equal(sent.approvalEvidenceWire, '');
+        assert.equal(Object.hasOwn(resolution, 'approval_evidence_cid'), false);
+      }
+      assert.equal(answerIdentities.length, decision === 'approved' ? 5 : 2);
+      assert.equal(new Set(answerIdentities.map(({wire}) => wire)).size, answerIdentities.length,
+        'no constructor-produced CID preimage is hashed again');
+      assert.deepEqual(answerIdentities, [...approvalIdentities, unsignedResolution, signedResolution]);
+      assert.deepEqual(signedCids, [...approvalSignerCids, unsignedResolution.cid]);
+      assert.deepEqual(f.calls, ['connect', 'checkpoints', 'resolve']);
     });
   }
 }
