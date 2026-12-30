@@ -126,6 +126,7 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
       signed.materials,
       signed.approval_wire,
       retain_resume,
+      signed_attempt=None,
     )
   })
 }
@@ -816,7 +817,7 @@ fn NativeLocalSavedEffectReview::commit_saved_effect_reviewer_resolution(
   materials : NativeLocalReviewerProofMaterials,
   approval_evidence_wire : String?,
   retain_resume : Bool,
-  signed_attempt~ : Ref[Bool]? = None,
+  signed_attempt~ : Ref[Bool]?,
 ) -> Result[
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
   NativeLocalSavedEffectResolutionIssue,
