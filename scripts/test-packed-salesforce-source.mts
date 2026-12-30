@@ -66,6 +66,7 @@ type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment &
   NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 type DuckDbComposition = Omit<AdoptedDuckDbSources, 'directory' | 'sources'> & {
   sources: readonly [string, string];
+  leftEnvironment: CompositionSourceEnvironment;
   rightEnvironment: CompositionSourceEnvironment;
   sourceDataPolicy: (mixed?: MixedInput, selected?: 'file' | 'resident') => string;
 };
@@ -791,6 +792,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
       checkedEnvironment: {...checkedEnvironment, evidence_bundle_cid: contentCid(checkedEnvironment)},
       capacity: hostBaseEnvironment.host_policy_profile.capacity,
       sources: [originals[0].source_ref, originals[1].source_ref],
+      leftEnvironment: selected[0],
       rightEnvironment: selected[1],
       sourceDataPolicy(mixed, selected) {
         const response = (snapshot: typeof originals[number], classification: string) => contentCid({
@@ -956,7 +958,8 @@ if (denyEffect && process.env.PACKED_ADOPTED_EFFECT !== '1') {
   authorization.accountConfiguration = JSON.stringify(account);
 }
 if ((independentModelApproval && step === 'model-resume') ||
-    (immediateAfterModel && step === 'finish-immediate-after-approval')) {
+    (immediateAfterModel && step === 'finish-immediate-after-approval') ||
+    step === 'source-entered-reconcile') {
   mock.timers.enable({apis: ['Date'], now: Date.now()});
 } else if ((independentModelApproval && step === 'answer') ||
     (modelApproval && (step === 'rce-resume' || (step === 'model-observe-unknown' && !terminalProgram)))) {
@@ -1199,12 +1202,55 @@ function recordRestartBoundary(boundary, ref) {
   if (sourceObservation) appendFileSync('source-calls.jsonl', JSON.stringify(
     sourceObservation.snapshot()) + '\\n');
 }
-function readModelApprovalRun(journal, ref) {
+function readSavedApprovalRun(journal, ref) {
   const rows = journal.prepare("SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs' AND " +
     "json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?")
     .all(ref.runDefinitionCid);
   assert.equal(rows.length, 1);
   return JSON.parse(rows[0].body);
+}
+function sourceApprovalJournal(ref) {
+  const {stateDirectory, journalDatabaseFile} = ${JSON.stringify(localSqliteFormat.storeLocation)};
+  const journal = new DatabaseSync(resolve(installation.directory, stateDirectory, journalDatabaseFile),
+    {readOnly: true});
+  try {
+    const retained = readSavedApprovalRun(journal, ref);
+    const saved = JSON.parse(retained.checkpoint);
+    return {definition: JSON.parse(retained.run_definition), saved,
+      checkpoint: JSON.parse(saved.checkpoint), state: JSON.parse(saved.state),
+      claim: JSON.parse(saved.resume_intent)};
+  } finally {journal.close();}
+}
+function sourceApprovalRecoveryEvidence(ref, state) {
+  const observed = {runId: state?.run_id, status: state?.status,
+    reason: state?.terminal_error?.code ?? state?.next_action?.kind,
+    physicalStop: state?.control?.physical_stop ?? 'unobserved', revision: state?.revision};
+  try {
+    const {definition, saved, checkpoint, state: savedState, claim} = sourceApprovalJournal(ref);
+    return {...observed, savedRunId: definition.run_id, savedStatus: savedState.status,
+      checkpointCid: checkpoint.checkpoint_cid, signed: typeof saved.verified_wire === 'string',
+      claimState: claim?.state, claimGeneration: claim?.generation,
+      enteredGeneration: claim?.source_read_entered_generation,
+      sourceReadSessions: sourceObservation?.snapshot().sourceReadSessions};
+  } catch {
+    return {...observed, journal: 'unavailable'};
+  }
+}
+function originalSourceApproval(ref, checkpoint) {
+  const original = sourceApprovalJournal(ref);
+  assert.equal(original.definition.run_id, checkpoint.subject.runId);
+  assert.equal(original.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
+  assert.equal(typeof original.saved.verified_wire, 'string');
+  assert.equal(typeof original.saved.resolution_cid, 'string');
+  return original;
+}
+async function reconcileSourceApproval(execution, checkpoint) {
+  const original = originalSourceApproval(execution.ref, checkpoint);
+  assert.equal(original.state.status, 'resuming');
+  assert.equal(original.claim.state, 'pending');
+  assert.equal(original.claim.source_read_entered_generation, undefined);
+  const recovered = await execution.reconcile();
+  assert.equal(recovered.run_id, checkpoint.subject.runId);
 }
 async function prepareModelApprovalReconciliation(execution) {
   const ref = execution.ref;
@@ -1214,7 +1260,7 @@ async function prepareModelApprovalReconciliation(execution) {
     {readOnly: true});
   let leaseExpiry;
   try {
-    const retained = readModelApprovalRun(journal, ref);
+    const retained = readSavedApprovalRun(journal, ref);
     const original = JSON.parse(retained.checkpoint);
     const claim = JSON.parse(original.resume_intent);
     assert.equal(JSON.parse(retained.run_definition).run_id, modelCheckpoint.subject.runId);
@@ -1304,13 +1350,15 @@ async function recordSourceReadCheckpoint(checkpoint, ref, index) {
 const observationPolls = 400;
 const observationIntervalMs = 50;
 const pause = () => new Promise(resolve => setTimeout(resolve, observationIntervalMs));
-async function waitFor(check) {
+async function waitFor(check, onTimeout) {
   for (let attempt = 0; attempt < observationPolls; attempt++) {
     const value = await check();
     if (value) return value;
     await pause();
   }
-  throw new Error('PackedEffectTimeout: ' + JSON.stringify(resumeFailures));
+  const evidence = onTimeout?.();
+  throw new Error('PackedEffectTimeout: ' + JSON.stringify(
+    evidence === undefined ? resumeFailures : {resumeFailures, evidence}));
 }
 async function printImmediateEffectOutcome(execution, waitForEnd = false) {
   const state = waitForEnd ? await waitFor(async () => {
@@ -1650,6 +1698,38 @@ try {
       }
       console.log('held');
     }
+  } else if (step === 'source-entered-reconcile' || step === 'source-entered-recheck') {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const read = JSON.parse(readFileSync('source-checkpoint.json', 'utf8'));
+    const original = originalSourceApproval(ref, read);
+    const execution = await client.attach(ref);
+    let observed;
+    if (step === 'source-entered-reconcile') {
+      assert.equal(original.state.status, 'resuming');
+      assert.equal(original.claim.state, 'claimed');
+      assert.equal(original.claim.source_read_entered_generation, original.claim.generation);
+      const leaseExpiry = Number(original.claim.lease_expires_ms);
+      const afterExpiry = Math.max(Date.now(), leaseExpiry + 1);
+      assert.ok(Number.isSafeInteger(leaseExpiry) && afterExpiry < Date.parse(read.expiresAt));
+      mock.timers.setTime(afterExpiry);
+      observed = await execution.reconcile();
+      const recovered = originalSourceApproval(ref, read);
+      assert.equal(recovered.saved.verified_wire, original.saved.verified_wire);
+      assert.equal(recovered.saved.resolution_cid, original.saved.resolution_cid);
+      assert.equal(recovered.claim.generation, original.claim.generation);
+      assert.equal(recovered.claim.state, 'completed');
+    } else {
+      assert.equal(original.state.status, 'needs_reconciliation');
+      observed = await execution.reconcile();
+      assert.deepEqual(originalSourceApproval(ref, read), original);
+    }
+    assert.equal(observed.run_id, read.subject.runId);
+    assert.equal(observed.status, 'needs_reconciliation');
+    assert.equal(observed.control?.physical_stop, 'unknown');
+    assert.equal(observed.result_available, false);
+    assert.deepEqual((await client.checkpoints()).items, []);
+    console.log(JSON.stringify({ref, runId: observed.run_id, revision: observed.revision,
+      status: observed.status, stop: observed.control.physical_stop, pid: process.pid}));
   } else if (step === 'source-chain-cancel' || step === 'source-chain-cold-cancel') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const read = JSON.parse(readFileSync('source-checkpoint.json', 'utf8'));
@@ -1676,13 +1756,15 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref, 'read approval retains the same Run');
     const execution = await client.attach(ref);
+    if (step === 'source-resume') await reconcileSourceApproval(execution, read);
+    let lastState;
     await waitFor(async () => {
-      const state = await execution.status();
-      if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
-        throw new Error('PackedSourceApprovalFailed: ' + JSON.stringify(state));
+      lastState = await execution.status();
+      if (['failed', 'cancelled', 'needs_reconciliation'].includes(lastState.status)) {
+        throw new Error('PackedSourceApprovalFailed: ' + JSON.stringify(lastState));
       }
-      return state.status === 'waiting_checkpoint';
-    });
+      return lastState.status === 'waiting_checkpoint';
+    }, () => sourceApprovalRecoveryEvidence(ref, lastState));
     const checkpoints = (await client.checkpoints()).items;
     assert.equal(checkpoints.length, 1);
     const [checkpoint] = checkpoints;
@@ -1708,9 +1790,23 @@ try {
         assert.equal((await execution.status()).run_id, read.subject.runId);
         console.log('revoked');
       } else {
+        const {stopAfterCommittedEffectApproval} = await import(
+          ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+        const entered = chainedSource === 'entered';
+        stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid, () => {
+          recordRestartBoundary(entered ? 'source-approval-entered' : 'source-approval-committed', ref);
+          if (immediateAfterApproval) assertCombinedJournal();
+          writeSync(1, 'approved\\n');
+        }, entered ? 'source-entered' : 'pending');
         const answer = await client.resolveCheckpoints([signed]);
+        if (!entered) assert.fail('The Source approval must be cut at its COMMIT');
         assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-        await terminate('source-approval-committed', ref);
+        await waitFor(async () => {
+          const state = await execution.status();
+          if (state.status !== 'resuming') {
+            assert.fail('The entered Source must stop before physical acquisition: ' + JSON.stringify(state));
+          }
+        }, () => sourceApprovalRecoveryEvidence(ref));
       }
     } else if (process.argv[3] === 'next-source') {
       assert.notEqual(checkpoint.requiredArtifact.cid, read.requiredArtifact.cid);
@@ -1799,7 +1895,7 @@ try {
       DatabaseSync.prototype.exec = function(sql) {
         const outcome = execute.call(this, sql);
         if (sql !== 'COMMIT' || this.location('main') !== path) return outcome;
-        const retained = readModelApprovalRun(this, ref);
+        const retained = readSavedApprovalRun(this, ref);
         const original = JSON.parse(retained.checkpoint);
         const claim = JSON.parse(original.resume_intent);
         if (claim?.state !== 'claimed') return outcome;
@@ -2211,7 +2307,7 @@ try {
           const db = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'),
             {readOnly: true});
           try {
-            const retained = readModelApprovalRun(db, execution.ref);
+            const retained = readSavedApprovalRun(db, execution.ref);
             assert.equal(JSON.parse(retained.run_definition).run_id, state.run_id);
             graphUsage = graphFailureUsage(db, execution.ref.runDefinitionCid);
           } finally {db.close();}
@@ -2313,6 +2409,9 @@ try {
     assert.deepEqual(execution.ref, ref);
     if (step === 'finish-immediate-after-approval' && immediateAfterModel) {
       await reconcileModelApproval(execution);
+    } else if (step === 'finish-immediate-after-approval' && sourceReadApproval) {
+      const checkpoint = JSON.parse(readFileSync('source-checkpoint.json', 'utf8'));
+      await reconcileSourceApproval(execution, checkpoint);
     }
     if (step === 'rce-resume' && process.argv.includes('apply', 3)) await execution.reconcile();
     const state = await waitFor(async () => {
@@ -2842,7 +2941,8 @@ try {
       profile, publication, account.accountConfiguration, undefined, {
         directory, sources: mixed ? [acquire('right', right)] : chain === 'repeat'
           ? [acquire('left', left)] : [acquire('left', left), acquire('right', right)],
-        checkedEnvironment: mixed ? duckDbComposition.rightEnvironment : duckDbComposition.checkedEnvironment,
+        checkedEnvironment: mixed ? duckDbComposition.rightEnvironment
+          : chain === 'repeat' ? duckDbComposition.leftEnvironment : duckDbComposition.checkedEnvironment,
         capacity: duckDbComposition.capacity,
         configuredHttps,
         standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
@@ -4251,11 +4351,11 @@ try {
             pids, writes: writes(),
           }));
         }
-        for (const chain of ['distinct', 'repeat', 'cancel', 'revoke'] as const) {
+        for (const chain of ['distinct', 'repeat', 'cancel', 'revoke', 'entered'] as const) {
           const directory = join(root, 'source-chain-' + transport + '-' + chain);
           const environment = await adoptDuckDbComposition({...rceEnvironment,
             ACTQL_LOCAL_STATE_DIR: directory, PACKED_SOURCE_APPROVAL_CHAIN: chain,
-          }, {chain});
+          }, {chain: chain === 'entered' ? 'distinct' : chain});
           const databases = JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8'));
           const writes = observeCliProvider().writes;
           const checkpoint = async () => JSON.parse(await readFile(join(root, 'source-checkpoint.json'), 'utf8'));
@@ -4277,7 +4377,20 @@ try {
           assert.equal(await child(['rce-submit', 'source-chain-' + chain], 77), 'held');
           const first = await checkpoint();
           assert.deepEqual(sourceCustody(first.checkpointCid, directory), {bodies: [], reservations: []});
+          const providerBeforeApproval = server.seen.length;
           assert.equal(await child(['source-answer'], 77), 'approved');
+          if (chain === 'entered') {
+            const live = JSON.parse(await child(['source-entered-reconcile'], 0));
+            const cold = JSON.parse(await child(['source-entered-recheck'], 0));
+            assert.notEqual(live.pid, cold.pid);
+            assert.deepEqual(cold, {...live, pid: cold.pid});
+            assert.equal(cold.runId, first.subject.runId);
+            assert.equal(server.seen.length, providerBeforeApproval);
+            assert.deepEqual(sourceCustody(first.checkpointCid, directory), {bodies: [], reservations: []});
+            assert.deepEqual(writes(), []);
+            console.log('packed entered Source reconciliation ' + JSON.stringify({transport, ...cold, phases}));
+            continue;
+          }
           assert.equal(await child(['source-resume', 'next-source'], 77, [databases.left]), 'held');
           const second = await checkpoint();
           assert.notEqual(second.checkpointCid, first.checkpointCid);

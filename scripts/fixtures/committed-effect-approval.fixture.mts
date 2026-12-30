@@ -42,9 +42,11 @@ export function assertOriginalModelScopeIndex(runDefinitionCid: string,
 export const committedEffectApprovalExit = 77;
 
 // Install in the disposable Host child before sending the signed answer.
-// The fixed Journal has committed the chosen Run's answer, but its resume
-// intent has not been claimed when this SQLite call returns to the Host.
-export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string, onCommit?: () => void) {
+// Stop once the selected Run has committed the chosen boundary. The default
+// cuts before a resume claim. Source entry is a separate cut after the claim
+// is durable and before the physical Source port opens.
+export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string,
+  onCommit?: () => void, boundary: 'pending' | 'source-entered' = 'pending') {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
@@ -56,9 +58,16 @@ export function stopAfterCommittedEffectApproval(directory: string, runDefinitio
     if (saved.resolution_cid == null) return result;
     assert.match(saved.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(typeof saved.verified_wire, 'string');
-    assert.deepEqual(JSON.parse(saved.resume_intent), {
-      claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
-    });
+    const claim = JSON.parse(saved.resume_intent);
+    if (boundary === 'source-entered') {
+      if (claim?.source_read_entered_generation === undefined) return result;
+      assert.equal(claim.state, 'claimed');
+      assert.equal(claim.source_read_entered_generation, claim.generation);
+    } else {
+      assert.deepEqual(claim, {
+        claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
+      });
+    }
     onCommit?.();
     process.exit(committedEffectApprovalExit);
   };
