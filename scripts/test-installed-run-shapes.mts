@@ -593,9 +593,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     const policy = project + '-program.json';
     await writeFile(policy, canonicalText(document), {flag: 'wx'});
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
+    // A handoff shares the same explicit operator adoption. Use the Runtime
+    // selected by its installed CLI, even when the SDK submits first.
+    const adoptionRuntime = entry === 'cli' || crossCheck?.cause === 'saved-response'
+      ? platformPackage : join(localNode, '_build/local-runtime');
     await child('adopt', [installer, project, endpoint, sourceSha, 'direct-project', certificate,
       testCase.csv ? 'csv-file-store' : 'file-store',
-      entry === 'cli' ? platformPackage : join(localNode, '_build/local-runtime'),
+      adoptionRuntime,
       lateRefusal ? '--mismatched-model-policy' : testCase.csv ? '--eight-row-source' : '--match-model-policy', policy], consumer);
     const checked = entry === 'cli' ? await native('check', 'check', ...input) : await sdk('check');
     report.check = checked.report;
@@ -790,6 +794,16 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert(remaining < deadline, 'The original lease must fit the test boundary');
       if (remaining >= 0) await delay(remaining + 1);
       assert(Date.now() > lease.expires);
+      const observer = crossCheck.recoverWith === 'cli'
+        ? await native('before-reconcile', 'status', ...runSelection, '--json')
+        : await sdk('cold', 'before-reconcile');
+      assert.deepEqual(observer.ref, ref);
+      assert.equal(observer.state.run_id, state.run_id);
+      assert.equal(observer.state.status, 'resuming');
+      assert.equal(observer.state.result_available, false);
+      assert.deepEqual(readJoinedModelLease(project, ref), lease);
+      assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
+      assert.equal(report.requests, 1);
       const reconciliation = crossCheck.recoverWith === 'cli'
         ? await native('reconcile', 'reconcile', '--ref-file', runFile, '--json')
         : await sdk('reconcile');
