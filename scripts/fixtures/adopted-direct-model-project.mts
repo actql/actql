@@ -26,7 +26,8 @@ const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
-    dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature'}};
+    dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
+    terminalParity?: 'activation' | 'raw' | 'ordinary'}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -125,12 +126,15 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const account = await json(join(directory, 'account.json'));
   account.entries.push(permit('direct-issuer', 'credential/' + authorization.issuer, ['issue']),
     {...permit('direct-raw', configured.task.contract_cid, ['model_raw_capture'], provider),
-      outcome: caseId === 'direct-raw-denied' ? 'deny' : 'allow'},
+      outcome: caseId === 'direct-raw-denied' || fixture?.terminalParity === 'raw' ? 'deny' : 'allow'},
     permit('direct-resolve', 'run', ['resolve']),
     permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
-    {...permit('direct-task', configured.task.contract_cid, ['infer'], provider), outcome: 'delegate'});
-  if (caseId === 'direct-project-https') {
+    {...permit('direct-task', configured.task.contract_cid, ['infer'], provider),
+      outcome: fixture?.terminalParity === 'activation' ? 'deny' : 'delegate'});
+  if (caseId === 'direct-project-https' || fixture?.terminalParity !== undefined) {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
+  }
+  if (caseId === 'direct-project-https') {
     account.entries.push(permit('direct-metadata-read', 'run', ['read'], connection, directModelMetadataPeer));
     const effectReviewer = 'effect-reviewer.json';
     const {publicKey} = generateKeyPairSync('ed25519');
