@@ -577,7 +577,71 @@ fn client_checked_terminal_model_content_coordinates(
       selected = Some((task, step))
     }
   }
-  selected
+  if selected is Some(_) {
+    return selected
+  }
+  if client_selected_serialization_uses_model(
+      graph, task, step, model_task, output,
+    ) {
+    Some((task, step))
+  } else {
+    None
+  }
+}
+
+///|
+/// Selected tasks are emitted in consumer order. Follow the original input
+/// ports backwards from the serializer, including both sides of a JOIN.
+/// A fused task or a different output target cannot supply such a proof.
+fn client_selected_serialization_uses_model(
+  graph : @strategy.CheckedDAG,
+  content_task : Int32,
+  content_step : Int32,
+  model_task : Int32,
+  model_step : Int32,
+) -> Bool {
+  guard model_task < content_task &&
+    @strategy.graph_task_selected_step(graph, content_task) ==
+    Some(content_step) else {
+    return false
+  }
+  let needed = FixedArray::make(content_task + 1, false)
+  needed[content_task] = true
+  let mut last_consumer = @strategy.graph_task_count(graph)
+  for index = @strategy.graph_data_count(graph) - 1
+      index >= 0
+      index = index - 1 {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if edge.consumer > last_consumer ||
+      edge.producer < 0 ||
+      edge.producer >= edge.consumer {
+      return false
+    }
+    last_consumer = edge.consumer
+    if edge.consumer > content_task || !needed[edge.consumer] {
+      continue
+    }
+    guard @strategy.graph_task_selected_step(graph, edge.consumer) is Some(step) &&
+      edge.operation_input == Some((step, edge.input)) &&
+      @strategy.graph_task_target(graph, edge.producer) == Some(edge.target) else {
+      continue
+    }
+    if edge.consumer == content_task && edge.input != 0 {
+      continue
+    }
+    if edge.producer == model_task && edge.target == @pipeline.Step(model_step) {
+      return true
+    }
+    if @strategy.graph_task_owner(graph, edge.producer) is Some(owner) &&
+      @strategy.graph_task_selected_step(graph, edge.producer)
+      is Some(producer_step) &&
+      @lower.node_at(@lower.bound_preparation(owner), producer_step)
+      is Some(node) &&
+      !(@lower.payload(node) is @lower.Infer(_)) {
+      needed[edge.producer] = true
+    }
+  }
+  false
 }
 
 ///|
@@ -612,7 +676,16 @@ fn client_serialization_model_output_direct(
   let graph = occurrence.owner.graph
   @strategy.graph_task_selected_step(graph, task) == Some(step) &&
   @strategy.graph_task_owner(graph, task) is Some(owner) &&
-  physical_equal(owner, occurrence.preparation)
+  physical_equal(owner, occurrence.preparation) &&
+  client_infer_occurrence_output_step(occurrence) is Some(output) &&
+  graph
+  .data_iter()
+  .any(edge => {
+    edge.consumer == task &&
+    edge.operation_input == Some((step, 0)) &&
+    edge.producer == occurrence.task &&
+    edge.target == @pipeline.Step(output)
+  })
 }
 
 ///|

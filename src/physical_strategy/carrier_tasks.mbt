@@ -443,7 +443,13 @@ fn infer_graph_prefix_end(
 ) -> Int32? raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
+  guard @lower.node_at(prepared, infer) is Some(model_node) &&
+    @lower.node_input_target(model_node, 0) is Some(model_input) else {
+    return None
+  }
   let mut needs_boundary = false
+  let mut uses_prefix = false
+  let mut split_prefix = false
   for step in (infer + 1)..<count {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) else { return None }
@@ -468,12 +474,18 @@ fn infer_graph_prefix_end(
     for port in 0..<@lower.node_input_count(node) {
       carrier_work(work)
       guard @lower.node_input_target(node, port) is Some(@pipeline.Step(parent)) &&
-        parent >= infer &&
+        parent >= 0 &&
         parent < step &&
         @lower.preparation_carrier_at(prepared, @pipeline.Step(parent))
         is Some(carrier) else {
         return None
       }
+      // The fused Model already retains its input for a downstream KEEP.
+      // A different checked producer needs a separately retained output.
+      uses_prefix = uses_prefix || parent < infer
+      split_prefix = split_prefix ||
+        (parent < infer && @pipeline.Step(parent) != model_input)
+      needs_boundary = needs_boundary || split_prefix
       match @carrier.kind(carrier) {
         @carrier.RelationKind =>
           if @lower.preparation_schema_at(prepared, @pipeline.Step(parent))
@@ -489,7 +501,7 @@ fn infer_graph_prefix_end(
       }
     }
   }
-  if !needs_boundary {
+  if !needs_boundary || (uses_prefix && !split_prefix) {
     return None
   }
   for result in graph.results {
@@ -499,10 +511,39 @@ fn infer_graph_prefix_end(
           @execution.managed_result_occurrence_port(result.occurrence),
         )
         is @pipeline.Step(step) &&
-        step >= infer else {
+        (step >= infer || split_prefix) else {
         return None
       }
     }
+  }
+  if split_prefix {
+    for step in 0..<=infer {
+      carrier_work(work)
+      guard @lower.node_at(prepared, step) is Some(node) &&
+        @lower.preparation_schema_at(prepared, @pipeline.Step(step)) is Some(_) &&
+        (step == infer || carrier_node_supports_selected_execution(node, work)) else {
+        return None
+      }
+      for port in 0..<@lower.node_input_count(node) {
+        carrier_work(work)
+        guard @lower.node_accepts_managed_relation_view(node, port) &&
+          @lower.node_input_target(node, port) is Some(target) &&
+          @lower.preparation_carrier_at(prepared, target) is Some(carrier) &&
+          @carrier.kind(carrier) == @carrier.RelationKind else {
+          return None
+        }
+        match target {
+          @pipeline.Step(parent) if parent >= 0 && parent < step => ()
+          @pipeline.Input(input) if original_data_edge(
+              graph, stage, input, work,
+            )
+            is Some(_) ||
+            original_supplied_slot(graph, stage, input, work) is Some(_) => ()
+          _ => return None
+        }
+      }
+    }
+    return Some(-1)
   }
   Some(infer)
 }
@@ -652,17 +693,10 @@ fn carrier_segment_prefix_end(
           infer = Some(step)
         }
         @lower.Serialize(_) =>
-          return if infer is Some(original) {
-            select_infer_relation_suffix(
-              graph,
-              stage,
-              prepared,
-              original,
-              Some(step),
-              work,
-            )
-          } else {
-            None
+          return match infer {
+            Some(original) =>
+              infer_graph_prefix_end(graph, stage, original, work)
+            None => None
           }
         _ => ()
       }

@@ -226,6 +226,67 @@ test "composed INFER borrows both internal Named Results at their original produ
 }
 
 ///|
+test "Model suffix JOIN selects both original producer ports before optional Content" {
+  let document =
+    #|{"version":"actql/0.1","id":"f20-14-i-m1-w0","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed"},{"values":{"schema":{"id":{"type":"string","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":"one","label":"matched"}]},"as":"labels"},{"from":"seed","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","join":{"with":"labels","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"outcome":"left.outcome","label":"right.label"}},"as":"joined"},{"from":"joined","select":["outcome","label"],"as":"projected"}],"results":{"answer":{"from":"projected","fields":["outcome","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let content =
+    #|,{"from":"projected","serialize":{"format":"jsonl","fields":["outcome","label"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"preserve_order":true},"as":"attachment"}
+  for serialize in [false, true] {
+    let authored = if serialize {
+      document
+      .replace(
+        old="\"as\":\"projected\"}]",
+        new="\"as\":\"projected\"}" + content + "]",
+      )
+      .replace(
+        old="\"from\":\"projected\",\"fields\":[\"outcome\",\"label\"]",
+        new="\"from\":\"attachment\",\"fields\":[\"name\",\"content\"]",
+      )
+    } else {
+      document
+    }
+    let prepared = client_composed_infer_test_program(authored=Some(authored))
+    let graph = prepared.graph
+    let model = prepared_client_composed_infer_occurrence(prepared).unwrap()
+    let join = @strategy.graph_stage_operation_task(graph, 0, 4).unwrap()
+    let original = [
+      model.task,
+      @strategy.graph_stage_operation_task(graph, 0, 1).unwrap(),
+    ]
+    assert_not_eq(original[0], original[1])
+    for port in 0..<original.length() {
+      let edge = graph
+        .data_iter()
+        .find_first(edge => edge.consumer == join && edge.input == port)
+        .unwrap()
+      assert_eq(edge.producer, original[port])
+      assert_eq(edge.target, @pipeline.Step(if port == 0 { 3 } else { 1 }))
+      assert_eq(edge.operation_input, Some((4, port)))
+    }
+    let bounds = run_materials_limits()
+    assert_true(
+      issue_installed_client_composed_infer_plan_graph(
+        model,
+        client_infer_graph_test_execution(prepared, occurrence=Some(model)),
+        bounds.sequence,
+        bounds.max_evidence_bytes,
+        bounds.max_evidence_nodes,
+        bounds.max_evidence_depth,
+      )
+      is Ok(_),
+    )
+    if serialize {
+      let content = @strategy.graph_stage_operation_task(graph, 0, 6).unwrap()
+      assert_eq(
+        client_terminal_model_content_coordinates(model),
+        Some((content, 6)),
+      )
+      assert_false(client_serialization_model_output_direct(model, content, 6))
+    }
+  }
+}
+
+///|
 test "composition selection preserves the existing source-free occurrence" {
   let prepared = client_infer_prefix_test_program()
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
