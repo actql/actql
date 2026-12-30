@@ -135,3 +135,121 @@ test "Model Raw Read and Write reconcile only their original Store return" {
     },
   )
 }
+
+///|
+#cfg(target="js")
+test "Model Source retirement removes the funded encrypted row and reservation together" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("model-source-retirement")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let default_extent = @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+  let capture = prepare_native_model_waiting_source_capture(
+    Bytes::makei(default_extent.to_int() + 1, index => index.to_byte()),
+  ).unwrap()
+  let (target, reservation) = model_waiting_source_target(authority, 0)
+  let capacity = 1048576L
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    payload_bytes=capacity,
+    record_bytes=capacity,
+    journal_bytes=Some(default_extent),
+    store => {
+      let saved = store
+        .with_write(write => {
+          store.database.begin_immediate().unwrap()
+          let saved = store
+            .stage_model_waiting_envelope(
+              write,
+              target,
+              reservation,
+              crypto,
+              key,
+              capture.aad,
+              capture.body,
+              @publication.SourceCapture,
+            )
+            .unwrap()
+          store.database.commit().unwrap()
+          Ok(saved)
+        })
+        .unwrap()
+      let extent = saved.body.length().to_int64()
+      assert_true(extent > default_extent)
+      let required = 7L * extent + 512L
+      let read = (rows, budget) => {
+        store.read_model_source_capture_envelope(
+          rows,
+          target,
+          reservation,
+          crypto,
+          key,
+          capture.aad,
+          requested => requested <= budget,
+        )
+      }
+      assert_true(
+        store.with_read(rows => read(rows, required - 1L))
+        is Err(InvalidConfiguration),
+      )
+      for commit in [false, true] {
+        assert_eq(store.capacity_usage().unwrap().reserved_bytes, extent)
+        assert_eq(store.capacity_usage().unwrap().reserved_objects, 1L)
+        let (plaintext, encrypted, default_refusal) = store
+          .with_write(write => {
+            store.database.begin_immediate().unwrap()
+            let (row, plaintext) = read(write.read_access(), required).unwrap()
+            let default_refusal = write.remove_exact(
+                target.namespace_name,
+                target.key,
+                row.revision,
+                row.body,
+              )
+              is Err(@sqlite.BodyTooLarge)
+            remove_expired_review_original(
+              write,
+              target.namespace_name,
+              target.key,
+              reservation,
+              row,
+            ).unwrap()
+            if commit {
+              store.database.commit().unwrap()
+            } else {
+              store.database.rollback().unwrap()
+            }
+            Ok((plaintext, row.body, default_refusal))
+          })
+          .unwrap()
+        assert_eq(plaintext, capture.body)
+        assert_eq(encrypted, saved.body)
+        assert_true(default_refusal)
+      }
+      assert_true(store.close().unwrap())
+    },
+  )
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=false,
+    payload_bytes=capacity,
+    record_bytes=capacity,
+    journal_bytes=Some(default_extent),
+    store => {
+      assert_true(
+        store.database.observe_body_extent(target.namespace_name, target.key)
+        is Err(@sqlite.NotFound),
+      )
+      assert_true(
+        store.database.read_capacity("publication_payload", reservation)
+        is Err(@sqlite.NotFound),
+      )
+      assert_true(store.close().unwrap())
+    },
+  )
+}

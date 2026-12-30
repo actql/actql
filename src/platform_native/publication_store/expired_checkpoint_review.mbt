@@ -8,16 +8,20 @@ fn remove_expired_review_original(
   reservation : String,
   row : @sqlite.NativeJournalValue,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  let body_bytes = row.body.length().to_int64()
   write
-  .remove_exact(namespace_name, key, row.revision, row.body)
+  .remove_exact_with_body_extent(
+    namespace_name,
+    key,
+    row.revision,
+    row.body,
+    body_bytes,
+  )
   .map_err(issue => Database(issue))
   .bind(_ => {
     match
       write.release_capacity_in_transaction(
-        "publication_payload",
-        reservation,
-        row.body.length().to_int64(),
-        1L,
+        "publication_payload", reservation, body_bytes, 1L,
       ) {
       Ok(true) => Ok(())
       Ok(false) => Err(StateCollision)
