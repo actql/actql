@@ -480,7 +480,7 @@ pub fn[T] capture_client_logical_managed_relation_sample_prefix(ClientLogicalTas
 
 pub fn capture_client_run_observation_originals(ClientCompiledRun, @run_publication.PublicationContract) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue]
 
-pub fn capture_client_static_effect_explanation_original(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32, computation_wire? : @ref.Ref[String?]?, debug_entry? : Bool) -> Result[(ClientStaticEffectExplanationOriginal, String), ClientStaticExplanationSourceIssue]
+pub fn capture_client_static_effect_explanation_original(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32, computation_wire? : @ref.Ref[String?]?) -> Result[(ClientStaticEffectExplanationOriginal, String), ClientStaticExplanationSourceIssue]
 
 pub fn capture_client_static_pure_explanation_original(PreparedClientProgram, ClientRunCompilation, Int32, Int32, Int32, debug_entry? : Bool) -> Result[(ClientStaticPureExplanationOriginal, String), ClientStaticExplanationSourceIssue]
 
@@ -1214,7 +1214,7 @@ pub fn client_effect_unsent_capacity_successor(ClientCheckpointJournalRecord, St
 
 pub fn client_effect_unsent_checkpoint_successor(ClientCheckpointJournalRecord, String, @checkpoint_runtime.ResumeClaim, Int64, Bool, Bool) -> Result[(ClientEffectUnsentRefusal, ClientCheckpointJournalRecord?), ClientEffectResolutionOriginalIssue]
 
-pub fn client_effectful_static_plan_view(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32, max_members? : Int32, max_work? : Int32, debug_entry? : Bool) -> Result[String, ClientEffectfulStaticPlanIssue]
+pub fn client_effectful_static_plan_view(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32, max_members? : Int32, max_work? : Int32) -> Result[String, ClientEffectfulStaticPlanIssue]
 
 pub fn client_execution_material_template_cid(ClientExecutionMaterial) -> String
 
@@ -3046,8 +3046,6 @@ pub fn measure_client_pure_compilation_explanation_facts(ClientRunCompilation, P
 
 pub fn measure_client_pure_compilation_static_plan_view(ClientRunCompilation, PreparedClientProgram, Int32, Int32, Int32, inspect_installed? : Bool, debug_entry? : Bool, entry_breakpoint_profile? : Bool, before_carrier_measurement? : ((@carrier_contract.Carrier) -> Bool)?) -> Result[ClientStaticPlanViewConstruction, ClientCompiledRunPlanIssue]
 
-pub fn measure_client_static_effect_debug_graph_construction(PreparedClientEffectComputation, Int32, Int32, @ref.Ref[Int64]) -> Result[(Int64, Int32), ClientProgramPreparationIssue]
-
 pub fn measure_client_static_effect_explanation_facts(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue]
 
 pub fn measure_client_static_pure_explanation_facts(ClientStaticPureExplanationOriginal, Int32, Int32, Int32) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue]
@@ -3475,8 +3473,6 @@ pub fn prepare_client_source_delegation_original(PreparedClientProgram, ClientRe
 pub fn prepare_client_source_input(ClientSubmittedIntent, @program_check.CheckEnvironment, String) -> Result[ClientSourceInput, ClientSourcePreparationIssue]
 
 pub fn prepare_client_source_keyed_prefix_inputs(ClientKeyedAcquisition, @physical_strategy_host.CapturedDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
-
-pub fn prepare_client_static_effect_debug_graph(PreparedClientEffectComputation, Int32, Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
 pub fn prepare_client_stored_run_captured_content(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedAcquisition, String, String, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 

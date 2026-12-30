@@ -933,7 +933,6 @@ test "static Effect Request Plan uses the same checked compiler without body Run
             model_content_policy_wire: None,
             infers: [],
             debug_entry_installed: false,
-            effect_debug_entry_installed: false,
           },
         ),
       ) catch {
@@ -954,7 +953,6 @@ test "static Effect Request Plan uses the same checked compiler without body Run
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     },
   )
   action.val = None
@@ -982,7 +980,6 @@ test "static Effect Request Plan uses the same checked compiler without body Run
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ),
     ) catch {
@@ -1017,7 +1014,6 @@ test "static Effect Request Plan refuses foreign or noncurrent originals before 
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ),
     ) catch {
@@ -1040,7 +1036,6 @@ test "static Effect Request Plan refuses foreign or noncurrent originals before 
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ),
     ) catch {
@@ -1789,7 +1784,6 @@ test "prepared static Effect reader issues one Plan with both structural facets"
         model_content_policy_wire: None,
         infers: [],
         debug_entry_installed: false,
-        effect_debug_entry_installed: false,
       },
     ).map(static_explanation_test_facets) {
     Err(issue) => fail(@debug.to_string(issue))
@@ -1803,7 +1797,6 @@ test "prepared static Effect reader issues one Plan with both structural facets"
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     }),
   )
   let parse = (name, wire) => {
@@ -1861,7 +1854,6 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
         model_content_policy_wire: None,
         infers: [],
         debug_entry_installed: false,
-        effect_debug_entry_installed: false,
       },
     ) {
     Ok(wire) => wire
@@ -1888,7 +1880,6 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
         model_content_policy_wire: None,
         infers: [],
         debug_entry_installed: false,
-        effect_debug_entry_installed: false,
       },
     )
     if exact_limit {
@@ -1937,7 +1928,6 @@ test "prepared static Effect Explanation renders the admitted original within it
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ) {
       Ok(wire) => wire
@@ -1995,7 +1985,6 @@ test "prepared static Effect Explanation reuses its borrowed singleton or compos
           model_content_policy_wire: None,
           infers,
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ).map(static_explanation_test_facets) {
       Ok(output) => output
@@ -2101,7 +2090,6 @@ test "static Effect Plan retains its same borrowed original without constructing
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       ),
     ) catch {
@@ -2121,7 +2109,6 @@ test "static Effect Plan retains its same borrowed original without constructing
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     },
   )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))

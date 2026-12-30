@@ -468,35 +468,6 @@ pub fn prepared_client_effect_computation_graph(
 }
 
 ///|
-/// Construct a disposable split from the same checked Effect candidate and
-/// lowered owner. Use only under the Request's funded static graph probe.
-pub fn prepare_client_static_effect_debug_graph(
-  prepared : PreparedClientEffectComputation,
-  max_tasks : Int32,
-  max_work : Int32,
-) -> Result[@strategy.CheckedDAG, @strategy.GraphIssue] {
-  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
-  let checked = @strategy.graph_program(graph)
-  guard @checked.unit_count(checked) == 1 &&
-    @strategy.graph_captured_prefix(graph) == 0 &&
-    @strategy.graph_stage_operation_task(graph, 0, 0) is Some(task) &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) else {
-    return Err(DebugEffectTopologyUnavailable)
-  }
-  @strategy.prepare_checked_effect_computation_dag(
-    prepared.candidate,
-    [owner],
-    max_tasks,
-    max_work,
-    source_free_root=@pipeline.starts_with_values(
-      @lower.pipeline(@lower.bound_preparation(owner)),
-    ),
-    captured_prefix=client_program_acquisition_prefix(checked),
-    split_debug_operations=true,
-  ).map(@strategy.checked_effect_computation_graph)
-}
-
-///|
 /// The checked Result inventory is available before Run acceptance. Reading
 /// it does not compile a second Program or grant execution authority.
 pub fn prepared_client_effect_result_count(

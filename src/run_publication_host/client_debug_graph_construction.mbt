@@ -155,35 +155,6 @@ pub fn measure_client_debug_graph_construction(
 }
 
 ///|
-/// Price the temporary Debug graph against the original completed static
-/// Effect preparation, including its private Result roots.
-pub fn measure_client_static_effect_debug_graph_construction(
-  prepared : PreparedClientEffectComputation,
-  max_tasks : Int32,
-  max_work : Int32,
-  observed_work : Ref[Int64],
-) -> Result[(Int64, Int32), ClientProgramPreparationIssue] {
-  if max_tasks < 0 || max_work < 0 {
-    return Err(Graph(InvalidLimits))
-  }
-  let candidate = prepared.candidate
-  let checked = @checked.effect_program_static_checked_computation(candidate)
-  if @checked.unit_count(checked) != 1 {
-    return Err(DebugProfileUnsupported)
-  }
-  let roots = @syntax.effect_header_count(
-    @checked.effect_program_static_headers(candidate),
-  )
-  measure_original_debug_graph_construction(
-    checked,
-    max_tasks,
-    max_work,
-    observed_work,
-    roots.to_int64(),
-  )
-}
-
-///|
 fn measure_original_debug_graph_construction(
   checked : @checked.CheckedProgram,
   max_tasks : Int32,

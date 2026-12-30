@@ -612,7 +612,6 @@ fn InstalledLocalCheckWork::run(
         model_content_policy_wire,
         infers,
         debug_entry_installed,
-        effect_debug_entry_installed: false,
       },
     ).map_err(issue => {
       match (presentation, issue) {

@@ -2792,7 +2792,6 @@ pub(all) struct ClientRequestStaticReadOptions {
   model_content_policy_wire : String?
   infers : Array[@run_publication_host.ClientInferPlanGraph]
   debug_entry_installed : Bool
-  effect_debug_entry_installed : Bool
 }
 
 pub(all) struct ClientRequestStructuralRefusal {

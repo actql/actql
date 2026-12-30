@@ -58,7 +58,6 @@ test "static native Request checks raw large JSON once and compiles only for exp
         model_content_policy_wire: None,
         infers: [],
         debug_entry_installed: false,
-        effect_debug_entry_installed: false,
       },
     )
   }
@@ -292,7 +291,6 @@ test "static Native Request keeps SQL and Pipe originals with the public main Re
           model_content_policy_wire: None,
           infers: [],
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       )
     }

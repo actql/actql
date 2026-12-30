@@ -154,17 +154,9 @@ pub fn client_effectful_static_plan_view(
   max_depth : Int32,
   max_members~ : Int32 = 64,
   max_work~ : Int32 = 10000,
-  debug_entry~ : Bool = false,
 ) -> Result[String, ClientEffectfulStaticPlanIssue] {
   issue_client_effectful_static_plan_view(
-    prepared,
-    compiled,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    max_members,
-    max_work,
-    debug_entry~,
+    prepared, compiled, max_bytes, max_nodes, max_depth, max_members, max_work,
   ).map_err(issue => {
     match issue {
       Plan(original) => original
@@ -185,7 +177,6 @@ fn issue_client_effectful_static_plan_view(
   retained_explanation~ : Ref[
     (@publication.RunEvidenceValue, ClientEffectStaticDeclarationSet, String)?,
   ]? = None,
-  debug_entry~ : Bool = false,
 ) -> Result[String, ClientStaticExplanationSourceIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(Plan(ForeignCompilation))
@@ -213,7 +204,6 @@ fn issue_client_effectful_static_plan_view(
       false,
       retained_original=retained_map,
       bounded_capture=retained_explanation is Some(_),
-      debug_entry~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Plan(Computation(issue)))

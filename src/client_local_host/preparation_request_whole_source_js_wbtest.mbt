@@ -2175,7 +2175,6 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     },
   )
   assert_true(wire.contains("actql-plan-view/0.1"), msg=wire)

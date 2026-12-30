@@ -489,7 +489,6 @@ fn LocalCheckContext::project_request(
           model_content_policy_wire,
           infers,
           debug_entry_installed: false,
-          effect_debug_entry_installed: false,
         },
       )
       let view = match presentation {

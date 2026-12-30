@@ -29,7 +29,6 @@ pub fn capture_client_static_effect_explanation_original(
   max_nodes : Int32,
   max_depth : Int32,
   computation_wire~ : Ref[String?]? = None,
-  debug_entry~ : Bool = false,
 ) -> Result[
   (ClientStaticEffectExplanationOriginal, String),
   ClientStaticExplanationSourceIssue,
@@ -45,7 +44,6 @@ pub fn capture_client_static_effect_explanation_original(
       64,
       10000,
       retained_explanation=Some(retained),
-      debug_entry~,
     ) {
     Ok(wire) => wire
     Err(issue) => return Err(issue)

@@ -5311,7 +5311,6 @@ test "static Model Plan consumes only the same original graph and retains its in
     model_content_policy_wire: None,
     infers: [graph],
     debug_entry_installed: false,
-    effect_debug_entry_installed: false,
   }
   for graphs in [[], [foreign_graph]] {
     for presentation in [StaticPlan(false), StaticExplanation(None)] {
@@ -5424,7 +5423,6 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
       model_content_policy_wire: None,
       infers: [],
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     },
   )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))

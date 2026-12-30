@@ -460,7 +460,6 @@ fn native_mock_readme_static_explain(
       model_content_policy_wire: Some(assets.result_policy),
       infers: models.map(value => value.graph),
       debug_entry_installed: false,
-      effect_debug_entry_installed: false,
     },
   )
   @local_host.return_native_client_submitted_request_body(body).unwrap()
