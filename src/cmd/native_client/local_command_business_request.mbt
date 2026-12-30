@@ -571,7 +571,11 @@ fn LocalCommandBusinessPreparation::prepare_effect_first(
     (registered_effect, registered_inputs) {
     (Some(plan), Some(sources)) => {
       guard self.original.runtime is Some(runtime) else { return Err(Runtime) }
-      RegisteredFileEffect(runtime, plan, sources)
+      match
+        runtime.registered_file_effect_route_in_original_read(plan, sources) {
+        Ok(route) => route
+        Err(issue) => return Err(issue)
+      }
     }
     _ if self.original.project is Some(project) &&
       project.mock_declarations is Some(mock) => {

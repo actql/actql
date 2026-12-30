@@ -1,11 +1,7 @@
 ///|
 /// The checked implementation and the original suppliers for this Effect.
 pub(all) enum NativeLocalEffectPreparationRoute {
-  RegisteredFileEffect(
-    NativeLocalPackagedRuntime,
-    NativeRegisteredEffectPlan,
-    NativeRegisteredEffectInputs,
-  )
+  RegisteredFileEffect(NativeLocalRegisteredEffectPreparation)
   ProjectFileEffect(
     Array[LocalProjectMockEffectSourceInput],
     Array[LocalProjectMockWriteInstallation],
@@ -13,6 +9,27 @@ pub(all) enum NativeLocalEffectPreparationRoute {
     (String, String)?,
   )
   EffectPreflightOnly(Array[LocalProjectMockEffectSourceInput])
+}
+
+///|
+pub struct NativeLocalRegisteredEffectPreparation {
+  priv plan : NativeRegisteredEffectPlan
+  priv inputs : NativeRegisteredEffectInputs
+}
+
+///|
+/// Validate the installed Runtime while the caller still owns its original
+/// Read. Only its selected Plan and input data cross into the Request.
+pub fn NativeLocalPackagedRuntime::registered_file_effect_route_in_original_read(
+  self : Self,
+  plan : NativeRegisteredEffectPlan,
+  inputs : NativeRegisteredEffectInputs,
+) -> Result[
+  NativeLocalEffectPreparationRoute,
+  NativeLocalEffectPreparationIssue,
+] {
+  guard self.installed_assets() is Ok(_) else { return Err(Runtime) }
+  Ok(RegisteredFileEffect({ plan, inputs, }))
 }
 
 ///|
@@ -74,7 +91,7 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   }
   let request = material.request
   let (source_inputs, registered_mapping) = match route {
-    RegisteredFileEffect(_, _, original) => (original.files(), true)
+    RegisteredFileEffect(original) => (original.inputs.files(), true)
     ProjectFileEffect(original, _, _, _) | EffectPreflightOnly(original) =>
       (original, false)
   }
@@ -120,14 +137,13 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
     return Err(ModelWork(issue))
   }
   let adopted = match route {
-    RegisteredFileEffect(runtime, plan, sources) => {
-      guard runtime.installed_assets() is Ok(_) else { return Err(Runtime) }
-      plan.adopt_work(
+    RegisteredFileEffect(original) =>
+      original.plan.adopt_work(
         first,
         parent,
         input,
         body,
-        sources,
+        original.inputs,
         contracts,
         custody.retain_work,
         custody.return_body,
@@ -135,7 +151,6 @@ pub fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
         model_work=custody.model_work,
         live=custody.live,
       )
-    }
     ProjectFileEffect(_, writes, record_bytes, query_contracts) => {
       let result = first.adopt_file_effect_work(
         parent,

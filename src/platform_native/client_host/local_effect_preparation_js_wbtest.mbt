@@ -140,3 +140,66 @@ test "Effect preparation stores confirmed compilation and Plan refusals on the s
     assert_true(original.run_admission is None)
   }
 }
+
+///|
+#cfg(target="js")
+test "registered Effect preparation borrows Runtime assets before yielding its original Read" {
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let runtime = local_runtime_empty(
+    Some((host, read)),
+    original_resources=Some(pair),
+  )
+  let assets = @host.client_local_product_assets()
+  runtime.assets = Some(assets)
+  runtime.installed_contracts = Some(
+    @local.prepare_installed_sequence_contracts(
+      assets.registry,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap(),
+  )
+  runtime.ready = true
+  let intent = @host.prepare_client_submitted_intent(
+    "{\"kind\":\"program\",\"input\":" +
+    native_client_effect_fixture_document +
+    ",\"parameters\":null}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let preparation = native_client_effect_fixture_preparation(intent)
+  guard preparation.preparation is EffectComputation(prepared) else {
+    fail("expected the original checked Effect")
+  }
+  let plan : NativeRegisteredEffectPlan = { members: [], }
+  let inputs : NativeRegisteredEffectInputs = {
+    installed_environment: None,
+    project_selection: None,
+    sites: None,
+    prepared,
+    protocols: None,
+    direct: None,
+    ordered: [],
+  }
+  host.enter_local_host_phase(pair, HostRead).unwrap()
+  let route = runtime
+    .registered_file_effect_route_in_original_read(plan, inputs)
+    .unwrap()
+  assert_true(
+    host.observe_local_host_consuming_read_scope(pair, read) is Ok(ReadEntered),
+  )
+  host.leave_local_host_phase(pair).unwrap()
+  assert_true(
+    route is RegisteredFileEffect(original) &&
+    physical_equal(original.plan, plan) &&
+    physical_equal(original.inputs, inputs),
+  )
+  runtime.close().unwrap()
+  assert_true(
+    runtime.registered_file_effect_route_in_original_read(plan, inputs)
+    is Err(Runtime),
+  )
+  resources.close().unwrap()
+}

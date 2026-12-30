@@ -279,7 +279,11 @@ async fn InstalledLocalSubmission::run_file_effect(
     let route : @installed_host.NativeLocalEffectPreparationRoute = match
       (registered_plan, registered_inputs, sources) {
       (Some(plan), Some(inputs), _) =>
-        RegisteredFileEffect(runtime, plan, inputs)
+        require_installed_local_submission(
+          runtime
+          .registered_file_effect_route_in_original_read(plan, inputs)
+          .map_err(issue => EffectPreparation(issue)),
+        )
       (None, _, Some(files)) => {
         let protocols = if source_inputs.is_empty() {
           None

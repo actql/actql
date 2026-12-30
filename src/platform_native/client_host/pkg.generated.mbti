@@ -2372,7 +2372,7 @@ pub(all) struct NativeLocalEffectPreparationMaterial {
 }
 
 pub(all) enum NativeLocalEffectPreparationRoute {
-  RegisteredFileEffect(NativeLocalPackagedRuntime, NativeRegisteredEffectPlan, NativeRegisteredEffectInputs)
+  RegisteredFileEffect(NativeLocalRegisteredEffectPreparation)
   ProjectFileEffect(Array[LocalProjectMockEffectSourceInput], Array[LocalProjectMockWriteInstallation], Int32, (String, String)?)
   EffectPreflightOnly(Array[LocalProjectMockEffectSourceInput])
 }
@@ -3888,6 +3888,7 @@ pub fn NativeLocalPackagedRuntime::library_paths(Self) -> Result[(String, String
 pub fn NativeLocalPackagedRuntime::manifest(Self) -> Result[@run_publication_host.ClientNativeLocalRuntime, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::observe_product_members(Self, String, String, String, Int32) -> Result[Unit, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::query_contract_assets(Self) -> Result[(String, String)?, NativeLocalPackagedRuntimeIssue]
+pub fn NativeLocalPackagedRuntime::registered_file_effect_route_in_original_read(Self, NativeRegisteredEffectPlan, NativeRegisteredEffectInputs) -> Result[NativeLocalEffectPreparationRoute, NativeLocalEffectPreparationIssue]
 pub fn NativeLocalPackagedRuntime::registered_model_provider_original(Self) -> ((String) -> String?)?
 pub fn NativeLocalPackagedRuntime::runtime_bundle_cid(Self) -> Result[String, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::verified_product_identity(Self) -> Result[NativeLocalVerifiedProductIdentity, NativeLocalPackagedRuntimeIssue]
@@ -4189,6 +4190,10 @@ pub fn NativeLocalRegisteredEffectCheck::without_mappings(@program_check.CheckEn
 pub(all) struct NativeLocalRegisteredEffectPorts {
   target : NativeLocalRegisteredEffectTarget
   stop : () -> Unit
+}
+
+pub struct NativeLocalRegisteredEffectPreparation {
+  // private fields
 }
 
 pub(all) struct NativeLocalRegisteredEffectPreviewRow {
