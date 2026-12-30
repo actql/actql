@@ -327,7 +327,7 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     component.barrier.wire.contains("actql-native-file-content-read"),
   )
   assert_eq(graph.graph_nodes.length(), 3)
-  let foreign = generic_file_effect_fixture().0
+  let (foreign, foreign_keyed, _) = generic_file_effect_fixture()
   assert_false(client_effect_keyed_plan_graph_matches(graph, foreign, keyed))
   assert_true(
     measure_client_effect_generic_keyed_plan_construction(
@@ -340,21 +340,37 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     )
     is Err(UnsupportedProgram),
   )
-  let native_geometry = prepared_client_effect_keyed_plan_measurement_storage(
+  assert_true(
+    prepared_client_effect_keyed_plan_measurement_storage(owner, foreign_keyed)
+    is None,
+  )
+  let geometry = prepared_client_effect_keyed_plan_measurement_storage(
     owner, keyed,
   ).unwrap()
-  let generic_geometry = prepared_client_effect_keyed_plan_measurement_storage(
-    owner,
-    keyed,
-    generic=true,
+  let (installed, installed_keyed, _) = generic_file_effect_fixture(
+    installed_rows=true,
+  )
+  let installed_geometry = prepared_client_effect_keyed_plan_measurement_storage(
+    installed, installed_keyed,
   ).unwrap()
-  assert_eq(
-    native_geometry.record_headers,
-    generic_geometry.record_headers + 1L,
+  assert_true(
+    @execution.preparation_representation_cost(geometry).unwrap() > 0L,
   )
   assert_eq(
-    native_geometry.reference_slots,
-    generic_geometry.reference_slots + 2L,
+    (
+      geometry.record_headers,
+      geometry.reference_slots,
+      geometry.scalar_words,
+      geometry.owned_utf16_units,
+      geometry.owned_wire_bytes,
+    ),
+    (
+      installed_geometry.record_headers,
+      installed_geometry.reference_slots,
+      installed_geometry.scalar_words,
+      installed_geometry.owned_utf16_units,
+      installed_geometry.owned_wire_bytes,
+    ),
   )
 }
 
@@ -388,11 +404,7 @@ test "split Source-only Effect defers only its original keyed port" {
   let program = @strategy.graph_program(graph)
   assert_eq(@checked.unit_result_import_count(program, stage), Some(2))
   assert_true(
-    prepared_client_effect_keyed_plan_measurement_storage(
-      owner,
-      keyed,
-      generic=true,
-    )
+    prepared_client_effect_keyed_plan_measurement_storage(owner, keyed)
     is Some(_),
   )
   let capacity = run_materials_limits()

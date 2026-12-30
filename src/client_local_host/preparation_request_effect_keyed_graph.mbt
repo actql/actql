@@ -33,9 +33,7 @@ pub fn[I] prepare_request_effect_keyed_plan(
   ] = preparation_module_call(
     () => {
       guard @publication_host.prepared_client_effect_keyed_plan_measurement_storage(
-          prepared,
-          keyed,
-          generic=true,
+          prepared, keyed,
         )
         is Some(storage) &&
         @execution.compose_preparation_representation([

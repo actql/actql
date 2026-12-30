@@ -114,10 +114,6 @@ test "Source-only keyed construction retains the actual Effect join without a Mo
       actual.0 <= measured.0 && actual.1 <= measured.1 && actual.2 <= measured.2,
     )
   }
-  let storage = prepared_client_effect_keyed_plan_measurement_storage(
-    prepared, keyed,
-  ).unwrap()
-  assert_true(@execution.preparation_representation_cost(storage).unwrap() > 0L)
   assert_eq(
     @execution.preparation_representation_cost(
       client_composed_keyed_model_origin_construction_inventory(),
@@ -141,10 +137,6 @@ test "Source-only keyed construction refuses foreign Plan profile and insufficie
       100,
     )
     is Err(UnsupportedProgram),
-  )
-  assert_true(
-    prepared_client_effect_keyed_plan_measurement_storage(prepared, other_keyed)
-    is None,
   )
   let construction = measure_client_effect_keyed_plan_construction(
     prepared,

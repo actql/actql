@@ -3586,7 +3586,7 @@ pub fn prepared_client_effect_infer_occurrence(PreparedClientEffectComputation) 
 
 pub fn prepared_client_effect_infer_occurrences(PreparedClientEffectComputation) -> Array[ClientInferOccurrence]?
 
-pub fn prepared_client_effect_keyed_plan_measurement_storage(PreparedClientEffectComputation, ClientKeyedAcquisition, generic? : Bool) -> @execution_relation.PreparationRepresentationUnits?
+pub fn prepared_client_effect_keyed_plan_measurement_storage(PreparedClientEffectComputation, ClientKeyedAcquisition) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn prepared_client_effect_measurement_storage(ClientEffectCompilationConstructionInput, ClientPureCompilationLimits) -> Result[@execution_relation.PreparationRepresentationUnits, ClientValuesExecutablePlanIssue]
 

@@ -20,6 +20,7 @@ fn client_keyed_plan_metadata_storage(
     stage,
     input,
     join,
+    physical_profile=true,
   )
 }
 
@@ -31,7 +32,7 @@ fn client_keyed_plan_metadata_storage_original(
   stage : Int32,
   input : Int32,
   join : Int32,
-  physical_profile~ : Bool = true,
+  physical_profile~ : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   let program = @strategy.graph_program(owner.graph)
   let mut selected = None
@@ -110,13 +111,12 @@ fn client_keyed_plan_metadata_storage_original(
 }
 
 ///|
-/// Before-lowering constructor DATA from the actual checked Source-only join.
+/// Before-lowering constructor DATA for the checked Source-only generic join.
 /// Variable lowering bodies and actual emitted geometry are quoted separately
 /// by the SAME preparation owner, as in the existing Model compiler.
 pub fn prepared_client_effect_keyed_plan_measurement_storage(
   effect : PreparedClientEffectComputation,
   keyed : ClientKeyedAcquisition,
-  generic~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   guard client_keyed_acquisition_matches_effect_program(keyed, effect) &&
     client_keyed_acquisition_coordinates(keyed) is Some((stage, task, join)) &&
@@ -130,7 +130,7 @@ pub fn prepared_client_effect_keyed_plan_measurement_storage(
       stage,
       @acquisition.keyed_join_input(keyed.binding.join),
       join,
-      physical_profile=!generic,
+      physical_profile=false,
     )
     is Some(metadata) &&
     @shape.collection_construction_extent({
