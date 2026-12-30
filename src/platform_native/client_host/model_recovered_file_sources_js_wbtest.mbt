@@ -635,6 +635,7 @@ test "Lookup page adoption follows the committed slot and its own batch after or
 }
 
 ///|
+#cfg(target="js")
 test "Project Catalog keeps malformed CSV columns distinct from Read funding" {
   let connections = @host.admit_client_project_connections(
     (
