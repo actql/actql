@@ -27,6 +27,7 @@ const principal = 'numeric-operator', connection = 'cli';
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
     dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
+    additionalResultNames?: readonly string[];
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
@@ -68,7 +69,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const declareResources = selection !== '--omit-resource-classifications' && !fixture?.omitResourceClassifications;
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
     runtimeWire, maxRows: 32,
-    maxArtifactRows: 32, additionalResultNames: ['answer'], resultPayloadBytes: fixture?.resultPayloadBytes});
+    maxArtifactRows: 32, additionalResultNames: ['answer', ...(fixture?.additionalResultNames ?? [])],
+    resultPayloadBytes: fixture?.resultPayloadBytes});
   const directory = join(project, 'source');
   await mkdir(directory, {mode: 0o700});
   for (const name of await readdir(project)) {

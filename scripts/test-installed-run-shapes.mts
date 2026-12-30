@@ -66,7 +66,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline,
-  entry, hostKey, certificate, settlementFixture] = process.argv.slice(1);
+  entry, hostKey, certificate, settlementFixture, resultNamesWire] = process.argv.slice(1);
+const additionalResultNames = JSON.parse(resultNamesWire);
 process.chdir(project);
 let physicalStarts = 0;
 let accountAvailable = true;
@@ -306,7 +307,14 @@ try {
           assert(savedExplanation.plan_view);
           if (entry === 'https') assert.deepEqual(explanationRequests.slice(observed), ['run-explanation']);
         }
-        value = {state, rows, ref: run.ref, savedExplanation};
+        const namedRows = {};
+        if (state.status === 'succeeded') {
+          for (const name of additionalResultNames) {
+            namedRows[name] = await run.result(name).all({signal: signal()});
+          }
+        }
+        value = {state, rows, ref: run.ref, savedExplanation,
+          ...(additionalResultNames.length > 0 ? {namedRows} : {})};
       }
     }
   }
@@ -363,7 +371,7 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   };
   verifiedRefusal?: {problem: unknown; coldLookup: Lookup; coldAdditionalRequests: number};
   verified?: {approvals: number; effectApproval?: string; cold: ReturnType<typeof terminal>; rows: unknown;
-    writes: number; coldAdditionalRequests: number}};
+    namedRows?: Record<string, unknown>; writes: number; coldAdditionalRequests: number}};
 
 function journalCounts(journal: string) {
   const database = new DatabaseSync(journal, {readOnly: true});
@@ -446,6 +454,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     : 'expectedPreparationRefusal' in testCase ? testCase.expectedPreparationRefusal : undefined;
   const expectedContent = 'expectedContentBody' in testCase && typeof testCase.expectedContentBody === 'string'
     ? testCase.expectedContentBody : undefined;
+  const expectedNamedResults = 'expectedNamedResults' in testCase ? testCase.expectedNamedResults ?? {} : {};
+  const additionalResultNames = Object.keys(expectedNamedResults);
   const finish = crossCheck && 'at' in crossCheck ? crossCheck : undefined;
   const modelRefusal = finish?.cause === 'activation' || finish?.cause === 'raw' ? finish.cause : 'ordinary';
   const source = finish?.cause === 'item-limit'
@@ -458,6 +468,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(crossCheck && !undeclaredSource ? {terminalParity: modelRefusal} : {}),
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
+    ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
     ...(testCase.csv ? {
       resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
       modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
@@ -520,7 +531,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
         approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline),
-        selected, key, certificate, settlementFixture], consumer, phase === 'cut-after-settlement' ? 77 : 0));
+        selected, key, certificate, settlementFixture, JSON.stringify(additionalResultNames)],
+      consumer, phase === 'cut-after-settlement' ? 77 : 0));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
   const lookupPhase = (saved: Lookup) => {
@@ -528,9 +540,16 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.equal(saved.kind, 'local_submission_lookup');
     return saved.phase;
   };
-  const nativeRows = async (phase: string, runId: string) => (await child(phase,
-    [...nativeArgs, 'result', runId, '--result', 'answer', '--format', 'jsonl'], project))
+  const nativeRows = async (phase: string, runId: string, name = 'answer') => (await child(phase,
+    [...nativeArgs, 'result', runId, '--result', name, '--format', 'jsonl'], project))
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  async function nativeNamedRows(phase: string, runId: string) {
+    const rows: Record<string, unknown> = {};
+    for (const name of additionalResultNames) {
+      rows[name] = await nativeRows(phase + '-' + name, runId, name);
+    }
+    return rows;
+  }
   const runFile = 'run-reference.json';
   const runSelection = ['--ref-file', runFile, ...selection];
   async function retainReference(ref: Ref) {
@@ -756,6 +775,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     report.runId = state.run_id;
     report.lastState = terminal(state);
     let rows = submitted.rows;
+    let namedRows = submitted.namedRows;
     let savedExplanation = submitted.savedExplanation;
     let ref: Ref;
     if (entry === 'cli') {
@@ -982,6 +1002,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
+        namedRows = answer.namedRows;
         savedExplanation = answer.savedExplanation;
       }
       pendingApproval = undefined;
@@ -1006,6 +1027,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
+        namedRows = answer.namedRows;
         savedExplanation = answer.savedExplanation;
       }
       effectApproval = checkpoint;
@@ -1022,9 +1044,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.equal(beforeCold.client_model_call_settlements, testCase.expectedPosts.length);
     const requestsBeforeCold = report.requests;
     const originalStore = await verifyStore();
-    if (entry === 'cli') rows = await nativeRows('first-published-result', state.run_id);
+    if (entry === 'cli') {
+      rows = await nativeRows('first-published-result', state.run_id);
+      namedRows = await nativeNamedRows('first-published-result', state.run_id);
+    }
     const cold = entry === 'cli' ? {state: await native('cold', 'status', state.run_id, '--json'),
-      rows: await nativeRows('cold-result', state.run_id)} : await sdk(naming ? 'named-cold' : 'cold', 'cold');
+      rows: await nativeRows('cold-result', state.run_id), namedRows: await nativeNamedRows('cold-result', state.run_id)}
+      : await sdk(naming ? 'named-cold' : 'cold', 'cold');
     if (entry === 'cli' && testCase.name === 'c-m0-w0' && !crossCheck) {
       await retainReference(ref);
       await rejectForeignReconciliation(ref, state.run_id);
@@ -1047,6 +1073,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
       available: true, error: undefined});
     assert.deepEqual(cold.rows, rows);
+    assert.deepEqual(namedRows ?? {}, expectedNamedResults);
+    assert.deepEqual(cold.namedRows ?? {}, expectedNamedResults);
     const contentBody = originalStore?.contents ?? expectedContent;
     if (contentBody !== undefined) {
       const cid = 'sha256:' + createHash('sha256').update(contentBody).digest('hex');
@@ -1070,6 +1098,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     report.storage = beforeCold;
     report.verified = {approvals: answered.size, ...(effectApproval ? {effectApproval} : {}),
       cold: terminal(cold.state), rows: cold.rows,
+      ...(additionalResultNames.length > 0 ? {namedRows: cold.namedRows} : {}),
       writes: testCase.store ? 1 : 0, coldAdditionalRequests: report.requests - requestsBeforeCold};
     if (naming) {
       report.crossCheck = {kind: 'public-run-naming', status: cold.state.status, stop: cold.state.control?.physical_stop,
@@ -1133,7 +1162,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
 }
 
 assert.equal(matrix.cases.length, 27);
-assert.equal(matrix.modelImports.length, 23);
+assert.equal(matrix.modelImports.length, 25);
 const allCases = [...matrix.cases, ...matrix.modelImports];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
 const cases = selection === '--additional-model-imports' ? matrix.modelImports : matrix.cases;
