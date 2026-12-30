@@ -17,18 +17,13 @@ pub fn prepare_native_local_file_effect_operation_demand(
   wire : @execution.RowWireLimits,
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-  native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> Array[@local.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue {
   let headers = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(prepared),
   )
   let selected = []
   let policy = @host.client_standard_effect_computation_limits()
-  let imports = native_local_effect_import_construction(
-    prepared,
-    wire,
-    native_keyed_import~,
-  )
+  let imports = native_local_effect_import_construction(prepared, wire)
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let stage = @syntax.effect_header_stage(header)
@@ -344,7 +339,6 @@ pub fn prepare_native_local_file_effect_operation_demand(
 pub fn native_local_effect_import_construction(
   prepared : @host.PreparedClientEffectComputation,
   wire : @execution.RowWireLimits,
-  native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue {
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
@@ -361,68 +355,70 @@ pub fn native_local_effect_import_construction(
     Some(occurrence) => @host.client_infer_occurrence_coordinates(occurrence).1
     None => effect_unit
   }
-  let model_imports = @checked.unit_result_import_count(program, unit)
-    .unwrap_or(0)
-    .to_int64()
-  // The consumer owns additional import edges, never additional physical
-  // Source occurrences. Its public Results have independent export controls.
-  let consumer_imports = if unit != effect_unit {
-    @checked.unit_result_import_count(program, effect_unit)
-    .unwrap_or(0)
-    .to_int64()
-  } else {
-    0L
-  }
-  let imports = model_imports + consumer_imports
   let direct = @host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
-  let units = @host.client_direct_acquisition_occurrence_count(direct).to_int64()
+  let sources = @host.client_direct_acquisition_occurrence_count(direct)
+  let identity = @checked.source_identity(program)
+  let unit_count = @checked.unit_count(program)
+  let stage_by_definition : Map[String, Int32] = Map([])
+  for stage in 0..<unit_count {
+    let definition = @checked.unit_definition_cid(program, stage).unwrap()
+    stage_by_definition[definition] = stage
+  }
+  let producer_stages = Array::make(unit_count, false)
+  let mut imports = 0L
+  for consumer in 0..<unit_count {
+    let count = @checked.unit_result_import_count(program, consumer).unwrap()
+    for index in 0..<count {
+      let edge = @checked.unit_result_import_at(program, consumer, index).unwrap()
+      let site = @context.result_import_type_site(edge.row)
+      guard site.stage == consumer &&
+        site.requirement is @context.Result(name, original, _) &&
+        name == edge.input_name &&
+        stage_by_definition.get(edge.producer_unit_definition_cid)
+        is Some(stage) &&
+        stage < consumer &&
+        @context.program_identity_stage_at(identity, stage) is Some(producer) &&
+        physical_equal(original, producer) else {
+        raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+      }
+      producer_stages[stage] = true
+      imports += 1L
+    }
+  }
   let host_metadata = model is None &&
     native_effect_uses_host_result_policy(prepared)
-  if model is None && units == 0L && !host_metadata {
+  if model is None && sources == 0 && imports == 0L && !host_metadata {
     return (empty, empty)
   }
-  // The native keyed compatibility issuer still uses its original Source
-  // contract. Managed producer Units use their checked inventory at any count.
-  if model is Some(_) &&
-    model_imports > 0L &&
-    (units == 0L || (native_keyed_import is Some(_) && units > 2L)) {
-    raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
-  }
-  let mut results = 0L
-  let stages = @checked.checked_stage_results(program)
-  if model is None {
-    let declarations = @stage_results.stage_at(stages, unit).unwrap_or_else(() => {
-      raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
-    })
-    results = @results.count(declarations).to_int64()
-    // Every imported producer retains its full Manifest, not just the
-    // Result chosen by the consumer. Admission binds one occurrence per stage.
-    if imports > 0L {
-      for index in 0..<units.to_int() {
-        guard @host.client_direct_acquisition_occurrence_at(direct, index)
-          is Some((stage, _, _)) &&
-          stage < unit &&
-          @stage_results.stage_at(stages, stage) is Some(producer) else {
-          raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
-        }
-        results += @results.count(producer).to_int64()
-      }
-    }
-  } else {
-    for index in 0..<units.to_int() {
+  // Source receipts and producer Manifests are independent. A stage can own
+  // several physical reads, and a checked Result producer can own none.
+  if model is Some(_) || imports > 0L {
+    for index in 0..<sources {
       let (stage, _, _) = @host.client_direct_acquisition_occurrence_at(
         direct, index,
       ).unwrap()
+      producer_stages[stage] = true
+    }
+  }
+  let mut results = 0L
+  let mut producers = 0L
+  let stages = @checked.checked_stage_results(program)
+  for stage, selected in producer_stages {
+    if selected || (model is None && stage == unit) {
       let declarations = @stage_results.stage_at(stages, stage).unwrap_or_else(() => {
         raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
       })
       results += @results.count(declarations).to_int64()
     }
+    if selected {
+      producers += 1L
+    }
   }
+  let units = sources.to_int64()
   let extra_results = if model is Some(_) {
     let producer = native_local_effect_extra_unit_results(prepared, unit).to_int64()
     if unit != effect_unit {
@@ -436,15 +432,16 @@ pub fn native_local_effect_import_construction(
   }
   results += extra_results
   // Per Result: Definition/Artifact/Derivation/Ordering. Per import: original
-  // observation and derived Relation. Per producer: Invocation/full Manifest.
+  // observation and derived Relation. Per producer: Invocation, scope and Manifest.
   // The imported combined scope and semantic Invocation add two bodies; the
   // once-selected original-observation retention projection adds one more.
-  // Whole-input producers additionally retain their request, source policy,
-  // Relation, Ordering and Scope; keyed callers borrow those same bodies.
+  // Physical inputs retain their request, source policy, Relation, Ordering
+  // and Scope; keyed callers borrow those same bodies.
   // A separate consumer also retains its Invocation, scope and Manifest.
   let documents = 4L * results +
     2L * imports +
-    8L * units +
+    5L * units +
+    3L * producers +
     3L +
     (if unit != effect_unit { 3L } else { 0L })
   let json = @local.installed_json_effect_response_construction_capacity(
@@ -459,13 +456,17 @@ pub fn native_local_effect_import_construction(
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
-  let direct_vectors = if model is None && imports > 0L { 4L } else { 0L }
+  let producer_vectors = if model is None && imports > 0L { 4L } else { 0L }
   let arrays = @execution.preparation_array_representation(
     // Five additional public-evidence vectors retain borrowed original
     // contracts/schema/codec references; no second bodies or rows are made.
     // Producer stages, borrowed captures, retained Units and Manifests.
-    3L * units + 8L + direct_vectors,
-    (1L + direct_vectors) * units + 8L * results + imports + extra_results,
+    units + 2L * producers + 8L + producer_vectors,
+    units +
+    producer_vectors * producers +
+    8L * results +
+    imports +
+    extra_results,
     true,
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
@@ -481,13 +482,15 @@ pub fn native_local_effect_import_construction(
         // the synchronous bridge callback's startup flag and captured slot.
         record_headers: 12L +
         extra_results +
-        5L * units +
+        3L * units +
+        2L * producers +
         5L * results +
         3L * imports +
         4L * 4096L * results,
         reference_slots: 27L +
         9L * extra_results +
-        40L * units +
+        32L * units +
+        8L * producers +
         24L * results +
         20L * imports +
         8L * 4096L * results,
@@ -590,14 +593,7 @@ pub fn native_local_effect_import_construction(
   }
   // Inline Model and direct capture start with the existing warm recipe.
   // Each still retains its own publication evidence as the capture grows.
-  (
-    if model is Some(_) && model_imports > 0L {
-      initial
-    } else {
-      empty
-    },
-    maximum,
-  )
+  (if model is Some(_) && imports > 0L { initial } else { empty }, maximum)
 }
 
 ///|
@@ -695,16 +691,7 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     (assets.values, Some(assets.fragment), assets.ordered)
   }
   let operations = prepare_native_local_file_effect_operation_demand(
-    prepared,
-    installations,
-    wire,
-    record_bytes,
-    capture_recipes,
-    native_keyed_import=self._retained_models
-      .last()
-      .bind(model => {
-        @host.client_infer_plan_native_keyed_read_profile(model.graph)
-      }),
+    prepared, installations, wire, record_bytes, capture_recipes,
   )
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
   match

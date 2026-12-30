@@ -200,6 +200,52 @@ fn native_file_effect_model_demand_fixture(
 }
 
 ///|
+test "File Effect quotes checked Result imports without external acquisitions" {
+  let wire : @execution.RowWireLimits = {
+    max_columns: 100,
+    max_order_work: 10000,
+    max_bytes: 16384,
+    max_nodes: 1024,
+    max_depth: 20,
+  }
+  let quotes = []
+  for count in [1, 3] {
+    let (environment, input) = file_model_program(count, @local.Effect)
+    let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).unwrap()
+    let original = prepare_native_client_submitted_program(
+      intent,
+      environment,
+      None,
+      [],
+      @host.client_standard_effect_computation_limits(),
+    ).unwrap()
+    guard original.preparation is EffectComputation(prepared) else {
+      fail("checked File Effect")
+    }
+    let sources = @host.select_client_effect_direct_acquisition_occurrences(
+      prepared, 10000,
+    ).unwrap()
+    assert_eq(@host.client_direct_acquisition_occurrence_count(sources), 0)
+    let (initial, maximum) = native_local_effect_import_construction(
+      prepared, wire,
+    )
+    let retained = @execution.execution_capacity_retained_bytes(initial)
+    let executing = @execution.execution_capacity_execution_bytes(initial)
+    assert_true(retained > 0L)
+    assert_true(executing >= retained)
+    assert_true(
+      @execution.execution_capacity_retained_bytes(maximum) > retained,
+    )
+    assert_true(
+      @execution.execution_capacity_execution_bytes(maximum) > executing,
+    )
+    quotes.push((retained, executing))
+  }
+  assert_true(quotes[1].0 > quotes[0].0)
+  assert_true(quotes[1].1 > quotes[0].1)
+}
+
+///|
 #cfg(target="native")
 test "Native File Effect funds 128 and 129 original Model reads within the same finite Ledger" {
   for count in [128, 129] {
