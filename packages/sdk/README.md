@@ -102,9 +102,9 @@ supports every Program. See the [current implementation status](https://github.c
 
 ## Read-only Plan and original Run views
 
-On a supporting installed Node Host, `client.plan(program)` reads a checked
+On a supporting installed Node Host, `client.explain(program)` includes a checked
 compiler-issued static Plan and immutable logical ports without creating a Run
-or acquiring Source data. AQL text uses `client.plan(text, {format: 'aql'})`;
+or acquiring Source data. AQL text uses `client.explain(text, {format: 'aql'})`;
 SQL uses `{format: 'sql'}`. The map describes original checked operations, not
 physical task numbers. An input-only Stage remains an input/output occurrence.
 
@@ -114,8 +114,13 @@ separate `actql-effectful-static-plan-view/0.1` alternative. Its
 physical Effect DAG. `effect_set` contains checked declared Mapping targets,
 Command Resource kinds and inputs. Current permission/gate/approval and actual
 target/value observations remain unknown. Sealed Preview is unavailable.
-Effect execution and Effect `run.plan()` recovery still require the respective
+Effect execution and saved-plan reads through `execution.explain()` require the respective
 installed Host capabilities.
+
+`execution.explain()` returns the saved `plan_view` when available, alongside
+the structural explanation and retained `execution_attempts`. A refused Facts
+projection reports its code independently of any available saved Plan.
+`execution.explainContext()` reads the retained context when available.
 
 `await run.inspect()` reads the currently authorized original Run. It does not
 recompile or execute the Program, acquire inputs, dispatch a Model or Effect,
@@ -132,8 +137,8 @@ step, resume, Sample collection, intermediate retention and cost Guards are not
 installed by these read methods. Do not infer their support from schema types.
 
 ```js
-const plan = await client.plan('SELECT 1 AS n', {format: 'sql'});
-const run = await client.startSource('SELECT 1 AS n', {format: 'sql',
+const {plan} = await client.explain('SELECT 1 AS n', {format: 'sql'});
+const run = await client.run('SELECT 1 AS n', {format: 'sql',
   submissionRef: client.newSubmission({nonce: 'original-read-example'})});
 await run.wait();
 const view = await run.inspect();
@@ -294,8 +299,8 @@ A succeeded Run whose selected storage is unavailable or unknown yields
 `ResultUnavailable`, not a new execution.
 
 An Effect-only Program can declare `results: {}` when its Effects pass the
-common input, Mapping and Capability checks. Use `client.start(program)` or
-`client.startSource(text, {format: 'sql'})` to obtain its Execution; the
+common input, Mapping and Capability checks. Use `client.run(program)` or
+`client.run(text, {format: 'sql'})` to obtain its Execution; the
 `sql()`/`aql()` Result shortcuts do not invent a public Result for a write.
 Inspect its status and resolve its ordinary approval Checkpoint. Empty Result
 availability does not mean success: unapproved or unresolved Effects remain
@@ -322,14 +327,12 @@ propagated unchanged, retaining its request ID, input and lookup context.
 There is no fabricated Execution for a held preparation. Use explicit
 `lookupRequest` and attach only after the existing owner returns `found`.
 
-### Development API migration
+### Run submission
 
-The former `aql(text, {format, parameters, requestId, signal})` submission method
-is now `startSource` with the same arguments and `Promise<Execution>` result.
-It supports the existing JSON/YAML/text formats and does not start a wait or
-read. Existing Program `start(program, options)` is unchanged. Migrate old calls
-explicitly; the new AQL method never guesses whether parameters are old options.
-No admission, identity, transport, schema or Host execution path is replaced.
+Use `client.run(text, {format, parameters, requestId, signal})` for authored
+text and `client.run(program, options)` for a Program object. Both return an
+`Execution`. Use `execution.wait()` to observe progress and `execution.result(name)`
+to open a published Result. `sql()` and `aql()` are read-only query shortcuts.
 
 `connect(options)` authenticates with the selected Host and returns its
 confirmed owner, durability and capability snapshot. The SDK captures the
@@ -337,8 +340,8 @@ profile's scope, limits and capabilities once, validates their unchanged
 observation, and retains detached immutable data. Capture or verification
 failure rejects the connection with `InvalidHostProfile`; it establishes no
 check verdict. The negotiated `scopeRef` identifies connection scope, separately
-from a check report's `context_ref` and input revisions. `startSource(text,
-{format: "json" | "yaml"})` and `start(program)` send one immutable submission
+from a check report's `context_ref` and input revisions. `run(text,
+{format: "json" | "yaml"})` and `run(program)` send one immutable submission
 intent. The Host supplies an authenticated epoch in its negotiated profile.
 `client.newSubmission({nonce})` captures that epoch and a caller nonce before
 send; omitting `submissionRef` creates a new reference for that call. A bare
@@ -403,7 +406,7 @@ These immutable weak associations exist only on the original SDK result or
 error; copying or parsing it does not acquire explanatory custody. Formatting
 and localization perform no I/O and cannot change the acceptance phase.
 
-`check`, `start` and `startSource` share numeric-preserving JSON request serialization.
+`check` and `run` share numeric-preserving JSON request serialization.
 NaN, infinities and negative zero are refused, including nested parameters,
 Program values, declaration defaults, boxed Numbers and `toJSON` results.
 The snapshot is made once before credentials or transport. A submit refusal
@@ -416,7 +419,7 @@ import {getSubmissionInput} from '@actql/sdk';
 try {
   const submissionRef = client.newSubmission({nonce: 'original-operation'});
   // Retain this reference with the original application input for restart.
-  const execution = await client.start(program, {submissionRef, parameters});
+  const execution = await client.run(program, {submissionRef, parameters});
   const submitted = getSubmissionInput(execution);
   // Compare the accepted handle with this call's original input.
 } catch (error) {
@@ -1781,7 +1784,7 @@ Formatters preserve complete admitted facts in text, escaped HTML or agent JSON;
 an insufficient output budget returns `undefined` rather than partial facts.
 Missing translations use the same safe English wording.
 
-`client.startSource(text, {format: 'aql'})` selects the same query compiler for
+`client.run(text, {format: 'aql'})` selects the same query compiler for
 SQL/Pipe and admitted Graph forms. It accepts typed `parameterDeclarations`,
 keeps the authored format in the submission, and does not autodetect input.
 Existing `aql-text` sources and helper defaults keep their original spelling.

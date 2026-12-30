@@ -4918,6 +4918,26 @@
                   ]
                 }
               }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "code"
+              ],
+              "properties": {
+                "state": {
+                  "const": "refused"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "RunExplanationEncodingRejected",
+                    "RunExplanationReadLimit"
+                  ]
+                }
+              }
             }
           ]
         },
@@ -4927,6 +4947,9 @@
             "$ref": "#/schemas/run_execution_attempt"
           },
           "minItems": 0
+        },
+        "plan_view": {
+          "$ref": "#/schemas/plan_view"
         }
       }
     },
@@ -6281,7 +6304,7 @@
     "run_execution_candidate": "sha256:c4ca0ae1ccb9959add41ec18a9213c2ff0fab164ce084445c496391aea83bb3c",
     "source_pushdown_step": "sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6",
     "run_execution_attempt": "sha256:bb6c0f57cbabdd880a869704b43f4008a0724a049271904e6e352c921a70ca7b",
-    "run_explanation_view": "sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f",
+    "run_explanation_view": "sha256:f135769e27d706667b727dbb460524cda7165b1c168c5ccd0f0ded8b71b07aba",
     "explanation_context": "sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f",
     "static_explanation_view": "sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169",
     "run_explanation_context_view": "sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d",
@@ -6417,5 +6440,5 @@
     "observation": "non_atomic_owner_local",
     "schema_registration": "does_not_advertise_runtime_capabilities"
   },
-  "registry_cid": "sha256:f8e4a19e412b8363d251220e1828fab91795addaca69895593574e678ff2be0b"
+  "registry_cid": "sha256:d127f815011a45b4c03ba3ecbbadb5eb56c2b2f54c86445fe156e0fc4034e73b"
 }

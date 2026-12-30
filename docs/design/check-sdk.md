@@ -2109,7 +2109,7 @@ does not certify complete template checking or narrow the original bound scope.
 
 ### Structured Program rejection observations
 
-`client.start(program)` may expose the same transient observation on
+`client.run(program)` may expose the same transient observation on
 `not_accepted` and `preparation_failed`. It uses the admitted Program parser,
 parameter binding, Source inventory and common checker. The separately scoped authoring `client.check(program, {kind: "program",
 scope})` is read-only; neither entry exposes structured editing fixes.

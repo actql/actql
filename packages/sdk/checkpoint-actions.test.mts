@@ -24,6 +24,8 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 3, maxBatchRetainedValueBytes: 1024}};
 const signer = {keyId: 'original-key', reviewerId: 'reviewer', authorityScopeCid: cid('e'),
   sign: (bytes: Uint8Array) => sign(null, bytes, keys.privateKey)};
+const runRef = {namespaceId: 'local-values', authorityScopeCid: cid('e'),
+  runDefinitionCid: original.subject.runDefinitionCid};
 type ResolveBody = WireClientBodyByOperation['resolve'];
 type CheckpointBody = WireClientBodyByOperation['checkpoints'];
 type Call = {operation: ClientHostOperation; body: InProcessHostRequest};
@@ -51,6 +53,8 @@ async function fixture(t: TestContext, {lookup = () => ({items: [original]}), re
   const port: InProcessHostPort = {async perform(operation, body) {
     calls.push({operation, body});
     if (operation === 'connect') return profile;
+    if (operation === 'attach') return {ref: (body as WireClientBodyByOperation['attach']).ref,
+      durability: 'durable', revision: 1};
     if (operation === 'checkpoints') return lookup(body as CheckpointBody);
     if (operation === 'resolve') return resolve(body as ResolveBody);
     assert.fail('unexpected operation: ' + operation);
@@ -62,6 +66,41 @@ async function fixture(t: TestContext, {lookup = () => ({items: [original]}), re
   t.after(() => client.close());
   return {client, calls, port};
 }
+
+test('Execution approve and reject sign only the selected Checkpoint of the attached Run', async t => {
+  const {client, calls} = await fixture(t);
+  const execution = await client.attach(runRef);
+  for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']] as const) {
+    const answer = await execution[action](original.checkpointId, {signer});
+    assert.equal(answer.results[0].decision, decision);
+    const resolution = JSON.parse(answer.signed[0].resolutionWire);
+    assert.equal(resolution.checkpoint_id, original.checkpointId);
+    assert.equal(resolution.run_definition_cid, execution.ref.runDefinitionCid);
+  }
+  assert.deepEqual(calls.map(call => call.operation),
+    ['connect', 'attach', 'checkpoints', 'resolve', 'checkpoints', 'resolve']);
+});
+
+test('Execution answers refuse a different Run, a preparation and a missing ID before signing', async t => {
+  let signatures = 0;
+  const selected = {...signer, sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}};
+  const preparation = {...original, checkpointId: 'preparation', kind: 'run_scope', phase: 'preflight',
+    subject: {kind: 'prepare_attempt', prepareAttemptId: 'prepare', requestId: 'request'}};
+  const {client, calls} = await fixture(t, {lookup: ({checkpointId}) => ({
+    items: checkpointId === original.checkpointId ? [original]
+      : checkpointId === preparation.checkpointId ? [preparation] : [],
+  })});
+  const other = await client.attach({...runRef, runDefinitionCid: cid('f')});
+  const execution = await client.attach(runRef);
+  await assert.rejects(other.approve(original.checkpointId, {signer: selected}), {code: 'CheckpointUnavailable'});
+  await assert.rejects(execution.reject(preparation.checkpointId, {signer: selected}), {code: 'CheckpointUnavailable'});
+  await assert.rejects(execution.approve('no-longer-pending', {signer: selected}), {code: 'CheckpointUnavailable'});
+  await assert.rejects(Reflect.apply(execution.approve, execution, [undefined, {signer: selected}]),
+    {code: 'InvalidCheckpointReference'});
+  assert.equal(signatures, 0);
+  assert.deepEqual(calls.map(call => call.operation),
+    ['connect', 'attach', 'attach', 'checkpoints', 'checkpoints', 'checkpoints']);
+});
 
 for (const [name, changes] of [
   ['cost scope', {kind: 'cost_scope', phase: 'preflight',

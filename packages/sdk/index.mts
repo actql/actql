@@ -539,11 +539,9 @@ export interface Execution {
   readonly ref: RunReference;
   readonly profile: ConfirmedProfile;
   status(options?: {signal?: AbortSignal}): Promise<RunState>;
-  /** Saved original compiler map; unavailable legacy evidence is not recompiled. */
-  plan(options?: {signal?: AbortSignal; maxWireBytes?: number;
-    maxNodes?: number; maxDepth?: number}): Promise<WireRunPlanView>;
-  /** Retained compiler-original structural facts; absent evidence is never rebuilt.
-   * The signal cancels this read only, not the execution. */
+  /** Read the retained Plan, structural Facts and execution attempts in one
+   * observation. Facts can be refused independently of the saved Plan.
+   * The signal cancels this read only. */
   explain(options?: {signal?: AbortSignal; maxWireBytes?: number;
     maxNodes?: number; maxDepth?: number}): Promise<WireRunExplanationView>;
   /** Read the original Saved Plan, Facts, and Context where it was retained. */
@@ -576,6 +574,11 @@ export interface Execution {
   lookupControlOperation(ref: WireControlOperationRef, options?: Readonly<{signal?: AbortSignal;
     maxWireBytes?: number; maxNodes?: number; maxDepth?: number}>): Promise<WireControlOperationLookup>;
   reconcile(options?: {signal?: AbortSignal}): Promise<RunState>;
+  /** Answer one explicitly selected Checkpoint belonging to this Run. */
+  approve(checkpointId: string, options?: Parameters<Client['approve']>[1]):
+    ReturnType<Client['approve']>;
+  reject(checkpointId: string, options?: Parameters<Client['reject']>[1]):
+    ReturnType<Client['reject']>;
   result(name: string): Result;
 }
 
@@ -601,6 +604,12 @@ export type SubmissionOptions = SubmissionIdentityOptions & Readonly<{
   signal?: AbortSignal;
 }>;
 
+export type SourceRunOptions = SubmissionOptions & Readonly<{
+  format: ClientSourceFormat;
+  /** The existing Program params map, admitted by the Host checker. */
+  parameterDeclarations?: Record<string, unknown>;
+}>;
+
 export interface Client {
   /** Allocate and retain before sending; reconnect never replaces an original ref. */
   newSubmission(options?: {nonce?: string}): WireSubmissionRef;
@@ -610,15 +619,12 @@ export interface Client {
   sql(text: string, parameters?: QueryParameters, options?: QueryOptions): ResultPromise;
   aql(text: string, parameters?: QueryParameters, options?: QueryOptions): ResultPromise;
   /**
-   * Source admission without an automatic wait or Result read. Supports checked
+   * Submit text with an explicit format or submit a Program object. Supports checked
    * Effect-only Programs; use the Execution and ordinary Checkpoint APIs, not
-   * Result selection, when no public Results are declared.
+   * Result selection, when no public Results are declared. Call wait() explicitly.
    */
-  startSource(text: string, options: SubmissionOptions & {
-    format: ClientSourceFormat;
-    /** The existing Program params map, admitted by the Host checker. */
-    parameterDeclarations?: Record<string, unknown>;
-  }): Promise<Execution>;
+  run(text: string, options: SourceRunOptions): Promise<Execution>;
+  run(program: Record<string, unknown>, options?: SubmissionOptions): Promise<Execution>;
   /**
    * Check an authored text or Program snapshot without starting anything. Completed, failed and
    * unavailable are all returned outcomes; a verdict is always bound to its
@@ -626,18 +632,14 @@ export interface Client {
    */
   check(text: string, options: TextCheckOptions): Promise<CheckOutcome>;
   check(program: Record<string, unknown>, options: ProgramCheckOptions): Promise<CheckOutcome>;
-  /** Static checked Plan projection; creates no Run and performs no Provider I/O. */
-  plan(input: string | Record<string, unknown>, options?: {
+  /** Static structural Plan, Facts and Context through the current Host's read authority. */
+  explain(input: string | Record<string, unknown>, options?: {
     kind?: 'aql' | 'program'; format?: ClientSourceFormat;
     parameterDeclarations?: Record<string, unknown>;
     parameters?: QueryParameters;
     maxWireBytes?: number; maxNodes?: number; maxDepth?: number;
     signal?: AbortSignal;
-  }): Promise<WirePlanView | WireEffectfulStaticPlanView>;
-  /** Static structural Plan, Facts and Context through the current Host's read authority. */
-  explain(input: string | Record<string, unknown>,
-    options?: Parameters<Client['plan']>[1]): Promise<WireStaticExplanationView>;
-  start(program: Record<string, unknown>, options?: SubmissionOptions): Promise<Execution>;
+  }): Promise<WireStaticExplanationView>;
   attach(ref: RunReference, options?: {signal?: AbortSignal}): Promise<Execution>;
   lookupRequest(requestId: string,
     options?: {signal?: AbortSignal}): Promise<RequestLookup>;

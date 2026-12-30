@@ -19,7 +19,7 @@ import {admitAttachReference, admitAttachedRun, clientSourceFormats, snapshotCli
 import type {Client, CheckOutcome, ConfirmedProfile, Execution, OperationExplanationOptions,
   RequestCancellationExplanation, RequestLookup, RequestLookupExplanation, RequestLookupTarget, RequestRecovery,
   SubmissionAttempt, SubmissionExplanation, SubmissionInput, SubmissionOptions, SubmissionOutcome,
-  SubmissionReference} from '../index.mjs';
+  SourceRunOptions, SubmissionReference} from '../index.mjs';
 import type {ClientHostOperation, ClientSourceFormat, WireClientAdmission, WireOperationAttemptRef} from '@actql/client-wire';
 import type {SelectedConnection} from './connection-options.mjs';
 import type {captureSourcePreparation} from './private-source-preparation.mjs';
@@ -40,7 +40,7 @@ type SubmissionContext = Parameters<typeof projectSubmissionExplanation>[2];
 type RequestContext = Parameters<typeof projectRequestLookupExplanation>[1];
 type Invocation = SubmissionContext & {requestId: string; attemptRef: WireOperationAttemptRef & {operation: 'submit'}; requestName?: string};
 type SubmissionSnapshot = SubmissionInput & CapturedBody;
-type SubmissionOperations = Pick<Client, 'start' | 'startSource' | 'sql' | 'aql' | 'newSubmission' |
+type SubmissionOperations = Pick<Client, 'run' | 'sql' | 'aql' | 'newSubmission' |
   'lookupSubmission' | 'attach' | 'lookupRequest' | 'recoverRequest' | 'cancelRequest'> & {
     withStaticPreparation<T>(kind: 'aql' | 'program', input: unknown, options: unknown,
       read: (producer?: Producer) => Promise<T>): Promise<T>;
@@ -504,11 +504,17 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
     return submit('aql', {text, format,
       ...(parameterDeclarations === undefined ? {} : {parameterDeclarations})}, options, sourceProducer);
   };
-  const startSource: Client['startSource'] = (text, options) => withSourceProducer('aql', text, options,
-    producer => submitSource(text, options, producer));
+  const run: Client['run'] = (input: string | Record<string, unknown>, options?: CallOptions) =>
+    withSourceProducer(typeof input === 'string' ? 'aql' : 'program', input, options, producer => {
+      if (typeof input === 'string') return submitSource(input, options, producer);
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+        return Promise.reject(new ClientError('InvalidProgramDocument'));
+      }
+      return submit('program', input, options, producer);
+    });
   const captureQueryAdmission = sourcePreparation === undefined ? undefined
     : (format: Parameters<typeof sourceQuery>[4], text: string, parameters: unknown, options: Parameters<typeof sourceQuery>[7],
-      capture: (submit: Client['startSource']) => Promise<Execution>) => withSourceProducer('aql', text, options,
+      capture: (submit: (text: string, options: SourceRunOptions) => Promise<Execution>) => Promise<Execution>) => withSourceProducer('aql', text, options,
       producer => capture((originalText, sourceOptions) => submitSource(originalText, sourceOptions, producer)),
       () => sourcePreparation!.beforeSourceQuery(format, text, parameters, options, selected.wire));
   const retainQueryResult = (execution: unknown, result?: unknown) => {
@@ -532,12 +538,12 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
     // and cleanup, but issues no submission identity/publication or Run.
     withStaticPreparation: (kind, input, options, read) =>
       withSourceProducer(kind, input, options, read, undefined, true),
-    startSource, newSubmission,
-    sql: (text, parameters, options) => sourceQuery(startSource, ClientError,
+    run, newSubmission,
+    sql: (text, parameters, options) => sourceQuery(run, ClientError,
       retainQueryResult, retainQueryFailure, 'sql', text, parameters, options,
       sourcePreparation?.beforeResultRead, sourcePreparation?.assertResultReadCurrent,
       captureQueryAdmission),
-    aql: (text, parameters, options) => sourceQuery(startSource, ClientError,
+    aql: (text, parameters, options) => sourceQuery(run, ClientError,
       retainQueryResult, retainQueryFailure, 'aql-text', text, parameters, options,
       sourcePreparation?.beforeResultRead, sourcePreparation?.assertResultReadCurrent,
       captureQueryAdmission),
@@ -561,14 +567,6 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
       }
       return retainSubmissionExplanation(freezeInput(answer), answer, context);
     },
-    start: (program, options) => withSourceProducer('program', program, options, sourceProducer => {
-      if (options === undefined) options = {};
-      if (program === null || typeof program !== 'object' ||
-          Array.isArray(program)) {
-        return Promise.reject(new ClientError('InvalidProgramDocument'));
-      }
-      return submit('program', program, options, sourceProducer);
-    }),
     attach: async (ref, {signal} = {}) => {
       const requested = admitAttachReference(Object.freeze({...ref})) ?? fail('InvalidRunReference');
       const response = await exchange('attach', {ref: requested}, signal);

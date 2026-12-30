@@ -237,7 +237,7 @@ try {
     const {client} = await open(directory, transport);
     const submissionRef = client.newSubmission();
     await json(join(directory, 'submission.json'), submissionRef);
-    const execution = await client.startSource(program, {format: 'json', submissionRef});
+    const execution = await client.run(program, {format: 'json', submissionRef});
     await json(join(directory, 'run.json'), execution.ref);
     const state = await settled(execution);
     if (shape.refused) {
@@ -247,7 +247,7 @@ try {
       assert.deepEqual(await execution.result('answer').all(), shape.rows);
       const before = credentialCounts(directory);
       assert.deepEqual(await execution.result('answer').all(), shape.rows);
-      const repeated = await client.startSource(program, {format: 'json', submissionRef});
+      const repeated = await client.run(program, {format: 'json', submissionRef});
       assert.deepEqual(await repeated.result('answer').all(), shape.rows);
       assert.deepEqual(credentialCounts(directory), before);
     }
@@ -273,7 +273,7 @@ try {
         results: {rows: {from: 'out', fields: ['text', 'number', 'flag']}},
         effects: {append: {create: {target: mapping.target, mapping: mapping.mappingRef, from: {result: 'rows'}}}},
       }], results: {answer: {from: {stage: 'write', result: 'rows'}}}});
-      const execution = await client.startSource(document, {format: 'json', submissionRef});
+      const execution = await client.run(document, {format: 'json', submissionRef});
       await json(join(directory, 'run.json'), execution.ref);
       assert.equal((await settled(execution)).status, 'waiting_checkpoint');
       assert.equal(credentialCounts(directory).append, 0);

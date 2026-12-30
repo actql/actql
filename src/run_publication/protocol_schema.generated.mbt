@@ -3,7 +3,7 @@
 
 ///|
 fn generated_protocol_schema_nodes() -> Array[ProtocolSchemaRule] {
-  let nodes : Array[ProtocolSchemaRule] = Array(capacity=11426)
+  let nodes : Array[ProtocolSchemaRule] = Array(capacity=11515)
   generated_protocol_schema_nodes_0(nodes)
   generated_protocol_schema_nodes_1(nodes)
   generated_protocol_schema_nodes_2(nodes)
@@ -13851,7 +13851,25 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([7692, 7695]))
+  nodes.push(protocol_string_rule(Some("refused"), [], 0, 0))
+  nodes.push(
+    protocol_string_rule(
+      None,
+      ["RunExplanationEncodingRejected", "RunExplanationReadLimit"],
+      0,
+      0,
+    ),
+  )
+  nodes.push(
+    protocol_object_rule(
+      [("state", 7696), ("code", 7697)],
+      ["state", "code"],
+      -1,
+      0,
+      None,
+    ),
+  )
+  nodes.push(protocol_one_of_rule([7692, 7695, 7698]))
   nodes.push(nodes[190])
   nodes.push(nodes[3853])
   nodes.push(nodes[190])
@@ -13906,13 +13924,100 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[6817])
   nodes.push(nodes[6818])
   nodes.push(nodes[6819])
+  nodes.push(nodes[4265])
+  nodes.push(nodes[4266])
+  nodes.push(nodes[4267])
+  nodes.push(nodes[270])
+  nodes.push(nodes[4269])
+  nodes.push(nodes[4270])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4154])
+  nodes.push(nodes[2])
+  nodes.push(nodes[2])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4046])
+  nodes.push(nodes[2])
+  nodes.push(nodes[190])
+  nodes.push(nodes[4049])
+  nodes.push(nodes[190])
+  nodes.push(nodes[4051])
+  nodes.push(nodes[4052])
+  nodes.push(nodes[190])
+  nodes.push(nodes[4054])
+  nodes.push(nodes[4055])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4057])
+  nodes.push(nodes[1])
+  nodes.push(nodes[904])
+  nodes.push(nodes[122])
+  nodes.push(nodes[4126])
+  nodes.push(nodes[4127])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4072])
+  nodes.push(nodes[190])
+  nodes.push(nodes[268])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4082])
+  nodes.push(nodes[190])
+  nodes.push(nodes[190])
+  nodes.push(nodes[4085])
+  nodes.push(nodes[4086])
+  nodes.push(nodes[2])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4089])
+  nodes.push(nodes[4090])
+  nodes.push(nodes[14])
+  nodes.push(nodes[122])
+  nodes.push(nodes[1])
+  nodes.push(nodes[4108])
+  nodes.push(nodes[4109])
+  nodes.push(nodes[4147])
+  nodes.push(nodes[14])
+  nodes.push(nodes[14])
+  nodes.push(nodes[122])
+  nodes.push(nodes[1])
+  nodes.push(nodes[4108])
+  nodes.push(nodes[4153])
+  nodes.push(nodes[4201])
+  nodes.push(nodes[2])
+  nodes.push(nodes[4203])
+  nodes.push(nodes[4322])
+  nodes.push(nodes[4323])
+  nodes.push(nodes[3743])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[1])
+  nodes.push(nodes[2])
+  nodes.push(nodes[2])
+  nodes.push(nodes[3748])
+  nodes.push(nodes[3167])
+  nodes.push(nodes[1])
+  nodes.push(nodes[1])
+  nodes.push(nodes[3752])
+  nodes.push(nodes[3753])
+  nodes.push(nodes[4335])
+  nodes.push(nodes[14])
+  nodes.push(nodes[14])
+  nodes.push(nodes[14])
+  nodes.push(nodes[268])
+  nodes.push(nodes[4257])
+  nodes.push(nodes[268])
+  nodes.push(nodes[4257])
+  nodes.push(nodes[14])
+  nodes.push(nodes[14])
+  nodes.push(nodes[2])
+  nodes.push(nodes[466])
+  nodes.push(nodes[4264])
+  nodes.push(nodes[4348])
+  nodes.push(nodes[4349])
+  nodes.push(nodes[4350])
   nodes.push(
     protocol_object_rule(
       [
         ("version", 7573),
         ("run_ref", 7579),
-        ("explanation", 7696),
-        ("execution_attempts", 7750),
+        ("explanation", 7699),
+        ("execution_attempts", 7753),
+        ("plan_view", 7839),
       ],
       ["version", "run_ref", "explanation"],
       -1,
@@ -13932,11 +14037,11 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("program_definition_cid", 7754),
-        ("parameter_values_cid", 7755),
-        ("check_environment_cid", 7756),
-        ("compiled_plan_cid", 7757),
-        ("logical_map_cid", 7758),
+        ("program_definition_cid", 7843),
+        ("parameter_values_cid", 7844),
+        ("check_environment_cid", 7845),
+        ("compiled_plan_cid", 7846),
+        ("logical_map_cid", 7847),
       ],
       [
         "program_definition_cid", "parameter_values_cid", "check_environment_cid",
@@ -13949,27 +14054,27 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(protocol_string_rule(Some("linked"), [], 0, 0))
   nodes.push(
-    protocol_object_rule([("link_state", 7760)], ["link_state"], -2, 0, None),
+    protocol_object_rule([("link_state", 7849)], ["link_state"], -2, 0, None),
   )
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
-      [("step_id", 7762), ("port_id", 7763)],
+      [("step_id", 7851), ("port_id", 7852)],
       ["step_id", "port_id"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(7764, 1, false, -1))
-  nodes.push(protocol_object_rule([("consuming_ports", 7765)], [], -2, 0, None))
+  nodes.push(protocol_array_rule(7853, 1, false, -1))
+  nodes.push(protocol_object_rule([("consuming_ports", 7854)], [], -2, 0, None))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(protocol_array_rule(7769, 0, false, 0))
-  nodes.push(protocol_object_rule([("consuming_ports", 7770)], [], -2, 0, None))
-  nodes.push(ConditionalRule(7761, 7766, 7771))
+  nodes.push(nodes[7853])
+  nodes.push(protocol_array_rule(7858, 0, false, 0))
+  nodes.push(protocol_object_rule([("consuming_ports", 7859)], [], -2, 0, None))
+  nodes.push(ConditionalRule(7850, 7855, 7860))
   nodes.push(protocol_string_rule(Some("source"), [], 0, 0))
   nodes.push(nodes[4082])
   nodes.push(nodes[190])
@@ -13984,12 +14089,12 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("catalog_cid", 7778),
-        ("connector", 7779),
-        ("contract_cid", 7780),
-        ("resource", 7781),
-        ("selection", 7782),
-        ("view", 7783),
+        ("catalog_cid", 7867),
+        ("connector", 7868),
+        ("contract_cid", 7869),
+        ("resource", 7870),
+        ("selection", 7871),
+        ("view", 7872),
       ],
       [
         "catalog_cid", "connector", "contract_cid", "resource", "selection", "view",
@@ -14003,17 +14108,17 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(protocol_string_rule(None, ["linked", "not_projected"], 0, 0))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(protocol_array_rule(7789, 0, false, -1))
+  nodes.push(nodes[7853])
+  nodes.push(protocol_array_rule(7878, 0, false, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("kind", 7773),
-        ("stage_input", 7777),
-        ("source_view", 7784),
-        ("request_kind", 7785),
-        ("link_state", 7786),
-        ("consuming_ports", 7790),
+        ("kind", 7862),
+        ("stage_input", 7866),
+        ("source_view", 7873),
+        ("request_kind", 7874),
+        ("link_state", 7875),
+        ("consuming_ports", 7879),
       ],
       [
         "kind", "stage_input", "source_view", "request_kind", "link_state", "consuming_ports",
@@ -14023,7 +14128,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([7772, 7791]))
+  nodes.push(AllOfRule([7861, 7880]))
   nodes.push(protocol_string_rule(Some("model_task"), [], 0, 0))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -14034,7 +14139,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
-      [("state", 7798), ("step_id", 7799), ("port_id", 7800)],
+      [("state", 7887), ("step_id", 7888), ("port_id", 7889)],
       ["state", "step_id", "port_id"],
       -1,
       0,
@@ -14045,20 +14150,20 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(protocol_string_rule(Some("no_original_port"), [], 0, 0))
   nodes.push(
     protocol_object_rule(
-      [("state", 7802), ("reason", 7803)],
+      [("state", 7891), ("reason", 7892)],
       ["state", "reason"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([7801, 7804]))
+  nodes.push(protocol_one_of_rule([7890, 7893]))
   nodes.push(nodes[1])
   nodes.push(protocol_string_rule(None, ["field", "parameter"], 0, 0))
   nodes.push(nodes[1])
   nodes.push(
     protocol_object_rule(
-      [("state", 7807), ("name", 7808)],
+      [("state", 7896), ("name", 7897)],
       ["state", "name"],
       -1,
       0,
@@ -14066,25 +14171,25 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
     ),
   )
   nodes.push(protocol_string_rule(Some("redacted"), [], 0, 0))
-  nodes.push(protocol_object_rule([("state", 7810)], ["state"], -1, 0, None))
+  nodes.push(protocol_object_rule([("state", 7899)], ["state"], -1, 0, None))
   nodes.push(nodes[7069])
   nodes.push(nodes[7070])
   nodes.push(nodes[7071])
-  nodes.push(protocol_one_of_rule([7809, 7811, 7814]))
+  nodes.push(protocol_one_of_rule([7898, 7900, 7903]))
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
   nodes.push(nodes[14])
   nodes.push(nodes[6977])
   nodes.push(
     protocol_object_rule(
-      [("role", 7806), ("binding", 7815), ("type", 7819)],
+      [("role", 7895), ("binding", 7904), ("type", 7908)],
       ["role", "binding", "type"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(7820, 0, false, -1))
+  nodes.push(protocol_array_rule(7909, 0, false, -1))
   nodes.push(nodes[1])
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
@@ -14092,25 +14197,25 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[6977])
   nodes.push(
     protocol_object_rule(
-      [("name", 7822), ("type", 7826)],
+      [("name", 7911), ("type", 7915)],
       ["name", "type"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(7827, 0, false, -1))
+  nodes.push(protocol_array_rule(7916, 0, false, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("kind", 7793),
-        ("task_id", 7794),
-        ("task_version", 7795),
-        ("contract_cid", 7796),
-        ("dispatch_unit", 7797),
-        ("producer", 7805),
-        ("input_bindings", 7821),
-        ("output_fields", 7828),
+        ("kind", 7882),
+        ("task_id", 7883),
+        ("task_version", 7884),
+        ("contract_cid", 7885),
+        ("dispatch_unit", 7886),
+        ("producer", 7894),
+        ("input_bindings", 7910),
+        ("output_fields", 7917),
       ],
       [
         "kind", "task_id", "task_version", "contract_cid", "dispatch_unit", "producer",
@@ -14127,18 +14232,18 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[7026])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7801])
+  nodes.push(nodes[7890])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7803])
-  nodes.push(nodes[7804])
-  nodes.push(nodes[7805])
+  nodes.push(nodes[7892])
+  nodes.push(nodes[7893])
+  nodes.push(nodes[7894])
   nodes.push(
     protocol_object_rule(
       [
-        ("kind", 7830),
-        ("name", 7831),
-        ("stage_ordinal", 7832),
-        ("producer", 7840),
+        ("kind", 7919),
+        ("name", 7920),
+        ("stage_ordinal", 7921),
+        ("producer", 7929),
       ],
       ["kind", "name", "stage_ordinal", "producer"],
       -1,
@@ -14151,7 +14256,7 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
   nodes.push(
-    protocol_object_rule([("declaration", 7845)], ["declaration"], -2, 0, None),
+    protocol_object_rule([("declaration", 7934)], ["declaration"], -2, 0, None),
   )
   nodes.push(nodes[7069])
   nodes.push(
@@ -14159,28 +14264,28 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(
     protocol_object_rule(
-      [("state", 7847), ("reason", 7848)],
+      [("state", 7936), ("reason", 7937)],
       ["state", "reason"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_object_rule([("write_fields", 7849)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("write_fields", 7938)], [], -2, 0, None))
   nodes.push(protocol_string_rule(Some("declared"), [], 0, 0))
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(
     protocol_object_rule(
-      [("state", 7851), ("fields", 7853)],
+      [("state", 7940), ("fields", 7942)],
       ["state", "fields"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_object_rule([("write_fields", 7854)], [], -2, 0, None))
-  nodes.push(ConditionalRule(7846, 7850, 7855))
+  nodes.push(protocol_object_rule([("write_fields", 7943)], [], -2, 0, None))
+  nodes.push(ConditionalRule(7935, 7939, 7944))
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
   nodes.push(nodes[2418])
@@ -14217,61 +14322,65 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2479])
   nodes.push(nodes[6948])
   nodes.push(nodes[6949])
-  nodes.push(nodes[7851])
+  nodes.push(nodes[7940])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
-  nodes.push(nodes[7854])
+  nodes.push(nodes[7943])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7848])
-  nodes.push(nodes[7849])
-  nodes.push(protocol_one_of_rule([7896, 7899]))
+  nodes.push(nodes[7937])
+  nodes.push(nodes[7938])
+  nodes.push(protocol_one_of_rule([7985, 7988]))
   nodes.push(
     protocol_object_rule(
-      [("declaration", 7892), ("write_fields", 7900)],
+      [("declaration", 7981), ("write_fields", 7989)],
       ["declaration", "write_fields"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(AllOfRule([7856, 7901]))
-  nodes.push(protocol_array_rule(7902, 1, false, 64))
+  nodes.push(AllOfRule([7945, 7990]))
+  nodes.push(protocol_array_rule(7991, 1, false, 64))
   nodes.push(
     protocol_object_rule(
-      [("kind", 7842), ("unit_id", 7843), ("members", 7903)],
+      [("kind", 7931), ("unit_id", 7932), ("members", 7992)],
       ["kind", "unit_id", "members"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([7792, 7829, 7841, 7904]))
-  nodes.push(protocol_array_rule(7905, 0, false, -1))
+  nodes.push(protocol_one_of_rule([7881, 7918, 7930, 7993]))
+  nodes.push(protocol_array_rule(7994, 0, false, -1))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[2])
+}
+
+///|
+fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit {
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[14])
   nodes.push(
     protocol_object_rule(
-      [("producer", 7909), ("consumer", 7912), ("result_projection", 7913)],
+      [("producer", 7998), ("consumer", 8001), ("result_projection", 8002)],
       ["producer", "consumer", "result_projection"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(7914, 0, false, -1))
+  nodes.push(protocol_array_rule(8003, 0, false, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 7752),
-        ("disclosure", 7753),
-        ("binding", 7759),
-        ("items", 7906),
-        ("stage_result_links", 7915),
+        ("version", 7841),
+        ("disclosure", 7842),
+        ("binding", 7848),
+        ("items", 7995),
+        ("stage_result_links", 8004),
       ],
       ["version", "disclosure", "binding", "items"],
       -1,
@@ -14364,10 +14473,6 @@ fn generated_protocol_schema_nodes_7(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[14])
   nodes.push(nodes[2])
   nodes.push(nodes[466])
-}
-
-///|
-fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit {
   nodes.push(nodes[4264])
   nodes.push(nodes[4348])
   nodes.push(nodes[4349])
@@ -14525,7 +14630,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[6971])
   nodes.push(nodes[6972])
   nodes.push(nodes[6973])
-  nodes.push(protocol_one_of_rule([8003, 8156]))
+  nodes.push(protocol_one_of_rule([8092, 8245]))
   nodes.push(nodes[7256])
   nodes.push(nodes[7257])
   nodes.push(nodes[2])
@@ -14637,28 +14742,28 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[7364])
   nodes.push(nodes[2])
   nodes.push(nodes[7366])
-  nodes.push(nodes[7752])
+  nodes.push(nodes[7841])
   nodes.push(nodes[7257])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7759])
-  nodes.push(nodes[7760])
-  nodes.push(nodes[7761])
+  nodes.push(nodes[7848])
+  nodes.push(nodes[7849])
+  nodes.push(nodes[7850])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7765])
-  nodes.push(nodes[7766])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7854])
+  nodes.push(nodes[7855])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7770])
-  nodes.push(nodes[7771])
-  nodes.push(nodes[7772])
-  nodes.push(nodes[7773])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7859])
+  nodes.push(nodes[7860])
+  nodes.push(nodes[7861])
+  nodes.push(nodes[7862])
   nodes.push(nodes[4082])
   nodes.push(nodes[190])
   nodes.push(nodes[190])
@@ -14667,81 +14772,81 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
-  nodes.push(nodes[7782])
+  nodes.push(nodes[7871])
   nodes.push(nodes[1])
-  nodes.push(nodes[7784])
-  nodes.push(nodes[7785])
-  nodes.push(nodes[7786])
+  nodes.push(nodes[7873])
+  nodes.push(nodes[7874])
+  nodes.push(nodes[7875])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7790])
-  nodes.push(nodes[7791])
-  nodes.push(nodes[7792])
-  nodes.push(nodes[7793])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7879])
+  nodes.push(nodes[7880])
+  nodes.push(nodes[7881])
+  nodes.push(nodes[7882])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[7797])
+  nodes.push(nodes[7886])
   nodes.push(nodes[7026])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7801])
+  nodes.push(nodes[7890])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7803])
-  nodes.push(nodes[7804])
-  nodes.push(nodes[7805])
+  nodes.push(nodes[7892])
+  nodes.push(nodes[7893])
+  nodes.push(nodes[7894])
   nodes.push(nodes[1])
-  nodes.push(nodes[7807])
+  nodes.push(nodes[7896])
   nodes.push(nodes[1])
-  nodes.push(nodes[7809])
-  nodes.push(nodes[7810])
-  nodes.push(nodes[7811])
+  nodes.push(nodes[7898])
+  nodes.push(nodes[7899])
+  nodes.push(nodes[7900])
   nodes.push(nodes[7069])
   nodes.push(nodes[7070])
   nodes.push(nodes[7071])
-  nodes.push(nodes[7815])
+  nodes.push(nodes[7904])
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
   nodes.push(nodes[14])
   nodes.push(nodes[6977])
-  nodes.push(nodes[7820])
-  nodes.push(nodes[7821])
+  nodes.push(nodes[7909])
+  nodes.push(nodes[7910])
   nodes.push(nodes[1])
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
   nodes.push(nodes[14])
   nodes.push(nodes[6977])
-  nodes.push(nodes[7827])
-  nodes.push(nodes[7828])
-  nodes.push(nodes[7829])
+  nodes.push(nodes[7916])
+  nodes.push(nodes[7917])
+  nodes.push(nodes[7918])
   nodes.push(nodes[6938])
   nodes.push(nodes[1])
   nodes.push(nodes[190])
   nodes.push(nodes[7026])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7801])
+  nodes.push(nodes[7890])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7803])
-  nodes.push(nodes[7804])
-  nodes.push(nodes[7805])
-  nodes.push(nodes[7841])
+  nodes.push(nodes[7892])
+  nodes.push(nodes[7893])
+  nodes.push(nodes[7894])
+  nodes.push(nodes[7930])
   nodes.push(nodes[3815])
   nodes.push(nodes[1])
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
-  nodes.push(nodes[7846])
+  nodes.push(nodes[7935])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7848])
-  nodes.push(nodes[7849])
-  nodes.push(nodes[7850])
-  nodes.push(nodes[7851])
+  nodes.push(nodes[7937])
+  nodes.push(nodes[7938])
+  nodes.push(nodes[7939])
+  nodes.push(nodes[7940])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
-  nodes.push(nodes[7854])
-  nodes.push(nodes[7855])
-  nodes.push(nodes[7856])
+  nodes.push(nodes[7943])
+  nodes.push(nodes[7944])
+  nodes.push(nodes[7945])
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
   nodes.push(nodes[2418])
@@ -14778,30 +14883,30 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2479])
   nodes.push(nodes[6948])
   nodes.push(nodes[6949])
-  nodes.push(nodes[7851])
+  nodes.push(nodes[7940])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
-  nodes.push(nodes[7854])
+  nodes.push(nodes[7943])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7848])
-  nodes.push(nodes[7849])
-  nodes.push(nodes[7900])
-  nodes.push(nodes[7901])
-  nodes.push(nodes[7902])
-  nodes.push(nodes[7903])
-  nodes.push(nodes[7904])
-  nodes.push(nodes[7905])
-  nodes.push(nodes[7906])
+  nodes.push(nodes[7937])
+  nodes.push(nodes[7938])
+  nodes.push(nodes[7989])
+  nodes.push(nodes[7990])
+  nodes.push(nodes[7991])
+  nodes.push(nodes[7992])
+  nodes.push(nodes[7993])
+  nodes.push(nodes[7994])
+  nodes.push(nodes[7995])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[14])
-  nodes.push(nodes[7914])
-  nodes.push(nodes[7915])
-  nodes.push(nodes[7916])
+  nodes.push(nodes[8003])
+  nodes.push(nodes[8004])
+  nodes.push(nodes[8005])
   nodes.push(nodes[2])
   nodes.push(nodes[6803])
   nodes.push(nodes[6804])
@@ -14821,11 +14926,11 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 7917),
-        ("plan", 8157),
-        ("facts", 8268),
-        ("context", 8433),
-        ("source_pushdown", 8449),
+        ("version", 8006),
+        ("plan", 8246),
+        ("facts", 8357),
+        ("context", 8522),
+        ("source_pushdown", 8538),
       ],
       ["version", "plan", "facts", "context"],
       -1,
@@ -14848,7 +14953,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[3989])
   nodes.push(nodes[7026])
-  nodes.push(nodes[7917])
+  nodes.push(nodes[8006])
   nodes.push(nodes[4265])
   nodes.push(nodes[4266])
   nodes.push(nodes[4267])
@@ -15046,28 +15151,28 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[7364])
   nodes.push(nodes[2])
   nodes.push(nodes[7366])
-  nodes.push(nodes[7752])
+  nodes.push(nodes[7841])
   nodes.push(nodes[7257])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7759])
-  nodes.push(nodes[7760])
-  nodes.push(nodes[7761])
+  nodes.push(nodes[7848])
+  nodes.push(nodes[7849])
+  nodes.push(nodes[7850])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7765])
-  nodes.push(nodes[7766])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7854])
+  nodes.push(nodes[7855])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7770])
-  nodes.push(nodes[7771])
-  nodes.push(nodes[7772])
-  nodes.push(nodes[7773])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7859])
+  nodes.push(nodes[7860])
+  nodes.push(nodes[7861])
+  nodes.push(nodes[7862])
   nodes.push(nodes[4082])
   nodes.push(nodes[190])
   nodes.push(nodes[190])
@@ -15076,81 +15181,81 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
-  nodes.push(nodes[7782])
+  nodes.push(nodes[7871])
   nodes.push(nodes[1])
-  nodes.push(nodes[7784])
-  nodes.push(nodes[7785])
-  nodes.push(nodes[7786])
+  nodes.push(nodes[7873])
+  nodes.push(nodes[7874])
+  nodes.push(nodes[7875])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
-  nodes.push(nodes[7790])
-  nodes.push(nodes[7791])
-  nodes.push(nodes[7792])
-  nodes.push(nodes[7793])
+  nodes.push(nodes[7853])
+  nodes.push(nodes[7879])
+  nodes.push(nodes[7880])
+  nodes.push(nodes[7881])
+  nodes.push(nodes[7882])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[7797])
+  nodes.push(nodes[7886])
   nodes.push(nodes[7026])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7801])
+  nodes.push(nodes[7890])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7803])
-  nodes.push(nodes[7804])
-  nodes.push(nodes[7805])
+  nodes.push(nodes[7892])
+  nodes.push(nodes[7893])
+  nodes.push(nodes[7894])
   nodes.push(nodes[1])
-  nodes.push(nodes[7807])
+  nodes.push(nodes[7896])
   nodes.push(nodes[1])
-  nodes.push(nodes[7809])
-  nodes.push(nodes[7810])
-  nodes.push(nodes[7811])
+  nodes.push(nodes[7898])
+  nodes.push(nodes[7899])
+  nodes.push(nodes[7900])
   nodes.push(nodes[7069])
   nodes.push(nodes[7070])
   nodes.push(nodes[7071])
-  nodes.push(nodes[7815])
+  nodes.push(nodes[7904])
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
   nodes.push(nodes[14])
   nodes.push(nodes[6977])
-  nodes.push(nodes[7820])
-  nodes.push(nodes[7821])
+  nodes.push(nodes[7909])
+  nodes.push(nodes[7910])
   nodes.push(nodes[1])
   nodes.push(nodes[6974])
   nodes.push(nodes[6975])
   nodes.push(nodes[14])
   nodes.push(nodes[6977])
-  nodes.push(nodes[7827])
-  nodes.push(nodes[7828])
-  nodes.push(nodes[7829])
+  nodes.push(nodes[7916])
+  nodes.push(nodes[7917])
+  nodes.push(nodes[7918])
   nodes.push(nodes[6938])
   nodes.push(nodes[1])
   nodes.push(nodes[190])
   nodes.push(nodes[7026])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7801])
+  nodes.push(nodes[7890])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7803])
-  nodes.push(nodes[7804])
-  nodes.push(nodes[7805])
-  nodes.push(nodes[7841])
+  nodes.push(nodes[7892])
+  nodes.push(nodes[7893])
+  nodes.push(nodes[7894])
+  nodes.push(nodes[7930])
   nodes.push(nodes[3815])
   nodes.push(nodes[1])
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
-  nodes.push(nodes[7846])
+  nodes.push(nodes[7935])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7848])
-  nodes.push(nodes[7849])
-  nodes.push(nodes[7850])
-  nodes.push(nodes[7851])
+  nodes.push(nodes[7937])
+  nodes.push(nodes[7938])
+  nodes.push(nodes[7939])
+  nodes.push(nodes[7940])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
-  nodes.push(nodes[7854])
-  nodes.push(nodes[7855])
-  nodes.push(nodes[7856])
+  nodes.push(nodes[7943])
+  nodes.push(nodes[7944])
+  nodes.push(nodes[7945])
   nodes.push(nodes[2418])
   nodes.push(nodes[6915])
   nodes.push(nodes[2418])
@@ -15187,33 +15292,33 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2479])
   nodes.push(nodes[6948])
   nodes.push(nodes[6949])
-  nodes.push(nodes[7851])
+  nodes.push(nodes[7940])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
-  nodes.push(nodes[7854])
+  nodes.push(nodes[7943])
   nodes.push(nodes[7069])
-  nodes.push(nodes[7848])
-  nodes.push(nodes[7849])
-  nodes.push(nodes[7900])
-  nodes.push(nodes[7901])
-  nodes.push(nodes[7902])
-  nodes.push(nodes[7903])
-  nodes.push(nodes[7904])
-  nodes.push(nodes[7905])
-  nodes.push(nodes[7906])
+  nodes.push(nodes[7937])
+  nodes.push(nodes[7938])
+  nodes.push(nodes[7989])
+  nodes.push(nodes[7990])
+  nodes.push(nodes[7991])
+  nodes.push(nodes[7992])
+  nodes.push(nodes[7993])
+  nodes.push(nodes[7994])
+  nodes.push(nodes[7995])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[7764])
+  nodes.push(nodes[7853])
   nodes.push(nodes[14])
-  nodes.push(nodes[7914])
-  nodes.push(nodes[7915])
-  nodes.push(nodes[7916])
+  nodes.push(nodes[8003])
+  nodes.push(nodes[8004])
+  nodes.push(nodes[8005])
   nodes.push(
     protocol_object_rule(
-      [("version", 8459), ("plan", 8545), ("facts", 8656), ("context", 8821)],
+      [("version", 8548), ("plan", 8634), ("facts", 8745), ("context", 8910)],
       ["version", "plan", "facts", "context"],
       -1,
       0,
@@ -15222,7 +15327,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(
     protocol_object_rule(
-      [("state", 8458), ("view", 8822)],
+      [("state", 8547), ("view", 8911)],
       ["state", "view"],
       -1,
       0,
@@ -15233,17 +15338,17 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(protocol_string_rule(Some("not_retained"), [], 0, 0))
   nodes.push(
     protocol_object_rule(
-      [("state", 8824), ("reason", 8825)],
+      [("state", 8913), ("reason", 8914)],
       ["state", "reason"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([8823, 8826]))
+  nodes.push(protocol_one_of_rule([8912, 8915]))
   nodes.push(
     protocol_object_rule(
-      [("version", 8451), ("run_ref", 8457), ("explanation", 8827)],
+      [("version", 8540), ("run_ref", 8546), ("explanation", 8916)],
       ["version", "run_ref", "explanation"],
       -1,
       0,
@@ -15251,14 +15356,14 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
     ),
   )
   nodes.push(protocol_string_rule(Some("structured_generate"), [], 0, 0))
-  nodes.push(protocol_object_rule([("kind", 8829)], [], -2, 0, None))
-  nodes.push(protocol_object_rule([("task", 8830)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("kind", 8918)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("task", 8919)], [], -2, 0, None))
   nodes.push(nodes[122])
   nodes.push(protocol_string_rule(Some("generation_finish"), [], 0, 0))
-  nodes.push(protocol_object_rule([("basis", 8833)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("basis", 8922)], [], -2, 0, None))
   nodes.push(
     protocol_object_rule(
-      [("probability", 8832), ("completion", 8834)],
+      [("probability", 8921), ("completion", 8923)],
       [],
       -2,
       0,
@@ -15266,18 +15371,18 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
     ),
   )
   nodes.push(nodes[81])
-  nodes.push(protocol_object_rule([("probability", 8836)], [], -2, 0, None))
-  nodes.push(ConditionalRule(8831, 8835, 8837))
+  nodes.push(protocol_object_rule([("probability", 8925)], [], -2, 0, None))
+  nodes.push(ConditionalRule(8920, 8924, 8926))
   nodes.push(protocol_string_rule(Some("native_decision"), [], 0, 0))
-  nodes.push(protocol_object_rule([("basis", 8839)], [], -2, 0, None))
-  nodes.push(protocol_object_rule([("completion", 8840)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("basis", 8928)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("completion", 8929)], [], -2, 0, None))
   nodes.push(protocol_string_rule(Some("decision"), [], 0, 0))
-  nodes.push(protocol_object_rule([("kind", 8842)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("kind", 8931)], [], -2, 0, None))
   nodes.push(protocol_string_rule(Some("native"), [], 0, 0))
-  nodes.push(protocol_object_rule([("source", 8844)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("source", 8933)], [], -2, 0, None))
   nodes.push(
     protocol_object_rule(
-      [("task", 8843), ("probability", 8845)],
+      [("task", 8932), ("probability", 8934)],
       [],
       -2,
       0,
@@ -15285,7 +15390,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
     ),
   )
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(8841, 8846, 8847))
+  nodes.push(ConditionalRule(8930, 8935, 8936))
   nodes.push(
     protocol_string_rule(Some("actql-model-response-profile/0.1"), [], 0, 0),
   )
@@ -15303,10 +15408,10 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("package", 8857),
-        ("version", 8858),
-        ("interface", 8859),
-        ("lock_artifact_cid", 8860),
+        ("package", 8946),
+        ("version", 8947),
+        ("interface", 8948),
+        ("lock_artifact_cid", 8949),
       ],
       ["package", "version", "interface", "lock_artifact_cid"],
       -1,
@@ -15314,17 +15419,17 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([8856, 8861]))
+  nodes.push(protocol_one_of_rule([8945, 8950]))
   nodes.push(
     protocol_object_rule(
       [
-        ("builder_id", 8850),
-        ("builder_revision", 8851),
-        ("codec_id", 8852),
-        ("codec_revision", 8853),
-        ("build_artifact_cid", 8854),
-        ("port_abi", 8855),
-        ("sdk", 8862),
+        ("builder_id", 8939),
+        ("builder_revision", 8940),
+        ("codec_id", 8941),
+        ("codec_revision", 8942),
+        ("build_artifact_cid", 8943),
+        ("port_abi", 8944),
+        ("sdk", 8951),
       ],
       [
         "builder_id", "builder_revision", "codec_id", "codec_revision", "build_artifact_cid",
@@ -15340,7 +15445,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2521])
   nodes.push(
     protocol_object_rule(
-      [("endpoint", 8864), ("method", 8865), ("streaming", 8866)],
+      [("endpoint", 8953), ("method", 8954), ("streaming", 8955)],
       ["endpoint", "method", "streaming"],
       -1,
       0,
@@ -15356,10 +15461,10 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("contract_cid", 8868),
-        ("kind", 8869),
-        ("input_schema_cid", 8870),
-        ("output_schema_cid", 8871),
+        ("contract_cid", 8957),
+        ("kind", 8958),
+        ("input_schema_cid", 8959),
+        ("output_schema_cid", 8960),
       ],
       ["contract_cid", "kind", "input_schema_cid", "output_schema_cid"],
       -1,
@@ -15379,13 +15484,13 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("validator_id", 8873),
-        ("validator_revision", 8874),
-        ("validator_artifact_cid", 8875),
-        ("basis", 8876),
-        ("transport_eof", 8877),
-        ("endpoint_envelope", 8878),
-        ("output_contract", 8879),
+        ("validator_id", 8962),
+        ("validator_revision", 8963),
+        ("validator_artifact_cid", 8964),
+        ("basis", 8965),
+        ("transport_eof", 8966),
+        ("endpoint_envelope", 8967),
+        ("output_contract", 8968),
       ],
       [
         "validator_id", "validator_revision", "validator_artifact_cid", "basis",
@@ -15401,14 +15506,14 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
-      [("source", 8882), ("validation_profile_cid", 8883)],
+      [("source", 8971), ("validation_profile_cid", 8972)],
       ["source", "validation_profile_cid"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([8881, 8884]))
+  nodes.push(protocol_one_of_rule([8970, 8973]))
   nodes.push(
     protocol_string_rule(
       None,
@@ -15420,7 +15525,7 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
       0,
     ),
   )
-  nodes.push(protocol_array_rule(8886, 0, true, 8))
+  nodes.push(protocol_array_rule(8975, 0, true, 8))
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
@@ -15435,25 +15540,25 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(protocol_integer_rule(Some(1L), Some(4L)))
-  nodes.push(nodes[8901])
+  nodes.push(nodes[8990])
   nodes.push(
     protocol_object_rule(
       [
-        ("request_bytes", 8888),
-        ("response_bytes", 8889),
-        ("chunk_bytes", 8890),
-        ("chunks", 8891),
-        ("header_bytes", 8892),
-        ("metadata_bytes", 8893),
-        ("metadata_nodes", 8894),
-        ("metadata_depth", 8895),
-        ("parse_nodes", 8896),
-        ("parse_depth", 8897),
-        ("parse_work", 8898),
-        ("adapter_holding_bytes", 8899),
-        ("adapter_workspace_bytes", 8900),
-        ("active_slots", 8901),
-        ("unsettled_slots", 8902),
+        ("request_bytes", 8977),
+        ("response_bytes", 8978),
+        ("chunk_bytes", 8979),
+        ("chunks", 8980),
+        ("header_bytes", 8981),
+        ("metadata_bytes", 8982),
+        ("metadata_nodes", 8983),
+        ("metadata_depth", 8984),
+        ("parse_nodes", 8985),
+        ("parse_depth", 8986),
+        ("parse_work", 8987),
+        ("adapter_holding_bytes", 8988),
+        ("adapter_workspace_bytes", 8989),
+        ("active_slots", 8990),
+        ("unsettled_slots", 8991),
       ],
       [
         "request_bytes", "response_bytes", "chunk_bytes", "chunks", "header_bytes",
@@ -15473,6 +15578,10 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
+}
+
+///|
+fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit {
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
@@ -15480,17 +15589,17 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("model_requests", 8904),
-        ("retry", 8905),
-        ("fallback", 8906),
-        ("hedging", 8907),
-        ("tools", 8908),
-        ("repair", 8909),
-        ("cache", 8910),
-        ("media_fetch", 8911),
-        ("workflow_restore", 8912),
-        ("sdk_telemetry", 8913),
-        ("redirect", 8914),
+        ("model_requests", 8993),
+        ("retry", 8994),
+        ("fallback", 8995),
+        ("hedging", 8996),
+        ("tools", 8997),
+        ("repair", 8998),
+        ("cache", 8999),
+        ("media_fetch", 9000),
+        ("workflow_restore", 9001),
+        ("sdk_telemetry", 9002),
+        ("redirect", 9003),
       ],
       [
         "model_requests", "retry", "fallback", "hedging", "tools", "repair", "cache",
@@ -15504,15 +15613,15 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 8849),
-        ("adapter", 8863),
-        ("operation", 8867),
-        ("task", 8872),
-        ("completion", 8880),
-        ("probability", 8885),
-        ("observations", 8887),
-        ("limits", 8903),
-        ("controls", 8915),
+        ("version", 8938),
+        ("adapter", 8952),
+        ("operation", 8956),
+        ("task", 8961),
+        ("completion", 8969),
+        ("probability", 8974),
+        ("observations", 8976),
+        ("limits", 8992),
+        ("controls", 9004),
       ],
       [
         "version", "adapter", "operation", "task", "completion", "probability", "observations",
@@ -15523,66 +15632,66 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([8838, 8848, 8916]))
-  nodes.push(nodes[8829])
-  nodes.push(nodes[8830])
-  nodes.push(nodes[8831])
+  nodes.push(AllOfRule([8927, 8937, 9005]))
+  nodes.push(nodes[8918])
+  nodes.push(nodes[8919])
+  nodes.push(nodes[8920])
   nodes.push(nodes[122])
-  nodes.push(nodes[8833])
-  nodes.push(nodes[8834])
-  nodes.push(nodes[8835])
+  nodes.push(nodes[8922])
+  nodes.push(nodes[8923])
+  nodes.push(nodes[8924])
   nodes.push(nodes[81])
-  nodes.push(nodes[8837])
-  nodes.push(nodes[8838])
-  nodes.push(nodes[8839])
-  nodes.push(nodes[8840])
-  nodes.push(nodes[8841])
-  nodes.push(nodes[8842])
-  nodes.push(nodes[8843])
-  nodes.push(nodes[8844])
-  nodes.push(nodes[8845])
-  nodes.push(nodes[8846])
+  nodes.push(nodes[8926])
+  nodes.push(nodes[8927])
+  nodes.push(nodes[8928])
+  nodes.push(nodes[8929])
+  nodes.push(nodes[8930])
+  nodes.push(nodes[8931])
+  nodes.push(nodes[8932])
+  nodes.push(nodes[8933])
+  nodes.push(nodes[8934])
+  nodes.push(nodes[8935])
   nodes.push(nodes[270])
-  nodes.push(nodes[8848])
-  nodes.push(nodes[8849])
+  nodes.push(nodes[8937])
+  nodes.push(nodes[8938])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[8855])
+  nodes.push(nodes[8944])
   nodes.push(nodes[122])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[8859])
+  nodes.push(nodes[8948])
   nodes.push(nodes[2])
-  nodes.push(nodes[8861])
-  nodes.push(nodes[8862])
-  nodes.push(nodes[8863])
+  nodes.push(nodes[8950])
+  nodes.push(nodes[8951])
+  nodes.push(nodes[8952])
   nodes.push(nodes[1])
-  nodes.push(nodes[8865])
+  nodes.push(nodes[8954])
   nodes.push(nodes[2521])
-  nodes.push(nodes[8867])
+  nodes.push(nodes[8956])
   nodes.push(nodes[2])
-  nodes.push(nodes[8869])
+  nodes.push(nodes[8958])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[8872])
+  nodes.push(nodes[8961])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[8876])
+  nodes.push(nodes[8965])
   nodes.push(nodes[466])
   nodes.push(nodes[466])
   nodes.push(nodes[466])
-  nodes.push(nodes[8880])
+  nodes.push(nodes[8969])
   nodes.push(nodes[122])
-  nodes.push(nodes[8882])
+  nodes.push(nodes[8971])
   nodes.push(nodes[2])
-  nodes.push(nodes[8884])
-  nodes.push(nodes[8885])
-  nodes.push(nodes[8886])
-  nodes.push(nodes[8887])
+  nodes.push(nodes[8973])
+  nodes.push(nodes[8974])
+  nodes.push(nodes[8975])
+  nodes.push(nodes[8976])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
@@ -15596,9 +15705,9 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
-  nodes.push(nodes[8901])
-  nodes.push(nodes[8901])
-  nodes.push(nodes[8903])
+  nodes.push(nodes[8990])
+  nodes.push(nodes[8990])
+  nodes.push(nodes[8992])
   nodes.push(nodes[408])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
@@ -15606,29 +15715,25 @@ fn generated_protocol_schema_nodes_8(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
-}
-
-///|
-fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit {
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
   nodes.push(nodes[2521])
-  nodes.push(nodes[8915])
+  nodes.push(nodes[9004])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 8938),
-        ("adapter", 8952),
-        ("operation", 8956),
-        ("task", 8961),
-        ("completion", 8969),
-        ("probability", 8974),
-        ("observations", 8976),
-        ("limits", 8992),
-        ("controls", 9004),
-        ("self_cid", 9005),
+        ("version", 9027),
+        ("adapter", 9041),
+        ("operation", 9045),
+        ("task", 9050),
+        ("completion", 9058),
+        ("probability", 9063),
+        ("observations", 9065),
+        ("limits", 9081),
+        ("controls", 9093),
+        ("self_cid", 9094),
       ],
       [
         "version", "adapter", "operation", "task", "completion", "probability", "observations",
@@ -15639,7 +15744,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([8927, 8937, 9006]))
+  nodes.push(AllOfRule([9016, 9026, 9095]))
   nodes.push(
     protocol_string_rule(Some("actql-model-raw-capture-policy/0.1"), [], 0, 0),
   )
@@ -15661,22 +15766,22 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9008),
-        ("purpose", 9009),
-        ("run_definition_cid", 9010),
-        ("scope_cid", 9011),
-        ("model_task_cid", 9012),
-        ("response_profile_cid", 9013),
-        ("store_authority_cid", 9014),
-        ("effective_data_policy_cid", 9015),
-        ("retention_contract_cid", 9016),
-        ("metadata_retention_policy_cid", 9017),
-        ("clock_contract_cid", 9018),
-        ("selected_at", 9019),
-        ("available_until", 9020),
-        ("delete_by", 9021),
-        ("extension_ceiling_at", 9022),
-        ("metadata_delete_by", 9023),
+        ("version", 9097),
+        ("purpose", 9098),
+        ("run_definition_cid", 9099),
+        ("scope_cid", 9100),
+        ("model_task_cid", 9101),
+        ("response_profile_cid", 9102),
+        ("store_authority_cid", 9103),
+        ("effective_data_policy_cid", 9104),
+        ("retention_contract_cid", 9105),
+        ("metadata_retention_policy_cid", 9106),
+        ("clock_contract_cid", 9107),
+        ("selected_at", 9108),
+        ("available_until", 9109),
+        ("delete_by", 9110),
+        ("extension_ceiling_at", 9111),
+        ("metadata_delete_by", 9112),
       ],
       [
         "version", "purpose", "run_definition_cid", "scope_cid", "model_task_cid",
@@ -15689,8 +15794,8 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(nodes[9008])
-  nodes.push(nodes[9009])
+  nodes.push(nodes[9097])
+  nodes.push(nodes[9098])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -15709,23 +15814,23 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9025),
-        ("purpose", 9026),
-        ("run_definition_cid", 9027),
-        ("scope_cid", 9028),
-        ("model_task_cid", 9029),
-        ("response_profile_cid", 9030),
-        ("store_authority_cid", 9031),
-        ("effective_data_policy_cid", 9032),
-        ("retention_contract_cid", 9033),
-        ("metadata_retention_policy_cid", 9034),
-        ("clock_contract_cid", 9035),
-        ("self_cid", 9036),
-        ("selected_at", 9037),
-        ("available_until", 9038),
-        ("delete_by", 9039),
-        ("extension_ceiling_at", 9040),
-        ("metadata_delete_by", 9041),
+        ("version", 9114),
+        ("purpose", 9115),
+        ("run_definition_cid", 9116),
+        ("scope_cid", 9117),
+        ("model_task_cid", 9118),
+        ("response_profile_cid", 9119),
+        ("store_authority_cid", 9120),
+        ("effective_data_policy_cid", 9121),
+        ("retention_contract_cid", 9122),
+        ("metadata_retention_policy_cid", 9123),
+        ("clock_contract_cid", 9124),
+        ("self_cid", 9125),
+        ("selected_at", 9126),
+        ("available_until", 9127),
+        ("delete_by", 9128),
+        ("extension_ceiling_at", 9129),
+        ("metadata_delete_by", 9130),
       ],
       [
         "version", "purpose", "run_definition_cid", "scope_cid", "model_task_cid",
@@ -15760,22 +15865,22 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9043),
-        ("run_definition_cid", 9044),
-        ("scope_cid", 9045),
-        ("slot_cid", 9046),
-        ("attempt_cid", 9047),
-        ("response_profile_cid", 9048),
-        ("store_authority_cid", 9049),
-        ("effective_data_policy_cid", 9050),
-        ("raw_capture_policy_cid", 9051),
-        ("content_cid", 9052),
-        ("attempt", 9053),
-        ("phase", 9054),
-        ("byte_count", 9055),
-        ("http_status", 9056),
-        ("transport_eof", 9057),
-        ("observed_at", 9058),
+        ("version", 9132),
+        ("run_definition_cid", 9133),
+        ("scope_cid", 9134),
+        ("slot_cid", 9135),
+        ("attempt_cid", 9136),
+        ("response_profile_cid", 9137),
+        ("store_authority_cid", 9138),
+        ("effective_data_policy_cid", 9139),
+        ("raw_capture_policy_cid", 9140),
+        ("content_cid", 9141),
+        ("attempt", 9142),
+        ("phase", 9143),
+        ("byte_count", 9144),
+        ("http_status", 9145),
+        ("transport_eof", 9146),
+        ("observed_at", 9147),
       ],
       [
         "version", "run_definition_cid", "scope_cid", "slot_cid", "attempt_cid",
@@ -15788,7 +15893,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(nodes[9043])
+  nodes.push(nodes[9132])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -15800,7 +15905,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[408])
-  nodes.push(nodes[9054])
+  nodes.push(nodes[9143])
   nodes.push(nodes[190])
   nodes.push(nodes[3023])
   nodes.push(nodes[14])
@@ -15808,23 +15913,23 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9060),
-        ("run_definition_cid", 9061),
-        ("scope_cid", 9062),
-        ("slot_cid", 9063),
-        ("attempt_cid", 9064),
-        ("response_profile_cid", 9065),
-        ("store_authority_cid", 9066),
-        ("effective_data_policy_cid", 9067),
-        ("raw_capture_policy_cid", 9068),
-        ("content_cid", 9069),
-        ("self_cid", 9070),
-        ("attempt", 9071),
-        ("phase", 9072),
-        ("byte_count", 9073),
-        ("http_status", 9074),
-        ("transport_eof", 9075),
-        ("observed_at", 9076),
+        ("version", 9149),
+        ("run_definition_cid", 9150),
+        ("scope_cid", 9151),
+        ("slot_cid", 9152),
+        ("attempt_cid", 9153),
+        ("response_profile_cid", 9154),
+        ("store_authority_cid", 9155),
+        ("effective_data_policy_cid", 9156),
+        ("raw_capture_policy_cid", 9157),
+        ("content_cid", 9158),
+        ("self_cid", 9159),
+        ("attempt", 9160),
+        ("phase", 9161),
+        ("byte_count", 9162),
+        ("http_status", 9163),
+        ("transport_eof", 9164),
+        ("observed_at", 9165),
       ],
       [
         "version", "run_definition_cid", "scope_cid", "slot_cid", "attempt_cid",
@@ -15855,12 +15960,12 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9078),
-        ("store_contract_wire", 9081),
-        ("store_contract_cid", 9082),
-        ("store_authority_cid", 9083),
-        ("key_generation_cid", 9084),
-        ("private_namespace", 9085),
+        ("version", 9167),
+        ("store_contract_wire", 9170),
+        ("store_contract_cid", 9171),
+        ("store_authority_cid", 9172),
+        ("key_generation_cid", 9173),
+        ("private_namespace", 9174),
       ],
       [
         "version", "store_contract_wire", "store_contract_cid", "store_authority_cid",
@@ -15871,25 +15976,25 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(nodes[9078])
+  nodes.push(nodes[9167])
   nodes.push(nodes[451])
   nodes.push(nodes[1])
   nodes.push(nodes[453])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9085])
+  nodes.push(nodes[9174])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9087),
-        ("store_contract_wire", 9090),
-        ("store_contract_cid", 9091),
-        ("store_authority_cid", 9092),
-        ("key_generation_cid", 9093),
-        ("private_namespace", 9094),
-        ("self_cid", 9095),
+        ("version", 9176),
+        ("store_contract_wire", 9179),
+        ("store_contract_cid", 9180),
+        ("store_authority_cid", 9181),
+        ("key_generation_cid", 9182),
+        ("private_namespace", 9183),
+        ("self_cid", 9184),
       ],
       [
         "version", "store_contract_wire", "store_contract_cid", "store_authority_cid",
@@ -15904,7 +16009,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[122])
   nodes.push(
     protocol_object_rule(
-      [("resource_phase", 9097), ("cut", 9098)],
+      [("resource_phase", 9186), ("cut", 9187)],
       [],
       -2,
       0,
@@ -15925,11 +16030,11 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("checkpoint_cid", 9106),
-        ("intent_id", 9107),
-        ("claimant", 9108),
-        ("generation", 9109),
-        ("resolution_cid", 9110),
+        ("checkpoint_cid", 9195),
+        ("intent_id", 9196),
+        ("claimant", 9197),
+        ("generation", 9198),
+        ("resolution_cid", 9199),
       ],
       [
         "checkpoint_cid", "intent_id", "claimant", "generation", "resolution_cid",
@@ -15939,7 +16044,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([9105, 9111]))
+  nodes.push(protocol_one_of_rule([9194, 9200]))
   nodes.push(nodes[219])
   nodes.push(nodes[2])
   nodes.push(nodes[219])
@@ -15960,12 +16065,12 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("ordinal", 9113),
-        ("slot_cid", 9114),
-        ("attempt_index", 9115),
-        ("state", 9116),
-        ("entry_identity_cid", 9119),
-        ("settlement_identity_cid", 9122),
+        ("ordinal", 9202),
+        ("slot_cid", 9203),
+        ("attempt_index", 9204),
+        ("state", 9205),
+        ("entry_identity_cid", 9208),
+        ("settlement_identity_cid", 9211),
       ],
       [
         "ordinal", "slot_cid", "attempt_index", "state", "entry_identity_cid", "settlement_identity_cid",
@@ -15975,16 +16080,16 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_array_rule(9123, 0, false, -1))
+  nodes.push(protocol_array_rule(9212, 0, false, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("scope_cid", 9101),
-        ("input_artifact_cid", 9102),
-        ("fixed_input_receipt_cid", 9103),
-        ("run_version", 9104),
-        ("continuation", 9112),
-        ("slots", 9124),
+        ("scope_cid", 9190),
+        ("input_artifact_cid", 9191),
+        ("fixed_input_receipt_cid", 9192),
+        ("run_version", 9193),
+        ("continuation", 9201),
+        ("slots", 9213),
       ],
       [
         "scope_cid", "input_artifact_cid", "fixed_input_receipt_cid", "run_version",
@@ -15997,14 +16102,14 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(
     protocol_object_rule(
-      [("resource_phase", 9100), ("cut", 9125)],
+      [("resource_phase", 9189), ("cut", 9214)],
       [],
       -2,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([9099, 9126]))
+  nodes.push(protocol_one_of_rule([9188, 9215]))
   nodes.push(
     protocol_string_rule(
       Some("actql-model-original-resource-state/0.1"),
@@ -16028,18 +16133,18 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("run_id", 9129),
-        ("run_definition_cid", 9130),
-        ("prepared_invocation_cid", 9131),
-        ("host_policy_cid", 9132),
-        ("execution_context_cid", 9133),
-        ("program_definition_cid", 9134),
-        ("parameter_values_cid", 9135),
-        ("barrier_cid", 9136),
-        ("runtime_artifact_cid", 9137),
-        ("layout_artifact_cid", 9138),
-        ("response_profile_cid", 9139),
-        ("storage_binding_cid", 9140),
+        ("run_id", 9218),
+        ("run_definition_cid", 9219),
+        ("prepared_invocation_cid", 9220),
+        ("host_policy_cid", 9221),
+        ("execution_context_cid", 9222),
+        ("program_definition_cid", 9223),
+        ("parameter_values_cid", 9224),
+        ("barrier_cid", 9225),
+        ("runtime_artifact_cid", 9226),
+        ("layout_artifact_cid", 9227),
+        ("response_profile_cid", 9228),
+        ("storage_binding_cid", 9229),
       ],
       [
         "run_id", "run_definition_cid", "prepared_invocation_cid", "host_policy_cid",
@@ -16061,7 +16166,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(protocol_tuple_rule([9143, 9144, 9145, 9146, 9147, 9148]))
+  nodes.push(protocol_tuple_rule([9232, 9233, 9234, 9235, 9236, 9237]))
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
@@ -16077,42 +16182,42 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3744])
   nodes.push(
     protocol_tuple_rule([
-      9150, 9151, 9152, 9153, 9154, 9155, 9156, 9157, 9158, 9159, 9160, 9161, 9162,
+      9239, 9240, 9241, 9242, 9243, 9244, 9245, 9246, 9247, 9248, 9249, 9250, 9251,
     ]),
   )
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(protocol_tuple_rule([9164, 9165, 9166]))
+  nodes.push(protocol_tuple_rule([9253, 9254, 9255]))
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(protocol_one_of_rule([9168, 9172]))
+  nodes.push(nodes[9256])
+  nodes.push(protocol_one_of_rule([9257, 9261]))
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
+  nodes.push(nodes[9256])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
+  nodes.push(nodes[9256])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(protocol_tuple_rule([9177, 9181, 9185]))
+  nodes.push(nodes[9256])
+  nodes.push(protocol_tuple_rule([9266, 9270, 9274]))
   nodes.push(nodes[122])
   nodes.push(protocol_string_rule(None, [], 14, 0))
-  nodes.push(protocol_one_of_rule([9187, 9188]))
+  nodes.push(protocol_one_of_rule([9276, 9277]))
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
-  nodes.push(protocol_one_of_rule([9190, 9191]))
+  nodes.push(protocol_one_of_rule([9279, 9280]))
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9192])
-  nodes.push(protocol_tuple_rule([9189, 9192, 9195]))
+  nodes.push(nodes[9281])
+  nodes.push(protocol_tuple_rule([9278, 9281, 9284]))
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
@@ -16124,9 +16229,9 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(nodes[14])
   nodes.push(
-    protocol_tuple_rule([9197, 9198, 9199, 9200, 9201, 9202, 9203, 9204]),
+    protocol_tuple_rule([9286, 9287, 9288, 9289, 9290, 9291, 9292, 9293]),
   )
-  nodes.push(nodes[9188])
+  nodes.push(nodes[9277])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
@@ -16136,34 +16241,34 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(nodes[9173])
+  nodes.push(nodes[9256])
+  nodes.push(nodes[9262])
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(nodes[9173])
+  nodes.push(nodes[9256])
+  nodes.push(nodes[9262])
   nodes.push(nodes[14])
   nodes.push(nodes[14])
   nodes.push(nodes[14])
-  nodes.push(protocol_tuple_rule([9224, 9225, 9226]))
+  nodes.push(protocol_tuple_rule([9313, 9314, 9315]))
   nodes.push(nodes[122])
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9192])
+  nodes.push(nodes[9281])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(protocol_tuple_rule([9231, 9232, 9233]))
-  nodes.push(protocol_one_of_rule([9228, 9234]))
+  nodes.push(protocol_tuple_rule([9320, 9321, 9322]))
+  nodes.push(protocol_one_of_rule([9317, 9323]))
   nodes.push(nodes[14])
   nodes.push(nodes[14])
   nodes.push(
     protocol_tuple_rule([
-      9206, 9207, 9208, 9209, 9210, 9211, 9217, 9223, 9227, 9235, 9236, 9237,
+      9295, 9296, 9297, 9298, 9299, 9300, 9306, 9312, 9316, 9324, 9325, 9326,
     ]),
   )
-  nodes.push(nodes[9188])
+  nodes.push(nodes[9277])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
@@ -16173,55 +16278,55 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(nodes[9173])
+  nodes.push(nodes[9256])
+  nodes.push(nodes[9262])
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9167])
-  nodes.push(nodes[9173])
+  nodes.push(nodes[9256])
+  nodes.push(nodes[9262])
   nodes.push(nodes[14])
   nodes.push(nodes[14])
   nodes.push(nodes[14])
-  nodes.push(nodes[9227])
+  nodes.push(nodes[9316])
   nodes.push(nodes[122])
   nodes.push(nodes[122])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9192])
+  nodes.push(nodes[9281])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[9234])
-  nodes.push(nodes[9235])
+  nodes.push(nodes[9323])
+  nodes.push(nodes[9324])
   nodes.push(nodes[14])
   nodes.push(nodes[14])
+  nodes.push(nodes[9327])
+  nodes.push(protocol_array_rule(9360, 1, false, -1))
+  nodes.push(nodes[3744])
+  nodes.push(nodes[9277])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[14])
+  nodes.push(protocol_tuple_rule([9362, 9363, 9364, 9365]))
+  nodes.push(protocol_array_rule(9366, 0, false, -1))
+  nodes.push(nodes[9277])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[3744])
+  nodes.push(nodes[3744])
   nodes.push(nodes[9238])
-  nodes.push(protocol_array_rule(9271, 1, false, -1))
-  nodes.push(nodes[3744])
-  nodes.push(nodes[9188])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[14])
-  nodes.push(protocol_tuple_rule([9273, 9274, 9275, 9276]))
-  nodes.push(protocol_array_rule(9277, 0, false, -1))
-  nodes.push(nodes[9188])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
   nodes.push(nodes[3744])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[9149])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[3744])
-  nodes.push(nodes[3744])
-  nodes.push(protocol_tuple_rule([9287, 9288, 9289, 9290, 9291]))
-  nodes.push(protocol_tuple_rule([9279, 9286, 9292]))
-  nodes.push(protocol_array_rule(9293, 0, false, -1))
+  nodes.push(protocol_tuple_rule([9376, 9377, 9378, 9379, 9380]))
+  nodes.push(protocol_tuple_rule([9368, 9375, 9381]))
+  nodes.push(protocol_array_rule(9382, 0, false, -1))
   nodes.push(
     protocol_tuple_rule([
-      9142, 9149, 9163, 9167, 9173, 9186, 9196, 9205, 9238, 9272, 9278, 9294,
+      9231, 9238, 9252, 9256, 9262, 9275, 9285, 9294, 9327, 9361, 9367, 9383,
     ]),
   )
   nodes.push(nodes[2])
@@ -16239,31 +16344,31 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[2475])
   nodes.push(nodes[2])
-  nodes.push(nodes[9111])
-  nodes.push(nodes[9112])
+  nodes.push(nodes[9200])
+  nodes.push(nodes[9201])
   nodes.push(nodes[219])
   nodes.push(nodes[2])
   nodes.push(nodes[219])
-  nodes.push(nodes[9116])
+  nodes.push(nodes[9205])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[3961])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[3961])
-  nodes.push(nodes[9123])
-  nodes.push(nodes[9124])
-  nodes.push(nodes[9125])
-  nodes.push(protocol_one_of_rule([9298, 9323]))
+  nodes.push(nodes[9212])
+  nodes.push(nodes[9213])
+  nodes.push(nodes[9214])
+  nodes.push(protocol_one_of_rule([9387, 9412]))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9128),
-        ("origin", 9141),
-        ("resource_state", 9295),
-        ("resource_state_cid", 9296),
-        ("resource_phase", 9297),
-        ("cut", 9324),
+        ("version", 9217),
+        ("origin", 9230),
+        ("resource_state", 9384),
+        ("resource_state_cid", 9385),
+        ("resource_phase", 9386),
+        ("cut", 9413),
       ],
       [
         "version", "origin", "resource_state", "resource_state_cid", "resource_phase",
@@ -16274,7 +16379,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([9127, 9325]))
+  nodes.push(AllOfRule([9216, 9414]))
   nodes.push(protocol_string_rule(Some("immediate"), [], 0, 0))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -16286,10 +16391,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("checkpoint_cid", 9331),
-        ("intent_id", 9332),
-        ("claimant", 9333),
-        ("generation", 9334),
+        ("checkpoint_cid", 9420),
+        ("intent_id", 9421),
+        ("claimant", 9422),
+        ("generation", 9423),
       ],
       ["checkpoint_cid", "intent_id", "claimant", "generation"],
       -1,
@@ -16297,13 +16402,13 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([9330, 9335]))
+  nodes.push(protocol_one_of_rule([9419, 9424]))
   nodes.push(
     protocol_object_rule(
       [
-        ("run_valid_until", 9328),
-        ("dispatch_valid_until", 9329),
-        ("parent_resume_fence", 9336),
+        ("run_valid_until", 9417),
+        ("dispatch_valid_until", 9418),
+        ("parent_resume_fence", 9425),
       ],
       ["run_valid_until", "dispatch_valid_until", "parent_resume_fence"],
       -1,
@@ -16314,7 +16419,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[122])
   nodes.push(
     protocol_object_rule(
-      [("provenance", 9327), ("immediate", 9337), ("deferred", 9338)],
+      [("provenance", 9416), ("immediate", 9426), ("deferred", 9427)],
       [],
       -2,
       0,
@@ -16348,22 +16453,22 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("checkpoint_cid", 9342),
-        ("intent_id", 9343),
-        ("claimant", 9344),
-        ("generation", 9345),
-        ("resolution_cid", 9346),
-        ("verified_resolution_cid", 9347),
-        ("lease_expires_ms", 9348),
-        ("prepare_attempt_id", 9349),
-        ("kind", 9350),
-        ("required_artifact_cid", 9351),
-        ("decision_subject_cid", 9354),
-        ("requested_claims", 9356),
-        ("configuration_cid", 9359),
-        ("observed_claims", 9361),
-        ("authority", 9362),
-        ("approval_expires_at", 9363),
+        ("checkpoint_cid", 9431),
+        ("intent_id", 9432),
+        ("claimant", 9433),
+        ("generation", 9434),
+        ("resolution_cid", 9435),
+        ("verified_resolution_cid", 9436),
+        ("lease_expires_ms", 9437),
+        ("prepare_attempt_id", 9438),
+        ("kind", 9439),
+        ("required_artifact_cid", 9440),
+        ("decision_subject_cid", 9443),
+        ("requested_claims", 9445),
+        ("configuration_cid", 9448),
+        ("observed_claims", 9450),
+        ("authority", 9451),
+        ("approval_expires_at", 9452),
       ],
       [
         "checkpoint_cid", "intent_id", "claimant", "generation", "resolution_cid",
@@ -16378,14 +16483,14 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(
     protocol_object_rule(
-      [("provenance", 9340), ("immediate", 9341), ("deferred", 9364)],
+      [("provenance", 9429), ("immediate", 9430), ("deferred", 9453)],
       [],
       -2,
       0,
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([9339, 9365]))
+  nodes.push(protocol_one_of_rule([9428, 9454]))
   nodes.push(
     protocol_string_rule(Some("actql-model-journal-entry/0.1"), [], 0, 0),
   )
@@ -16413,10 +16518,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[936])
-  nodes.push(nodes[9335])
-  nodes.push(nodes[9336])
-  nodes.push(nodes[9337])
-  nodes.push(protocol_one_of_rule([9384, 9394]))
+  nodes.push(nodes[9424])
+  nodes.push(nodes[9425])
+  nodes.push(nodes[9426])
+  nodes.push(protocol_one_of_rule([9473, 9483]))
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
@@ -16426,7 +16531,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[122])
-  nodes.push(nodes[9350])
+  nodes.push(nodes[9439])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
@@ -16440,30 +16545,30 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[904])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[9364])
-  nodes.push(protocol_one_of_rule([9396, 9419]))
+  nodes.push(nodes[9453])
+  nodes.push(protocol_one_of_rule([9485, 9508]))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9367),
-        ("run_id", 9368),
-        ("run_definition_cid", 9369),
-        ("prepared_invocation_cid", 9370),
-        ("scope_cid", 9371),
-        ("provider_binding_cid", 9372),
-        ("input_artifact_cid", 9373),
-        ("task_index", 9374),
-        ("strategy_revision", 9375),
-        ("ordinal", 9376),
-        ("slot_cid", 9377),
-        ("attempt_index", 9378),
-        ("attempt_cid", 9379),
-        ("dispatch_authority_cid", 9380),
-        ("admitted_at", 9381),
-        ("model_grant_expires_at", 9382),
-        ("provenance", 9383),
-        ("immediate", 9395),
-        ("deferred", 9420),
+        ("version", 9456),
+        ("run_id", 9457),
+        ("run_definition_cid", 9458),
+        ("prepared_invocation_cid", 9459),
+        ("scope_cid", 9460),
+        ("provider_binding_cid", 9461),
+        ("input_artifact_cid", 9462),
+        ("task_index", 9463),
+        ("strategy_revision", 9464),
+        ("ordinal", 9465),
+        ("slot_cid", 9466),
+        ("attempt_index", 9467),
+        ("attempt_cid", 9468),
+        ("dispatch_authority_cid", 9469),
+        ("admitted_at", 9470),
+        ("model_grant_expires_at", 9471),
+        ("provenance", 9472),
+        ("immediate", 9484),
+        ("deferred", 9509),
       ],
       [
         "version", "run_id", "run_definition_cid", "prepared_invocation_cid", "scope_cid",
@@ -16476,8 +16581,8 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([9366, 9421]))
-  nodes.push(nodes[9327])
+  nodes.push(AllOfRule([9455, 9510]))
+  nodes.push(nodes[9416])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[122])
@@ -16485,12 +16590,12 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[936])
-  nodes.push(nodes[9335])
-  nodes.push(nodes[9336])
-  nodes.push(nodes[9337])
+  nodes.push(nodes[9424])
+  nodes.push(nodes[9425])
+  nodes.push(nodes[9426])
   nodes.push(nodes[122])
-  nodes.push(nodes[9339])
-  nodes.push(nodes[9340])
+  nodes.push(nodes[9428])
+  nodes.push(nodes[9429])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
@@ -16500,7 +16605,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[122])
-  nodes.push(nodes[9350])
+  nodes.push(nodes[9439])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
@@ -16514,10 +16619,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[904])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[9364])
-  nodes.push(nodes[9365])
-  nodes.push(nodes[9366])
-  nodes.push(nodes[9367])
+  nodes.push(nodes[9453])
+  nodes.push(nodes[9454])
+  nodes.push(nodes[9455])
+  nodes.push(nodes[9456])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -16533,7 +16638,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[9383])
+  nodes.push(nodes[9472])
   nodes.push(nodes[122])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -16542,10 +16647,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[936])
-  nodes.push(nodes[9335])
-  nodes.push(nodes[9336])
-  nodes.push(nodes[9337])
-  nodes.push(nodes[9395])
+  nodes.push(nodes[9424])
+  nodes.push(nodes[9425])
+  nodes.push(nodes[9426])
+  nodes.push(nodes[9484])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
@@ -16555,7 +16660,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[122])
-  nodes.push(nodes[9350])
+  nodes.push(nodes[9439])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
@@ -16569,32 +16674,32 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[904])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[9364])
-  nodes.push(nodes[9420])
+  nodes.push(nodes[9453])
+  nodes.push(nodes[9509])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9463),
-        ("run_id", 9464),
-        ("run_definition_cid", 9465),
-        ("prepared_invocation_cid", 9466),
-        ("scope_cid", 9467),
-        ("provider_binding_cid", 9468),
-        ("input_artifact_cid", 9469),
-        ("task_index", 9470),
-        ("strategy_revision", 9471),
-        ("ordinal", 9472),
-        ("slot_cid", 9473),
-        ("attempt_index", 9474),
-        ("attempt_cid", 9475),
-        ("dispatch_authority_cid", 9476),
-        ("admitted_at", 9477),
-        ("model_grant_expires_at", 9478),
-        ("provenance", 9479),
-        ("immediate", 9491),
-        ("deferred", 9516),
-        ("self_cid", 9517),
+        ("version", 9552),
+        ("run_id", 9553),
+        ("run_definition_cid", 9554),
+        ("prepared_invocation_cid", 9555),
+        ("scope_cid", 9556),
+        ("provider_binding_cid", 9557),
+        ("input_artifact_cid", 9558),
+        ("task_index", 9559),
+        ("strategy_revision", 9560),
+        ("ordinal", 9561),
+        ("slot_cid", 9562),
+        ("attempt_index", 9563),
+        ("attempt_cid", 9564),
+        ("dispatch_authority_cid", 9565),
+        ("admitted_at", 9566),
+        ("model_grant_expires_at", 9567),
+        ("provenance", 9568),
+        ("immediate", 9580),
+        ("deferred", 9605),
+        ("self_cid", 9606),
       ],
       [
         "version", "run_id", "run_definition_cid", "prepared_invocation_cid", "scope_cid",
@@ -16608,12 +16713,12 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([9462, 9518]))
+  nodes.push(AllOfRule([9551, 9607]))
   nodes.push(protocol_string_rule(Some("SavedSuccess"), [], 0, 0))
   nodes.push(nodes[2521])
   nodes.push(
     protocol_object_rule(
-      [("state", 9520), ("retry_allowed", 9521)],
+      [("state", 9609), ("retry_allowed", 9610)],
       [],
       -2,
       0,
@@ -16621,8 +16726,8 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
     ),
   )
   nodes.push(protocol_string_rule(Some("SavedFailure"), [], 0, 0))
-  nodes.push(protocol_object_rule([("state", 9523)], [], -2, 0, None))
-  nodes.push(protocol_one_of_rule([9522, 9524]))
+  nodes.push(protocol_object_rule([("state", 9612)], [], -2, 0, None))
+  nodes.push(protocol_one_of_rule([9611, 9613]))
   nodes.push(
     protocol_string_rule(Some("actql-model-journal-settlement/0.1"), [], 0, 0),
   )
@@ -16635,7 +16740,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
-      [("cid", 9532), ("holding_cid", 9533)],
+      [("cid", 9621), ("holding_cid", 9622)],
       ["cid", "holding_cid"],
       -1,
       0,
@@ -16644,36 +16749,36 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
-  nodes.push(protocol_one_of_rule([9544, 9547]))
+  nodes.push(nodes[9623])
+  nodes.push(protocol_one_of_rule([9633, 9636]))
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
-  nodes.push(nodes[9548])
+  nodes.push(nodes[9623])
+  nodes.push(nodes[9637])
   nodes.push(nodes[122])
   nodes.push(nodes[14])
-  nodes.push(protocol_one_of_rule([9554, 9555]))
+  nodes.push(protocol_one_of_rule([9643, 9644]))
   nodes.push(
     protocol_object_rule(
       [
-        ("model_call_attempt", 9534),
-        ("model_dispatch_authority", 9537),
-        ("model_attempt_accounting", 9540),
-        ("model_attempt_outcome", 9543),
-        ("model_slot_capture", 9548),
-        ("model_capture_bundle", 9553),
-        ("terminal_failure", 9556),
+        ("model_call_attempt", 9623),
+        ("model_dispatch_authority", 9626),
+        ("model_attempt_accounting", 9629),
+        ("model_attempt_outcome", 9632),
+        ("model_slot_capture", 9637),
+        ("model_capture_bundle", 9642),
+        ("terminal_failure", 9645),
       ],
       [
         "model_call_attempt", "model_dispatch_authority", "model_attempt_accounting",
@@ -16687,13 +16792,13 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9526),
-        ("entry_identity_cid", 9527),
-        ("state", 9528),
-        ("durable", 9529),
-        ("retry_allowed", 9530),
-        ("settled_at", 9531),
-        ("evidence", 9557),
+        ("version", 9615),
+        ("entry_identity_cid", 9616),
+        ("state", 9617),
+        ("durable", 9618),
+        ("retry_allowed", 9619),
+        ("settled_at", 9620),
+        ("evidence", 9646),
       ],
       [
         "version", "entry_identity_cid", "state", "durable", "retry_allowed", "settled_at",
@@ -16704,57 +16809,57 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([9525, 9558]))
-  nodes.push(nodes[9520])
+  nodes.push(AllOfRule([9614, 9647]))
+  nodes.push(nodes[9609])
   nodes.push(nodes[2521])
-  nodes.push(nodes[9522])
-  nodes.push(nodes[9523])
-  nodes.push(nodes[9524])
-  nodes.push(nodes[9525])
-  nodes.push(nodes[9526])
+  nodes.push(nodes[9611])
+  nodes.push(nodes[9612])
+  nodes.push(nodes[9613])
+  nodes.push(nodes[9614])
+  nodes.push(nodes[9615])
   nodes.push(nodes[2])
-  nodes.push(nodes[9528])
+  nodes.push(nodes[9617])
   nodes.push(nodes[466])
   nodes.push(nodes[14])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
+  nodes.push(nodes[9623])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
-  nodes.push(nodes[9548])
+  nodes.push(nodes[9623])
+  nodes.push(nodes[9637])
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9534])
-  nodes.push(nodes[9548])
+  nodes.push(nodes[9623])
+  nodes.push(nodes[9637])
   nodes.push(nodes[122])
   nodes.push(nodes[14])
-  nodes.push(nodes[9556])
-  nodes.push(nodes[9557])
+  nodes.push(nodes[9645])
+  nodes.push(nodes[9646])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9566),
-        ("entry_identity_cid", 9567),
-        ("state", 9568),
-        ("durable", 9569),
-        ("retry_allowed", 9570),
-        ("settled_at", 9571),
-        ("evidence", 9597),
-        ("self_cid", 9598),
+        ("version", 9655),
+        ("entry_identity_cid", 9656),
+        ("state", 9657),
+        ("durable", 9658),
+        ("retry_allowed", 9659),
+        ("settled_at", 9660),
+        ("evidence", 9686),
+        ("self_cid", 9687),
       ],
       [
         "version", "entry_identity_cid", "state", "durable", "retry_allowed", "settled_at",
@@ -16765,7 +16870,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(AllOfRule([9565, 9599]))
+  nodes.push(AllOfRule([9654, 9688]))
   nodes.push(
     protocol_string_rule(Some("actql-review-projection/0.1"), [], 0, 0),
   )
@@ -16779,7 +16884,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       0,
     ),
   )
-  nodes.push(protocol_array_rule(9604, 1, true, -1))
+  nodes.push(protocol_array_rule(9693, 1, true, -1))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[3649])
@@ -16803,19 +16908,19 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[219])
   nodes.push(
     protocol_object_rule(
-      [("effect_id", 9611), ("kind", 9612), ("target", 9625), ("count", 9626)],
+      [("effect_id", 9700), ("kind", 9701), ("target", 9714), ("count", 9715)],
       ["effect_id", "kind", "target", "count"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(9627, 0, false, -1))
+  nodes.push(protocol_array_rule(9716, 0, false, -1))
   nodes.push(
-    protocol_object_rule([("effects", 9628)], ["effects"], -1, 0, None),
+    protocol_object_rule([("effects", 9717)], ["effects"], -1, 0, None),
   )
   nodes.push(nodes[242])
-  nodes.push(protocol_array_rule(9630, 0, false, -1))
+  nodes.push(protocol_array_rule(9719, 0, false, -1))
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[242])
@@ -16853,14 +16958,14 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("effect_id", 9632),
-        ("row_preview_cid", 9633),
-        ("target_row_identity", 9650),
-        ("before", 9651),
-        ("after", 9652),
-        ("preview_strength", 9653),
-        ("target_guard", 9659),
-        ("intended_changes", 9665),
+        ("effect_id", 9721),
+        ("row_preview_cid", 9722),
+        ("target_row_identity", 9739),
+        ("before", 9740),
+        ("after", 9741),
+        ("preview_strength", 9742),
+        ("target_guard", 9748),
+        ("intended_changes", 9754),
       ],
       ["effect_id", "row_preview_cid", "target_row_identity", "before", "after"],
       -1,
@@ -16868,25 +16973,25 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(protocol_array_rule(9666, 0, false, -1))
+  nodes.push(protocol_array_rule(9755, 0, false, -1))
   nodes.push(nodes[81])
   nodes.push(nodes[594])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9601),
-        ("effect_preview_cid", 9602),
-        ("authority_scope_cid", 9603),
-        ("approval_claims", 9605),
-        ("authoring_context_cid", 9606),
-        ("redaction_policy_cid", 9607),
-        ("sensitivity", 9608),
-        ("retention_class", 9609),
-        ("encryption_required", 9610),
-        ("displayed_scope", 9629),
-        ("displayed_permissions", 9631),
-        ("displayed_rows", 9667),
-        ("displayed_authoring_context", 9669),
+        ("version", 9690),
+        ("effect_preview_cid", 9691),
+        ("authority_scope_cid", 9692),
+        ("approval_claims", 9694),
+        ("authoring_context_cid", 9695),
+        ("redaction_policy_cid", 9696),
+        ("sensitivity", 9697),
+        ("retention_class", 9698),
+        ("encryption_required", 9699),
+        ("displayed_scope", 9718),
+        ("displayed_permissions", 9720),
+        ("displayed_rows", 9756),
+        ("displayed_authoring_context", 9758),
       ],
       [
         "version", "effect_preview_cid", "authority_scope_cid", "approval_claims",
@@ -16899,11 +17004,11 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-  nodes.push(nodes[9601])
+  nodes.push(nodes[9690])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[9604])
-  nodes.push(nodes[9605])
+  nodes.push(nodes[9693])
+  nodes.push(nodes[9694])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[3649])
@@ -16925,11 +17030,11 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1896])
   nodes.push(nodes[2453])
   nodes.push(nodes[219])
-  nodes.push(nodes[9627])
-  nodes.push(nodes[9628])
-  nodes.push(nodes[9629])
+  nodes.push(nodes[9716])
+  nodes.push(nodes[9717])
+  nodes.push(nodes[9718])
   nodes.push(nodes[242])
-  nodes.push(nodes[9631])
+  nodes.push(nodes[9720])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[242])
@@ -16964,28 +17069,28 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[2504])
   nodes.push(nodes[2505])
   nodes.push(nodes[2512])
-  nodes.push(nodes[9666])
-  nodes.push(nodes[9667])
+  nodes.push(nodes[9755])
+  nodes.push(nodes[9756])
   nodes.push(nodes[81])
   nodes.push(nodes[594])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9671),
-        ("effect_preview_cid", 9672),
-        ("authority_scope_cid", 9673),
-        ("approval_claims", 9675),
-        ("authoring_context_cid", 9676),
-        ("redaction_policy_cid", 9677),
-        ("sensitivity", 9678),
-        ("retention_class", 9679),
-        ("encryption_required", 9680),
-        ("displayed_scope", 9699),
-        ("displayed_permissions", 9701),
-        ("displayed_rows", 9737),
-        ("displayed_authoring_context", 9739),
-        ("review_projection_cid", 9740),
+        ("version", 9760),
+        ("effect_preview_cid", 9761),
+        ("authority_scope_cid", 9762),
+        ("approval_claims", 9764),
+        ("authoring_context_cid", 9765),
+        ("redaction_policy_cid", 9766),
+        ("sensitivity", 9767),
+        ("retention_class", 9768),
+        ("encryption_required", 9769),
+        ("displayed_scope", 9788),
+        ("displayed_permissions", 9790),
+        ("displayed_rows", 9826),
+        ("displayed_authoring_context", 9828),
+        ("review_projection_cid", 9829),
       ],
       [
         "version", "effect_preview_cid", "authority_scope_cid", "approval_claims",
@@ -17013,11 +17118,11 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("key_generation_cid", 9742),
-        ("private_namespace", 9743),
-        ("store_authority_cid", 9744),
-        ("store_contract_wire", 9745),
-        ("version", 9746),
+        ("key_generation_cid", 9831),
+        ("private_namespace", 9832),
+        ("store_authority_cid", 9833),
+        ("store_contract_wire", 9834),
+        ("version", 9835),
       ],
       [
         "key_generation_cid", "private_namespace", "store_authority_cid", "store_contract_wire",
@@ -17034,315 +17139,326 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[1])
   nodes.push(nodes[408])
   nodes.push(
-    protocol_object_rule([("precision", 9752)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9841)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(1L)))
-  nodes.push(protocol_object_rule([("scale", 9754)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9843)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9753, 9755, 9756))
+  nodes.push(ConditionalRule(9842, 9844, 9845))
   nodes.push(protocol_integer_rule(Some(2L), Some(2L)))
   nodes.push(
-    protocol_object_rule([("precision", 9758)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9847)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(2L)))
-  nodes.push(protocol_object_rule([("scale", 9760)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9849)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9759, 9761, 9762))
+  nodes.push(ConditionalRule(9848, 9850, 9851))
   nodes.push(protocol_integer_rule(Some(3L), Some(3L)))
   nodes.push(
-    protocol_object_rule([("precision", 9764)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9853)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(3L)))
-  nodes.push(protocol_object_rule([("scale", 9766)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9855)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9765, 9767, 9768))
+  nodes.push(ConditionalRule(9854, 9856, 9857))
   nodes.push(protocol_integer_rule(Some(4L), Some(4L)))
   nodes.push(
-    protocol_object_rule([("precision", 9770)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9859)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(4L)))
-  nodes.push(protocol_object_rule([("scale", 9772)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9861)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9771, 9773, 9774))
+  nodes.push(ConditionalRule(9860, 9862, 9863))
   nodes.push(protocol_integer_rule(Some(5L), Some(5L)))
   nodes.push(
-    protocol_object_rule([("precision", 9776)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9865)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(5L)))
-  nodes.push(protocol_object_rule([("scale", 9778)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9867)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9777, 9779, 9780))
+  nodes.push(ConditionalRule(9866, 9868, 9869))
   nodes.push(protocol_integer_rule(Some(6L), Some(6L)))
   nodes.push(
-    protocol_object_rule([("precision", 9782)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9871)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(6L)))
-  nodes.push(protocol_object_rule([("scale", 9784)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9873)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9783, 9785, 9786))
+  nodes.push(ConditionalRule(9872, 9874, 9875))
   nodes.push(protocol_integer_rule(Some(7L), Some(7L)))
   nodes.push(
-    protocol_object_rule([("precision", 9788)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9877)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(7L)))
-  nodes.push(protocol_object_rule([("scale", 9790)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9879)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9789, 9791, 9792))
+  nodes.push(ConditionalRule(9878, 9880, 9881))
   nodes.push(protocol_integer_rule(Some(8L), Some(8L)))
   nodes.push(
-    protocol_object_rule([("precision", 9794)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9883)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(8L)))
-  nodes.push(protocol_object_rule([("scale", 9796)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9885)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9795, 9797, 9798))
+  nodes.push(ConditionalRule(9884, 9886, 9887))
   nodes.push(protocol_integer_rule(Some(9L), Some(9L)))
   nodes.push(
-    protocol_object_rule([("precision", 9800)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9889)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(9L)))
-  nodes.push(protocol_object_rule([("scale", 9802)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9891)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9801, 9803, 9804))
+  nodes.push(ConditionalRule(9890, 9892, 9893))
   nodes.push(protocol_integer_rule(Some(10L), Some(10L)))
   nodes.push(
-    protocol_object_rule([("precision", 9806)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9895)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(10L)))
-  nodes.push(protocol_object_rule([("scale", 9808)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9897)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9807, 9809, 9810))
+  nodes.push(ConditionalRule(9896, 9898, 9899))
   nodes.push(protocol_integer_rule(Some(11L), Some(11L)))
   nodes.push(
-    protocol_object_rule([("precision", 9812)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9901)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(11L)))
-  nodes.push(protocol_object_rule([("scale", 9814)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9903)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9813, 9815, 9816))
+  nodes.push(ConditionalRule(9902, 9904, 9905))
   nodes.push(protocol_integer_rule(Some(12L), Some(12L)))
   nodes.push(
-    protocol_object_rule([("precision", 9818)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9907)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(12L)))
-  nodes.push(protocol_object_rule([("scale", 9820)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9909)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9819, 9821, 9822))
+  nodes.push(ConditionalRule(9908, 9910, 9911))
   nodes.push(protocol_integer_rule(Some(13L), Some(13L)))
   nodes.push(
-    protocol_object_rule([("precision", 9824)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9913)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(13L)))
-  nodes.push(protocol_object_rule([("scale", 9826)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9915)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9825, 9827, 9828))
+  nodes.push(ConditionalRule(9914, 9916, 9917))
   nodes.push(protocol_integer_rule(Some(14L), Some(14L)))
   nodes.push(
-    protocol_object_rule([("precision", 9830)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9919)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(14L)))
-  nodes.push(protocol_object_rule([("scale", 9832)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9921)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9831, 9833, 9834))
+  nodes.push(ConditionalRule(9920, 9922, 9923))
   nodes.push(protocol_integer_rule(Some(15L), Some(15L)))
   nodes.push(
-    protocol_object_rule([("precision", 9836)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9925)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(15L)))
-  nodes.push(protocol_object_rule([("scale", 9838)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9927)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9837, 9839, 9840))
+  nodes.push(ConditionalRule(9926, 9928, 9929))
   nodes.push(protocol_integer_rule(Some(16L), Some(16L)))
   nodes.push(
-    protocol_object_rule([("precision", 9842)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9931)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(16L)))
-  nodes.push(protocol_object_rule([("scale", 9844)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9933)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9843, 9845, 9846))
+  nodes.push(ConditionalRule(9932, 9934, 9935))
   nodes.push(protocol_integer_rule(Some(17L), Some(17L)))
   nodes.push(
-    protocol_object_rule([("precision", 9848)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9937)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(17L)))
-  nodes.push(protocol_object_rule([("scale", 9850)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9939)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9849, 9851, 9852))
+  nodes.push(ConditionalRule(9938, 9940, 9941))
   nodes.push(protocol_integer_rule(Some(18L), Some(18L)))
   nodes.push(
-    protocol_object_rule([("precision", 9854)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9943)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(18L)))
-  nodes.push(protocol_object_rule([("scale", 9856)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9945)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9855, 9857, 9858))
+  nodes.push(ConditionalRule(9944, 9946, 9947))
   nodes.push(protocol_integer_rule(Some(19L), Some(19L)))
   nodes.push(
-    protocol_object_rule([("precision", 9860)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9949)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(19L)))
-  nodes.push(protocol_object_rule([("scale", 9862)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9951)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9861, 9863, 9864))
+  nodes.push(ConditionalRule(9950, 9952, 9953))
   nodes.push(protocol_integer_rule(Some(20L), Some(20L)))
   nodes.push(
-    protocol_object_rule([("precision", 9866)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9955)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(20L)))
-  nodes.push(protocol_object_rule([("scale", 9868)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9957)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9867, 9869, 9870))
+  nodes.push(ConditionalRule(9956, 9958, 9959))
   nodes.push(protocol_integer_rule(Some(21L), Some(21L)))
   nodes.push(
-    protocol_object_rule([("precision", 9872)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9961)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(21L)))
-  nodes.push(protocol_object_rule([("scale", 9874)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9963)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9873, 9875, 9876))
+  nodes.push(ConditionalRule(9962, 9964, 9965))
   nodes.push(protocol_integer_rule(Some(22L), Some(22L)))
   nodes.push(
-    protocol_object_rule([("precision", 9878)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9967)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(22L)))
-  nodes.push(protocol_object_rule([("scale", 9880)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9969)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9879, 9881, 9882))
+  nodes.push(ConditionalRule(9968, 9970, 9971))
   nodes.push(protocol_integer_rule(Some(23L), Some(23L)))
   nodes.push(
-    protocol_object_rule([("precision", 9884)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9973)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(23L)))
-  nodes.push(protocol_object_rule([("scale", 9886)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9975)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9885, 9887, 9888))
+  nodes.push(ConditionalRule(9974, 9976, 9977))
   nodes.push(protocol_integer_rule(Some(24L), Some(24L)))
   nodes.push(
-    protocol_object_rule([("precision", 9890)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9979)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(24L)))
-  nodes.push(protocol_object_rule([("scale", 9892)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9981)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9891, 9893, 9894))
+  nodes.push(ConditionalRule(9980, 9982, 9983))
   nodes.push(protocol_integer_rule(Some(25L), Some(25L)))
   nodes.push(
-    protocol_object_rule([("precision", 9896)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9985)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(25L)))
-  nodes.push(protocol_object_rule([("scale", 9898)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9987)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9897, 9899, 9900))
+  nodes.push(ConditionalRule(9986, 9988, 9989))
   nodes.push(protocol_integer_rule(Some(26L), Some(26L)))
   nodes.push(
-    protocol_object_rule([("precision", 9902)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9991)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(26L)))
-  nodes.push(protocol_object_rule([("scale", 9904)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 9993)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9903, 9905, 9906))
+  nodes.push(ConditionalRule(9992, 9994, 9995))
   nodes.push(protocol_integer_rule(Some(27L), Some(27L)))
   nodes.push(
-    protocol_object_rule([("precision", 9908)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 9997)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(27L)))
-  nodes.push(protocol_object_rule([("scale", 9910)], [], -2, 0, None))
+}
+
+///|
+fn generated_protocol_schema_nodes_10(
+  nodes : Array[ProtocolSchemaRule],
+) -> Unit {
+  nodes.push(protocol_object_rule([("scale", 9999)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9909, 9911, 9912))
+  nodes.push(ConditionalRule(9998, 10000, 10001))
   nodes.push(protocol_integer_rule(Some(28L), Some(28L)))
   nodes.push(
-    protocol_object_rule([("precision", 9914)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10003)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(28L)))
-  nodes.push(protocol_object_rule([("scale", 9916)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10005)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9915, 9917, 9918))
+  nodes.push(ConditionalRule(10004, 10006, 10007))
   nodes.push(protocol_integer_rule(Some(29L), Some(29L)))
   nodes.push(
-    protocol_object_rule([("precision", 9920)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10009)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(29L)))
-  nodes.push(protocol_object_rule([("scale", 9922)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10011)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9921, 9923, 9924))
+  nodes.push(ConditionalRule(10010, 10012, 10013))
   nodes.push(protocol_integer_rule(Some(30L), Some(30L)))
   nodes.push(
-    protocol_object_rule([("precision", 9926)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10015)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(30L)))
-  nodes.push(protocol_object_rule([("scale", 9928)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10017)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9927, 9929, 9930))
+  nodes.push(ConditionalRule(10016, 10018, 10019))
   nodes.push(protocol_integer_rule(Some(31L), Some(31L)))
   nodes.push(
-    protocol_object_rule([("precision", 9932)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10021)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(31L)))
-  nodes.push(protocol_object_rule([("scale", 9934)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10023)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9933, 9935, 9936))
+  nodes.push(ConditionalRule(10022, 10024, 10025))
   nodes.push(protocol_integer_rule(Some(32L), Some(32L)))
   nodes.push(
-    protocol_object_rule([("precision", 9938)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10027)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(32L)))
-  nodes.push(protocol_object_rule([("scale", 9940)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10029)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9939, 9941, 9942))
+  nodes.push(ConditionalRule(10028, 10030, 10031))
   nodes.push(protocol_integer_rule(Some(33L), Some(33L)))
   nodes.push(
-    protocol_object_rule([("precision", 9944)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10033)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(33L)))
-  nodes.push(protocol_object_rule([("scale", 9946)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10035)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9945, 9947, 9948))
+  nodes.push(ConditionalRule(10034, 10036, 10037))
   nodes.push(protocol_integer_rule(Some(34L), Some(34L)))
   nodes.push(
-    protocol_object_rule([("precision", 9950)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10039)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(34L)))
-  nodes.push(protocol_object_rule([("scale", 9952)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10041)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9951, 9953, 9954))
+  nodes.push(ConditionalRule(10040, 10042, 10043))
   nodes.push(protocol_integer_rule(Some(35L), Some(35L)))
   nodes.push(
-    protocol_object_rule([("precision", 9956)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10045)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(35L)))
-  nodes.push(protocol_object_rule([("scale", 9958)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10047)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9957, 9959, 9960))
+  nodes.push(ConditionalRule(10046, 10048, 10049))
   nodes.push(protocol_integer_rule(Some(36L), Some(36L)))
   nodes.push(
-    protocol_object_rule([("precision", 9962)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10051)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(36L)))
-  nodes.push(protocol_object_rule([("scale", 9964)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10053)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9963, 9965, 9966))
+  nodes.push(ConditionalRule(10052, 10054, 10055))
   nodes.push(protocol_integer_rule(Some(37L), Some(37L)))
   nodes.push(
-    protocol_object_rule([("precision", 9968)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10057)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(37L)))
-  nodes.push(protocol_object_rule([("scale", 9970)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10059)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9969, 9971, 9972))
+  nodes.push(ConditionalRule(10058, 10060, 10061))
   nodes.push(protocol_integer_rule(Some(38L), Some(38L)))
   nodes.push(
-    protocol_object_rule([("precision", 9974)], ["precision"], -2, 0, None),
+    protocol_object_rule([("precision", 10063)], ["precision"], -2, 0, None),
   )
   nodes.push(protocol_integer_rule(None, Some(38L)))
-  nodes.push(protocol_object_rule([("scale", 9976)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("scale", 10065)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(9975, 9977, 9978))
+  nodes.push(ConditionalRule(10064, 10066, 10067))
   nodes.push(protocol_string_rule(Some("decimal"), [], 0, 0))
   nodes.push(nodes[14])
   nodes.push(protocol_integer_rule(Some(1L), Some(38L)))
   nodes.push(protocol_integer_rule(Some(0L), Some(38L)))
   nodes.push(
     protocol_object_rule(
-      [("type", 9980), ("nullable", 9981), ("precision", 9982), ("scale", 9983)],
+      [
+        ("type", 10069),
+        ("nullable", 10070),
+        ("precision", 10071),
+        ("scale", 10072),
+      ],
       ["type", "nullable", "precision", "scale"],
       -1,
       0,
@@ -17351,9 +17467,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   )
   nodes.push(
     AllOfRule([
-      9757, 9763, 9769, 9775, 9781, 9787, 9793, 9799, 9805, 9811, 9817, 9823, 9829,
-      9835, 9841, 9847, 9853, 9859, 9865, 9871, 9877, 9883, 9889, 9895, 9901, 9907,
-      9913, 9919, 9925, 9931, 9937, 9943, 9949, 9955, 9961, 9967, 9973, 9979, 9984,
+      9846, 9852, 9858, 9864, 9870, 9876, 9882, 9888, 9894, 9900, 9906, 9912, 9918,
+      9924, 9930, 9936, 9942, 9948, 9954, 9960, 9966, 9972, 9978, 9984, 9990, 9996,
+      10002, 10008, 10014, 10020, 10026, 10032, 10038, 10044, 10050, 10056, 10062,
+      10068, 10073,
     ]),
   )
   nodes.push(protocol_string_rule(Some("string"), [], 0, 0))
@@ -17364,11 +17481,11 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("type", 9986),
-        ("nullable", 9987),
-        ("min_length", 9988),
-        ("max_codepoints", 9989),
-        ("max_utf8_bytes", 9990),
+        ("type", 10075),
+        ("nullable", 10076),
+        ("min_length", 10077),
+        ("max_codepoints", 10078),
+        ("max_utf8_bytes", 10079),
       ],
       ["type", "nullable"],
       -1,
@@ -17387,7 +17504,7 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(nodes[14])
   nodes.push(
     protocol_object_rule(
-      [("type", 9992), ("nullable", 9993)],
+      [("type", 10081), ("nullable", 10082)],
       ["type", "nullable"],
       -1,
       0,
@@ -17401,10 +17518,10 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
   nodes.push(
     protocol_object_rule(
       [
-        ("type", 9995),
-        ("nullable", 9996),
-        ("dimensions", 9997),
-        ("element_type", 9998),
+        ("type", 10084),
+        ("nullable", 10085),
+        ("dimensions", 10086),
+        ("element_type", 10087),
       ],
       ["type", "nullable", "dimensions", "element_type"],
       -1,
@@ -17412,18 +17529,12 @@ fn generated_protocol_schema_nodes_9(nodes : Array[ProtocolSchemaRule]) -> Unit 
       None,
     ),
   )
-}
-
-///|
-fn generated_protocol_schema_nodes_10(
-  nodes : Array[ProtocolSchemaRule],
-) -> Unit {
   nodes.push(protocol_string_rule(Some("resource_ref"), [], 0, 0))
   nodes.push(nodes[14])
   nodes.push(nodes[1])
   nodes.push(
     protocol_object_rule(
-      [("type", 10000), ("nullable", 10001), ("resource_kind", 10002)],
+      [("type", 10089), ("nullable", 10090), ("resource_kind", 10091)],
       ["type", "nullable", "resource_kind"],
       -1,
       0,
@@ -17435,7 +17546,7 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1])
   nodes.push(
     protocol_object_rule(
-      [("type", 10004), ("nullable", 10005), ("media_type", 10006)],
+      [("type", 10093), ("nullable", 10094), ("media_type", 10095)],
       ["type", "nullable"],
       -1,
       0,
@@ -17446,7 +17557,7 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[14])
   nodes.push(
     protocol_object_rule(
-      [("type", 10008), ("nullable", 10009)],
+      [("type", 10097), ("nullable", 10098)],
       ["type", "nullable"],
       -1,
       0,
@@ -17457,7 +17568,7 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[14])
   nodes.push(
     protocol_object_rule(
-      [("type", 10011), ("nullable", 10012)],
+      [("type", 10100), ("nullable", 10101)],
       ["type", "nullable"],
       -1,
       0,
@@ -17465,29 +17576,31 @@ fn generated_protocol_schema_nodes_10(
     ),
   )
   nodes.push(
-    protocol_one_of_rule([9985, 9991, 9994, 9999, 10003, 10007, 10010, 10013]),
+    protocol_one_of_rule([
+      10074, 10080, 10083, 10088, 10092, 10096, 10099, 10102,
+    ]),
   )
   nodes.push(
     protocol_object_rule(
-      [("request_role", 9751), ("value_contract", 10014)],
+      [("request_role", 9840), ("value_contract", 10103)],
       ["request_role", "value_contract"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10015, 1, true, -1))
+  nodes.push(protocol_array_rule(10104, 1, true, -1))
   nodes.push(nodes[270])
-  nodes.push(protocol_array_rule(10017, 0, false, -1))
-  nodes.push(protocol_array_rule(10018, 0, true, -1))
+  nodes.push(protocol_array_rule(10106, 0, false, -1))
+  nodes.push(protocol_array_rule(10107, 0, true, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 9748),
-        ("source_view_contract_cid", 9749),
-        ("request_schema_cid", 9750),
-        ("key_roles", 10016),
-        ("tuples", 10019),
+        ("version", 9837),
+        ("source_view_contract_cid", 9838),
+        ("request_schema_cid", 9839),
+        ("key_roles", 10105),
+        ("tuples", 10108),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "key_roles",
@@ -17498,288 +17611,288 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[9748])
+  nodes.push(nodes[9837])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[408])
-  nodes.push(nodes[9753])
-  nodes.push(nodes[9754])
-  nodes.push(nodes[9755])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9757])
-  nodes.push(nodes[9758])
-  nodes.push(nodes[9759])
-  nodes.push(nodes[9760])
-  nodes.push(nodes[9761])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9763])
-  nodes.push(nodes[9764])
-  nodes.push(nodes[9765])
-  nodes.push(nodes[9766])
-  nodes.push(nodes[9767])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9769])
-  nodes.push(nodes[9770])
-  nodes.push(nodes[9771])
-  nodes.push(nodes[9772])
-  nodes.push(nodes[9773])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9775])
-  nodes.push(nodes[9776])
-  nodes.push(nodes[9777])
-  nodes.push(nodes[9778])
-  nodes.push(nodes[9779])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9781])
-  nodes.push(nodes[9782])
-  nodes.push(nodes[9783])
-  nodes.push(nodes[9784])
-  nodes.push(nodes[9785])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9787])
-  nodes.push(nodes[9788])
-  nodes.push(nodes[9789])
-  nodes.push(nodes[9790])
-  nodes.push(nodes[9791])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9793])
-  nodes.push(nodes[9794])
-  nodes.push(nodes[9795])
-  nodes.push(nodes[9796])
-  nodes.push(nodes[9797])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9799])
-  nodes.push(nodes[9800])
-  nodes.push(nodes[9801])
-  nodes.push(nodes[9802])
-  nodes.push(nodes[9803])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9805])
-  nodes.push(nodes[9806])
-  nodes.push(nodes[9807])
-  nodes.push(nodes[9808])
-  nodes.push(nodes[9809])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9811])
-  nodes.push(nodes[9812])
-  nodes.push(nodes[9813])
-  nodes.push(nodes[9814])
-  nodes.push(nodes[9815])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9817])
-  nodes.push(nodes[9818])
-  nodes.push(nodes[9819])
-  nodes.push(nodes[9820])
-  nodes.push(nodes[9821])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9823])
-  nodes.push(nodes[9824])
-  nodes.push(nodes[9825])
-  nodes.push(nodes[9826])
-  nodes.push(nodes[9827])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9829])
-  nodes.push(nodes[9830])
-  nodes.push(nodes[9831])
-  nodes.push(nodes[9832])
-  nodes.push(nodes[9833])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9835])
-  nodes.push(nodes[9836])
-  nodes.push(nodes[9837])
-  nodes.push(nodes[9838])
-  nodes.push(nodes[9839])
-  nodes.push(nodes[270])
-  nodes.push(nodes[9841])
   nodes.push(nodes[9842])
   nodes.push(nodes[9843])
   nodes.push(nodes[9844])
-  nodes.push(nodes[9845])
   nodes.push(nodes[270])
+  nodes.push(nodes[9846])
   nodes.push(nodes[9847])
   nodes.push(nodes[9848])
   nodes.push(nodes[9849])
   nodes.push(nodes[9850])
-  nodes.push(nodes[9851])
   nodes.push(nodes[270])
+  nodes.push(nodes[9852])
   nodes.push(nodes[9853])
   nodes.push(nodes[9854])
   nodes.push(nodes[9855])
   nodes.push(nodes[9856])
-  nodes.push(nodes[9857])
   nodes.push(nodes[270])
+  nodes.push(nodes[9858])
   nodes.push(nodes[9859])
   nodes.push(nodes[9860])
   nodes.push(nodes[9861])
   nodes.push(nodes[9862])
-  nodes.push(nodes[9863])
   nodes.push(nodes[270])
+  nodes.push(nodes[9864])
   nodes.push(nodes[9865])
   nodes.push(nodes[9866])
   nodes.push(nodes[9867])
   nodes.push(nodes[9868])
-  nodes.push(nodes[9869])
   nodes.push(nodes[270])
+  nodes.push(nodes[9870])
   nodes.push(nodes[9871])
   nodes.push(nodes[9872])
   nodes.push(nodes[9873])
   nodes.push(nodes[9874])
-  nodes.push(nodes[9875])
   nodes.push(nodes[270])
+  nodes.push(nodes[9876])
   nodes.push(nodes[9877])
   nodes.push(nodes[9878])
   nodes.push(nodes[9879])
   nodes.push(nodes[9880])
-  nodes.push(nodes[9881])
   nodes.push(nodes[270])
+  nodes.push(nodes[9882])
   nodes.push(nodes[9883])
   nodes.push(nodes[9884])
   nodes.push(nodes[9885])
   nodes.push(nodes[9886])
-  nodes.push(nodes[9887])
   nodes.push(nodes[270])
+  nodes.push(nodes[9888])
   nodes.push(nodes[9889])
   nodes.push(nodes[9890])
   nodes.push(nodes[9891])
   nodes.push(nodes[9892])
-  nodes.push(nodes[9893])
   nodes.push(nodes[270])
+  nodes.push(nodes[9894])
   nodes.push(nodes[9895])
   nodes.push(nodes[9896])
   nodes.push(nodes[9897])
   nodes.push(nodes[9898])
-  nodes.push(nodes[9899])
   nodes.push(nodes[270])
+  nodes.push(nodes[9900])
   nodes.push(nodes[9901])
   nodes.push(nodes[9902])
   nodes.push(nodes[9903])
   nodes.push(nodes[9904])
-  nodes.push(nodes[9905])
   nodes.push(nodes[270])
+  nodes.push(nodes[9906])
   nodes.push(nodes[9907])
   nodes.push(nodes[9908])
   nodes.push(nodes[9909])
   nodes.push(nodes[9910])
-  nodes.push(nodes[9911])
   nodes.push(nodes[270])
+  nodes.push(nodes[9912])
   nodes.push(nodes[9913])
   nodes.push(nodes[9914])
   nodes.push(nodes[9915])
   nodes.push(nodes[9916])
-  nodes.push(nodes[9917])
   nodes.push(nodes[270])
+  nodes.push(nodes[9918])
   nodes.push(nodes[9919])
   nodes.push(nodes[9920])
   nodes.push(nodes[9921])
   nodes.push(nodes[9922])
-  nodes.push(nodes[9923])
   nodes.push(nodes[270])
+  nodes.push(nodes[9924])
   nodes.push(nodes[9925])
   nodes.push(nodes[9926])
   nodes.push(nodes[9927])
   nodes.push(nodes[9928])
-  nodes.push(nodes[9929])
   nodes.push(nodes[270])
+  nodes.push(nodes[9930])
   nodes.push(nodes[9931])
   nodes.push(nodes[9932])
   nodes.push(nodes[9933])
   nodes.push(nodes[9934])
-  nodes.push(nodes[9935])
   nodes.push(nodes[270])
+  nodes.push(nodes[9936])
   nodes.push(nodes[9937])
   nodes.push(nodes[9938])
   nodes.push(nodes[9939])
   nodes.push(nodes[9940])
-  nodes.push(nodes[9941])
   nodes.push(nodes[270])
+  nodes.push(nodes[9942])
   nodes.push(nodes[9943])
   nodes.push(nodes[9944])
   nodes.push(nodes[9945])
   nodes.push(nodes[9946])
-  nodes.push(nodes[9947])
   nodes.push(nodes[270])
+  nodes.push(nodes[9948])
   nodes.push(nodes[9949])
   nodes.push(nodes[9950])
   nodes.push(nodes[9951])
   nodes.push(nodes[9952])
-  nodes.push(nodes[9953])
   nodes.push(nodes[270])
+  nodes.push(nodes[9954])
   nodes.push(nodes[9955])
   nodes.push(nodes[9956])
   nodes.push(nodes[9957])
   nodes.push(nodes[9958])
-  nodes.push(nodes[9959])
   nodes.push(nodes[270])
+  nodes.push(nodes[9960])
   nodes.push(nodes[9961])
   nodes.push(nodes[9962])
   nodes.push(nodes[9963])
   nodes.push(nodes[9964])
-  nodes.push(nodes[9965])
   nodes.push(nodes[270])
+  nodes.push(nodes[9966])
   nodes.push(nodes[9967])
   nodes.push(nodes[9968])
   nodes.push(nodes[9969])
   nodes.push(nodes[9970])
-  nodes.push(nodes[9971])
   nodes.push(nodes[270])
+  nodes.push(nodes[9972])
   nodes.push(nodes[9973])
   nodes.push(nodes[9974])
   nodes.push(nodes[9975])
   nodes.push(nodes[9976])
-  nodes.push(nodes[9977])
   nodes.push(nodes[270])
+  nodes.push(nodes[9978])
   nodes.push(nodes[9979])
   nodes.push(nodes[9980])
-  nodes.push(nodes[14])
+  nodes.push(nodes[9981])
   nodes.push(nodes[9982])
-  nodes.push(nodes[9983])
+  nodes.push(nodes[270])
   nodes.push(nodes[9984])
   nodes.push(nodes[9985])
   nodes.push(nodes[9986])
-  nodes.push(nodes[14])
-  nodes.push(nodes[219])
-  nodes.push(nodes[219])
-  nodes.push(nodes[219])
+  nodes.push(nodes[9987])
+  nodes.push(nodes[9988])
+  nodes.push(nodes[270])
+  nodes.push(nodes[9990])
   nodes.push(nodes[9991])
   nodes.push(nodes[9992])
-  nodes.push(nodes[14])
+  nodes.push(nodes[9993])
   nodes.push(nodes[9994])
-  nodes.push(nodes[9995])
-  nodes.push(nodes[14])
-  nodes.push(nodes[2475])
+  nodes.push(nodes[270])
+  nodes.push(nodes[9996])
+  nodes.push(nodes[9997])
   nodes.push(nodes[9998])
   nodes.push(nodes[9999])
   nodes.push(nodes[10000])
-  nodes.push(nodes[14])
-  nodes.push(nodes[1])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10002])
   nodes.push(nodes[10003])
   nodes.push(nodes[10004])
-  nodes.push(nodes[14])
-  nodes.push(nodes[1])
-  nodes.push(nodes[10007])
+  nodes.push(nodes[10005])
+  nodes.push(nodes[10006])
+  nodes.push(nodes[270])
   nodes.push(nodes[10008])
-  nodes.push(nodes[14])
+  nodes.push(nodes[10009])
   nodes.push(nodes[10010])
-  nodes.push(nodes[6783])
-  nodes.push(nodes[14])
-  nodes.push(nodes[10013])
+  nodes.push(nodes[10011])
+  nodes.push(nodes[10012])
+  nodes.push(nodes[270])
   nodes.push(nodes[10014])
   nodes.push(nodes[10015])
   nodes.push(nodes[10016])
-  nodes.push(nodes[270])
+  nodes.push(nodes[10017])
   nodes.push(nodes[10018])
-  nodes.push(nodes[10019])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10020])
+  nodes.push(nodes[10021])
+  nodes.push(nodes[10022])
+  nodes.push(nodes[10023])
+  nodes.push(nodes[10024])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10026])
+  nodes.push(nodes[10027])
+  nodes.push(nodes[10028])
+  nodes.push(nodes[10029])
+  nodes.push(nodes[10030])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10032])
+  nodes.push(nodes[10033])
+  nodes.push(nodes[10034])
+  nodes.push(nodes[10035])
+  nodes.push(nodes[10036])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10038])
+  nodes.push(nodes[10039])
+  nodes.push(nodes[10040])
+  nodes.push(nodes[10041])
+  nodes.push(nodes[10042])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10044])
+  nodes.push(nodes[10045])
+  nodes.push(nodes[10046])
+  nodes.push(nodes[10047])
+  nodes.push(nodes[10048])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10050])
+  nodes.push(nodes[10051])
+  nodes.push(nodes[10052])
+  nodes.push(nodes[10053])
+  nodes.push(nodes[10054])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10056])
+  nodes.push(nodes[10057])
+  nodes.push(nodes[10058])
+  nodes.push(nodes[10059])
+  nodes.push(nodes[10060])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10062])
+  nodes.push(nodes[10063])
+  nodes.push(nodes[10064])
+  nodes.push(nodes[10065])
+  nodes.push(nodes[10066])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10068])
+  nodes.push(nodes[10069])
+  nodes.push(nodes[14])
+  nodes.push(nodes[10071])
+  nodes.push(nodes[10072])
+  nodes.push(nodes[10073])
+  nodes.push(nodes[10074])
+  nodes.push(nodes[10075])
+  nodes.push(nodes[14])
+  nodes.push(nodes[219])
+  nodes.push(nodes[219])
+  nodes.push(nodes[219])
+  nodes.push(nodes[10080])
+  nodes.push(nodes[10081])
+  nodes.push(nodes[14])
+  nodes.push(nodes[10083])
+  nodes.push(nodes[10084])
+  nodes.push(nodes[14])
+  nodes.push(nodes[2475])
+  nodes.push(nodes[10087])
+  nodes.push(nodes[10088])
+  nodes.push(nodes[10089])
+  nodes.push(nodes[14])
+  nodes.push(nodes[1])
+  nodes.push(nodes[10092])
+  nodes.push(nodes[10093])
+  nodes.push(nodes[14])
+  nodes.push(nodes[1])
+  nodes.push(nodes[10096])
+  nodes.push(nodes[10097])
+  nodes.push(nodes[14])
+  nodes.push(nodes[10099])
+  nodes.push(nodes[6783])
+  nodes.push(nodes[14])
+  nodes.push(nodes[10102])
+  nodes.push(nodes[10103])
+  nodes.push(nodes[10104])
+  nodes.push(nodes[10105])
+  nodes.push(nodes[270])
+  nodes.push(nodes[10107])
+  nodes.push(nodes[10108])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10021),
-        ("source_view_contract_cid", 10022),
-        ("request_schema_cid", 10023),
-        ("key_roles", 10289),
-        ("tuples", 10292),
-        ("self_cid", 10293),
+        ("version", 10110),
+        ("source_view_contract_cid", 10111),
+        ("request_schema_cid", 10112),
+        ("key_roles", 10378),
+        ("tuples", 10381),
+        ("self_cid", 10382),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "key_roles",
@@ -17806,20 +17919,20 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[122])
   nodes.push(nodes[902])
   nodes.push(nodes[1])
-  nodes.push(protocol_array_rule(10308, 0, false, -1))
+  nodes.push(protocol_array_rule(10397, 0, false, -1))
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
+  nodes.push(nodes[10398])
   nodes.push(
     protocol_object_rule(
       [
-        ("identity_field", 10300),
-        ("name_field", 10301),
-        ("version_field", 10302),
-        ("media_type_field", 10303),
-        ("content_utf8_field", 10304),
-        ("path_field", 10307),
-        ("items_path", 10309),
-        ("key_path", 10311),
+        ("identity_field", 10389),
+        ("name_field", 10390),
+        ("version_field", 10391),
+        ("media_type_field", 10392),
+        ("content_utf8_field", 10393),
+        ("path_field", 10396),
+        ("items_path", 10398),
+        ("key_path", 10400),
       ],
       [
         "identity_field", "name_field", "version_field", "media_type_field", "content_utf8_field",
@@ -17833,12 +17946,12 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10295),
-        ("source_view_contract_cid", 10296),
-        ("physical_source_view_contract_cid", 10297),
-        ("request_schema_cid", 10298),
-        ("response_schema_cid", 10299),
-        ("projection", 10312),
+        ("version", 10384),
+        ("source_view_contract_cid", 10385),
+        ("physical_source_view_contract_cid", 10386),
+        ("request_schema_cid", 10387),
+        ("response_schema_cid", 10388),
+        ("projection", 10401),
       ],
       [
         "version", "source_view_contract_cid", "physical_source_view_contract_cid",
@@ -17849,7 +17962,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10295])
+  nodes.push(nodes[10384])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -17863,21 +17976,21 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[122])
   nodes.push(nodes[902])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
+  nodes.push(nodes[10398])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
-  nodes.push(nodes[10312])
+  nodes.push(nodes[10398])
+  nodes.push(nodes[10401])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10314),
-        ("source_view_contract_cid", 10315),
-        ("physical_source_view_contract_cid", 10316),
-        ("request_schema_cid", 10317),
-        ("response_schema_cid", 10318),
-        ("projection", 10331),
-        ("transport_cid", 10332),
+        ("version", 10403),
+        ("source_view_contract_cid", 10404),
+        ("physical_source_view_contract_cid", 10405),
+        ("request_schema_cid", 10406),
+        ("response_schema_cid", 10407),
+        ("projection", 10420),
+        ("transport_cid", 10421),
       ],
       [
         "version", "source_view_contract_cid", "physical_source_view_contract_cid",
@@ -17904,19 +18017,19 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[122])
   nodes.push(nodes[902])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
+  nodes.push(nodes[10398])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
-  nodes.push(nodes[10312])
+  nodes.push(nodes[10398])
+  nodes.push(nodes[10401])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10334),
-        ("source_view_contract_cid", 10335),
-        ("physical_source_view_contract_cid", 10336),
-        ("request_schema_cid", 10337),
-        ("response_schema_cid", 10338),
-        ("projection", 10351),
+        ("version", 10423),
+        ("source_view_contract_cid", 10424),
+        ("physical_source_view_contract_cid", 10425),
+        ("request_schema_cid", 10426),
+        ("response_schema_cid", 10427),
+        ("projection", 10440),
       ],
       [
         "version", "source_view_contract_cid", "physical_source_view_contract_cid",
@@ -17927,7 +18040,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10334])
+  nodes.push(nodes[10423])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -17941,21 +18054,21 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[122])
   nodes.push(nodes[902])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
+  nodes.push(nodes[10398])
   nodes.push(nodes[1])
-  nodes.push(nodes[10309])
-  nodes.push(nodes[10312])
+  nodes.push(nodes[10398])
+  nodes.push(nodes[10401])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10353),
-        ("source_view_contract_cid", 10354),
-        ("physical_source_view_contract_cid", 10355),
-        ("request_schema_cid", 10356),
-        ("response_schema_cid", 10357),
-        ("projection", 10370),
-        ("transport_cid", 10371),
+        ("version", 10442),
+        ("source_view_contract_cid", 10443),
+        ("physical_source_view_contract_cid", 10444),
+        ("request_schema_cid", 10445),
+        ("response_schema_cid", 10446),
+        ("projection", 10459),
+        ("transport_cid", 10460),
       ],
       [
         "version", "source_view_contract_cid", "physical_source_view_contract_cid",
@@ -17978,7 +18091,7 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[408])
   nodes.push(
     protocol_object_rule(
-      [("kind", 10379), ("max_keys_per_batch", 10380)],
+      [("kind", 10468), ("max_keys_per_batch", 10469)],
       ["kind", "max_keys_per_batch"],
       -1,
       0,
@@ -17991,9 +18104,9 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("kind", 10382),
-        ("token_contract", 10383),
-        ("max_pages_per_batch", 10384),
+        ("kind", 10471),
+        ("token_contract", 10472),
+        ("max_pages_per_batch", 10473),
       ],
       ["kind", "token_contract", "max_pages_per_batch"],
       -1,
@@ -18003,12 +18116,12 @@ fn generated_protocol_schema_nodes_10(
   )
   nodes.push(nodes[408])
   nodes.push(nodes[1])
-  nodes.push(protocol_array_rule(10387, 0, true, 0))
+  nodes.push(protocol_array_rule(10476, 0, true, 0))
   nodes.push(
     protocol_object_rule(
       [
-        ("max_network_attempts_per_request", 10386),
-        ("retryable_error_codes", 10388),
+        ("max_network_attempts_per_request", 10475),
+        ("retryable_error_codes", 10477),
       ],
       ["max_network_attempts_per_request", "retryable_error_codes"],
       -1,
@@ -18019,15 +18132,15 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10373),
-        ("source_view_contract_cid", 10374),
-        ("adapter_contract_cid", 10375),
-        ("request_schema_cid", 10376),
-        ("response_schema_cid", 10377),
-        ("static_request_values", 10378),
-        ("batching", 10381),
-        ("pagination", 10385),
-        ("retry", 10389),
+        ("version", 10462),
+        ("source_view_contract_cid", 10463),
+        ("adapter_contract_cid", 10464),
+        ("request_schema_cid", 10465),
+        ("response_schema_cid", 10466),
+        ("static_request_values", 10467),
+        ("batching", 10470),
+        ("pagination", 10474),
+        ("retry", 10478),
       ],
       [
         "version", "source_view_contract_cid", "adapter_contract_cid", "request_schema_cid",
@@ -18039,37 +18152,37 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10373])
+  nodes.push(nodes[10462])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[81])
-  nodes.push(nodes[10379])
+  nodes.push(nodes[10468])
   nodes.push(nodes[408])
-  nodes.push(nodes[10381])
+  nodes.push(nodes[10470])
   nodes.push(nodes[4450])
   nodes.push(nodes[122])
   nodes.push(nodes[408])
-  nodes.push(nodes[10385])
+  nodes.push(nodes[10474])
   nodes.push(nodes[408])
   nodes.push(nodes[1])
-  nodes.push(nodes[10388])
-  nodes.push(nodes[10389])
+  nodes.push(nodes[10477])
+  nodes.push(nodes[10478])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10391),
-        ("source_view_contract_cid", 10392),
-        ("adapter_contract_cid", 10393),
-        ("request_schema_cid", 10394),
-        ("response_schema_cid", 10395),
-        ("static_request_values", 10396),
-        ("batching", 10399),
-        ("pagination", 10403),
-        ("retry", 10407),
-        ("self_cid", 10408),
+        ("version", 10480),
+        ("source_view_contract_cid", 10481),
+        ("adapter_contract_cid", 10482),
+        ("request_schema_cid", 10483),
+        ("response_schema_cid", 10484),
+        ("static_request_values", 10485),
+        ("batching", 10488),
+        ("pagination", 10492),
+        ("retry", 10496),
+        ("self_cid", 10497),
       ],
       [
         "version", "source_view_contract_cid", "adapter_contract_cid", "request_schema_cid",
@@ -18093,24 +18206,24 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2443])
   nodes.push(nodes[270])
   nodes.push(
-    protocol_object_rule([("literal", 10420)], ["literal"], -1, 0, None),
+    protocol_object_rule([("literal", 10509)], ["literal"], -1, 0, None),
   )
   nodes.push(nodes[1])
-  nodes.push(protocol_object_rule([("$param", 10422)], ["$param"], -1, 0, None))
-  nodes.push(protocol_one_of_rule([10419, 10421, 10423]))
-  nodes.push(protocol_object_rule([], [], 10424, 1, None))
+  nodes.push(protocol_object_rule([("$param", 10511)], ["$param"], -1, 0, None))
+  nodes.push(protocol_one_of_rule([10508, 10510, 10512]))
+  nodes.push(protocol_object_rule([], [], 10513, 1, None))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(
     protocol_object_rule(
-      [("request", 10426), ("response", 10427)],
+      [("request", 10515), ("response", 10516)],
       ["request", "response"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10428, 1, false, -1))
+  nodes.push(protocol_array_rule(10517, 1, false, -1))
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
   nodes.push(
@@ -18124,19 +18237,19 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(protocol_string_rule(None, ["exclude_from_request", "fail"], 0, 0))
   nodes.push(protocol_string_rule(None, ["emit_no_row", "fail"], 0, 0))
   nodes.push(protocol_string_rule(Some("fail"), [], 0, 0))
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
   nodes.push(
     protocol_object_rule(
       [
-        ("on", 10429),
-        ("identity", 10431),
-        ("cardinality", 10432),
-        ("null_request_policy", 10433),
-        ("on_missing", 10434),
-        ("on_unrequested_key", 10435),
-        ("on_excess_cardinality", 10436),
-        ("on_duplicate_identity", 10437),
+        ("on", 10518),
+        ("identity", 10520),
+        ("cardinality", 10521),
+        ("null_request_policy", 10522),
+        ("on_missing", 10523),
+        ("on_unrequested_key", 10524),
+        ("on_excess_cardinality", 10525),
+        ("on_duplicate_identity", 10526),
       ],
       [
         "on", "identity", "cardinality", "null_request_policy", "on_missing", "on_unrequested_key",
@@ -18163,19 +18276,19 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("max_input_rows", 10439),
-        ("max_distinct_keys", 10440),
-        ("max_keys_per_batch", 10441),
-        ("max_batches", 10442),
-        ("max_pages_per_batch", 10443),
-        ("max_requests", 10444),
-        ("max_network_attempts", 10445),
-        ("max_rows_per_key", 10446),
-        ("max_response_rows", 10447),
-        ("max_request_bytes_per_attempt", 10448),
-        ("max_total_request_bytes", 10449),
-        ("max_total_response_bytes", 10450),
-        ("max_total_duration_ms", 10451),
+        ("max_input_rows", 10528),
+        ("max_distinct_keys", 10529),
+        ("max_keys_per_batch", 10530),
+        ("max_batches", 10531),
+        ("max_pages_per_batch", 10532),
+        ("max_requests", 10533),
+        ("max_network_attempts", 10534),
+        ("max_rows_per_key", 10535),
+        ("max_response_rows", 10536),
+        ("max_request_bytes_per_attempt", 10537),
+        ("max_total_request_bytes", 10538),
+        ("max_total_response_bytes", 10539),
+        ("max_total_duration_ms", 10540),
       ],
       [
         "max_input_rows", "max_distinct_keys", "max_keys_per_batch", "max_batches",
@@ -18189,7 +18302,7 @@ fn generated_protocol_schema_nodes_10(
     ),
   )
   nodes.push(protocol_string_rule(None, ["complete", "hard_limit_only"], 0, 0))
-  nodes.push(nodes[10435])
+  nodes.push(nodes[10524])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
@@ -18205,7 +18318,7 @@ fn generated_protocol_schema_nodes_10(
   )
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
+  nodes.push(nodes[10549])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
@@ -18213,18 +18326,18 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
-  nodes.push(nodes[10460])
+  nodes.push(nodes[10549])
   nodes.push(nodes[2])
   nodes.push(protocol_string_rule(Some("not_required"), [], 0, 0))
-  nodes.push(protocol_object_rule([("kind", 10473)], ["kind"], -1, 0, None))
+  nodes.push(protocol_object_rule([("kind", 10562)], ["kind"], -1, 0, None))
   nodes.push(protocol_string_rule(Some("required"), [], 0, 0))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
-  nodes.push(protocol_array_rule(10481, 1, true, -1))
+  nodes.push(nodes[10549])
+  nodes.push(protocol_array_rule(10570, 1, true, -1))
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
@@ -18235,18 +18348,18 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("kind", 10475),
-        ("request_data_handling_contract_cid", 10476),
-        ("provider_execution_capability_cid", 10477),
-        ("provider_account_boundary_cid", 10478),
-        ("resolved_region", 10479),
-        ("host_policy_cid", 10480),
-        ("accepted_classifications", 10482),
-        ("allowed_regions", 10484),
-        ("accepted_media_types", 10486),
-        ("max_artifact_bytes", 10487),
-        ("require_full_artifact", 10488),
-        ("egress_requirements_cid", 10489),
+        ("kind", 10564),
+        ("request_data_handling_contract_cid", 10565),
+        ("provider_execution_capability_cid", 10566),
+        ("provider_account_boundary_cid", 10567),
+        ("resolved_region", 10568),
+        ("host_policy_cid", 10569),
+        ("accepted_classifications", 10571),
+        ("allowed_regions", 10573),
+        ("accepted_media_types", 10575),
+        ("max_artifact_bytes", 10576),
+        ("require_full_artifact", 10577),
+        ("egress_requirements_cid", 10578),
       ],
       [
         "kind", "request_data_handling_contract_cid", "provider_execution_capability_cid",
@@ -18258,37 +18371,37 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([10474, 10490]))
+  nodes.push(protocol_one_of_rule([10563, 10579]))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10410),
-        ("barrier_id", 10411),
-        ("input_ref", 10412),
-        ("source_input_ref", 10413),
-        ("output_ref", 10414),
-        ("source_view_contract_cid", 10415),
-        ("request_schema_cid", 10416),
-        ("output_contract_cid", 10417),
-        ("request_mapping", 10425),
-        ("correlation", 10438),
-        ("bounds", 10452),
-        ("capacity_guarantee", 10453),
-        ("on_non_success", 10454),
-        ("capacity_proof_cid", 10455),
-        ("input_artifact_fields", 10457),
-        ("request_input_data_policy_cids", 10459),
-        ("effective_request_classification", 10460),
-        ("effective_request_data_policy_cid", 10461),
-        ("response_source_data_policy_cid", 10462),
-        ("effective_response_classification", 10463),
-        ("effective_response_data_policy_cid", 10464),
-        ("observed_response_fields", 10466),
-        ("correlation_fields", 10468),
-        ("response_identity_fields", 10470),
-        ("effective_output_classification", 10471),
-        ("effective_output_data_policy_cid", 10472),
-        ("egress_requirements", 10491),
+        ("version", 10499),
+        ("barrier_id", 10500),
+        ("input_ref", 10501),
+        ("source_input_ref", 10502),
+        ("output_ref", 10503),
+        ("source_view_contract_cid", 10504),
+        ("request_schema_cid", 10505),
+        ("output_contract_cid", 10506),
+        ("request_mapping", 10514),
+        ("correlation", 10527),
+        ("bounds", 10541),
+        ("capacity_guarantee", 10542),
+        ("on_non_success", 10543),
+        ("capacity_proof_cid", 10544),
+        ("input_artifact_fields", 10546),
+        ("request_input_data_policy_cids", 10548),
+        ("effective_request_classification", 10549),
+        ("effective_request_data_policy_cid", 10550),
+        ("response_source_data_policy_cid", 10551),
+        ("effective_response_classification", 10552),
+        ("effective_response_data_policy_cid", 10553),
+        ("observed_response_fields", 10555),
+        ("correlation_fields", 10557),
+        ("response_identity_fields", 10559),
+        ("effective_output_classification", 10560),
+        ("effective_output_data_policy_cid", 10561),
+        ("egress_requirements", 10580),
       ],
       [
         "version", "barrier_id", "input_ref", "source_input_ref", "output_ref", "source_view_contract_cid",
@@ -18304,7 +18417,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10410])
+  nodes.push(nodes[10499])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -18315,26 +18428,26 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1])
   nodes.push(nodes[2443])
   nodes.push(nodes[270])
-  nodes.push(nodes[10421])
+  nodes.push(nodes[10510])
   nodes.push(nodes[1])
-  nodes.push(nodes[10423])
-  nodes.push(nodes[10424])
-  nodes.push(protocol_object_rule([], [], 10507, 1, None))
+  nodes.push(nodes[10512])
+  nodes.push(nodes[10513])
+  nodes.push(protocol_object_rule([], [], 10596, 1, None))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[10428])
-  nodes.push(nodes[10429])
+  nodes.push(nodes[10517])
+  nodes.push(nodes[10518])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
-  nodes.push(nodes[10432])
-  nodes.push(nodes[10433])
-  nodes.push(nodes[10434])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10438])
+  nodes.push(nodes[10521])
+  nodes.push(nodes[10522])
+  nodes.push(nodes[10523])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10527])
   nodes.push(nodes[3537])
-  nodes.push(nodes[10435])
+  nodes.push(nodes[10524])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[2])
@@ -18352,16 +18465,16 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1161])
   nodes.push(nodes[266])
   nodes.push(nodes[2])
-  nodes.push(nodes[10473])
-  nodes.push(nodes[10474])
-  nodes.push(nodes[10475])
+  nodes.push(nodes[10562])
+  nodes.push(nodes[10563])
+  nodes.push(nodes[10564])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
-  nodes.push(nodes[10482])
+  nodes.push(nodes[10549])
+  nodes.push(nodes[10571])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
@@ -18369,38 +18482,38 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2475])
   nodes.push(nodes[14])
   nodes.push(nodes[2])
-  nodes.push(nodes[10490])
-  nodes.push(nodes[10491])
+  nodes.push(nodes[10579])
+  nodes.push(nodes[10580])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10493),
-        ("barrier_id", 10494),
-        ("input_ref", 10495),
-        ("source_input_ref", 10496),
-        ("output_ref", 10497),
-        ("source_view_contract_cid", 10498),
-        ("request_schema_cid", 10499),
-        ("output_contract_cid", 10500),
-        ("request_mapping", 10508),
-        ("correlation", 10521),
-        ("capacity_guarantee", 10522),
-        ("on_non_success", 10523),
-        ("input_artifact_fields", 10525),
-        ("request_input_data_policy_cids", 10527),
-        ("effective_request_classification", 10528),
-        ("effective_request_data_policy_cid", 10529),
-        ("response_source_data_policy_cid", 10530),
-        ("effective_response_classification", 10531),
-        ("effective_response_data_policy_cid", 10532),
-        ("observed_response_fields", 10534),
-        ("correlation_fields", 10536),
-        ("response_identity_fields", 10538),
-        ("effective_output_classification", 10539),
-        ("effective_output_data_policy_cid", 10540),
-        ("egress_requirements", 10559),
-        ("lookup_execution_cid", 10560),
+        ("version", 10582),
+        ("barrier_id", 10583),
+        ("input_ref", 10584),
+        ("source_input_ref", 10585),
+        ("output_ref", 10586),
+        ("source_view_contract_cid", 10587),
+        ("request_schema_cid", 10588),
+        ("output_contract_cid", 10589),
+        ("request_mapping", 10597),
+        ("correlation", 10610),
+        ("capacity_guarantee", 10611),
+        ("on_non_success", 10612),
+        ("input_artifact_fields", 10614),
+        ("request_input_data_policy_cids", 10616),
+        ("effective_request_classification", 10617),
+        ("effective_request_data_policy_cid", 10618),
+        ("response_source_data_policy_cid", 10619),
+        ("effective_response_classification", 10620),
+        ("effective_response_data_policy_cid", 10621),
+        ("observed_response_fields", 10623),
+        ("correlation_fields", 10625),
+        ("response_identity_fields", 10627),
+        ("effective_output_classification", 10628),
+        ("effective_output_data_policy_cid", 10629),
+        ("egress_requirements", 10648),
+        ("lookup_execution_cid", 10649),
       ],
       [
         "version", "barrier_id", "input_ref", "source_input_ref", "output_ref", "source_view_contract_cid",
@@ -18417,8 +18530,8 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([10492, 10561]))
-  nodes.push(nodes[10410])
+  nodes.push(protocol_one_of_rule([10581, 10650]))
+  nodes.push(nodes[10499])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -18429,24 +18542,24 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1])
   nodes.push(nodes[2443])
   nodes.push(nodes[270])
-  nodes.push(nodes[10421])
+  nodes.push(nodes[10510])
   nodes.push(nodes[1])
-  nodes.push(nodes[10423])
-  nodes.push(nodes[10424])
-  nodes.push(protocol_object_rule([], [], 10577, 1, None))
+  nodes.push(nodes[10512])
+  nodes.push(nodes[10513])
+  nodes.push(protocol_object_rule([], [], 10666, 1, None))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[10428])
-  nodes.push(nodes[10429])
+  nodes.push(nodes[10517])
+  nodes.push(nodes[10518])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
-  nodes.push(nodes[10432])
-  nodes.push(nodes[10433])
-  nodes.push(nodes[10434])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10438])
+  nodes.push(nodes[10521])
+  nodes.push(nodes[10522])
+  nodes.push(nodes[10523])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10527])
   nodes.push(nodes[2475])
   nodes.push(nodes[2475])
   nodes.push(nodes[2475])
@@ -18460,18 +18573,18 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2475])
   nodes.push(nodes[2475])
   nodes.push(nodes[2475])
-  nodes.push(nodes[10452])
-  nodes.push(nodes[10453])
-  nodes.push(nodes[10435])
+  nodes.push(nodes[10541])
+  nodes.push(nodes[10542])
+  nodes.push(nodes[10524])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[2])
   nodes.push(nodes[135])
-  nodes.push(nodes[10460])
+  nodes.push(nodes[10549])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
+  nodes.push(nodes[10549])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
@@ -18479,18 +18592,18 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
-  nodes.push(nodes[10460])
+  nodes.push(nodes[10549])
   nodes.push(nodes[2])
-  nodes.push(nodes[10473])
-  nodes.push(nodes[10474])
-  nodes.push(nodes[10475])
+  nodes.push(nodes[10562])
+  nodes.push(nodes[10563])
+  nodes.push(nodes[10564])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
-  nodes.push(nodes[10482])
+  nodes.push(nodes[10549])
+  nodes.push(nodes[10571])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
@@ -18498,40 +18611,40 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2475])
   nodes.push(nodes[14])
   nodes.push(nodes[2])
-  nodes.push(nodes[10490])
-  nodes.push(nodes[10491])
+  nodes.push(nodes[10579])
+  nodes.push(nodes[10580])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10563),
-        ("barrier_id", 10564),
-        ("input_ref", 10565),
-        ("source_input_ref", 10566),
-        ("output_ref", 10567),
-        ("source_view_contract_cid", 10568),
-        ("request_schema_cid", 10569),
-        ("output_contract_cid", 10570),
-        ("request_mapping", 10578),
-        ("correlation", 10591),
-        ("bounds", 10605),
-        ("capacity_guarantee", 10606),
-        ("on_non_success", 10607),
-        ("capacity_proof_cid", 10608),
-        ("input_artifact_fields", 10610),
-        ("request_input_data_policy_cids", 10612),
-        ("effective_request_classification", 10613),
-        ("effective_request_data_policy_cid", 10614),
-        ("response_source_data_policy_cid", 10615),
-        ("effective_response_classification", 10616),
-        ("effective_response_data_policy_cid", 10617),
-        ("observed_response_fields", 10619),
-        ("correlation_fields", 10621),
-        ("response_identity_fields", 10623),
-        ("effective_output_classification", 10624),
-        ("effective_output_data_policy_cid", 10625),
-        ("egress_requirements", 10644),
-        ("barrier_cid", 10645),
+        ("version", 10652),
+        ("barrier_id", 10653),
+        ("input_ref", 10654),
+        ("source_input_ref", 10655),
+        ("output_ref", 10656),
+        ("source_view_contract_cid", 10657),
+        ("request_schema_cid", 10658),
+        ("output_contract_cid", 10659),
+        ("request_mapping", 10667),
+        ("correlation", 10680),
+        ("bounds", 10694),
+        ("capacity_guarantee", 10695),
+        ("on_non_success", 10696),
+        ("capacity_proof_cid", 10697),
+        ("input_artifact_fields", 10699),
+        ("request_input_data_policy_cids", 10701),
+        ("effective_request_classification", 10702),
+        ("effective_request_data_policy_cid", 10703),
+        ("response_source_data_policy_cid", 10704),
+        ("effective_response_classification", 10705),
+        ("effective_response_data_policy_cid", 10706),
+        ("observed_response_fields", 10708),
+        ("correlation_fields", 10710),
+        ("response_identity_fields", 10712),
+        ("effective_output_classification", 10713),
+        ("effective_output_data_policy_cid", 10714),
+        ("egress_requirements", 10733),
+        ("barrier_cid", 10734),
       ],
       [
         "version", "barrier_id", "input_ref", "source_input_ref", "output_ref", "source_view_contract_cid",
@@ -18548,7 +18661,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10410])
+  nodes.push(nodes[10499])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
   nodes.push(nodes[1])
@@ -18559,26 +18672,26 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1])
   nodes.push(nodes[2443])
   nodes.push(nodes[270])
-  nodes.push(nodes[10421])
+  nodes.push(nodes[10510])
   nodes.push(nodes[1])
-  nodes.push(nodes[10423])
-  nodes.push(nodes[10424])
-  nodes.push(protocol_object_rule([], [], 10661, 1, None))
+  nodes.push(nodes[10512])
+  nodes.push(nodes[10513])
+  nodes.push(protocol_object_rule([], [], 10750, 1, None))
   nodes.push(nodes[1])
   nodes.push(nodes[1])
-  nodes.push(nodes[10428])
-  nodes.push(nodes[10429])
+  nodes.push(nodes[10517])
+  nodes.push(nodes[10518])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
-  nodes.push(nodes[10432])
-  nodes.push(nodes[10433])
-  nodes.push(nodes[10434])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10435])
-  nodes.push(nodes[10438])
+  nodes.push(nodes[10521])
+  nodes.push(nodes[10522])
+  nodes.push(nodes[10523])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10524])
+  nodes.push(nodes[10527])
   nodes.push(nodes[3537])
-  nodes.push(nodes[10435])
+  nodes.push(nodes[10524])
   nodes.push(nodes[1])
   nodes.push(nodes[904])
   nodes.push(nodes[2])
@@ -18596,16 +18709,16 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[1161])
   nodes.push(nodes[266])
   nodes.push(nodes[2])
-  nodes.push(nodes[10473])
-  nodes.push(nodes[10474])
-  nodes.push(nodes[10475])
+  nodes.push(nodes[10562])
+  nodes.push(nodes[10563])
+  nodes.push(nodes[10564])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
-  nodes.push(nodes[10460])
-  nodes.push(nodes[10482])
+  nodes.push(nodes[10549])
+  nodes.push(nodes[10571])
   nodes.push(nodes[1])
   nodes.push(nodes[1161])
   nodes.push(nodes[1])
@@ -18613,40 +18726,40 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2475])
   nodes.push(nodes[14])
   nodes.push(nodes[2])
-  nodes.push(nodes[10490])
-  nodes.push(nodes[10491])
+  nodes.push(nodes[10579])
+  nodes.push(nodes[10580])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10647),
-        ("barrier_id", 10648),
-        ("input_ref", 10649),
-        ("source_input_ref", 10650),
-        ("output_ref", 10651),
-        ("source_view_contract_cid", 10652),
-        ("request_schema_cid", 10653),
-        ("output_contract_cid", 10654),
-        ("request_mapping", 10662),
-        ("correlation", 10675),
-        ("capacity_guarantee", 10676),
-        ("on_non_success", 10677),
-        ("input_artifact_fields", 10679),
-        ("request_input_data_policy_cids", 10681),
-        ("effective_request_classification", 10682),
-        ("effective_request_data_policy_cid", 10683),
-        ("response_source_data_policy_cid", 10684),
-        ("effective_response_classification", 10685),
-        ("effective_response_data_policy_cid", 10686),
-        ("observed_response_fields", 10688),
-        ("correlation_fields", 10690),
-        ("response_identity_fields", 10692),
-        ("effective_output_classification", 10693),
-        ("effective_output_data_policy_cid", 10694),
-        ("egress_requirements", 10713),
-        ("barrier_cid", 10714),
-        ("lookup_execution_cid", 10715),
+        ("version", 10736),
+        ("barrier_id", 10737),
+        ("input_ref", 10738),
+        ("source_input_ref", 10739),
+        ("output_ref", 10740),
+        ("source_view_contract_cid", 10741),
+        ("request_schema_cid", 10742),
+        ("output_contract_cid", 10743),
+        ("request_mapping", 10751),
+        ("correlation", 10764),
+        ("capacity_guarantee", 10765),
+        ("on_non_success", 10766),
+        ("input_artifact_fields", 10768),
+        ("request_input_data_policy_cids", 10770),
+        ("effective_request_classification", 10771),
+        ("effective_request_data_policy_cid", 10772),
+        ("response_source_data_policy_cid", 10773),
+        ("effective_response_classification", 10774),
+        ("effective_response_data_policy_cid", 10775),
+        ("observed_response_fields", 10777),
+        ("correlation_fields", 10779),
+        ("response_identity_fields", 10781),
+        ("effective_output_classification", 10782),
+        ("effective_output_data_policy_cid", 10783),
+        ("egress_requirements", 10802),
+        ("barrier_cid", 10803),
+        ("lookup_execution_cid", 10804),
       ],
       [
         "version", "barrier_id", "input_ref", "source_input_ref", "output_ref", "source_view_contract_cid",
@@ -18663,7 +18776,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(protocol_one_of_rule([10646, 10716]))
+  nodes.push(protocol_one_of_rule([10735, 10805]))
   nodes.push(
     protocol_string_rule(Some("actql-lookup-batch-plan/0.1"), [], 0, 0),
   )
@@ -18672,25 +18785,25 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
-  nodes.push(protocol_array_rule(10723, 1, true, -1))
+  nodes.push(protocol_array_rule(10812, 1, true, -1))
   nodes.push(
     protocol_object_rule(
-      [("batch_index", 10722), ("key_indices", 10724)],
+      [("batch_index", 10811), ("key_indices", 10813)],
       ["batch_index", "key_indices"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10725, 0, false, -1))
+  nodes.push(protocol_array_rule(10814, 0, false, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10718),
-        ("barrier_cid", 10719),
-        ("request_key_set_cid", 10720),
-        ("transport_plan_cid", 10721),
-        ("batches", 10726),
+        ("version", 10807),
+        ("barrier_cid", 10808),
+        ("request_key_set_cid", 10809),
+        ("transport_plan_cid", 10810),
+        ("batches", 10815),
       ],
       [
         "version", "barrier_cid", "request_key_set_cid", "transport_plan_cid", "batches",
@@ -18700,25 +18813,25 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10718])
+  nodes.push(nodes[10807])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
-  nodes.push(nodes[10724])
-  nodes.push(nodes[10725])
-  nodes.push(nodes[10726])
+  nodes.push(nodes[10813])
+  nodes.push(nodes[10814])
+  nodes.push(nodes[10815])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10728),
-        ("barrier_cid", 10729),
-        ("request_key_set_cid", 10730),
-        ("transport_plan_cid", 10731),
-        ("batches", 10736),
-        ("self_cid", 10737),
+        ("version", 10817),
+        ("barrier_cid", 10818),
+        ("request_key_set_cid", 10819),
+        ("transport_plan_cid", 10820),
+        ("batches", 10825),
+        ("self_cid", 10826),
       ],
       [
         "version", "barrier_cid", "request_key_set_cid", "transport_plan_cid", "batches",
@@ -18758,19 +18871,19 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("call_slot_cid", 10748),
-        ("network_attempt", 10749),
-        ("dispatched", 10750),
-        ("request_bytes", 10751),
-        ("response_wire_bytes", 10752),
-        ("response_decoded_bytes", 10753),
-        ("redirect_count", 10754),
-        ("duration_ms", 10755),
-        ("usage_final", 10756),
-        ("usage_resolution_event_cid", 10759),
-        ("reserved_wire_bytes", 10760),
-        ("reserved_decoded_bytes", 10761),
-        ("reserved_duration_ms", 10762),
+        ("call_slot_cid", 10837),
+        ("network_attempt", 10838),
+        ("dispatched", 10839),
+        ("request_bytes", 10840),
+        ("response_wire_bytes", 10841),
+        ("response_decoded_bytes", 10842),
+        ("redirect_count", 10843),
+        ("duration_ms", 10844),
+        ("usage_final", 10845),
+        ("usage_resolution_event_cid", 10848),
+        ("reserved_wire_bytes", 10849),
+        ("reserved_decoded_bytes", 10850),
+        ("reserved_duration_ms", 10851),
       ],
       [
         "call_slot_cid", "network_attempt", "dispatched", "request_bytes", "response_wire_bytes",
@@ -18783,7 +18896,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10763, 0, true, -1))
+  nodes.push(protocol_array_rule(10852, 0, true, -1))
   nodes.push(nodes[4])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
@@ -18791,10 +18904,10 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("network_attempts", 10765),
-        ("request_bytes", 10766),
-        ("response_wire_bytes", 10767),
-        ("response_decoded_bytes", 10768),
+        ("network_attempts", 10854),
+        ("request_bytes", 10855),
+        ("response_wire_bytes", 10856),
+        ("response_decoded_bytes", 10857),
       ],
       [
         "network_attempts", "request_bytes", "response_wire_bytes", "response_decoded_bytes",
@@ -18809,17 +18922,17 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10739),
-        ("barrier_cid", 10740),
-        ("batch_plan_cid", 10741),
-        ("input_relation_artifact_cid", 10742),
-        ("previous_accounting_cid", 10745),
-        ("recorded_at", 10746),
-        ("elapsed_ms", 10747),
-        ("attempts", 10764),
-        ("totals", 10769),
-        ("issuer_id", 10770),
-        ("authority_scope_cid", 10771),
+        ("version", 10828),
+        ("barrier_cid", 10829),
+        ("batch_plan_cid", 10830),
+        ("input_relation_artifact_cid", 10831),
+        ("previous_accounting_cid", 10834),
+        ("recorded_at", 10835),
+        ("elapsed_ms", 10836),
+        ("attempts", 10853),
+        ("totals", 10858),
+        ("issuer_id", 10859),
+        ("authority_scope_cid", 10860),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "input_relation_artifact_cid",
@@ -18831,7 +18944,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10739])
+  nodes.push(nodes[10828])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -18855,31 +18968,31 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[4])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
-  nodes.push(nodes[10763])
-  nodes.push(nodes[10764])
+  nodes.push(nodes[10852])
+  nodes.push(nodes[10853])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
-  nodes.push(nodes[10769])
+  nodes.push(nodes[10858])
   nodes.push(nodes[1])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10773),
-        ("barrier_cid", 10774),
-        ("batch_plan_cid", 10775),
-        ("input_relation_artifact_cid", 10776),
-        ("previous_accounting_cid", 10779),
-        ("recorded_at", 10780),
-        ("elapsed_ms", 10781),
-        ("attempts", 10798),
-        ("totals", 10803),
-        ("issuer_id", 10804),
-        ("authority_scope_cid", 10805),
-        ("self_cid", 10806),
+        ("version", 10862),
+        ("barrier_cid", 10863),
+        ("batch_plan_cid", 10864),
+        ("input_relation_artifact_cid", 10865),
+        ("previous_accounting_cid", 10868),
+        ("recorded_at", 10869),
+        ("elapsed_ms", 10870),
+        ("attempts", 10887),
+        ("totals", 10892),
+        ("issuer_id", 10893),
+        ("authority_scope_cid", 10894),
+        ("self_cid", 10895),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "input_relation_artifact_cid",
@@ -18892,30 +19005,30 @@ fn generated_protocol_schema_nodes_10(
     ),
   )
   nodes.push(protocol_string_rule(Some("accounting"), [], 0, 0))
-  nodes.push(protocol_object_rule([("kind", 10808)], ["kind"], -2, 0, None))
-  nodes.push(ContainsRule(10809))
+  nodes.push(protocol_object_rule([("kind", 10897)], ["kind"], -2, 0, None))
+  nodes.push(ContainsRule(10898))
   nodes.push(
-    protocol_object_rule([("lifecycle_evidence", 10810)], [], -2, 0, None),
+    protocol_object_rule([("lifecycle_evidence", 10899)], [], -2, 0, None),
   )
   nodes.push(protocol_object_rule([], ["runtime_error_cid"], -2, 0, None))
-  nodes.push(NotRule(10812))
+  nodes.push(NotRule(10901))
   nodes.push(nodes[2731])
   nodes.push(
-    protocol_object_rule([("outcome", 10814)], ["outcome"], -2, 0, None),
+    protocol_object_rule([("outcome", 10903)], ["outcome"], -2, 0, None),
   )
-  nodes.push(AllOfRule([10813, 10815]))
-  nodes.push(ContainsRule(10816))
+  nodes.push(AllOfRule([10902, 10904]))
+  nodes.push(ContainsRule(10905))
   nodes.push(
-    protocol_object_rule([("attempts", 10817)], ["attempts"], -2, 0, None),
+    protocol_object_rule([("attempts", 10906)], ["attempts"], -2, 0, None),
   )
   nodes.push(protocol_string_rule(Some("attempt_event"), [], 0, 0))
-  nodes.push(protocol_object_rule([("kind", 10819)], ["kind"], -2, 0, None))
-  nodes.push(ContainsRule(10820))
+  nodes.push(protocol_object_rule([("kind", 10908)], ["kind"], -2, 0, None))
+  nodes.push(ContainsRule(10909))
   nodes.push(
-    protocol_object_rule([("lifecycle_evidence", 10821)], [], -2, 0, None),
+    protocol_object_rule([("lifecycle_evidence", 10910)], [], -2, 0, None),
   )
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(10818, 10822, 10823))
+  nodes.push(ConditionalRule(10907, 10911, 10912))
   nodes.push(
     protocol_string_rule(Some("actql-lookup-attempt-receipt/0.1"), [], 0, 0),
   )
@@ -18941,16 +19054,16 @@ fn generated_protocol_schema_nodes_10(
   )
   nodes.push(protocol_string_rule(Some("captured"), [], 0, 0))
   nodes.push(
-    protocol_object_rule([("outcome", 10839)], ["outcome"], -2, 0, None),
+    protocol_object_rule([("outcome", 10928)], ["outcome"], -2, 0, None),
   )
-  nodes.push(nodes[10812])
-  nodes.push(nodes[10813])
+  nodes.push(nodes[10901])
+  nodes.push(nodes[10902])
   nodes.push(
     protocol_object_rule([], ["raw_response_artifact_cid"], -2, 0, None),
   )
-  nodes.push(AllOfRule([10842, 10843]))
+  nodes.push(AllOfRule([10931, 10932]))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(10840, 10844, 10845))
+  nodes.push(ConditionalRule(10929, 10933, 10934))
   nodes.push(
     protocol_string_rule(
       None,
@@ -18960,14 +19073,14 @@ fn generated_protocol_schema_nodes_10(
     ),
   )
   nodes.push(
-    protocol_object_rule([("outcome", 10847)], ["outcome"], -2, 0, None),
+    protocol_object_rule([("outcome", 10936)], ["outcome"], -2, 0, None),
   )
-  nodes.push(nodes[10843])
-  nodes.push(nodes[10812])
-  nodes.push(AnyOfRule([10849, 10850]))
-  nodes.push(NotRule(10851))
+  nodes.push(nodes[10932])
+  nodes.push(nodes[10901])
+  nodes.push(AnyOfRule([10938, 10939]))
+  nodes.push(NotRule(10940))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(10848, 10852, 10853))
+  nodes.push(ConditionalRule(10937, 10941, 10942))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[4])
@@ -18987,15 +19100,15 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(
     protocol_object_rule(
       [
-        ("call_slot_cid", 10855),
-        ("semantic_request_cid", 10856),
-        ("batch_index", 10857),
-        ("page_index", 10858),
-        ("network_attempt", 10859),
-        ("provider_request_id", 10860),
-        ("outcome", 10861),
-        ("raw_response_artifact_cid", 10862),
-        ("runtime_error_cid", 10863),
+        ("call_slot_cid", 10944),
+        ("semantic_request_cid", 10945),
+        ("batch_index", 10946),
+        ("page_index", 10947),
+        ("network_attempt", 10948),
+        ("provider_request_id", 10949),
+        ("outcome", 10950),
+        ("raw_response_artifact_cid", 10951),
+        ("runtime_error_cid", 10952),
       ],
       [
         "call_slot_cid", "semantic_request_cid", "batch_index", "page_index", "network_attempt",
@@ -19006,8 +19119,8 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(AllOfRule([10846, 10854, 10864]))
-  nodes.push(protocol_array_rule(10865, 0, true, -1))
+  nodes.push(AllOfRule([10935, 10943, 10953]))
+  nodes.push(protocol_array_rule(10954, 0, true, -1))
   nodes.push(
     protocol_string_rule(
       None,
@@ -19019,29 +19132,29 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
-      [("kind", 10867), ("cid", 10868)],
+      [("kind", 10956), ("cid", 10957)],
       ["kind", "cid"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10869, 1, true, -1))
+  nodes.push(protocol_array_rule(10958, 1, true, -1))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10825),
-        ("barrier_cid", 10826),
-        ("input_relation_artifact_cid", 10827),
-        ("request_key_set_cid", 10828),
-        ("batch_plan_cid", 10829),
-        ("source_request_egress_admission_cid", 10832),
-        ("started_at", 10833),
-        ("recorded_at", 10834),
-        ("previous_receipt_cid", 10837),
-        ("state", 10838),
-        ("attempts", 10866),
-        ("lifecycle_evidence", 10870),
+        ("version", 10914),
+        ("barrier_cid", 10915),
+        ("input_relation_artifact_cid", 10916),
+        ("request_key_set_cid", 10917),
+        ("batch_plan_cid", 10918),
+        ("source_request_egress_admission_cid", 10921),
+        ("started_at", 10922),
+        ("recorded_at", 10923),
+        ("previous_receipt_cid", 10926),
+        ("state", 10927),
+        ("attempts", 10955),
+        ("lifecycle_evidence", 10959),
       ],
       [
         "version", "barrier_cid", "input_relation_artifact_cid", "request_key_set_cid",
@@ -19053,25 +19166,25 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(AllOfRule([10811, 10824, 10871]))
-  nodes.push(nodes[10808])
-  nodes.push(nodes[10809])
-  nodes.push(nodes[10810])
-  nodes.push(nodes[10811])
-  nodes.push(nodes[10812])
-  nodes.push(nodes[10813])
+  nodes.push(AllOfRule([10900, 10913, 10960]))
+  nodes.push(nodes[10897])
+  nodes.push(nodes[10898])
+  nodes.push(nodes[10899])
+  nodes.push(nodes[10900])
+  nodes.push(nodes[10901])
+  nodes.push(nodes[10902])
   nodes.push(nodes[2731])
-  nodes.push(nodes[10815])
-  nodes.push(nodes[10816])
-  nodes.push(nodes[10817])
-  nodes.push(nodes[10818])
-  nodes.push(nodes[10819])
-  nodes.push(nodes[10820])
-  nodes.push(nodes[10821])
-  nodes.push(nodes[10822])
+  nodes.push(nodes[10904])
+  nodes.push(nodes[10905])
+  nodes.push(nodes[10906])
+  nodes.push(nodes[10907])
+  nodes.push(nodes[10908])
+  nodes.push(nodes[10909])
+  nodes.push(nodes[10910])
+  nodes.push(nodes[10911])
   nodes.push(nodes[270])
-  nodes.push(nodes[10824])
-  nodes.push(nodes[10825])
+  nodes.push(nodes[10913])
+  nodes.push(nodes[10914])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19084,56 +19197,62 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[838])
-  nodes.push(nodes[10838])
-  nodes.push(nodes[10839])
-  nodes.push(nodes[10840])
-  nodes.push(nodes[10812])
-  nodes.push(nodes[10813])
-  nodes.push(nodes[10843])
-  nodes.push(nodes[10844])
+  nodes.push(nodes[10927])
+  nodes.push(nodes[10928])
+  nodes.push(nodes[10929])
+  nodes.push(nodes[10901])
+  nodes.push(nodes[10902])
+  nodes.push(nodes[10932])
+  nodes.push(nodes[10933])
   nodes.push(nodes[270])
-  nodes.push(nodes[10846])
-  nodes.push(nodes[10847])
-  nodes.push(nodes[10848])
-  nodes.push(nodes[10843])
-  nodes.push(nodes[10812])
-  nodes.push(nodes[10851])
-  nodes.push(nodes[10852])
+}
+
+///|
+fn generated_protocol_schema_nodes_11(
+  nodes : Array[ProtocolSchemaRule],
+) -> Unit {
+  nodes.push(nodes[10935])
+  nodes.push(nodes[10936])
+  nodes.push(nodes[10937])
+  nodes.push(nodes[10932])
+  nodes.push(nodes[10901])
+  nodes.push(nodes[10940])
+  nodes.push(nodes[10941])
   nodes.push(nodes[270])
-  nodes.push(nodes[10854])
+  nodes.push(nodes[10943])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
   nodes.push(nodes[936])
   nodes.push(nodes[1])
-  nodes.push(nodes[10861])
+  nodes.push(nodes[10950])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[10864])
-  nodes.push(nodes[10865])
-  nodes.push(nodes[10866])
-  nodes.push(nodes[10867])
+  nodes.push(nodes[10953])
+  nodes.push(nodes[10954])
+  nodes.push(nodes[10955])
+  nodes.push(nodes[10956])
   nodes.push(nodes[2])
-  nodes.push(nodes[10869])
-  nodes.push(nodes[10870])
+  nodes.push(nodes[10958])
+  nodes.push(nodes[10959])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10890),
-        ("barrier_cid", 10891),
-        ("input_relation_artifact_cid", 10892),
-        ("request_key_set_cid", 10893),
-        ("batch_plan_cid", 10894),
-        ("source_request_egress_admission_cid", 10897),
-        ("started_at", 10898),
-        ("recorded_at", 10899),
-        ("previous_receipt_cid", 10902),
-        ("state", 10903),
-        ("attempts", 10931),
-        ("lifecycle_evidence", 10935),
-        ("self_cid", 10936),
+        ("version", 10979),
+        ("barrier_cid", 10980),
+        ("input_relation_artifact_cid", 10981),
+        ("request_key_set_cid", 10982),
+        ("batch_plan_cid", 10983),
+        ("source_request_egress_admission_cid", 10986),
+        ("started_at", 10987),
+        ("recorded_at", 10988),
+        ("previous_receipt_cid", 10991),
+        ("state", 10992),
+        ("attempts", 11020),
+        ("lifecycle_evidence", 11024),
+        ("self_cid", 11025),
       ],
       [
         "version", "barrier_cid", "input_relation_artifact_cid", "request_key_set_cid",
@@ -19145,7 +19264,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(AllOfRule([10876, 10889, 10937]))
+  nodes.push(AllOfRule([10965, 10978, 11026]))
   nodes.push(protocol_string_rule(Some("actql-lookup-evidence/0.1"), [], 0, 0))
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19168,21 +19287,21 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[219])
   nodes.push(nodes[2475])
   nodes.push(nodes[1])
-  nodes.push(nodes[10861])
+  nodes.push(nodes[10950])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("call_slot_cid", 10955),
-        ("semantic_request_cid", 10956),
-        ("batch_index", 10957),
-        ("page_index", 10958),
-        ("network_attempt", 10959),
-        ("provider_request_id", 10960),
-        ("outcome", 10961),
-        ("raw_response_artifact_cid", 10962),
-        ("runtime_error_cid", 10963),
+        ("call_slot_cid", 11044),
+        ("semantic_request_cid", 11045),
+        ("batch_index", 11046),
+        ("page_index", 11047),
+        ("network_attempt", 11048),
+        ("provider_request_id", 11049),
+        ("outcome", 11050),
+        ("raw_response_artifact_cid", 11051),
+        ("runtime_error_cid", 11052),
       ],
       [
         "call_slot_cid", "semantic_request_cid", "batch_index", "page_index", "network_attempt",
@@ -19193,35 +19312,35 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(protocol_array_rule(10964, 0, false, -1))
+  nodes.push(protocol_array_rule(11053, 0, false, -1))
   nodes.push(nodes[2])
   nodes.push(
     protocol_string_rule(None, ["complete", "incomplete", "unknown"], 0, 0),
   )
-  nodes.push(nodes[10967])
+  nodes.push(nodes[11056])
   nodes.push(nodes[2])
   nodes.push(nodes[80])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10939),
-        ("barrier_cid", 10940),
-        ("input_relation_artifact_cid", 10941),
-        ("input_content_ref_cids", 10943),
-        ("request_input_data_policy_cids", 10945),
-        ("effective_request_data_policy_cid", 10946),
-        ("effective_output_data_policy_cid", 10947),
-        ("request_key_set_cid", 10948),
-        ("excluded_null_key_row_count", 10949),
-        ("batch_plan_cid", 10950),
-        ("source_view_contract_cid", 10951),
-        ("source_request_egress_admission_cid", 10954),
-        ("attempts", 10965),
-        ("validated_lookup_relation_cid", 10966),
-        ("upstream_candidate_extent", 10967),
-        ("lookup_for_requested_keys", 10968),
-        ("attempt_receipt_cid", 10969),
-        ("observed_at", 10970),
+        ("version", 11028),
+        ("barrier_cid", 11029),
+        ("input_relation_artifact_cid", 11030),
+        ("input_content_ref_cids", 11032),
+        ("request_input_data_policy_cids", 11034),
+        ("effective_request_data_policy_cid", 11035),
+        ("effective_output_data_policy_cid", 11036),
+        ("request_key_set_cid", 11037),
+        ("excluded_null_key_row_count", 11038),
+        ("batch_plan_cid", 11039),
+        ("source_view_contract_cid", 11040),
+        ("source_request_egress_admission_cid", 11043),
+        ("attempts", 11054),
+        ("validated_lookup_relation_cid", 11055),
+        ("upstream_candidate_extent", 11056),
+        ("lookup_for_requested_keys", 11057),
+        ("attempt_receipt_cid", 11058),
+        ("observed_at", 11059),
       ],
       [
         "version", "barrier_cid", "input_relation_artifact_cid", "input_content_ref_cids",
@@ -19236,7 +19355,7 @@ fn generated_protocol_schema_nodes_10(
       None,
     ),
   )
-  nodes.push(nodes[10939])
+  nodes.push(nodes[11028])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19258,45 +19377,39 @@ fn generated_protocol_schema_nodes_10(
   nodes.push(nodes[219])
   nodes.push(nodes[2475])
   nodes.push(nodes[1])
-  nodes.push(nodes[10861])
+  nodes.push(nodes[10950])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[10964])
-  nodes.push(nodes[10965])
+  nodes.push(nodes[11053])
+  nodes.push(nodes[11054])
   nodes.push(nodes[2])
-}
-
-///|
-fn generated_protocol_schema_nodes_11(
-  nodes : Array[ProtocolSchemaRule],
-) -> Unit {
-  nodes.push(nodes[10967])
-  nodes.push(nodes[10967])
+  nodes.push(nodes[11056])
+  nodes.push(nodes[11056])
   nodes.push(nodes[2])
   nodes.push(nodes[80])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 10972),
-        ("barrier_cid", 10973),
-        ("input_relation_artifact_cid", 10974),
-        ("input_content_ref_cids", 10976),
-        ("request_input_data_policy_cids", 10978),
-        ("effective_request_data_policy_cid", 10979),
-        ("effective_output_data_policy_cid", 10980),
-        ("request_key_set_cid", 10981),
-        ("excluded_null_key_row_count", 10982),
-        ("batch_plan_cid", 10983),
-        ("source_view_contract_cid", 10984),
-        ("source_request_egress_admission_cid", 10987),
-        ("attempts", 10998),
-        ("validated_lookup_relation_cid", 10999),
-        ("upstream_candidate_extent", 11000),
-        ("lookup_for_requested_keys", 11001),
-        ("attempt_receipt_cid", 11002),
-        ("observed_at", 11003),
-        ("evidence_cid", 11004),
+        ("version", 11061),
+        ("barrier_cid", 11062),
+        ("input_relation_artifact_cid", 11063),
+        ("input_content_ref_cids", 11065),
+        ("request_input_data_policy_cids", 11067),
+        ("effective_request_data_policy_cid", 11068),
+        ("effective_output_data_policy_cid", 11069),
+        ("request_key_set_cid", 11070),
+        ("excluded_null_key_row_count", 11071),
+        ("batch_plan_cid", 11072),
+        ("source_view_contract_cid", 11073),
+        ("source_request_egress_admission_cid", 11076),
+        ("attempts", 11087),
+        ("validated_lookup_relation_cid", 11088),
+        ("upstream_candidate_extent", 11089),
+        ("lookup_for_requested_keys", 11090),
+        ("attempt_receipt_cid", 11091),
+        ("observed_at", 11092),
+        ("evidence_cid", 11093),
       ],
       [
         "version", "barrier_cid", "input_relation_artifact_cid", "input_content_ref_cids",
@@ -19323,23 +19436,23 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[270])
   nodes.push(
     protocol_object_rule(
-      [("previous_response_artifact_cid", 11012), ("token", 11013)],
+      [("previous_response_artifact_cid", 11101), ("token", 11102)],
       ["previous_response_artifact_cid", "token"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(AnyOfRule([11011, 11014]))
+  nodes.push(AnyOfRule([11100, 11103]))
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11006),
-        ("source_view_contract_cid", 11007),
-        ("request_schema_cid", 11008),
-        ("transport_plan_cid", 11009),
-        ("request_values", 11010),
-        ("continuation", 11015),
+        ("version", 11095),
+        ("source_view_contract_cid", 11096),
+        ("request_schema_cid", 11097),
+        ("transport_plan_cid", 11098),
+        ("request_values", 11099),
+        ("continuation", 11104),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "transport_plan_cid",
@@ -19350,7 +19463,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11006])
+  nodes.push(nodes[11095])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19358,19 +19471,19 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[122])
   nodes.push(nodes[2])
   nodes.push(nodes[270])
-  nodes.push(nodes[11014])
-  nodes.push(nodes[11015])
+  nodes.push(nodes[11103])
+  nodes.push(nodes[11104])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11017),
-        ("source_view_contract_cid", 11018),
-        ("request_schema_cid", 11019),
-        ("transport_plan_cid", 11020),
-        ("request_values", 11021),
-        ("continuation", 11026),
-        ("self_cid", 11027),
+        ("version", 11106),
+        ("source_view_contract_cid", 11107),
+        ("request_schema_cid", 11108),
+        ("transport_plan_cid", 11109),
+        ("request_values", 11110),
+        ("continuation", 11115),
+        ("self_cid", 11116),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "transport_plan_cid",
@@ -19389,11 +19502,11 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11029),
-        ("batch_plan_cid", 11030),
-        ("batch_index", 11031),
-        ("page_index", 11032),
-        ("semantic_request_cid", 11033),
+        ("version", 11118),
+        ("batch_plan_cid", 11119),
+        ("batch_index", 11120),
+        ("page_index", 11121),
+        ("semantic_request_cid", 11122),
       ],
       [
         "version", "batch_plan_cid", "batch_index", "page_index", "semantic_request_cid",
@@ -19403,7 +19516,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11029])
+  nodes.push(nodes[11118])
   nodes.push(nodes[2])
   nodes.push(nodes[4])
   nodes.push(nodes[4])
@@ -19412,12 +19525,12 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11035),
-        ("batch_plan_cid", 11036),
-        ("batch_index", 11037),
-        ("page_index", 11038),
-        ("semantic_request_cid", 11039),
-        ("self_cid", 11040),
+        ("version", 11124),
+        ("batch_plan_cid", 11125),
+        ("batch_index", 11126),
+        ("page_index", 11127),
+        ("semantic_request_cid", 11128),
+        ("self_cid", 11129),
       ],
       [
         "version", "batch_plan_cid", "batch_index", "page_index", "semantic_request_cid",
@@ -19448,17 +19561,17 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11042),
-        ("barrier_cid", 11043),
-        ("batch_plan_cid", 11044),
-        ("call_slot_cid", 11045),
-        ("network_attempt", 11046),
-        ("previous_activation_cid", 11049),
-        ("previous_attempt_event_cid", 11052),
-        ("recorded_at", 11053),
-        ("deadline", 11054),
-        ("issuer_id", 11055),
-        ("authority_scope_cid", 11056),
+        ("version", 11131),
+        ("barrier_cid", 11132),
+        ("batch_plan_cid", 11133),
+        ("call_slot_cid", 11134),
+        ("network_attempt", 11135),
+        ("previous_activation_cid", 11138),
+        ("previous_attempt_event_cid", 11141),
+        ("recorded_at", 11142),
+        ("deadline", 11143),
+        ("issuer_id", 11144),
+        ("authority_scope_cid", 11145),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "network_attempt",
@@ -19470,7 +19583,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11042])
+  nodes.push(nodes[11131])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19489,18 +19602,18 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11058),
-        ("barrier_cid", 11059),
-        ("batch_plan_cid", 11060),
-        ("call_slot_cid", 11061),
-        ("network_attempt", 11062),
-        ("previous_activation_cid", 11065),
-        ("previous_attempt_event_cid", 11068),
-        ("recorded_at", 11069),
-        ("deadline", 11070),
-        ("issuer_id", 11071),
-        ("authority_scope_cid", 11072),
-        ("self_cid", 11073),
+        ("version", 11147),
+        ("barrier_cid", 11148),
+        ("batch_plan_cid", 11149),
+        ("call_slot_cid", 11150),
+        ("network_attempt", 11151),
+        ("previous_activation_cid", 11154),
+        ("previous_attempt_event_cid", 11157),
+        ("recorded_at", 11158),
+        ("deadline", 11159),
+        ("issuer_id", 11160),
+        ("authority_scope_cid", 11161),
+        ("self_cid", 11162),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "network_attempt",
@@ -19528,17 +19641,17 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11075),
-        ("call_slot_cid", 11076),
-        ("network_attempt", 11077),
-        ("content_cid", 11078),
-        ("size_bytes", 11079),
-        ("media_type", 11080),
-        ("captured_at", 11081),
-        ("effective_data_policy_cid", 11082),
-        ("effective_retention_policy_cid", 11083),
-        ("issuer_id", 11084),
-        ("authority_scope_cid", 11085),
+        ("version", 11164),
+        ("call_slot_cid", 11165),
+        ("network_attempt", 11166),
+        ("content_cid", 11167),
+        ("size_bytes", 11168),
+        ("media_type", 11169),
+        ("captured_at", 11170),
+        ("effective_data_policy_cid", 11171),
+        ("effective_retention_policy_cid", 11172),
+        ("issuer_id", 11173),
+        ("authority_scope_cid", 11174),
       ],
       [
         "version", "call_slot_cid", "network_attempt", "content_cid", "size_bytes",
@@ -19550,7 +19663,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11075])
+  nodes.push(nodes[11164])
   nodes.push(nodes[2])
   nodes.push(nodes[936])
   nodes.push(nodes[2])
@@ -19565,18 +19678,18 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11087),
-        ("call_slot_cid", 11088),
-        ("network_attempt", 11089),
-        ("content_cid", 11090),
-        ("size_bytes", 11091),
-        ("media_type", 11092),
-        ("captured_at", 11093),
-        ("effective_data_policy_cid", 11094),
-        ("effective_retention_policy_cid", 11095),
-        ("issuer_id", 11096),
-        ("authority_scope_cid", 11097),
-        ("self_cid", 11098),
+        ("version", 11176),
+        ("call_slot_cid", 11177),
+        ("network_attempt", 11178),
+        ("content_cid", 11179),
+        ("size_bytes", 11180),
+        ("media_type", 11181),
+        ("captured_at", 11182),
+        ("effective_data_policy_cid", 11183),
+        ("effective_retention_policy_cid", 11184),
+        ("issuer_id", 11185),
+        ("authority_scope_cid", 11186),
+        ("self_cid", 11187),
       ],
       [
         "version", "call_slot_cid", "network_attempt", "content_cid", "size_bytes",
@@ -19588,17 +19701,17 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[10839])
-  nodes.push(nodes[10840])
+  nodes.push(nodes[10928])
+  nodes.push(nodes[10929])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[122])
   nodes.push(
     protocol_object_rule(
       [
-        ("raw_response_artifact_cid", 11102),
-        ("runtime_error_cid", 11103),
-        ("failure_code", 11104),
+        ("raw_response_artifact_cid", 11191),
+        ("runtime_error_cid", 11192),
+        ("failure_code", 11193),
       ],
       [],
       -2,
@@ -19607,12 +19720,12 @@ fn generated_protocol_schema_nodes_11(
     ),
   )
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(11101, 11105, 11106))
+  nodes.push(ConditionalRule(11190, 11194, 11195))
   nodes.push(
     protocol_string_rule(None, ["dispatched", "unknown", "unattempted"], 0, 0),
   )
   nodes.push(
-    protocol_object_rule([("outcome", 11108)], ["outcome"], -2, 0, None),
+    protocol_object_rule([("outcome", 11197)], ["outcome"], -2, 0, None),
   )
   nodes.push(nodes[122])
   nodes.push(nodes[122])
@@ -19620,9 +19733,9 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("raw_response_artifact_cid", 11110),
-        ("runtime_error_cid", 11111),
-        ("failure_code", 11112),
+        ("raw_response_artifact_cid", 11199),
+        ("runtime_error_cid", 11200),
+        ("failure_code", 11201),
       ],
       [],
       -2,
@@ -19631,13 +19744,13 @@ fn generated_protocol_schema_nodes_11(
     ),
   )
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(11109, 11113, 11114))
+  nodes.push(ConditionalRule(11198, 11202, 11203))
   nodes.push(nodes[2731])
-  nodes.push(nodes[10815])
+  nodes.push(nodes[10904])
   nodes.push(nodes[1])
-  nodes.push(protocol_object_rule([("failure_code", 11118)], [], -2, 0, None))
+  nodes.push(protocol_object_rule([("failure_code", 11207)], [], -2, 0, None))
   nodes.push(nodes[270])
-  nodes.push(ConditionalRule(11117, 11119, 11120))
+  nodes.push(ConditionalRule(11206, 11208, 11209))
   nodes.push(
     protocol_string_rule(Some("actql-lookup-attempt-event/0.1"), [], 0, 0),
   )
@@ -19671,19 +19784,19 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11122),
-        ("barrier_cid", 11123),
-        ("batch_plan_cid", 11124),
-        ("call_slot_cid", 11125),
-        ("network_attempt", 11126),
-        ("previous_event_cid", 11129),
-        ("recorded_at", 11130),
-        ("outcome", 11131),
-        ("raw_response_artifact_cid", 11134),
-        ("runtime_error_cid", 11137),
-        ("failure_code", 11140),
-        ("issuer_id", 11141),
-        ("authority_scope_cid", 11142),
+        ("version", 11211),
+        ("barrier_cid", 11212),
+        ("batch_plan_cid", 11213),
+        ("call_slot_cid", 11214),
+        ("network_attempt", 11215),
+        ("previous_event_cid", 11218),
+        ("recorded_at", 11219),
+        ("outcome", 11220),
+        ("raw_response_artifact_cid", 11223),
+        ("runtime_error_cid", 11226),
+        ("failure_code", 11229),
+        ("issuer_id", 11230),
+        ("authority_scope_cid", 11231),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "network_attempt",
@@ -19695,30 +19808,30 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(AllOfRule([11107, 11115, 11121, 11143]))
-  nodes.push(nodes[10839])
-  nodes.push(nodes[10840])
+  nodes.push(AllOfRule([11196, 11204, 11210, 11232]))
+  nodes.push(nodes[10928])
+  nodes.push(nodes[10929])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[122])
-  nodes.push(nodes[11105])
+  nodes.push(nodes[11194])
   nodes.push(nodes[270])
-  nodes.push(nodes[11107])
-  nodes.push(nodes[11108])
-  nodes.push(nodes[11109])
+  nodes.push(nodes[11196])
+  nodes.push(nodes[11197])
+  nodes.push(nodes[11198])
   nodes.push(nodes[122])
   nodes.push(nodes[122])
   nodes.push(nodes[122])
-  nodes.push(nodes[11113])
+  nodes.push(nodes[11202])
   nodes.push(nodes[270])
-  nodes.push(nodes[11115])
+  nodes.push(nodes[11204])
   nodes.push(nodes[2731])
-  nodes.push(nodes[10815])
+  nodes.push(nodes[10904])
   nodes.push(nodes[1])
-  nodes.push(nodes[11119])
+  nodes.push(nodes[11208])
   nodes.push(nodes[270])
-  nodes.push(nodes[11121])
-  nodes.push(nodes[11122])
+  nodes.push(nodes[11210])
+  nodes.push(nodes[11211])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19727,7 +19840,7 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[122])
   nodes.push(nodes[838])
   nodes.push(nodes[80])
-  nodes.push(nodes[11131])
+  nodes.push(nodes[11220])
   nodes.push(nodes[2])
   nodes.push(nodes[122])
   nodes.push(nodes[838])
@@ -19743,20 +19856,20 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11167),
-        ("barrier_cid", 11168),
-        ("batch_plan_cid", 11169),
-        ("call_slot_cid", 11170),
-        ("network_attempt", 11171),
-        ("previous_event_cid", 11174),
-        ("recorded_at", 11175),
-        ("outcome", 11176),
-        ("raw_response_artifact_cid", 11179),
-        ("runtime_error_cid", 11182),
-        ("failure_code", 11185),
-        ("issuer_id", 11186),
-        ("authority_scope_cid", 11187),
-        ("self_cid", 11188),
+        ("version", 11256),
+        ("barrier_cid", 11257),
+        ("batch_plan_cid", 11258),
+        ("call_slot_cid", 11259),
+        ("network_attempt", 11260),
+        ("previous_event_cid", 11263),
+        ("recorded_at", 11264),
+        ("outcome", 11265),
+        ("raw_response_artifact_cid", 11268),
+        ("runtime_error_cid", 11271),
+        ("failure_code", 11274),
+        ("issuer_id", 11275),
+        ("authority_scope_cid", 11276),
+        ("self_cid", 11277),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "network_attempt",
@@ -19769,7 +19882,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(AllOfRule([11152, 11160, 11166, 11189]))
+  nodes.push(AllOfRule([11241, 11249, 11255, 11278]))
   nodes.push(
     protocol_string_rule(Some("actql-lookup-page-adoption/0.1"), [], 0, 0),
   )
@@ -19793,22 +19906,22 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11191),
-        ("barrier_cid", 11192),
-        ("batch_plan_cid", 11193),
-        ("call_slot_cid", 11194),
-        ("activation_cid", 11195),
-        ("network_attempt", 11196),
-        ("capture_event_cid", 11197),
-        ("raw_response_artifact_cid", 11198),
-        ("response_schema_cid", 11199),
-        ("page_value_cid", 11200),
-        ("previous_adoption_cid", 11203),
-        ("terminal", 11204),
-        ("next_token", 11205),
-        ("recorded_at", 11206),
-        ("issuer_id", 11207),
-        ("authority_scope_cid", 11208),
+        ("version", 11280),
+        ("barrier_cid", 11281),
+        ("batch_plan_cid", 11282),
+        ("call_slot_cid", 11283),
+        ("activation_cid", 11284),
+        ("network_attempt", 11285),
+        ("capture_event_cid", 11286),
+        ("raw_response_artifact_cid", 11287),
+        ("response_schema_cid", 11288),
+        ("page_value_cid", 11289),
+        ("previous_adoption_cid", 11292),
+        ("terminal", 11293),
+        ("next_token", 11294),
+        ("recorded_at", 11295),
+        ("issuer_id", 11296),
+        ("authority_scope_cid", 11297),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "activation_cid",
@@ -19821,7 +19934,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11191])
+  nodes.push(nodes[11280])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -19843,23 +19956,23 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11210),
-        ("barrier_cid", 11211),
-        ("batch_plan_cid", 11212),
-        ("call_slot_cid", 11213),
-        ("activation_cid", 11214),
-        ("network_attempt", 11215),
-        ("capture_event_cid", 11216),
-        ("raw_response_artifact_cid", 11217),
-        ("response_schema_cid", 11218),
-        ("page_value_cid", 11219),
-        ("previous_adoption_cid", 11222),
-        ("terminal", 11223),
-        ("next_token", 11224),
-        ("recorded_at", 11225),
-        ("issuer_id", 11226),
-        ("authority_scope_cid", 11227),
-        ("self_cid", 11228),
+        ("version", 11299),
+        ("barrier_cid", 11300),
+        ("batch_plan_cid", 11301),
+        ("call_slot_cid", 11302),
+        ("activation_cid", 11303),
+        ("network_attempt", 11304),
+        ("capture_event_cid", 11305),
+        ("raw_response_artifact_cid", 11306),
+        ("response_schema_cid", 11307),
+        ("page_value_cid", 11308),
+        ("previous_adoption_cid", 11311),
+        ("terminal", 11312),
+        ("next_token", 11313),
+        ("recorded_at", 11314),
+        ("issuer_id", 11315),
+        ("authority_scope_cid", 11316),
+        ("self_cid", 11317),
       ],
       [
         "version", "barrier_cid", "batch_plan_cid", "call_slot_cid", "activation_cid",
@@ -19882,11 +19995,11 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11230),
-        ("source_view_contract_cid", 11231),
-        ("request_schema_cid", 11232),
-        ("response_schema_cid", 11233),
-        ("response_encoding", 11234),
+        ("version", 11319),
+        ("source_view_contract_cid", 11320),
+        ("request_schema_cid", 11321),
+        ("response_schema_cid", 11322),
+        ("response_encoding", 11323),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "response_schema_cid",
@@ -19897,21 +20010,21 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11230])
+  nodes.push(nodes[11319])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
-  nodes.push(nodes[11234])
+  nodes.push(nodes[11323])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11236),
-        ("source_view_contract_cid", 11237),
-        ("request_schema_cid", 11238),
-        ("response_schema_cid", 11239),
-        ("response_encoding", 11240),
-        ("transport_cid", 11241),
+        ("version", 11325),
+        ("source_view_contract_cid", 11326),
+        ("request_schema_cid", 11327),
+        ("response_schema_cid", 11328),
+        ("response_encoding", 11329),
+        ("transport_cid", 11330),
       ],
       [
         "version", "source_view_contract_cid", "request_schema_cid", "response_schema_cid",
@@ -19939,41 +20052,41 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[2])
   nodes.push(protocol_string_rule(Some("first_physical_start"), [], 0, 0))
   nodes.push(protocol_string_rule(Some("0"), [], 0, 0))
-  nodes.push(NotRule(11257))
+  nodes.push(NotRule(11346))
   nodes.push(nodes[3755])
-  nodes.push(AllOfRule([11258, 11259]))
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(AllOfRule([11347, 11348]))
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(
     protocol_object_rule(
-      [("kind", 11256), ("start_revision", 11260), ("attempt_sequence", 11264)],
+      [("kind", 11345), ("start_revision", 11349), ("attempt_sequence", 11353)],
       ["kind", "start_revision", "attempt_sequence"],
       -1,
       0,
       None,
     ),
   )
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11243),
-        ("run_ref", 11249),
-        ("compiled_plan_cid", 11250),
-        ("logical_map_cid", 11251),
-        ("step_id", 11252),
-        ("output_port_id", 11253),
-        ("carrier", 11254),
-        ("carrier_contract_cid", 11255),
-        ("producer_occurrence", 11265),
-        ("committed_generation", 11269),
-        ("self_cid", 11270),
+        ("version", 11332),
+        ("run_ref", 11338),
+        ("compiled_plan_cid", 11339),
+        ("logical_map_cid", 11340),
+        ("step_id", 11341),
+        ("output_port_id", 11342),
+        ("carrier", 11343),
+        ("carrier_contract_cid", 11344),
+        ("producer_occurrence", 11354),
+        ("committed_generation", 11358),
+        ("self_cid", 11359),
       ],
       [
         "version", "run_ref", "compiled_plan_cid", "logical_map_cid", "step_id",
@@ -19985,7 +20098,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11243])
+  nodes.push(nodes[11332])
   nodes.push(nodes[451])
   nodes.push(nodes[3954])
   nodes.push(nodes[3955])
@@ -19998,33 +20111,33 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[2])
   nodes.push(nodes[19])
   nodes.push(nodes[2])
-  nodes.push(nodes[11256])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11345])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11349])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
-  nodes.push(nodes[11265])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11349])
+  nodes.push(nodes[11354])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11272),
-        ("run_ref", 11278),
-        ("compiled_plan_cid", 11279),
-        ("logical_map_cid", 11280),
-        ("step_id", 11281),
-        ("output_port_id", 11282),
-        ("carrier", 11283),
-        ("carrier_contract_cid", 11284),
-        ("producer_occurrence", 11294),
-        ("committed_generation", 11298),
+        ("version", 11361),
+        ("run_ref", 11367),
+        ("compiled_plan_cid", 11368),
+        ("logical_map_cid", 11369),
+        ("step_id", 11370),
+        ("output_port_id", 11371),
+        ("carrier", 11372),
+        ("carrier_contract_cid", 11373),
+        ("producer_occurrence", 11383),
+        ("committed_generation", 11387),
       ],
       [
         "version", "run_ref", "compiled_plan_cid", "logical_map_cid", "step_id",
@@ -20044,10 +20157,10 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[2])
   nodes.push(nodes[3840])
   nodes.push(nodes[3853])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(nodes[14])
@@ -20055,17 +20168,17 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11300),
-        ("source_generation_cid", 11301),
-        ("control_admission_cid", 11302),
-        ("resolved_profile_cid", 11303),
-        ("strategy", 11304),
-        ("max_items", 11305),
-        ("max_bytes", 11309),
-        ("max_artifacts", 11310),
-        ("ttl_seconds", 11311),
-        ("required", 11312),
-        ("self_cid", 11313),
+        ("version", 11389),
+        ("source_generation_cid", 11390),
+        ("control_admission_cid", 11391),
+        ("resolved_profile_cid", 11392),
+        ("strategy", 11393),
+        ("max_items", 11394),
+        ("max_bytes", 11398),
+        ("max_artifacts", 11399),
+        ("ttl_seconds", 11400),
+        ("required", 11401),
+        ("self_cid", 11402),
       ],
       [
         "version", "source_generation_cid", "control_admission_cid", "resolved_profile_cid",
@@ -20077,32 +20190,32 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11300])
+  nodes.push(nodes[11389])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[3840])
   nodes.push(nodes[3853])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(nodes[3853])
   nodes.push(nodes[3853])
   nodes.push(nodes[14])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11315),
-        ("source_generation_cid", 11316),
-        ("control_admission_cid", 11317),
-        ("resolved_profile_cid", 11318),
-        ("strategy", 11319),
-        ("max_items", 11320),
-        ("max_bytes", 11324),
-        ("max_artifacts", 11325),
-        ("ttl_seconds", 11326),
-        ("required", 11327),
+        ("version", 11404),
+        ("source_generation_cid", 11405),
+        ("control_admission_cid", 11406),
+        ("resolved_profile_cid", 11407),
+        ("strategy", 11408),
+        ("max_items", 11409),
+        ("max_bytes", 11413),
+        ("max_artifacts", 11414),
+        ("ttl_seconds", 11415),
+        ("required", 11416),
       ],
       [
         "version", "source_generation_cid", "control_admission_cid", "resolved_profile_cid",
@@ -20140,16 +20253,16 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11329),
-        ("original_capture_cid", 11330),
-        ("source_generation_cid", 11331),
-        ("relation_prefix_cid", 11332),
-        ("ordering_evidence_cid", 11335),
-        ("sampled_items", 11336),
-        ("total", 11347),
-        ("completeness", 11348),
-        ("truncation", 11349),
-        ("self_cid", 11350),
+        ("version", 11418),
+        ("original_capture_cid", 11419),
+        ("source_generation_cid", 11420),
+        ("relation_prefix_cid", 11421),
+        ("ordering_evidence_cid", 11424),
+        ("sampled_items", 11425),
+        ("total", 11436),
+        ("completeness", 11437),
+        ("truncation", 11438),
+        ("self_cid", 11439),
       ],
       [
         "version", "original_capture_cid", "source_generation_cid", "relation_prefix_cid",
@@ -20161,7 +20274,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11329])
+  nodes.push(nodes[11418])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
   nodes.push(nodes[2])
@@ -20185,15 +20298,15 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11352),
-        ("original_capture_cid", 11353),
-        ("source_generation_cid", 11354),
-        ("relation_prefix_cid", 11355),
-        ("ordering_evidence_cid", 11358),
-        ("sampled_items", 11359),
-        ("total", 11370),
-        ("completeness", 11371),
-        ("truncation", 11372),
+        ("version", 11441),
+        ("original_capture_cid", 11442),
+        ("source_generation_cid", 11443),
+        ("relation_prefix_cid", 11444),
+        ("ordering_evidence_cid", 11447),
+        ("sampled_items", 11448),
+        ("total", 11459),
+        ("completeness", 11460),
+        ("truncation", 11461),
       ],
       [
         "version", "original_capture_cid", "source_generation_cid", "relation_prefix_cid",
@@ -20218,12 +20331,12 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11374),
-        ("run_ref", 11380),
-        ("output_port_id", 11381),
-        ("original_capture_cid", 11382),
-        ("emission_provenance_cid", 11383),
-        ("self_cid", 11384),
+        ("version", 11463),
+        ("run_ref", 11469),
+        ("output_port_id", 11470),
+        ("original_capture_cid", 11471),
+        ("emission_provenance_cid", 11472),
+        ("self_cid", 11473),
       ],
       [
         "version", "run_ref", "output_port_id", "original_capture_cid", "emission_provenance_cid",
@@ -20234,7 +20347,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11374])
+  nodes.push(nodes[11463])
   nodes.push(nodes[451])
   nodes.push(nodes[3954])
   nodes.push(nodes[3955])
@@ -20247,11 +20360,11 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11386),
-        ("run_ref", 11392),
-        ("output_port_id", 11393),
-        ("original_capture_cid", 11394),
-        ("emission_provenance_cid", 11395),
+        ("version", 11475),
+        ("run_ref", 11481),
+        ("output_port_id", 11482),
+        ("original_capture_cid", 11483),
+        ("emission_provenance_cid", 11484),
       ],
       [
         "version", "run_ref", "output_port_id", "original_capture_cid", "emission_provenance_cid",
@@ -20272,20 +20385,20 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[3989])
   nodes.push(nodes[2])
   nodes.push(protocol_string_rule(Some("retained_relation_prefix"), [], 0, 0))
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(nodes[2])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11397),
-        ("run_ref", 11403),
-        ("sample_ref_cid", 11404),
-        ("adoption", 11405),
-        ("expires_at_epoch_ms", 11409),
-        ("self_cid", 11410),
+        ("version", 11486),
+        ("run_ref", 11492),
+        ("sample_ref_cid", 11493),
+        ("adoption", 11494),
+        ("expires_at_epoch_ms", 11498),
+        ("self_cid", 11499),
       ],
       [
         "version", "run_ref", "sample_ref_cid", "adoption", "expires_at_epoch_ms",
@@ -20296,7 +20409,7 @@ fn generated_protocol_schema_nodes_11(
       None,
     ),
   )
-  nodes.push(nodes[11397])
+  nodes.push(nodes[11486])
   nodes.push(nodes[451])
   nodes.push(nodes[3954])
   nodes.push(nodes[3955])
@@ -20304,19 +20417,19 @@ fn generated_protocol_schema_nodes_11(
   nodes.push(nodes[2])
   nodes.push(nodes[3989])
   nodes.push(nodes[2])
-  nodes.push(nodes[11405])
-  nodes.push(nodes[11257])
-  nodes.push(nodes[11258])
+  nodes.push(nodes[11494])
+  nodes.push(nodes[11346])
+  nodes.push(nodes[11347])
   nodes.push(nodes[3755])
-  nodes.push(nodes[11260])
+  nodes.push(nodes[11349])
   nodes.push(
     protocol_object_rule(
       [
-        ("version", 11412),
-        ("run_ref", 11418),
-        ("sample_ref_cid", 11419),
-        ("adoption", 11420),
-        ("expires_at_epoch_ms", 11424),
+        ("version", 11501),
+        ("run_ref", 11507),
+        ("sample_ref_cid", 11508),
+        ("adoption", 11509),
+        ("expires_at_epoch_ms", 11513),
       ],
       [
         "version", "run_ref", "sample_ref_cid", "adoption", "expires_at_epoch_ms",
@@ -20473,68 +20586,68 @@ fn generated_protocol_schema_root(name : String, complete : Bool) -> Int32? {
     ("run_execution_candidate", true) => Some(7504)
     ("source_pushdown_step", true) => Some(7519)
     ("run_execution_attempt", true) => Some(7572)
-    ("run_explanation_view", true) => Some(7751)
-    ("explanation_context", true) => Some(7916)
-    ("static_explanation_view", true) => Some(8450)
-    ("run_explanation_context_view", true) => Some(8828)
-    ("model_response_profile", false) => Some(8917)
-    ("model_response_profile", true) => Some(9007)
-    ("model_raw_capture_policy", false) => Some(9024)
-    ("model_raw_capture_policy", true) => Some(9042)
-    ("model_raw_response", false) => Some(9059)
-    ("model_raw_response", true) => Some(9077)
-    ("model_original_storage_binding", false) => Some(9086)
-    ("model_original_storage_binding", true) => Some(9096)
-    ("model_original_resource_state", true) => Some(9326)
-    ("model_journal_entry", false) => Some(9422)
-    ("model_journal_entry", true) => Some(9519)
-    ("model_journal_settlement", false) => Some(9559)
-    ("model_journal_settlement", true) => Some(9600)
-    ("review_projection", false) => Some(9670)
-    ("review_projection", true) => Some(9741)
-    ("installation_publication_storage_binding", true) => Some(9747)
-    ("request_key_set", false) => Some(10020)
-    ("request_key_set", true) => Some(10294)
-    ("native_file_content_read", false) => Some(10313)
-    ("native_file_content_read", true) => Some(10333)
-    ("declared_file_content_read", false) => Some(10352)
-    ("declared_file_content_read", true) => Some(10372)
-    ("native_file_lookup_transport", false) => Some(10390)
-    ("native_file_lookup_transport", true) => Some(10409)
-    ("lookup_barrier", false) => Some(10562)
-    ("lookup_barrier", true) => Some(10717)
-    ("native_file_lookup_batch_plan", false) => Some(10727)
-    ("native_file_lookup_batch_plan", true) => Some(10738)
-    ("lookup_accounting", false) => Some(10772)
-    ("lookup_accounting", true) => Some(10807)
-    ("acquisition_attempt_receipt", false) => Some(10872)
-    ("acquisition_attempt_receipt", true) => Some(10938)
-    ("lookup_evidence", false) => Some(10971)
-    ("lookup_evidence", true) => Some(11005)
-    ("native_file_lookup_request", false) => Some(11016)
-    ("native_file_lookup_request", true) => Some(11028)
-    ("native_file_lookup_call_slot", false) => Some(11034)
-    ("native_file_lookup_call_slot", true) => Some(11041)
-    ("native_file_lookup_activation", false) => Some(11057)
-    ("native_file_lookup_activation", true) => Some(11074)
-    ("native_file_lookup_raw_response", false) => Some(11086)
-    ("native_file_lookup_raw_response", true) => Some(11099)
-    ("native_file_lookup_attempt_event", false) => Some(11144)
-    ("native_file_lookup_attempt_event", true) => Some(11190)
-    ("native_file_lookup_adoption", false) => Some(11209)
-    ("native_file_lookup_adoption", true) => Some(11229)
-    ("installed_row_source_read", false) => Some(11235)
-    ("installed_row_source_read", true) => Some(11242)
-    ("sample_source_generation", true) => Some(11271)
-    ("sample_source_generation", false) => Some(11299)
-    ("sample_original_capture", true) => Some(11314)
-    ("sample_original_capture", false) => Some(11328)
-    ("sample_emission_provenance", true) => Some(11351)
-    ("sample_emission_provenance", false) => Some(11373)
-    ("sample_reference", true) => Some(11385)
-    ("sample_reference", false) => Some(11396)
-    ("sample_adoption_receipt", true) => Some(11411)
-    ("sample_adoption_receipt", false) => Some(11425)
+    ("run_explanation_view", true) => Some(7840)
+    ("explanation_context", true) => Some(8005)
+    ("static_explanation_view", true) => Some(8539)
+    ("run_explanation_context_view", true) => Some(8917)
+    ("model_response_profile", false) => Some(9006)
+    ("model_response_profile", true) => Some(9096)
+    ("model_raw_capture_policy", false) => Some(9113)
+    ("model_raw_capture_policy", true) => Some(9131)
+    ("model_raw_response", false) => Some(9148)
+    ("model_raw_response", true) => Some(9166)
+    ("model_original_storage_binding", false) => Some(9175)
+    ("model_original_storage_binding", true) => Some(9185)
+    ("model_original_resource_state", true) => Some(9415)
+    ("model_journal_entry", false) => Some(9511)
+    ("model_journal_entry", true) => Some(9608)
+    ("model_journal_settlement", false) => Some(9648)
+    ("model_journal_settlement", true) => Some(9689)
+    ("review_projection", false) => Some(9759)
+    ("review_projection", true) => Some(9830)
+    ("installation_publication_storage_binding", true) => Some(9836)
+    ("request_key_set", false) => Some(10109)
+    ("request_key_set", true) => Some(10383)
+    ("native_file_content_read", false) => Some(10402)
+    ("native_file_content_read", true) => Some(10422)
+    ("declared_file_content_read", false) => Some(10441)
+    ("declared_file_content_read", true) => Some(10461)
+    ("native_file_lookup_transport", false) => Some(10479)
+    ("native_file_lookup_transport", true) => Some(10498)
+    ("lookup_barrier", false) => Some(10651)
+    ("lookup_barrier", true) => Some(10806)
+    ("native_file_lookup_batch_plan", false) => Some(10816)
+    ("native_file_lookup_batch_plan", true) => Some(10827)
+    ("lookup_accounting", false) => Some(10861)
+    ("lookup_accounting", true) => Some(10896)
+    ("acquisition_attempt_receipt", false) => Some(10961)
+    ("acquisition_attempt_receipt", true) => Some(11027)
+    ("lookup_evidence", false) => Some(11060)
+    ("lookup_evidence", true) => Some(11094)
+    ("native_file_lookup_request", false) => Some(11105)
+    ("native_file_lookup_request", true) => Some(11117)
+    ("native_file_lookup_call_slot", false) => Some(11123)
+    ("native_file_lookup_call_slot", true) => Some(11130)
+    ("native_file_lookup_activation", false) => Some(11146)
+    ("native_file_lookup_activation", true) => Some(11163)
+    ("native_file_lookup_raw_response", false) => Some(11175)
+    ("native_file_lookup_raw_response", true) => Some(11188)
+    ("native_file_lookup_attempt_event", false) => Some(11233)
+    ("native_file_lookup_attempt_event", true) => Some(11279)
+    ("native_file_lookup_adoption", false) => Some(11298)
+    ("native_file_lookup_adoption", true) => Some(11318)
+    ("installed_row_source_read", false) => Some(11324)
+    ("installed_row_source_read", true) => Some(11331)
+    ("sample_source_generation", true) => Some(11360)
+    ("sample_source_generation", false) => Some(11388)
+    ("sample_original_capture", true) => Some(11403)
+    ("sample_original_capture", false) => Some(11417)
+    ("sample_emission_provenance", true) => Some(11440)
+    ("sample_emission_provenance", false) => Some(11462)
+    ("sample_reference", true) => Some(11474)
+    ("sample_reference", false) => Some(11485)
+    ("sample_adoption_receipt", true) => Some(11500)
+    ("sample_adoption_receipt", false) => Some(11514)
     _ => None
   }
 }

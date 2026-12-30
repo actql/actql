@@ -45,7 +45,7 @@ for await (const row of (await db.aql('FROM crm.accounts |> LIMIT 1000')).rows()
 ```
 
 Short queries read; they never write. A Program with an Effect goes through
-`startSource` below.
+`run` below.
 
 ## Connecting
 
@@ -98,7 +98,7 @@ source-free query above for a first read without those prerequisites.
 import {readFile} from 'node:fs/promises';
 
 const source = await readFile('churn-risk.aql', 'utf8');
-const execution = await client.startSource(source, {
+const execution = await client.run(source, {
   format: 'aql',
   parameterDeclarations: {owner: {type: 'string'}},
   parameters: {owner: 'kim'},
@@ -108,7 +108,7 @@ const state = await execution.wait();
 console.log(state.status);         // 'succeeded' | 'waiting_checkpoint' | 'failed' | …
 ```
 
-`startSource` checks the Program and starts a durable Run. `wait()` resolves
+`run` checks the Program and starts a durable Run. `wait()` resolves
 at the next **stable state** — waiting for a decision, waiting for
 reconciliation, or final — with the Run state: its `status`, its `checkpoint`
 while it is waiting, the outcome of each Effect item once they exist, and a
@@ -151,7 +151,7 @@ coerced. The same argument works on `db.sql(…).all(schema)`.
 ## Checkpoints
 
 When policy defers a write, or you request `stopBefore: 'commit'` in
-`startSource()`, `wait()` returns `waiting_checkpoint`. Read the sealed
+`run()`, `wait()` returns `waiting_checkpoint`. Read the sealed
 review before making a decision. This example takes the decision from the
 application and uses the configured client's authorized signer.
 
@@ -172,8 +172,8 @@ async function reviewEffect(
   if (decision === 'defer') return state;
 
   const answer = decision === 'approve'
-    ? await client.approve(checkpointId)
-    : await client.reject(checkpointId);
+    ? await execution.approve(checkpointId)
+    : await execution.reject(checkpointId);
   if (answer.results.length !== 1 || answer.results[0].status !== 'committed') {
     throw new Error('The Checkpoint decision was not committed.');
   }
@@ -187,7 +187,8 @@ Effect. An accepted approval lets that same Run proceed under its sealed
 Preview. An accepted rejection cancels the pending Effect. Inspect the Run
 state returned by `wait()` for its actual outcome.
 
-The installed Node client accepts decisions through the Checkpoint APIs.
+Execution decisions require an explicit Checkpoint ID from that Run. Use the
+Client's Checkpoint APIs when the Checkpoint precedes Run admission.
 A configured application signer can be passed as `{signer}` to
 `approve()` or `reject()`. Use `client.checkpoints()` and
 `client.resolveCheckpoints()` to list and resolve Checkpoints across Runs.
@@ -240,7 +241,7 @@ authorization scope. The same `requestId` with different content is a
 `RequestConflict`, never a silent reuse:
 
 ```ts
-const execution = await client.startSource(source, {format: 'aql', requestId: 'nightly-2026-10-15'});
+const execution = await client.run(source, {format: 'aql', requestId: 'nightly-2026-10-15'});
 ```
 
 ## Checking without running

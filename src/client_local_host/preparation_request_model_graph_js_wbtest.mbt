@@ -5926,7 +5926,11 @@ test "static Model Plan consumes only the same original graph and retains its in
     debug_entry_installed: false,
   }
   for graphs in [[], [foreign_graph]] {
-    for presentation in [StaticPlan(false), StaticExplanation(None)] {
+    for
+      presentation in [
+        StaticPlan(InspectUnavailable),
+        StaticExplanation(InspectUnavailable, None),
+      ] {
       assert_true(
         request_prepared_static_view(parent, input, manifests, presentation, {
           ..options,
@@ -5947,7 +5951,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     parent,
     input,
     manifests,
-    StaticPlan(false),
+    StaticPlan(InspectUnavailable),
     options,
   ).unwrap()
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
@@ -5955,7 +5959,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     parent,
     input,
     manifests,
-    StaticExplanation(None),
+    StaticExplanation(InspectUnavailable, None),
     options,
   ).unwrap()
   assert_eq(static_explanation_test_facets(explanation).plan, wire)

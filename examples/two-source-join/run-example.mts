@@ -34,7 +34,7 @@ try {
     client.profile.submissionEpoch!.authorityScopeCid, 'SavedSubmissionOwnerChanged');
   assert.equal(submission.document, program, 'SavedSubmissionProgramChanged');
   assert.equal(submission.format, 'json', 'SavedSubmissionFormatChanged');
-  const execution = await client.startSource(submission.document,
+  const execution = await client.run(submission.document,
     {format: submission.format, submissionRef: submission.submissionRef});
   const state = await execution.wait({signal: AbortSignal.timeout(60_000)});
   if (state.status !== 'succeeded') throw new Error(JSON.stringify(state));

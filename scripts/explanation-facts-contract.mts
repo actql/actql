@@ -114,6 +114,7 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
     explanation: {oneOf: [
       object({state: {const: 'projected'}, facts: ref('explanation_facts')}),
       object({state: {const: 'not_projected'}, reason: choice('not_retained', 'profile_not_supported')}),
+      object({state: {const: 'refused'}, code: choice('RunExplanationEncodingRejected', 'RunExplanationReadLimit')}),
     ]}});
   // Like the existing Run Plan view, this binds an existing original Run, not
   // a new identity domain. Old/Normal Runs cannot be repaired by compilation.
@@ -121,7 +122,8 @@ export function explanationFactSchemas({logicalOperators, effectDeclaration, res
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://smooth.dev/schemas/actql-run-explanation-view-0.1.json',
     ...view,
-    properties: {...view.properties, execution_attempts: list(ref('run_execution_attempt'))},
+    properties: {...view.properties, execution_attempts: list(ref('run_execution_attempt')),
+      plan_view: ref('plan_view')},
   };
   const consumer = object({step_id: cid, port_id: cid});
   const producer: Schema = {oneOf: [

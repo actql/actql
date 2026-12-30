@@ -19,22 +19,14 @@ import {snapshotClientRequest, validClientBody, validWireEffectfulStaticPlanView
   validWirePlanViewShape, validWireStaticExplanationViewShape, validStaticExplanationBinding,
   withinResultDescriptionLimits} from '@actql/client-wire';
 
-type StaticOperation = 'plan' | 'static-explanation';
-type StaticInput = Parameters<Client['plan']>[0];
-type StaticOptions = Parameters<Client['plan']>[1];
-type StaticView<Operation extends StaticOperation> = Operation extends 'plan'
-  ? Awaited<ReturnType<Client['plan']>> : WireStaticExplanationView;
-
-export function createPlan(connection: WireConnection,
-  exchange: (operation: StaticOperation, body: Record<string, unknown>, signal?: AbortSignal,
+export function createStaticExplanation(connection: WireConnection,
+  exchange: (operation: 'static-explanation', body: Record<string, unknown>, signal?: AbortSignal,
     submitContext?: undefined, cancellationContext?: undefined, producer?: StaticProducer) => Promise<unknown>,
   responseValue: (response: unknown) => unknown | Promise<unknown>,
   withStaticPreparation: <T>(kind: 'aql' | 'program', input: unknown, options: unknown,
     read: (producer?: StaticProducer) => Promise<T>) => Promise<T>,
-  sourcePreparation?: StaticPreparation): Pick<Client, 'plan' | 'explain'> {
-  const selected = {wire: connection};
-  const read = <Operation extends StaticOperation>(operation: Operation, input: StaticInput,
-    originalOptions: StaticOptions): Promise<StaticView<Operation>> => withStaticPreparation(
+  sourcePreparation?: StaticPreparation): Client['explain'] {
+  return (input, originalOptions) => withStaticPreparation(
       typeof input === 'string' ? 'aql' : 'program', input, originalOptions, async producer => {
       const options = originalOptions === undefined ? {} : originalOptions;
       const kind = options.kind ?? (typeof input === 'string' ? 'aql' : 'program');
@@ -62,26 +54,21 @@ export function createPlan(connection: WireConnection,
         sourcePreparation!.bindSourceSnapshot(producer.receipt, body);
         producer.body = body;
       }
-      const staticRead = operation === 'static-explanation';
-      if (!validClientBody(operation, {connection: selected.wire, ...body})) {
-        fail(staticRead ? 'InvalidClientStaticExplanationRequest' : 'InvalidClientPlanRequest');
+      if (!validClientBody('static-explanation', {connection, ...body})) {
+        fail('InvalidClientStaticExplanationRequest');
       }
-      const response = await exchange(operation, body, options.signal, undefined, undefined, producer);
+      const response = await exchange('static-explanation', body, options.signal, undefined, undefined, producer);
       const view: unknown = captureResponse(await responseValue(response));
-      if (staticRead && (!withinResultDescriptionLimits(view, body) || !validWireStaticExplanationViewShape(view))) {
+      if (!withinResultDescriptionLimits(view, body) || !validWireStaticExplanationViewShape(view)) {
         fail('InvalidClientHostStaticExplanationView');
       }
-      const plan = staticRead ? (view as WireStaticExplanationView).plan : view;
+      const plan = (view as WireStaticExplanationView).plan;
       const effectful = validWireEffectfulStaticPlanViewShape(plan);
       if (!effectful && !validWirePlanViewShape(plan)) fail('InvalidClientHostPlanView');
       if (!planIdentityMatches(plan)) fail('InvalidClientHostPlanView');
-      if (staticRead && !validStaticExplanationBinding(view as WireStaticExplanationView)) {
+      if (!validStaticExplanationBinding(view as WireStaticExplanationView)) {
         fail('InvalidClientHostStaticExplanationView');
       }
-      return freezeInput(view) as StaticView<Operation>;
+      return freezeInput(view) as WireStaticExplanationView;
     });
-  return {
-    plan: (input, options) => read('plan', input, options),
-    explain: (input, options) => read('static-explanation', input, options),
-  };
 }

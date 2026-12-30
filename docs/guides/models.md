@@ -116,7 +116,7 @@ const client = await open({installation: {
   })},
 }});
 try {
-  const run = await client.startSource(program, {format: 'aql'});
+  const run = await client.run(program, {format: 'aql'});
   if ((await run.wait()).status === 'succeeded') {
     console.log(await run.result('out').all());
   }

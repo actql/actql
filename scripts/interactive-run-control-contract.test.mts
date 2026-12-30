@@ -88,6 +88,11 @@ test('Run Explanation binds bounded byte estimates and logical steps to a Local 
   assert.deepEqual(oldView.properties.execution_attempts, {type: 'array', minItems: 0,
     items: {$ref: '#/schemas/run_execution_attempt'}});
   delete oldView.properties.execution_attempts;
+  assert.deepEqual(oldView.properties.plan_view, {$ref: '#/schemas/plan_view'});
+  delete oldView.properties.plan_view;
+  const projection = oldView.properties.explanation as {oneOf: unknown[]};
+  assert.equal(projection.oneOf.length, 3);
+  projection.oneOf.pop();
   assert.equal(hash(oldView), originalRunExplanationSchemaCid);
   const oldPlan = structuredClone(registry.schemas.run_plan_view) as {properties: Record<string, unknown>};
   assert.ok(oldPlan.properties.execution_attempts);
@@ -116,6 +121,14 @@ test('Run Explanation binds bounded byte estimates and logical steps to a Local 
     {...attempt, candidates: [{registration: 'duckdb-compute', state: 'excluded'}]},
   ]) assert.equal(wire.validWireRunExplanationViewShape(explain([invalid])), false);
   assert.ok(wire.validWireRunExplanationViewShape({...unprojectedRunExplanation, execution_attempts: [attempt]}));
+  for (const code of ['RunExplanationEncodingRejected', 'RunExplanationReadLimit']) {
+    const explanation = {state: 'refused', code};
+    assert.ok(wire.validWireRunExplanationViewShape({...runExplanation, explanation, execution_attempts: [attempt]}));
+    assert.equal(wire.validWireRunExplanationViewShape({...runExplanation,
+      explanation: {...explanation, facts: explanationFacts}}), false);
+  }
+  assert.equal(wire.validWireRunExplanationViewShape({...runExplanation,
+    explanation: {state: 'refused', code: 'RunObservationAccessDenied'}}), false);
 });
 
 test('pushdown is optional in both explanations and does not enter structural Facts', () => {

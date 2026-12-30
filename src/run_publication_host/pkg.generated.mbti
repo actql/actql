@@ -478,7 +478,7 @@ pub fn capture_client_run_observation_originals(ClientCompiledRun, @run_publicat
 
 pub fn capture_client_static_effect_explanation_original(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32, Int32, computation_wire? : @ref.Ref[String?]?) -> Result[(ClientStaticEffectExplanationOriginal, String), ClientStaticExplanationSourceIssue]
 
-pub fn capture_client_static_pure_explanation_original(PreparedClientProgram, ClientRunCompilation, Int32, Int32, Int32, debug_entry? : Bool) -> Result[(ClientStaticPureExplanationOriginal, String), ClientStaticExplanationSourceIssue]
+pub fn capture_client_static_pure_explanation_original(PreparedClientProgram, ClientRunCompilation, Int32, Int32, Int32, ClientStaticPlanInspection, debug_entry? : Bool) -> Result[(ClientStaticPureExplanationOriginal, String), ClientStaticExplanationSourceIssue]
 
 pub fn capture_client_structural_explanation_original(ClientCompiledRun, PreparedClientProgram, Int32, Int32, Int32) -> Result[ClientStructuralExplanationOriginal, ClientExplanationFactsIssue]
 
@@ -3954,7 +3954,7 @@ pub fn retain_compiled_client_source_pure_input(ClientSourceInput, PreparedClien
 
 pub fn retained_client_run_explanation_context(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, String?, String?, String?, String, String, Int32, Int32, Int32, Int32, (@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool) -> Result[ClientRetainedExplanationContext?, ClientRetainedExplanationIssue]
 
-pub fn retained_client_run_explanation_view(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, String?, String, String, String, Int32, Int32, Int32, before_binding? : ((@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool)?, execution_decisions? : Array[ClientRunExecutionDecision]) -> Result[String, ClientRetainedExplanationIssue]
+pub fn retained_client_run_explanation_view(@run_publication.PublicationContract, @run_publication.PublicationContract?, String, String, String?, ClientRetainedExplanationFacts, String, String, String, Int32, Int32, Int32, before_binding? : ((@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Bool)?, execution_decisions? : Array[ClientRunExecutionDecision]) -> Result[String, ClientRetainedExplanationIssue]
 
 pub fn retire_client_model_current_state_match(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]) -> Unit
 
@@ -8628,6 +8628,17 @@ pub struct ClientRetainedExplanationContext {
   context : @canonical_json.CanonicalValue
 }
 
+pub(all) enum ClientRetainedExplanationFacts {
+  Missing
+  Retained(String)
+  Refused(ClientRetainedExplanationFactsRefusal)
+}
+
+pub(all) enum ClientRetainedExplanationFactsRefusal {
+  EncodingRejected
+  ReadLimit
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientRetainedExplanationIssue {
   ForeignOriginal
@@ -9432,6 +9443,11 @@ pub(all) enum ClientStaticExplanationSourceIssue {
   ForeignOriginal
   WorkLimit
   Encoding(@encode_core.EncodeFailure)
+}
+
+pub(all) enum ClientStaticPlanInspection {
+  InspectInstalled
+  InspectUnavailable
 }
 
 #derive(Eq, @debug.Debug)

@@ -10,8 +10,8 @@ export type ExplorerLaunchInput = Readonly<{
   kind: 'program'; text: string; format: 'sql' | 'aql' | 'aql-text' | 'program';
 }> | Readonly<{kind: 'run'; ref: RunReference}>;
 export type ExplorerGatewayOptions = Readonly<{
-  client: Pick<Client, 'attach'> & Partial<Pick<Client, 'plan'|'explain'|'checkpoints'|'reviewCheckpoint'|
-    'newSubmission'|'startSource'|'lookupSubmission'>>;
+  client: Pick<Client, 'attach'> & Partial<Pick<Client, 'explain'|'checkpoints'|'reviewCheckpoint'|
+    'newSubmission'|'run'|'lookupSubmission'>>;
   assets?: ReadonlyMap<string, ExplorerAsset>; now?: () => number;
   sessionMs?: number; bootstrapMs?: number; allowCancellation?: boolean; allowRunStart?: boolean; allowSamples?: boolean; allowDebugResume?: boolean;
   launchInput?: ExplorerLaunchInput | null;

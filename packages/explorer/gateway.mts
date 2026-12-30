@@ -58,7 +58,7 @@ function startObservation(outcome: ReturnType<typeof getSubmissionOutcome>,
   fail('ExplorerInvalidReply', 409);
 }
 
-async function startExplorerRun(client: Pick<Parameters<typeof Public.createExplorerGateway>[0]['client'], 'startSource' | 'plan'>,
+async function startExplorerRun(client: Pick<Parameters<typeof Public.createExplorerGateway>[0]['client'], 'run' | 'explain'>,
   body: unknown, ticket: ReadTicket) {
   if (!exact(body, ['ref', 'text', 'format'], ['executionProfile', 'programDefinitionCid']) ||
       !validSubmissionRef(body.ref) ||
@@ -71,10 +71,10 @@ async function startExplorerRun(client: Pick<Parameters<typeof Public.createExpl
       !/^sha256:[0-9a-f]{64}$/u.test(body.programDefinitionCid))) fail('ExplorerInvalidRequest');
   const submissionRef = Object.freeze({...body.ref, epoch: Object.freeze({...body.ref.epoch})});
   if (debug) {
-    if (client.plan === undefined) return {state: 'not_accepted'};
+    if (client.explain === undefined) return {state: 'not_accepted'};
     try {
       const input = body.format === 'program' ? JSON.parse(body.text) : body.text;
-      const plan = await readStaticPlan({plan: client.plan.bind(client)}, input,
+      const plan = await readStaticPlan({explain: client.explain.bind(client)}, input,
         body.format === 'program' ? {} : {format: body.format}, ticket);
       if (plan.debugEntry !== true || plan.programDefinitionCid !== body.programDefinitionCid) {
         return {state: 'not_accepted'};
@@ -87,7 +87,7 @@ async function startExplorerRun(client: Pick<Parameters<typeof Public.createExpl
   }
   let outcome;
   try {
-    const run = await client.startSource!(body.text, {submissionRef,
+    const run = await client.run!(body.text, {submissionRef,
       format: body.format === 'program' ? 'json' : body.format,
       ...(debug ? {executionProfile: 'debug' as const} : {})});
     outcome = getSubmissionOutcome(run);
@@ -247,7 +247,7 @@ export function createExplorerGateway({client, origin, assets = new Map(),
   if (address.protocol !== 'http:' || address.hostname !== '127.0.0.1' ||
       !address.port || origin !== address.origin || address.username || address.password ||
       typeof allowCancellation !== 'boolean' || typeof allowRunStart !== 'boolean' || typeof allowSamples !== 'boolean' || typeof allowDebugResume !== 'boolean' ||
-      allowRunStart && (['newSubmission', 'startSource', 'lookupSubmission'] as const)
+      allowRunStart && (['newSubmission', 'run', 'lookupSubmission'] as const)
         .some(name => typeof client?.[name] !== 'function') ||
       typeof client?.attach !== 'function' || typeof now !== 'function' ||
       !Number.isSafeInteger(sessionMs) || sessionMs <= 0 || sessionMs > gatewayLimits.sessionMs ||
@@ -308,7 +308,7 @@ export function createExplorerGateway({client, origin, assets = new Map(),
     session = {value: token(), csrf: token(), expiresAt: now() + sessionMs};
     c.header('Set-Cookie', `${cookieName}=${session.value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${Math.ceil(sessionMs / 1000)}`);
     return c.json({csrf: session.csrf, scopeEpoch, expiresAt: session.expiresAt,
-      capabilities: {plan: typeof client.plan === 'function', run: true,
+      capabilities: {plan: typeof client.explain === 'function', run: true,
         resultMetadata: true, resultPayload: false, control: false, sample: allowSamples, cancellation: allowCancellation, checkpointList:typeof client.checkpoints==='function', checkpointReview:typeof client.reviewCheckpoint==='function',
         ...(allowRunStart ? {runStart: true} : {}), ...(allowDebugResume ? {debugResume: true} : {})}});
   });
@@ -376,7 +376,7 @@ export function createExplorerGateway({client, origin, assets = new Map(),
               ? JSON.parse(initialInput.text) : initialInput.text;
             const options = initialInput.format === 'program'
               ? {} : {format: initialInput.format};
-            data = {kind: 'program', plan: await readStaticPlan(client as Pick<Client,'plan'>, input, options, ticket)};
+            data = {kind: 'program', plan: await readStaticPlan(client as Pick<Client,'explain'>, input, options, ticket)};
           } else {
             data = {kind: 'run', originalPlan: await readExistingRunPlan(client, initialInput.ref, ticket)};
           }
@@ -392,7 +392,7 @@ export function createExplorerGateway({client, origin, assets = new Map(),
             fail('ExplorerInvalidRequest');
           }
           if (kind === 'plan') {
-            data = await readStaticPlan(client as Pick<Client,'plan'>, body.input as Parameters<typeof readStaticPlan>[1], (body.options ?? {}) as Parameters<typeof readStaticPlan>[2], ticket);
+            data = await readStaticPlan(client as Pick<Client,'explain'>, body.input as Parameters<typeof readStaticPlan>[1], (body.options ?? {}) as Parameters<typeof readStaticPlan>[2], ticket);
           } else {
             if (typeof client.explain !== 'function') fail('ExplorerCapabilityUnavailable', 404);
             const render = await loadExplanationRenderer(ticket);

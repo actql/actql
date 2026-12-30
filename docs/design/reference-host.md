@@ -692,7 +692,7 @@ or Content storage, Model, Effect and external I/O keep their separate actual
 suppliers; a source-free quote or successful claim does not supply them.
 
 The selected query entry acquires the same Source/Compute producer before its
-first raw option read, not merely before the later `startSource` call. Its
+first raw option read, not merely before the later `run` call. Its
 private synchronous continuation consumes that receipt once; SDK-owned query
 defaults cannot issue another snapshot. The initial supported query has absent
 options and absent or null parameters. Unsupported original graphs are refused

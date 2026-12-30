@@ -9,9 +9,9 @@ import {createResultFactory} from './result-read.mjs';
 import {canonicalContentCid, selfCidMatches, planIdentityMatches, explanationFactsMatch,
   createRunObservation, prepareRunResumeCommand, resolveRunCancellationRevision}
   from './client-observation.generated.mjs';
-import {validStaticExplanationBinding, defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
+import {validExplanationPlanBinding, validStaticExplanationBinding, defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   sameRunTarget, validCancellationLookup, validCancellationRef, validClientBody,
-  validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
+  validOperationAttemptRef, validOwnerObservations,
   validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
   validRunReferenceView, validRunSampleReference, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
 
@@ -21,6 +21,7 @@ import type {CancellationExplanation, ConfirmedProfile, EffectUncertaintyExplana
   Execution, OperationExplanationOptions, OwnerObservationsExplanation, RunObservationFailureExplanation,
   CancellationReference, RunReference, RunState} from '../index.mjs';
 import type {SelectedConnection} from './connection-options.mjs';
+import type {createCheckpointOperations} from './checkpoint-operations.mjs';
 import type {createClientLifecycle} from './client-lifecycle.mjs';
 import type {createTransport} from './transport.mjs';
 
@@ -86,7 +87,8 @@ export const retainCancellationExplanation = <T,>(result: T, context: Cancellati
 };
 
 export function createExecutionFactory(selected: SelectedConnection & {redactCredentialErrors?: boolean},
-  confirmed: ConfirmedProfile, transport: ReturnType<typeof createTransport>, lifecycle: ReturnType<typeof createClientLifecycle>) {
+  confirmed: ConfirmedProfile, transport: ReturnType<typeof createTransport>, lifecycle: ReturnType<typeof createClientLifecycle>,
+  answerById: ReturnType<typeof createCheckpointOperations>['answerById']) {
   const {exchange, responseValue, wasCancellationDispatched} = transport;
   return (admission: WireClientAdmission): Execution => {
     // Both callers supply their captured, validated admission: the submit
@@ -163,6 +165,10 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
     }
     const handle = Object.freeze<Execution>({
       ref, profile: runProfile, result,
+      approve: (checkpointId, options) =>
+        answerById({kind: 'run', runDefinitionCid: ref.runDefinitionCid}, checkpointId, 'approved', options),
+      reject: (checkpointId, options) =>
+        answerById({kind: 'run', runDefinitionCid: ref.runDefinitionCid}, checkpointId, 'rejected', options),
       observeOwners: async ({signal,cursors,maxEntries,maxWireBytes} = {}) => {
         const input = freezeInput(snapshotClientRequest({ref,...defaultOwnerWireRequest(cursors,maxEntries,maxWireBytes)}) as OwnerInput);
         if (!validClientBody('owner-observations',{connection:selected.wire,...input})) {
@@ -182,22 +188,6 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
           {endpoint: selected.endpoint, scopeRef: confirmed.scopeRef});
         return answer;
       },
-      // Read the immutable compiler map of this admitted Run. Never compile
-      // today's input or allocate a replacement Run for missing old evidence.
-      plan: async ({signal, maxWireBytes = 65536, maxNodes = 10000, maxDepth = 64} = {}) => {
-        const input = freezeInput(snapshotClientRequest({ref, maxWireBytes, maxNodes, maxDepth}) as {ref: RunReference; maxWireBytes: number; maxNodes: number; maxDepth: number});
-        if (!validClientBody('run-plan', {connection: selected.wire, ...input})) {
-          fail('InvalidRunPlanRequest');
-        }
-        const response = await runRequest('run-plan', input, signal);
-        const view = captureResponse(await responseValue(response, maxWireBytes));
-        if (new TextEncoder().encode(JSON.stringify(view)).byteLength > maxWireBytes ||
-            !validRunReferenceView(view, ref, validWireRunPlanViewShape)) {
-          fail('InvalidClientHostRunPlanView');
-        }
-        if (!planIdentityMatches(view.plan_view)) fail('InvalidClientHostRunPlanView');
-        return freezeInput(view);
-      },
       explain: async ({signal, maxWireBytes = 65536, maxNodes = 10000, maxDepth = 64} = {}) => {
         const input = freezeInput(snapshotClientRequest({ref, maxWireBytes, maxNodes, maxDepth}) as {ref: RunReference; maxWireBytes: number; maxNodes: number; maxDepth: number});
         if (!validClientBody('run-explanation', {connection: selected.wire, ...input})) {
@@ -211,7 +201,9 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
             !validRunReferenceView(view, ref, validWireRunExplanationViewShape)) {
           fail('InvalidClientHostRunExplanationView');
         }
-        if (view.explanation.state === 'projected' && !explanationFactsMatch(view.explanation.facts)) {
+        if (view.plan_view !== undefined && !planIdentityMatches(view.plan_view) ||
+            view.explanation.state === 'projected' && (!explanationFactsMatch(view.explanation.facts) ||
+              view.plan_view !== undefined && !validExplanationPlanBinding(view.plan_view, view.explanation.facts))) {
           fail('InvalidClientHostRunExplanationView');
         }
         signal?.throwIfAborted();

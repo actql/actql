@@ -175,6 +175,7 @@ test "task Static Explanation shares the existing Plan and Map without a Run" {
       65536,
       8192,
       64,
+      InspectInstalled,
     )
     is Err(ForeignOriginal),
   )
@@ -184,10 +185,18 @@ test "task Static Explanation shares the existing Plan and Map without a Run" {
     65536,
     8192,
     64,
+    InspectInstalled,
   ).unwrap()
   assert_eq(
     plan,
-    client_task_static_plan_view(prepared, compiled, 65536, 8192, 64).unwrap(),
+    client_task_static_plan_view(
+      prepared,
+      compiled,
+      65536,
+      8192,
+      64,
+      inspect_installed=true,
+    ).unwrap(),
   )
   let geometry = measure_client_static_pure_explanation_facts(
     original, 65536, 8192, 64,

@@ -239,9 +239,16 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
       const {plan, explanation} = value;
       if (explanation?.state === 'projected') {
         if (!validNarrative(plan, explanation.story, [], locale)) refused('ExplorerInvalidReply');
-      } else if (plan !== null || explanation?.state !== 'not_projected' ||
-          !['not_retained', 'profile_not_supported'].includes(explanation.reason)) {
-        refused('ExplorerInvalidReply');
+      } else {
+        if (plan !== null && (typeof plan?.compiledPlanCid !== 'string' ||
+            typeof plan.logicalMapCid !== 'string' || typeof plan.programDefinitionCid !== 'string' ||
+            !Array.isArray(plan.nodes) || !Array.isArray(plan.edges))) refused('ExplorerInvalidReply');
+        if (explanation?.state === 'not_projected') {
+          if (!['not_retained', 'profile_not_supported'].includes(explanation.reason)) refused('ExplorerInvalidReply');
+        } else if (explanation?.state !== 'refused' ||
+            !['RunExplanationEncodingRejected', 'RunExplanationReadLimit'].includes(explanation.code)) {
+          refused('ExplorerInvalidReply');
+        }
       }
       return value;
     },

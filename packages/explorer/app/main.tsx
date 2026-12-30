@@ -1264,6 +1264,7 @@ function App() {
             map ? words.inspectCheckedPlan : words.explainQuery}</h1>}
           {explanation?.state === 'not_projected' && <p className="workspace-note">{explanation.reason === 'not_retained'
             ? words.explanationNotRetained : words.explanationUnsupported}</p>}
+          {explanation?.state === 'refused' && <p className="workspace-note">{explanation.code}</p>}
           {!selectedRef && !map && <p className="workspace-note">{words.openQueryPrompt}</p>}
         </div>
         <div className="run-toolbar" aria-label={words.runControls}>

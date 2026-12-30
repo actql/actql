@@ -408,7 +408,7 @@ const client = await connect({mode: 'local', owner: 'local',
 try {
   const submissionRef = client.newSubmission({nonce: 'customer-open-orders'});
   await writeFile('submission.json', JSON.stringify(submissionRef) + '\n');
-  const execution = await client.startSource(await readFile('query.aql', 'utf8'),
+  const execution = await client.run(await readFile('query.aql', 'utf8'),
     {format: 'yaml', submissionRef});
   const state = await execution.wait({signal: AbortSignal.timeout(60_000)});
   if (state.status !== 'succeeded') throw new Error(JSON.stringify(state));

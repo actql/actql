@@ -395,17 +395,17 @@ fn[I] project_request_static_pure(
     }
     guard current() else { return Err(Preparation(ForeignOriginal)) }
     match presentation {
-      StaticPlan(inspect_installed) =>
+      StaticPlan(inspection) =>
         @publication_host.client_pure_compilation_static_plan_view(
           compiled,
           prepared,
           delivery.0,
           delivery.1,
           delivery.2,
-          inspect_installed~,
+          inspect_installed=inspection is InspectInstalled,
           debug_entry~,
         ).map_err(_ => Preparation(Policy))
-      StaticExplanation(language) => {
+      StaticExplanation(inspection, language) => {
         // Plan emission has its own writer reservation. Account for its
         // coexisting typed validation, Map and opaque projection record.
         guard explanation_read_codec_cost("plan_view", bytes, nodes, depth)
@@ -441,6 +441,7 @@ fn[I] project_request_static_pure(
             bytes,
             nodes,
             depth,
+            inspection,
             debug_entry~,
           ) {
           Err(issue) => return Err(Context(issue))

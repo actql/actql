@@ -8,6 +8,12 @@ struct ClientStaticPureExplanationOriginal {
 }
 
 ///|
+pub(all) enum ClientStaticPlanInspection {
+  InspectInstalled
+  InspectUnavailable
+}
+
+///|
 /// Issue the original Plan once and retain its Map without constructing a
 /// Run. The Request owner funds this operation and owns disclosure.
 pub fn capture_client_static_pure_explanation_original(
@@ -16,6 +22,7 @@ pub fn capture_client_static_pure_explanation_original(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  inspection : ClientStaticPlanInspection,
   debug_entry~ : Bool = false,
 ) -> Result[
   (ClientStaticPureExplanationOriginal, String),
@@ -33,7 +40,7 @@ pub fn capture_client_static_pure_explanation_original(
       max_bytes,
       max_nodes,
       max_depth,
-      false,
+      inspection is InspectInstalled,
       retained_original=Some(retained),
       bounded_capture=true,
       debug_entry~,

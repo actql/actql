@@ -2673,6 +2673,9 @@ export type WireRunExplanationView = Readonly<{
     }> | Readonly<{
         "state": "not_projected";
         "reason": "not_retained" | "profile_not_supported";
+    }> | Readonly<{
+        "state": "refused";
+        "code": "RunExplanationEncodingRejected" | "RunExplanationReadLimit";
     }>;
     "execution_attempts"?: readonly (Readonly<{
         "task": number;
@@ -2724,6 +2727,80 @@ export type WireRunExplanationView = Readonly<{
             "reason": "operation_undeclared" | "implementation_unavailable" | "column_capability_unknown" | "column_capability_unsupported" | "operator_capability_unknown" | "operator_capability_unsupported" | "semantic_mismatch" | "earlier_residual";
         }>)[];
     }>)[];
+    "plan_view"?: Readonly<{
+        "version": "actql-plan-view/0.1";
+        "compiled_plan_cid": string;
+        "logical_map": Readonly<{
+            "version": "actql-logical-map/0.1";
+            "compiled_plan_cid": string;
+            "program_definition_cid": string;
+            "steps": readonly (Readonly<{
+                "step_id": string;
+                "key": Readonly<{
+                    "version": "actql-logical-step-key/0.1";
+                    "compiled_plan_cid": string;
+                    "stage_ordinal": number;
+                    "occurrence": Readonly<{
+                        "kind": "operation";
+                        "operation_ordinal": number;
+                    }> | Readonly<{
+                        "kind": "input_output";
+                        "input_port_ordinal": number;
+                    }>;
+                    "self_cid": string;
+                }>;
+                "names": readonly (string)[];
+                "operator": null | "analytic" | "append" | "apply_graph_delta" | "asof_join" | "assert_rows" | "calendar_bucket" | "calendar_series" | "components" | "cross_join" | "dedupe_events" | "dedupe_rows" | "degree" | "derive" | "distinct" | "drop" | "edge_rows" | "events" | "except" | "filter" | "graft_graph" | "graph" | "graph_bounds" | "graph_diff" | "graphs_equal" | "group" | "infer" | "intersect" | "interval_join" | "join" | "json_pick" | "lag" | "match_edges" | "match_nodes" | "mean_graphs" | "merge_rankings" | "nearest" | "nest" | "node_rows" | "normalize_graph" | "normalize_vectors" | "pivot" | "pool_vectors" | "reach" | "rename" | "row_window" | "score_vectors" | "select" | "sequence" | "serialize" | "session" | "shortest_path" | "sort" | "subgraph" | "subtract_graphs" | "take" | "text_rank" | "time_series" | "to_events" | "to_vectors" | "top_k" | "top_k_by" | "traverse" | "union_graphs" | "unnest" | "unpivot" | "values" | "vectors" | "watermark_events" | "watermark_rows" | "window_events" | "window_group";
+                "ports": readonly (Readonly<{
+                    "port_id": string;
+                    "role": "input" | "output";
+                    "port_ordinal": number;
+                    "carrier": "relation" | "graph" | "vectors" | "events";
+                    "carrier_contract_cid": string;
+                    "source": Readonly<{
+                        "kind": "stage_input";
+                        "stage_ordinal": number;
+                        "input_port_ordinal": number;
+                    }> | Readonly<{
+                        "kind": "logical_output";
+                        "step_id": string;
+                        "output_port_id": string;
+                    }>;
+                    "can_sample": boolean;
+                    "sample_reason": null | string;
+                }>)[];
+                "can_stop_before": boolean;
+                "can_stop_after": boolean;
+                "stop_reason": null | string;
+            }>)[];
+            "self_cid": string;
+        }>;
+        "observation": "static";
+        "provider_io": 0;
+        "quantities": readonly (Readonly<{
+            "kind": "exact" | "bound" | "estimate";
+            "value": string;
+            "unit": string;
+            "scope_cid": string;
+            "basis_cid": string;
+        }> | Readonly<{
+            "kind": "unknown";
+            "unit": string;
+            "reason": string;
+        }>)[];
+        "capabilities": Readonly<{
+            "static_plan": boolean;
+            "inspect": boolean;
+            "durable_control": boolean;
+            "sample_capture": readonly ("relation" | "graph" | "vectors" | "events")[];
+            "full_intermediate_retention": readonly ("relation" | "graph" | "vectors" | "events")[];
+            "cost_guard": boolean;
+            "execution_batch": boolean;
+            "policy_revision_cid": string;
+            "debug_entry"?: true;
+        }>;
+        "entry_breakpoint_profile"?: "all_operations";
+    }>;
 }>;
 export type WireExplanationContext = Readonly<{
     "version": "actql-explanation-context/0.1";

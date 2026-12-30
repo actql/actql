@@ -2790,8 +2790,8 @@ pub struct ClientRequestStaticEffectExplanation {
 }
 
 pub(all) enum ClientRequestStaticPresentation {
-  StaticPlan(Bool)
-  StaticExplanation(@run_publication_host.ClientExplanationLanguage?)
+  StaticPlan(@run_publication_host.ClientStaticPlanInspection)
+  StaticExplanation(@run_publication_host.ClientStaticPlanInspection, @run_publication_host.ClientExplanationLanguage?)
 }
 
 pub(all) struct ClientRequestStaticReadOptions {

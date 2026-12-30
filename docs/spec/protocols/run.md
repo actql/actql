@@ -54,7 +54,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/resolved_control_profile sha256:6c2bb8de6b1f74fc37ecd43a3b3b667ff660e46e09c32846d34544dcace804f9 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/control_operation_query sha256:411c0a6ceb270757a5ded2334285827387b9a67257e2b62bcc29fb28c4bd32ca -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/sample_selector sha256:345ec8f736c15213fc6c312f010cccf9146ec43c0033221d1f3b385a0f74f269 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:09c3176c9a84bfba6eb051754ff42c74ec378ca1120e481c235f9d732c499b99 -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json# sha256:2b2cdaf9e78a2b5c7fe4294f3132d5dfd96f2df6d4d9056d46f6b22d293f3495 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_plan_view sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/effectful_static_plan_view sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_type sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3 -->
@@ -64,7 +64,7 @@ This document owns run-wire, checkpoint-wire, resolution-wire, preview-wire, app
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_meaning sha256:9e82adf26acb09fee7542facadca2b5511c0362979a12376c7ec3b59d42403c6 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_step sha256:257803cb5077cfd670cd4b44cabe0321b6df1cfc62c20ec1093cb013f7321ffa -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_facts sha256:0bd17264c5c1efa5e2fa2984a5052e3ebace93ba3a66bcbe0c3a60ffca01b2a2 -->
-<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f -->
+<!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_view sha256:f135769e27d706667b727dbb460524cda7165b1c168c5ccd0f0ded8b71b07aba -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/explanation_context sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/static_explanation_view sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169 -->
 <!-- machine-import: ../../../spec/contracts/actql-interactive-run-control.json#/schemas/run_explanation_context_view sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d -->
@@ -1017,7 +1017,7 @@ equal-CID data, a short-query label or a new preparation.
 The choice is a continuation restriction, not Account authority. It does not
 imply `stopBefore:commit`, and approval does not allow an Effect when both
 choices occur. Effect-free Source and Model work keeps its original current
-authorization, egress and resource requirements. General startSource behavior
+authorization, egress and resource requirements. General run behavior
 without the field is unchanged. Node and Python short queries select the field
 on that same original submit packet, not through a separate preflight request.
 
@@ -1218,10 +1218,15 @@ values. Sample access and control grants remain separate.
 
 <!-- requirement-block: explanation-facts-original-run-reference explanation-facts-saved-originals explanation-facts-missing-not-projected explanation-facts-no-historical-reconstruction -->
 `actql-run-explanation-view/0.1` MUST bind the complete original Run reference.
-A Saved read MUST consume retained original facts. An old or Normal Run without
-them MUST return explicit `not_projected`; it MUST NOT compile current text,
-reacquire a Source or rerun INFER to repair the omission. This family adds no
-default Sample, heavy per-step scan or mandatory facts retention to Normal Run.
+A saved read MUST use retained originals from the same authorized read.
+When available, `plan_view` holds the saved compiler Plan and can accompany
+projected, absent or refused Facts. An old or Normal Run without saved Facts
+MUST return `not_projected`. A confirmed Facts-only rejection MUST return
+`refused` with `RunExplanationEncodingRejected` or `RunExplanationReadLimit`.
+The response, including the Plan and attempt evidence, remains subject to the
+requested read limits. The read MUST NOT compile current text, reacquire a
+Source or rerun INFER to repair missing evidence. Sample acquisition and
+retention remain separate operations.
 
 <!-- requirement-block: execution-attempt-resolve-lost-write -->
 The Saved Run Plan and Explanation envelopes MAY include the same

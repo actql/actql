@@ -84,7 +84,7 @@ explicit stop on submission with `stopBefore: 'commit'`. Pass the Program's
 parameter declarations and values if it takes parameters.
 
 ```ts
-const execution = await client.startSource(source, {
+const execution = await client.run(source, {
   format: 'aql',
   parameterDeclarations,
   parameters,
@@ -148,7 +148,7 @@ the Run state after the committed decision.
 
 ```python
 state = execution.wait()
-client.approve(state.checkpoint.id)
+execution.approve(state.checkpoint.id)
 done = execution.wait()
 ```
 

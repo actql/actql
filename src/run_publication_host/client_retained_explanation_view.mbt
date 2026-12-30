@@ -11,6 +11,19 @@ pub(all) enum ClientRetainedExplanationIssue {
 }
 
 ///|
+pub(all) enum ClientRetainedExplanationFactsRefusal {
+  EncodingRejected
+  ReadLimit
+}
+
+///|
+pub(all) enum ClientRetainedExplanationFacts {
+  Missing
+  Retained(String)
+  Refused(ClientRetainedExplanationFactsRefusal)
+}
+
+///|
 /// Compare the Plan fields borrowed from the two authorized reads. The caller
 /// owns the snapshot and the Current check at egress.
 pub fn same_retained_run_plan_original(
@@ -77,7 +90,7 @@ pub fn retained_client_run_explanation_view(
   program_cid : String,
   parameters_cid : String,
   plan_view_wire : String?,
-  facts_wire : String?,
+  original_facts : ClientRetainedExplanationFacts,
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
@@ -98,30 +111,45 @@ pub fn retained_client_run_explanation_view(
     @publication.publication_contract_identity(definition) == definition_cid else {
     return Err(ForeignOriginal)
   }
-  let facts = match facts_wire {
-    None => None
-    Some(wire) =>
+  let original_plan = match (plan, plan_view_wire) {
+    (None, None) => None
+    (Some(plan), Some(wire)) => {
+      guard @publication.publication_contract_check_limits(
+          plan, max_bytes, max_nodes, max_depth,
+        )
+        is Ok(_) else {
+        return Err(InvalidReadLimits)
+      }
       match
-        read_retained_explanation_original(
-          definition,
-          plan,
-          program_cid,
-          parameters_cid,
-          plan_view_wire,
-          wire,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          before_binding,
-          None,
+        read_retained_explanation_plan(
+          definition, plan, program_cid, wire, max_bytes, max_nodes, max_depth, before_binding,
         ) {
         Err(issue) => return Err(issue)
-        Ok(facts) => Some(facts)
+        Ok(value) => Some(value)
       }
+    }
+    _ => return Err(ForeignOriginal)
+  }
+  let (facts, refusal) = match (original_facts, original_plan) {
+    (Missing, _) => (None, None)
+    (Refused(code), _) => (None, Some(code))
+    (Retained(wire), Some((_, plan_cid, map_cid))) =>
+      match
+        read_retained_explanation_facts(
+          wire, plan_cid, map_cid, program_cid, parameters_cid, max_bytes, max_nodes,
+          max_depth,
+        ) {
+        Ok(value) => (Some(value), None)
+        Err(Contract(InvalidWire | InvalidLimits)) => (None, Some(ReadLimit))
+        Err(_) => (None, Some(EncodingRejected))
+      }
+    (Retained(_), None) => return Err(ForeignOriginal)
   }
   if !execution_decisions.is_empty() {
     guard retained_explanation_decisions_match(
-      facts, definition_cid, execution_decisions,
+      original_plan.map(value => value.0),
+      definition_cid,
+      execution_decisions,
     ) else {
       return Err(ForeignOriginal)
     }
@@ -135,14 +163,26 @@ pub fn retained_client_run_explanation_view(
     }
     @encode.key(w, "explanation")
     @encode.begin_object(w)
-    match facts {
-      Some(value) => {
+    match (facts, refusal) {
+      (Some(value), _) => {
         @encode.key(w, "facts")
         @canonical.emit_value(value, w)
         @encode.key(w, "state")
         @encode.string_value(w, "projected")
       }
-      None => {
+      (None, Some(code)) => {
+        @encode.key(w, "code")
+        @encode.string_value(
+          w,
+          match code {
+            EncodingRejected => "RunExplanationEncodingRejected"
+            ReadLimit => "RunExplanationReadLimit"
+          },
+        )
+        @encode.key(w, "state")
+        @encode.string_value(w, "refused")
+      }
+      (None, None) => {
         @encode.key(w, "reason")
         @encode.string_value(w, "not_retained")
         @encode.key(w, "state")
@@ -150,6 +190,10 @@ pub fn retained_client_run_explanation_view(
       }
     }
     @encode.end_object(w)
+    if original_plan is Some((view, _, _)) {
+      @encode.key(w, "plan_view")
+      @canonical.emit_value(view, w)
+    }
     @encode.key(w, "run_ref")
     @encode.begin_object(w)
     @encode.key(w, "authorityScopeCid")
@@ -177,13 +221,14 @@ pub fn retained_client_run_explanation_view(
 
 ///|
 fn retained_explanation_decisions_match(
-  facts : @canonical.CanonicalValue?,
+  plan : @canonical.CanonicalValue?,
   definition_cid : String,
   decisions : Array[ClientRunExecutionDecision],
 ) -> Bool {
   let step_ids : Set[String] = Set([])
-  if facts is Some(original) {
-    guard @canonical.object_field(original, "steps") is Some(Array(steps)) else {
+  if plan is Some(original) {
+    guard @canonical.object_field(original, "logical_map") is Some(map) &&
+      @canonical.object_field(map, "steps") is Some(Array(steps)) else {
       return false
     }
     for index in 0..<@canonical.array_count(steps) {
@@ -211,7 +256,7 @@ fn retained_explanation_decisions_match(
     }
     for index in 0..<@canonical.array_count(logical_steps) {
       guard @canonical.array_at(logical_steps, index) is Some(String(id)) &&
-        (facts is None || step_ids.contains(id)) else {
+        (plan is None || step_ids.contains(id)) else {
         return false
       }
       if attempt_step_ids is Some(ids) {
@@ -271,13 +316,11 @@ fn parse_retained_explanation_shape(
 }
 
 ///|
-fn read_retained_explanation_original(
+fn read_retained_explanation_plan(
   definition : @publication.PublicationContract,
-  plan : @publication.PublicationContract?,
+  plan : @publication.PublicationContract,
   program_cid : String,
-  parameters_cid : String,
-  plan_view_wire : String?,
-  facts_wire : String,
+  view_wire : String,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -285,15 +328,15 @@ fn read_retained_explanation_original(
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   ) -> Bool)?,
-  view_out : Ref[@canonical.CanonicalValue?]?,
-) -> Result[@canonical.CanonicalValue, ClientRetainedExplanationIssue] {
-  guard plan is Some(plan) &&
-    plan_view_wire is Some(view_wire) &&
-    @publication.saved_compiled_plan_matches_definition(
-      plan,
-      definition,
-      Some(program_cid),
-    ) else {
+) -> Result[
+  (@canonical.CanonicalValue, String, String),
+  ClientRetainedExplanationIssue,
+] {
+  guard @publication.saved_compiled_plan_matches_definition(
+    plan,
+    definition,
+    Some(program_cid),
+  ) else {
     return Err(ForeignOriginal)
   }
   let view = match
@@ -328,6 +371,20 @@ fn read_retained_explanation_original(
     Err(_) => return Err(ForeignOriginal)
     Ok(_) => ()
   }
+  Ok((view, plan_cid, @publication.run_evidence_value_identity(map)))
+}
+
+///|
+fn read_retained_explanation_facts(
+  facts_wire : String,
+  plan_cid : String,
+  map_cid : String,
+  program_cid : String,
+  parameters_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[@canonical.CanonicalValue, ClientRetainedExplanationIssue] {
   let facts = match
     parse_retained_explanation_shape(
       "explanation_facts", facts_wire, max_bytes, max_nodes, max_depth,
@@ -341,14 +398,11 @@ fn read_retained_explanation_original(
       ("compiled_plan_cid", plan_cid),
       ("program_definition_cid", program_cid),
       ("parameter_values_cid", parameters_cid),
-      ("logical_map_cid", @publication.run_evidence_value_identity(map)),
+      ("logical_map_cid", map_cid),
     ] {
     if retained_explanation_text(facts, field) != Some(original) {
       return Err(ForeignFacts)
     }
-  }
-  if view_out is Some(retained) {
-    retained.val = Some(view)
   }
   Ok(facts)
 }
@@ -426,20 +480,27 @@ pub fn retained_client_run_explanation_context(
     Some(environment) else {
     return Err(ForeignOriginal)
   }
-  let view_out = Ref(None)
-  let facts = match
-    read_retained_explanation_original(
+  guard plan is Some(plan) && plan_view_wire is Some(view_wire) else {
+    return Err(ForeignOriginal)
+  }
+  let (view, plan_cid, map_cid) = match
+    read_retained_explanation_plan(
       definition,
       plan,
       program_cid,
-      parameters_cid,
-      plan_view_wire,
-      facts_wire,
+      view_wire,
       max_bytes,
       max_nodes,
       max_depth,
       Some(before_binding),
-      Some(view_out),
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let facts = match
+    read_retained_explanation_facts(
+      facts_wire, plan_cid, map_cid, program_cid, parameters_cid, max_bytes, max_nodes,
+      max_depth,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -453,7 +514,6 @@ pub fn retained_client_run_explanation_context(
       return Err(ForeignOriginal)
     }
   }
-  guard view_out.val is Some(view) else { return Err(ForeignOriginal) }
   Ok(Some({ plan: view, facts, context, }))
 }
 

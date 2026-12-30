@@ -27,7 +27,7 @@ export function createExplorerBrowserSource(options: Readonly<{
   lookupStart(ref: WireSubmissionRef): Promise<ExplorerStartObservation>;
   launchView(): Promise<Readonly<{kind: 'program'; plan: PlanReadModel}> |
     Readonly<{kind: 'run'; originalPlan: OriginalRunPlanReadModel}> | null>;
-  plan(input: Parameters<Client['plan']>[0], options?: Parameters<Client['plan']>[1]): Promise<PlanReadModel>;
+  plan(input: Parameters<Client['explain']>[0], options?: Parameters<Client['explain']>[1]): Promise<PlanReadModel>;
   staticExplanation(input: Parameters<Client['explain']>[0], options?: Parameters<Client['explain']>[1],
     locale?: 'en' | 'ja'): Promise<StaticExplanationReadModel>;
   inspect(ref: RunReference): Promise<WireRunView>;

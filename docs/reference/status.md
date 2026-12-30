@@ -23,7 +23,7 @@ The ceilings every Program runs under are on [Runtime limits](limits.md).
 | `check` | ◐ | ◐ | ○ | ○ | ○ |
 | `explain`, `explain --verbose`, `explain --run` (source-free Programs) | ◐ | ○ | ○ | ○ | ○ |
 | `actql-explanation/0.1` JSON | ○ | ○ | ○ | ○ | ○ |
-| `connect` / `startSource` / `wait` / `result` / `attach` | — | ✔ | ○ | ✔ | ○ |
+| `connect` / `run` / `wait` / `result` / `attach` | — | ✔ | ○ | ✔ | ○ |
 | Mock profile (`"profile": "mock"`, `--profile mock`) | ◐ | ◐ | ○ | ○ | ○ |
 | Pushdown to a Connector | ◐ | ◐ | ○ | ◐ | ○ |
 | Cross-source joins in DuckDB | ◐ | ◐ | ○ | ◐ | ○ |
@@ -78,7 +78,7 @@ Connectors table describe the repository.
   `approve` ends the Run `succeeded`, `reject` ends it `cancelled`, and
   `actql result <run> --result updates` reads the named Result.
 - **The same from Node.** `connect({mode: 'local', profile: 'mock'})`,
-  `startSource` with `stopBefore: 'commit'`, `wait`, `approve` and
+  `run` with `stopBefore: 'commit'`, `wait`, `approve` and
   `result(name)` complete both templates. Read-only Programs over the mock
   Connectors, including a join of two of them, run through `client.aql`.
 - **Programs that read no Connector.** `actql sql`, `actql aql`, `check`,
@@ -106,7 +106,7 @@ Connectors table describe the repository.
   ([#3640](https://github.com/actql/actql/issues/3640))
 - **`explain` and plans.** `explain` works for Programs that read no
   Connector. Programs that read a Connector or contain an Effect are refused,
-  and `explain --run` has no plan for their Runs. `client.plan()` does not
+  and `explain --run` has no plan for their Runs. `client.explain()` does not
   return a plan in this preview. `explain --json` prints `actql-plan-view/0.1`.
   ([#3643](https://github.com/actql/actql/issues/3643), [#3644](https://github.com/actql/actql/issues/3644))
 - **Effects on the mock profile.** Mock Connectors declare record `UPDATE`

@@ -472,10 +472,11 @@ fn LocalCheckContext::project_request(
       let presentation : @local_values.ClientRequestStaticPresentation = if explanation_current
         is Some(_) {
         StaticExplanation(
+          InspectUnavailable,
           native_static_explanation_language(producer.arguments),
         )
       } else {
-        StaticPlan(false)
+        StaticPlan(InspectUnavailable)
       }
       let result = @local_values.request_prepared_static_view(
         parent,
@@ -491,7 +492,7 @@ fn LocalCheckContext::project_request(
         },
       )
       let view = match presentation {
-        StaticExplanation(_) => native_static_explanation_value(result)
+        StaticExplanation(_, _) => native_static_explanation_value(result)
         StaticPlan(_) =>
           match result {
             Ok(value) => value

@@ -243,6 +243,7 @@ test "structural Narrative renders checked singleton AND and OR in both language
       20000,
       2000,
       32,
+      InspectUnavailable,
     ).unwrap()
     let original_facts = seal_client_static_pure_explanation_facts(
       original, 20000, 2000, 32,

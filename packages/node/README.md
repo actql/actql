@@ -85,7 +85,7 @@ For `connect({mode: 'local'})`, use `installation.directory` to select the same
 location. Closing or asynchronous disposal uses the same awaited Client cleanup.
 
 Short `sql`/`aql` calls return a native ResultPromise and preserve one request ID
-across all awaits. For immediate low-level source admission use `startSource`;
+across all awaits. For immediate low-level source admission use `run`;
 Program `start` is unchanged. These entries preserve the installed language and
 connector capabilities. Installing `@actql/node` installs its pinned DuckDB
 dependency. `open()` leaves the native DuckDB driver unloaded until an operation

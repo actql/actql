@@ -5,7 +5,7 @@ import {createClientLifecycle} from './client-lifecycle.mjs';
 import {inProcessOptions} from './connection-options.mjs';
 import {captureResponse, freezeInput} from './data.mjs';
 import {ClientError, fail} from './errors.mjs';
-import {createPlan} from './plan.mjs';
+import {createStaticExplanation} from './plan.mjs';
 import {createResources} from './resources.mjs';
 import {createExecutionFactory} from './run-observation.mjs';
 import {createSubmissionOperations} from './submission-observation.mjs';
@@ -45,32 +45,32 @@ export async function connectSelected(selected: SelectedConnection & {redactCred
   } catch { fail('InvalidHostProfile'); }
   const confirmed = freezeInput(profile);
 
-  const execution = createExecutionFactory(selected, confirmed, transport, lifecycle);
+  const {operations: checkpoints, answerById} = createCheckpointOperations(selected.wire, exchange, responseValue, {
+    isClosed: lifecycle.isClosed,
+    ...(answerCheckpoint === undefined ? {} : {
+      answerOriginal: (summary, decision, signal) =>
+        Reflect.apply(answerCheckpoint, port, [summary, decision, signal]),
+    }),
+  });
+  const execution = createExecutionFactory(selected, confirmed, transport, lifecycle, answerById);
   const submissions = createSubmissionOperations(selected, confirmed, transport, execution, lifecycle);
   return Object.freeze({
     profile: confirmed,
     requestedDurability: selected.wire.durability ?? null,
-    startSource: submissions.startSource,
+    run: submissions.run,
     sql: submissions.sql,
     aql: submissions.aql,
     newSubmission: submissions.newSubmission,
     lookupSubmission: submissions.lookupSubmission,
     check: createCheckOperation(selected.wire, exchange, responseValue),
-    ...createPlan(selected.wire, exchange, responseValue,
+    explain: createStaticExplanation(selected.wire, exchange, responseValue,
       submissions.withStaticPreparation, transport.sourcePreparation),
-    start: submissions.start,
     attach: submissions.attach,
     lookupRequest: submissions.lookupRequest,
     recoverRequest: submissions.recoverRequest,
     cancelRequest: submissions.cancelRequest,
     ...createResources(selected.wire, exchange, responseValue),
-    ...createCheckpointOperations(selected.wire, exchange, responseValue, {
-      isClosed: lifecycle.isClosed,
-      ...(answerCheckpoint === undefined ? {} : {
-        answerOriginal: (summary, decision, signal) =>
-          Reflect.apply(answerCheckpoint, port, [summary, decision, signal]),
-      }),
-    }),
+    ...checkpoints,
     close: lifecycle.close,
     [Symbol.asyncDispose]: lifecycle.close,
   });

@@ -4,6 +4,7 @@ import type {WireConnection} from '@actql/client-wire';
 
 type CheckpointOperations = Pick<Client, 'checkpoints' | 'reviewCheckpoint' |
   'resolveCheckpoints' | 'approve' | 'reject'>;
+type CheckpointTarget = {kind: 'managed'} | {kind: 'run'; runDefinitionCid: string};
 import {checkedSigner, checkpointAnswerMatches, signedAnswer,
   signedAnswerFromAdmittedSummary} from '../checkpoints.mjs';
 import {captureResponse, freezeInput, positive} from './data.mjs';
@@ -20,7 +21,7 @@ export function createCheckpointOperations(connection: WireConnection,
     answerOriginal?: (summary: CheckpointSummary, decision: 'approved' | 'rejected',
       signal?: AbortSignal) => unknown | Promise<unknown>;
     isClosed?: () => boolean;
-  } = {}): CheckpointOperations {
+  } = {}) {
   const current = (signal?: AbortSignal) => {
     if (isClosed()) fail('ClientClosed');
     signal?.throwIfAborted();
@@ -61,7 +62,8 @@ export function createCheckpointOperations(connection: WireConnection,
     }
     return freezeInput({results: answer.results, signed: frozen});
   };
-  const answerById = async (checkpointId: string, decision: 'approved' | 'rejected',
+  const answerById = async (target: CheckpointTarget, checkpointId: string,
+    decision: 'approved' | 'rejected',
     {signer, signal}: NonNullable<Parameters<Client['approve']>[1]> = {}) => {
     current(signal);
     if (!validCheckpointLookup({items: []}, checkpointId)) {
@@ -82,6 +84,10 @@ export function createCheckpointOperations(connection: WireConnection,
     current(signal);
     const [summary] = page.items;
     if (summary === undefined || page.items.length !== 1) fail('CheckpointUnavailable');
+    if (target.kind === 'run' && (summary.subject.kind !== 'run_unit' ||
+        summary.subject.runDefinitionCid !== target.runDefinitionCid)) {
+      fail('CheckpointUnavailable');
+    }
     let answer;
     if (selectedSigner !== undefined) {
       answer = await signedAnswerFromAdmittedSummary(summary, decision, selectedSigner,
@@ -197,8 +203,8 @@ export function createCheckpointOperations(connection: WireConnection,
           signed.length) fail('DuplicateCheckpointAnswer');
       return resolveSigned(Object.freeze(signed), signal);
     },
-    approve: (checkpointId, options) => answerById(checkpointId, 'approved', options),
-    reject: (checkpointId, options) => answerById(checkpointId, 'rejected', options),
+    approve: (checkpointId, options) => answerById({kind: 'managed'}, checkpointId, 'approved', options),
+    reject: (checkpointId, options) => answerById({kind: 'managed'}, checkpointId, 'rejected', options),
   };
-  return operations;
+  return {operations, answerById};
 }

@@ -61,8 +61,8 @@ export function staticExplanationReadModel(view: WireStaticExplanationView,
   presentation: StaticExplanationPresentation): StaticExplanationReadModel;
 export type ReadTicket = Readonly<{assertCurrent(): void}>;
 export function createReadEpoch(): Readonly<{invalidate(): void; capture(): ReadTicket}>;
-export function readStaticPlan(client: Pick<Client, 'plan'>,
-  input: Parameters<Client['plan']>[0], options: Parameters<Client['plan']>[1],
+export function readStaticPlan(client: Pick<Client, 'explain'>,
+  input: Parameters<Client['explain']>[0], options: Parameters<Client['explain']>[1],
   ticket: ReadTicket): Promise<PlanReadModel>;
 export function readStaticExplanation(client: Pick<Client, 'explain'>,
   input: Parameters<Client['explain']>[0], options: Parameters<Client['explain']>[1],
@@ -79,8 +79,8 @@ export function readExistingRunExplanation(client: Pick<Client, 'attach'>,
 export type OriginalRunPresentationReadModel = Readonly<{
   runRef: RunReference; plan: PlanReadModel;
   explanation: Readonly<{state: 'projected'; story: ExplanationStoryModel}>;
-}> | Readonly<{runRef: RunReference; plan: null;
-  explanation: Extract<WireRunExplanationView['explanation'], {state: 'not_projected'}>}>;
+}> | Readonly<{runRef: RunReference; plan: PlanReadModel | null;
+  explanation: Exclude<WireRunExplanationView['explanation'], {state: 'projected'}>}>;
 export function readExistingRunPresentation(client: Pick<Client, 'attach'>,
   ref: RunReference, presentation: FactsPresentation,
   ticket: ReadTicket): Promise<OriginalRunPresentationReadModel>;

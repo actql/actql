@@ -508,8 +508,11 @@ fn static_explanation_utf8_bytes(wire : String) -> Int32 {
 /// Plan-only and explanation reads prepare the same original. The selected
 /// presentation controls only which projection is emitted.
 pub(all) enum ClientRequestStaticPresentation {
-  StaticPlan(Bool)
-  StaticExplanation(@publication_host.ClientExplanationLanguage?)
+  StaticPlan(@publication_host.ClientStaticPlanInspection)
+  StaticExplanation(
+    @publication_host.ClientStaticPlanInspection,
+    @publication_host.ClientExplanationLanguage?,
+  )
 }
 
 ///|
@@ -629,7 +632,7 @@ fn[I] project_request_static_effect(
             delivery.1,
             delivery.2,
           ).map_err(_ => Preparation(Policy))
-        StaticExplanation(language) => {
+        StaticExplanation(_, language) => {
           guard static_effect_plan_capture_construction(bounded)
             is Some(capture) else {
             return Err(Preparation(Policy))

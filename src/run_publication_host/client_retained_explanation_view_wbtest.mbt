@@ -70,7 +70,7 @@ test "retained explanation reads exact compiler Facts and full original Run with
       identity.program_definition_cid,
       identity.parameter_values_cid,
       Some(view),
-      Some(@publication.run_evidence_value_json(facts)),
+      Retained(@publication.run_evidence_value_json(facts)),
       "local-values",
       "sha256:" + "a".repeat(64),
       @publication.publication_contract_identity(definition),
@@ -129,36 +129,53 @@ test "retained explanation refuses separate Plan and Facts byte shortages" {
   let view_bytes = @utf8.encode(view).length()
   let facts_bytes = @utf8.encode(facts).length()
   assert_true(facts_bytes < view_bytes)
-  let oversized_facts = facts + " ".repeat(view_bytes - facts_bytes + 1)
-  for
-    (budget, selected, expected_bindings) in [
-      (view_bytes - 1, facts, 0),
-      (view_bytes, oversized_facts, 1),
-    ] {
-    let bindings = Ref(0)
-    assert_true(
-      retained_client_run_explanation_view(
-        definition,
-        Some(client_compiled_run_plan(compiled)),
-        identity.program_definition_cid,
-        identity.parameter_values_cid,
-        Some(view),
-        Some(selected),
-        "local-values",
-        "sha256:" + "a".repeat(64),
-        definition_cid,
-        budget,
-        limits.1,
-        limits.2,
-        before_binding=Some((_, _) => {
-          bindings.val += 1
-          true
-        }),
-      )
-      is Err(Contract(InvalidWire)),
+  let response_budget = view_bytes + 2048
+  let oversized_facts = facts + " ".repeat(response_budget - facts_bytes + 1)
+  let bindings = Ref(0)
+  let render = (budget, selected) => {
+    retained_client_run_explanation_view(
+      definition,
+      Some(client_compiled_run_plan(compiled)),
+      identity.program_definition_cid,
+      identity.parameter_values_cid,
+      Some(view),
+      Retained(selected),
+      "local-values",
+      "sha256:" + "a".repeat(64),
+      definition_cid,
+      budget,
+      limits.1,
+      limits.2,
+      before_binding=Some((_, _) => {
+        bindings.val += 1
+        true
+      }),
     )
-    assert_eq(bindings.val, expected_bindings)
   }
+  assert_true(
+    render(view_bytes - 1, facts)
+    is Err(Contract(InvalidWire) | InvalidReadLimits),
+  )
+  assert_eq(bindings.val, 0)
+  let limited = @publication.parse_interactive_run_control_shape(
+    "run_explanation_view",
+    render(response_budget, oversized_facts).unwrap(),
+    response_budget,
+    limits.1,
+    limits.2,
+  ).unwrap()
+  assert_eq(bindings.val, 1)
+  let explanation = @canonical.object_field(limited, "explanation").unwrap()
+  assert_eq(retained_explanation_text(explanation, "state"), Some("refused"))
+  assert_eq(
+    retained_explanation_text(explanation, "code"),
+    Some("RunExplanationReadLimit"),
+  )
+  let returned_plan = @canonical.object_field(limited, "plan_view").unwrap()
+  assert_eq(
+    @canonical.stringify_value(returned_plan, limits.0, limits.1, limits.2),
+    view,
+  )
 }
 
 ///|
@@ -208,7 +225,7 @@ test "retained explanation emits execution attempts linked to its own logical St
       identity.program_definition_cid,
       identity.parameter_values_cid,
       Some(view),
-      Some(facts_wire),
+      Retained(facts_wire),
       "local-values",
       "sha256:" + "a".repeat(64),
       definition_cid,
@@ -290,49 +307,65 @@ test "retained explanation refuses foreign original bindings and never disguises
   let definition_cid = @publication.publication_contract_identity(definition)
   let foreign = "sha256:" + "9".repeat(64)
   for selected in 0..<5 {
-    let expected = if selected == 1 {
-      ClientRetainedExplanationIssue::ForeignFacts
-    } else {
-      ForeignOriginal
-    }
-    assert_true(
-      retained_client_run_explanation_view(
-        definition,
-        if selected == 4 {
-          None
-        } else {
-          Some(client_compiled_run_plan(compiled))
-        },
-        if selected == 0 {
-          foreign
-        } else {
-          identity.program_definition_cid
-        },
-        if selected == 1 {
-          foreign
-        } else {
-          identity.parameter_values_cid
-        },
-        Some(view),
-        Some(@publication.run_evidence_value_json(facts)),
-        if selected == 2 {
-          "foreign"
-        } else {
-          "local-values"
-        },
-        "sha256:" + "a".repeat(64),
-        if selected == 3 {
-          foreign
-        } else {
-          definition_cid
-        },
+    let result = retained_client_run_explanation_view(
+      definition,
+      if selected == 4 {
+        None
+      } else {
+        Some(client_compiled_run_plan(compiled))
+      },
+      if selected == 0 {
+        foreign
+      } else {
+        identity.program_definition_cid
+      },
+      if selected == 1 {
+        foreign
+      } else {
+        identity.parameter_values_cid
+      },
+      Some(view),
+      Retained(@publication.run_evidence_value_json(facts)),
+      if selected == 2 {
+        "foreign"
+      } else {
+        "local-values"
+      },
+      "sha256:" + "a".repeat(64),
+      if selected == 3 {
+        foreign
+      } else {
+        definition_cid
+      },
+      1000000,
+      100000,
+      100,
+    )
+    if selected == 1 {
+      let read = @publication.parse_interactive_run_control_shape(
+        "run_explanation_view",
+        result.unwrap(),
         1000000,
         100000,
         100,
+      ).unwrap()
+      let explanation = @canonical.object_field(read, "explanation").unwrap()
+      assert_eq(
+        retained_explanation_text(explanation, "state"),
+        Some("refused"),
       )
-      is Err(actual) &&
-      actual == expected,
-    )
+      assert_eq(
+        retained_explanation_text(explanation, "code"),
+        Some("RunExplanationEncodingRejected"),
+      )
+      let returned_plan = @canonical.object_field(read, "plan_view").unwrap()
+      assert_eq(
+        @canonical.stringify_value(returned_plan, 1000000, 100000, 100),
+        view,
+      )
+    } else {
+      assert_true(result is Err(ForeignOriginal))
+    }
   }
   assert_true(
     retained_client_run_explanation_view(
@@ -341,7 +374,7 @@ test "retained explanation refuses foreign original bindings and never disguises
       identity.program_definition_cid,
       identity.parameter_values_cid,
       None,
-      None,
+      Missing,
       "local-values",
       "sha256:" + "a".repeat(64),
       definition_cid,
@@ -357,7 +390,7 @@ test "retained explanation refuses foreign original bindings and never disguises
     identity.program_definition_cid,
     identity.parameter_values_cid,
     None,
-    None,
+    Missing,
     "local-values",
     "sha256:" + "a".repeat(64),
     definition_cid,

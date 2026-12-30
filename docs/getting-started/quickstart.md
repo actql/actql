@@ -331,7 +331,7 @@ import {connect} from '@actql/node';
 const client = await connect({mode: 'local', installation: {directory: '.actql-node'}, profile: 'mock'});
 try {
   const source = await readFile('churn-risk.aql', 'utf8');
-  const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+  const execution = await client.run(source, {format: 'aql', stopBefore: 'commit'});
   const state = await execution.wait();
   console.log(state.status); // 'waiting_checkpoint'
   await client.approve(state.checkpoint.id);

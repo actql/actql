@@ -1,15 +1,16 @@
 import {captureQueryResultRead, collectCapturedResult} from './internal/result-read.mjs';
 import {selectSourceQueryResult} from './internal/client-observation.generated.mjs';
 
-import type {Client, ClientError as PublicClientError, Execution,
-  QueryOptions, Result, ResultPromise, RunState, SubmissionInput} from './index.mjs';
+import type {ClientError as PublicClientError, Execution, QueryOptions, Result,
+  ResultPromise, RunState, SourceRunOptions, SubmissionInput} from './index.mjs';
 import type {ClientSourceFormat} from '@actql/client-wire';
 import type {ClientError as ClientErrorConstructor} from './internal/errors.mjs';
 
 type RetainResult = (original: object, result?: object) => SubmissionInput | undefined;
 type RetainFailure = (execution: Execution, error: PublicClientError, cause?: unknown) => void;
+type SubmitText = (text: string, options: SourceRunOptions) => Promise<Execution>;
 type CaptureAdmission = (format: ClientSourceFormat, text: string, parameters: unknown,
-  options: QueryOptions | undefined, capture: (submit: Client['startSource']) => Promise<Execution>) => Promise<Execution>;
+  options: QueryOptions | undefined, capture: (submit: SubmitText) => Promise<Execution>) => Promise<Execution>;
 type ReadKind = Parameters<typeof captureQueryResultRead>[2];
 
 // A query composes existing admission, observation and Result owners. It never
@@ -48,14 +49,14 @@ function collectAfterQuery<T,>(query: Promise<Result>, retainResult: RetainResul
   return collected;
 }
 
-export function sourceQuery(startSource: Client['startSource'], ClientError: typeof ClientErrorConstructor,
+export function sourceQuery(run: SubmitText, ClientError: typeof ClientErrorConstructor,
   retainResult: RetainResult, retainFailure: RetainFailure, format: ClientSourceFormat,
   text: string, parameters: unknown, options: QueryOptions | undefined,
   beforeResultRead?: Parameters<typeof captureQueryResultRead>[0],
   assertResultReadCurrent?: Parameters<typeof captureQueryResultRead>[1], captureAdmission?: CaptureAdmission): ResultPromise {
   let requestId: string | undefined, admission: Promise<Execution>, signal: AbortSignal | undefined,
     selectedResult: string | undefined;
-  const capture = (submit: Client['startSource']) => {
+  const capture = (submit: SubmitText) => {
     // A selected query intake observes the original omission before this
     // SDK-owned default or any caller option/property access is performed.
     if (options === undefined) options = {};
@@ -82,7 +83,7 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
     if (Object.hasOwn(options, 'executionProfile') && executionProfile !== 'debug') {
       throw new ClientError('InvalidQueryOptions');
     }
-    // startSource captures JSON source/declarations/parameters synchronously,
+    // The submit path captures source/declarations/parameters synchronously,
     // before credentials or I/O. Do not serialize caller-owned inputs twice.
     const attemptId = options.attemptId;
     const namedRequestId = options.requestId;
@@ -96,7 +97,7 @@ export function sourceQuery(startSource: Client['startSource'], ClientError: typ
       ...(parameterDeclarations === undefined ? {} : {parameterDeclarations})});
   };
   try {
-    admission = captureAdmission === undefined ? capture(startSource)
+    admission = captureAdmission === undefined ? capture(run)
       : captureAdmission(format, text, parameters, options, capture);
   } catch (cause) {
     // An unreadable option has no admission identity; expose one local call ID

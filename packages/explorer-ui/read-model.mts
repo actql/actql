@@ -12,7 +12,7 @@ type StageInput = NonNullable<Public.PlanStoryModel['stageInputs'][number]['loca
 interface PlanInputFields {logical_map?:WirePlanView['logical_map']}
 interface MeaningCollections {schema?:{fields?:readonly unknown[]};fields?:readonly unknown[];keys?:readonly unknown[]}
 
-import {validWireEffectfulStaticPlanViewShape, validRunRef, validWirePlanViewShape, validWireRunPlanViewShape, validWireExplanationFactsShape} from '@actql/client-wire';
+import {validWireEffectfulStaticPlanViewShape, validRunRef, validWirePlanViewShape, validWireExplanationFactsShape} from '@actql/client-wire';
 import {validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireStaticExplanationViewShape, validRunSampleReference, validRunReferenceView,
   validExplanationPlanBinding, validStaticExplanationBinding, withinResultDescriptionLimits} from '@actql/client-wire';
 
@@ -116,7 +116,7 @@ const storyText = Object.freeze({
 // A deterministic presentation of the existing compiler-issued projection.
 // It issues no Story identities, parses no Program and infers no execution
 // boundary. The caller must obtain the original view through the current SDK
-// authorization path, including Run.plan() when explaining a Saved Run.
+// authorization path, including the saved Plan from Execution.explain() when explaining a Run.
 export function planStoryModel(view:StaticPlan, {locale = 'en'}:LocaleOptions = {}):Public.PlanStoryModel {
   if (!Object.hasOwn(storyText, locale)) refuse('ExplorerUnsupportedLocale');
   return planStory(view, planReadModel(view), locale);
@@ -372,7 +372,7 @@ export function createReadEpoch():ReturnType<typeof Public.createReadEpoch> {
 
 const projectionLimits = Object.freeze({maxWireBytes: 65536,
   maxNodes: 10000, maxDepth: 64});
-function boundedProjectionOptions(options:Parameters<Client['plan']>[1]) {
+function boundedProjectionOptions(options:Parameters<Client['explain']>[1]) {
   const bounded = {...options};
   for (const [name, ceiling] of Object.entries(projectionLimits)) {
     const requested = (bounded as Record<string,unknown>)[name];
@@ -400,10 +400,10 @@ async function currentRead<T>(ticket:Public.ReadTicket, read:()=>T|Promise<T>):P
 
 export async function readStaticPlan(client:Parameters<typeof Public.readStaticPlan>[0], input:Parameters<typeof Public.readStaticPlan>[1], options:Parameters<typeof Public.readStaticPlan>[2], ticket:Parameters<typeof Public.readStaticPlan>[3]):ReturnType<typeof Public.readStaticPlan> {
   return currentRead(ticket, async () => {
-    if (typeof client.plan !== 'function') refuse('ExplorerCapabilityUnavailable');
-    const view = await client.plan(input, boundedProjectionOptions(options));
+    if (typeof client.explain !== 'function') refuse('ExplorerCapabilityUnavailable');
+    const view = await client.explain(input, boundedProjectionOptions(options));
     ticket.assertCurrent();
-    return planReadModel(view);
+    return planReadModel(view.plan);
   });
 }
 
@@ -431,28 +431,15 @@ export async function readExistingRun(client:Parameters<typeof Public.readExisti
 // Read the original immutable map retained for this exact admitted Run. Missing
 // legacy evidence stays unavailable; static planning is never a repair path.
 async function originalRunPlan(client:Pick<Client,'attach'>, ref:RunReference, ticket:Public.ReadTicket) {
-  const original = Object.freeze({...ref});
-  if (!validRunRef(original)) refuse('ExplorerInvalidRunPlan');
-  const run = await currentRead(ticket, () => client.attach(original));
-  return {original, view: await originalRunPlanOnExecution(run, original, ticket)};
-}
-
-async function originalRunPlanOnExecution(run:Execution, original:RunReference, ticket:Public.ReadTicket) {
-  const view = await currentRead(ticket, () => {
-    if (typeof run.plan !== 'function') refuse('ExplorerCapabilityUnavailable');
-    return run.plan(projectionLimits);
-  });
-  if (!validRunReferenceView(view, original, validWireRunPlanViewShape)) {
-    refuse('ExplorerInvalidRunPlan');
-  }
-  ticket.assertCurrent();
-  return view;
+  const view = await readExistingRunExplanation(client, ref, ticket);
+  if (view.plan_view === undefined) refuse('ExplorerInvalidRunPlan');
+  return {original: view.run_ref, plan: view.plan_view};
 }
 
 export async function readExistingRunPlan(client:Parameters<typeof Public.readExistingRunPlan>[0], ref:Parameters<typeof Public.readExistingRunPlan>[1], ticket:Parameters<typeof Public.readExistingRunPlan>[2]):ReturnType<typeof Public.readExistingRunPlan> {
-  const {original, view} = await originalRunPlan(client, ref, ticket);
+  const {original, plan} = await originalRunPlan(client, ref, ticket);
   ticket.assertCurrent();
-  return freeze({runRef: original, plan: planReadModel(view.plan_view)});
+  return freeze({runRef: original, plan: planReadModel(plan)});
 }
 
 // Only the existing public Execution read may supply these retained originals.
@@ -476,25 +463,21 @@ async function originalRunExplanationOnExecution(run:Execution, original:RunRefe
   return freeze(view);
 }
 
-// A private presentation composition of two existing public reads. It does
-// not change either closed wire family or recover originals from UI cards.
+// Use the Plan and Facts from the same saved Run observation.
 export async function readExistingRunPresentation(client: Parameters<typeof Public.readExistingRunPresentation>[0],
   ref: Parameters<typeof Public.readExistingRunPresentation>[1],
   {locale = 'en', render}: Parameters<typeof Public.readExistingRunPresentation>[2],
   ticket: Parameters<typeof Public.readExistingRunPresentation>[3]): ReturnType<typeof Public.readExistingRunPresentation> {
   if (!Object.hasOwn(storyText, locale)) refuse('ExplorerUnsupportedLocale');
-  const original = Object.freeze({...ref});
-  if (!validRunRef(original)) refuse('ExplorerInvalidExplanation');
-  const run = await currentRead(ticket, () => client.attach(original));
-  const explanation = await originalRunExplanationOnExecution(run, original, ticket);
-  if (explanation.explanation.state === 'not_projected') {
+  const view = await readExistingRunExplanation(client, ref, ticket);
+  const original = view.run_ref;
+  if (view.explanation.state !== 'projected') {
+    const plan = view.plan_view === undefined ? null : planReadModel(view.plan_view);
     ticket.assertCurrent();
-    return freeze({runRef: original, plan: null, explanation: explanation.explanation});
+    return freeze({runRef: original, plan, explanation: view.explanation});
   }
-  const view = await originalRunPlanOnExecution(run, original, ticket);
-  // This original renderer checks the actual map/key/port anchors, and the
-  // parameter binding where declared Effects supply it. IDs grant nothing.
-  const story = explanationStoryModel(view.plan_view, explanation.explanation.facts, {locale, render});
+  if (view.plan_view === undefined) refuse('ExplorerInvalidRunPlan');
+  const story = explanationStoryModel(view.plan_view, view.explanation.facts, {locale, render});
   const plan = planReadModel(view.plan_view);
   ticket.assertCurrent();
   return freeze({runRef: original, plan, explanation: {state: 'projected', story}});
@@ -528,9 +511,9 @@ export async function readExistingRunContext(client: Pick<Client, 'attach'>, ref
 export async function readExistingRunStory(client:Parameters<typeof Public.readExistingRunStory>[0], ref:Parameters<typeof Public.readExistingRunStory>[1], options:Parameters<typeof Public.readExistingRunStory>[2], ticket:Parameters<typeof Public.readExistingRunStory>[3]):ReturnType<typeof Public.readExistingRunStory> {
   const locale = options?.locale ?? 'en';
   if (!Object.hasOwn(storyText, locale)) refuse('ExplorerUnsupportedLocale');
-  const {original, view} = await originalRunPlan(client, ref, ticket);
+  const {original, plan} = await originalRunPlan(client, ref, ticket);
   ticket.assertCurrent();
-  return freeze({runRef: original, story: planStoryModel(view.plan_view, {locale})});
+  return freeze({runRef: original, story: planStoryModel(plan, {locale})});
 }
 
 // Metadata only: no payload read attempt/grant/open is allocated. A later

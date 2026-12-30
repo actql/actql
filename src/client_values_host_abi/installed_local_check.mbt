@@ -600,9 +600,9 @@ fn InstalledLocalCheckWork::run(
       Err(_) => None
     }
     let presentation : @client.ClientRequestStaticPresentation = if read.explanation {
-      StaticExplanation(None)
+      StaticExplanation(InspectInstalled, None)
     } else {
-      StaticPlan(true)
+      StaticPlan(InspectInstalled)
     }
     return @client.request_prepared_static_view(
       parent,
@@ -620,7 +620,7 @@ fn InstalledLocalCheckWork::run(
       match (presentation, issue) {
         (StaticPlan(_), _) => "InvalidClientHostPlanView"
         (
-          StaticExplanation(_),
+          StaticExplanation(_, _),
           Encoding(_)
           | Presentation(ExplanationPresentationLimit),
         ) => "StaticExplanationReadLimit"

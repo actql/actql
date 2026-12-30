@@ -246,7 +246,7 @@ test "Native static raw Request keeps compiler and original physical retirement"
     parent,
     input,
     manifests,
-    StaticPlan(false),
+    StaticPlan(InspectUnavailable),
     {
       limits: (65536, 8192, 64),
       max_work: 10000,

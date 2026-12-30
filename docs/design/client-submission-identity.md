@@ -285,7 +285,7 @@ Common preparation. Common reads its complete checked Effect inventory before
 Source acquisition, Model invocation, Effect Preview or dispatch. Any Effect
 occurrence is incompatible, including zero-row, unreachable or currently denied
 Effects. A final stage, emitted count, source keyword or separate check cannot
-prove that restriction. General startSource without the choice is unchanged;
+prove that restriction. General run without the choice is unchanged;
 Node and Python short queries select it on their original submit packet.
 
 This restriction is not an Account grant or stop-before-commit request. Even

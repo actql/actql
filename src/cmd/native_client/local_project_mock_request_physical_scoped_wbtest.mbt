@@ -453,7 +453,7 @@ fn native_mock_readme_static_explain(
     facility.parent,
     facility.input,
     native_request_manifests,
-    StaticPlan(false),
+    StaticPlan(InspectUnavailable),
     {
       limits: (65536, 8192, 64),
       max_work: 10000,

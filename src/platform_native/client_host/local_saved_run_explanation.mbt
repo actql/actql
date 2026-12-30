@@ -64,13 +64,20 @@ fn native_saved_run_explanation(
     match
       read_native_explanation_row(
         reads,
-        reserve,
         point,
         @host.CLIENT_EFFECT_RUN_EXPLANATION_RECORD_BYTES,
       ) {
       Err(issue) => return Err(issue)
       Ok(None) => None
-      Ok(Some(row)) =>
+      Ok(Some(row)) => {
+        match
+          native_fund_execution_decision_decode(
+            row.body.length().to_int64(),
+            reserve,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
         match
           @host.read_client_effect_run_explanation_record(
             row,
@@ -80,13 +87,14 @@ fn native_saved_run_explanation(
           Ok(value) => Some(value)
           Err(_) => return Err(CustodyLost)
         }
+      }
     }
   } else {
     None
   }
   let mut plan = original_plan.map(value => value.plan)
   let mut view = original_plan.map(value => value.view)
-  let mut facts = None
+  let mut facts : @host.ClientRetainedExplanationFacts = Missing
   let mut context_wire = None
   let mut template = None
   if effect is Some(wires) {
@@ -107,7 +115,7 @@ fn native_saved_run_explanation(
     }
     plan = Some(compiled)
     view = Some(wires.plan)
-    facts = Some(wires.facts)
+    facts = Retained(wires.facts)
     context_wire = Some(wires.context)
     template = Some(wires.invocation_template)
   } else if !context && run.effect_material_originals is None {
@@ -116,24 +124,48 @@ fn native_saved_run_explanation(
     )
     match
       read_native_explanation_row(
-        reads, reserve, point, @host.client_local_run_explanation_facts_limit,
+        reads, point, @host.client_local_run_explanation_facts_limit,
       ) {
+      Err(Physical(@sqlite.BodyTooLarge)) => facts = Refused(ReadLimit)
       Err(issue) => return Err(issue)
       Ok(None) => ()
       Ok(Some(row)) => {
         guard row.revision == 0L && original_plan is Some(_) else {
           return Err(CustodyLost)
         }
-        let wire = @utf8.decode(row.body) catch { _ => return Err(CustodyLost) }
-        facts = Some(wire)
+        if row.body.length() > limits.0 {
+          facts = Refused(ReadLimit)
+        } else {
+          match
+            native_fund_execution_decision_decode(
+              row.body.length().to_int64(),
+              reserve,
+            ) {
+            Err(issue) => return Err(issue)
+            Ok(_) => ()
+          }
+          facts = Retained(@utf8.decode(row.body)) catch {
+            _ => Refused(EncodingRejected)
+          }
+        }
       }
     }
   }
-  if facts is Some(_) && (!context || context_wire is Some(_)) {
+  // The Plan still has its own codec when Facts are absent or refused.
+  if !context &&
+    facts is Retained(wire) &&
+    @scalar.utf8_length_within(wire, limits.0) is None {
+    facts = Refused(ReadLimit)
+  }
+  let facts_wire = match facts {
+    Retained(wire) => Some(wire)
+    _ => None
+  }
+  if !context || (facts_wire is Some(_) && context_wire is Some(_)) {
     for
       (kind, wire) in [
         ("plan_view", view),
-        ("explanation_facts", facts),
+        ("explanation_facts", facts_wire),
         ("explanation_context", if context { context_wire } else { None }),
         ("bound_invocation_template", if context { template } else { None }),
       ] {
@@ -183,7 +215,7 @@ fn native_saved_run_explanation(
       program_cid,
       parameters_cid,
       view,
-      facts,
+      facts_wire,
       context_wire,
       template,
       namespace_id,
@@ -237,7 +269,6 @@ fn native_saved_run_explanation(
 ///|
 fn read_native_explanation_row(
   reads : NativeClientJournalReadAccess,
-  reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
   point : @host.ClientJournalPhysicalKey,
   limit : Int32,
 ) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
@@ -246,11 +277,6 @@ fn read_native_explanation_row(
     Err(@sqlite.NotFound) => Ok(None)
     Err(issue) => Err(Physical(issue))
     Ok(row) =>
-      native_fund_execution_decision_decode(
-        row.body.length().to_int64(),
-        reserve,
-      ).map(_ => {
-        Some({ key: point.key, revision: row.revision, body: row.body, })
-      })
+      Ok(Some({ key: point.key, revision: row.revision, body: row.body, }))
   }
 }

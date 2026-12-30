@@ -11,7 +11,13 @@ fn[I] static_plan_test_wire(
       owner,
       input,
       manifests,
-      StaticPlan(inspect_installed),
+      StaticPlan(
+        if inspect_installed {
+          InspectInstalled
+        } else {
+          InspectUnavailable
+        },
+      ),
       options,
     ) {
     Ok(wire) => wire
@@ -1537,7 +1543,7 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
         identity.program_definition_cid,
         same_parameters,
         Some(selected.plan),
-        Some(wire),
+        Retained(wire),
         "scope",
         "sha256:" + "a".repeat(64),
         definition_cid,
@@ -1545,10 +1551,20 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
         8192,
         64,
         before_binding=Some(admit_binding),
+      ).unwrap()
+      let reply = @publication.parse_interactive_run_control_shape(
+        "run_explanation_view", refused, 65536, 8192, 64,
+      ).unwrap()
+      let explanation = @identity.object_field(reply, "explanation").unwrap()
+      assert_true(
+        @identity.object_field(explanation, "state") is Some(String("refused")),
       )
-      guard refused is Err(ForeignFacts) else {
-        fail("foreign Effect Facts must retain their projection refusal")
-      }
+      assert_true(
+        @identity.object_field(explanation, "code")
+        is Some(String("RunExplanationEncodingRejected")),
+      )
+      let plan = @identity.object_field(reply, "plan_view").unwrap()
+      assert_eq(@identity.stringify_value(plan, 65536, 8192, 64), selected.plan)
     }
     assert_eq(
       request_explanation_read_issue_code(ForeignFacts),
@@ -1777,7 +1793,7 @@ test "prepared static Effect reader issues one Plan with both structural facets"
       parent,
       input,
       manifests,
-      StaticExplanation(None),
+      StaticExplanation(InspectUnavailable, None),
       {
         limits: (65536, 8192, 64),
         max_work: 10000,
@@ -1847,7 +1863,7 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
       probe,
       probe_input,
       manifests,
-      StaticExplanation(None),
+      StaticExplanation(InspectUnavailable, None),
       {
         limits: (65536, 8192, 64),
         max_work: 10000,
@@ -1873,7 +1889,7 @@ test "prepared static Effect Explanation envelopes enforce the aggregate byte li
       parent,
       input,
       manifests,
-      StaticExplanation(None),
+      StaticExplanation(InspectUnavailable, None),
       {
         limits: (limit, 8192, 64),
         max_work: 10000,
@@ -1921,7 +1937,7 @@ test "prepared static Effect Explanation renders the admitted original within it
         parent,
         input,
         manifests,
-        StaticExplanation(Some(language)),
+        StaticExplanation(InspectUnavailable, Some(language)),
         {
           limits: (65536, 8192, 64),
           max_work: 10000,
@@ -1978,7 +1994,7 @@ test "prepared static Effect Explanation reuses its borrowed singleton or compos
         parent,
         input,
         request_program_module_manifests(),
-        StaticExplanation(None),
+        StaticExplanation(InspectUnavailable, None),
         {
           limits: (65536, 8192, 64),
           max_work: 10000,
