@@ -21,6 +21,9 @@ fn[T] source_restart_ok(
           Export(_) => "source export failure"
           Evidence(_) => "source completion evidence failure"
           Physical(_) => "source physical reservation failure"
+          RecoveryRequestFunding(_) =>
+            "source recovery request reservation failure"
+          RecoveryWorkFunding(_) => "source recovery work reservation failure"
         },
       )
   }
