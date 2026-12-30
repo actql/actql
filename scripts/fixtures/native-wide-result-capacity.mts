@@ -74,6 +74,47 @@ function originalCounts(databasePath: string, size: Shape) {
   } finally {db.close();}
 }
 
+function assertColdRunRecords(before: ReturnType<typeof nativeCapacityRunRecords>,
+  after: ReturnType<typeof nativeCapacityRunRecords>, runId: string, availabilityWindow?: readonly [number, number]) {
+  if (isDeepStrictEqual(after, before)) return;
+  // The first authorized SDK status can record fresh availability of the already published CLI Result.
+  assert(availabilityWindow, 'Cold lookup, status and Result must preserve original execution and publication records');
+  const index = before.findIndex(row => row.namespace === 'client_submitted_intents' && row.record_key === runId);
+  const original = before[index], observed = after[index];
+  assert(original && observed);
+  assert.deepEqual(after.map((row, i) => i === index ? original : row), before);
+  const {body: originalBody, ...originalRow} = original;
+  const {body: observedBody, ...observedRow} = observed;
+  assert.deepEqual(observedRow, {...originalRow, revision: Number(originalRow.revision) + 1});
+  const originalIntent = JSON.parse(Buffer.from(String(originalBody), 'hex').toString('utf8'));
+  const observedIntent = JSON.parse(Buffer.from(String(observedBody), 'hex').toString('utf8'));
+  const originalRun = JSON.parse(originalIntent.run_state_original);
+  const observedRun = JSON.parse(observedIntent.run_state_original);
+  const originalState = JSON.parse(originalRun.state) as RunState;
+  const observedState = JSON.parse(observedRun.state) as RunState;
+  assert.equal(originalState.run_id, runId);
+  assert.equal(originalState.status, 'succeeded');
+  assert.equal(originalState.control?.physical_stop, 'confirmed');
+  assert.equal(originalState.result_available, false);
+  assert.deepEqual(originalState.result_availability, {main: {state: 'unknown', reason: 'verification_pending',
+    observed_at: originalState.result_availability.main?.observed_at}});
+  assert.deepEqual(originalState.next_action, {kind: 'refresh_availability', results: ['main']});
+  const observedAt = Date.parse(observedState.updated_at);
+  assert(observedAt >= Date.parse(originalState.updated_at));
+  assert(observedAt >= availabilityWindow[0] && observedAt <= availabilityWindow[1]);
+  const availability = {state: 'available', reason: 'confirmed_present'};
+  const nextAction = {kind: 'read_result', results: ['main']};
+  assert.deepEqual(observedState, {...originalState, revision: originalState.revision + 1,
+    updated_at: observedState.updated_at, result_available: true, next_action: nextAction,
+    result_availability: {main: {...availability, observed_at: observedState.updated_at}}});
+  assert.equal(originalIntent.run_state_revision, originalState.revision);
+  assert.deepEqual({...observedIntent, run_state_original: {...observedRun, state: observedState},
+    run_state_key: JSON.parse(observedIntent.run_state_key)},
+  {...originalIntent, run_state_original: {...originalRun, state: observedState},
+    run_state_revision: observedState.revision, run_state_key: {...JSON.parse(originalIntent.run_state_key),
+      result_available: true, next_action: nextAction, result_availability: {main: availability}}});
+}
+
 function offerReceipt(path: string, receipt: ReaderReceipt | Original) {
   return writeFile(path, JSON.stringify(receipt) + '\n', {flag: 'wx', mode: 0o600});
 }
@@ -177,6 +218,7 @@ export async function acceptInstalledWideResult(consumer: string, platform: stri
     }
     originalCounts(database, size);
     const before = nativeCapacityRunRecords(database);
+    const coldStartedAt = Date.now();
     let cold: ReaderReceipt;
     if (first === 'cli') {
       const read = await sdk('cold');
@@ -195,8 +237,8 @@ export async function acceptInstalledWideResult(consumer: string, platform: stri
     assert.notEqual(cold.pid, original.pid);
     assert.deepEqual(cold.state, original.state);
     assert.equal(cold.rows, original.rows);
-    assert(isDeepStrictEqual(nativeCapacityRunRecords(database), before),
-      'Cold lookup, status and Result must preserve original execution and publication records');
+    assertColdRunRecords(before, nativeCapacityRunRecords(database), original.state.runId,
+      first === 'cli' && size === '8mb' ? [coldStartedAt, Date.now()] : undefined);
     originalCounts(database, size);
     assert.deepEqual((await readdir(join(host, 'results'))).filter(name => name.startsWith('payload-')).length,
       size === '8mb' ? 1 : 0);
