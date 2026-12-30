@@ -32,7 +32,7 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
   './fixtures/resident-effect-computation.mjs';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
-import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
+import {bindTransferFixture} from '../adapters/site-node/fixtures/transfer.fixture.mjs';
 import {exchangeGatewayOutput, startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
 import {exchangeRetainedInput, residentRetainedInput} from './fixtures/resident-retained-input.mjs';
@@ -384,7 +384,7 @@ try {
   gateway = await startGateway();
 
   // The Cloud's Result ingress: a direct Transfer destination.
-  const transferControl = remoteTransferControl(moonModule);
+  const transferControl = bindTransferFixture(moonModule);
   receiverStore = await createLocalRetainedStore({parentDirectory: root,
     // The receiver keeps every Result it gets during the whole test.
     capacityBytes: 1048576, maxFrameBytes: 65536, maxEntries: 64,

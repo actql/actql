@@ -5,12 +5,12 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
-import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
+import type {bindTransferFixture} from './fixtures/transfer.fixture.mjs';
 import type {LocalRetainedStore} from '../store-local/files.mjs';
 import type {openSqliteTransferJournal} from './sqlite-transfer-journal.fixture.mjs';
 import {defaultDirectResponseBytes, exchangeDirectTransferHttps} from './https-direct-transfer.mjs';
 
-type TransferControl = ReturnType<typeof remoteTransferControl>;
+type TransferControl = ReturnType<typeof bindTransferFixture>;
 type TransferTls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
 type Writer = ReturnType<LocalRetainedStore['reserve']>;
 type SealedBody = Awaited<ReturnType<Writer['sealPhysical']>>;

@@ -12,9 +12,9 @@ import {join} from 'node:path';
 import {createSqliteTransaction, throwSqliteInitializationFailure} from
   './sqlite-transfer-transaction.fixture.mjs';
 
-import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
+import type {bindTransferFixture} from './fixtures/transfer.fixture.mjs';
 
-type TransferControl = ReturnType<typeof remoteTransferControl>;
+type TransferControl = ReturnType<typeof bindTransferFixture>;
 type JournalControl = Pick<TransferControl,
   'identity' | 'requestJson' | 'manifestJson' | 'admitJson' | 'journalKey' |
   'open' | 'restore' | 'recordProjection' | 'revision' | 'transitionProjection' |

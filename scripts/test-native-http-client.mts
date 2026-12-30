@@ -37,7 +37,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {remoteSiteControl as bindRemoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
-import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
+import {bindTransferFixture} from '../adapters/site-node/fixtures/transfer.fixture.mjs';
 import {startNativeEffectCheckpointServer} from './fixtures/native-effect-checkpoint-server.mjs';
 import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture.mjs';
 import {startNativeBearerServers} from './fixtures/native-bearer-servers.mjs';
@@ -58,7 +58,7 @@ import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 
 type RemoteSiteControl = ReturnType<typeof bindRemoteSiteControl>;
-type TransferControl = ReturnType<typeof remoteTransferControl>;
+type TransferControl = ReturnType<typeof bindTransferFixture>;
 type TransferChunk = {cid: string; byte_length: number};
 type CapturedExit = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string};
 type CapturedCommand = {child: ChildProcess; stdoutSnapshot(): string; stderrSnapshot(): string; completed: Promise<CapturedExit>};
@@ -1531,10 +1531,10 @@ verification: try {
   });
   const moonModule: import('./fixtures/source-program.fixture.mjs').FixtureTaskIssuer &
     RuntimeBundleFixtureBindings & CredentialFixtureBindings &
-    Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] =
+    Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof bindTransferFixture>[0] =
     await import(pathToFileURL(portableCorePath).href);
   remoteSiteControl = bindRemoteSiteControl(moonModule);
-  const transferControl = remoteTransferControl(moonModule);
+  const transferControl = bindTransferFixture(moonModule);
   const runtimeKeys = generateKeyPairSync('ed25519');
   const credentialKeys = generateKeyPairSync('ed25519');
   const signCredentialForUseLimit = (maxUses: number) => {
@@ -2214,7 +2214,7 @@ verification: try {
       ], {}, undefined, undefined).completed;
       lastStoreObservation = observed;
       if (observed.code === 0) {
-        const reply = transferControl.admitStoreUploadReplyJson(observed.stdout, request, 'admission');
+        const reply = transferControl.admitStoreUploadAdmissionReply(observed.stdout, request);
         if (transferControl.storeUploadReplyProjection(reply)[2] === '1') return;
       }
       await new Promise(resolve => setTimeout(resolve, 20));
