@@ -480,6 +480,16 @@
         "first",
         "ok"
       ],
+      "dependentModel": {
+        "producer": {
+          "stage": 0,
+          "step": 5
+        },
+        "receiver": {
+          "stage": 0,
+          "step": 13
+        }
+      },
       "source": "SELECT 'key-a' AS id, 'first' AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment\n|> SELECT id, assessment.outcome AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> RESULT answer\n"
     },
     {
@@ -501,6 +511,16 @@
         "first",
         "ok"
       ],
+      "dependentModel": {
+        "producer": {
+          "stage": 0,
+          "step": 5
+        },
+        "receiver": {
+          "stage": 0,
+          "step": 13
+        }
+      },
       "source": "SELECT 'key-a' AS id, 'first' AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment\n|> SELECT id, assessment.outcome AS text\n|> ASSERT UNIQUE BY (id)\n|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment\n|> SELECT assessment.outcome AS outcome\n|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)\n|> RESULT answer\n|> EFFECT STORE destination.files SET (path = name, content = content)\n"
     },
     {
