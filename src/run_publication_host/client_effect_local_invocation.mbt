@@ -84,25 +84,6 @@ pub fn issue_source_free_client_effect_local_invocation(
 }
 
 ///|
-/// A later Values Unit needs the live Result pin from the selected mapped
-/// CREATE. A stage number or an equal Result name cannot supply that pin.
-fn client_effect_values_unit_pinned(
-  owner : PreparedClientEffectComputation,
-  unit : Int32,
-  captured : @strategy.CapturedEffectInputs?,
-) -> Bool {
-  guard captured is Some(inputs) &&
-    @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
-    @strategy.captured_effect_input_at(inputs, 0) is Some(input) &&
-    @strategy.captured_effect_input_stage(input) == unit &&
-    owner.normalization is Some(proof) &&
-    proof.inventory is CommonMappedCreate(candidate, _) else {
-    return false
-  }
-  physical_equal(candidate, owner.candidate)
-}
-
-///|
 fn issue_source_free_effect_unit_invocation(
   owner : PreparedClientEffectComputation,
   unit : Int32,
@@ -151,7 +132,7 @@ fn checked_source_free_effect_unit(
   let original = match custody {
     None => unit == 0
     Some(EffectInputs(inputs)) =>
-      unit == 0 || client_effect_values_unit_pinned(owner, unit, Some(inputs))
+      @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
     Some(AcquiredUnit(inputs)) =>
       @strategy.captured_effect_local_unit_inputs_match_computation(
         inputs,

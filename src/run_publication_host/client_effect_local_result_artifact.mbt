@@ -157,19 +157,8 @@ pub fn issue_source_free_client_effect_local_result_artifact(
     return Err(MissingInput)
   }
   let unit = @strategy.captured_effect_input_stage(input)
-  // Matching an Invocation owner alone is not proof of an input-free Unit.
-  // Acquired/imported Units must include their actual Relation provenance.
-  let program = @checked.effect_program_static_checked_computation(
-    owner.candidate,
-  )
-  guard @checked.unit_pipeline(program, unit) is Some(pipeline) else {
-    return Err(ForeignInvocation)
-  }
-  if unit != 0 ||
-    !@pipeline.starts_with_values(pipeline) ||
-    @pipeline.input_count(pipeline) != 0 ||
-    @checked.unit_result_import_count(program, unit) != Some(0) ||
-    @checked.unit_import_cid_count(program, unit) != Some(0) {
+  if checked_source_free_effect_unit(owner, unit, Some(EffectInputs(inputs)))
+    is Err(_) {
     return Err(ForeignInvocation)
   }
   let result_name = @execution.managed_result_occurrence_name(

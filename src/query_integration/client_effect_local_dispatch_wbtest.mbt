@@ -21,6 +21,22 @@ fn local_effect_dispatch_fixture(
     [],
     limits,
   ).unwrap()
+  let (_, _, _, bound) = compile_local_effect_dispatch_fixture(prepared)
+  let (captured, registry, values, fragment) = open_local_effect_dispatch_fixture(
+    prepared, bound,
+  )
+  (bound, captured, registry, values, fragment)
+}
+
+///|
+fn compile_local_effect_dispatch_fixture(
+  prepared : @publication_host.PreparedClientEffectComputation,
+) -> (
+  @publication_host.ClientEffectCompilation,
+  @publication_host.ClientEffectAllowedRun,
+  @publication.PublicationContract,
+  @publication_host.PreparedClientEffectRun,
+) {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
     @environment.compiler_barrier_contract_manifest_wire(),
@@ -52,6 +68,19 @@ fn local_effect_dispatch_fixture(
   let bound = @publication_host.bind_client_effect_compiled_run(
     prepared, allowed, definition,
   ).unwrap()
+  (compiled, allowed, definition, bound)
+}
+
+///|
+fn open_local_effect_dispatch_fixture(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  bound : @publication_host.PreparedClientEffectRun,
+) -> (
+  @strategy.CapturedEffectRunDAG,
+  @client_local_host.ClientInstalledSequenceContracts,
+  String,
+  String?,
+) raise {
   let registry = registered_installed_sequence_contracts()
   let values = @identity.stringify_value(
     registered_values(),
@@ -72,7 +101,7 @@ fn local_effect_dispatch_fixture(
   let run = @publication_host.open_prepared_source_free_client_effect_run(
     bound, capacity,
   ).unwrap()
-  (bound, run, registry, values, fragment)
+  (run, registry, values, fragment)
 }
 
 ///|
@@ -143,6 +172,135 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
     assert_eq(usage.reserved_retention_bytes, 0L)
     assert_eq(usage.reserved_execution_bytes, 0L)
   }
+}
+
+///|
+test "later independent Values issues the original Result and lends its scope to Effect Preview and publication" {
+  let (document, environment, limits) = local_effect_export_fixture()
+  let prelude =
+    #|"stages":[{"id":"prelude","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":9}]},"as":"seed"}],"results":{"out":{"from":"seed","fields":["value"]}}},
+  let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
+    document.replace(old="\"stages\":[", new=prelude),
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let (compiled, allowed, definition, bound) = compile_local_effect_dispatch_fixture(
+    prepared,
+  )
+  let (captured, registry, values, fragment) = open_local_effect_dispatch_fixture(
+    prepared, bound,
+  )
+  let setup = @client_local_host.configure_source_free_effect_local_retained_host(
+    bound,
+    captured,
+    registry,
+    values,
+    fragment,
+    None,
+  ).unwrap()
+  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
+    setup,
+    captured,
+    64,
+    1000,
+    () => true,
+  ).unwrap()
+  let dag = @strategy.captured_effect_run_dag(captured)
+  assert_true(@strategy.captured_task_completed(dag, 0))
+  assert_true(@strategy.captured_task_completed(dag, 1))
+  let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
+  let source_member = @strategy.captured_effect_input_at(inputs, 0).unwrap()
+  assert_eq(@strategy.captured_effect_input_stage(source_member), 1)
+  let invocation = @publication_host.issue_source_free_captured_client_effect_local_invocation(
+    prepared, inputs, 0, 65536, 4096, 32,
+  ).unwrap()
+  let token = "later-values-effect"
+  let issue_publication = () => {
+    @publication_host.issue_client_effect_source_free_invocation_original(
+      compiled,
+      native_publication_cid(token + "-data-policy"),
+      65536,
+      4096,
+      32,
+    ).unwrap()
+  }
+  let original = issue_publication()
+  let retention = native_publication_retention(token, 0)
+  let foreign_invocation = @publication_host.issue_source_free_client_effect_local_invocation(
+    prepared, 0, 65536, 4096, 32,
+  ).unwrap()
+  let (rows, export_limits) = @mapped.export_limits()
+  for name in ["out", "other"] {
+    let index = @mapped.result_index(inputs, name)
+    let managed_export = execution
+      .prepare_effect_result_export(
+        captured, inputs, index, rows, 100, 10000, export_limits,
+      )
+      .unwrap()
+    let exported = managed_export.captured_export().unwrap()
+    let (receipt, actual) = values_effect_export_test_finish(exported)
+    assert_eq(actual, ["{\"value\":1}"])
+    let local_definition = @publication_host.issue_client_effect_local_result_definition(
+      prepared, 1, name, 65536, 4096, 32,
+    ).unwrap()
+    let issue = invocation => {
+      @publication_host.issue_source_free_exported_client_effect_local_result_artifact(
+        prepared,
+        inputs,
+        exported,
+        local_definition,
+        invocation,
+        receipt,
+        retention,
+        @publication_host.client_effect_allowed_run_admission(allowed),
+        definition,
+        @publication_host.client_effect_invocation_original_invocation(original),
+        @publication_host.client_effect_invocation_original_observation(
+          original,
+        ),
+        65536,
+        4096,
+        32,
+      )
+    }
+    assert_true(issue(foreign_invocation) is Err(ForeignInvocation))
+    let artifact = issue(invocation).unwrap()
+    let borrow_scope = original => {
+      @publication_host.client_effect_source_free_result_original_scope(
+        artifact, original,
+      )
+    }
+    let scope = borrow_scope(original).unwrap()
+    let empty = @publication.issue_empty_acquisition_scope(65536, 4096, 32).unwrap()
+    assert_eq(
+      @publication.publication_contract_identity(scope),
+      @publication.publication_contract_identity(empty),
+    )
+    let same_wire_new_invocation = issue_publication()
+    assert_eq(
+      @publication.publication_contract_identity(
+        @publication_host.client_effect_invocation_original_invocation(original),
+      ),
+      @publication.publication_contract_identity(
+        @publication_host.client_effect_invocation_original_invocation(
+          same_wire_new_invocation,
+        ),
+      ),
+    )
+    assert_true(borrow_scope(same_wire_new_invocation) is None)
+    @execution.cancel_completed_relation_export_receipt(receipt)
+    managed_export.close()
+  }
+  assert_true(@strategy.release_captured_effect_inputs(inputs))
+  assert_true(execution.close())
+  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(dag))
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.reserved_retention_bytes, 0L)
+  assert_eq(usage.reserved_execution_bytes, 0L)
 }
 
 ///|
