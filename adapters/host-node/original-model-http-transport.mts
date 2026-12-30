@@ -1,19 +1,13 @@
 import {effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline, registeredSdkCredentialWirePositionValid,
   registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
+import {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement}
+  from '@actql/client-wire/_internal/registered-sdk-credential-transport';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
-import {createRequire} from 'node:module';
 import type {LookupFunction, Socket} from 'node:net';
-import {dirname, join} from 'node:path';
 import {types} from 'node:util';
 import {fixedInferResponseLimits} from '../host-common/model-response-reader.mjs';
-
-type CredentialWire = typeof import('../../packages/client-wire/policy.generated.js');
-const requireInstalledWire = createRequire(import.meta.url);
-const {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement} = requireInstalledWire(
-  join(dirname(requireInstalledWire.resolve('@actql/client-wire')), 'client-host.generated.js'),
-) as Pick<CredentialWire, 'registeredSdkCredentialHeaderPosition' | 'registeredSdkCredentialReplacement'>;
 
 export {registeredSdkRequestHeaderCountValid};
 
