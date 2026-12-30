@@ -80,8 +80,8 @@ pub fn bind_program_model_publication_invocation(
   invocation : @publication.PublicationContract,
   inputs : Array[String],
   policy_cid : String,
-  source_inputs~ : ClientModelPublicationSources? = None,
-  terminal_content~ : @publication_host.ClientSerializationGeneration? = None,
+  source_inputs~ : ClientModelPublicationSources?,
+  terminal_content~ : @publication_host.ClientSerializationGeneration?,
 ) -> Result[Unit, ClientClosedValuesPreparationIssue] {
   guard owner.source_free_captured is Some(original) &&
     physical_equal(original, captured) &&
@@ -98,8 +98,7 @@ pub fn bind_program_model_publication_invocation(
   }
   let content = match (compilation.serialization, terminal_content) {
     (None, None) => []
-    (Some(_), Some(generation)) if source_inputs is Some(_) &&
-      @publication_host.client_task_compilation_terminal_model_content(
+    (Some(_), Some(generation)) if @publication_host.client_task_compilation_terminal_model_content(
         compilation,
       )
       is Some(_) => {
@@ -113,13 +112,11 @@ pub fn bind_program_model_publication_invocation(
     }
     _ => return Err(ForeignOriginal)
   }
-  let template = @publication_host.client_compiled_run_template(compiled)
-  let matches = match (owner.captured_preparation, source_inputs) {
-    (None, None) =>
-      !@publication_host.prepared_client_has_checked_sources(prepared) &&
-      @publication.model_invocation_matches(
-        template, observation, invocation, inputs, policy_cid,
-      )
+  let (source_evidence, capture_interval) = match
+    (owner.captured_preparation, source_inputs) {
+    (None, None) if !@publication_host.prepared_client_has_checked_sources(
+        prepared,
+      ) => ([], None)
     (Some(plan), Some(sources)) => {
       guard physical_equal(plan.prepared, prepared) &&
         physical_equal(plan.request, owner.request) &&
@@ -132,20 +129,20 @@ pub fn bind_program_model_publication_invocation(
         ) else {
         return Err(ForeignOriginal)
       }
-      @publication.model_invocation_matches(
-        template,
-        observation,
-        invocation,
-        inputs,
-        policy_cid,
-        source_evidence=sources.evidence,
-        capture_interval=Some((sources.started_at, sources.completed_at)),
-        content~,
-      )
+      (sources.evidence, Some((sources.started_at, sources.completed_at)))
     }
-    _ => false
+    _ => return Err(ForeignOriginal)
   }
-  if !matches {
+  if !@publication.model_invocation_matches(
+      @publication_host.client_compiled_run_template(compiled),
+      observation,
+      invocation,
+      inputs,
+      policy_cid,
+      source_evidence~,
+      capture_interval~,
+      content~,
+    ) {
     return Err(ForeignOriginal)
   }
   match

@@ -241,6 +241,8 @@ pub fn NativeClientValuesWork::bind_model_publication(
       invocation,
       inputs,
       policy,
+      source_inputs=None,
+      terminal_content=self.terminal_content.bind(value => value.generation),
     ) {
     Err(issue) => return Err(Preparation(issue))
     Ok(_) => ()
