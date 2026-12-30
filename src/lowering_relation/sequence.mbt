@@ -163,6 +163,32 @@ pub fn prepare_sequence_prefix(
 }
 
 ///|
+/// Prepare a selected operation using its checked input ports. Earlier steps
+/// retain their positions as non-executable markers. Their actual outputs
+/// must be supplied through the receiving operation's bindings.
+pub fn prepare_sequence_for_selected_operation(
+  owner : BoundPrepared,
+  step : Int32,
+  limits : SequenceLimits,
+) -> Result[PreparedSequence, SequenceIssue] {
+  guard owner.prepared.nodes.get(step) is Some(node) else {
+    return Err(KernelFailure(step, MissingKernelNode))
+  }
+  prepare_sequence_count(
+    owner,
+    step + 1,
+    limits,
+    completed_producer=Some(step - 1),
+    infer_boundary=if node.payload is Infer(_) { Some(step) } else { None },
+    serialization_boundary=if node.payload is Serialize(_) {
+      Some(step)
+    } else {
+      None
+    },
+  )
+}
+
+///|
 /// The physical Relation prefix of an exact Content barrier, including its
 /// checked internal ORDER BY when present. The byte barrier is not executed or
 /// emitted as Compute; the resulting Relation still needs completion binding.

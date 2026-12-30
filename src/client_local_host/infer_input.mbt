@@ -215,6 +215,28 @@ fn start_client_infer_input_sequence(
 }
 
 ///|
+/// The selected Model's sequence carries exactly its original operation.
+/// The actual input is still provided by the existing task driver.
+pub fn client_selected_model_sequence_matches(
+  occurrence : @publication_host.ClientInferOccurrence,
+  sequence : @execution.GeneratedSequence,
+) -> Bool {
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  @publication_host.client_infer_occurrence_is_selected(occurrence) &&
+  physical_equal(
+    @publication_host.client_infer_occurrence_preparation(occurrence),
+    @execution.generated_sequence_owner(sequence),
+  ) &&
+  @execution.generated_sequence_step_count(sequence) == 1 &&
+  @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
+  @execution.generated_sequence_step_at(sequence, 0)
+  is Some(@lower.InferBoundary(actual)) &&
+  actual == step
+}
+
+///|
 /// The common task driver supplies exact producer reads for a composed Unit.
 /// Reuse the component's Local-prefix and Infer-row mapping owners; finished
 /// caller-authored rows are not an accepted input to this operation.
@@ -234,6 +256,20 @@ pub fn start_client_composed_infer_input(
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
+  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+    let owner = @publication_host.client_infer_occurrence_preparation(
+      occurrence,
+    )
+    guard keyed is None &&
+      captured is None &&
+      client_selected_model_sequence_matches(occurrence, sequence) &&
+      inputs is [@local.RelationInput(read)] &&
+      @execution.producer_read_matches_operation_input(read, owner, step, 0) &&
+      @execution.producer_read_original_output(read) is Some(output) else {
+      return Err(UnsupportedProgram)
+    }
+    return start_client_completed_infer_input(occurrence, output, mapping)
+  }
   if !physical_equal(
       @publication_host.client_infer_occurrence_preparation(occurrence),
       @execution.generated_sequence_owner(sequence),

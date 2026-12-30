@@ -906,6 +906,8 @@ pub fn prepare_roots(PreparedSequence, RootLimits) -> Result[RootIndex, RootIssu
 
 pub fn prepare_sequence(BoundPrepared, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
+pub fn prepare_sequence_for_selected_operation(BoundPrepared, Int32, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
+
 pub fn prepare_sequence_prefix(BoundPrepared, Int32, SequenceLimits, original_input? : Int32?) -> Result[PreparedSequence, SequenceIssue]
 
 pub fn prepare_sequence_requirements(PreparedSequence, Array[FragmentEnforcement], Array[(Int32, Int64)], Int32) -> Result[SequenceRequirements, SequenceRequirementsIssue]

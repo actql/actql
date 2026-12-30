@@ -100,7 +100,8 @@ pub fn client_infer_occurrence_matches(
   owner : PreparedClientProgram,
 ) -> Bool {
   physical_equal(value.owner, owner) &&
-  @strategy.graph_task_selected_step(owner.graph, value.task) is None &&
+  @strategy.graph_stage_operation_task(owner.graph, value.stage, value.step) ==
+  Some(value.task) &&
   client_infer_occurrence_output_step(value)
   .map(last => value.step <= last)
   .unwrap_or(false) &&
@@ -126,8 +127,8 @@ pub fn prepared_client_composed_infer_occurrence(
 
 ///|
 /// Enumerate exact checked occurrences in graph order. Each component retains
-/// one whole Unit or fused prefix; selected tasks and two Model boundaries in
-/// one Unit still need their own input-custody connection. This grants no dispatch.
+/// the checked physical task that owns it, including selected boundaries. A
+/// single physical task must have one provider. This grants no dispatch.
 pub fn prepared_client_composed_infer_occurrences(
   owner : PreparedClientProgram,
 ) -> Array[ClientInferOccurrence]? {
@@ -181,21 +182,20 @@ fn visit_checked_client_infer_occurrences(
       return false
     }
     let first = @strategy.graph_task_selected_step(graph, task).unwrap_or(0)
-    let mut selected_in_task = false
+    let mut model_found = false
     for step in first..<(last + 1) {
       guard @lower.node_at(@lower.bound_preparation(preparation), step)
         is Some(node) else {
         return false
       }
       if @lower.payload(node) is @lower.Infer(_) {
-        // The original checked graph already owns its task/work inventory.
-        // Keep Unit/selected-task custody restrictions, not another count cap.
-        if selected_in_task ||
-          @strategy.graph_task_selected_step(graph, task) is Some(_) {
+        // A physical task cannot supply two Model providers. Consecutive
+        // checked boundaries use distinct tasks from the same DAG.
+        if model_found {
           return false
         }
         visit(task, stage, step, preparation)
-        selected_in_task = true
+        model_found = true
       }
     }
   }
@@ -244,6 +244,16 @@ pub fn client_infer_occurrence_preparation(
   occurrence : ClientInferOccurrence,
 ) -> @lower.BoundPrepared {
   occurrence.preparation
+}
+
+///|
+/// The checked DAG owns a selected Model's receiving operation port directly.
+pub fn client_infer_occurrence_is_selected(
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+  @strategy.graph_task_selected_step(occurrence.owner.graph, occurrence.task) ==
+  Some(occurrence.step)
 }
 
 ///|

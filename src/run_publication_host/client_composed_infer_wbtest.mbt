@@ -2144,7 +2144,7 @@ test "composed Model measurement retains foreign inventory refusal and bounded c
 }
 
 ///|
-test "plural inventory count does not admit two Model boundaries inside one Whole Unit" {
+test "plural inventory keeps both original Model positions inside one checked Unit" {
   let authored =
     #|{"version":"actql/0.1","id":"same-unit-model-boundaries","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"a","text":"original"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"select":["id"]},{"derive":{"text":{"literal":"second"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],"results":{"rows":{"from":"second","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = client_composed_infer_test_program(authored=Some(authored))
@@ -2157,12 +2157,22 @@ test "plural inventory count does not admit two Model boundaries inside one Whol
   }
   assert_eq(@checked.checked_infer_model_inputs_count(predecessor), 1)
   assert_eq(@checked.checked_infer_model_input_at(predecessor, 0), Some((0, 2)))
-  assert_true(prepared_client_composed_infer_occurrences(prepared) is None)
+  let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(prepared_client_composed_infer_count(prepared), Some(2))
+  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
+    (0, 0, 2),
+    (4, 0, 6),
+  ])
+  assert_true(
+    occurrences.all(occurrence => {
+      client_infer_occurrence_matches(occurrence, prepared)
+    }),
+  )
   assert_true(prepared_client_composed_infer_occurrence(prepared) is None)
 }
 
 ///|
-test "a direct same-Unit Model input identifies its predecessor without enabling the compiled route" {
+test "the second Model retains its checked receiving edge in the same Unit" {
   let authored =
     #|{"version":"actql/0.1","id":"same-unit-dependent-model-boundary","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"a","text":"original"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"outcome"}}},"as":"second"}],"results":{"rows":{"from":"second","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = client_composed_infer_test_program(authored=Some(authored))
@@ -2176,6 +2186,44 @@ test "a direct same-Unit Model input identifies its predecessor without enabling
   assert_true(@checked.checked_infer_model_inputs_match(waiting, program, 0, 4))
   assert_eq(@checked.checked_infer_model_inputs_count(waiting), 1)
   assert_eq(@checked.checked_infer_model_input_at(waiting, 0), Some((0, 2)))
-  assert_true(prepared_client_composed_infer_occurrences(prepared) is None)
-  assert_true(prepared_client_composed_infer_occurrence(prepared) is None)
+  let graph = prepared_client_graph(prepared)
+  let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
+    (0, 0, 2),
+    (2, 0, 4),
+  ])
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+  assert_eq(@strategy.graph_data_count(graph), 2)
+  for index in 0..<2 {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    assert_eq(@strategy.data_edge_producer(edge), index)
+    assert_eq(@strategy.data_edge_consumer(edge), index + 1)
+    assert_eq(@strategy.data_edge_operation_input(edge), Some((3 + index, 0)))
+  }
+  let bounds = run_materials_limits()
+  let components = occurrences.map(occurrence => {
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+    ).unwrap()
+  })
+  let compile = components => {
+    issue_prepared_client_multi_infer_task_plan_graph(
+      prepared,
+      components,
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+      source_free_policy=None,
+    )
+  }
+  let plan = compile(components).unwrap()
+  assert_true(plan.wire.contains("task_0_infer_2"))
+  assert_true(plan.wire.contains("task_2_infer_4"))
+  assert_true(compile([components[0], components[0]]) is Err(UnsupportedGraph))
 }

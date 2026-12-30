@@ -433,8 +433,8 @@ fn select_infer_relation_suffix(
 }
 
 ///|
-/// Keep the original Model task through its Relation result. Downstream
-/// Graph operations consume the checked task edges with their own providers.
+/// Keep the original Model task through its Relation result. Independently
+/// installed boundaries consume the same checked edges as other tasks.
 fn infer_graph_prefix_end(
   graph : CheckedDAG,
   stage : Int32,
@@ -443,11 +443,11 @@ fn infer_graph_prefix_end(
 ) -> Int32? raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
-  let mut builds_graph = false
+  let mut needs_boundary = false
   for step in (infer + 1)..<count {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) else { return None }
-    if !builds_graph && @lower.payload(node) is @lower.Serialize(_) {
+    if !needs_boundary && @lower.payload(node) is @lower.Serialize(_) {
       return select_infer_relation_suffix(
         graph,
         stage,
@@ -457,11 +457,13 @@ fn infer_graph_prefix_end(
         work,
       )
     }
+    let model = @lower.payload(node) is @lower.Infer(_)
     if @lower.node_input_count(node) == 0 ||
-      !carrier_node_supports_selected_execution(node, work) {
+      !(model || carrier_node_supports_selected_execution(node, work)) {
       return None
     }
-    builds_graph = builds_graph ||
+    needs_boundary = needs_boundary ||
+      model ||
       @lower.payload(node) is @lower.GraphConstructionValue(_)
     for port in 0..<@lower.node_input_count(node) {
       carrier_work(work)
@@ -487,7 +489,7 @@ fn infer_graph_prefix_end(
       }
     }
   }
-  if !builds_graph {
+  if !needs_boundary {
     return None
   }
   for result in graph.results {
@@ -628,17 +630,18 @@ fn carrier_segment_prefix_end(
   // Model. Ordinary tasks still visit and charge exactly the same nodes.
   if !intermediate_result {
     let mut infer = None
-    let mut repeated = false
     for step in 0..<count {
       carrier_work(work)
       guard @lower.node_at(prepared, step) is Some(node) else { return None }
       match @lower.payload(node) {
         @lower.Infer(_) => {
-          repeated = infer is Some(_)
+          if infer is Some(first) {
+            return infer_graph_prefix_end(graph, stage, first, work)
+          }
           infer = Some(step)
         }
         @lower.Serialize(_) =>
-          return if !repeated && infer is Some(original) {
+          return if infer is Some(original) {
             select_infer_relation_suffix(
               graph,
               stage,

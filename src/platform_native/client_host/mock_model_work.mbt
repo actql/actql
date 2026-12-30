@@ -667,7 +667,17 @@ pub fn NativeClientMockModelWork::open(
     // Real producer ports consume exactly the checked pre-Model prefix. Keep
     // the full original for the later suffix; this view preserves its owner
     // and step coordinates and neither recompiles nor copies kernel contexts.
-    let input_sequence = if compiled_prefix {
+    let input_sequence = if @host.client_infer_occurrence_is_selected(
+        self.graph.occurrence,
+      ) {
+      guard @local.client_selected_model_sequence_matches(
+        self.graph.occurrence,
+        sequence,
+      ) else {
+        return Err(ForeignOriginal)
+      }
+      sequence
+    } else if compiled_prefix {
       guard @execution.generated_sequence_step_count(sequence) == model_step else {
         return Err(ForeignOriginal)
       }

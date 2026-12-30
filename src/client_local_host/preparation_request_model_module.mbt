@@ -421,7 +421,13 @@ fn lower_request_model_component(
       contracts.original.fragment_body,
       contracts.original.ordered_body,
       selected_task=Some(task),
-      infer_prefix=Some((task, step - 1)),
+      infer_prefix=if @publication_host.client_infer_occurrence_is_selected(
+          graph.occurrence,
+        ) {
+        None
+      } else {
+        Some((task, step - 1))
+      },
       complete_input_rows~,
       query_time=query_time.map(original => (original, request)),
     ) {

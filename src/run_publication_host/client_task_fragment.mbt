@@ -289,9 +289,12 @@ fn measure_client_task_fragment_construction(
     Ok(geometry) => geometry
     Err(issue) => return Err(Pipeline(issue))
   }
-  guard physical_equal(input.owner, owner) &&
+  let output = if client_task_pipeline_forwards_input(input) {
+    Some(input.output)
+  } else {
     client_task_target_port(@lower.bound_preparation(owner), target)
-    is Some(output_port) else {
+  }
+  guard physical_equal(input.owner, owner) && output is Some(output_port) else {
     return Err(MissingTask)
   }
   let prepared = @lower.bound_preparation(owner)
@@ -751,6 +754,7 @@ fn issue_client_task_fragment_body(
   max_depth : Int32,
   serialization_input~ : @lower.PreparedSerialization? = None,
   source_selection~ : Array[Int32]? = None,
+  forwarded_input~ : String? = None,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let pipeline = construction.body
   let logical_cid = @canonical.cid_value(
@@ -759,7 +763,11 @@ fn issue_client_task_fragment_body(
     _ => return Err(Encoding)
   }
   let prepared = @lower.bound_preparation(owner)
-  guard client_task_target_port(prepared, target) is Some(output_port) &&
+  guard (match forwarded_input {
+      Some(_) => forwarded_input
+      None => client_task_target_port(prepared, target)
+    })
+    is Some(output_port) &&
     @lower.preparation_carrier_at(prepared, target) is Some(output) else {
     return Err(MissingOutput)
   }

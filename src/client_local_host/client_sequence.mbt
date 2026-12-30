@@ -850,12 +850,23 @@ fn prepare_client_local_sequences_owned(
                     _ =>
                       match composed_boundary {
                         Some((_, _, step)) =>
-                          @lower.prepare_sequence_with_infer_boundary(
-                            owner,
-                            step,
-                            task_limits,
-                            serialization=serialization_boundary,
-                          )
+                          match
+                            @strategy.graph_task_selected_step(graph, task) {
+                            Some(operation) =>
+                              @lower.prepare_sequence_for_selected_operation(
+                                owner, operation, task_limits,
+                              )
+                            None =>
+                              @lower.prepare_sequence_with_infer_boundary(
+                                owner,
+                                step,
+                                task_limits,
+                                serialization=serialization_boundary,
+                                terminal=@strategy.graph_task_prefix_end(
+                                  graph, task,
+                                ),
+                              )
+                          }
                         _ =>
                           match serialization_boundary {
                             Some(step) =>

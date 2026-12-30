@@ -730,6 +730,11 @@ priv struct ClientTaskPipelineInput {
 }
 
 ///|
+fn client_task_pipeline_forwards_input(input : ClientTaskPipelineInput) -> Bool {
+  input.selected is Some(_) && input.first_sequence_step == input.sequence_end
+}
+
+///|
 priv struct ClientTaskPipelineEmission {
   max_wire_bytes : Int32
   max_nodes : Int32
@@ -950,7 +955,8 @@ fn measure_client_task_pipeline_construction(
     Ok(geometry) => geometry
     Err(issue) => return Err(issue)
   }
-  if input.selected is None && input.prefix_end is None {
+  if client_task_pipeline_forwards_input(input) ||
+    (input.selected is None && input.prefix_end is None) {
     // The preserving canonical reader changes object order, not this emitted
     // structure, keys, scalar text or already canonical Number encodings.
     return Ok((initial, initial))
@@ -1190,13 +1196,24 @@ fn prepare_client_task_pipeline_input(
     }
     @lower.prepare_serialization_input_sequence(barrier, limits, producer~)
   } else if infer_boundary is Some(step) {
-    @lower.prepare_sequence_with_infer_boundary(
-      owner,
-      step,
-      limits,
-      serialization=serialization_boundary,
-      terminal=Some(end_step),
-    )
+    guard selected is Some(operation) &&
+      operation == end_step &&
+      operation > step &&
+      @lower.node_at(@lower.bound_preparation(owner), step) is Some(producer) &&
+      @lower.payload(producer) is @lower.Infer(_) else {
+      return Err(Encoding)
+    }
+    if serialization_boundary == Some(operation) {
+      @lower.prepare_sequence_with_infer_boundary(
+        owner,
+        step,
+        limits,
+        serialization=serialization_boundary,
+        terminal=Some(end_step),
+      )
+    } else {
+      @lower.prepare_sequence_for_selected_operation(owner, operation, limits)
+    }
   } else if acquisition_prefix {
     @lower.prepare_sequence_prefix(owner, end_step, limits, original_input~)
   } else if preparation is Some((original, task)) {
@@ -1363,7 +1380,7 @@ fn emit_client_task_pipeline_input_body(
   match
     emit_client_task_pipeline_body(
       input,
-      false,
+      client_task_pipeline_forwards_input(input),
       (input, max_wire_bytes, max_nodes, max_depth),
       emit_client_task_pipeline_initial_steps,
       writer,
@@ -1471,7 +1488,8 @@ fn construct_client_task_pipeline(
       is Some(body) else {
       return Err(Encoding)
     }
-    if selected is None && prefix_end is None {
+    if client_task_pipeline_forwards_input(input) ||
+      (selected is None && prefix_end is None) {
       let wire = @canonical.stringify_value(
         body, max_wire_bytes, max_nodes, max_depth,
       )

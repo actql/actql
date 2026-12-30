@@ -735,14 +735,22 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
     !physical_equal(
       @publication_host.client_infer_occurrence_preparation(occurrence),
       @execution.generated_sequence_owner(sequence),
-    ) ||
-    @execution.generated_sequence_step_count(sequence) != step {
+    ) {
     return Err(UnsupportedProgram)
   }
-  for index in 0..<step {
-    if @execution.generated_sequence_step_index_at(sequence, index) !=
-      Some(index) {
+  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+    if !client_selected_model_sequence_matches(occurrence, sequence) {
       return Err(UnsupportedProgram)
+    }
+  } else {
+    if @execution.generated_sequence_step_count(sequence) != step {
+      return Err(UnsupportedProgram)
+    }
+    for index in 0..<step {
+      if @execution.generated_sequence_step_index_at(sequence, index) !=
+        Some(index) {
+        return Err(UnsupportedProgram)
+      }
     }
   }
   start_client_restored_infer_input_sequence(

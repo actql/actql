@@ -666,9 +666,25 @@ fn issue_client_infer_plan_graph_for_occurrence(
               )
             }
             None =>
-              issue_client_infer_prefix_fragment_for_owner(
-                owner, task, step, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-              )
+              if client_infer_selected_input(occurrence) is Some(_) {
+                prepare_client_infer_selected_input_pipeline(
+                  occurrence, sequence_limits,
+                ).bind(input => {
+                  issue_constructed_client_infer_fragment(
+                    occurrence,
+                    step - 1,
+                    input,
+                    max_wire_bytes,
+                    max_nodes,
+                    max_depth,
+                  )
+                })
+              } else {
+                issue_client_infer_prefix_fragment_for_owner(
+                  owner, task, step, sequence_limits, max_wire_bytes, max_nodes,
+                  max_depth,
+                )
+              }
           }
       }) {
       Ok(value) => value

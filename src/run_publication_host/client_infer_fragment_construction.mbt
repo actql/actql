@@ -1,4 +1,49 @@
 ///|
+fn client_infer_selected_input(
+  occurrence : ClientInferOccurrence,
+) -> @pipeline.Target? {
+  guard client_infer_occurrence_is_selected(occurrence) &&
+    @lower.node_at(
+      @lower.bound_preparation(occurrence.preparation),
+      occurrence.step,
+    )
+    is Some(node) &&
+    @lower.payload(node) is @lower.Infer(_) &&
+    @lower.node_input_count(node) == 1 else {
+    return None
+  }
+  @lower.node_input_target(node, 0)
+}
+
+///|
+fn prepare_client_infer_selected_input_pipeline(
+  occurrence : ClientInferOccurrence,
+  sequence_limits : @lower.SequenceLimits,
+) -> Result[ClientTaskPipelineInput, ClientTaskFragmentIssue] {
+  let owner = occurrence.preparation
+  let step = occurrence.step
+  let sequence = match
+    @lower.prepare_sequence_for_selected_operation(owner, step, sequence_limits) {
+    Ok(sequence) => sequence
+    Err(issue) => return Err(Pipeline(Sequence(issue)))
+  }
+  // The incoming graph edge supplies this port. Its Plan fragment forwards
+  // the checked input without executing any preceding or synthetic kernel.
+  Ok({
+    owner,
+    sequence,
+    end_step: step,
+    output: "input_0",
+    selected: Some(step),
+    prefix_end: None,
+    first_sequence_step: step,
+    sequence_end: step,
+    emission: None,
+    compiler_contracts: occurrence.owner.compiler_contracts,
+  })
+}
+
+///|
 // Same prefix/suffix lowering inputs as the original Model Graph issuer.
 // This returns only codec construction DATA; no Fragment, Graph or CID exists.
 fn measure_client_infer_fragment_construction(
@@ -14,6 +59,23 @@ fn measure_client_infer_fragment_construction(
   ClientTaskFragmentIssue,
 ] {
   let owner = occurrence.preparation
+  if step == occurrence.step - 1 &&
+    client_infer_selected_input(occurrence) is Some(target) {
+    return prepare_client_infer_selected_input_pipeline(
+      occurrence, sequence_limits,
+    ).bind(input => {
+      measure_client_task_fragment_construction(
+        owner,
+        target,
+        input.selected,
+        client_infer_input_fragment_id(occurrence),
+        input,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      ).map(geometry => (geometry, input))
+    })
+  }
   guard step >= 0 &&
     step != occurrence.step &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(output) else {
@@ -41,10 +103,7 @@ fn measure_client_infer_fragment_construction(
     Ok(value) => value
   }
   let name = if before {
-    "task_" +
-    occurrence.task.to_string() +
-    "_before_infer_" +
-    occurrence.step.to_string()
+    client_infer_input_fragment_id(occurrence)
   } else {
     "task_" + occurrence.task.to_string() + "_after_infer_" + step.to_string()
   }
@@ -61,6 +120,14 @@ fn measure_client_infer_fragment_construction(
 }
 
 ///|
+fn client_infer_input_fragment_id(occurrence : ClientInferOccurrence) -> String {
+  "task_" +
+  occurrence.task.to_string() +
+  "_before_infer_" +
+  occurrence.step.to_string()
+}
+
+///|
 // Issue from the SAME lowering/emission retained during construction sizing.
 // No second prepare_sequence/prepare_sequence_prefix enters this path.
 fn issue_constructed_client_infer_fragment(
@@ -72,6 +139,33 @@ fn issue_constructed_client_infer_fragment(
   max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = occurrence.preparation
+  if step == occurrence.step - 1 &&
+    client_infer_selected_input(occurrence) is Some(target) {
+    guard physical_equal(input.owner, owner) &&
+      input.end_step == occurrence.step &&
+      input.selected == Some(occurrence.step) &&
+      client_task_pipeline_forwards_input(input) &&
+      input.output == "input_0" else {
+      return Err(MissingOutput)
+    }
+    return construct_client_task_pipeline(
+        input, max_wire_bytes, max_nodes, max_depth,
+      )
+      .map_err(issue => ClientTaskFragmentIssue::Pipeline(issue))
+      .bind(construction => {
+        issue_client_task_fragment_body(
+          owner,
+          target,
+          input.selected,
+          client_infer_input_fragment_id(occurrence),
+          construction,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+          forwarded_input=Some(input.output),
+        )
+      })
+  }
   let before = step < occurrence.step
   let selected = if before { None } else { Some(step) }
   guard physical_equal(input.owner, owner) &&
@@ -92,10 +186,7 @@ fn issue_constructed_client_infer_fragment(
     @pipeline.Step(step),
     selected,
     if before {
-      "task_" +
-      occurrence.task.to_string() +
-      "_before_infer_" +
-      occurrence.step.to_string()
+      client_infer_input_fragment_id(occurrence)
     } else {
       "task_" + occurrence.task.to_string() + "_after_infer_" + step.to_string()
     },

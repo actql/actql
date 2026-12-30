@@ -13,6 +13,9 @@ fn composed_local_sequence_matches(
     return false
   }
   let count = last + 1
+  if @publication_host.client_infer_occurrence_is_selected(occurrence) {
+    return @input.client_selected_model_sequence_matches(occurrence, sequence)
+  }
   if boundary_only {
     return physical_equal(owner, @relation.generated_sequence_owner(sequence)) &&
       @relation.generated_sequence_step_count(sequence) == 1 &&
