@@ -281,8 +281,10 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
     assert.notEqual(authority.model_invocation_scope_cid, saved.scope_cid);
     assert.equal(dependency.scope_cid, authority.model_invocation_scope_cid);
     assert.equal(dependency.ports.length, 1);
-    assert.equal(dependency.ports[0].producer_scope_cid, saved.scope_cid);
-    for (const cid of [dependency.ports[0].artifact_cid, dependency.ports[0].manifest_cid]) {
+    const port = dependency.ports[0];
+    assert.equal(port.producer_scope_cid, saved.scope_cid);
+    assert.equal(port.evidence?.kind, 'declared_result');
+    for (const cid of [port.evidence.artifact_cid, port.evidence.manifest_cid]) {
       assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     }
     const evidenceCid = (role: string) => saved.evidence.find((item: {role: string}) => item.role === role).cid;
