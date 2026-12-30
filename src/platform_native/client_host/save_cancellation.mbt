@@ -927,7 +927,8 @@ pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_or
             pending_only~,
           )
         ExpiredReadStop(start) =>
-          self.retain_original_work_failure_in_original_read(
+          self
+          .retain_original_work_failure_in_original_read(
             ResumedTargetReadValuesStart(start),
             publisher,
             original.reference,
@@ -937,6 +938,7 @@ pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_or
             returned_models=None,
             returned_source_credentials=[],
           )
+          .bind(require_retained_work_failure)
       }
       retained.map(saved => Some(saved)).map_err(recovery.save_error)
     })

@@ -415,17 +415,25 @@ fn NativeReturnedUnsentModelAttempt::confirm_absent_entry(
 }
 
 ///|
+priv enum NativeReturnedModelCensus {
+  FinalReturnedModelCensus
+  PreservedUnknownModelCensus
+}
+
+///|
 /// The same writer checks the complete ordinal/capacity census. Re-read the
-/// originals behind the settled indices. A pending Entry needs the same
-/// Work's unentered-transport proof; unaccounted capacity stays unresolved.
+/// originals behind the settled indices. An inherited pending Entry prevents
+/// terminal publication, even after the current Work has returned. Only the
+/// original Work's unentered-transport proof can finalize a pending Entry.
 fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
   self : Self,
   work : NativeReturnedWorkModelScopes,
+  start : NativeValuesWorkStart,
   run : NativeClientRunRecord,
   publisher : NativeLocalPublisherBinding,
   queries : NativeLocalJournalReadQueries,
   operations : NativeClientJournalOperationAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[NativeReturnedModelCensus, NativeClientRunJournalIssue] {
   let (fund, _) = self.original_model_resume_read_funding()
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
@@ -447,6 +455,7 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
   guard indexed.iter().all(location => scope_ids.contains(location.scope_cid)) else {
     return Err(CustodyLost)
   }
+  let mut census = FinalReturnedModelCensus
   for scope in work.scopes {
     let (_, definition, _) = @publication.model_invocation_scope_run(scope)
     let cid = @publication.model_invocation_scope_cid(scope)
@@ -462,6 +471,62 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
+    }
+    if original.inventory.unresolved &&
+      !work.unsent.contains(cid) &&
+      start is ResumedModelValuesStart(resumed) &&
+      resumed.owner is CheckpointOwner(claim) &&
+      @publication.model_invocation_scope_cid(claim.original.input.scope) == cid {
+      guard indexed.any(location => {
+          location.scope_cid == cid &&
+          location.input_cid == claim.original.input.receipt.cid
+        }) &&
+        claim.original.inventory.preserves_returned_work_entries(
+          original,
+          cid,
+          work.entered,
+        ) else {
+        return Err(CustodyLost)
+      }
+      for slot, attempt in original.slots {
+        let checked = match attempt {
+          Untouched => Ok(())
+          Pending(attempt) =>
+            read_native_saved_model_row(
+              operations.reads,
+              "client_model_call_originals",
+              attempt.cid,
+              self.max_snapshot_bytes,
+            ).bind(body => {
+              read_native_saved_model_entry(
+                run,
+                operations.reads,
+                body,
+                attempt.cid,
+                cid,
+                slot,
+                true,
+                None,
+                resumed_scope=Some(scope),
+              ).map(_ => ())
+            })
+          Settled(attempt) =>
+            recheck_model_settled_ordinal(
+              run,
+              publisher.store_binding,
+              cid,
+              slot,
+              attempt.cid,
+              self.max_snapshot_bytes,
+              operations.reads,
+            )
+        }
+        if checked is Err(issue) {
+          return Err(issue)
+        }
+      }
+      census = PreservedUnknownModelCensus
+      continue
     }
     let pending = match work.unsent.get(cid) {
       Some(BeforeEntry(_, _) | BeforeResumedEntry(_, _, _) as refusal) => {
@@ -506,7 +571,39 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
       Err(issue) => return Err(issue)
     }
   }
-  Ok(())
+  Ok(census)
+}
+
+///|
+/// Every entry made by this Work must now be settled. Pending Entries
+/// belonging to an earlier process are checked against the original claim.
+fn NativeModelRecoveryInventory::preserves_returned_work_entries(
+  self : Self,
+  current : Self,
+  scope : String,
+  entered : Array[(String, (Int32, String)?)],
+) -> Bool {
+  self.preserves_pending_entries(current) &&
+  current.slots
+  .iter()
+  .all(slot => {
+    match slot {
+      Untouched => true
+      Pending(attempt) | Settled(attempt) => attempt.has_ordinal
+    }
+  }) &&
+  entered
+  .iter()
+  .all(entry => {
+    if entry.0 != scope {
+      return true
+    }
+    guard entry.1 is Some((slot, cid)) &&
+      current.slots.get(slot) is Some(Settled(attempt)) else {
+      return false
+    }
+    attempt.cid == cid
+  })
 }
 
 ///|

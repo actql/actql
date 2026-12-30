@@ -951,7 +951,8 @@ fn NativeLocalJournalCapture::retain_initial_model_terminal(
   failure~ : @publication.BoundModelHttpFailure? = None,
   names~ : Array[String] = [],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
-  self.retain_original_work_failure_in_original_read(
+  self
+  .retain_original_work_failure_in_original_read(
     FirstValuesStart({
       journal: publisher.authority.host.journal,
       request: identity,
@@ -969,6 +970,7 @@ fn NativeLocalJournalCapture::retain_initial_model_terminal(
     returned_models=None,
     returned_source_credentials=[],
   )
+  .bind(require_retained_work_failure)
 }
 
 ///|

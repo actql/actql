@@ -181,7 +181,8 @@ fn NativeFileModelTerminal::retain_in_original_read(
   let at = (self.clock)()
   match self.observation {
     FailedModel(start, proof) =>
-      capture.retain_original_work_failure_in_original_read(
+      capture
+      .retain_original_work_failure_in_original_read(
         start,
         self.publisher,
         self.reference,
@@ -191,8 +192,10 @@ fn NativeFileModelTerminal::retain_in_original_read(
         returned_models=None,
         returned_source_credentials~,
       )
+      .bind(require_retained_work_failure)
     UnknownModel(start, entry) =>
-      capture.retain_original_work_failure_in_original_read(
+      capture
+      .retain_original_work_failure_in_original_read(
         start,
         self.publisher,
         self.reference,
@@ -203,6 +206,7 @@ fn NativeFileModelTerminal::retain_in_original_read(
         returned_models=None,
         returned_source_credentials~,
       )
+      .bind(require_retained_work_failure)
     AcknowledgedCancellation =>
       capture.retain_acknowledged_model_cancellation(
         self.publisher,

@@ -777,7 +777,8 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
       (start, interrupted, Some(park), None, None, [])
   }
   match
-    self.retain_original_work_failure_in_original_read(
+    self
+    .retain_original_work_failure_in_original_read(
       FirstValuesStart(start),
       publisher,
       reference,
@@ -789,7 +790,8 @@ fn NativeLocalJournalCapture::finish_closed_original_pure_in_original_read(
       stopped_debug_park=park,
       returned_models=None,
       returned_source_credentials=credentials,
-    ) {
+    )
+    .bind(require_retained_work_failure) {
     Ok(saved) => {
       match stopped {
         PendingCarrier(_, carrier) =>
@@ -887,8 +889,9 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         returned_models=if execution_unknown { None } else { returned_models },
         returned_source_credentials~,
       )
-      .map(saved => {
-        if observe_capacity_failure is Some(observe) {
+      .map(observation => {
+        if observation is RecordedWorkFailure(saved) &&
+          observe_capacity_failure is Some(observe) {
           observe(saved)
         }
       })
@@ -1062,14 +1065,25 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
     if saved is Err(issue) && issue.requires_transaction_reconciliation() {
       unknown = Some(issue)
     }
-    saved.map(state => {
-      if observe is Some(present) {
-        present(state)
+    saved.map(observation => {
+      match observation {
+        PreservedModelUnknown => None
+        RecordedWorkFailure(state) => {
+          if observe is Some(present) {
+            present(state)
+          }
+          Some(ReturnedUnpublished(state))
+        }
       }
-      Some(ReturnedUnpublished(state))
     })
   })
   true
+}
+
+///|
+priv enum NativeWorkFailureObservation {
+  RecordedWorkFailure(NativeClientSavedRunState)
+  PreservedModelUnknown
 }
 
 ///|
@@ -1096,7 +1110,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+) -> Result[NativeWorkFailureObservation, NativeLocalAdoptionIssue] {
   let max_wire = 65536
   let max_nodes = 8192
   let max_depth = 64
@@ -1110,7 +1124,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       material : NativeLocalAdoptionMaterial,
       queries : NativeLocalJournalReadQueries,
       write : NativeClientBorrowedJournalWrite?,
-    ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+    ) -> Result[NativeWorkFailureObservation, NativeLocalAdoptionIssue] {
       let journal = host.journal
       let operations = queries.operation_access()
       let reads = Some(operations.reads)
@@ -1252,6 +1266,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           let mut supersede_producer_stop = false
           let mut stopped_target = None
           let mut model_unknown = None
+          let mut returned_census = FinalReturnedModelCensus
           let prior_unknown = if stopped_http_entry is Some(stopped) {
             guard execution_unknown &&
               model_failure is None &&
@@ -1441,9 +1456,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               }
               match
                 self.confirm_returned_work_model_scopes(
-                  returned, run, publisher, queries, operations,
+                  returned, start, run, publisher, queries, operations,
                 ) {
-                Ok(_) => ()
+                Ok(census) => returned_census = census
                 Err(issue) => return Err(issue)
               }
             }
@@ -1467,6 +1482,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             Ok(false) => ()
             Ok(true) => return Err(CustodyLost)
             Err(issue) => return Err(issue)
+          }
+          if returned_census is PreservedUnknownModelCensus {
+            // The original pending attempt has no stop proof. The current
+            // Work returned, so release its Store without changing the Run.
+            if !current() {
+              return Err(AuthorizationDenied)
+            }
+            return Ok(PreservedModelUnknown)
           }
           let state = match (prior_unknown, model_failure) {
             (Some(wire), _) => Ok(wire)
@@ -1520,7 +1543,8 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             }
           }
           guard state is Ok(wire) else { return Err(CustodyLost) }
-          journal.retain_run_state_locked(
+          journal
+          .retain_run_state_locked(
             original,
             run,
             wire,
@@ -1534,6 +1558,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             stopped_target~,
             returned_source_credentials~,
           )
+          .map(saved => RecordedWorkFailure(saved))
         },
         reads~,
       )
@@ -1568,6 +1593,16 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       })
     }
   })
+}
+
+///|
+fn require_retained_work_failure(
+  observation : NativeWorkFailureObservation,
+) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+  guard observation is RecordedWorkFailure(state) else {
+    return Err(Journal(CustodyLost))
+  }
+  Ok(state)
 }
 
 ///|
@@ -2182,6 +2217,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       self.acquisition.returned_source_credentials
     },
   )
+  .bind(require_retained_work_failure)
   .map(saved => Some((saved, stopped_http_entry is Some(_))))
   .map_err(issue => Journal(issue))
 }

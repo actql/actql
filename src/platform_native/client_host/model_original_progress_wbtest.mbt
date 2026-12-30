@@ -900,3 +900,68 @@ test "returned Model work distinguishes settled calls and untouched slots from u
   assert_false(no_ordinal.is_final_for_returned_work(scope, entered, None))
   assert_false(wrong_order.is_final_for_returned_work(scope, entered, None))
 }
+
+///|
+test "returned Model work keeps an inherited pending Entry and verifies its new settlement" {
+  let old : NativeRecoveredModelAttempt = {
+    cid: "original",
+    has_ordinal: true,
+  }
+  let new : NativeRecoveredModelAttempt = {
+    cid: "returned",
+    has_ordinal: true,
+  }
+  let pending = @model.model_call_recovery_inventory(2, Some((1L, 1L)), slot => {
+    Ok(if slot == 0 { (Some(false), 1L) } else { (None, 0L) })
+  }).unwrap()
+  let mixed = @model.model_call_recovery_inventory(2, Some((2L, 3L)), slot => {
+    Ok((Some(slot == 1), 1L))
+  }).unwrap()
+  let before : NativeModelRecoveryInventory = {
+    inventory: pending,
+    slots: [Pending(old), Untouched],
+  }
+  let after : NativeModelRecoveryInventory = {
+    inventory: mixed,
+    slots: [Pending(old), Settled(new)],
+  }
+  let current_work = [("scope", Some((1, new.cid)))]
+  assert_true(
+    before.preserves_returned_work_entries(after, "scope", current_work),
+  )
+  assert_false(after.is_final_for_returned_work("scope", current_work, None))
+  assert_false(
+    before.preserves_returned_work_entries(after, "scope", [
+      ("scope", Some((0, old.cid))),
+    ]),
+  )
+  assert_false(
+    before.preserves_returned_work_entries(after, "scope", [
+      ("scope", Some((1, old.cid))),
+    ]),
+  )
+  assert_false(
+    before.preserves_returned_work_entries(
+      { ..after, slots: [Pending(new), Settled(new)], },
+      "scope",
+      current_work,
+    ),
+  )
+  assert_false(
+    before.preserves_returned_work_entries(
+      { ..after, slots: [Pending(old), Pending(new)], },
+      "scope",
+      current_work,
+    ),
+  )
+  assert_false(
+    before.preserves_returned_work_entries(
+      {
+        ..after,
+        slots: [Pending(old), Settled({ ..new, has_ordinal: false, })],
+      },
+      "scope",
+      current_work,
+    ),
+  )
+}

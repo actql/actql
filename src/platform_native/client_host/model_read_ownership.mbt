@@ -428,6 +428,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         returned_models=None,
         returned_source_credentials=[],
       )
+      .bind(require_retained_work_failure)
       .map(state => RecordedModelInputRefusal(state))
       .map_err(issue => StoreOperationCapture(issue))
     },
