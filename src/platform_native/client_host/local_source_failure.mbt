@@ -540,11 +540,14 @@ fn NativeLocalFileRun::defer_acknowledged_file_model_cancellation(
   operation : NativeLocalStoreOperation,
   terminal : NativeFileModelTerminal,
 ) -> Bool {
+  guard terminal.observation is AcknowledgedCancellation &&
+    physical_equal(terminal.capture, operation.receiver.capture) else {
+    return false
+  }
   guard self.acquisition_failure is Some(failure) else {
     return operation.defer_file_model_terminal(Ok(terminal))
   }
-  guard terminal.observation is AcknowledgedCancellation &&
-    failure.source.cancel_only &&
+  guard failure.source.cancel_only &&
     failure.managed_return is None &&
     failure.terminal is ObserveSourceStop &&
     operation.receiver.run_stop_after_return is None &&
@@ -615,8 +618,7 @@ fn NativeLocalFileRun::retain_source_failure(
 ) -> Unit {
   if failed.failed_acquisition is Some(source) {
     self.acquisition_failure = Some(
-      operation.receiver.capture.defer_late_source_failure(
-        operation,
+      operation.defer_late_source_failure(
         source,
         publisher,
         reference,
@@ -633,9 +635,8 @@ fn NativeLocalFileRun::retain_source_failure(
 ///|
 /// Resume only the original failed work after its physical close.
 /// Keep the original owner until the terminal Write is confirmed.
-fn NativeLocalJournalCapture::defer_late_source_failure(
-  self : Self,
-  operation : NativeLocalStoreOperation,
+fn NativeLocalStoreOperation::defer_late_source_failure(
+  operation : Self,
   source : NativeLocalFailedSourceWork,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
@@ -646,13 +647,14 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
+  let capture = operation.receiver.capture
   let mut transaction_unconfirmed = false
   let finish = (returned, terminal) => {
     if transaction_unconfirmed {
       return false
     }
     let recorded = operation.with_returned_business_stop_read(() => {
-      self
+      capture
       .with_original_read(_ => {
         guard finish_stopped_source_execution(
           operation,
@@ -667,13 +669,13 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
             .map(_ => ())
         }
         if source.cancel_only {
-          self
+          capture
           .finish_returned_source_cancellation(
             source, publisher, reference, compiled,
           )
           .map(_ => ())
         } else {
-          self.finish_returned_run_in_original_read(
+          capture.finish_returned_run_in_original_read(
             source.start,
             publisher,
             reference,

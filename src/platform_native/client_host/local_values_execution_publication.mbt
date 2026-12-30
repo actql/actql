@@ -635,8 +635,7 @@ async fn[E] NativePurePublication::stage_acquired(
             stopped_source = Some(source)
           } else {
             original.acquisition_failure = Some(
-              self.journal.defer_late_source_failure(
-                operation,
+              operation.defer_late_source_failure(
                 source,
                 publisher,
                 selection.original.reference,
