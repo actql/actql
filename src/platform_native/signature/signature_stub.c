@@ -825,7 +825,7 @@ MOONBIT_FFI_EXPORT
 moonbit_bytes_t actql_native_private_evidence_cipher(
   void *value, moonbit_bytes_t key, int32_t key_length,
   moonbit_bytes_t aad, int32_t aad_length,
-  moonbit_bytes_t input, int32_t input_length, int32_t encrypt
+  moonbit_bytes_t input, int32_t input_length, int32_t maximum_plaintext_bytes, int32_t encrypt
 ) {
   actql_native_signature_library *library = value;
   typedef struct evp_cipher_ctx_st EVP_CIPHER_CTX;
@@ -846,10 +846,14 @@ moonbit_bytes_t actql_native_private_evidence_cipher(
   moonbit_bytes_t result = moonbit_make_bytes_raw(1);
   result[0] = 1;
   ACTQL_SIGNATURE_SCOPE(library, result);
-  const int32_t plaintext_limit = 3 * 1048576;
   if (!actql_signature_library_available(library) || key_length != 32 ||
-      aad_length < 1 || aad_length > 4096 || input_length < 1 ||
-      input_length > plaintext_limit + 28 || (!encrypt && input_length <= 28)) return result;
+      aad_length < 1 || aad_length > 4096 ||
+      input_length <= (encrypt ? 0 : 28)) return result;
+  const int32_t length = encrypt ? input_length : input_length - 28;
+  /* The already selected record or content leaf owns the byte bound.
+   * Keep the EVP length, scratch allocation and MoonBit return representable. */
+  if (length > maximum_plaintext_bytes || length > INT32_MAX - 29 ||
+      (uint64_t)length + 64 > SIZE_MAX) return result;
 #define ACTQL_PRIVATE_SYMBOL(target, symbol) \
   actql_load_symbol(library, (void **)&(target), (symbol))
   if (!ACTQL_PRIVATE_SYMBOL(ctx_new, "EVP_CIPHER_CTX_new") ||
@@ -861,8 +865,6 @@ moonbit_bytes_t actql_native_private_evidence_cipher(
       !ACTQL_PRIVATE_SYMBOL(ctrl, "EVP_CIPHER_CTX_ctrl") ||
       !ACTQL_PRIVATE_SYMBOL(random, "RAND_bytes")) return result;
 #undef ACTQL_PRIVATE_SYMBOL
-  int length = encrypt ? input_length : input_length - 28;
-  if (length > plaintext_limit) return result;
   unsigned char *scratch = actql_signature_allocate(library, (size_t)length + 64);
   if (scratch == NULL) return result;
   unsigned char nonce[12];
@@ -882,8 +884,9 @@ moonbit_bytes_t actql_native_private_evidence_cipher(
     update(context, NULL, &ignored, aad, aad_length) == 1 &&
     update(context, scratch, &written, encrypt ? input : input + 12, length) == 1;
   if (ok && !encrypt) ok = ctrl(context, 0x11, 16, tag) == 1;
+  if (ok) ok = written >= 0 && written <= length;
   if (ok) ok = final(context, scratch + written, &tail) == 1;
-  if (ok) ok = written + tail == length;
+  if (ok) ok = tail == length - written;
   if (ok && encrypt) ok = ctrl(context, 0x10, 16, tag) == 1;
   ctx_free(context);
   if (ok) {

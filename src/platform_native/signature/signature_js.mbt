@@ -260,6 +260,7 @@ fn Library::private_cipher(
   key : Bytes,
   aad : Bytes,
   input : Bytes,
+  _maximum_plaintext_bytes : Int32,
   encrypt : Bool,
 ) -> Result[Bytes, NativePrivateEvidenceIssue] {
   guard !self.closing else { return Err(CipherRejected) }

@@ -171,7 +171,13 @@ fn check_private_lookup_storage(
     opened[metadata.length() + 12:].to_owned()
   assert_eq(
     crypto
-    .original_private_evidence_cipher(key, content_aad, frame, false)
+    .original_private_evidence_cipher(
+      key,
+      content_aad,
+      frame,
+      lookup_store_bytes.length(),
+      false,
+    )
     .unwrap(),
     lookup_store_bytes,
   )
@@ -191,7 +197,14 @@ fn check_private_lookup_storage(
   }
   for aad in [model, descriptor_aad, other_content] {
     assert_true(
-      crypto.original_private_evidence_cipher(key, aad, frame, false) is Err(_),
+      crypto.original_private_evidence_cipher(
+        key,
+        aad,
+        frame,
+        lookup_store_bytes.length(),
+        false,
+      )
+      is Err(_),
     )
   }
   // A prior naked descriptor cannot serve as a sealed response.

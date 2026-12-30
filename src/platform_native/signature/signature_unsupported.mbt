@@ -125,6 +125,7 @@ fn Library::private_cipher(
   _key : Bytes,
   _aad : Bytes,
   _input : Bytes,
+  _maximum_plaintext_bytes : Int32,
   _encrypt : Bool,
 ) -> Result[Bytes, NativePrivateEvidenceIssue] {
   Err(UnsupportedTarget)

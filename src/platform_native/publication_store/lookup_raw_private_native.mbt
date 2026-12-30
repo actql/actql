@@ -107,6 +107,7 @@ fn LookupRawCustody::write(
         loan.key,
         content_aad,
         part,
+        length,
         true,
       ) {
       Ok(value) if value.length() == length + 28 => value
@@ -217,6 +218,7 @@ fn LookupRawCustody::read_digest(
         loan.key,
         content_aad,
         encrypted.unsafe_reinterpret_as_bytes(),
+        length,
         false,
       ) {
       Ok(value) if value.length() == length => value

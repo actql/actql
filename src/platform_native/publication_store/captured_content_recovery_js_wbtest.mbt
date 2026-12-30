@@ -2344,9 +2344,25 @@ test "saved Effect Capture withholds authenticated material until the original R
 ///|
 #cfg(target="js")
 test "configured private Capture extent governs save and cold reopen at the UTF-8 byte boundary" {
+  check_configured_private_capture_extent(351256, 1053768L, 1405152)
+}
+
+///|
+#cfg(target="js")
+test "configured private Capture above the Model input limit uses the same save and cold read" {
+  check_configured_private_capture_extent(1048577, 3145731L, 4194436)
+}
+
+///|
+#cfg(target="js")
+fn check_configured_private_capture_extent(
+  copies : Int32,
+  record_bytes : Int64,
+  envelope_bytes : Int32,
+) -> Unit raise {
   let authority = captured_recovery_cid("configured-capture-extent")
   let holding = captured_recovery_cid("configured-capture-holding")
-  let wire = "日".repeat(351256)
+  let wire = "日".repeat(copies)
   let bytes = @utf8.encode(wire)
   let identity = "sha256:" + @sha.hex(bytes)
   let key = Bytes::makei(32, i => i.to_byte())
@@ -2355,7 +2371,6 @@ test "configured private Capture extent governs save and cold reopen at the UTF-
   ).unwrap()
   defer crypto.close_checked().unwrap()
   let directory = writer_loan_test_directory()
-  let record_bytes = 1053768L
   assert_eq(bytes.length().to_int64(), record_bytes)
   fn prepare(store : Store) {
     prepare_private_effect_custody(
@@ -2369,7 +2384,7 @@ test "configured private Capture extent governs save and cold reopen at the UTF-
       authority,
       initialize=true,
       record_bytes=maximum,
-      payload_bytes=2097152L,
+      payload_bytes=2L * record_bytes,
       store => {
         assert_true(store.effect_capture_custody_construction(wire) is None)
         assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
@@ -2392,12 +2407,12 @@ test "configured private Capture extent governs save and cold reopen at the UTF-
     authority,
     initialize=true,
     record_bytes~,
-    payload_bytes=2097152L,
+    payload_bytes=2L * record_bytes,
     store => {
       let quote = store.effect_capture_custody_construction(wire).unwrap()
       let capture = prepare(store).unwrap()
-      assert_eq(capture.envelope.length(), 1405152)
-      assert_eq(quote.envelope_bytes, 1405152)
+      assert_eq(capture.envelope.length(), envelope_bytes)
+      assert_eq(quote.envelope_bytes, envelope_bytes)
       store.with_write(write => capture.persist(write)).unwrap()
       original_row.val = store
         .with_read(read => {
@@ -2415,10 +2430,10 @@ test "configured private Capture extent governs save and cold reopen at the UTF-
     authority,
     initialize=false,
     record_bytes~,
-    payload_bytes=2097152L,
+    payload_bytes=2L * record_bytes,
     store => {
       let before = store.capacity_usage().unwrap()
-      let (row_body, envelope_bytes, restored) = store
+      let (row_body, observed_bytes, restored) = store
         .with_read(read => {
           let row = database(read.read("effect_capture_custody", holding)).unwrap()
           let header = database(
@@ -2441,7 +2456,7 @@ test "configured private Capture extent governs save and cold reopen at the UTF-
         })
         .unwrap()
       assert_eq(row_body, original_row.val)
-      assert_eq(envelope_bytes, 1405152)
+      assert_eq(observed_bytes, envelope_bytes)
       assert_true(restored == wire)
       let after = store.capacity_usage().unwrap()
       assert_eq(

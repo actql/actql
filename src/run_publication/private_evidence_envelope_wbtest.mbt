@@ -70,3 +70,40 @@ test "Source capture preserves the existing pre-encryption extent" {
     private_evidence_record_bytes(2_000_001, extent=SourceCapture) is None,
   )
 }
+
+///|
+test "Store record extent follows its configured boundary independently of the Model input limit" {
+  let model_input = PrivateEvidenceExtent::ModelInput
+  let model_limit = 3145728
+  let configured = 3145731
+  let store = StoreRecord(configured)
+  assert_eq(model_input.limit(), model_limit)
+  assert_eq(
+    private_evidence_record_bytes(model_limit, extent=model_input),
+    Some(4194432),
+  )
+  assert_eq(
+    private_evidence_record_bytes(model_limit + 1, extent=model_input),
+    None,
+  )
+  assert_eq(store.limit(), configured)
+  for bytes in [configured - 1, configured] {
+    assert_eq(private_evidence_record_bytes(bytes, extent=store), Some(4194436))
+  }
+  assert_eq(private_evidence_record_bytes(configured + 1, extent=store), None)
+}
+
+///|
+test "large configured Store extents preserve the signed envelope representation" {
+  let extent = StoreRecord(2147483647)
+  assert_eq(extent.limit(), 1610612637)
+  assert_eq(
+    private_evidence_record_bytes(1610612637, extent~),
+    Some(2147483644),
+  )
+  assert_eq(private_evidence_record_bytes(1610612638, extent~), None)
+  assert_eq(
+    private_evidence_record_bytes(1, extent=StoreRecord(-2147483647)),
+    None,
+  )
+}

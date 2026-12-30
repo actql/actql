@@ -38,6 +38,7 @@ extern "C" fn private_cipher_ffi(
   aad_length : Int32,
   input : Bytes,
   input_length : Int32,
+  maximum_plaintext_bytes : Int32,
   encrypt : Int32,
 ) -> Bytes = "actql_native_private_evidence_cipher"
 

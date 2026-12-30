@@ -13,7 +13,7 @@ fn seal_original_private_evidence(
     return Err(PrivateEvidence(InvalidInput))
   }
   crypto
-  .original_private_evidence_cipher(key, aad, plaintext, true)
+  .original_private_evidence_cipher(key, aad, plaintext, extent.limit(), true)
   .map_err(issue => PrivateEvidence(issue))
   .bind(encrypted => {
     match @publication.encode_private_evidence_envelope(encrypted, extent~) {
@@ -36,6 +36,6 @@ fn open_original_private_evidence(
     return Err(PrivateEvidence(InvalidInput))
   }
   crypto
-  .original_private_evidence_cipher(key, aad, encrypted, false)
+  .original_private_evidence_cipher(key, aad, encrypted, extent.limit(), false)
   .map_err(issue => PrivateEvidence(issue))
 }

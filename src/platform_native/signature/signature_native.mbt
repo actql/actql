@@ -377,6 +377,7 @@ fn Library::private_cipher(
   key : Bytes,
   aad : Bytes,
   input : Bytes,
+  maximum_plaintext_bytes : Int32,
   encrypt : Bool,
 ) -> Result[Bytes, NativePrivateEvidenceIssue] {
   let result = private_cipher_ffi(
@@ -387,6 +388,7 @@ fn Library::private_cipher(
     aad.length(),
     input,
     input.length(),
+    maximum_plaintext_bytes,
     if encrypt {
       1
     } else {

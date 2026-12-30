@@ -39,6 +39,7 @@ pub fn Library::original_private_evidence_cipher(
   key : Bytes,
   aad : Bytes,
   input : Bytes,
+  maximum_plaintext_bytes : Int32,
   seal : Bool,
 ) -> Result[Bytes, NativePrivateEvidenceIssue] {
   let plaintext_bytes = if seal { input.length() } else { input.length() - 28 }
@@ -46,10 +47,11 @@ pub fn Library::original_private_evidence_cipher(
     aad.length() > 0 &&
     aad.length() <= 4096 &&
     plaintext_bytes > 0 &&
-    plaintext_bytes <= 3 * 1048576 else {
+    plaintext_bytes <= maximum_plaintext_bytes &&
+    plaintext_bytes <= 2147483647 - 29 else {
     return Err(InvalidInput)
   }
-  self.private_cipher(key, aad, input, seal)
+  self.private_cipher(key, aad, input, maximum_plaintext_bytes, seal)
 }
 
 ///|
@@ -69,7 +71,8 @@ pub fn Library::seal_private_evidence(
     private_evidence_binding(name, semantic_cid) is Some(aad) else {
     return Err(InvalidInput)
   }
-  let encrypted = match self.private_cipher(key, aad, plaintext, true) {
+  let encrypted = match
+    self.private_cipher(key, aad, plaintext, 1048576, true) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -131,5 +134,11 @@ pub fn Library::open_private_evidence(
     cipher_bytes.length() <= 1048576 else {
     return Err(InvalidInput)
   }
-  self.private_cipher(key, aad, nonce_bytes + cipher_bytes + tag_bytes, false)
+  self.private_cipher(
+    key,
+    aad,
+    nonce_bytes + cipher_bytes + tag_bytes,
+    1048576,
+    false,
+  )
 }

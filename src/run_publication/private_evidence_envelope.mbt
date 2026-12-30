@@ -83,7 +83,10 @@ pub(all) enum PrivateEvidenceExtent {
 pub fn PrivateEvidenceExtent::limit(self : Self) -> Int32 {
   match self {
     StoreRecord(configured) =>
-      configured.min(PrivateEvidenceExtent::ModelInput.limit())
+      // The complete canonical envelope must fit one signed byte extent.
+      configured
+      .max(0)
+      .min((2147483647 - private_evidence_envelope_fixed) / 4 * 3)
     EvidenceLeaf => 1048576
     ModelInput => 3 * 1048576
     OriginalModelState =>
