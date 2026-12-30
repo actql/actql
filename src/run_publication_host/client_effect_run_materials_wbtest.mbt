@@ -401,7 +401,8 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
       ),
     ),
   )
-  let mut quoted_rows = None
+  let mut quote = None
+  let mut construction = None
   let cold = admit_client_effect_run_materials(
     original,
     expected,
@@ -412,13 +413,33 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
     effect_limits,
     expected_request=Some(request),
     before_compilation=Some(input => {
-      quoted_rows = Some(input.sequence.max_rows)
-      Ok(())
+      quote = Some((input.sequence.max_rows, input.components.length()))
+      let codec = {
+        max_facts: limits.max_sequence_steps,
+        max_witnesses: limits.max_sequence_work,
+        max_wire_bytes: limits.max_evidence_bytes,
+        max_nodes: limits.max_evidence_nodes,
+        max_depth: limits.max_evidence_depth,
+      }
+      prepared_client_effect_measurement_storage(input, codec)
+      .bind(_ => {
+        measure_prepared_client_effect_compilation_construction(
+          input, manifests, codec,
+        )
+      })
+      .map(measured => construction = Some(measured))
+      .map_err(_ => Compilation(Encoding))
     }),
     graph=false,
     before_typed_environment=None,
   ).unwrap()
-  assert_eq(quoted_rows, Some(200))
+  assert_eq(quote, Some((200, 0)))
+  assert_true(
+    client_effect_compilation_construction_matches(
+      construction.unwrap(),
+      cold.prepared,
+    ),
+  )
   assert_eq(
     @publication.publication_contract_identity(cold.run_definition),
     expected,

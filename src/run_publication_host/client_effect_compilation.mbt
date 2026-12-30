@@ -297,41 +297,10 @@ fn issue_client_effect_compilation_internal(
   }
   // This private compiler view contains the same graph, source and Effects.
   // It is never returned as an Effect-free preparation or checked again.
-  let value = match infer {
-    None if !infers.is_empty() => {
-      let first = infers[0]
-      guard prepared_client_composed_infer_occurrences(first.owner)
-        is Some(expected) &&
-        expected.length() == infers.length() &&
-        infers.length() > 1 else {
-        return Err(ForeignInferOwner)
-      }
-      for index, component in infers {
-        if !physical_equal(component.owner, first.owner) ||
-          !physical_equal(component.owner.graph, graph) ||
-          !physical_equal(component.owner.source, owner.source) ||
-          component.owner.check_environment_cid != owner.check_environment_cid ||
-          !client_infer_occurrence_matches_plan(expected[index], component) {
-          return Err(ForeignInferOwner)
-        }
-      }
-      first.owner
-    }
-    None => client_effect_program_view(owner)
-    Some(infer) => {
-      guard prepared_client_composed_infer_occurrences(infer.owner)
-        is Some(expected) &&
-        expected.length() == 1 &&
-        client_infer_occurrence_matches_plan(expected[0], infer) else {
-        return Err(ForeignInferOwner)
-      }
-      if !physical_equal(infer.owner.graph, graph) ||
-        !physical_equal(infer.owner.source, owner.source) ||
-        infer.owner.check_environment_cid != owner.check_environment_cid {
-        return Err(ForeignInferOwner)
-      }
-      infer.owner
-    }
+  let value = match
+    client_effect_compilation_original_view(owner, infer, infers) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let serialization = if infer is Some(model) {
     match

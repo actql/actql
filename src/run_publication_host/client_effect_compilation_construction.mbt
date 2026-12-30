@@ -37,9 +37,6 @@ pub fn client_effect_compilation_construction_matches(
 fn client_effect_construction_view(
   input : ClientEffectCompilationConstructionInput,
 ) -> Result[PreparedClientProgram, ClientValuesExecutablePlanIssue] {
-  if input.components.is_empty() {
-    return Err(TaskGraph(UnsupportedGraph))
-  }
   let result = if input.components.length() == 1 {
     client_effect_compilation_original_view(
       input.owner,
