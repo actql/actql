@@ -238,7 +238,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
           reference,
           now,
           observation,
-        ).map(value => value.0)
+        )
+        .map(value => value.0)
+        .map_err(failure => failure.1)
       Err(issue) => Err(SavedState(issue))
     }
   }

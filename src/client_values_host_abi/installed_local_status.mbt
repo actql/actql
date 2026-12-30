@@ -390,7 +390,7 @@ fn[Loan] InstalledStatusAuthorization::release(
 async fn[Loan] InstalledStatusAuthorization::observe(
   self : Self[Loan],
   acquire : async () -> Result[Loan, InstalledLocalRuntimeIssue] noraise,
-  read : async (Loan) -> Result[String, InstalledLocalRuntimeIssue],
+  read : async (Loan) -> Result[String, (String, InstalledLocalRuntimeIssue)],
   release : (Loan) -> Bool,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   let loan = match self.loan {
@@ -405,15 +405,14 @@ async fn[Loan] InstalledStatusAuthorization::observe(
       }
   }
   let result = read(loan)
-  let result = if result is Err(Adoption(OriginalReadContended)) {
+  if result is Err((stage, Adoption(OriginalReadContended) as issue)) {
     installed_operation_with_return(
-      result,
+      Err(issue),
       installed_read_return_result(self.release(release)),
-    )
+    ).map_err(returned => (stage, returned))
   } else {
     result
   }
-  result.map_err(issue => ("watch", issue))
 }
 
 ///|
@@ -455,7 +454,7 @@ async fn read_installed_status_step(
     loan => {
       guard original.journal is Some(current) &&
         physical_equal(current, loan.journal) else {
-        return Err(Adoption(Closed))
+        return Err(("watch", Adoption(Closed)))
       }
       let selected = owner.with_selected_transfer(loan.transfer)
       observe_installed_original_status(
@@ -501,7 +500,7 @@ async fn observe_installed_original_status(
   reference : InstalledLocalRunRef,
   now : () -> Double,
   realization~ : String? = None,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   let selected = Ref(None)
   let read = () => {
     let at = now()
@@ -530,7 +529,9 @@ async fn observe_installed_original_status(
   }
   let observation = match observation {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(SavedState(Unavailable) as issue) =>
+      return Err(("journal_selection", issue))
+    Err(issue) => return Err(("watch", issue))
   }
   project_installed_status_observation(
     original, connection, owner, reference, now, observation,
@@ -560,13 +561,13 @@ async fn project_installed_status_observation(
   observation : @installed_host.NativeSavedRunStatusObservation,
 ) -> Result[
   (String, @publication.RunOwnerObservation?),
-  InstalledLocalRuntimeIssue,
+  (String, InstalledLocalRuntimeIssue),
 ] noraise {
   match observation {
     @installed_host.RetainedStatus(state) =>
-      installed_local_project_saved_status(state).map(wire => {
-        (wire, state.owner_observation())
-      })
+      installed_local_project_saved_status(state)
+      .map(wire => (wire, state.owner_observation()))
+      .map_err(issue => ("watch", issue))
     @installed_host.ReadPublishedStatus(_)
     | @installed_host.ReadModelTerminalStatus => {
       let observed_owner = Ref(None)
@@ -780,6 +781,24 @@ fn InstalledModelAnswerReturn::owns_sibling_read(
 }
 
 ///|
+fn installed_local_status_store_issue(
+  issue : @host.ClientStatusIssue[@installed_host.NativeClientStatusCause],
+) -> (String, InstalledLocalRuntimeIssue) {
+  match issue {
+    StatusAccessDenied => ("watch", Adoption(Journal(AuthorizationDenied)))
+    StatusObservationFailure(StatusAdoption(OriginalReadContended)) =>
+      ("store_observation", Adoption(OriginalReadContended))
+    StatusOriginalUnavailable =>
+      ("store_original_unavailable", SavedState(Unavailable))
+    StatusForeignOriginal => ("store_foreign_original", SavedState(Unavailable))
+    StatusJournalFailure(_) =>
+      ("store_journal_failure", SavedState(Unavailable))
+    StatusCommitUnknown(_) => ("store_commit_unknown", SavedState(Unavailable))
+    _ => ("store_observation", SavedState(Unavailable))
+  }
+}
+
+///|
 async fn refresh_original_publication_status(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
@@ -788,7 +807,7 @@ async fn refresh_original_publication_status(
   now : () -> Double,
   published : Bool,
   observe_owner~ : (@publication.RunOwnerObservation) -> Unit,
-) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] noraise {
   // A resumed Model lends control for its own Run. Its Business Store
   // cannot observe another Run's published manifest. Wait outside both
   // loans, then let with_saved_run reselect the exact Run and current peer.
@@ -805,16 +824,16 @@ async fn refresh_original_publication_status(
       let returned = original.await_installed_original_read_return(journal, () => {
         !busy()
       }) catch {
-        _ => return Err(Adoption(OriginalResourceScopePending))
+        _ => return Err(("watch", Adoption(OriginalResourceScopePending)))
       }
       if returned is Err(issue) {
-        return Err(issue)
+        return Err(("watch", issue))
       }
       guard original.journal is Some(current) &&
         physical_equal(current, journal) &&
         !original.submission_return_blocked() &&
         original.foreground_submission() is None else {
-        return Err(Adoption(OriginalResourceScopePending))
+        return Err(("watch", Adoption(OriginalResourceScopePending)))
       }
     }
   }
@@ -826,7 +845,7 @@ async fn refresh_original_publication_status(
       published=if published { Some(reference) } else { None },
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(("watch", issue))
   }
   let reply = @installed_host.native_local_status_saved_run(
       reference.namespace_id,
@@ -861,7 +880,16 @@ async fn refresh_original_publication_status(
               project(capture, authority, selected, opened.0, opened.1)
             })
           })
-          .map_err(installed_local_status_scope_issue)
+          .map_err(issue => {
+            // This port has not returned evidence for a status Write.
+            match issue {
+              Adoption(OriginalReadContended) =>
+                @host.StatusObservationFailure(
+                  @installed_host.StatusAdoption(OriginalReadContended),
+                )
+              _ => installed_local_status_scope_issue(issue)
+            }
+          })
           .bind(value => value)
         },
         store: () => store.store,
@@ -877,15 +905,15 @@ async fn refresh_original_publication_status(
       observe_owner=Some(observe_owner),
     )
     .map(reply => reply.0)
-    .map_err(issue => {
-      match issue {
-        @host.StatusAccessDenied => Adoption(Journal(AuthorizationDenied))
-        _ => SavedState(Unavailable)
-      }
-    })
-  if owned {
+    .map_err(installed_local_status_store_issue)
+  let (stage, reply) = match reply {
+    Ok(wire) => ("watch", Ok(wire))
+    Err((stage, issue)) => (stage, Err(issue))
+  }
+  let returned = if owned {
     original.return_saved_read(read, reply)
   } else {
     reply
   }
+  returned.map_err(issue => (stage, issue))
 }

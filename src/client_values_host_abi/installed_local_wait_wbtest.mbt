@@ -77,12 +77,19 @@ async test "status and wait retain one answer until the original Read actually c
     acquired.val += 1
     Ok(acquired.val)
   }
-  let read : async (Int32) -> Result[String, InstalledLocalRuntimeIssue] = loan => {
+  let read : async (Int32) -> Result[
+    String,
+    (String, InstalledLocalRuntimeIssue),
+  ] = loan => {
     observed.push(loan)
     if contended.val {
-      Err(Adoption(OriginalReadContended))
+      Err(
+        installed_local_status_store_issue(
+          StatusObservationFailure(StatusAdoption(OriginalReadContended)),
+        ),
+      )
     } else if withdrawn.val {
-      Err(Adoption(Journal(AuthorizationDenied)))
+      Err(("watch", Adoption(Journal(AuthorizationDenied))))
     } else {
       Ok("same Run and revision")
     }
@@ -100,7 +107,7 @@ async test "status and wait retain one answer until the original Read actually c
   contended.val = true
   assert_true(
     authorization.observe(acquire, read, release)
-    is Err(("watch", Adoption(OriginalReadContended))),
+    is Err(("store_observation", Adoption(OriginalReadContended))),
   )
   assert_eq(released, [1])
   contended.val = false
@@ -122,7 +129,7 @@ async test "status and wait retain one answer until the original Read actually c
     authorization.observe(acquire, read, _ => false)
     is Err(
       (
-        "watch",
+        "store_observation",
         OperationAndReturnFailed(
           Adoption(OriginalReadContended),
           Adoption(OriginalResourceScopePending),
@@ -131,6 +138,34 @@ async test "status and wait retain one answer until the original Read actually c
     ),
   )
   assert_eq(acquired.val, 3)
+}
+
+///|
+test "Store status distinguishes unavailability and keeps a pending Commit out of the Read wait" {
+  assert_true(
+    installed_local_status_store_issue(StatusOriginalUnavailable)
+    is ("store_original_unavailable", SavedState(Unavailable)),
+  )
+  assert_true(
+    installed_local_status_store_issue(StatusForeignOriginal)
+    is ("store_foreign_original", SavedState(Unavailable)),
+  )
+  assert_true(
+    installed_local_status_store_issue(
+      StatusJournalFailure(StatusAdoption(OriginalReadContended)),
+    )
+    is ("store_journal_failure", SavedState(Unavailable)),
+  )
+  assert_true(
+    installed_local_status_store_issue(
+      StatusCommitUnknown(Some(StatusAdoption(OriginalReadContended))),
+    )
+    is ("store_commit_unknown", SavedState(Unavailable)),
+  )
+  assert_true(
+    installed_local_status_store_issue(StatusAccessDenied)
+    is ("watch", Adoption(Journal(AuthorizationDenied))),
+  )
 }
 
 ///|
