@@ -800,20 +800,28 @@ test "one completed Unit Result authenticates both joined ports within its full 
   let outputs = targets.map(target => {
     @execution.completed_output(completion, target).unwrap()
   })
-  let commit = (task, output) => {
+  let commit = fn(task, output) raise {
     let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
     let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
     @resources.consume_reserved_attempt(ledger, reservation).unwrap()
-    commit_materialized_task_output(
-      run,
-      task,
-      output,
-      holding,
-      ForeignCandidate,
-      reservation,
-      64L,
-      0L,
-    ).unwrap()
+    match
+      commit_materialized_task_output(
+        run,
+        task,
+        output,
+        holding,
+        ForeignCandidate,
+        reservation,
+        64L,
+        0L,
+      ) {
+      Ok(_) => ()
+      Err(_) =>
+        fail(
+          "Fixture could not commit the checked output of task " +
+          task.to_string(),
+        )
+    }
   }
   commit(0, outputs[0])
   commit(1, outputs[1])
@@ -822,11 +830,28 @@ test "one completed Unit Result authenticates both joined ports within its full 
     captured_model_unit_outputs_match_committed_result(run, 0, 5, originals),
   )
   for task in 2..<6 {
-    captured_task_input(run, task, 16, 4096).unwrap() |> ignore
+    let inputs = [captured_task_input(run, task, 16, 4096).unwrap()]
     if task == 4 {
-      captured_task_input(run, task, 16, 4096, input_index=1).unwrap() |> ignore
+      inputs.push(
+        captured_task_input(run, task, 16, 4096, input_index=1).unwrap(),
+      )
     }
-    commit(task, outputs[task])
+    // Seal the reads from the checked receiving ports on the output evaluated
+    // by the fixture. Evaluation of the whole stage has no physical read
+    // occurrences at its individual task boundaries.
+    guard graph_task_selected_step(graph, task) is Some(step) &&
+      @execution.anchor_completed_output_operation_inputs(
+        outputs[task],
+        step,
+        inputs,
+      )
+      is Some(output) else {
+      fail(
+        "Fixture could not anchor the checked inputs of task " +
+        task.to_string(),
+      )
+    }
+    commit(task, output)
   }
   let slots = captured_model_unit_result_proof_task_slots(run, 0).unwrap()
   assert_eq(slots, 6)
