@@ -6,9 +6,9 @@ fn client_effect_original_source_free_policy_input(
   compilation : ClientEffectCompilation,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[(String, String)?, ClientEffectRunMaterialsIssue] {
-  // A Model component retains its own original execution/dependency policy.
-  // Do not add an unrelated Host-policy alternative to those old materials.
-  if compilation.compiled.infer is Some(_) {
+  if !prepared_client_effect_uses_source_free_serialization_policy(
+      compilation.owner,
+    ) {
     return Ok(None)
   }
   guard compilation.compiled.serialization is Some(component) else {
@@ -23,9 +23,6 @@ fn client_effect_original_source_free_policy_input(
     !physical_equal(owner.source, compilation.owner.source) ||
     owner.check_environment_cid != compilation.owner.check_environment_cid {
     return Err(Compilation(Serialization(UnsupportedGraph)))
-  }
-  if !@strategy.graph_source_free_inputs_complete(owner.graph) {
-    return Ok(None)
   }
   let policy = component.policy
   let cid = @publication.captured_effect_dependency_body_cid(policy)
@@ -72,10 +69,9 @@ fn restore_client_effect_original_source_free_policy(
   @publication.CapturedEffectDependencyBody?,
   ClientEffectRunMaterialsIssue,
 ] {
-  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
-  let required = @strategy.graph_source_free_inputs_complete(graph) &&
-    !prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
-    prepared_client_effect_infer_occurrence(prepared) is None
+  let required = prepared_client_effect_uses_source_free_serialization_policy(
+    prepared,
+  )
   let missing = ClientEffectRunMaterialsIssue::Input(
     MaterialsEvidence("source_free_result_policy"),
   )
@@ -87,5 +83,27 @@ fn restore_client_effect_original_source_free_policy(
         Err(_) => Err(missing)
       }
     _ => Err(missing)
+  }
+}
+
+///|
+/// A generated Content step with no external Source retains the original Host
+/// policy, including when a checked Model output is its producer.
+pub fn prepared_client_effect_uses_source_free_serialization_policy(
+  prepared : PreparedClientEffectComputation,
+) -> Bool {
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  guard @strategy.graph_source_free_inputs_complete(graph) &&
+    !prepared_client_effect_serialization_occurrences(prepared).is_empty() else {
+    return false
+  }
+  match prepared_client_effect_infer_count(prepared) {
+    Some(0) => true
+    Some(1) =>
+      prepared_client_effect_infer_occurrence(prepared).bind(
+        client_terminal_model_content_coordinates,
+      )
+      is Some(_)
+    _ => false
   }
 }

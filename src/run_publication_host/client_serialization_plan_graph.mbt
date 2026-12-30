@@ -227,8 +227,40 @@ fn issue_source_free_client_serialization_plan_graph(
     (include_results && @strategy.graph_program_has_effects(owner.graph)) {
     return Err(UnsupportedGraph)
   }
-  // The explicit Host unknown-provenance policy original is admitted through
-  // the existing owner. A valid CID or a generic dependency body is not enough.
+  issue_client_serialization_plan_graph_with_source_free_policy(
+    owner,
+    task,
+    step,
+    source_free_policy,
+    max_rows,
+    max_bytes,
+    max_preparation_work,
+    sequence_limits,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    include_results~,
+  )
+}
+
+///|
+// The explicit source-free policy binds the generated Content before any
+// dispatch. It never replaces a checked acquired Source closure.
+fn issue_client_serialization_plan_graph_with_source_free_policy(
+  owner : PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  source_free_policy : @publication.CapturedEffectDependencyBody,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_results~ : Bool,
+  model_input~ : ClientTaskFragmentNode? = None,
+) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   let policy = match
     admit_source_free_result_policy_body(
       @publication.captured_effect_dependency_body_cid(source_free_policy),
@@ -253,6 +285,7 @@ fn issue_source_free_client_serialization_plan_graph(
     max_nodes,
     max_depth,
     include_results~,
+    model_input~,
   )
 }
 
@@ -435,8 +468,8 @@ fn issue_acquired_client_serialization_plan_graph(
 }
 
 ///|
-/// The Model relation is the sole original input of this acquired terminal
-/// Content task. The coordinates convey no execution or publication authority.
+/// The Model relation is the sole original input of this terminal Content
+/// task. The coordinates convey no execution or publication authority.
 pub fn client_terminal_model_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {

@@ -3620,6 +3620,8 @@ pub fn prepared_client_effect_task_sequence_limits(PreparedClientEffectComputati
 
 pub fn prepared_client_effect_update_target_count(PreparedClientEffectComputation) -> Int32?
 
+pub fn prepared_client_effect_uses_source_free_serialization_policy(PreparedClientEffectComputation) -> Bool
+
 pub fn prepared_client_graph(PreparedClientProgram) -> @physical_strategy.CheckedDAG
 
 pub fn prepared_client_has_checked_sources(PreparedClientProgram) -> Bool

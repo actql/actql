@@ -173,7 +173,7 @@ fn issue_client_multi_infer_task_plan_graph(
 
 ///|
 /// Pure and Effect consumers share the authenticated Model output edge and
-/// the same acquired Content policy, limits and encoder Plan.
+/// the same Content policy, limits and encoder Plan.
 fn issue_client_terminal_model_content_component(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
@@ -181,6 +181,7 @@ fn issue_client_terminal_model_content_component(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientSerializationTaskComponent?, ClientTaskPlanGraphIssue] {
   guard client_terminal_model_content(components) is Some((model, task, step)) else {
     return Ok(None)
@@ -189,21 +190,44 @@ fn issue_client_terminal_model_content_component(
     is Some((rows, bytes)) else {
     return Err(Serialization(InvalidLimits))
   }
-  issue_acquired_client_serialization_plan_graph(
-    value,
-    task,
-    step,
-    rows,
-    bytes,
-    max_nodes,
-    sequence_limits,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    false,
-    effect_component=@strategy.graph_program_has_effects(value.graph),
-    model_input=Some(model),
-  )
+  let content = if @strategy.graph_source_free_inputs_complete(value.graph) {
+    guard source_free_policy is Some(policy) &&
+      physical_equal(value, model.owner) else {
+      return Err(Serialization(UnsupportedGraph))
+    }
+    issue_client_serialization_plan_graph_with_source_free_policy(
+      value,
+      task,
+      step,
+      policy,
+      rows,
+      bytes,
+      max_nodes,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      include_results=false,
+      model_input=Some(model.output),
+    )
+  } else {
+    issue_acquired_client_serialization_plan_graph(
+      value,
+      task,
+      step,
+      rows,
+      bytes,
+      max_nodes,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      false,
+      effect_component=@strategy.graph_program_has_effects(value.graph),
+      model_input=Some(model),
+    )
+  }
+  content
   .map(content => {
     Some({
       serialization: content,

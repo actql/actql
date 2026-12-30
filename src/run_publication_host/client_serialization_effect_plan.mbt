@@ -87,22 +87,11 @@ fn issue_client_serialization_effect_plan(
     guard source_free_policy is Some(original) else {
       return Err(UnsupportedGraph)
     }
-    let policy = match
-      admit_source_free_result_policy_body(
-        @publication.captured_effect_dependency_body_cid(original),
-        @publication.captured_effect_dependency_body_json(original),
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Generation(Policy(issue)))
-    }
-    return issue_client_serialization_plan_graph_with_policy(
+    return issue_client_serialization_plan_graph_with_source_free_policy(
         owner,
         task,
         step,
-        policy,
+        original,
         bounds[0],
         bounds[1],
         max_nodes,

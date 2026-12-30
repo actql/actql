@@ -208,7 +208,10 @@ fn issue_client_effect_compilation_internal(
   source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   if (infer is Some(_) && !infers.is_empty()) ||
-    (source_free_policy is Some(_) && (infer is Some(_) || !infers.is_empty())) {
+    (
+      source_free_policy is Some(_) &&
+      !prepared_client_effect_uses_source_free_serialization_policy(owner)
+    ) {
     return Err(Serialization(UnsupportedGraph))
   }
   if normalization_profile is Some(inventory) &&
@@ -337,6 +340,7 @@ fn issue_client_effect_compilation_internal(
         max_wire_bytes,
         max_nodes,
         max_depth,
+        source_free_policy~,
       ) {
       Ok(component) => component
       Err(issue) => return Err(Graph(issue))

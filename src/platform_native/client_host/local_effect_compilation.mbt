@@ -314,11 +314,9 @@ pub fn compile_native_local_effect(
     Err(_) => return Err(NormalizationUnavailable)
   }
   let host_policy = native_effect_uses_host_result_policy(prepared)
-  let source_free_policy = if infers.is_empty() &&
-    registered_mapping &&
+  let source_free_policy = if registered_mapping &&
     @host.prepared_client_effect_published_store_selected(prepared) &&
-    !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
-    host_policy {
+    @host.prepared_client_effect_uses_source_free_serialization_policy(prepared) {
     guard values is Some(values) &&
       @host.admit_source_free_result_policy_body(
         values.result_policy_cid,
