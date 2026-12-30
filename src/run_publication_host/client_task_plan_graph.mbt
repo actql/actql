@@ -229,7 +229,7 @@ fn issue_client_terminal_model_content_component(
   )
   .map(content => {
     selected,
-    serialization: content,
+    serialization: { ..content, model_producer: selected.model, },
     input: if selected.direct_model is Some(_) {
       content.output
     } else {

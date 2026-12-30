@@ -194,6 +194,8 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
   const expectedRefusal = 'expectedPreparationRefusal' in testCase ? testCase.expectedPreparationRefusal : undefined;
+  const expectedContent = 'expectedContentBody' in testCase && typeof testCase.expectedContentBody === 'string'
+    ? testCase.expectedContentBody : undefined;
   const document = {file: testCase.program, format: testCase.format, source: testCase.source,
     fixture: {
       modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
@@ -220,7 +222,11 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
       for await (const piece of request) { wire += piece; assert(wire.length <= 32768); }
       checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
       response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'installed-run-shape'});
-      response.end(profile.response);
+      if (expectedContent !== undefined && report.requests === 2) {
+        const final = JSON.parse(profile.response);
+        final.choices[0].message.content = '{"answer":false}';
+        response.end(JSON.stringify(final));
+      } else response.end(profile.response);
     } catch (error) {peerError ??= error; response.destroy();}
   });
 
@@ -401,11 +407,12 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
       available: true, error: undefined});
     assert.deepEqual(cold.rows, rows);
-    if (originalStore) {
-      const cid = 'sha256:' + createHash('sha256').update(originalStore.contents).digest('hex');
+    const contentBody = originalStore?.contents ?? expectedContent;
+    if (contentBody !== undefined) {
+      const cid = 'sha256:' + createHash('sha256').update(contentBody).digest('hex');
       assert.equal(cold.rows.length, 1);
       const {name, content, media_type, size_bytes, row_count} = cold.rows[0];
-      const bytes = Buffer.byteLength(originalStore.contents);
+      const bytes = Buffer.byteLength(contentBody);
       assert.deepEqual(Object.keys(cold.rows[0]).sort(), ['content', 'media_type', 'name', 'row_count', 'size_bytes']);
       assert.deepEqual([name, media_type, Number(size_bytes), Number(row_count)],
         ['one.jsonl', 'application/x-ndjson', bytes, 1]);
@@ -413,8 +420,8 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
         [cid, media_type, bytes]);
     } else {
       assert.deepEqual(cold.rows, testCase.expectedRows);
-      assert.deepEqual(await readdir(destination), []);
     }
+    if (!testCase.store) assert.deepEqual(await readdir(destination), []);
     assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
     assert.deepEqual(journalCounts(journal), beforeCold);
     assert.deepEqual(await verifyStore(), originalStore);
@@ -476,7 +483,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
 }
 
 assert.equal(matrix.cases.length, 27);
-assert.equal(matrix.modelImports.length, 12);
+assert.equal(matrix.modelImports.length, 14);
 const allCases = [...matrix.cases, ...matrix.modelImports];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
 const cases = selection === '--additional-model-imports' ? matrix.modelImports : matrix.cases;

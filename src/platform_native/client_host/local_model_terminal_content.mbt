@@ -85,12 +85,14 @@ fn NativeLocalScheduledContent::finish_model_generation(
   guard self.active is Some((step, limits)) &&
     self.generation is None &&
     self.custody is None &&
-    reads.graphs() is [model] &&
-    reads.completions() is [Some(output)] &&
     physical_equal(reads.compiled(), self.compiled) &&
     physical_equal(reads.definition(), publisher.definition) &&
-    @host.client_compiled_run_serialization(self.compiled) is Some(content) &&
+    @host.client_compiled_run_terminal_model_content(self.compiled)
+    is Some((slot, model, content)) &&
     self.task == content.task &&
+    reads.graphs().get(slot) is Some(original) &&
+    physical_equal(original, model) &&
+    reads.completions().get(slot) is Some(Some(output)) &&
     @local.client_local_content_generation_input(step)
     is Some((input, receipt, encoder)) &&
     @local.client_local_content_generated_backing(step) is Some(backing) else {

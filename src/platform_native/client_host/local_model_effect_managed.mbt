@@ -141,14 +141,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     is Ok(_)
   }
   let content_driver = if self.store_content is Some(content) {
-    guard models
-      .iter()
-      .find_first(work => {
-        @host.client_terminal_model_content_coordinates(work.graph.occurrence)
-        .map(point => point.0 == content.task)
-        .unwrap_or(false)
-      })
-      is Some(producer) &&
+    guard @host.client_compiled_run_terminal_model_content(content.compiled)
+      is Some((slot, model, selected)) &&
+      selected.task == content.task &&
+      models.get(slot) is Some(producer) &&
+      physical_equal(producer.graph, model) &&
       journal.opening is JournalAcquired(original_host) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }

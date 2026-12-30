@@ -173,15 +173,8 @@ fn client_serialization_model_component_matches(
   run : ClientCompiledRun,
   plan : ClientInferPlanGraph,
 ) -> Bool {
-  client_terminal_model_content(client_compiled_run_infers(run))
-  is Some((selected, task, step)) &&
-  physical_equal(selected, plan) &&
-  client_compiled_run_serialization(run) is Some(component) &&
-  (component.task, component.step) == (task, step) &&
-  (
-    !client_serialization_model_output_direct(plan.occurrence, task, step) ||
-    physical_equal(component.input, plan.output)
-  )
+  client_compiled_run_terminal_model_content(run) is Some((_, selected, _)) &&
+  physical_equal(selected, plan)
 }
 
 ///|

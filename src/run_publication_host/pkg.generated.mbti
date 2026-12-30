@@ -752,6 +752,8 @@ pub fn client_compiled_run_static_plan_view(ClientCompiledRun, PreparedClientPro
 
 pub fn client_compiled_run_template(ClientCompiledRun) -> @run_publication.RunEvidenceValue
 
+pub fn client_compiled_run_terminal_model_content(ClientCompiledRun) -> (Int32, ClientInferPlanGraph, ClientSerializationPlanGraph)?
+
 pub fn client_composed_keyed_content_matches_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
 
 pub fn client_composed_keyed_host_inputs_match(@physical_strategy_host.CapturedEffectRunDAG, ClientInferPlanGraph, @physical_resources.Ledger, Array[@execution_query.CapturedInputSource], Array[ClientDirectSourceOriginal], Array[(Int32, Int32, @execution_relation.ProducerRead)]) -> Bool
@@ -3665,6 +3667,8 @@ pub fn prepared_client_graph(PreparedClientProgram) -> @physical_strategy.Checke
 pub fn prepared_client_has_checked_sources(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_has_graph_task_output(PreparedClientProgram) -> Bool
+
+pub fn prepared_client_has_terminal_model_content(PreparedClientProgram) -> Bool
 
 pub fn prepared_client_identity(PreparedClientProgram) -> ClientProgramIdentity
 

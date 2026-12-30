@@ -16,6 +16,7 @@ pub struct ClientSerializationPlanGraph {
   // Keep the issuer's immutable component parts for the same Request compiler.
   // They are not reconstructed from saved wire or a copied Graph holder.
   priv original_graph : ClientTaskPlanGraph
+  priv model_producer : ClientInferPlanGraph?
   priv direct_sources : ClientSerializationDirectSources?
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
@@ -727,24 +728,60 @@ fn client_terminal_model_content(
 }
 
 ///|
+/// A Source route may prepare its original inputs when a checked Model can
+/// feed terminal Content. Compilation decides the unique compiled producer.
+pub fn prepared_client_has_terminal_model_content(
+  prepared : PreparedClientProgram,
+) -> Bool {
+  guard prepared_client_composed_infer_occurrences(prepared)
+    is Some(occurrences) else {
+    return false
+  }
+  occurrences.any(occurrence => {
+    client_terminal_model_content_coordinates(occurrence) is Some(_)
+  })
+}
+
+///|
+fn client_task_terminal_model_content_binding(
+  compilation : ClientTaskCompilation,
+) -> (Int32, ClientInferPlanGraph, ClientSerializationPlanGraph)? {
+  guard compilation.serialization is Some(content) &&
+    content.model_producer is Some(model) &&
+    physical_equal(model.owner, compilation.owner) &&
+    physical_equal(content.owner, compilation.owner) else {
+    return None
+  }
+  for slot, original in compilation.infers {
+    if physical_equal(original, model) {
+      return Some((slot, model, content))
+    }
+  }
+  None
+}
+
+///|
 /// Read the terminal Content component from the same checked Model output.
 /// An upstream serialization prefix belongs to the Model component itself.
 pub fn client_task_compilation_terminal_model_content(
   compilation : ClientTaskCompilation,
 ) -> ClientSerializationPlanGraph? {
-  guard client_terminal_model_content(compilation.infers)
-    is Some((model, task, step)) &&
-    compilation.serialization is Some(content) &&
-    physical_equal(model.owner, compilation.owner) &&
-    physical_equal(content.owner, compilation.owner) &&
-    (content.task, content.step) == (task, step) &&
-    (
-      !client_serialization_model_output_direct(model.occurrence, task, step) ||
-      physical_equal(content.input, model.output)
-    ) else {
-    return None
+  client_task_terminal_model_content_binding(compilation).map(binding => {
+    binding.2
+  })
+}
+
+///|
+/// The producer slot belongs to the compiler's original ordered inventory.
+/// An independently issued Model Graph cannot supply this Content input.
+pub fn client_compiled_run_terminal_model_content(
+  compiled : ClientCompiledRun,
+) -> (Int32, ClientInferPlanGraph, ClientSerializationPlanGraph)? {
+  let tasks = match compiled.compilation {
+    Tasks(original) => original
+    Effects(original) => original.compilation.compiled
   }
-  Some(content)
+  client_task_terminal_model_content_binding(tasks)
 }
 
 ///|
@@ -1487,6 +1524,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       max_rows: rows,
       max_bytes: bytes,
       original_graph,
+      model_producer: None,
       direct_sources,
       graph_nodes: nodes,
       graph_edges: edges,
