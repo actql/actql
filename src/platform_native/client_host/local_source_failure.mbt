@@ -1369,14 +1369,25 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             if returned_models is Some(_) ||
               model_settlement_refusal is Some(_) ||
               start is ResumedModelValuesStart(_) {
-              match
+              // The same terminal CAS below proves a returned ReadAccess
+              // claim. Its Effect packet is not evidence of a Model checkpoint.
+              let confirmed = if stopped_target is Some(_) {
+                run.confirm_terminal_effect_materials(
+                  journal,
+                  operations.reads,
+                  original,
+                  stopped_effect,
+                )
+              } else {
                 run.confirm_model_terminal_materials(
                   journal,
                   operations.reads,
                   original,
                   stopped_effect,
                   initial=start is FirstValuesStart(_),
-                ) {
+                )
+              }
+              match confirmed {
                 Ok(_) => ()
                 Err(issue) => return Err(issue)
               }
@@ -1540,15 +1551,30 @@ fn NativeClientRunRecord::confirm_model_terminal_materials(
       return Err(CustodyLost)
     }
   }
+  if !initial && self.effect_material_originals is Some(_) {
+    guard self.checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      checkpoint.effect_ledger.is_empty() &&
+      checkpoint.unknown_effects.is_empty() else {
+      return Err(CustodyLost)
+    }
+  }
+  self.confirm_terminal_effect_materials(journal, reads, original, effect)
+}
+
+///|
+/// Both returned Target Read and Model stops must match the accepted packet.
+/// Their respective claims are proved by the owning terminal Write.
+fn NativeClientRunRecord::confirm_terminal_effect_materials(
+  self : Self,
+  journal : NativeClientRunJournal,
+  reads : NativeClientJournalReadAccess,
+  original : NativeClientSubmittedIntentRecord,
+  effect : NativeLocalEffectCompilation?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
   match (self.effect_material_originals, effect) {
     (None, None) => Ok(())
-    (Some(wire), Some(effect)) if initial ||
-      (
-        self.checkpoint is Some(checkpoint) &&
-        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-        checkpoint.effect_ledger.is_empty() &&
-        checkpoint.unknown_effects.is_empty()
-      ) =>
+    (Some(wire), Some(effect)) =>
       confirm_stopped_file_effect_materials(
         journal.database,
         reads,

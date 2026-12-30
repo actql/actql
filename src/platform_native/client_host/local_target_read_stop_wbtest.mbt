@@ -173,9 +173,13 @@ fn entered_target_read_test(
 }
 
 ///|
-test "target Source failure and an expired entered generation settle only their original Run" {
-  for expired in [false, true] {
-    let name = "client-target-read-stop-" + expired.to_string()
+test "the original Target Read records Source failure, review capacity or expired entry" {
+  for
+    (name, expired, review_capacity) in [
+      ("client-target-read-stop-source", false, false),
+      ("client-target-read-stop-expired", true, false),
+      ("client-target-read-stop-review", false, true),
+    ] {
     let (fixture, start, clock) = entered_target_read_test(name)
     let { journal, database, request, reference, .. } = fixture
     let operations = journal_test_operation_access(database, [])
@@ -221,9 +225,62 @@ test "target Source failure and an expired entered generation settle only their 
     } else {
       live
     }
-    let (code, message) = NativeLocalFileEffectTerminalFailure::SourceRefused(
-      HttpStatus(503),
-    ).diagnostic()
+    let failure = if review_capacity {
+      let { allowed, definition, .. } = fixture
+      let issued = @host.issue_prepared_client_effect_normalization_materials(
+        allowed,
+        definition,
+        @host.issue_prepared_client_effect_normalization(
+          @host.client_effect_compilation_owner(allowed.compilation),
+        ).unwrap(),
+        request=Some(request),
+        before_body=(_, _, _, _) => true,
+      ).unwrap()
+      let effect = terminal_test_effect(request, allowed, definition, issued)
+      let submission = journal.retained_submission(reference).unwrap().unwrap()
+      original
+      .confirm_terminal_effect_materials(
+        journal,
+        operations.reads,
+        submission,
+        Some(effect),
+      )
+      .unwrap()
+      let foreign = { ..effect, materials_wire: "foreign", }
+      assert_true(
+        original.confirm_terminal_effect_materials(
+          journal,
+          operations.reads,
+          submission,
+          Some(foreign),
+        )
+        is Err(CustodyLost),
+      )
+      assert_true(
+        original.confirm_model_terminal_materials(
+          journal,
+          operations.reads,
+          submission,
+          Some(effect),
+          initial=false,
+        )
+        is Err(CustodyLost),
+      )
+      NativeLocalFileEffectTerminalFailure::ReviewStoreCapacityExceeded
+    } else {
+      NativeLocalFileEffectTerminalFailure::SourceRefused(HttpStatus(503))
+    }
+    let (code, message) = failure.diagnostic()
+    if review_capacity {
+      assert_eq(
+        (code, message),
+        (
+          "ACTQL_E_UNPUBLISHED_RUN", "Saving the Effect review exceeded the Store capacity.",
+        ),
+      )
+    } else {
+      assert_eq(code, "ACTQL_E_SOURCE_HTTP_REJECTED")
+    }
     let wire = @publication.issue_effect_free_unpublished_run_state_wire(
       checkpoint.state.run_id,
       at,
@@ -277,7 +334,8 @@ test "target Source failure and an expired entered generation settle only their 
       expired,
     )
     if !expired {
-      assert_true(settled.wire().contains("ACTQL_E_SOURCE_HTTP_REJECTED"))
+      assert_true(settled.wire().contains(code))
+      assert_true(settled.wire().contains(message))
     }
     assert_true(stop(owner, () => true) is Err(_))
     database.close_checked().unwrap()
