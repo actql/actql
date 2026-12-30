@@ -552,34 +552,6 @@ fn installed_source_free_preparation_matches(
 }
 
 ///|
-/// The same actual Resource admission remains mandatory. Preparation DATA
-/// supplies neither capacity nor authority and cannot replace its original.
-pub fn begin_prepared_installed_managed_source_free_run(
-  admission : @resources.NodeManagedRunAdmission[
-    @publication_host.PreparedClientProgram,
-  ],
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  original : ClientInstalledManagedSourceFreePreparation,
-) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
-  guard original.owner is Pure(owner) &&
-    physical_equal(owner, prepared) &&
-    original.configuration is Some(_) else {
-    return Err(ForeignOriginal)
-  }
-  if original._observed_query_time is Some((_, bound_request)) &&
-    !physical_equal(bound_request, request) {
-    return Err(ForeignOriginal)
-  }
-  let value = match begin_installed_managed_run(admission, prepared, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  value.source_free_preparation = Some(original)
-  Ok(value)
-}
-
-///|
 /// Quote the original acquisitions, if any, and managed sequence inventory
 /// before physical reads. These extents cannot issue or replace the actual
 /// Resource admission, and unsupported downstream families stay unavailable.

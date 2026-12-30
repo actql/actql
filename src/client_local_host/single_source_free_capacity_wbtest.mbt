@@ -1,8 +1,10 @@
 ///|
+let single_source_free_capacity_program : String =
+  #|{"version":"actql/0.1","id":"source-free-capacity","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"rows"}}}}
+
+///|
 fn single_source_free_capacity_prepared(
-  document~ : String = (
-    #|{"version":"actql/0.1","id":"source-free-capacity","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"rows"}}}}
-  ),
+  document~ : String = single_source_free_capacity_program,
 ) -> @publication_host.PreparedClientProgram {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,

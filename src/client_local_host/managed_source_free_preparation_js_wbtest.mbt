@@ -335,77 +335,67 @@ fn check_source_free_task_driver(
 }
 
 ///|
-test "Pure prepared module selects its original factory before Run and never calls the late factory" {
+test "Pure Request selects its original factory before Run and never calls the late factory" {
   for retained_output in [false, true] {
-    let prepared = single_source_free_capacity_prepared()
-    let assets = @publication_host.client_local_product_assets()
-    let contracts = prepare_installed_sequence_contracts(
-      assets.registry,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-    ).unwrap()
+    let (parent, input, prepared) = request_program_body_fixture(
+      text=single_source_free_capacity_program,
+    )
+    let contracts = request_program_module_contracts()
     let prepared_calls = Ref(0)
     let late_calls = Ref(0)
-    let original = prepare_installed_managed_source_free_with_contracts(
-      prepared,
-      contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
-      retained_output~,
-      provider_factory=_ => {
-        prepared_calls.val += 1
-        []
-      },
-    ).unwrap()
-    assert_eq(prepared_calls.val, 1)
-    let selected = original.configuration.unwrap()
-    let quote = installed_effect_requirements(original.limits)
-    ignore(installed_effect_requirements(original.limits))
-    assert_eq(prepared_calls.val, 1)
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared,
       "sha256:" + "a".repeat(64),
       "pure-module-original",
     ).unwrap()
-    // Explicit imported admission ports, not a physical allocator/ACK fixture.
-    let reference = capture_parent_original(
-      publication_test_loader(publication_test_url()),
-      prepared,
-      FixedArray::from_array(quote),
-    )
-    let admission = @resources.prepare_node_managed_run_admission(
-      reference, prepared,
-    ).unwrap()
-    let raw = prepare_installed_zero_acquisition_plan(
-        Pure(prepared),
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-        false,
-      )
-      .to_option()
-      .unwrap()
+    let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      begin_prepared_installed_managed_source_free_run(
-        admission, prepared, request, raw,
-      )
-      is Err(ForeignOriginal),
+      begin_request_program_managed_run(parent, request) is Err(ForeignOriginal),
     )
-    let run = begin_prepared_installed_managed_source_free_run(
-      admission, prepared, request, original,
+    assert_eq(@resources.ledger_usage(parent.ledger), before)
+    prepare_request_program_module_body(
+      parent,
+      input,
+      contracts,
+      manifests=request_program_module_manifests(),
+      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      retained_output~,
+      provider_factory=_ => {
+        prepared_calls.val += 1
+        []
+      },
+    )
+    assert_eq(prepared_calls.val, 1)
+    let original = parent.program_source_free.unwrap()
+    let selected = original.configuration.unwrap()
+    let foreign_program = single_source_free_capacity_prepared(
+      document=single_source_free_capacity_program.replace(
+        old="source-free-capacity",
+        new="foreign-source-free-capacity",
+      ),
+    )
+    let foreign = @publication_host.prepare_source_free_client_request_identity(
+      foreign_program,
+      "sha256:" + "a".repeat(64),
+      "pure-module-original",
     ).unwrap()
+    let funded = @resources.ledger_usage(parent.ledger)
+    assert_true(
+      begin_request_program_managed_run(parent, foreign) is Err(ForeignOriginal),
+    )
+    assert_eq(@resources.ledger_usage(parent.ledger), funded)
+    let run = begin_request_program_managed_run(parent, request).unwrap()
+    assert_true(physical_equal(run.ledger.unwrap(), parent.ledger))
+    assert_true(physical_equal(run.source_free_preparation.unwrap(), original))
     assert_true(
       open_installed_managed_source_free_host(
         run,
         prepared,
         request,
         contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
+        original.values_body,
+        original.fragment_body,
+        original.ordered_body,
         !retained_output,
       )
       is Err(ForeignOriginal),
@@ -416,9 +406,9 @@ test "Pure prepared module selects its original factory before Run and never cal
         prepared,
         request,
         contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
+        original.values_body,
+        original.fragment_body,
+        original.ordered_body,
         retained_output,
         provider_factory=_ => {
           late_calls.val += 1
@@ -444,18 +434,16 @@ test "Pure prepared module selects its original factory before Run and never cal
         prepared,
         request,
         contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
+        original.values_body,
+        original.fragment_body,
+        original.ordered_body,
         retained_output,
       )
       is Err(AlreadyBound),
     )
-    let execution = if retained_output {
-      execute_source_free_local_tasks_guarded(host, 64, 100000, () => true).unwrap()
-    } else {
-      execute_source_free_local_tasks_guarded(host, 64, 100000, () => true).unwrap()
-    }
+    let execution = execute_source_free_local_tasks_guarded(host, 64, 100000, () => {
+      true
+    }).unwrap()
     assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
     assert_true(execution.close())
     retire_installed_managed_run(run).unwrap()
@@ -466,44 +454,32 @@ test "Pure prepared module selects its original factory before Run and never cal
 }
 
 ///|
-test "Pure prepared failed module binding retains the only issued graph until original retirement" {
-  let prepared = single_source_free_capacity_prepared()
-  let assets = @publication_host.client_local_product_assets()
-  let contracts = prepare_installed_sequence_contracts(
-    assets.registry,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
+test "Pure Request failed module binding retains the only issued graph until original retirement" {
+  let (parent, input, prepared) = request_program_body_fixture(
+    text=single_source_free_capacity_program,
+  )
+  let contracts = request_program_module_contracts()
   let calls = Ref(0)
-  let original = prepare_installed_managed_source_free_with_contracts(
-    prepared,
+  prepare_request_program_module_body(
+    parent,
+    input,
     contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
+    manifests=request_program_module_manifests(),
+    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => {
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
+  let original = parent.program_source_free.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
     "pure-module-bind-failure",
   ).unwrap()
-  let reference = capture_parent_original(
-    publication_test_loader(publication_test_url()),
-    prepared,
-    FixedArray::from_array(installed_effect_requirements(original.limits)),
-  )
-  let admission = @resources.prepare_node_managed_run_admission(
-    reference, prepared,
-  ).unwrap()
-  let run = begin_prepared_installed_managed_source_free_run(
-    admission, prepared, request, original,
-  ).unwrap()
+  let run = begin_request_program_managed_run(parent, request).unwrap()
+  assert_true(physical_equal(run.ledger.unwrap(), parent.ledger))
   // This is module registration liveness, not Account/current authority.
   @connector.close_capability_registry(original.configuration.unwrap().registry)
   assert_true(
@@ -512,9 +488,9 @@ test "Pure prepared failed module binding retains the only issued graph until or
       prepared,
       request,
       contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
+      original.values_body,
+      original.fragment_body,
+      original.ordered_body,
       true,
     )
     is Ok(None),
@@ -526,9 +502,9 @@ test "Pure prepared failed module binding retains the only issued graph until or
       prepared,
       request,
       contracts,
-      assets.values,
-      Some(assets.fragment),
-      assets.ordered,
+      original.values_body,
+      original.fragment_body,
+      original.ordered_body,
       true,
     )
     is Err(AlreadyBound),
