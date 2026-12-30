@@ -1,6 +1,16 @@
 ///|
 #cfg(target="js")
-test "Saved preparation refusal requires RunRead independently of the current Write" {
+test "Fresh and saved preparation refusals require RunRead independently of Write" {
+  for denied_at_record in [false, true] {
+    check_preparation_refusal_current_run_read(denied_at_record)
+  }
+}
+
+///|
+#cfg(target="js")
+fn check_preparation_refusal_current_run_read(
+  denied_at_record : Bool,
+) -> Unit raise {
   let (intent, _, prepared) = source_policy_preparation()
   let (capture, close, scope, wire) = open_source_policy_https_test(prepared)
   defer close()
@@ -25,6 +35,9 @@ test "Saved preparation refusal requires RunRead independently of the current Wr
       let reference = prepare_native_client_submission_reference(
         epoch, "refusal-read-only-withdrawal",
       ).unwrap()
+      if denied_at_record {
+        account.val = denied
+      }
       let write = capture
         .admit_configured_https_write_in_original_read(
           principal,

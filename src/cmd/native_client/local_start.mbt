@@ -284,10 +284,10 @@ async fn local_submission_start(
       Ok(RefusedPreparation(record, false)) =>
         local_stop_saved_preparation_refusal(capture, settings, scope, record)
       Ok(RefusedPreparation(record, true)) => {
-        guard @local_host.native_local_submission_record_phase(record)
-          is PreparationRefused(code, classification) else {
-          stop("LocalSubmissionAcceptanceUnknown")
-        }
+        let refusal = local_read_preparation_refusal(
+          capture, settings, scope, record,
+        )
+        let (code, classification) = refusal.problem
         if business.model_compilation
           is Err(ConfirmedRefusal(issue, (original, _))) &&
           original == code {

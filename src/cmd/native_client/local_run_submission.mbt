@@ -268,12 +268,12 @@ fn observe_local_submission_candidate(
 }
 
 ///|
-fn[T] local_stop_saved_preparation_refusal(
+fn local_read_preparation_refusal(
   capture : @local_host.NativeLocalJournalCapture,
   settings : LocalHostSettings,
   scope : String,
   record : @local_host.NativeClientSubmittedIntentRecord,
-) -> T raise ClientStop {
+) -> @local_host.NativeLocalSavedPreparationRefusal raise ClientStop {
   guard capture.read_saved_preparation_refusal_in_original_read(
       record,
       scope,
@@ -284,6 +284,17 @@ fn[T] local_stop_saved_preparation_refusal(
     is Ok(refusal) else {
     stop("LocalSubmissionAuthorizationDenied")
   }
+  refusal
+}
+
+///|
+fn[T] local_stop_saved_preparation_refusal(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  scope : String,
+  record : @local_host.NativeClientSubmittedIntentRecord,
+) -> T raise ClientStop {
+  let refusal = local_read_preparation_refusal(capture, settings, scope, record)
   local_stop_recorded_preparation_refusal(refusal.problem.0, refusal.problem.1)
 }
 
