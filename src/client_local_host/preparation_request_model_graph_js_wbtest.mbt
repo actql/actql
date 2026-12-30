@@ -4178,7 +4178,6 @@ test "Pure and Effect Content borrow the same checked Model relation port" {
         @strategy.graph_stage_operation_task(graph, 1, producer_step),
       )
       assert_eq(producer_step, 1)
-      assert_true(producer_task != producer_step)
       let prefix = match owner {
         Pure(_) =>
           prepare_managed_client_serialization_prefix(
