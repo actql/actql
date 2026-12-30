@@ -1,13 +1,17 @@
 ///|
 fn run_scope_fixture(
-  tasks~ : Bool = false,
+  fixed_limits~ : Bool = false,
+  document~ : String = run_materials_document,
 ) -> (
   ClientPreparationContext,
   ClientPreparationMaterial,
   ClientCompiledRun,
   @publication.PublicationContract,
 ) {
-  let (prepared, fixture, _) = local_values_invocation_fixture(tasks)
+  let (prepared, fixture, _) = local_values_invocation_fixture(
+    fixed_limits,
+    document~,
+  )
   let reference = prepare_client_submission_reference_record(
     admit_client_submission_epoch_token(original_submission_token).unwrap(),
     "start",
@@ -22,7 +26,7 @@ fn run_scope_fixture(
   ).unwrap()
   let intent = prepare_client_submitted_intent(
     "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
-    Json::string(run_materials_document).stringify() +
+    Json::string(document).stringify() +
     "},\"parameters\":null}",
     65536,
     8192,
@@ -84,8 +88,8 @@ fn run_scope_fixture(
 
 ///|
 test "run scope binds the original attempt, prepared bytes, submitted document and current reviewer before any Run" {
-  for tasks in [false, true] {
-    let (context, material, compiled, _) = run_scope_fixture(tasks~)
+  for fixed_limits in [false, true] {
+    let (context, material, compiled, _) = run_scope_fixture(fixed_limits~)
     let artifact = material.artifact
     let prepared = @publication.run_evidence_value_identity(compiled.prepared)
     assert_true(artifact.checkpoint.run_definition_cid() is None)
@@ -345,7 +349,14 @@ test "Run scope recovery accepts only the exact signed pair and original compila
     }),
   )
   let at = material.artifact.checkpoint.created_at
-  let (other, _, different, _) = run_scope_fixture(tasks=true)
+  // A different task budget can produce the same prepared original.
+  let (other, _, different, _) = run_scope_fixture(
+    document=run_materials_document.replace(old="{\"id\":2}", new="{\"id\":3}"),
+  )
+  assert_not_eq(
+    @publication.run_evidence_value_identity(compiled.prepared),
+    @publication.run_evidence_value_identity(different.prepared),
+  )
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
   let policy = issue_client_local_run_retention_policy(profile, at).unwrap()
   assert_true(material.matches_compilation(compiled, policy, at))
@@ -387,7 +398,15 @@ test "Run scope recovery accepts only the exact signed pair and original compila
       context.reference,
       None,
       2L,
-      Some((other.request, cid)),
+      Some((other.request, definition_cid)),
+    ),
+  )
+  assert_false(
+    completed.matches_submission(
+      context.reference,
+      None,
+      2L,
+      Some((context.request, cid)),
     ),
   )
   assert_false(
