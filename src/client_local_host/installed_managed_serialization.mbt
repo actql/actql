@@ -53,42 +53,27 @@ fn prepare_installed_managed_serialization(
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  let (whole_inputs, retained_inputs) = match whole_plan {
-    None => (0, 0)
+  let whole_inputs = match whole_plan {
+    None => 0
     Some(plan) => {
       guard model is None &&
         physical_equal(plan.prepared, prepared) &&
         physical_equal(plan.request, request) &&
         plan.serialization is Some(selected) &&
-        physical_equal(selected, component) else {
+        physical_equal(selected, component) &&
+        !plan.whole_sources.is_empty() &&
+        plan.captures.is_empty() &&
+        @publication_host.client_serialization_plan_direct_occurrences(
+          component, prepared,
+        )
+        is Some(occurrences) &&
+        @publication_host.client_direct_acquisition_occurrence_count(
+          occurrences,
+        ) ==
+        plan.whole_sources.length() else {
         return Err(ForeignOriginal)
       }
-      let whole = plan.whole_sources.length()
-      if whole > 0 {
-        guard plan.captures.is_empty() &&
-          @publication_host.client_serialization_plan_direct_occurrences(
-            component, prepared,
-          )
-          is Some(occurrences) &&
-          @publication_host.client_direct_acquisition_occurrence_count(
-            occurrences,
-          ) ==
-          whole else {
-          return Err(ForeignOriginal)
-        }
-        (whole, whole)
-      } else {
-        guard plan.captures.length() == 1 &&
-          @publication_host.client_serialization_plan_direct_occurrences(
-            component, prepared,
-          )
-          is Some(occurrences) &&
-          @publication_host.client_direct_acquisition_binding_at(occurrences, 0)
-          is Some(CaptureTask(0)) else {
-          return Err(ForeignOriginal)
-        }
-        (0, plan.captures.length())
-      }
+      plan.whole_sources.length()
     }
   }
   guard physical_equal(component.owner, prepared) &&
@@ -100,7 +85,7 @@ fn prepare_installed_managed_serialization(
     ) &&
     (
       @publication_host.prepared_client_acquisition_count(prepared) ==
-      retained_inputs ||
+      whole_inputs ||
       (
         model is Some(_) &&
         @publication_host.prepared_client_acquisition_count(prepared) == 1
@@ -353,41 +338,6 @@ pub fn start_installed_managed_terminal_serialization(
       )
   }
   prefix.map(prefix => (selected, prefix, demand))
-}
-
-///|
-fn installed_managed_query_serialization_capture_matches(
-  owner : ClientInstalledManagedRun,
-  selected : ClientInstalledManagedSerializationPreparation,
-  capture : @row_source_host.RowSourceCapture,
-  ledger : @resources.Ledger,
-) -> Bool {
-  guard owner.original is Some(original) &&
-    physical_equal(original, owner) &&
-    owner.content is SerializationContent(current) &&
-    physical_equal(current, selected) &&
-    owner.captured_preparation is Some(plan) &&
-    selected.whole_plan is Some(expected) &&
-    physical_equal(plan, expected) &&
-    physical_equal(plan.prepared, selected.prepared) &&
-    physical_equal(plan.request, selected.request) &&
-    physical_equal(owner.request, selected.request) &&
-    plan.whole_sources.is_empty() &&
-    plan.captures is [capacity] &&
-    owner.reads is [Some(read)] &&
-    owner.ledger is Some(current_ledger) &&
-    physical_equal(current_ledger, ledger) &&
-    read.ledger is Some(read_ledger) &&
-    physical_equal(read_ledger, ledger) &&
-    read.requirement is Some(observed) &&
-    physical_equal(observed, capacity.requirement) &&
-    read.acquisition is Some(acquisition) &&
-    capacity.acquisition is Some(expected_acquisition) &&
-    physical_equal(acquisition, expected_acquisition) &&
-    read.run is Some(run) else {
-    return false
-  }
-  @row_source_host.check_row_query_capture_run(capture, run)
 }
 
 ///|
@@ -740,27 +690,17 @@ fn start_installed_managed_serialization_prefix_owned(
           None
         }
         Some(capture) => {
-          guard owner.captured_preparation is Some(plan) &&
+          guard selected.whole_plan is None &&
+            owner.captured_preparation is Some(plan) &&
             physical_equal(plan.prepared, prepared) &&
             physical_equal(plan.request, selected.request) &&
             plan.captures.length() == 1 else {
             return Err(ForeignOriginal)
           }
           let capacity = plan.captures[0]
-          let requirement = if selected.whole_plan is Some(_) {
-            guard installed_managed_query_serialization_capture_matches(
-              owner, selected, capture, ledger,
-            ) else {
-              return Err(ForeignOriginal)
-            }
-            @row_source_host.row_capture_original_borrowed_requirement(
-              capture, ledger,
-            )
-          } else {
-            @row_source_host.row_capture_original_prefix_requirement(
-              capture, ledger,
-            )
-          }
+          let requirement = @row_source_host.row_capture_original_prefix_requirement(
+            capture, ledger,
+          )
           guard requirement is Some(requirement) &&
             physical_equal(requirement, capacity.requirement) else {
             return Err(ForeignOriginal)
@@ -899,17 +839,11 @@ fn start_installed_managed_serialization_prefix_owned(
               // Bindings can reenter the original capture verifier. This
               // reservation-specific check keeps Source and prefix on the
               // same Ledger; a failed callback never permits a replacement.
-              let current_requirement = if selected.whole_plan is Some(_) {
-                @row_source_host.row_capture_original_borrowed_requirement(
-                  capture, ledger,
-                )
-              } else {
-                @row_source_host.row_capture_original_prefix_requirement(
-                  capture,
-                  ledger,
-                  prefix=Some(reservation),
-                )
-              }
+              let current_requirement = @row_source_host.row_capture_original_prefix_requirement(
+                capture,
+                ledger,
+                prefix=Some(reservation),
+              )
               guard current_requirement is Some(current_requirement) &&
                 physical_equal(current_requirement, requirement) &&
                 owner.captured_preparation is Some(current) &&
@@ -1001,25 +935,6 @@ fn start_installed_managed_serialization_prefix_owned(
               physical_equal(current, plan) &&
               plan.captures.length() == 1 &&
               physical_equal(plan.captures[0], capacity) else {
-              return Err(ForeignOriginal)
-            }
-          }
-          if selected.whole_plan is Some(_) &&
-            original_capture is Some((capture, _, capacity, _)) {
-            guard @row_source_host.row_capture_original_borrowed_requirement(
-                capture, ledger,
-              )
-              is Some(requirement) &&
-              physical_equal(requirement, capacity.requirement) &&
-              check_installed_managed_run_original(owner, ledger, preparation)
-              is Ok(_) &&
-              installed_managed_query_serialization_capture_matches(
-                owner, selected, capture, ledger,
-              ) &&
-              owner.serialization_prefix is Some(current) &&
-              physical_equal(current, prefix) &&
-              @resources.reservation_open(reservation) &&
-              !@resources.reservation_pending(reservation) else {
               return Err(ForeignOriginal)
             }
           }

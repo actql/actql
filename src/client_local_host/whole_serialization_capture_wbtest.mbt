@@ -294,7 +294,7 @@ test "terminal Content uses the actual completed Whole producer across checked s
 }
 
 ///|
-test "terminal Content retains the narrow original Query acquisition stage" {
+test "terminal Content uses the installed original Query occurrence" {
   let text = "FROM records |> WHERE id > 0 |> SELECT id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'ids.jsonl', max_rows = 10, max_bytes = 1024) |> RESULT file"
   let prepared = set_output_expression_prepared(text~, format=@frontend.Text)
   guard @publication_host.prepared_client_serialization_occurrences(prepared)
@@ -318,33 +318,86 @@ test "terminal Content retains the narrow original Query acquisition stage" {
     "sha256:" + "a".repeat(64),
     "query-content-capture",
   ).unwrap()
+  let direct = @publication_host.client_serialization_plan_direct_occurrences(
+    component, prepared,
+  ).unwrap()
+  let (stage, ordinal, task) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_binding_at(direct, 0),
+    Some(CaptureTask(task)),
+  )
   assert_true(
-    select_installed_source_input(prepared, request, 0, 0).unwrap()
+    select_installed_source_input(prepared, request, stage, ordinal).unwrap()
     is @sourceviews.QueryRoute(_),
   )
-  let original = original_row_requirement(prepared)
-  let acquisition = original_row_acquisition_fixture(original)
-  let capacity = installed_row_capture_capacity(acquisition).unwrap()
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let plan = prepare_installed_managed_query_serialization_source_plan(
-    prepared, request, component, capacity, 4096L, 4096L, contracts,
+  let original = prepare_local_query_occurrence_requirement(
+    prepared,
+    direct,
+    0,
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
   ).unwrap()
-  assert_true(plan.configuration is None && plan.whole_sources.is_empty())
-  assert_true(physical_equal(plan.captures[0], capacity))
-  assert_true(physical_equal(plan.captures[0].requirement, original))
-  let foreign = set_output_expression_prepared(text~, format=@frontend.Text)
-  let foreign_capacity = installed_row_capture_capacity(
-    original_row_acquisition_fixture(original_row_requirement(foreign)),
-  ).unwrap()
+  let acquisition = original_row_acquisition_fixture(original)
+  let capacity = installed_row_capture_capacity(acquisition).unwrap()
+  assert_true(physical_equal(capacity.requirement, original))
   assert_true(
-    prepare_installed_managed_query_serialization_source_plan(
-      prepared, request, component, foreign_capacity, 4096L, 4096L, contracts,
+    @publication_host.client_query_requirement_matches_original_query_time(
+      prepared,
+      stage,
+      ordinal,
+      capacity.requirement,
+      None,
+      request,
+    ),
+  )
+  assert_true(
+    prepare_local_query_occurrence_requirement(
+      prepared,
+      direct,
+      1,
+      contracts,
+      source_query_original_values,
+      Some(source_query_original_fragment),
+      None,
     )
-    is Err(ForeignOriginal),
+    is Err(MissingStage),
+  )
+  let foreign = set_output_expression_prepared(text~, format=@frontend.Text)
+  let foreign_requirement = original_row_requirement(foreign)
+  assert_eq(
+    @planning.query_requirement_cid(foreign_requirement),
+    @planning.query_requirement_cid(original),
+  )
+  assert_false(
+    @publication_host.client_query_requirement_matches_original_query_time(
+      prepared,
+      stage,
+      ordinal,
+      foreign_requirement,
+      None,
+      request,
+    ),
+  )
+  assert_true(
+    prepare_local_query_occurrence_requirement(
+      foreign,
+      direct,
+      0,
+      contracts,
+      source_query_original_values,
+      Some(source_query_original_fragment),
+      None,
+    )
+    is Err(Sequences),
   )
 }
