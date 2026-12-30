@@ -31,7 +31,8 @@ const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project
 const settlementFixture = new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href;
 const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
-  (selection === undefined || selection === '--additional-model-imports' || selection === '--terminal-parity') &&
+  (selection === undefined || selection === '--additional-model-imports' || selection === '--terminal-parity' ||
+    selection === '--public-run-naming') &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -65,9 +66,16 @@ const [project, phase, document, format, reference, checkpointId, checkpointKind
   entry, hostKey, certificate, settlementFixture] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
+let accountAvailable = true;
+const explanationRequests = [];
 let host, server, client;
 const read = async path => JSON.parse(await readFile(path, 'utf8'));
 const signal = () => AbortSignal.timeout(Number(deadline));
+const controlsFile = 'naming-controls.json';
+const namedRun = (input, options) => format === 'json' ? client.run(input, options) : client.run(input, {...options, format});
+function pendingId(state) {
+  return state.checkpoint?.checkpoint_id ?? state.checkpoint?.id;
+}
 let value;
 try {
   if (entry === 'https') {
@@ -77,9 +85,15 @@ try {
     host = await openInstalledRemoteHttpHost({directory: project,
       authenticate: token => token === 'Bearer installed-shape' ? principal : undefined,
       authorization: {principal, connection: 'cli', realization: 'source-free-values',
-        currentAccount: subject => subject === principal ? account : undefined,
+        currentAccount: subject => accountAvailable && subject === principal ? account : undefined,
         observe(name) {if (name === 'physical_start_reserved') physicalStarts++;}}});
-    server = createServer({key: await readFile(hostKey), cert: await readFile(certificate)}, host.handler);
+    server = createServer({key: await readFile(hostKey), cert: await readFile(certificate)}, (request, response) => {
+      const operation = request.url?.split('?')[0].split('/').at(-1);
+      if (operation === 'run-plan' || operation === 'run-explanation' || operation === 'run-explanation-context') {
+        explanationRequests.push(operation);
+      }
+      return host.handler(request, response);
+    });
     const listening = once(server, 'listening');
     server.listen(0, '127.0.0.1');
     await listening;
@@ -99,6 +113,16 @@ try {
     value = await client.check(input, format === 'json' ? {kind: 'program', scope: 'bound_input'}
       : {kind: 'text', format, scope: 'bound_input'});
     assert.equal(physicalStarts, 0);
+  } else if (phase === 'named-control-status') {
+    const records = await read(controlsFile);
+    value = await Promise.all(records.map(async ({ref, state}) => {
+      const run = await client.attach(ref);
+      assert.deepEqual(run.ref, ref);
+      const cold = await run.status();
+      assert.deepEqual(cold, state);
+      return {ref, state: cold};
+    }));
+    assert.equal(physicalStarts, 0);
   } else {
     const submissionRef = await read(reference);
     let submitted, refusal;
@@ -114,6 +138,24 @@ try {
         assert.deepEqual(error.outcome.submissionRef, submissionRef);
         refusal = error.outcome;
       }
+    } else if (phase === 'named-submit') {
+      for (const removed of ['start', 'startSource', 'plan']) assert.equal(typeof client[removed], 'undefined');
+      const source = await readFile(document, 'utf8');
+      const input = format === 'json' ? JSON.parse(source) : source;
+      const original = {submissionRef, attemptId: 'naming-original', parameters: {}};
+      const options = format === 'json' ? {kind: 'program', parameters: {}}
+        : {kind: 'aql', format, parameters: {}};
+      assert((await client.explain(input, options)).plan);
+      const concurrent = await Promise.allSettled([namedRun(input, original), namedRun(input, original)]);
+      const [first, duplicate] = concurrent.map(reply => {
+        if (reply.status === 'rejected') throw reply.reason;
+        return reply.value;
+      });
+      assert.deepEqual(duplicate.ref, first.ref);
+      const other = format === 'json' ? {...input, id: input.id + '-other'} : source.replace('id = 1', 'id = 2');
+      assert.notDeepEqual(other, input);
+      await assert.rejects(namedRun(other, {...original, attemptId: 'naming-conflict'}), {code: 'SubmissionConflict'});
+      submitted = first;
     }
     const lookup = await client.lookupSubmission(submissionRef);
     if (phase === 'submit-refusal') {
@@ -126,7 +168,9 @@ try {
       assert.equal(lookup.kind, 'ready', JSON.stringify(lookup));
       if (submitted) assert.deepEqual(submitted.ref, lookup.admission.ref);
       const run = await client.attach(lookup.admission.ref);
-      if (phase === 'approve' || phase === 'cut-after-settlement') {
+      let revoked;
+      let verifyReplacedCheckpoint;
+      if (phase === 'approve' || phase === 'named-approve' || phase === 'named-control' || phase === 'cut-after-settlement') {
         const {items} = await client.checkpoints({checkpointId});
         assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [[checkpointKind, checkpointId]]);
         const store = checkpointKind === 'effect_set';
@@ -134,31 +178,110 @@ try {
           ? join(process.env.HOME, '.config', 'actql', ${JSON.stringify(projectFileStoreReviewer.privateKeyFile)})
           : join(project, 'source/direct-model-reviewer-key.pem');
         const key = createPrivateKey(await readFile(keyFile));
-        const answer = await signCheckpointAnswer(items[0], 'approved', {
+        let signatures = 0;
+        const signer = {
           keyId: store ? ${JSON.stringify(projectFileStoreReviewer.keyId)} : 'direct-model-reviewer-key',
           reviewerId: store ? ${JSON.stringify(projectFileStoreReviewer.id)} : 'direct-model-reviewer',
-          authorityScopeCid: run.ref.authorityScopeCid, sign: bytes => sign(null, bytes, key),
-        });
-        if (phase === 'cut-after-settlement') {
-          const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
-          const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
-          assert.match(resolutionCid, /^sha256:[0-9a-f]{64}$/u);
-          stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
-            writeSync(1, JSON.stringify({boundary, ...detail, runId, ref: run.ref, resolutionCid}) + '\n');
-            process.exit(77);
-          }});
+          authorityScopeCid: run.ref.authorityScopeCid, sign: bytes => {signatures++; return sign(null, bytes, key);},
+        };
+        if (phase === 'named-control') {
+          const source = await readFile(document, 'utf8');
+          const sibling = nonce => namedRun(source, {submissionRef: client.newSubmission({nonce}), parameters: {}});
+          const waiting = async original => {
+            const state = await original.wait({signal: signal()});
+            assert.equal(state.status, 'waiting_checkpoint');
+            assert.equal(state.control?.physical_stop, 'confirmed');
+            assert(pendingId(state));
+            return pendingId(state);
+          };
+          const rejected = await sibling('naming-reject');
+          const rejectedId = await waiting(rejected);
+          assert.notDeepEqual(rejected.ref, run.ref);
+          await assert.rejects(run.approve(rejectedId, {signer, signal: signal()}), {code: 'CheckpointUnavailable'});
+          assert.equal(signatures, 0);
+          const ownSigner = {...signer, authorityScopeCid: rejected.ref.authorityScopeCid};
+          assert.deepEqual((await rejected.reject(rejectedId, {signer: ownSigner, signal: signal()})).results
+            .map(item => [item.status, item.decision]), [['committed', 'rejected']]);
+          assert.equal(signatures, 1);
+          const rejectedState = await rejected.wait({until: 'terminal', signal: signal()});
+          await assert.rejects(rejected.approve(rejectedId, {signer: ownSigner, signal: signal()}), {code: 'CheckpointUnavailable'});
+          assert.equal(signatures, 1);
+          if (entry === 'https') {
+            const before = await run.status();
+            try {
+              await assert.rejects(run.approve(checkpointId, {signal: signal(), signer: {...signer, sign(bytes) {
+                const signature = signer.sign(bytes);
+                accountAvailable = false;
+                return signature;
+              }}}), {code: 'CheckpointAnswerDenied'});
+            } finally {accountAvailable = true;}
+            assert.equal(signatures, 2);
+            assert.deepEqual(await run.status(), before);
+            revoked = 'CheckpointAnswerDenied';
+          }
+          const cancelled = await sibling('naming-cancel');
+          await waiting(cancelled);
+          assert.equal((await cancelled.cancel({signal: signal()})).kind, 'accepted');
+          const cancelledState = await cancelled.wait({until: 'terminal', signal: signal()});
+          for (const stopped of [rejectedState, cancelledState]) {
+            assert.equal(stopped.status, 'cancelled');
+            assert.equal(stopped.control?.physical_stop, 'confirmed');
+            assert.equal(stopped.result_available, false);
+          }
+          assert.equal((await run.status()).status, 'waiting_checkpoint');
+          value = {stopped: [{ref: rejected.ref, state: rejectedState}, {ref: cancelled.ref, state: cancelledState}], revoked};
+        } else {
+          let resolution;
+          if (phase === 'named-approve') {
+            resolution = await run.approve(checkpointId, {signer, signal: signal()});
+            if (nextCheckpoint === 'true') {
+              verifyReplacedCheckpoint = async state => {
+                assert.equal(state.status, 'waiting_checkpoint');
+                assert.notEqual(pendingId(state), checkpointId);
+                const count = signatures;
+                await assert.rejects(run.approve(checkpointId, {signer, signal: signal()}), {code: 'CheckpointUnavailable'});
+                assert.equal(signatures, count);
+                assert.deepEqual(await run.status(), state);
+              };
+            }
+          } else {
+            const answer = await signCheckpointAnswer(items[0], 'approved', signer);
+            if (phase === 'cut-after-settlement') {
+              const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
+              const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
+              assert.match(resolutionCid, /^sha256:[0-9a-f]{64}$/u);
+              stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
+                writeSync(1, JSON.stringify({boundary, ...detail, runId, ref: run.ref, resolutionCid}) + '\n');
+                process.exit(77);
+              }});
+            }
+            resolution = await client.resolveCheckpoints([answer]);
+          }
+          assert.deepEqual(resolution.results.map(item => [item.status, item.decision]), [['committed', 'approved']]);
         }
-        assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => [item.status, item.decision]),
-          [['committed', 'approved']]);
       }
-      const state = phase === 'cold' ? await run.status() : phase === 'reconcile'
-        ? await run.reconcile({signal: signal()})
-        : await run.wait({...(phase === 'approve' && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
-          signal: signal()});
-      assert.notEqual(phase, 'cut-after-settlement', 'The child must stop at the first durable settlement');
-      const rows = state.status === 'succeeded' ? await run.result('answer').all({signal: signal()}) : undefined;
-      if (phase === 'cold') assert.equal(physicalStarts, 0);
-      value = {state, rows, ref: run.ref};
+      if (phase !== 'named-control') {
+        const state = phase === 'cold' || phase === 'named-cold' ? await run.status() : phase === 'reconcile'
+          ? await run.reconcile({signal: signal()})
+          : await run.wait({...(phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
+            signal: signal()});
+        assert.notEqual(phase, 'cut-after-settlement', 'The child must stop at the first durable settlement');
+        await verifyReplacedCheckpoint?.(state);
+        const rows = state.status === 'succeeded' ? await run.result('answer').all({signal: signal()}) : undefined;
+        if (phase === 'cold') assert.equal(physicalStarts, 0);
+        let savedExplanation;
+        if (phase.startsWith('named-') && state.status === 'succeeded') {
+          if (phase === 'named-cold') assert.equal(physicalStarts, 0);
+          assert.equal(typeof run.plan, 'undefined');
+          const observed = explanationRequests.length;
+          savedExplanation = await run.explain({signal: signal()});
+          assert.equal(savedExplanation.version, 'actql-run-explanation-view/0.1');
+          assert.deepEqual(savedExplanation.run_ref, run.ref);
+          assert(savedExplanation.plan_view);
+          if (entry === 'https') assert.deepEqual(explanationRequests.slice(observed), ['run-explanation']);
+        }
+        value = {state, rows, ref: run.ref, savedExplanation};
+      }
     }
   }
 } finally {
@@ -188,7 +311,8 @@ const terminalCases = [
 ] as const;
 type TerminalCase = typeof terminalCases[number];
 type CrossCheck = TerminalCase | {cause: 'saved-response'; recoverWith: 'cli' | 'sdk'}
-  | {cause: 'preparation'; code: string};
+  | {cause: 'preparation'; code: string}
+  | {cause: 'public-run-naming'};
 type State = {run_id: string; revision: number; status: string;
   control?: {revision: number; physical_stop: string};
   checkpoint?: {id?: string; checkpoint_id?: string; kind?: string};
@@ -202,6 +326,7 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   storage?: ReturnType<typeof journalCounts>;
   failedModelApproval?: {before: ReturnType<typeof observeModelApproval>; after: ReturnType<typeof observeModelApproval>};
+  namingControls?: {stopped: {ref: Ref; state: State}[]; revoked?: string};
   crossCheck?: {
     kind: CrossCheck['cause']; stop?: string; status?: string; revision?: number;
     sent: number; entries: number; settlements: number; extraSends: number;
@@ -284,6 +409,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
   const lateRefusal = crossCheck?.cause === 'preparation';
+  const naming = crossCheck?.cause === 'public-run-naming';
   const expectedRefusal = lateRefusal ? crossCheck.code
     : 'expectedPreparationRefusal' in testCase ? testCase.expectedPreparationRefusal : undefined;
   const expectedContent = 'expectedContentBody' in testCase && typeof testCase.expectedContentBody === 'string'
@@ -346,6 +472,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       if (expectedExit !== 0 && (error as {code?: number | string}).code === expectedExit) {
         return (error as {stdout: string}).stdout;
       }
+      report.phase = phase;
       throw error;
     }
   }
@@ -505,13 +632,39 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       await verifyFailedRun(finish, original);
       return;
     }
-    const submitted = entry === 'cli' ? await native('submit', 'run', ...input, ...selection,
-      '--operation-attempt-id', 'installed-shape') : await sdk('submit');
+    let cliNamedArgs: string[] | undefined;
+    const cliInline = ['--source', source, '--format', document.format, '--json'];
+    if (naming && entry === 'cli') {
+      await writeFile(join(project, 'naming-parameters.json'), '{}\n', {flag: 'wx'});
+      cliNamedArgs = [...selection, '--params', 'naming-parameters.json', '--operation-attempt-id', 'installed-shape',
+        '--request-id', 'installed-shape', '--request-name', 'installed-shape', ...(testCase.store ? ['--stop-before', 'commit'] : [])];
+      const explanation = await native('explain-before-run', 'explain', ...input,
+        '--params', 'naming-parameters.json', '--explanation-json');
+      assert.equal(explanation.plan.provider_io, 0);
+      const help = await child('command-help', [...nativeArgs, '--help'], project);
+      assert.doesNotMatch(help, /^\s+start\s{2,}/mu);
+      await assert.rejects(native('removed-aql-file', 'aql', '--program-file', document.file),
+        (error: {code?: number}) => error.code === 1);
+      await assert.rejects(native('removed-aql-named', 'aql', 'SELECT 42 AS n', '--request-id', 'installed-shape'),
+        (error: {code?: number}) => error.code === 1);
+      if (document.format !== 'json') {
+        await assert.rejects(native('inline-without-format', 'run', '--source', source, '--json', ...cliNamedArgs),
+          (error: {code?: number}) => error.code === 1);
+        await assert.rejects(native('both-input-kinds', 'run', '--source', source, ...input, ...cliNamedArgs),
+          (error: {code?: number}) => error.code === 1);
+      }
+      assert.equal(journalCounts(journal).client_runs, 0);
+    }
+    const firstInline = naming && testCase.store && document.format === 'aql';
+    const submitted = entry === 'cli' ? await native('submit', 'run', ...(firstInline ? cliInline : input),
+      ...(cliNamedArgs ?? [...selection, '--operation-attempt-id', 'installed-shape']))
+      : await sdk(naming ? 'named-submit' : 'submit', 'submit');
     let state: State = entry === 'cli' ? submitted : submitted.state;
     assert(state.run_id);
     report.runId = state.run_id;
     report.lastState = terminal(state);
     let rows = submitted.rows;
+    let savedExplanation = submitted.savedExplanation;
     let ref: Ref;
     if (entry === 'cli') {
       const saved = await lookup('submitted-lookup');
@@ -522,6 +675,43 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       ref = submitted.ref;
     }
     assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+    if (naming) {
+      if (entry === 'cli') {
+        assert(cliNamedArgs);
+        const explainSaved = (phase: string) => native(phase, 'explain', '--run', state.run_id, '--json');
+        const before = await explainSaved('explain-original-run');
+        const replayInput = firstInline || document.format === 'json' ? input : cliInline;
+        const replays = await Promise.allSettled(['replay-first', 'replay-overlap'].map(label =>
+          native(label, 'run', ...replayInput, ...cliNamedArgs)));
+        for (const replay of replays) {
+          if (replay.status === 'rejected') throw replay.reason;
+          assert.deepEqual(replay.value, submitted);
+        }
+        assert.deepEqual(await explainSaved('explain-replayed-run'), before);
+        assert.deepEqual((await lookup('replayed-lookup')).ref, ref);
+        const competingInputs = document.format === 'json' ? [] : [
+          ['different-body', '--source', source.replace('id = 1', 'id = 2'), '--format', document.format],
+          ['different-format', '--program-file', document.file],
+        ];
+        for (const [label, ...competing] of competingInputs) {
+          await assert.rejects(native(label!, 'run', ...competing, '--json', ...cliNamedArgs),
+            (error: {code?: number; stderr?: string}) =>
+              error.code === 1 && Boolean(error.stderr?.includes('LocalSubmissionIntentConflict')));
+        }
+      } else if (testCase.store) {
+        const checkpoint = state.checkpoint?.id ?? state.checkpoint?.checkpoint_id;
+        assert(checkpoint);
+        const controls: NonNullable<Report['namingControls']> = await sdk('named-control', 'named-control',
+          {checkpoint, kind: 'model_invocation', nextCheckpoint: false});
+        if (entry === 'https') assert.equal(controls.revoked, 'CheckpointAnswerDenied');
+        await writeFile(join(project, 'naming-controls.json'), canonicalText(controls.stopped), {flag: 'wx'});
+        assert.deepEqual(await sdk('named-control-status'), controls.stopped);
+        report.namingControls = controls;
+      }
+      assert.equal(report.requests, 0);
+      assert.equal(journalCounts(journal).client_effect_row_receipt, 0);
+      assert.deepEqual(await readdir(destination), []);
+    }
     if (finish?.at === 'approve' || crossCheck?.cause === 'saved-response') {
       assert.equal(state.status, 'waiting_checkpoint');
       assert.equal(state.control?.physical_stop, 'confirmed');
@@ -616,11 +806,12 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       if (entry === 'cli') {
         state = await native('approve-' + index, 'approve', checkpoint, '--signer', reviewer, '--wait', '--json');
       } else {
-        const answer = await sdk('approve', 'approve-' + index, {checkpoint, kind: 'model_invocation',
+        const answer = await sdk(naming ? 'named-approve' : 'approve', 'approve-' + index, {checkpoint, kind: 'model_invocation',
           nextCheckpoint: index + 1 < testCase.expectedPosts.length || testCase.store});
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
+        savedExplanation = answer.savedExplanation;
       }
       pendingApproval = undefined;
       report.lastState = terminal(state);
@@ -639,10 +830,12 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       if (entry === 'cli') {
         state = await native('approve-effect', 'approve', checkpoint, '--wait', '--json');
       } else {
-        const answer = await sdk('approve', 'approve-effect', {checkpoint, kind: 'effect_set', nextCheckpoint: false});
+        const answer = await sdk(naming ? 'named-approve' : 'approve', 'approve-effect',
+          {checkpoint, kind: 'effect_set', nextCheckpoint: false});
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
+        savedExplanation = answer.savedExplanation;
       }
       effectApproval = checkpoint;
       report.lastState = terminal(state);
@@ -653,18 +846,24 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.equal(report.requests, testCase.expectedPosts.length);
     assert.ifError(peerError);
     const beforeCold = journalCounts(journal);
-    assert.equal(beforeCold.client_runs, 1);
+    assert.equal(beforeCold.client_runs, 1 + (report.namingControls?.stopped.length ?? 0));
     assert.equal(beforeCold.client_model_call_originals, testCase.expectedPosts.length);
     assert.equal(beforeCold.client_model_call_settlements, testCase.expectedPosts.length);
     const requestsBeforeCold = report.requests;
     const originalStore = await verifyStore();
     if (entry === 'cli') rows = await nativeRows('first-published-result', state.run_id);
     const cold = entry === 'cli' ? {state: await native('cold', 'status', state.run_id, '--json'),
-      rows: await nativeRows('cold-result', state.run_id)} : await sdk('cold');
+      rows: await nativeRows('cold-result', state.run_id)} : await sdk(naming ? 'named-cold' : 'cold', 'cold');
     const saved = await lookup('cold-lookup');
     assert.equal(lookupPhase(saved), 'ready');
     assert.deepEqual(saved.admission?.ref ?? saved.ref, ref);
-    if (entry !== 'cli') assert.deepEqual(cold.ref, ref);
+    if (entry !== 'cli') {
+      assert.deepEqual(cold.ref, ref);
+      if (naming) {
+        assert(savedExplanation);
+        assert.deepEqual(cold.savedExplanation, savedExplanation);
+      }
+    }
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
       available: true, error: undefined});
     assert.deepEqual(cold.rows, rows);
@@ -692,6 +891,11 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     report.verified = {approvals: answered.size, ...(effectApproval ? {effectApproval} : {}),
       cold: terminal(cold.state), rows: cold.rows,
       writes: testCase.store ? 1 : 0, coldAdditionalRequests: report.requests - requestsBeforeCold};
+    if (naming) {
+      report.crossCheck = {kind: 'public-run-naming', status: cold.state.status, stop: cold.state.control?.physical_stop,
+        revision: cold.state.revision, sent: report.requests, entries: Number(beforeCold.client_model_call_originals),
+        settlements: Number(beforeCold.client_model_call_settlements), extraSends: report.requests - requestsBeforeCold};
+    }
     report.phase = 'complete';
   } catch (error) {
     report.failure = {phase: report.phase, problem: diagnostic(error), peer: peerError && diagnostic(peerError)};
@@ -767,7 +971,7 @@ async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck
   }
   return report.crossCheck;
 }
-if (selection !== '--terminal-parity') {
+if (selection !== '--terminal-parity' && selection !== '--public-run-naming') {
   await Promise.all((['cli', 'sdk'] as const).map(async entry => {
     for (const testCase of cases) await observeCase(entry, testCase);
   }));
@@ -805,6 +1009,18 @@ if (selection === '--additional-model-imports' || selection === '--terminal-pari
     observeCase('sdk', result, {cause: 'preparation', code: 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE'}),
   ]);
   assert.equal(reports.length - start, 28);
+}
+if (selection === '--additional-model-imports' || selection === '--public-run-naming') {
+  const runNaming = {cause: 'public-run-naming'} as const;
+  for (const [name, entries] of [
+    ['c-m0-w0', ['cli', 'sdk', 'https']],
+    ['b-m0-w0', ['cli', 'sdk', 'https']],
+    ['c-m1-w1', ['cli', 'sdk', 'https']],
+  ] as const) {
+    const testCase = matrix.cases.find(candidate => candidate.name === name);
+    assert(testCase);
+    await Promise.all(entries.map(entry => observeCase(entry, testCase, runNaming)));
+  }
 }
 await writeFile(join(scratch.path, 'report.json'), JSON.stringify({sourceSha, reports}, null, 2) + '\n');
 if (failures.length) throw new AggregateError(failures, 'Installed Run shapes did not all complete');
