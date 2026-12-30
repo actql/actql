@@ -512,6 +512,7 @@ fn InstalledLocalSubmission::original_model_execution(
   InstalledLocalSubmissionIssue,
 ] {
   let request = selection.request
+  let durability = journal.journal_durability()
   let adopted = Ref(None)
   let result_policy_cid = "sha256:" +
     @sha.hex(@utf8.encode(assets.result_policy))
@@ -638,21 +639,23 @@ fn InstalledLocalSubmission::original_model_execution(
                 })
               })
           }
-          // Submit releases the original admission only after any deferred
-          // terminal Write is confirmed by close_request.
+          // The submitter returns this original admission only after cleanup.
+          // Deferred terminal work can already have returned the live Read.
           guard @installed_host.native_client_submitted_run_admission(accepted)
-            is Some(admitted) else {
+            is Some(admitted) &&
+            durability is Some(original_durability) else {
             return Err(PublicationUnavailable)
           }
-          installed_local_ready_reply(
-            journal,
+          installed_local_ready_outcome_for_journal(
+            original_durability,
             admitted,
-            submitted,
+            submitted.reference,
             input.intent(),
             selection.namespace_id,
             @host.client_request_authority_scope_cid(request),
-            "recorded",
-          )
+          ).map(outcome => {
+            installed_local_submit_reply(submitted, "recorded", outcome)
+          })
         })
       })
     },

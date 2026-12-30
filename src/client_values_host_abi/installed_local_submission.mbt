@@ -306,20 +306,18 @@ fn InstalledLocalSubmission::close_work(
     let effect_request = self.effect_work.filter(work => {
       !work.generated_content_pending_return()
     })
-    if !self.entered &&
-      (
-        self.parent is Some(_) ||
-        (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
-        self.work is Some(_) ||
-        self.work_failure is Some(_) ||
-        effect_request is Some(_) ||
-        self.file.has_work() ||
-        self.model.has_work()
-      ) {
+    if self.parent is Some(_) ||
+      (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
+      self.work is Some(_) ||
+      self.work_failure is Some(_) ||
+      effect_request is Some(_) ||
+      self.file.has_work() ||
+      self.model.has_work() {
+      let (entered, result) = self.scope.resume_cleanup()
+      self.entered = entered
       require_installed_local_submission(
-        self.scope.enter().map_err(issue => RequestScope(issue)),
+        result.map_err(issue => RequestScope(issue)),
       )
-      self.entered = true
     }
     if effect_request is Some(work) {
       work.read_lifetime.stop()
@@ -1014,6 +1012,23 @@ fn installed_local_ready_outcome(
   namespace_id : String,
   scope : String,
 ) -> Result[Json, InstalledLocalSubmissionIssue] {
+  guard journal.journal_durability() is Some(durability) else {
+    return Err(PublicationUnavailable)
+  }
+  installed_local_ready_outcome_for_journal(
+    durability, admitted, submitted, intent, namespace_id, scope,
+  )
+}
+
+///|
+fn installed_local_ready_outcome_for_journal(
+  durability : @host.ClientJournalDurability,
+  admitted : @installed_host.NativeClientSubmittedRunAdmission,
+  submitted : @installed_host.NativeClientSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+  namespace_id : String,
+  scope : String,
+) -> Result[Json, InstalledLocalSubmissionIssue] {
   let reference = @json.parse(
     @installed_host.native_client_submission_reference_wire(submitted),
   ) catch {
@@ -1023,9 +1038,6 @@ fn installed_local_ready_outcome(
   let revision = @installed_host.native_client_submitted_run_admission_revision(
     admitted,
   )
-  guard journal.journal_durability() is Some(durability) else {
-    return Err(PublicationUnavailable)
-  }
   @host.client_run_admission(namespace_id, scope, run, revision, durability~)
   .map(admission => {
     let reply : Json = {

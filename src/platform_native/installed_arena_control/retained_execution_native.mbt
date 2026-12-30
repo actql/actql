@@ -461,6 +461,34 @@ pub fn InstalledArenaHost::enter_domain_retained_execution_cleanup(
 }
 
 ///|
+/// Recover the original cleanup frame without reopening it for ordinary work.
+/// The returned duty remains active when physical entry was not acknowledged.
+pub fn InstalledArenaHost::resume_domain_retained_execution_cleanup(
+  self : InstalledArenaHost,
+  record : InstalledArenaRetainedExecution,
+) -> (Bool, Result[Unit, InstalledArenaRetainedExecutionIssue]) {
+  let scope = match self.observe_domain_retained_execution_scope(record) {
+    Ok(scope) => Ok(scope)
+    Err(_) => self.observe_domain_retained_execution_cleanup_scope(record)
+  }
+  let scope = match scope {
+    Ok(scope) => Ok(scope)
+    Err(primary) =>
+      match self.finish_domain_retained_execution_failed_entry_cleanup(record) {
+        Ok(_) => self.observe_domain_retained_execution_cleanup_scope(record)
+        Err(_) => Err(primary)
+      }
+  }
+  let result = match scope {
+    Ok(@resources.RetainedReadEntered) => Ok(())
+    Ok(@resources.RetainedReadUnentered) =>
+      self.enter_domain_retained_execution_cleanup(record)
+    Err(issue) => Err(issue)
+  }
+  (record.active, result)
+}
+
+///|
 /// Consumers first retire their own retained outputs/Store and managed aliases.
 /// C-context ACK is independent of the original report, parent loan and FD.
 // New-entry-only projection of the existing close prefix, not another cleanup

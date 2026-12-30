@@ -46,6 +46,19 @@ pub fn[I] InstalledLocalRequestScope::enter(
 }
 
 ///|
+pub fn[I] InstalledLocalRequestScope::resume_cleanup(
+  self : Self[I],
+) -> (Bool, Result[Unit, InstalledLocalRequestScopeIssue]) {
+  guard self.execution is Some(execution) else {
+    return (false, Err(Host(@bootstrap.Unavailable)))
+  }
+  let (active, result) = self.host.resume_domain_retained_execution_cleanup(
+    execution,
+  )
+  (active, result.map_err(issue => Execution(issue)))
+}
+
+///|
 pub fn[I] InstalledLocalRequestScope::leave(
   self : Self[I],
 ) -> Result[Unit, InstalledLocalRequestScopeIssue] {

@@ -219,9 +219,11 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
   // Replacing the control snapshot does not retire an escaped old snapshot.
   assert_true(host.close_domain_retained_execution(execution) is Err(_))
   assert_false(execution.physical_retired || execution.closed)
-  host
-  .enter_domain_retained_execution_cleanup(execution)
-  .retained_execution_value("retained cleanup: same original frame")
+  let (cleanup_active, cleanup) = host.resume_domain_retained_execution_cleanup(
+    execution,
+  )
+  assert_true(cleanup_active)
+  cleanup.retained_execution_value("retained cleanup: same original frame")
   retained_cleanup_observation_foreign_controls(host, execution)
   assert_eq(
     host
@@ -231,6 +233,9 @@ fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise 
   )
   assert_true(host.observe_domain_retained_execution_scope(execution) is Err(_))
   assert_true(host.enter_domain_retained_execution_cleanup(execution) is Err(_))
+  assert_true(
+    host.resume_domain_retained_execution_cleanup(execution) is (true, Ok(_)),
+  )
   assert_true(host.borrow_domain_retained_execution_ledger(execution) is Err(_))
   assert_true(host.enter_domain_retained_execution(execution) is Err(_))
   snapshot.val = None
@@ -302,19 +307,20 @@ fn retained_failed_entry_cleanup_case(
   )
   assert_true(host.close_domain_retained_execution(execution) is Err(_))
   assert_true(host.leave_domain_retained_execution(execution) is Err(_))
-  host.finish_domain_retained_execution_failed_entry_cleanup(execution).unwrap()
-  assert_true(!execution.active && execution.scope_failed && execution.closing)
+  assert_true(
+    host.resume_domain_retained_execution_cleanup(execution) is (true, Ok(_)),
+  )
+  assert_true(execution.active && execution.scope_failed && execution.closing)
   assert_false(
     execution.physical_retired || execution.closed || execution.reported,
   )
   assert_eq(
     host.observe_domain_retained_execution_cleanup_scope(execution).unwrap(),
-    @resources.RetainedReadUnentered,
+    @resources.RetainedReadEntered,
   )
   assert_true(host.enter_domain_retained_execution(execution) is Err(_))
   assert_true(host.borrow_domain_retained_execution_ledger(execution) is Err(_))
   // A genuinely entered cleanup frame cannot be discharged by this port.
-  host.enter_domain_retained_execution_cleanup(execution).unwrap()
   assert_true(
     host.finish_domain_retained_execution_failed_entry_cleanup(execution)
     is Err(_),
