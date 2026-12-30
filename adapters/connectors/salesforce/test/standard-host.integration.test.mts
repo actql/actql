@@ -289,7 +289,9 @@ test('published Salesforce observations and query aliases are checked before pro
         if (change === 'unpublished alias target') alias.sourceRef = 'connector://crm-main/Unpublished__c#records';
         if (change === 'duplicate alias across publications') {
           const second = JSON.parse(await readFile(join(setup.root, 'source-profile-other.json'), 'utf8'));
-          alias.name = second.queryAliases[0].name;
+          const [other] = second.queryAliases;
+          assert.notEqual(alias.sourceRef, other.sourceRef);
+          alias.name = other.name;
         }
         await writeFile(setup.profilePath, JSON.stringify(profile));
       }
@@ -301,13 +303,17 @@ test('published Salesforce observations and query aliases are checked before pro
         // HTTP installations resolve the visible aliases when Check borrows the
         // current Account. Neither input may select a provider at this boundary.
         const {client} = await setup.openAdopted('local');
-        const check = () => client.check(`SELECT Id FROM ${alias.name}`,
+        const checked = await client.check(`SELECT Id FROM ${alias.name}`,
           {kind: 'text', scope: 'bound_input', format: 'aql-text'});
+        assert(checked.outcome === 'completed');
         if (change === 'duplicate alias across publications') {
-          await assert.rejects(check(), {code: 'ClientHostFailure'});
+          assert.deepEqual(checked.report.scope, {kind: 'bound_input'});
+          assert.equal(checked.report.verdict, 'invalid');
+          assert.deepEqual(checked.report.coverage, {limits: [], unresolved: []});
+          assert.deepEqual(checked.report.reasons, [{code: 'query_invalid'}]);
+          assert.deepEqual(checked.report.requirements, []);
+          assert.deepEqual(checked.report.runnable, {verdict: 'no', reasons: [{code: 'query_invalid'}]});
         } else {
-          const checked = await check();
-          assert(checked.outcome === 'completed');
           assert.equal(checked.report.verdict, 'undetermined');
           assert.deepEqual(checked.report.coverage.unresolved,
             [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
