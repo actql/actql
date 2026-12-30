@@ -55,7 +55,13 @@ test "installed Effect requirements retain the checked Effect owner without a pu
     None,
   ).unwrap()
   let prepared = installed_effect_managed_fixture()
-  assert_true(installed_managed_owner_shape_supported(Effect(prepared), false))
+  assert_true(
+    installed_managed_owner_shape_supported(
+      Effect(prepared),
+      BuiltModels([]),
+      NoEffectContent,
+    ),
+  )
   let limits = installed_effect_managed_run_requirements(
     prepared,
     [],
@@ -83,7 +89,6 @@ test "installed Effect requirements do not relabel ordinary work as a Mock Model
     None,
   ).unwrap()
   let prepared = installed_effect_managed_fixture()
-  assert_true(!installed_managed_owner_shape_supported(Effect(prepared), true))
   assert_true(
     installed_effect_mock_model_run_requirements(
       prepared,
@@ -134,7 +139,7 @@ test "installed Effect quotes the checked 200-row Values demand for Compute" {
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
-    false,
+    BuiltModels([]),
   ).unwrap()
   assert_eq(original.capacity_plan.admitted_rows, 200)
 }

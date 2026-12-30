@@ -3029,20 +3029,19 @@ test "plain acquired Model original occurrence gate does not widen ordinary purp
   let foreign_holder = borrow_request_model_plan_input(foreign, foreign_input).unwrap()
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let (other, _) = request_model_graph_inputs(foreign_prepared)
-  assert_false(installed_managed_run_shape_supported(prepared, false))
-  assert_false(installed_managed_run_shape_supported(prepared, true))
+  assert_false(installed_managed_run_purpose_supported(prepared))
   assert_true(
     installed_managed_owner_shape_supported(
       Pure(prepared),
-      true,
-      model_occurrence=Some(occurrence),
+      CheckedModels([occurrence]),
+      NoEffectContent,
     ),
   )
   assert_false(
     installed_managed_owner_shape_supported(
       Pure(prepared),
-      true,
-      model_occurrence=Some(other),
+      CheckedModels([other]),
+      NoEffectContent,
     ),
   )
   let before = request_preparation_accounting(parent)
@@ -3697,10 +3696,12 @@ priv struct RequestTwoModelPlanFixture {
 
 ///|
 fn request_two_model_plan_fixture(
+  document : String,
+  terminal_content : ClientTerminalModelContentPorts?,
   current~ : () -> Bool = () => true,
 ) -> RequestTwoModelPlanFixture raise {
   let (parent, input, prepared) = request_model_input_fixture(
-    authored=Some(request_two_model_document()),
+    authored=Some(document),
     model_copies=2,
     current~,
   )
@@ -3736,7 +3737,8 @@ fn request_two_model_plan_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-    model_content_policy_wire=None,
+    model_content_policy_wire=terminal_content.map(_ =>
+      request_graph_policy_wire),
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -3771,7 +3773,7 @@ fn request_two_model_plan_fixture(
         Err(@connector.ComputeUnsupported)
       })
     }),
-    terminal_content=None,
+    terminal_content~,
   )
   {
     parent,
@@ -3789,8 +3791,145 @@ fn request_two_model_plan_fixture(
 }
 
 ///|
+test "checked Pure and Effect Model shape uses the original order and the final Content port" {
+  let (environment, _) = effect_model_plan_source()
+  let head =
+    #|{"version":"actql/0.1","id":"installed-model-content-shape","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":1,"text":"sample"}]},"as":"items"}
+  let effect =
+    #|,"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"row_count","set":{"Name":{"field":"row_count"}}}}}
+  let ordinary_effect =
+    #|,"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"id","set":{"Name":{"field":"id"}}}}}
+  let end =
+    #|}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  for count in 0..<=3 {
+    let model_start =
+      #|,{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"sample"}}},"as":"model
+    let mut author = head
+    for index in 0..<count {
+      author = author + model_start + index.to_string() + "\"}"
+    }
+    let result_from = if count == 0 {
+      "items"
+    } else {
+      "model" + (count - 1).to_string()
+    }
+    for content in [false, true] {
+      let publication = if content {
+        author +
+        (
+          #|,{"serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"rows":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
+        )
+      } else {
+        author +
+        "],\"results\":{\"rows\":{\"from\":\"" +
+        result_from +
+        "\",\"fields\":[\"id\"]}}"
+      }
+      let pure = @publication_host.prepare_effect_free_client_program(
+        publication + end,
+        Json,
+        environment,
+        None,
+        @publication_host.client_standard_program_preparation_limits(),
+      ).unwrap()
+      let effect_owner = @publication_host.prepare_client_effect_computation(
+        Unsubmitted,
+        publication + (if content { effect } else { ordinary_effect }) + end,
+        Json,
+        environment,
+        None,
+        [],
+        @publication_host.client_standard_effect_computation_limits(),
+      ).unwrap()
+      for
+        owner in (
+          [Pure(pure), Effect(effect_owner)] : Array[ClientLocalSequenceOwner]) {
+        let occurrences = installed_owner_model_occurrences(owner).unwrap()
+        assert_eq(occurrences.length(), count)
+        assert_eq(
+          installed_managed_owner_shape_supported(
+            owner,
+            CheckedModels(occurrences),
+            NoEffectContent,
+          ),
+          !content || count > 0,
+        )
+        let limits = @publication_host.client_standard_pure_compilation_limits()
+        let graphs = occurrences.map(occurrence => {
+          let (_, execution) = request_model_graph_inputs(
+            occurrence.owner,
+            selected=Some(occurrence),
+          )
+          @publication_host.issue_installed_client_composed_infer_plan_graph(
+            occurrence,
+            execution,
+            @publication_host.prepared_client_values_sequence_limits(
+              occurrence.owner,
+            ),
+            limits.max_wire_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+          ).unwrap()
+        })
+        assert_eq(
+          installed_managed_owner_shape_supported(
+            owner,
+            BuiltModels(graphs),
+            NoEffectContent,
+          ),
+          !content || count > 0,
+        )
+        if count > 1 {
+          let reversed = occurrences.copy()
+          reversed.swap(0, count - 1)
+          assert_false(
+            installed_managed_owner_shape_supported(
+              owner,
+              CheckedModels(reversed),
+              NoEffectContent,
+            ),
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+test "terminal Content follows the original Model selected from the complete Request" {
+  let document =
+    #|{"version":"actql/0.1","id":"terminal-dependent-model-content","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}},{"id":"main","inputs":{"items":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"items","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"original"}}},"as":"first"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"outcome"}}},"as":"second"},{"select":["outcome","value"],"as":"projected"},{"serialize":{"format":"jsonl","fields":["outcome","value"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => Ok(true),
+    },
+    retain: (_, _) => abort("unexpected Content start in preparation"),
+  }
+  let f = request_two_model_plan_fixture(document, Some(ports))
+  let (index, original, _) = @publication_host.client_compiled_run_terminal_model_content(
+    f.compiled,
+  ).unwrap()
+  assert_eq(index, 1)
+  assert_true(physical_equal(original, f.graphs[index]))
+  assert_eq(f.module_entries, [0, 1])
+  assert_false(
+    installed_managed_owner_shape_supported(
+      Pure(f.prepared),
+      BuiltModels([f.graphs[1], f.graphs[0]]),
+      NoEffectContent,
+    ),
+  )
+  assert_true(f.selected_module.model_local_requirements(f.prepared) is Some(_))
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
 test "two Model Request adopts one module and all original scopes with one aggregate demand and child first retirement" {
-  let f = request_two_model_plan_fixture()
+  let f = request_two_model_plan_fixture(request_two_model_document(), None)
   let {
     parent,
     input,
@@ -4034,7 +4173,7 @@ test "two Model Request adopts one module and all original scopes with one aggre
 test "two Model Plan current mutation refuses changed original read partition and preserves its failed construction for abort" {
   let armed = Ref(false)
   let retained = [7L, 9L]
-  let f = request_two_model_plan_fixture(current=() => {
+  let f = request_two_model_plan_fixture(request_two_model_document(), None, current=() => {
     if armed.val {
       retained[0] = -1L
     }

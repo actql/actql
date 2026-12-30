@@ -379,9 +379,7 @@ fn prepare_installed_zero_acquisition_plan(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  mock_model : Bool,
-  model~ : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  models : ClientInstalledModelShape,
   content~ : ClientInstalledEffectContentPreparation? = None,
   source_free_max_work~ : Int32? = None,
   query_time~ : (
@@ -400,10 +398,8 @@ fn prepare_installed_zero_acquisition_plan(
   let graph = installed_managed_owner_graph(owner)
   if !installed_managed_owner_shape_supported(
       owner,
-      mock_model,
-      model~,
-      model_graphs~,
-      content~,
+      models,
+      installed_effect_content_shape(content),
     ) ||
     @strategy.graph_captured_prefix(graph) != 0 ||
     !@strategy.graph_source_free_inputs_complete(graph) {

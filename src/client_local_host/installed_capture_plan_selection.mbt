@@ -68,7 +68,7 @@ pub fn prepare_installed_capture_plan_for_sources(
     values,
     fragment,
     ordered,
-    false,
+    BuiltModels([]),
     source_capacities,
     direct_occurrences=Some(direct),
     retained_output~,

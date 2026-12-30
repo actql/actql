@@ -192,140 +192,86 @@ pub(all) enum ClientInstalledManagedRunIssue {
 }
 
 ///|
-fn installed_managed_run_purpose_supported(
-  prepared : @publication_host.PreparedClientProgram,
-) -> Bool {
-  installed_managed_run_shape_supported(prepared, false)
+priv enum ClientInstalledModelShape {
+  CheckedModels(Array[@publication_host.ClientInferOccurrence])
+  BuiltModels(Array[@publication_host.ClientInferPlanGraph])
 }
 
 ///|
-// Purpose is selected by a fixed entry, not by caller DATA. The shared shape
-// calculation does not convert a Source/Compute admission into a Model one.
-fn installed_managed_run_shape_supported(
-  prepared : @publication_host.PreparedClientProgram,
-  mock_model : Bool,
-) -> Bool {
-  installed_managed_owner_shape_supported(Pure(prepared), mock_model)
+priv enum ClientInstalledEffectContentShape {
+  NoEffectContent
+  BoundEffectContent(ClientInstalledEffectContentPreparation)
 }
 
 ///|
-fn installed_managed_owner_shape_supported(
-  owner : ClientLocalSequenceOwner,
-  mock_model : Bool,
-  model~ : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
-  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
-  model_occurrences~ : Array[@publication_host.ClientInferOccurrence]? = None,
-  content~ : ClientInstalledEffectContentPreparation? = None,
-) -> Bool {
-  let graph = installed_managed_owner_graph(owner)
-  let captured = @strategy.graph_captured_prefix(graph)
-  // A Graph constructor has the original occurrence before the Graph exists.
-  // Later module/Plan callers must supply their actual checked Graph instead.
-  let selected_occurrence = match model {
-    Some(selected) => Some(selected.occurrence)
-    None =>
-      match model_graphs {
-        Some(graphs) => graphs.get(0).map(value => value.occurrence)
-        None =>
-          match (owner, model_occurrence) {
-            (Effect(prepared), None) if mock_model =>
-              @publication_host.prepared_client_effect_infer_occurrence(
-                prepared,
-              )
-            _ => model_occurrence
-          }
-      }
+fn installed_effect_content_shape(
+  content : ClientInstalledEffectContentPreparation?,
+) -> ClientInstalledEffectContentShape {
+  match content {
+    None => NoEffectContent
+    Some(original) => BoundEffectContent(original)
   }
-  // Reuse the same immutable checked occurrence inventory for the count and
-  // ordered identity comparison; do not enumerate it again for the vector.
-  let original_occurrences = match owner {
+}
+
+///|
+fn installed_owner_model_occurrences(
+  owner : ClientLocalSequenceOwner,
+) -> Array[@publication_host.ClientInferOccurrence]? {
+  match owner {
     Pure(prepared) =>
       @publication_host.prepared_client_composed_infer_occurrences(prepared)
     Effect(prepared) =>
       @publication_host.prepared_client_effect_infer_occurrences(prepared)
   }
-  let boundary_count = original_occurrences.map(value => value.length())
-  if model_graphs is Some(graphs) {
-    guard mock_model &&
-      model is None &&
-      model_occurrences is None &&
-      original_occurrences is Some(expected) &&
-      graphs.length() > 1 &&
-      graphs.length() == expected.length() else {
-      return false
-    }
-    for index, selected in graphs {
-      if !(match owner {
-          Pure(prepared) => physical_equal(selected.owner, prepared)
-          Effect(prepared) =>
-            @publication_host.client_infer_occurrence_matches_effect(
-              expected[index],
-              prepared,
-            )
-        }) ||
-        !(match owner {
-          Pure(_) =>
-            @publication_host.client_infer_occurrence_matches_plan(
-              expected[index],
-              selected,
-            )
-          Effect(prepared) =>
-            @publication_host.client_infer_occurrence_matches_effect(
-              selected.occurrence,
-              prepared,
-            ) &&
-            @publication_host.client_infer_occurrence_coordinates(
-              selected.occurrence,
-            ) ==
-            @publication_host.client_infer_occurrence_coordinates(
-              expected[index],
-            )
-        }) ||
-        (match (owner, selected.serialization) {
-          (_, None) => false
-          (Effect(_), Some(component)) =>
-            !content
-            .map(original => physical_equal(original.component, component))
-            .unwrap_or(false)
-          _ => true
-        }) {
-        return false
-      }
-    }
+}
+
+///|
+fn installed_owner_model_occurrence_matches(
+  owner : ClientLocalSequenceOwner,
+  occurrence : @publication_host.ClientInferOccurrence,
+) -> Bool {
+  match owner {
+    Pure(prepared) =>
+      @publication_host.client_infer_occurrence_matches(occurrence, prepared)
+    Effect(prepared) =>
+      @publication_host.client_infer_occurrence_matches_effect(
+        occurrence, prepared,
+      )
   }
-  let selected_count = match model_occurrences {
-    None =>
-      match model_graphs {
-        Some(graphs) => graphs.length()
-        None => if mock_model { 1 } else { 0 }
-      }
-    Some(originals) => {
-      guard mock_model &&
-        originals.length() > 1 &&
-        original_occurrences is Some(expected) &&
-        expected.length() == originals.length() else {
-        return false
-      }
-      for index, original in originals {
-        if !(match owner {
-            Pure(prepared) =>
-              @publication_host.client_infer_occurrence_matches(
-                original, prepared,
-              )
-            Effect(prepared) =>
-              @publication_host.client_infer_occurrence_matches_effect(
-                original, prepared,
-              )
-          }) ||
-          @publication_host.client_infer_occurrence_coordinates(original) !=
-          @publication_host.client_infer_occurrence_coordinates(expected[index]) {
-          return false
-        }
-      }
-      originals.length()
-    }
+}
+
+///|
+fn installed_managed_run_purpose_supported(
+  prepared : @publication_host.PreparedClientProgram,
+) -> Bool {
+  installed_managed_owner_shape_supported(
+    Pure(prepared),
+    BuiltModels([]),
+    NoEffectContent,
+  )
+}
+
+///|
+// Compare the supplied ordered Models to the original checked owner before
+// selecting the one serialization edge that can belong to this module.
+fn installed_managed_owner_shape_supported(
+  owner : ClientLocalSequenceOwner,
+  models : ClientInstalledModelShape,
+  content : ClientInstalledEffectContentShape,
+) -> Bool {
+  let graph = installed_managed_owner_graph(owner)
+  let captured = @strategy.graph_captured_prefix(graph)
+  guard captured > 0 || @strategy.graph_source_free_inputs_complete(graph) else {
+    return false
   }
+  guard installed_owner_model_occurrences(owner) is Some(expected) else {
+    return false
+  }
+  let count = match models {
+    CheckedModels(occurrences) => occurrences.length()
+    BuiltModels(graphs) => graphs.length()
+  }
+  guard expected.length() == count else { return false }
   let serialized = match owner {
     Pure(prepared) =>
       @publication_host.prepared_client_serialization_occurrences(prepared)
@@ -334,70 +280,60 @@ fn installed_managed_owner_shape_supported(
         prepared,
       )
   }
-  (
-    (
-      captured > 0 &&
-      (
-        !mock_model ||
-        captured > 1 ||
-        (selected_occurrence is Some(_) && captured == 1)
-      )
-    ) ||
-    (captured == 0 && @strategy.graph_source_free_inputs_complete(graph))
-  ) &&
-  boundary_count is Some(count) &&
-  count == selected_count &&
-  (match model {
-    None =>
-      (
-        (serialized.is_empty() && content is None) ||
-        (
-          content is None &&
-          model_occurrence is Some(occurrence) &&
-          @publication_host.client_terminal_model_content_coordinates(
-            occurrence,
-          )
-          is Some(_)
-        ) ||
-        (match (owner, content) {
-          (Effect(prepared), Some(original)) =>
-            installed_effect_content_preparation_matches(original, prepared)
-          _ => false
-        })
-      ) &&
-      (match (model_occurrence, owner) {
-        (None, _) => true
-        (Some(original), Pure(prepared)) =>
-          mock_model &&
-          @publication_host.client_infer_occurrence_matches(original, prepared)
-        _ => false
-      })
-    Some(selected) =>
-      mock_model &&
-      (match owner {
-        Pure(prepared) =>
-          physical_equal(selected.owner, prepared) &&
-          @publication_host.client_infer_occurrence_matches_plan(
-            selected.occurrence,
-            selected,
-          ) &&
-          (match selected.serialization {
-            None =>
-              serialized.is_empty() ||
-              (
-                @publication_host.client_terminal_model_content_coordinates(
-                  selected.occurrence,
-                )
-                is Some(point) &&
-                serialized == [point]
+  let mut prefix = None
+  for index, original in expected {
+    let selected = match models {
+      CheckedModels(occurrences) => occurrences[index]
+      BuiltModels(graphs) => {
+        let selected = graphs[index]
+        if !(match owner {
+            Pure(prepared) =>
+              physical_equal(selected.owner, prepared) &&
+              @publication_host.client_infer_occurrence_matches_plan(
+                original, selected,
               )
-            Some(component) =>
-              physical_equal(component.owner, prepared) &&
-              serialized == [(component.task, component.step)]
-          })
-        Effect(_) => false
-      })
-  })
+            Effect(_) => true
+          }) {
+          return false
+        }
+        if selected.serialization is Some(component) {
+          guard prefix is None &&
+            serialized == [(component.task, component.step)] &&
+            (match (owner, content) {
+              (Pure(prepared), NoEffectContent) =>
+                physical_equal(component.owner, prepared)
+              (Effect(_), BoundEffectContent(retained)) =>
+                physical_equal(component, retained.component)
+              _ => false
+            }) else {
+            return false
+          }
+          prefix = Some(component)
+        }
+        selected.occurrence
+      }
+    }
+    guard installed_owner_model_occurrence_matches(owner, selected) &&
+      @publication_host.client_infer_occurrence_coordinates(selected) ==
+      @publication_host.client_infer_occurrence_coordinates(original) else {
+      return false
+    }
+  }
+  match (owner, content) {
+    (Effect(prepared), BoundEffectContent(original)) =>
+      installed_effect_content_preparation_matches(original, prepared)
+    (Pure(_), BoundEffectContent(_)) => false
+    (_, NoEffectContent) => {
+      if serialized.is_empty() || prefix is Some(_) {
+        return true
+      }
+      guard serialized is [point] && expected.last() is Some(last) else {
+        return false
+      }
+      @publication_host.client_terminal_model_content_coordinates(last) ==
+      Some(point)
+    }
+  }
 }
 
 ///|
@@ -438,7 +374,7 @@ pub fn prepare_installed_managed_source_free_with_contracts(
         values_body,
         fragment_body,
         ordered_body,
-        false,
+        BuiltModels([]),
         query_time~,
         source_free_max_work~,
         compilation_limits~,
@@ -578,7 +514,7 @@ pub fn installed_managed_run_requirements(
     values_body,
     fragment_body,
     ordered_body,
-    false,
+    BuiltModels([]),
   )
 }
 
@@ -637,6 +573,10 @@ pub fn installed_mock_model_run_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
+  guard installed_owner_model_occurrences(Pure(prepared)) is Some(occurrences) &&
+    !occurrences.is_empty() else {
+    return Err(Unsupported)
+  }
   installed_managed_run_requirements_owned(
     Pure(prepared),
     declarations,
@@ -648,7 +588,7 @@ pub fn installed_mock_model_run_requirements(
     values_body,
     fragment_body,
     ordered_body,
-    true,
+    CheckedModels(occurrences),
   )
 }
 
@@ -664,9 +604,9 @@ fn installed_managed_run_requirements_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  mock_model : Bool,
+  models : ClientInstalledModelShape,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
-  if !installed_managed_owner_shape_supported(owner, mock_model) {
+  if !installed_managed_owner_shape_supported(owner, models, NoEffectContent) {
     return Err(Unsupported)
   }
   if @strategy.graph_captured_prefix(installed_managed_owner_graph(owner)) == 0 {
@@ -677,7 +617,7 @@ fn installed_managed_run_requirements_owned(
     }
     let original = match
       prepare_installed_zero_acquisition_plan(
-        owner, installed_contracts, values_body, fragment_body, ordered_body, mock_model,
+        owner, installed_contracts, values_body, fragment_body, ordered_body, models,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -1241,6 +1181,9 @@ fn prepare_installed_managed_run_ledger_owned(
         Some(original.limits)
       }
       None => {
+        guard installed_owner_model_occurrences(owner) is Some(occurrences) else {
+          return Err(Unsupported)
+        }
         let original = match
           prepare_installed_zero_acquisition_plan(
             owner,
@@ -1248,7 +1191,7 @@ fn prepare_installed_managed_run_ledger_owned(
             values_body,
             fragment_body,
             ordered_body,
-            installed_managed_owner_shape_supported(owner, true),
+            CheckedModels(occurrences),
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)

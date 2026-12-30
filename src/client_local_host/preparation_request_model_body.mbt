@@ -81,33 +81,12 @@ pub fn[I] prepare_request_model_compilation(
     owner.program_artifact_work_issue is None else {
     raise Preparation(ForeignOriginal)
   }
-  if !installed_managed_run_shape_supported(prepared, true) {
-    // A selected component must come from this SAME Request's backed Graph
-    // constructor. Continue that original compiler for plain or serialized
-    // input; module/provider/Scope/adoption remain separate original duties.
-    let retained = match owner.program_domain_compilation_inputs {
-      Some(RequestModelGraph(_, _, _, original)) => Some(original)
-      Some(RequestModelCompilation(_, _, _, original)) => Some(original)
-      _ => None
-    }
-    guard retained is Some(original) &&
-      physical_equal(original, graph) &&
-      (
-        installed_managed_owner_shape_supported(
-          Pure(prepared),
-          true,
-          model=Some(graph),
-        ) ||
-        (
-          graph.serialization is None &&
-          @publication_host.client_terminal_model_content_coordinates(
-            graph.occurrence,
-          )
-          is Some(_)
-        )
-      ) else {
-      raise Installed(Unsupported)
-    }
+  guard installed_managed_owner_shape_supported(
+    Pure(prepared),
+    BuiltModels([graph]),
+    NoEffectContent,
+  ) else {
+    raise Installed(Unsupported)
   }
   match owner.program_domain_compilation_inputs {
     Some(RequestModelGraph(old_manifests, old_limits, old_contracts, original)) => {
@@ -156,10 +135,18 @@ pub fn[I] prepare_request_model_compilation(
       }
     }
     Some(_) => raise Preparation(ForeignOriginal)
-    None =>
+    None => {
+      guard @strategy.graph_captured_prefix(
+          @publication_host.prepared_client_graph(prepared),
+        ) ==
+        0 &&
+        @publication_host.prepared_client_serialization_occurrences(prepared).is_empty() else {
+        raise Preparation(ForeignOriginal)
+      }
       owner.program_domain_compilation_inputs = Some(
         RequestModelCompilation(manifests, compilation_limits, contracts, graph),
       )
+    }
   }
   owner.phase = Selecting
   let result : Result[

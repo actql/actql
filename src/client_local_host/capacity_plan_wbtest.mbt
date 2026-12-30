@@ -263,7 +263,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
-        false,
+        BuiltModels([]),
       ).to_option()
       is Some(_)
     // The estimate can exceed the finite policy without rejecting a small
@@ -399,7 +399,7 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
         assets.values,
         Some(assets.fragment),
         assets.ordered,
-        false,
+        BuiltModels([]),
       ).to_option()
       is Some(_)
     assert_eq(tasks, 4 * terms + 1)

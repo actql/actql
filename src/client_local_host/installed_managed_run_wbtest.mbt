@@ -121,7 +121,6 @@ test "local Mock quote does not relabel ordinary Compute or serialized Model as 
   let plain = source_free_managed_prepared_fixture()
   let (serialized, _, _, _) = original_prefix_execution_fixture()
   for prepared in [plain, serialized] {
-    assert_true(!installed_managed_run_shape_supported(prepared, true))
     assert_true(
       installed_mock_model_run_requirements(
         prepared,

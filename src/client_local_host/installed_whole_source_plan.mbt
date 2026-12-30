@@ -1148,7 +1148,7 @@ pub fn prepare_installed_managed_whole_sources_plan(
     values_body,
     fragment_body,
     ordered_body,
-    false,
+    BuiltModels([]),
     source_capacities,
     retained_output~,
     provider_factory~,

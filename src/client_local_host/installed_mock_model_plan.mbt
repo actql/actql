@@ -25,39 +25,29 @@ fn terminal_model_content_provider_matches(
 }
 
 ///|
-// The checked single Model component is selected by its original compiler and
-// its one retained occurrence, never by a caller mode or an equal CID.
+// The original compiler selects the ordered Model components and terminal
+// Content. A caller mode or an equal CID cannot replace that binding.
 fn installed_mock_model_compilation_matches(
   prepared : @publication_host.PreparedClientProgram,
   compilation : @publication_host.ClientTaskCompilation,
 ) -> Bool {
-  if compilation.infers.length() > 1 {
-    return physical_equal(compilation.owner, prepared) &&
-      @publication_host.client_task_compilation_serialization(compilation)
-      is None &&
-      installed_managed_owner_shape_supported(
-        Pure(prepared),
-        true,
-        model_graphs=Some(compilation.infers),
-      )
+  guard physical_equal(compilation.owner, prepared) &&
+    !compilation.infers.is_empty() &&
+    installed_managed_owner_shape_supported(
+      Pure(prepared),
+      BuiltModels(compilation.infers),
+      NoEffectContent,
+    ) else {
+    return false
   }
-  physical_equal(compilation.owner, prepared) &&
-  compilation.infers.length() == 1 &&
-  physical_equal(compilation.infers[0].owner, prepared) &&
-  installed_managed_owner_shape_supported(
-    Pure(prepared),
-    true,
-    model=Some(compilation.infers[0]),
-  ) &&
-  (match compilation.infers[0].serialization {
-    None =>
-      compilation.serialization is None ||
-      terminal_model_content_component(compilation) is Some(_)
+  match compilation.serialization {
+    None => compilation.infers.all(graph => graph.serialization is None)
     Some(component) =>
-      @publication_host.client_task_compilation_serialization(compilation)
-      is Some(original) &&
-      physical_equal(component, original)
-  })
+      terminal_model_content_component(compilation) is Some(_) ||
+      compilation.infers.any(graph => {
+        graph.serialization is Some(prefix) && physical_equal(component, prefix)
+      })
+  }
 }
 
 ///|
@@ -100,17 +90,7 @@ fn prepare_installed_mock_model_source_free_with_contracts(
       values_body,
       fragment_body,
       ordered_body,
-      true,
-      model=if compilation.infers.length() == 1 {
-        Some(compilation.infers[0])
-      } else {
-        None
-      },
-      model_graphs=if compilation.infers.length() > 1 {
-        Some(compilation.infers)
-      } else {
-        None
-      },
+      BuiltModels(compilation.infers),
       query_time~,
     ) {
     Err(issue) => return Err(issue)
@@ -174,23 +154,13 @@ fn prepare_installed_mock_model_capture_plan(
       values_body,
       fragment_body,
       ordered_body,
-      true,
+      BuiltModels(compilation.infers),
       source_capacities,
       retained_output~,
       provider_factory=model_module_provider_factory(
         provider_factory, terminal_content,
       ),
       query_time~,
-      model=if compilation.infers.length() == 1 {
-        Some(compilation.infers[0])
-      } else {
-        None
-      },
-      model_graphs=if compilation.infers.length() > 1 {
-        Some(compilation.infers)
-      } else {
-        None
-      },
       direct_occurrences~,
       whole_sources~,
     ) {

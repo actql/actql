@@ -115,7 +115,7 @@ test "original few long Values retain their complete text working demand" {
     assets.values,
     Some(assets.fragment),
     assets.ordered,
-    false,
+    BuiltModels([]),
   ).unwrap()
   assert_eq(original.capacity_plan.values.max_text_bytes, text)
   assert_eq(original.capacity_plan.imports.values.max_text_bytes, text)

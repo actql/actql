@@ -115,7 +115,7 @@ pub fn prepare_installed_managed_capture_plan(
     values_body,
     fragment_body,
     ordered_body,
-    false,
+    BuiltModels([]),
     source_capacities,
     retained_output~,
     provider_factory~,
@@ -135,7 +135,7 @@ fn prepare_installed_managed_capture_plan_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  model_purpose : Bool,
+  models : ClientInstalledModelShape,
   source_capacities : Array[(Int64, Int64)],
   retained_output~ : Bool,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
@@ -143,8 +143,6 @@ fn prepare_installed_managed_capture_plan_owned(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  model~ : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
@@ -160,9 +158,8 @@ fn prepare_installed_managed_capture_plan_owned(
   let count = whole_sources.length() + captures.length()
   if !installed_managed_owner_shape_supported(
       Pure(prepared),
-      model_purpose,
-      model~,
-      model_graphs~,
+      models,
+      NoEffectContent,
     ) ||
     count < 1 ||
     (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||

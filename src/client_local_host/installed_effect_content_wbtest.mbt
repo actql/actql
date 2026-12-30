@@ -135,28 +135,25 @@ fn installed_effect_content_fixture(
 test "Effect Content plan retains and quotes the same original family without physical entry" {
   let content = installed_effect_content_fixture()
   assert_false(
-    installed_managed_owner_shape_supported(Effect(content.prepared), false),
+    installed_managed_owner_shape_supported(
+      Effect(content.prepared),
+      BuiltModels([]),
+      NoEffectContent,
+    ),
   )
   assert_true(
     installed_managed_owner_shape_supported(
       Effect(content.prepared),
-      false,
-      content=Some(content),
-    ),
-  )
-  assert_false(
-    installed_managed_owner_shape_supported(
-      Effect(content.prepared),
-      true,
-      content=Some(content),
+      BuiltModels([]),
+      BoundEffectContent(content),
     ),
   )
   let foreign = installed_effect_content_fixture()
   assert_false(
     installed_managed_owner_shape_supported(
       Effect(content.prepared),
-      false,
-      content=Some(foreign),
+      BuiltModels([]),
+      BoundEffectContent(foreign),
     ),
   )
   assert_true(

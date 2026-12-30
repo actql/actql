@@ -447,12 +447,11 @@ test "single captured Model materials use the original occurrence before Graph c
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  assert_false(installed_managed_run_shape_supported(prepared, true))
   assert_true(
     installed_managed_owner_shape_supported(
       Pure(prepared),
-      true,
-      model_occurrence=Some(occurrence),
+      CheckedModels([occurrence]),
+      NoEffectContent,
     ),
   )
   let capacity = parent.program_capacity.unwrap()

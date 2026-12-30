@@ -398,7 +398,7 @@ test "Source-free whole-run maximum does not veto finite runtime admission" {
     assets.values,
     Some(assets.fragment),
     assets.ordered,
-    false,
+    BuiltModels([]),
   ).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)

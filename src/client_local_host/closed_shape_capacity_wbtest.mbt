@@ -89,7 +89,7 @@ test "closed checked Values derive their row envelopes" {
         assets.values,
         Some(assets.fragment),
         assets.ordered,
-        false,
+        BuiltModels([]),
       ).to_option()
       is Some(_),
     )
@@ -198,7 +198,7 @@ test "Values and Cross JOIN admit 1001 small rows without a Host relation ceilin
         assets.values,
         Some(assets.fragment),
         assets.ordered,
-        false,
+        BuiltModels([]),
       ).to_option()
       is Some(_),
     )

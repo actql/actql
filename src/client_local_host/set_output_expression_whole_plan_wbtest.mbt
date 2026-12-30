@@ -63,7 +63,7 @@ test "set output expression Whole Source preparation retains its original graph"
     "sha256:" + "a".repeat(64),
     "set-output-expression",
   ).unwrap()
-  assert_true(installed_managed_owner_shape_supported(Pure(prepared), false))
+  assert_true(installed_managed_run_purpose_supported(prepared))
   let direct = installed_direct_occurrences_owned(Pure(prepared)).unwrap()
   assert_eq(
     @publication_host.client_direct_acquisition_occurrence_count(direct),

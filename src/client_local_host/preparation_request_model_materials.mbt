@@ -221,79 +221,34 @@ pub fn[I] prepare_request_model_contract_materials(
     !owner.program_body_attempted else {
     raise Preparation(ForeignOriginal)
   }
-  // This selects only the original material-construction purpose before a
-  // Graph exists. Its checked Serialize/Infer coordinates are DATA inventory;
-  // the later same-Request Graph/module/Scope entries retain their own guards.
-  // A single captured prefix needs its checked original occurrence here too,
-  // before the material reader can enter or the backed Graph can be built.
-  let material_profile = match prepared {
-    Pure(original) =>
-      if installed_managed_run_shape_supported(original, true) ||
-        (
-          @publication_host.prepared_client_composed_infer_occurrences(original)
-          is Some(occurrences) &&
-          occurrences.length() > 1 &&
-          installed_managed_owner_shape_supported(
-            Pure(original),
-            true,
-            model_occurrence=occurrences.get(0),
-            model_occurrences=Some(occurrences),
-          )
-        ) ||
-        (
-          @publication_host.prepared_client_composed_infer_occurrences(original)
-          is Some([occurrence]) &&
-          installed_managed_owner_shape_supported(
-            Pure(original),
-            true,
-            model_occurrence=Some(occurrence),
-          )
-        ) {
-        true
-      } else {
-        match
-          (
-            @publication_host.prepared_client_composed_infer_occurrences(
-              original,
-            ),
-            @publication_host.prepared_client_serialization_occurrences(
-              original,
-            ),
-          ) {
-          (Some([occurrence]), [(task, step)]) => {
-            let coordinates = @publication_host.client_infer_occurrence_coordinates(
-              occurrence,
-            )
-            task == coordinates.1 && step < coordinates.2
-          }
-          _ => false
-        }
-      }
-    Effect(original) =>
-      match
-        @publication_host.prepared_client_effect_infer_occurrences(original) {
-        Some(occurrences) if !occurrences.is_empty() => {
-          let serialized = @publication_host.prepared_client_effect_serialization_occurrences(
-            original,
-          )
-          match serialized {
-            [] => true
-            [(task, step)] =>
-              match occurrences {
-                [occurrence] => {
-                  let coordinates = @publication_host.client_infer_occurrence_coordinates(
-                    occurrence,
-                  )
-                  task == coordinates.1 && step < coordinates.2
-                }
-                _ => false
-              }
-            _ => false
-          }
-        }
-        _ => false
-      }
+  // A serialized input prefix is material for its checked Model, before
+  // the same Request can borrow the actual serialization Graph.
+  guard installed_owner_model_occurrences(prepared) is Some(occurrences) &&
+    occurrences.last() is Some(last) else {
+    raise Installed(Unsupported)
   }
+  let serialized = match prepared {
+    Pure(original) =>
+      @publication_host.prepared_client_serialization_occurrences(original)
+    Effect(original) =>
+      @publication_host.prepared_client_effect_serialization_occurrences(
+        original,
+      )
+  }
+  let material_profile = installed_managed_owner_shape_supported(
+      prepared,
+      CheckedModels(occurrences),
+      NoEffectContent,
+    ) ||
+    (match serialized {
+      [(task, step)] => {
+        let (_, stage, model_step) = @publication_host.client_infer_occurrence_coordinates(
+          last,
+        )
+        task == stage && step < model_step
+      }
+      _ => false
+    })
   guard count >= 0 &&
     container_count >= 0 &&
     count.to_int64() + container_count.to_int64() <= 2147483647L &&

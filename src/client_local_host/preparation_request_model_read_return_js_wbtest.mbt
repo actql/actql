@@ -1,7 +1,10 @@
 ///|
 #cfg(target="js")
 test "grouped Model Read return keeps its progress when the next Read cannot be returned" {
-  let fixture = request_two_model_plan_fixture()
+  let fixture = request_two_model_plan_fixture(
+    request_two_model_document(),
+    None,
+  )
   let { parent, input, compiled, definition, graphs, request, .. } = fixture
   let plan = prepare_request_models_source_free_plan(
     parent,

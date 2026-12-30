@@ -642,15 +642,21 @@ pub fn prepare_installed_effect_managed_source_plan(
     ) {
     return Err(ForeignOriginal)
   }
+  let models = BuiltModels(
+    match model {
+      None => []
+      Some(original) =>
+        match original.components {
+          None => [original.graph]
+          Some(components) => components.map(component => component.graph)
+        }
+    },
+  )
+  let content_shape = installed_effect_content_shape(content)
   if !installed_managed_owner_shape_supported(
       Effect(prepared),
-      model is Some(_),
-      model_graphs=model.bind(value => {
-        value.components.map(originals => {
-          originals.map(original => original.graph)
-        })
-      }),
-      content~,
+      models,
+      content_shape,
     ) {
     return Err(Unsupported)
   }
@@ -696,12 +702,7 @@ pub fn prepare_installed_effect_managed_source_plan(
           values_body,
           fragment_body,
           ordered_body,
-          model is Some(_),
-          model_graphs=model.bind(value => {
-            value.components.map(originals => {
-              originals.map(original => original.graph)
-            })
-          }),
+          models,
           content~,
           query_time=invocation,
         ) {

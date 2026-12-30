@@ -2225,7 +2225,7 @@ test "ordinary Core constructor retains work origin while equal legacy limits re
     assets.values,
     Some(assets.fragment),
     assets.ordered,
-    false,
+    BuiltModels([]),
   ).unwrap()
   let legacy = attach_installed_compute_configuration(prepared, legacy, true, _ => {
     []

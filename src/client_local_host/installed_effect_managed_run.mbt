@@ -25,7 +25,7 @@ pub fn installed_effect_managed_run_requirements(
     values_body,
     fragment_body,
     ordered_body,
-    false,
+    BuiltModels([]),
   )
 }
 
@@ -42,6 +42,10 @@ pub fn installed_effect_mock_model_run_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
+  guard installed_owner_model_occurrences(Effect(prepared)) is Some(occurrences) &&
+    !occurrences.is_empty() else {
+    return Err(Unsupported)
+  }
   installed_managed_run_requirements_owned(
     Effect(prepared),
     declarations,
@@ -53,7 +57,7 @@ pub fn installed_effect_mock_model_run_requirements(
     values_body,
     fragment_body,
     ordered_body,
-    true,
+    CheckedModels(occurrences),
   )
 }
 

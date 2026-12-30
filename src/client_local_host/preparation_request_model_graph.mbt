@@ -140,61 +140,21 @@ pub fn[I] prepare_request_model_graph(
     Some(RequestModelGraphs(_, _, _, graphs)) => graphs.length()
     _ => 0
   }
-  let multi = match prepared {
-    Pure(original) =>
-      @publication_host.prepared_client_composed_infer_occurrences(original)
-    Effect(original) =>
-      @publication_host.prepared_client_effect_infer_occurrences(original)
-  }
-  if multi is Some(occurrences) && occurrences.length() > 1 {
-    guard prior_count < occurrences.length() &&
-      @publication_host.client_infer_occurrence_coordinates(occurrence) ==
-      @publication_host.client_infer_occurrence_coordinates(
-        occurrences[prior_count],
-      ) else {
-      raise Preparation(ForeignOriginal)
-    }
+  guard installed_owner_model_occurrences(prepared) is Some(occurrences) &&
+    occurrences.get(prior_count) is Some(expected) &&
+    @publication_host.client_infer_occurrence_coordinates(occurrence) ==
+    @publication_host.client_infer_occurrence_coordinates(expected) else {
+    raise Preparation(ForeignOriginal)
   }
   match (serialization, owner.program_domain_compilation_inputs) {
     (None, None) =>
-      // The same original occurrence selects this construction profile before
-      // its Graph exists. It grants no acquisition, Model read or adoption.
-      match prepared {
-        Pure(_) =>
-          if !installed_managed_owner_shape_supported(
-              prepared,
-              true,
-              model_occurrence=Some(occurrence),
-              model_occurrences=match multi {
-                Some(occurrences) =>
-                  if occurrences.length() > 1 {
-                    Some(occurrences)
-                  } else {
-                    None
-                  }
-                None => None
-              },
-            ) {
-            raise Installed(Unsupported)
-          }
-        Effect(original) =>
-          // A separate checked Content task can consume this Model output.
-          // A serialized prefix must still be borrowed before preparation.
-          if !@publication_host.prepared_client_effect_serialization_occurrences(
-              original,
-            ).is_empty() &&
-            !multi
-            .map(occurrences => {
-              occurrences.any(original => {
-                @publication_host.client_terminal_model_content_coordinates(
-                  original,
-                )
-                is Some(_)
-              })
-            })
-            .unwrap_or(false) {
-            raise Installed(Unsupported)
-          }
+      // The checked inventory does not grant a physical Model or Source read.
+      if !installed_managed_owner_shape_supported(
+          prepared,
+          CheckedModels(occurrences),
+          NoEffectContent,
+        ) {
+        raise Installed(Unsupported)
       }
     (
       None,
@@ -202,9 +162,7 @@ pub fn[I] prepare_request_model_graph(
         RequestModelGraph(old_manifests, old_limits, old_contracts, original),
       ),
     ) => {
-      guard multi is Some(occurrences) &&
-        occurrences.length() > 1 &&
-        physical_equal(old_manifests, manifests) &&
+      guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         @publication_host.client_infer_occurrence_coordinates(
@@ -220,8 +178,7 @@ pub fn[I] prepare_request_model_graph(
         RequestModelGraphs(old_manifests, old_limits, old_contracts, originals),
       ),
     ) => {
-      guard multi is Some(occurrences) &&
-        originals.length() < occurrences.length() &&
+      guard originals.length() < occurrences.length() &&
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) else {
@@ -326,7 +283,7 @@ pub fn[I] prepare_request_model_graph(
           total
         }
       }
-      let bytes = if multi is Some(occurrences) && occurrences.length() > 1 {
+      let bytes = if occurrences.length() > 1 {
         // New immutable graph vector plus its old/new backing. The same
         // shared Array inventory covers actual append/copy overlap, not a
         // manually guessed Model budget or a second graph/compiler quote.
@@ -449,7 +406,7 @@ pub fn[I] prepare_request_model_graph(
         Ok(value) => value
       }
       owner.program_domain_compilation_inputs = Some(
-        if multi is Some(occurrences) && occurrences.length() > 1 {
+        if occurrences.length() > 1 {
           let graphs = match previous {
             Some(RequestModelGraph(_, _, _, original)) => [original, graph]
             Some(RequestModelGraphs(_, _, _, originals)) => {

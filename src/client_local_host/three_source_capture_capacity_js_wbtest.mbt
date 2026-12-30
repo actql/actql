@@ -48,7 +48,7 @@ test "three Source occurrences use the complete original capture capacity invent
       installed_row_input_policy(4, 4096, 256, 16, 4),
     ).unwrap()
   })
-  assert_true(installed_managed_owner_shape_supported(Pure(prepared), false))
+  assert_true(installed_managed_run_purpose_supported(prepared))
   match
     @strategy.prepare_source_inputs_dag(
       @publication_host.prepared_client_graph(prepared),
