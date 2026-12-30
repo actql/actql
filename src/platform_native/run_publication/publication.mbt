@@ -959,6 +959,71 @@ pub fn assemble_native_effect_free_publication(
 }
 
 ///|
+fn issue_native_effect_free_publication_records(
+  context : NativeEffectFreeRunContext,
+  definitions : Array[@publication.PublicationContract],
+  artifacts : Array[@publication.PublicationContract],
+  wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  content : Array[@publication.BoundContentGeneration],
+  funding : NativePublicationRecordFunding?,
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract),
+  NativeRunPublicationAssemblyIssue,
+] {
+  if funding is Some(original) {
+    original.capacity_refusal.val = None
+  }
+  let record_failure = (original : NativeRunPublicationAssemblyIssue) => {
+    match funding.bind(original => original.capacity_refusal.val) {
+      Some(PublicationCapacityExceeded(_) as refusal) =>
+        NativeRunPublicationAssemblyIssue::Preparation(refusal)
+      _ => original
+    }
+  }
+  let manifest = match
+    @publication.issue_result_manifest(
+      context.run_definition,
+      context.invocation,
+      definitions,
+      artifacts,
+      wire_bytes,
+      max_nodes,
+      max_depth,
+      funding=funding.map(original => original.manifest),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(record_failure(Manifest(issue)))
+  }
+  let receipt = match
+    @publication.issue_effect_free_run_receipt(
+      context.admission,
+      context.run_definition,
+      context.invocation,
+      context.observation,
+      definitions,
+      artifacts,
+      manifest,
+      context.normalization_journal,
+      context.binding_names,
+      context.binding_digests,
+      context.source_evidence,
+      context.model_evidence,
+      context.barrier_attempt_receipt_cids,
+      wire_bytes,
+      max_nodes,
+      max_depth,
+      content_generations=content,
+      funding=funding.map(original => original.receipt),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(record_failure(Receipt(issue)))
+  }
+  Ok((manifest, receipt))
+}
+
+///|
 fn assemble_native_effect_free_publication_owned(
   context : NativeEffectFreeRunContext,
   outputs : Array[NativePublishedOutput],
@@ -1001,53 +1066,19 @@ fn assemble_native_effect_free_publication_owned(
   let wire_bytes = records
     .map(record => record.0.wire_bytes)
     .unwrap_or(max_wire_bytes)
-  if records is Some((_, funding)) {
-    funding.capacity_refusal.val = None
-  }
-  let record_failure = (original : NativeRunPublicationAssemblyIssue) => {
-    match records.bind(record => record.1.capacity_refusal.val) {
-      Some(PublicationCapacityExceeded(_) as refusal) =>
-        NativeRunPublicationAssemblyIssue::Preparation(refusal)
-      _ => original
-    }
-  }
-  let manifest = match
-    @publication.issue_result_manifest(
-      context.run_definition,
-      context.invocation,
+  let (manifest, receipt) = match
+    issue_native_effect_free_publication_records(
+      context,
       definitions,
       artifacts,
       wire_bytes,
       max_nodes,
       max_depth,
-      funding=records.map(record => record.1.manifest),
+      content,
+      records.map(record => record.1),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(record_failure(Manifest(issue)))
-  }
-  let receipt = match
-    @publication.issue_effect_free_run_receipt(
-      context.admission,
-      context.run_definition,
-      context.invocation,
-      context.observation,
-      definitions,
-      artifacts,
-      manifest,
-      context.normalization_journal,
-      context.binding_names,
-      context.binding_digests,
-      context.source_evidence,
-      context.model_evidence,
-      context.barrier_attempt_receipt_cids,
-      wire_bytes,
-      max_nodes,
-      max_depth,
-      content_generations=content,
-      funding=records.map(record => record.1.receipt),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(record_failure(Receipt(issue)))
+    Err(issue) => return Err(issue)
   }
   let mut original_capture : @local.ClientProgramCapture? = None
   let captured_result = match publication {

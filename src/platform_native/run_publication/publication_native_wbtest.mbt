@@ -47,16 +47,27 @@ fn publication_test_logical_cid(rows_wire : String) -> String {
 }
 
 ///|
-fn publication_test_fixture(
-  store : @store.Store,
-  authority : String,
+let publication_test_rows_wire : String = "[{\"value\":7}]"
+
+///|
+let publication_test_schema_wire : String = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
+
+///|
+priv struct PublicationTestResultOriginal {
+  definition : @publication.PublicationContract
+  artifact : @publication.PublicationContract
+  derivation : @publication.PublicationContract
+  ordering : @publication.PublicationContract
+  retention : @publication.PublicationContract
+  logical_cid : String
+  schema_cid : String
+  authority_scope_cid : String
+}
+
+///|
+fn publication_test_record_inputs(
   token : String,
-  replay_capture~ : Bool = false,
-) -> (
-  NativeEffectFreePublicationEvidence,
-  NativeRunPublicationIntent,
-  NativeRunPublicationOccurrence,
-) {
+) -> (NativeEffectFreeRunContext, PublicationTestResultOriginal) {
   let program_cid = publication_test_cid(token + "-program")
   let template = publication_test_evidence(
     "bound_invocation_template",
@@ -154,10 +165,8 @@ fn publication_test_fixture(
   let definition = @publication.result_definition_contract(
     @publication.prepare_result_definition(program_cid, "answer").unwrap(),
   )
-  let rows_wire = "[{\"value\":7}]"
-  let schema_wire = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
-  let logical_cid = publication_test_logical_cid(rows_wire)
-  let schema_cid = publication_test_cid(schema_wire)
+  let logical_cid = publication_test_logical_cid(publication_test_rows_wire)
+  let schema_cid = publication_test_cid(publication_test_schema_wire)
   let data_policy_cid = publication_test_cid(token + "-data-policy")
   let authority_scope_cid = publication_test_cid(token + "-authority-scope")
   let result_evidence = @publication.issue_result_occurrence_evidence(
@@ -198,15 +207,6 @@ fn publication_test_fixture(
   let artifact = @publication.issue_complete_result_artifact(
     definition, invocation, result_evidence, retention, 1, 65536, 4096, 32,
   ).unwrap()
-  let manifest = @publication.issue_result_manifest(
-    run_definition,
-    invocation,
-    [definition],
-    [artifact],
-    65536,
-    4096,
-    32,
-  ).unwrap()
   let journal = publication_test_evidence(
     "normalization_journal",
     "{\"version\":\"actql-normalization-journal/0.1\"," +
@@ -214,33 +214,6 @@ fn publication_test_fixture(
     publication_test_cid(token + "-rules") +
     "\",\"entries\":[]}",
   )
-  let receipt = @publication.issue_effect_free_run_receipt(
-    admission,
-    run_definition,
-    invocation,
-    observation,
-    [definition],
-    [artifact],
-    manifest,
-    journal,
-    [],
-    [],
-    [],
-    [],
-    [],
-    65536,
-    4096,
-    32,
-  ).unwrap()
-  let snapshot = @publication.admit_captured_result_snapshot(
-    definition,
-    artifact,
-    rows_wire,
-    ["value"],
-    65536,
-    4096,
-    32,
-  ).unwrap()
   let authoring = publication_test_evidence(
     "authoring_context",
     "{\"version\":\"actql-authoring-context/0.1\"," +
@@ -248,6 +221,213 @@ fn publication_test_fixture(
     program_cid +
     "\",\"annotations\":[]}",
   )
+  (
+    {
+      admission,
+      run_definition,
+      invocation,
+      observation,
+      normalization_journal: journal,
+      binding_names: [],
+      binding_digests: [],
+      source_evidence: [],
+      model_evidence: [],
+      barrier_attempt_receipt_cids: [],
+      source_advances: [],
+      authoring,
+    },
+    {
+      definition,
+      artifact,
+      derivation,
+      ordering,
+      retention,
+      logical_cid,
+      schema_cid,
+      authority_scope_cid,
+    },
+  )
+}
+
+///|
+test "shared publication record issuance preserves exact refusal and forgets it before retry" {
+  let (context, output) = publication_test_record_inputs("record-capacity")
+  let definitions = [output.definition]
+  let artifacts = [output.artifact]
+  let (original_manifest, original_receipt) = issue_native_effect_free_publication_records(
+    context,
+    definitions,
+    artifacts,
+    65536,
+    4096,
+    32,
+    [],
+    None,
+  ).unwrap()
+  for manifest in [true, false] {
+    for inventory in [true, false] {
+      let capacity_refusal : Ref[@local.ClientClosedValuesPreparationIssue?] = Ref(
+        None,
+      )
+      let refuse = Ref(true)
+      let report_capacity = Ref(true)
+      let requested = if inventory { 31L } else { 41L }
+      let limit = if manifest { 100L } else { 200L }
+      let reject = () => {
+        if !refuse.val {
+          return true
+        }
+        if report_capacity.val {
+          capacity_refusal.val = Some(
+            PublicationCapacityExceeded({
+              dimension: if manifest {
+                RetentionLimit
+              } else {
+                ExecutionLimit
+              },
+              requested,
+              available: requested - 1L,
+              limit,
+            }),
+          )
+        }
+        false
+      }
+      let funding : NativePublicationRecordFunding = {
+        manifest: (
+          _ => if manifest && inventory { reject() } else { true },
+          (_, _, _) => if manifest && !inventory { reject() } else { true },
+        ),
+        receipt: (
+          _ => if !manifest && inventory { reject() } else { true },
+          (_, _, _) => if !manifest && !inventory { reject() } else { true },
+        ),
+        capacity_refusal,
+      }
+      let issue = (selected, results) => {
+        issue_native_effect_free_publication_records(
+          selected,
+          definitions,
+          results,
+          65536,
+          4096,
+          32,
+          [],
+          Some(funding),
+        )
+      }
+      guard issue(context, artifacts)
+        is Err(Preparation(PublicationCapacityExceeded(actual))) else {
+        fail("the selected record lost its original capacity refusal")
+      }
+      assert_eq(actual.requested, requested)
+      assert_eq(actual.available, requested - 1L)
+      assert_eq(actual.limit, limit)
+      assert_eq(
+        actual.dimension,
+        if manifest {
+          RetentionLimit
+        } else {
+          ExecutionLimit
+        },
+      )
+
+      // Return false without writing a capacity reason to the reused slot.
+      report_capacity.val = false
+      if manifest {
+        assert_true(
+          issue(context, artifacts) is Err(Manifest(ManifestIssuanceEncoding)),
+        )
+      } else {
+        assert_true(
+          issue(context, artifacts) is Err(Receipt(ReceiptIssuanceEncoding)),
+        )
+      }
+      assert_true(capacity_refusal.val is None)
+
+      // A distinct contract error may occur before the next funding callback.
+      report_capacity.val = true
+      assert_true(
+        issue(context, artifacts)
+        is Err(Preparation(PublicationCapacityExceeded(_))),
+      )
+      refuse.val = false
+      if manifest {
+        assert_true(
+          issue(context, []) is Err(Manifest(ManifestIssuanceInventoryMismatch)),
+        )
+      } else {
+        assert_true(
+          issue(
+            { ..context, normalization_journal: context.authoring, },
+            artifacts,
+          )
+          is Err(Receipt(ReceiptIssuanceWrongContract("normalization_journal"))),
+        )
+      }
+      assert_true(capacity_refusal.val is None)
+
+      let (retry_manifest, retry_receipt) = issue(context, artifacts).unwrap()
+      for
+        (current, original) in [
+          (retry_manifest, original_manifest),
+          (retry_receipt, original_receipt),
+        ] {
+        assert_eq(
+          @publication.publication_contract_identity(current),
+          @publication.publication_contract_identity(original),
+        )
+        assert_eq(
+          @publication.publication_contract_json(current),
+          @publication.publication_contract_json(original),
+        )
+      }
+    }
+  }
+}
+
+///|
+fn publication_test_fixture(
+  store : @store.Store,
+  authority : String,
+  token : String,
+  replay_capture~ : Bool = false,
+) -> (
+  NativeEffectFreePublicationEvidence,
+  NativeRunPublicationIntent,
+  NativeRunPublicationOccurrence,
+) {
+  let (context, output) = publication_test_record_inputs(token)
+  let { run_definition, invocation, authoring, .. } = context
+  let {
+    definition,
+    artifact,
+    derivation,
+    ordering,
+    retention,
+    logical_cid,
+    schema_cid,
+    authority_scope_cid,
+  } = output
+  let (manifest, receipt) = issue_native_effect_free_publication_records(
+    context,
+    [definition],
+    [artifact],
+    65536,
+    4096,
+    32,
+    [],
+    None,
+  ).unwrap()
+  let snapshot = @publication.admit_captured_result_snapshot(
+    definition,
+    artifact,
+    publication_test_rows_wire,
+    ["value"],
+    65536,
+    4096,
+    32,
+  ).unwrap()
   let captured_run = @publication.issue_effect_free_captured_run(
     run_definition,
     invocation,
@@ -281,7 +461,7 @@ fn publication_test_fixture(
     1L,
   ).unwrap()
   let writer = store.begin_payload(payload_request).unwrap()
-  writer.append(@utf8.encode(rows_wire)).unwrap()
+  writer.append(@utf8.encode(publication_test_rows_wire)).unwrap()
   let payload = writer.seal().unwrap()
   let captured_run = if replay_capture {
     let (bytes, nodes, depth) = @publication.captured_result_snapshot_payload_extent(
@@ -332,7 +512,7 @@ fn publication_test_fixture(
     retention,
     codec_cid,
     ["value"],
-    schema_wire,
+    publication_test_schema_wire,
     payload.material_generation_cid,
     authority,
     1,
@@ -352,7 +532,7 @@ fn publication_test_fixture(
       orderings: [ordering],
       retentions: [retention],
       bindings: [binding],
-      binding_schema_wires: [schema_wire],
+      binding_schema_wires: [publication_test_schema_wire],
       manifest,
       receipt,
       captured_run,
