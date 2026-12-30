@@ -1101,17 +1101,15 @@ fn native_mock_readme_request_in_metadata_read(
     },
   )
   original.prepare_source_declarations().unwrap()
-  // SAME selected Native file implementation, with the explicit immutable
-  // authority metadata port already disclosed for this source component.
-  if static_lookup_metadata {
-    original.file_sources = Some([
-      @local_host.local_project_mock_file_source(
-        original.sources[1],
-        "sha256:" + "8".repeat(64),
-      ).unwrap(),
-    ])
-  }
-  assert_eq(original.file_lookup_policy() is Some(_), static_lookup_metadata)
+  // Publication needs the same listing reader in both cases. Removing it
+  // hides the alias before the compiler can check the lookup policy.
+  original.file_sources = Some([
+    @local_host.local_project_mock_file_source(
+      original.sources[1],
+      "sha256:" + "8".repeat(64),
+    ).unwrap(),
+  ])
+  assert_true(original.file_lookup_policy() is Some(_))
   // Exact metadata-only ports of the existing installation projection. This
   // does not qualify Runtime/Account observations or authorize any operation.
   original.write_installations = Some(
@@ -1128,12 +1126,29 @@ fn native_mock_readme_request_in_metadata_read(
     local_utc_now,
   )
   .unwrap()
-  let source_environment = original
-    .prepare_source_environment(explain_fixture_environment())
-    .unwrap()
+  let base = explain_fixture_environment()
+  let source_environment = if static_lookup_metadata {
+    original.prepare_source_environment(base).unwrap()
+  } else {
+    @local_host.native_local_file_check_environment(
+      base,
+      original.sources,
+      None,
+    ).unwrap()
+  }
   let environment = original
     .prepare_model_environment(source_environment)
     .unwrap()
+  if static_explain {
+    let checked = @compiler_environment.check_lookup_execution(
+      @checked.checking_environment_wire(environment),
+      { max_work: 1000000, max_bytes: 1000000, },
+    ).unwrap()
+    assert_eq(
+      @compiler_environment.lookup_execution_policy(checked) is Some(_),
+      static_lookup_metadata,
+    )
+  }
   let (publication, _) = original
     .prepare_source_publication(environment)
     .unwrap()
