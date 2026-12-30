@@ -733,8 +733,7 @@ fn carrier_segment_prefix_end(
   if stage < 0 || stage >= graph.owners.length() {
     return None
   }
-  if graph.selected_steps[stage] is Some(_) ||
-    graph.prefix_ends[stage] is Some(_) {
+  if !(graph.task_extents[stage] is Stage) {
     return None
   }
   // Keep the original direct Model-to-Content boundary available even
@@ -1412,8 +1411,7 @@ fn expand_internal_carrier_tasks_with_work(
   let owners = []
   let targets = []
   let input_counts = []
-  let selected_steps = []
-  let prefix_ends = []
+  let task_extents : Array[TaskExtent] = []
   let operations : Array[Array[TaskOperationRequirement]] = []
   let numeric : Array[Array[TaskNumericObservation]] = []
 
@@ -1463,18 +1461,15 @@ fn expand_internal_carrier_tasks_with_work(
         targets.push(Some(@pipeline.Step(step)))
         if prefix_end >= 0 && position == 0 {
           input_counts.push(graph.input_counts[stage])
-          selected_steps.push(None)
-          prefix_ends.push(Some(prefix_end))
+          task_extents.push(Prefix(prefix_end))
         } else {
           input_counts.push(@lower.node_input_count(node))
-          selected_steps.push(Some(step))
-          prefix_ends.push(None)
+          task_extents.push(Step(step))
         }
       } else {
         targets.push(graph.targets[stage])
         input_counts.push(graph.input_counts[stage])
-        selected_steps.push(None)
-        prefix_ends.push(None)
+        task_extents.push(Stage)
       }
     }
   }
@@ -1639,8 +1634,7 @@ fn expand_internal_carrier_tasks_with_work(
     serialization_models: graph.serialization_models,
     targets,
     input_counts,
-    selected_steps,
-    prefix_ends,
+    task_extents,
     data,
     supplied_slots,
     control,

@@ -218,16 +218,10 @@ pub fn CheckedDAG::original_tasks_iter(Self) -> Iter[Int32]
 pub fn CheckedDAG::owners_at(Self, Int32) -> @lowering_relation.BoundPrepared?
 pub fn CheckedDAG::owners_count(Self) -> Int32
 pub fn CheckedDAG::owners_iter(Self) -> Iter[@lowering_relation.BoundPrepared]
-pub fn CheckedDAG::prefix_ends_at(Self, Int32) -> Int32??
-pub fn CheckedDAG::prefix_ends_count(Self) -> Int32
-pub fn CheckedDAG::prefix_ends_iter(Self) -> Iter[Int32?]
 pub fn CheckedDAG::program_value(Self) -> @program_check.CheckedProgram
 pub fn CheckedDAG::results_at(Self, Int32) -> CheckedResultOccurrence?
 pub fn CheckedDAG::results_count(Self) -> Int32
 pub fn CheckedDAG::results_iter(Self) -> Iter[CheckedResultOccurrence]
-pub fn CheckedDAG::selected_steps_at(Self, Int32) -> Int32??
-pub fn CheckedDAG::selected_steps_count(Self) -> Int32
-pub fn CheckedDAG::selected_steps_iter(Self) -> Iter[Int32?]
 pub fn CheckedDAG::source_free_root_value(Self) -> Bool
 pub fn CheckedDAG::stage_tasks_count(Self) -> Int32
 pub fn CheckedDAG::stage_tasks_count_at(Self, Int32) -> Int32?
@@ -238,6 +232,7 @@ pub fn CheckedDAG::supplied_slots_iter(Self) -> Iter[LocalInputSlot]
 pub fn CheckedDAG::targets_at(Self, Int32) -> @pipeline_typing.Target??
 pub fn CheckedDAG::targets_count(Self) -> Int32
 pub fn CheckedDAG::targets_iter(Self) -> Iter[@pipeline_typing.Target?]
+pub fn CheckedDAG::task_extent_at(Self, Int32) -> TaskExtent?
 
 type CheckedEffectComputationDAG
 pub fn CheckedEffectComputationDAG::candidate_value(Self) -> @program_check.EffectProgramStaticCandidate
@@ -388,6 +383,12 @@ pub struct RetainedTaskProjection {
 
 pub(all) enum RetainedTaskProjectionIssue {
   UnsupportedGraph
+}
+
+pub enum TaskExtent {
+  Stage
+  Prefix(Int32)
+  Step(Int32)
 }
 
 type TaskNumericObservation

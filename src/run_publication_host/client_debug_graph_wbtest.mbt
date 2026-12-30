@@ -36,10 +36,18 @@ test "Debug prepares real selected operations before work while Normal remains f
     source_free_root=true,
   ).unwrap()
   assert_eq(@strategy.graph_task_count(normal), 1)
+  assert_true(normal.task_extent_at(0) is Some(@strategy_view.Stage))
+  assert_true(normal.task_extent_at(-1) is None)
+  assert_true(normal.task_extent_at(1) is None)
   assert_eq(@strategy.graph_task_count(debug), 3)
   assert_true(physical_equal(@strategy.graph_program(debug), checked))
   for step in 0..<3 {
+    assert_true(
+      debug.task_extent_at(step) is Some(@strategy_view.Step(index)) &&
+      index == step,
+    )
     assert_eq(@strategy.graph_task_selected_step(debug, step), Some(step))
+    assert_eq(@strategy.graph_task_prefix_end(debug, step), None)
     assert_eq(
       @strategy.graph_task_target(debug, step),
       Some(@pipeline.Step(step)),

@@ -27,6 +27,15 @@ pub struct LocalInputSlot {
 }
 
 ///|
+/// The checked operations owned by a Task. A selected step never also owns a
+/// fused prefix. The Stage and operation coordinates are unchanged by reads.
+pub enum TaskExtent {
+  Stage
+  Prefix(Int32)
+  Step(Int32)
+}
+
+///|
 struct CheckedDAG {
   program : @checked.CheckedProgram
   source_free_root : Bool
@@ -40,8 +49,7 @@ struct CheckedDAG {
   serialization_models : Map[(Int32, Int32), Array[(Int32, Int32)]]
   targets : Array[@pipeline.Target?]
   input_counts : Array[Int32]
-  selected_steps : Array[Int32?]
-  prefix_ends : Array[Int32?]
+  task_extents : Array[TaskExtent]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
   control : Array[ControlEdge]
@@ -913,8 +921,7 @@ fn prepare_checked_logical_dag_owned(
         @lower.pipeline(@lower.bound_preparation(owners[task])),
       )
     }),
-    selected_steps: Array::make(count, None),
-    prefix_ends: Array::make(count, None),
+    task_extents: Array::make(count, Stage),
     data,
     supplied_slots,
     control,
@@ -1099,8 +1106,7 @@ pub fn prepare_source_acquisition_task_projection(
     }),
     targets: [graph.targets[task]],
     input_counts: [graph.input_counts[task]],
-    selected_steps: [graph.selected_steps[task]],
-    prefix_ends: [graph.prefix_ends[task]],
+    task_extents: [graph.task_extents[task]],
     data: [],
     supplied_slots: [],
     control: [],
@@ -1167,13 +1173,23 @@ pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
 
 ///|
 pub fn graph_task_selected_step(graph : CheckedDAG, index : Int32) -> Int32? {
-  graph.selected_steps.get(index).bind(value => value)
+  guard index >= 0 &&
+    index < graph.task_extents.length() &&
+    graph.task_extents[index] is Step(step) else {
+    return None
+  }
+  Some(step)
 }
 
 ///|
 /// Terminal checked step of a fused prefix retained as one physical task.
 pub fn graph_task_prefix_end(graph : CheckedDAG, index : Int32) -> Int32? {
-  graph.prefix_ends.get(index).bind(value => value)
+  guard index >= 0 &&
+    index < graph.task_extents.length() &&
+    graph.task_extents[index] is Prefix(last) else {
+    return None
+  }
+  Some(last)
 }
 
 ///|
@@ -1260,8 +1276,7 @@ pub fn graph_stage_target_task(
     None if target is @pipeline.Step(_) &&
       graph.is_capture_task(task) &&
       graph.stage_tasks[stage] == [task] &&
-      graph.selected_steps[task] is None &&
-      graph.prefix_ends[task] is None =>
+      graph.task_extents[task] is Stage =>
       @lower.preparation_output_target(
         @lower.bound_preparation(graph.owners[task]),
       )
@@ -1292,12 +1307,10 @@ pub fn graph_stage_operation_task(
     physical_equal(@lower.pipeline(@lower.bound_preparation(owner)), pipeline) else {
     return None
   }
-  match graph.selected_steps[task] {
-    Some(selected) => if selected != step { return None }
-    None =>
-      if graph.prefix_ends[task] is Some(last) && step > last {
-        return None
-      }
+  match graph.task_extents[task] {
+    Step(selected) if selected != step => return None
+    Prefix(last) if step > last => return None
+    _ => ()
   }
   Some(task)
 }

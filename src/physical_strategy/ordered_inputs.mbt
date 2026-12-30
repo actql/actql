@@ -116,7 +116,7 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
       physical_equal(@acquisition.keyed_join_request(binding.join), request) &&
       graph_stage_operation_task(graph, stage, step) is Some(consumer) &&
       graph.owners.get(consumer) is Some(owner) &&
-      graph.selected_steps[consumer] is None &&
+      !(graph.task_extents[consumer] is Step(_)) &&
       @checked.unit_pipeline(graph.program, stage) is Some(pipeline) else {
       return None
     }
@@ -212,7 +212,7 @@ fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
     if task < graph.captured_prefix {
       continue
     }
-    guard graph.selected_steps[task] is None &&
+    guard !(graph.task_extents[task] is Step(_)) &&
       input >= 0 &&
       input < graph.input_counts[task] &&
       !graph.data.any(edge => edge.consumer == task && edge.input == input) else {
@@ -269,10 +269,10 @@ fn graph_keyed_model_checked_slot(
     model_step < 0 ||
     consumer < graph.captured_prefix ||
     consumer >= graph.owners.length() ||
-    graph.selected_steps[consumer] is Some(_) {
+    graph.task_extents[consumer] is Step(_) {
     return None
   }
-  if graph.prefix_ends[consumer] is Some(last) && last < model_step {
+  if graph.task_extents[consumer] is Prefix(last) && last < model_step {
     return None
   }
   let mut stage = -1

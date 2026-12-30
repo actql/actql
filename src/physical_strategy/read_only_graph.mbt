@@ -103,36 +103,11 @@ pub fn CheckedDAG::input_counts_iter(self : CheckedDAG) -> Iter[Int32] {
 }
 
 ///|
-pub fn CheckedDAG::selected_steps_count(self : CheckedDAG) -> Int32 {
-  self.selected_steps.length()
-}
-
-///|
-pub fn CheckedDAG::selected_steps_at(
+pub fn CheckedDAG::task_extent_at(
   self : CheckedDAG,
   index : Int32,
-) -> Int32?? {
-  self.selected_steps.get(index)
-}
-
-///|
-pub fn CheckedDAG::selected_steps_iter(self : CheckedDAG) -> Iter[Int32?] {
-  self.selected_steps.iter()
-}
-
-///|
-pub fn CheckedDAG::prefix_ends_count(self : CheckedDAG) -> Int32 {
-  self.prefix_ends.length()
-}
-
-///|
-pub fn CheckedDAG::prefix_ends_at(self : CheckedDAG, index : Int32) -> Int32?? {
-  self.prefix_ends.get(index)
-}
-
-///|
-pub fn CheckedDAG::prefix_ends_iter(self : CheckedDAG) -> Iter[Int32?] {
-  self.prefix_ends.iter()
+) -> TaskExtent? {
+  self.task_extents.get(index)
 }
 
 ///|

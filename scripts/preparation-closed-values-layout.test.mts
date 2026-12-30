@@ -39,7 +39,7 @@ test('Closed Values checker and DAG layout refuses silent owner-field drift', as
       'numeric_slots','analytic_numeric_slots','pivot_numeric_slots','model_tasks']);
   assert.deepEqual(await fields('physical_strategy/graph.mbt', 'CheckedDAG'),
     ['program','source_free_root','captured_prefix','original_tasks','original_task_count','owners',
-      'stage_tasks','serialization_models','targets','input_counts','selected_steps','prefix_ends','data','supplied_slots',
+      'stage_tasks','serialization_models','targets','input_counts','task_extents','data','supplied_slots',
       'control','operations','numeric','results']);
   assert.deepEqual(await fields('pipeline_typing/types.mbt', 'CheckedPipeline'),
     ['input_orders','produced_inputs','logical_orders','serialization_completions','lag_orders',

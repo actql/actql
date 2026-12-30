@@ -77,8 +77,7 @@ pub fn prepare_source_input_dag(
     !original.owners.is_empty() &&
     original.original_tasks[0] == 0 &&
     original.stage_tasks[0] == [0] &&
-    original.selected_steps[0] is None &&
-    original.prefix_ends[0] is None &&
+    original.task_extents[0] is Stage &&
     original.input_counts[0] == 1 &&
     @acquisition.source_acquisition_input(acquisition) is @pipeline.Input(0) &&
     physical_equal(
@@ -156,7 +155,7 @@ pub fn prepare_source_inputs_dag(
         @acquisition.source_acquisition_pipeline(acquisition),
         @lower.pipeline(@lower.bound_preparation(original.owners[task])),
       ) &&
-      original.selected_steps[task] is None &&
+      !(original.task_extents[task] is Step(_)) &&
       !supplied_slots.any(slot => slot.consumer == task && slot.input == input) &&
       !original.data.any(edge => edge.consumer == task && edge.input == input) else {
       return Err(UnsupportedIncoming(stage))
@@ -239,8 +238,7 @@ pub fn graph_has_original_task_bindings(
   physical_equal(graph.owners, original.owners) &&
   physical_equal(graph.original_tasks, original.original_tasks) &&
   physical_equal(graph.stage_tasks, original.stage_tasks) &&
-  physical_equal(graph.selected_steps, original.selected_steps) &&
-  physical_equal(graph.prefix_ends, original.prefix_ends) &&
+  physical_equal(graph.task_extents, original.task_extents) &&
   physical_equal(graph.data, original.data) &&
   physical_equal(graph.control, original.control) &&
   physical_equal(graph.input_counts, original.input_counts) &&

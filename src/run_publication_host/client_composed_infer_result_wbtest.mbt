@@ -86,7 +86,9 @@ test "captured INFER retains its original result port before a managed Graph suf
   assert_eq(client_infer_occurrence_output_step(occurrence), Some(4))
   let graph = prepared.graph
   assert_eq(@strategy.graph_task_count(graph), 5)
+  assert_true(graph.task_extent_at(0) is Some(@strategy_view.Prefix(4)))
   assert_eq(@strategy.graph_task_prefix_end(graph, 0), Some(4))
+  assert_eq(@strategy.graph_task_selected_step(graph, 0), None)
   for consumer in 1..<5 {
     let step = consumer + 4
     assert_eq(@strategy.graph_task_selected_step(graph, consumer), Some(step))
