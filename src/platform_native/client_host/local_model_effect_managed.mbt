@@ -280,7 +280,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
           // borrows this output. The grouped observation still belongs to
           // observation_owner and issues only after all Works complete.
           self.retain_completed_effect_model_unit(
-            journal, run, producer, tasks, retention, ports,
+            journal, run, producer, models, tasks, retention, ports,
           )
         }
         if predecessors.count > 0L &&
@@ -310,7 +310,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
               }) {
               Some(original) =>
                 self.retain_completed_effect_model_unit(
-                  journal, run, original, tasks, retention, ports,
+                  journal, run, original, models, tasks, retention, ports,
                 )
               None =>
                 ports.with_request(journal, () => {

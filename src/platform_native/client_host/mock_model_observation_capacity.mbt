@@ -139,7 +139,10 @@ fn NativeClientMockModelWork::local_observation_projection_capacity(
     return None
   }
   @infer.local_model_observation_projection_capacity(
-    scope, receipt, 16384, held,
+    scope,
+    receipt,
+    self._retained_limits.identity.wire.max_bytes,
+    held,
   )
 }
 

@@ -716,6 +716,7 @@ fn[P] NativeClientMockModelWork::resolve_model_output_dependency(
       }
       @infer.preconsumer_effect_model_egress_original(
         original.evidence,
+        port.held,
         original.exported,
         original.artifact,
         original.manifest,

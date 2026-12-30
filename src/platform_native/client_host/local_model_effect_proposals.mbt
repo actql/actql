@@ -5,6 +5,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
   producer : NativeClientMockModelWork,
+  acquisition_root : NativeClientMockModelWork,
+  unit_observation : @infer.LocalModelUnitObservation,
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -17,10 +19,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let report = ports.report_proposal
-  let selected = self.model_lookup(work.graph)
+  let selected = self.model_lookup(acquisition_root.graph)
   let own_lookup = selected.bind(item => item.lookup)
   let has_result_imports = @host.client_infer_occurrence_result_import_count(
-      work.graph.occurrence,
+      acquisition_root.graph.occurrence,
     ) >
     0
   ports.with_request(journal, () => {
@@ -235,11 +237,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         // that original only for the consumer whose graph opened the lookup.
         if has_result_imports &&
           own_lookup is Some(lookup) &&
-          @host.client_infer_plan_native_keyed_read_profile(work.graph)
+          @host.client_infer_plan_native_keyed_read_profile(
+            acquisition_root.graph,
+          )
           is Some(_) {
           self.prepare_keyed_model_effect_source_imports(
             held,
-            work.graph.occurrence,
+            acquisition_root.graph.occurrence,
             lookup,
             report,
           )
@@ -249,24 +253,47 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .yield_source_import_workspace()
         .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
         .require_native_local_effect_proposal(report)
-        let imports : @infer.ModelResultImports = if has_result_imports &&
-          held.imports is None &&
-          work.local_observation is Some(original) &&
-          original.held.owner.saved_call_scope is Some(saved) {
-          self.prepare_restored_model_effect_source_imports(
-            held,
-            @host.client_infer_plan_graph_coordinates(work.graph).1,
-            work._retained_limits.output_work,
-            report,
-          )
-          guard held.imports is Some(bound) else {
-            raise NativeLocalEffectProposalStop::ImportsUnavailable
+        let (_, observed_unit, _) = @host.client_infer_plan_graph_coordinates(
+          work.graph,
+        )
+        let reused = self
+          .retained_model_source_unit(observed_unit)
+          .bind(unit => {
+            match unit.original {
+              Some(CompletedModel(evidence, _)) => Some((unit, evidence))
+              _ => None
+            }
+          })
+        let acquired = if reused is Some((unit, evidence)) {
+          guard @strategy.captured_effect_local_unit_inputs_match_inputs(
+              unit.inputs,
+              held.inputs,
+            ) &&
+            @infer.preconsumer_model_unit_acquisition(evidence)
+            is Some(original) else {
+            refuse_model_effect_input(
+              "LocalOriginalEffectInvocationUnavailable",
+            )
           }
-          RestoredImports(saved, bound)
+          original
         } else {
-          LiveImports(held.imports)
-        }
-        let acquired = {
+          let imports : @infer.ModelResultImports = if has_result_imports &&
+            held.imports is None &&
+            acquisition_root.local_observation is Some(original) &&
+            original.held.owner.saved_call_scope is Some(saved) {
+            self.prepare_restored_model_effect_source_imports(
+              held,
+              @host.client_infer_plan_graph_coordinates(acquisition_root.graph).1,
+              work._retained_limits.output_work,
+              report,
+            )
+            guard held.imports is Some(bound) else {
+              raise NativeLocalEffectProposalStop::ImportsUnavailable
+            }
+            RestoredImports(saved, bound)
+          } else {
+            LiveImports(held.imports)
+          }
           let mut inventory_workspace = 0L
           let before_inventory = Some(source_slots => {
             let frame = @local.installed_effect_imported_model_evidence_frame_capacity(
@@ -294,12 +321,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
               ),
             )
           })
-          work
-          .local_effect_model_acquired_evidence(
+          acquisition_root
+          .local_effect_model_unit_acquired_evidence(
+            unit_observation,
             retention,
-            16384,
-            1024,
-            20,
+            wire.max_bytes,
+            wire.max_nodes,
+            wire.max_depth,
             imports~,
             before_inventory~,
             before_body~,
@@ -309,12 +337,21 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         // Retain the Model Invocation on its original Unit. A downstream
         // Effect must obtain its own Invocation through the checked imports.
-        held.origin = Some(ModelAcquired(acquired))
+        let original = @infer.original_local_model_unit_acquisition_root(
+          unit_observation,
+        )
+        guard original.held.owner.call_scope is Some(scope) &&
+          acquired.for_scope(scope) is Some(root_evidence) else {
+          refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
+        }
+        held.origin = Some(
+          ModelAcquired(root_evidence, acquired, unit_observation),
+        )
         held.invocation = Some(
-          @host.client_effect_model_acquired_invocation(acquired),
+          @host.client_effect_model_acquired_invocation(root_evidence),
         )
         held._retained_direct_evidence = @host.client_effect_model_acquired_direct_sources(
-          acquired,
+          root_evidence,
         )
 
         for item in self.model_lookups {

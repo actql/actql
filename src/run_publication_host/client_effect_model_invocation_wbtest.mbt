@@ -241,3 +241,63 @@ test "plural Model scope selection never substitutes for required original impor
     )
   }
 }
+
+///|
+fn assert_same_unit_effect_model_invocation(
+  allowed : ClientEffectAllowedRun,
+) -> Unit raise {
+  let compiled = client_effect_allowed_component_run(allowed, None)
+  let originals = client_effect_compilation_infer_originals(allowed.compilation).unwrap()
+  assert_eq(originals.length(), 2)
+  assert_eq(originals[0].1.stage, originals[1].1.stage)
+  assert_true(originals[0].1.task != originals[1].1.task)
+  let (_, first, first_body) = model_local_invocation_for(
+    compiled,
+    originals[0].0,
+    originals[0].1,
+  )
+  let (_, second, second_body) = model_local_invocation_for(
+    compiled,
+    originals[1].0,
+    originals[1].1,
+  )
+  let observations = [(first, first_body), (second, second_body)]
+  let prepared = prepare_client_effect_model_unit_observations(
+    compiled, second, observations, 1000,
+  ).unwrap()
+  let invocation = prepared.unit
+    .issue([], prepared.models(), 10000, 1000, 20, None)
+    .unwrap()
+  for body in [first_body, second_body] {
+    assert_true(
+      client_effect_local_invocation_json(invocation).contains(
+        @publication.captured_effect_dependency_body_cid(body),
+      ),
+    )
+  }
+  assert_true(
+    prepare_client_effect_model_unit_observations(
+      compiled,
+      second,
+      [(first, first_body)],
+      1000,
+    )
+    is Err(ForeignCapturedInput),
+  )
+  assert_true(
+    prepare_client_effect_model_unit_observations(
+      compiled,
+      second,
+      [(first, first_body), (second, first_body)],
+      1000,
+    )
+    is Err(ForeignSourceObservation),
+  )
+  let (foreign, _, _) = model_local_invocation_fixture()
+  assert_true(
+    prepare_client_effect_model_unit_observations(
+      foreign, second, observations, 1000,
+    )
+    is Err(ForeignCapturedInput),
+  )
+}

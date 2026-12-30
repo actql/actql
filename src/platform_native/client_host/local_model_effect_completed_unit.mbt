@@ -6,34 +6,87 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   tasks : @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution],
   retention : @publication.PublicationContract,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
-  let (task, unit, _) = @host.client_infer_occurrence_coordinates(
+  let (_, unit, _) = @host.client_infer_occurrence_coordinates(
     work.graph.occurrence,
   )
   if self.retained_model_source_unit(unit) is Some(_) {
     return
   }
   let captured = self.effect_capture.require_original_effect_model_source_input()
-  guard @strategy.captured_task_completed(
-    @strategy.captured_effect_run_dag(captured),
-    task,
-  ) else {
-    refuse_model_effect_input("LocalOriginalEffectModelTaskUnavailable")
-  }
+  let dag = @strategy.captured_effect_run_dag(captured)
   let held = work.effect_model_output.require_original_effect_model_source_input()
   let wire = work._retained_limits.identity.wire
   let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
   let report = ports.report_proposal
-  ports.with_request(journal, () => {
-    work.start_effect_model_unit_receipt(held, report)
+  let count = models.fold(init=0L, (total, candidate) => {
+    let (_, actual, _) = @host.client_infer_plan_graph_coordinates(
+      candidate.graph,
+    )
+    if unit == actual {
+      total + 1L
+    } else {
+      total
+    }
   })
-  while !ports.with_request(journal, () => {
-          work.advance_effect_model_unit_receipt(held, report)
-        }) {
-    ()
+  // The completed Unit loans its receipt inputs, output proofs, and two
+  // Scope/body views to the shared Invocation issuer.
+  guard @execution.preparation_array_representation(4L, 4L * count, true)
+    is Some(arrays) &&
+    @execution.preparation_representation_cost({
+      ..arrays,
+      record_headers: arrays.record_headers + 4L * count + 3L,
+      reference_slots: arrays.reference_slots + 12L * count + 8L,
+      scalar_words: arrays.scalar_words + 1L,
+    })
+    is Some(geometry) &&
+    @execution.execution_capacity(geometry, geometry) is Some(quote) else {
+    refuse_model_effect_input("LocalOriginalEffectModelReceiptUnavailable")
+  }
+  ports.with_request(journal, () => {
+    @local.reserve_effect_unit_publication_capacity(
+      run,
+      self._retained_plan,
+      self.first.request,
+      quote,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+  })
+  let originals = []
+  for candidate in models {
+    let (task, actual, _) = @host.client_infer_plan_graph_coordinates(
+      candidate.graph,
+    )
+    if unit != actual {
+      continue
+    }
+    guard @strategy.captured_task_completed(dag, task) &&
+      candidate.effect_model_output is Some(output) else {
+      refuse_model_effect_input("LocalOriginalEffectModelTaskUnavailable")
+    }
+    if candidate.local_receipt is None {
+      ports.with_request(journal, () => {
+        candidate.start_effect_model_unit_receipt(output, report)
+      })
+      while !ports.with_request(journal, () => {
+              candidate.advance_effect_model_unit_receipt(output, bytes, report)
+            }) {
+        ()
+      }
+    }
+    let receipt = candidate.local_receipt.require_original_effect_model_source_input()
+    let scan = candidate.local_scan.require_original_effect_model_source_input()
+    originals.push(@infer.PreconsumerModelUnitInput::{
+      held: output,
+      plan: candidate.graph,
+      receipt,
+      scan,
+    })
   }
   ports.with_request(journal, () => {
     let policy = match
@@ -59,7 +112,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
         work.compiled,
         work.definition,
         work.graph,
-        work.local_receipt.require_original_effect_model_source_input(),
+        originals,
         retention,
         bytes,
         nodes,
@@ -73,11 +126,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
         run,
         captured,
         unit,
-        CompletedUnit(
-          original,
-          acquired,
-          work.local_scan.require_original_effect_model_source_input(),
-        ),
+        CompletedUnit(original, acquired),
         report,
         managed_tasks=Some(tasks),
       ),
@@ -134,6 +183,7 @@ fn NativeClientMockModelWork::start_effect_model_unit_receipt(
 fn NativeClientMockModelWork::advance_effect_model_unit_receipt(
   self : Self,
   held : @infer.OutputUse,
+  max_wire_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Bool raise Error {
   guard !self.advancing &&
@@ -171,7 +221,7 @@ fn NativeClientMockModelWork::advance_effect_model_unit_receipt(
     self.definition,
     self.graph,
     receipt,
-    self._retained_limits.identity.wire.max_bytes,
+    max_wire_bytes,
   ).require_original_effect_model_source_input()
   let retained = @execution.execution_capacity(
     self.publication_retained,

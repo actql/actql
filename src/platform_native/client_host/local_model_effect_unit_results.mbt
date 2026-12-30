@@ -11,7 +11,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
 ) -> Unit raise Error {
   guard held.construction is Some(construction) &&
     held.materials is Some(materials) &&
-    held.origin is Some(ModelAcquired(_)) &&
+    held.origin is Some(ModelAcquired(_, _, _)) &&
     self.model_use is Some(_) else {
     refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
   }

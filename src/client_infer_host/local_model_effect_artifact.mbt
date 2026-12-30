@@ -10,162 +10,166 @@ pub(all) enum ModelResultImports {
 }
 
 ///|
-priv enum ModelEvidenceStage {
-  BeforeConsumer(
-    @publication.PublicationContract,
-    @publication_host.ClientInferPlanGraph,
-  )
-  FinalImports(ModelResultImports)
+/// The same accepted Run issuer owns each Model observation in the Unit.
+/// The observation supplying the acquisition roots may differ from the
+/// observation whose output produces the Result.
+pub struct LocalModelUnitObservation {
+  root : LocalModelObservation
+  members : Array[LocalModelObservation]
+  observations : @publication_host.ClientEffectModelUnitObservations
 }
 
 ///|
-// Source ancestry accompanies a restored Result. Only the saved owner and
-// its authenticated imports may establish evidence for that completion.
-fn OutputUse::issue_bound_model_evidence(
-  held : Self,
-  compiled : @publication_host.ClientCompiledRun,
-  scope : @publication_host.ClientInferCallScope,
-  body : @publication.CapturedEffectDependencyBody,
+pub fn prepare_original_local_model_unit_observation(
+  selected : LocalModelObservation,
+  members : Array[LocalModelObservation],
+  max_nodes : Int32,
+) -> Result[
+  LocalModelUnitObservation,
+  @publication_host.ClientEffectAcquiredEvidenceIssue,
+] {
+  guard members.length() <= max_nodes &&
+    selected.held.owner.call_scope is Some(selected_scope) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  let original_scopes = Array(capacity=members.length())
+  for value in members {
+    guard physical_equal(value.issued, selected.issued) &&
+      original_local_model_observation_current(value.held, value.issued) &&
+      value.held.owner.call_scope is Some(scope) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    original_scopes.push((scope, value.body))
+  }
+  let observations = match
+    @publication_host.prepare_client_effect_model_unit_observations(
+      selected.issued.state.compiled,
+      selected_scope,
+      original_scopes,
+      max_nodes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  guard observations.acquisition_root() is Some(root_scope) &&
+    members
+    .iter()
+    .find_first(value => {
+      value.held.owner.call_scope is Some(scope) &&
+      physical_equal(scope, root_scope)
+    })
+    is Some(root) else {
+    return Err(Invocation(IncompleteResultImports))
+  }
+  Ok({ root, members: members.copy(), observations, })
+}
+
+///|
+pub fn original_local_model_unit_acquisition_root(
+  value : LocalModelUnitObservation,
+) -> LocalModelObservation {
+  value.root
+}
+
+///|
+pub fn issue_original_local_model_unit_acquired_evidence(
+  value : LocalModelUnitObservation,
   retention : @publication.PublicationContract,
+  imports : ModelResultImports,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  stage : ModelEvidenceStage,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
-  @publication_host.ClientEffectModelAcquiredEvidence,
+  @publication_host.ClientEffectModelUnitAcquisition,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
 ] {
-  // Before the final inventory exists only bound Result ports may be lent.
-  // A Source in this Unit has no producer Result at either boundary.
-  let imports = match stage {
-    BeforeConsumer(definition, plan) => {
-      if held.owner.saved_call_scope is Some(saved) &&
-        @publication_host.client_infer_occurrence_result_import_count(
-          plan.occurrence,
-        ) >
-        0 {
-        return @publication_host.issue_restored_model_unit_evidence(
-          compiled,
-          scope,
-          saved,
-          body,
-          retention,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          held.owner.result_artifacts.length(),
-          index => {
-            guard original_host_output_matches(held, compiled, definition, plan) else {
-              return None
-            }
-            guard held.owner.bound_result_at(index)
-              is Some(EffectResult(_, artifact, manifest)) else {
-              return None
-            }
-            Some((artifact, manifest))
-          },
-          before_body,
-        )
+  guard value.root.held.owner.call_scope is Some(scope) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  let current = () => {
+    value.members.all(original => {
+      original_local_model_observation_current(original.held, original.issued)
+    })
+  }
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  let original_imports = match imports {
+    LiveImports(inputs) => inputs
+    RestoredImports(saved, inputs) => {
+      guard value.root.held.owner.saved_call_scope is Some(original) &&
+        physical_equal(saved, original) else {
+        return Err(Invocation(ForeignCapturedInput))
       }
-      LiveImports(None)
+      Some(inputs)
     }
-    FinalImports(inputs) => inputs
   }
-  match (held.owner.saved_call_scope, held.owner.composed_sources, imports) {
-    (Some(saved), _, RestoredImports(owner, original)) if physical_equal(
-        owner, saved,
-      ) =>
-      @publication_host.issue_restored_model_client_effect_imported_evidence(
-        compiled,
-        scope,
-        saved,
-        body,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        original,
-        before_body~,
-      )
-    (saved, Some(sources), LiveImports(inputs)) =>
-      @publication_host.issue_single_model_client_effect_acquired_evidence(
-        compiled,
-        scope,
-        body,
-        sources,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        imports=inputs,
-        saved_scope=saved,
-        before_body~,
-      )
-    _ => Err(Invocation(ForeignCapturedInput))
-  }
+  let funded = before_body.map(fund => {
+    (kind, geometry) => fund(kind, geometry) && current()
+  })
+  let result = @publication_host.issue_effect_model_unit_acquisition(
+    value.observations,
+    scope,
+    value.root.held.owner.composed_sources,
+    Captured(original_imports),
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    funded,
+  )
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  result
 }
 
 ///|
-/// Complete provenance from the SAME live Model output and accepted issuer.
-/// The enclosing capture operation backs and retains the returned metadata;
-/// neither this projection nor an individual Source contribution grants apply.
-pub fn issue_original_local_model_acquired_evidence(
-  value : LocalModelObservation,
-  retention : @publication.PublicationContract,
+/// Prove the exact producer for the selected Result before entering the
+/// existing Artifact issuer. Compiler order visits the closest eligible
+/// Model first, and the result receipt still proves its physical ancestry.
+pub fn issue_original_local_model_unit_effect_artifact(
+  unit : LocalModelUnitObservation,
+  acquired : @publication_host.ClientEffectModelUnitAcquisition,
+  materials : @publication_host.ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  definition : @publication_host.ClientEffectLocalResultDefinition,
+  receipt : @relation.CompletedRelationExportReceipt,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : ModelResultImports,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  funding : @publication_host.ClientEffectModelArtifactFunding?,
 ) -> Result[
-  @publication_host.ClientEffectModelAcquiredEvidence,
-  @publication_host.ClientEffectAcquiredEvidenceIssue,
+  @publication_host.ClientEffectLocalResultArtifact,
+  @publication_host.ClientEffectLocalResultArtifactIssue,
 ] {
-  guard original_local_model_observation_current(value.held, value.issued) &&
-    value.held.owner.call_scope is Some(scope) else {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  // A funding callback may reenter retirement. Check the same observation
-  // before its measured body is constructed, including in the saved route.
-  let funded = match before_body {
-    None => None
-    Some(fund) =>
-      Some((kind, geometry) => {
-        fund(kind, geometry) &&
-        original_local_model_observation_current(value.held, value.issued)
-      })
-  }
-  let result = if value.held.owner.composed_sources is None &&
-    imports is LiveImports(None) {
-    @publication_host.issue_source_free_model_client_effect_evidence(
-      value.issued.state.compiled,
-      scope,
-      value.body,
-      retention,
+  for index = unit.members.length() - 1; index >= 0; index = index - 1 {
+    let value = unit.members[index]
+    guard value.held.owner.call_scope is Some(scope) &&
+      acquired.for_scope(scope) is Some(original) &&
+      @publication_host.client_effect_model_acquired_matches_export(
+        materials.prepared,
+        inputs,
+        original,
+        exported,
+        value.held.output,
+        receipt,
+      ) else {
+      continue
+    }
+    return issue_original_local_model_effect_artifact(
+      value,
+      materials,
+      inputs,
+      exported,
+      original,
+      definition,
+      receipt,
       max_bytes,
       max_nodes,
       max_depth,
-      saved_scope=value.held.owner.saved_call_scope,
-      before_body=funded,
-    )
-  } else {
-    value.held.issue_bound_model_evidence(
-      value.issued.state.compiled,
-      scope,
-      value.body,
-      retention,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      FinalImports(imports),
-      funded,
+      funding~,
     )
   }
-  if !original_local_model_observation_current(value.held, value.issued) {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  result
+  Err(ForeignExport)
 }
 
 ///|
@@ -288,16 +292,49 @@ pub fn issue_original_local_model_effect_artifact_with_context(
 }
 
 ///|
-/// A completed Model Unit may precede later Models in the SAME compiled Run.
-/// Borrow its genuine CallScope and unfiltered outcome receipt; this is a local
-/// semantic contribution, never a completed whole-Run ObservationSet or grant.
-/// The existing parent backs and retains this constructor before entry.
-pub fn issue_preconsumer_original_model_acquired_evidence(
-  held : OutputUse,
+pub(all) struct PreconsumerModelUnitInput {
+  held : OutputUse
+  plan : @publication_host.ClientInferPlanGraph
+  receipt : @relation.CompletedRelationExportReceipt
+  scan : @relation.CompletedRelationIdentityScan
+}
+
+///|
+priv struct PreconsumerModelUnitOutput {
+  input : PreconsumerModelUnitInput
+  scope : @publication_host.ClientInferCallScope
+  body : @publication.CapturedEffectDependencyBody
+  outcomes : @relation.CompletedOutput
+}
+
+///|
+fn PreconsumerModelUnitOutput::current(
+  self : Self,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  plan : @publication_host.ClientInferPlanGraph,
-  receipt : @relation.CompletedRelationExportReceipt,
+) -> Bool {
+  self.input.held.owner.call_scope is Some(scope) &&
+  physical_equal(scope, self.scope) &&
+  original_host_output_matches(
+    self.input.held,
+    compiled,
+    definition,
+    self.input.plan,
+  ) &&
+  @relation.completed_relation_export_matches_output(
+    self.input.receipt,
+    self.outcomes,
+  )
+}
+
+///|
+/// A preconsumer borrows the same complete Unit proof from the original
+/// completed Outputs. The Run ObservationSet remains unissued.
+pub fn issue_preconsumer_original_model_acquired_evidence(
+  selected : OutputUse,
+  originals : Array[PreconsumerModelUnitInput],
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -308,46 +345,108 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   PreconsumerModelUnitEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
 ] {
-  if parent_ledger is Some(parent) &&
-    !held.owner.model
-    .map(model => @model.original_completed_model_matches_parent(model, parent))
-    .unwrap_or(false) {
+  guard originals.length() <= max_nodes &&
+    selected.owner.call_scope is Some(selected_scope) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  guard prepare_preconsumer_model_unit_observation(
-      held, compiled, definition, plan, receipt, max_bytes, max_nodes, max_depth,
-    )
-    is Some(body) &&
-    held.owner.call_scope is Some(scope) else {
-    return Err(Invocation(ForeignCapturedInput))
+  let outputs = Array(capacity=originals.length())
+  let scopes = Array(capacity=originals.length())
+  for input in originals {
+    let held = input.held
+    guard parent_ledger
+      .map(parent => {
+        held.owner.model
+        .map(model => {
+          @model.original_completed_model_matches_parent(model, parent)
+        })
+        .unwrap_or(false)
+      })
+      .unwrap_or(true) &&
+      held.owner.call_scope is Some(scope) &&
+      prepare_preconsumer_model_unit_observation(
+        held,
+        compiled,
+        definition,
+        input.plan,
+        input.receipt,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      )
+      is Some(body) &&
+      borrow_original_model_observation_relations(
+        held,
+        compiled,
+        definition,
+        input.plan,
+      )
+      is Some((_, outcomes)) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    outputs.push({ input, scope, body, outcomes, })
+    scopes.push((scope, body))
   }
-  let result = held.issue_bound_model_evidence(
-    compiled,
-    scope,
-    body,
+  let observations = match
+    @publication_host.prepare_client_effect_model_unit_observations(
+      compiled, selected_scope, scopes, max_nodes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Invocation(issue))
+  }
+  guard observations.acquisition_root() is Some(root) &&
+    outputs.iter().find_first(output => physical_equal(output.scope, root))
+    is Some(owner) &&
+    outputs
+    .iter()
+    .find_first(output => physical_equal(output.input.held, selected))
+    is Some(producer) else {
+    return Err(Invocation(IncompleteResultImports))
+  }
+  let current = () => {
+    outputs.all(output => output.current(compiled, definition))
+  }
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  let funded = before_body.map(fund => {
+    (kind, geometry) => fund(kind, geometry) && current()
+  })
+  let held = owner.input.held
+  let result = @publication_host.issue_effect_model_unit_acquisition(
+    observations,
+    root,
+    held.owner.composed_sources,
+    Bound(held.owner.result_artifacts.length(), index => {
+      guard owner.current(compiled, definition) &&
+        held.owner.bound_result_at(index)
+        is Some(EffectResult(_, artifact, manifest)) else {
+        return None
+      }
+      Some((artifact, manifest))
+    }),
     retention,
     max_bytes,
     max_nodes,
     max_depth,
-    BeforeConsumer(definition, plan),
-    before_body,
+    funded,
   )
-  guard original_host_output_matches(held, compiled, definition, plan) &&
-    borrow_original_model_observation_relations(
-      held, compiled, definition, plan,
-    )
-    is Some((_, outcomes)) else {
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  let group = match result {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard group.for_scope(producer.scope) is Some(acquired) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  result.map(acquired => {
-    held,
+  Ok({
+    held: selected,
     compiled,
     definition,
-    plan,
-    body,
-    receipt,
-    outcomes,
+    plan: producer.input.plan,
+    body: producer.body,
+    receipt: producer.input.receipt,
+    outcomes: producer.outcomes,
     acquired,
+    group,
+    outputs,
   })
 }
 
@@ -363,6 +462,53 @@ struct PreconsumerModelUnitEvidence {
   receipt : @relation.CompletedRelationExportReceipt
   outcomes : @relation.CompletedOutput
   acquired : @publication_host.ClientEffectModelAcquiredEvidence
+  group : @publication_host.ClientEffectModelUnitAcquisition
+  outputs : Array[PreconsumerModelUnitOutput]
+}
+
+///|
+fn PreconsumerModelUnitEvidence::for_output(
+  self : Self,
+  output : PreconsumerModelUnitOutput,
+) -> PreconsumerModelUnitEvidence? {
+  guard self.group.for_scope(output.scope) is Some(acquired) else {
+    return None
+  }
+  Some({
+    ..self,
+    held: output.input.held,
+    plan: output.input.plan,
+    body: output.body,
+    receipt: output.input.receipt,
+    outcomes: output.outcomes,
+    acquired,
+  })
+}
+
+///|
+fn PreconsumerModelUnitEvidence::for_result(
+  self : Self,
+  owner : @publication_host.PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @relation.CompletedRelationExportReceipt,
+) -> PreconsumerModelUnitEvidence? {
+  for index = self.outputs.length() - 1; index >= 0; index = index - 1 {
+    let output = self.outputs[index]
+    guard self.for_output(output) is Some(value) &&
+      @publication_host.client_effect_model_acquired_matches_unit_export(
+        owner,
+        inputs,
+        value.acquired,
+        exported,
+        value.held.output,
+        receipt,
+      ) else {
+      continue
+    }
+    return Some(value)
+  }
+  None
 }
 
 ///|
@@ -375,6 +521,7 @@ pub fn preconsumer_model_unit_acquired_evidence(
       value.definition,
       value.plan,
     ) &&
+    value.outputs.all(output => output.current(value.compiled, value.definition)) &&
     value.held.owner.call_scope is Some(scope) &&
     @publication_host.client_effect_model_acquired_matches(
       value.acquired,
@@ -397,6 +544,35 @@ pub fn preconsumer_model_unit_acquired_evidence(
     return None
   }
   Some(value.acquired)
+}
+
+///|
+pub fn original_local_model_observation_from_unit(
+  unit : PreconsumerModelUnitEvidence,
+  held : OutputUse,
+  issued : ObservationIssuance,
+) -> LocalModelObservation? {
+  guard unit.outputs
+    .iter()
+    .find_first(output => physical_equal(output.input.held, held))
+    is Some(original) &&
+    physical_equal(unit.compiled, issued.state.compiled) &&
+    physical_equal(unit.definition, issued.state.definition) &&
+    original.current(unit.compiled, unit.definition) &&
+    original_local_model_observation_current(held, issued) else {
+    return None
+  }
+  Some({ held, issued, body: original.body, })
+}
+
+///|
+pub fn preconsumer_model_unit_acquisition(
+  unit : PreconsumerModelUnitEvidence,
+) -> @publication_host.ClientEffectModelUnitAcquisition? {
+  guard preconsumer_model_unit_acquired_evidence(unit) is Some(_) else {
+    return None
+  }
+  Some(unit.group)
 }
 
 ///|
@@ -447,50 +623,54 @@ pub fn issue_preconsumer_original_model_unit_artifact(
 }
 
 ///|
-/// Borrow the original semantic body and FIRST input scan without rebuilding
-/// either. The outcome relation body is supplied by its caller's retained scan.
+/// Borrow each original semantic body and the input/outcome evidence held by
+/// its own Work. A sibling Result cannot lend its scan to another Model.
 pub fn preconsumer_model_unit_dependency_bodies(
   value : PreconsumerModelUnitEvidence,
-  outcome_scan~ : @relation.CompletedRelationIdentityScan? = None,
 ) -> Array[(String, String, String)]? {
-  guard preconsumer_model_unit_acquired_evidence(value) is Some(_) &&
-    original_model_input_bodies(value.held) is Some(inputs) &&
-    value.held.owner.identity is Some(scan) &&
-    @relation.completed_relation_identity_scan_body_receipt(scan)
-    is Some(receipt) else {
+  guard preconsumer_model_unit_acquired_evidence(value) is Some(_) else {
     return None
   }
-  let logical = @relation.logical_relation_cid(
-    @relation.completed_relation_export_identity(receipt),
-  )
-  let schema = @relation.relation_schema_cid(
-    @relation.completed_relation_export_schema_identity(receipt),
-  )
-  let bodies = [
-    (
-      "local_model_observation",
-      @publication.captured_effect_dependency_body_cid(value.body),
-      @publication.captured_effect_dependency_body_json(value.body),
-    ),
-  ]
-  for (kind, wire) in inputs {
-    bodies.push(
-      (kind, if kind == "relation_value" { logical } else { schema }, wire),
-    )
-  }
-  if outcome_scan is Some(scan) {
-    guard @relation.completed_relation_identity_scan_body(scan, value.receipt)
+  let bodies = []
+  for original in value.outputs {
+    let held = original.input.held
+    guard original_model_input_bodies(held) is Some(inputs) &&
+      held.owner.identity is Some(scan) &&
+      @relation.completed_relation_identity_scan_body_receipt(scan)
+      is Some(input_receipt) &&
+      @relation.completed_relation_identity_scan_body(
+        original.input.scan,
+        original.input.receipt,
+      )
       is Some(outcome) else {
       return None
     }
-    let schema = @relation.completed_relation_export_schema_identity(
-      value.receipt,
+    let logical = @relation.logical_relation_cid(
+      @relation.completed_relation_export_identity(input_receipt),
+    )
+    let schema = @relation.relation_schema_cid(
+      @relation.completed_relation_export_schema_identity(input_receipt),
+    )
+    bodies.push(
+      (
+        "local_model_observation",
+        @publication.captured_effect_dependency_body_cid(original.body),
+        @publication.captured_effect_dependency_body_json(original.body),
+      ),
+    )
+    for (kind, wire) in inputs {
+      bodies.push(
+        (kind, if kind == "relation_value" { logical } else { schema }, wire),
+      )
+    }
+    let outcome_schema = @relation.completed_relation_export_schema_identity(
+      original.input.receipt,
     )
     bodies.push(
       (
         "relation_value",
         @relation.logical_relation_cid(
-          @relation.completed_relation_export_identity(value.receipt),
+          @relation.completed_relation_export_identity(original.input.receipt),
         ),
         outcome,
       ),
@@ -498,8 +678,8 @@ pub fn preconsumer_model_unit_dependency_bodies(
     bodies.push(
       (
         "relation_schema",
-        @relation.relation_schema_cid(schema),
-        @relation.relation_schema_wire(schema),
+        @relation.relation_schema_cid(outcome_schema),
+        @relation.relation_schema_wire(outcome_schema),
       ),
     )
   }

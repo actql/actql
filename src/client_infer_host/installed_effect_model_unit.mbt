@@ -8,7 +8,7 @@ pub fn prepare_installed_effect_model_unit_evidence(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : @publication_host.ClientInferPlanGraph,
-  receipt : @relation.CompletedRelationExportReceipt,
+  originals : Array[PreconsumerModelUnitInput],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -27,10 +27,9 @@ pub fn prepare_installed_effect_model_unit_evidence(
   let mut failure : @input.ClientInstalledManagedRunIssue? = None
   let result = issue_preconsumer_original_model_acquired_evidence(
     held,
+    originals,
     compiled,
     definition,
-    graph,
-    receipt,
     retention,
     max_bytes,
     max_nodes,
@@ -86,7 +85,8 @@ pub fn prepare_installed_effect_model_unit_artifact(
   @publication_host.ClientEffectLocalResultArtifact,
   @input.ClientEffectUnitPreparationIssue,
 ] {
-  guard preconsumer_model_unit_acquired_evidence(original) is Some(acquired) else {
+  guard original.for_result(owner, inputs, exported, receipt) is Some(producer) &&
+    preconsumer_model_unit_acquired_evidence(producer) is Some(acquired) else {
     return Err(Artifact(ForeignOwner))
   }
   let result = @strategy.captured_effect_local_result_export_result(exported)
@@ -114,7 +114,7 @@ pub fn prepare_installed_effect_model_unit_artifact(
   }
   // Resource resize/current callbacks may retire the original Model. Fence
   // that actual boundary before constructing even its local Definition.
-  guard preconsumer_model_unit_acquired_evidence(original) is Some(same) &&
+  guard preconsumer_model_unit_acquired_evidence(producer) is Some(same) &&
     physical_equal(same, acquired) else {
     return Err(Artifact(ForeignOwner))
   }
@@ -126,7 +126,7 @@ pub fn prepare_installed_effect_model_unit_artifact(
     Err(_) => return Err(Artifact(ForeignDefinition))
   }
   issue_preconsumer_original_model_unit_artifact(
-    original, owner, inputs, exported, definition, receipt, admission, max_bytes,
+    producer, owner, inputs, exported, definition, receipt, admission, max_bytes,
     max_nodes, max_depth,
   ).map_err(issue => Artifact(issue))
 }

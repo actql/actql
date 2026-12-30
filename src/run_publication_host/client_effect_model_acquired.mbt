@@ -17,6 +17,92 @@ struct ClientEffectModelAcquiredEvidence {
 }
 
 ///|
+/// Before a receiving task runs, only its already-bound producer ports
+/// exist. The final publication instead borrows the pinned import inventory.
+pub(all) enum ClientEffectModelUnitInputs {
+  Captured(ClientEffectImportedEvidence?)
+  Bound(
+    Int32,
+    (Int32) -> (ClientEffectLocalResultArtifact, ClientEffectLocalManifest)?,
+  )
+}
+
+///|
+/// Form the Unit proof once, using the already admitted acquisition context.
+/// Each Model Result subsequently supplies its own checked output occurrence.
+pub fn issue_effect_model_unit_acquisition(
+  observations : ClientEffectModelUnitObservations,
+  root : ClientInferCallScope,
+  sources : ClientInferComposedSources?,
+  inputs : ClientEffectModelUnitInputs,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[ClientEffectModelUnitAcquisition, ClientEffectAcquiredEvidenceIssue] {
+  guard observations.member_body(root) is Some(model) &&
+    observations.current() &&
+    observations.matches_original_roots(root) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  let funded = before_body.map(fund => {
+    (kind, geometry) => fund(kind, geometry) && observations.current()
+  })
+  let compiled = observations.compiled
+  let models = observations.models()
+  let imports = match inputs {
+    Captured(original) => original
+    Bound(_, _) => None
+  }
+  let result = match (root.saved_origin, sources, inputs) {
+    (Some(saved), _, Captured(Some(original))) =>
+      issue_saved_model_acquisition(
+        compiled,
+        root,
+        saved,
+        model,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        PinnedImports(original),
+        funded,
+        models,
+      )
+    (Some(saved), _, Bound(count, port)) if count > 0 =>
+      issue_saved_model_acquisition(
+        compiled,
+        root,
+        saved,
+        model,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        BoundPorts(count, port),
+        funded,
+        models,
+      )
+    (saved, Some(source), _) =>
+      issue_original_model_acquisition(
+        compiled, root, model, models, source, retention, max_bytes, max_nodes, max_depth,
+        imports, saved, funded,
+      )
+    (saved, None, Captured(None) | Bound(_, _)) =>
+      issue_original_source_free_model_acquisition(
+        compiled, root, model, models, retention, max_bytes, max_nodes, max_depth,
+        saved, funded,
+      )
+    _ => Err(Invocation(ForeignCapturedInput))
+  }
+  guard observations.current() && observations.matches_original_roots(root) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  result.map(acquired => { observations, acquired, })
+}
+
+///|
 // External acquisitions and imported Results are independent inventories.
 // Use the checked consumer ports even when the producer acquired no Sources.
 fn live_model_scope_imports(
@@ -58,6 +144,36 @@ pub fn issue_source_free_model_client_effect_evidence(
   max_depth : Int32,
   saved_scope~ : ClientInferSavedCallScope? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  issue_original_source_free_model_acquisition(
+    compiled,
+    call_scope,
+    model,
+    Some(model).iter(),
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    saved_scope,
+    before_body,
+  )
+}
+
+///|
+fn issue_original_source_free_model_acquisition(
+  compiled : ClientCompiledRun,
+  call_scope : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  models : Iter[@publication.CapturedEffectDependencyBody],
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  saved_scope : ClientInferSavedCallScope?,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
@@ -105,6 +221,7 @@ pub fn issue_source_free_model_client_effect_evidence(
       compiled,
       call_scope,
       model,
+      models,
       None,
       max_bytes,
       max_nodes,
@@ -165,6 +282,40 @@ pub fn issue_single_model_client_effect_acquired_evidence(
   imports~ : ClientEffectImportedEvidence? = None,
   saved_scope~ : ClientInferSavedCallScope? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+) -> Result[
+  ClientEffectModelAcquiredEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  issue_original_model_acquisition(
+    compiled,
+    call_scope,
+    model,
+    Some(model).iter(),
+    sources,
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    imports,
+    saved_scope,
+    before_body,
+  )
+}
+
+///|
+fn issue_original_model_acquisition(
+  compiled : ClientCompiledRun,
+  call_scope : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  models : Iter[@publication.CapturedEffectDependencyBody],
+  sources : ClientInferComposedSources,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  imports : ClientEffectImportedEvidence?,
+  saved_scope : ClientInferSavedCallScope?,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
@@ -286,6 +437,7 @@ pub fn issue_single_model_client_effect_acquired_evidence(
       compiled,
       call_scope,
       model,
+      models,
       keyed.map(value => value.1),
       max_bytes,
       max_nodes,
@@ -726,6 +878,56 @@ fn model_result_original_export_matches(
         )
     }
   }
+}
+
+///|
+pub fn client_effect_model_acquired_matches_export(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  acquired : ClientEffectModelAcquiredEvidence,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  expected_output : @execution.CompletedOutput,
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> Bool {
+  effect_unit_export_matches_owner(
+    owner,
+    EffectInputs(inputs),
+    acquired.invocation,
+    exported,
+  ) &&
+  model_result_original_export_matches(
+    owner,
+    EffectInputs(inputs),
+    exported,
+    acquired,
+    expected_output,
+    receipt,
+  )
+}
+
+///|
+pub fn client_effect_model_acquired_matches_unit_export(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  acquired : ClientEffectModelAcquiredEvidence,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  expected_output : @execution.CompletedOutput,
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> Bool {
+  effect_unit_export_matches_owner(
+    owner,
+    AcquiredUnit(inputs),
+    acquired.invocation,
+    exported,
+  ) &&
+  model_result_original_export_matches(
+    owner,
+    AcquiredUnit(inputs),
+    exported,
+    acquired,
+    expected_output,
+    receipt,
+  )
 }
 
 ///|

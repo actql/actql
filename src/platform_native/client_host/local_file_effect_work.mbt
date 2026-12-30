@@ -20,8 +20,9 @@ pub(all) struct NativeLocalFileEffectWork {
   model_source_positions : Map[Int32, Int32]
   following_model_reads : Array[(Int32, @host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
-  mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
-  mut _retained_local_model_dependencies : Array[(String, String, String)]?
+  _retained_local_model_observations : Array[
+    (@publication.CapturedEffectDependencyBody, Array[(String, String, String)]),
+  ]
   mut model_use : @infer.OutputUse?
   mut effect_host : @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
   mut effect_capture : @strategy.CapturedEffectRunDAG?
@@ -101,8 +102,7 @@ pub fn NativeLocalFileEffectWork::new(
     model_source_positions: Map([]),
     following_model_reads: [],
     direct_sources: None,
-    _retained_local_model_observation: None,
-    _retained_local_model_dependencies: None,
+    _retained_local_model_observations: [],
     model_use: None,
     effect_host: None,
     effect_capture: None,
@@ -396,7 +396,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
         self.direct_sources is Some(direct) &&
         direct._retained_values_publication is Some(original) &&
         physical_equal(original, publication)
-      Some(ModelAcquired(_)) | None => false
+      Some(ModelAcquired(_, _, _)) | None => false
     }
     guard self.source_start is Some(first) &&
       self.source_review is None &&
@@ -656,8 +656,7 @@ pub fn NativeLocalFileEffectWork::close_request(
   }
   // The observation issuer owns its original publication backing. Cut
   // this caller alias before Work retires that issuer and its reservation.
-  self._retained_local_model_observation = None
-  self._retained_local_model_dependencies = None
+  self._retained_local_model_observations.clear()
   if self.model_use is Some(held) {
     @infer.release_output(held) |> ignore
     self.model_use = None

@@ -67,7 +67,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
       guard @host.client_infer_occurrence_result_import_at(occurrence, ordinal)
         is Some((unit, name)) &&
         self.retained_model_source_unit(unit) is Some(original) &&
-        original.original is Some(CompletedModel(evidence, _, _)) &&
+        original.original is Some(CompletedModel(evidence, _)) &&
         original.manifest is Some(manifest) &&
         retained_effect_model_unit_result(captured, original, name)
         is Some(result) &&

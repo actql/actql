@@ -71,7 +71,7 @@ pub fn build_native_local_effect_computation(
     raise NativeLocalEffectComputationIssue::Unavailable
   }
   let direct = match origin {
-    ModelAcquired(_) => false
+    ModelAcquired(_, _, _) => false
     CombinedSources(_, units) => {
       guard !units.is_empty() else {
         raise NativeLocalEffectComputationIssue::Unavailable
@@ -85,7 +85,7 @@ pub fn build_native_local_effect_computation(
       @host.client_effect_invocation_original_content(publication)
     CombinedSources(publication, _) =>
       @host.client_effect_direct_sources_content(publication)
-    ModelAcquired(_) => original.model_content
+    ModelAcquired(_, _, _) => original.model_content
     KeyedSource(_) => None
   }
   let content_generations = match generation {
@@ -210,7 +210,8 @@ pub fn build_native_local_effect_computation(
     }
     let (computation, relations, scope, data_policy, authority) = (match
         origin {
-        ModelAcquired(_) if selected.producer is Some(AcquiredSource(combined)) =>
+        ModelAcquired(_, _, _) if selected.producer
+          is Some(AcquiredSource(combined)) =>
           @host.client_effect_combined_source_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -220,8 +221,8 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        ModelAcquired(_) if selected.producer
-          is Some(CompletedModel(_, prior, _)) =>
+        ModelAcquired(_, _, _) if selected.producer
+          is Some(CompletedModel(_, prior)) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -231,12 +232,13 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        ModelAcquired(_) if proposals.model_result_import is Some((_, imported)) &&
+        ModelAcquired(_, _, _) if proposals.model_result_import
+          is Some((_, imported)) &&
           physical_equal(
             @host.client_effect_local_artifact_invocation(original),
             @host.client_effect_imported_invocation(imported),
           ) => imported_refs(imported)
-        ModelAcquired(acquired) =>
+        ModelAcquired(acquired, _, _) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -708,7 +710,7 @@ fn NativeLocalEffectComputationInputs::public_result_at(
       index,
     )
   }
-  if proposals.origin is Some(ModelAcquired(_)) {
+  if proposals.origin is Some(ModelAcquired(_, _, _)) {
     for proposal in proposals.members {
       if proposal._retained_artifact is Some(artifact) && matches(artifact) {
         return {
@@ -738,7 +740,7 @@ fn NativeLocalEffectComputationInputs::public_result_at(
   if find(proposals.unit_results, None) is Some(result) {
     return result
   }
-  if proposals.origin is Some(ModelAcquired(_)) {
+  if proposals.origin is Some(ModelAcquired(_, _, _)) {
     for unit in self.model_source_units {
       if unit.original is Some(producer) &&
         @strategy.captured_effect_local_unit_inputs_match_inputs(

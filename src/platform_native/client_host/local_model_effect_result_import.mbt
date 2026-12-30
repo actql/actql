@@ -140,14 +140,33 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     @checked.unit_import_cid_count(program, consumer) == Some(count) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  let manifest = self.complete_model_effect_manifest(
-    held,
-    work,
-    observed_unit,
-    max_capture_bytes,
-    report,
-    include_members=false,
-  )
+  let retained = self.retained_model_source_unit(observed_unit)
+  let manifest = match retained {
+    Some(unit) => {
+      guard unit.manifest is Some(prior) &&
+        unit.original is Some(CompletedModel(_, issued)) &&
+        physical_equal(
+          @host.client_effect_model_acquired_invocation(issued),
+          original,
+        ) &&
+        @strategy.captured_effect_local_unit_inputs_match_inputs(
+          unit.inputs,
+          held.inputs,
+        ) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      prior
+    }
+    None =>
+      self.complete_model_effect_manifest(
+        held,
+        work,
+        observed_unit,
+        max_capture_bytes,
+        report,
+        include_members=false,
+      )
+  }
   let observations = []
   let mut uses_completed_model = false
   for ordinal in 0..<count {
@@ -163,13 +182,13 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     // completed consumer determines the producer, never the input ordinal.
     let result = @strategy.captured_effect_result_import_producer(edge)
     let stage = @strategy.captured_effect_local_result_stage(result)
-    let (owner, artifact) = if stage == observed_unit {
+    let (owner, artifact) = if stage == observed_unit && retained is None {
       if stage == producer_unit && physical_equal(producer, work) {
         uses_completed_model = true
       }
       (manifest, held.import_artifact(edge, consumer, max_work))
     } else {
-      guard stage < observed_unit &&
+      guard stage <= observed_unit &&
         self.model_source_units.length() <= max_work &&
         self.retained_model_source_unit(stage) is Some(unit) &&
         unit.manifest is Some(owner) &&
@@ -192,8 +211,13 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       if stage == producer_unit {
-        guard unit.original is Some(CompletedModel(evidence, _, _)) &&
-          producer.effect_model_output is Some(output) &&
+        let held_output = if physical_equal(producer, work) {
+          self.model_use
+        } else {
+          producer.effect_model_output
+        }
+        guard unit.original is Some(CompletedModel(evidence, _)) &&
+          held_output is Some(output) &&
           @infer.preconsumer_model_unit_output_matches(
             evidence,
             output,
@@ -235,22 +259,23 @@ fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
   @host.ClientEffectLocalResultArtifact,
   @host.ClientEffectLocalResultArtifactIssue,
 ] {
-  guard held.origin is Some(ModelAcquired(acquired)) &&
+  guard held.origin is Some(ModelAcquired(_, acquired, unit)) &&
     held.materials is Some(materials) else {
     return Err(ForeignOwner)
   }
   guard held.model_result_import is Some((_, imported)) else {
-    return work.local_effect_model_artifact(
+    return @infer.issue_original_local_model_unit_effect_artifact(
+      unit,
+      acquired,
       materials,
       held.inputs,
       exported,
-      acquired,
       definition,
       receipt,
       16384,
       1024,
       20,
-      funding~,
+      funding,
     )
   }
   guard held.publication_context is Some((observation, invocation, retention)) &&

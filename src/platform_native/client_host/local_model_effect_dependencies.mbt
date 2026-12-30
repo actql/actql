@@ -15,8 +15,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
 ) -> Unit raise Error {
   guard proposals._retained_local_manifest is Some(manifest) &&
     proposals.invocation is Some(invocation) &&
-    self._retained_local_model_observation is Some(model) &&
-    self._retained_local_model_dependencies is Some(model_dependencies) &&
+    !self._retained_local_model_observations.is_empty() &&
     proposals.construction is Some(construction) &&
     preview._retained_sources.length() == proposals.members.length() &&
     preview._retained_dependency_inventory is None else {
@@ -182,7 +181,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       append("acquisition_relation", None, relation)
     }
   }
-  guard proposals.origin is Some(ModelAcquired(acquired)) else {
+  guard proposals.origin is Some(ModelAcquired(acquired, _, _)) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   if proposals.imports is Some(original) {
@@ -220,8 +219,10 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   // The Model Artifact retains the combined imported+keyed scope. Individual
   // Source and imported scopes above are its inputs, not that original body.
   append_model_scope(acquired)
-  retain(model)
-  append_originals(model_dependencies)
+  for (model, dependencies) in self._retained_local_model_observations {
+    retain(model)
+    append_originals(dependencies)
+  }
   // The first Read also owns the relations used by an inline Model. Its
   // dependency closure needs those originals even without a producer Unit.
   let captured_source = self.model_read.map_or(false, read => {
@@ -304,14 +305,11 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
               @publication.publication_contract_json(scope),
             )
           }
-        CompletedModel(evidence, previous, scan) => {
+        CompletedModel(evidence, previous) => {
           guard @infer.preconsumer_model_unit_acquired_evidence(evidence)
             is Some(original) &&
             physical_equal(original, previous) &&
-            @infer.preconsumer_model_unit_dependency_bodies(
-              evidence,
-              outcome_scan=Some(scan),
-            )
+            @infer.preconsumer_model_unit_dependency_bodies(evidence)
             is Some(previous_bodies) else {
             raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
           }

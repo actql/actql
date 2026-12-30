@@ -1440,19 +1440,39 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     self.model_use = Some(held)
     observation_owner.effect_model_output = None
     let count = models.length().to_int64()
+    let (_, observed_unit, _) = @host.client_infer_plan_graph_coordinates(
+      observation_owner.graph,
+    )
+    let unit_count = models.fold(init=0L, (total, model) => {
+      let (_, unit, _) = @host.client_infer_plan_graph_coordinates(model.graph)
+      if unit == observed_unit {
+        total + 1L
+      } else {
+        total
+      }
+    })
     let generation = match self.store_content {
       None => None
       Some({ generation: Some(value), .. }) => Some(value)
       Some(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     let extra = if generation is Some(_) { 1L } else { 0L }
+    // The five new vectors carry the Unit observations, the retained bodies,
+    // the Scope/body pairs, and the two checked observation inventories.
+    // The Scope/body pairs and retained original bodies each store two refs.
     guard @execution.preparation_array_representation(
-        2L + extra,
-        count * 2L + extra,
+        7L + extra,
+        count * 2L + extra + 5L * unit_count,
         true,
       )
       is Some(inventory) &&
-      @execution.preparation_representation_cost(inventory) is Some(bytes) &&
+      @execution.preparation_representation_cost({
+        ..inventory,
+        record_headers: inventory.record_headers + 4L + 3L * unit_count,
+        reference_slots: inventory.reference_slots + 13L + 6L * unit_count,
+        scalar_words: inventory.scalar_words + 1L,
+      })
+      is Some(bytes) &&
       @execution.execution_capacity(bytes, bytes) is Some(quote) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
@@ -1486,7 +1506,28 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     ports,
     generations~,
   )
-  self.retain_local_effect_model_observation(journal, observation_owner, ports)
+  let model_unit = self.collect_local_effect_model_unit_observations(
+    journal, observation_owner, models, ports,
+  )
+  guard observation_owner.local_observation is Some(selected) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  let unit_observation = @infer.prepare_original_local_model_unit_observation(
+      selected,
+      model_unit,
+      observation_owner._retained_limits.identity.wire.max_nodes,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+    .require_native_local_effect_proposal(ports.report_proposal)
+  let root = @infer.original_local_model_unit_acquisition_root(unit_observation)
+  guard models
+    .iter()
+    .find_first(model => {
+      model.local_observation is Some(value) && physical_equal(value, root)
+    })
+    is Some(acquisition_root) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
   let result_producer = match self.store_content {
     Some(content) => {
       guard content.model_producer(models) is Some(original) else {
@@ -1501,6 +1542,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     run,
     observation_owner,
     result_producer,
+    acquisition_root,
+    unit_observation,
     installation.retention,
     record_bytes,
     ports,

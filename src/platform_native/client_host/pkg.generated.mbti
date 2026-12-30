@@ -1172,8 +1172,6 @@ pub fn NativeClientMockModelWork::finish_returned_model_dispatch(Self, @client_l
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::local_effect_invocation(Self, Int32, Int32, Int32) -> @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
-pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(Self, @actql/actql/run_publication.PublicationContract, Int32, Int32, Int32, imports~ : @client_infer_host.ModelResultImports, before_inventory? : ((Int64) -> Bool)?, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[@run_publication_host.ClientEffectModelAcquiredEvidence, @run_publication_host.ClientEffectAcquiredEvidenceIssue]
-pub fn NativeClientMockModelWork::local_effect_model_artifact(Self, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientEffectModelAcquiredEvidence, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, funding? : @run_publication_host.ClientEffectModelArtifactFunding?) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalResultArtifactIssue]
 pub fn NativeClientMockModelWork::local_observation_dependency_bodies(Self) -> Array[(String, String)]?
 pub fn NativeClientMockModelWork::local_observation_dependency_originals(Self) -> Array[(String, String, String)]?
 pub fn NativeClientMockModelWork::local_observation_original(Self) -> @actql/actql/run_publication.CapturedEffectDependencyBody?
@@ -1647,7 +1645,7 @@ pub struct NativeEffectModelResume {
 pub enum NativeEffectModelUnitOriginal {
   AcquiredSource(@run_publication_host.ClientEffectCombinedSourceUnit)
   ComputedResult(@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectImportedEvidence?)
-  CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationIdentityScan)
+  CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence)
 }
 
 pub enum NativeEffectReviewOrigin {
@@ -2827,8 +2825,7 @@ pub(all) struct NativeLocalFileEffectWork {
   model_source_positions : Map[Int32, Int32]
   following_model_reads : Array[(Int32, @run_publication_host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
-  mut _retained_local_model_observation : @actql/actql/run_publication.CapturedEffectDependencyBody?
-  mut _retained_local_model_dependencies : Array[(String, String, String)]?
+  _retained_local_model_observations : Array[(@actql/actql/run_publication.CapturedEffectDependencyBody, Array[(String, String, String)])]
   mut model_use : @client_infer_host.OutputUse?
   mut effect_host : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
   mut effect_capture : @physical_strategy_host.CapturedEffectRunDAG?

@@ -209,7 +209,7 @@ fn retained_effect_model_unit_result(
   guard selected.original is Some(original) && selected.manifest is Some(_) else {
     return None
   }
-  if original is CompletedModel(evidence, issued, _) {
+  if original is CompletedModel(evidence, issued) {
     guard @infer.preconsumer_model_unit_acquired_evidence(evidence)
       is Some(current) &&
       physical_equal(current, issued) else {
@@ -354,7 +354,6 @@ pub enum NativeEffectModelUnitOriginal {
   CompletedModel(
     @infer.PreconsumerModelUnitEvidence,
     @host.ClientEffectModelAcquiredEvidence,
-    @execution.CompletedRelationIdentityScan,
   )
 }
 
@@ -369,7 +368,6 @@ priv enum NativeEffectModelUnitPreparation {
   CompletedUnit(
     @infer.PreconsumerModelUnitEvidence,
     @host.ClientEffectModelAcquiredEvidence,
-    @execution.CompletedRelationIdentityScan,
   )
 }
 
@@ -496,7 +494,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
         computed_results.push((exported, receipt))
         continue
       }
-      CompletedUnit(evidence, _, _) =>
+      CompletedUnit(evidence, _) =>
         @infer.prepare_installed_effect_model_unit_artifact(
           run,
           plan,
@@ -547,10 +545,10 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
       }
       (invocation, ComputedResult(scope, imported))
     }
-    CompletedUnit(evidence, acquired, scan) =>
+    CompletedUnit(evidence, acquired) =>
       (
         @host.client_effect_model_acquired_invocation(acquired),
-        CompletedModel(evidence, acquired, scan),
+        CompletedModel(evidence, acquired),
       )
   }
   selected.manifest = Some(

@@ -1,6 +1,10 @@
 ///|
 priv enum NativeLocalEffectProposalOrigin {
-  ModelAcquired(@host.ClientEffectModelAcquiredEvidence)
+  ModelAcquired(
+    @host.ClientEffectModelAcquiredEvidence,
+    @host.ClientEffectModelUnitAcquisition,
+    @infer.LocalModelUnitObservation,
+  )
   CombinedSources(
     @host.ClientEffectDirectSourcesPublication,
     Array[@host.ClientEffectCombinedSourceUnit],

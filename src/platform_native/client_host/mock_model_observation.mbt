@@ -501,8 +501,14 @@ pub fn NativeClientMockModelWork::advance_local_observation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  let wire = self._retained_limits.identity.wire
   guard @infer.issue_original_local_model_observation_from_scope(
-      held, issued, receipt, 16384, 1024, 20,
+      held,
+      issued,
+      receipt,
+      wire.max_bytes,
+      wire.max_nodes,
+      wire.max_depth,
     )
     is Some(observation) else {
     return Err(ForeignOriginal)
@@ -650,8 +656,9 @@ pub fn NativeClientMockModelWork::local_observation_dependency_originals(
 ///|
 /// Complete Model Unit provenance from this original Work. No second output
 /// use, Model/Source execution or resource owner is created by this projection.
-pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
+fn NativeClientMockModelWork::local_effect_model_unit_acquired_evidence(
   self : Self,
+  unit : @infer.LocalModelUnitObservation,
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -660,13 +667,17 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
   before_inventory~ : ((Int64) -> Bool)? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
-  @host.ClientEffectModelAcquiredEvidence,
+  @host.ClientEffectModelUnitAcquisition,
   @host.ClientEffectAcquiredEvidenceIssue,
 ] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.local_observation is Some(observation) else {
+    self.local_observation is Some(observation) &&
+    physical_equal(
+      @infer.original_local_model_unit_acquisition_root(unit),
+      observation,
+    ) else {
     return Err(Invocation(ForeignCapturedInput))
   }
   self.advancing = true
@@ -700,14 +711,8 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
         .unwrap_or(false)
       })
   }
-  let result = @infer.issue_original_local_model_acquired_evidence(
-    observation,
-    retention,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    imports~,
-    before_body=funded,
+  let result = @infer.issue_original_local_model_unit_acquired_evidence(
+    unit, retention, imports, max_bytes, max_nodes, max_depth, funded,
   )
   if self.closing ||
     self.closed ||
@@ -715,70 +720,6 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
     .map(value => physical_equal(value, observation))
     .unwrap_or(false) {
     return Err(Invocation(ForeignCapturedInput))
-  }
-  result
-}
-
-///|
-pub fn NativeClientMockModelWork::local_effect_model_artifact(
-  self : Self,
-  materials : @host.ClientEffectRunMaterials,
-  inputs : @strategy.CapturedEffectInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : @host.ClientEffectModelAcquiredEvidence,
-  definition : @host.ClientEffectLocalResultDefinition,
-  receipt : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  funding~ : @host.ClientEffectModelArtifactFunding? = None,
-) -> Result[
-  @host.ClientEffectLocalResultArtifact,
-  @host.ClientEffectLocalResultArtifactIssue,
-] {
-  guard !self.closing &&
-    !self.closed &&
-    !self.advancing &&
-    self.local_observation is Some(observation) else {
-    return Err(ForeignOwner)
-  }
-  self.advancing = true
-  defer {
-    self.advancing = false
-  }
-  let funding : @host.ClientEffectModelArtifactFunding? = funding.map(fund => {
-    let current = () => {
-      !self.closing &&
-      !self.closed &&
-      self.local_observation.map(actual => physical_equal(actual, observation)) ==
-      Some(true)
-    }
-    {
-      reserve_measurement: count => {
-        (fund.reserve_measurement)(count) && current()
-      },
-      reserve_bodies: bodies => (fund.reserve_bodies)(bodies) && current(),
-    }
-  })
-  let result = @infer.issue_original_local_model_effect_artifact(
-    observation,
-    materials,
-    inputs,
-    exported,
-    acquired,
-    definition,
-    receipt,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    funding~,
-  )
-  if self.closing ||
-    self.closed ||
-    !self.local_observation
-    .map(value => physical_equal(value, observation))
-    .unwrap_or(false) {
-    return Err(ForeignOwner)
   }
   result
 }

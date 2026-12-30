@@ -123,6 +123,7 @@ pub fn issue_restored_model_client_effect_imported_evidence(
     max_depth,
     PinnedImports(imports),
     before_body,
+    Some(model).iter(),
   )
 }
 
@@ -156,6 +157,7 @@ pub fn issue_restored_model_unit_evidence(
     max_depth,
     BoundPorts(count, port),
     before_body,
+    Some(model).iter(),
   )
 }
 
@@ -180,41 +182,27 @@ fn issue_saved_model_acquisition(
   max_depth : Int32,
   stage : SavedModelImports,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  models : Iter[@publication.CapturedEffectDependencyBody],
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  guard compiled.compilation is Effects(allowed) &&
-    physical_equal(scope.plan.owner, compiled.owner) &&
-    allowed.compilation.compiled.infers.any(original => {
-      physical_equal(original, scope.plan)
-    }) &&
-    client_infer_occurrence_matches_effect(
-      scope.plan.occurrence,
-      allowed.compilation.owner,
-    ) &&
+  guard original_effect_model_scope_owner(compiled, scope) is Some(owner) &&
     scope.plan.keyed is None &&
     saved_model_imported_scope_matches(compiled, scope, saved) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  let owner = allowed.compilation.owner
   let occurrence = scope.plan.occurrence
   let unit = occurrence.stage
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
   )
-  guard @checked.unit_definition_cid(program, unit) is Some(definition) &&
-    @checked.unit_used_values_cid(program, unit) is Some(values) &&
-    @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
+  guard effect_model_invocation_unit(owner, program, unit)
+    is Some(invocation_unit) &&
     @checked.unit_result_import_count(program, unit) is Some(count) &&
     count > 0 &&
     @checked.unit_import_cid_count(program, unit) == Some(count) &&
-    @publication.local_model_observation_matches_input(
-      model,
-      definition,
-      occurrence.step,
-      scope.artifact,
-    ) else {
+    effect_model_observation_matches_scope(invocation_unit, scope, model) else {
     return Err(Invocation(ForeignCapturedInput))
   }
   let current = () => {
@@ -229,7 +217,7 @@ fn issue_saved_model_acquisition(
   let funded = before_body.map(fund => {
     (kind, shape) => fund(kind, shape) && current()
   })
-  let observations = [@publication.captured_effect_dependency_body_cid(model)]
+  let observations = []
   let (scope_imports, scopes, import_relations) = match stage {
     BoundPorts(size, port) => {
       guard size == count &&
@@ -240,7 +228,7 @@ fn issue_saved_model_acquisition(
       let bound = match
         encode_scope_result_import_observations(
           count,
-          definition,
+          invocation_unit.definition,
           index => {
             guard port(index) is Some((artifact, manifest)) &&
               saved_model_retained_result_matches(
@@ -347,20 +335,9 @@ fn issue_saved_model_acquisition(
       ([], [imports.scope], imports.relations)
     }
   }
-  observations.sort_by(@canonical_value.compare_utf16)
   let invocation = match
-    issue_client_local_unit_invocation(
-      owner,
-      unit,
-      definition,
-      values,
-      contracts,
-      @checked.checked_local_policy_cid(program),
-      observations,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body=funded,
+    invocation_unit.issue(
+      observations, models, max_bytes, max_nodes, max_depth, funded,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
