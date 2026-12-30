@@ -158,8 +158,9 @@ try {
   await listening;
   const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
+  // The CLI opens the original library paths from its Native platform package.
   await invoke([installer, project, endpoint, sourceSha, scenario, certificate, 'csv-file-store',
-    runtime, '--omit-resource-classifications'], consumer);
+    platformPackage, '--omit-resource-classifications'], consumer);
   for (const test of cases) await writeFile(test.path, test.statement, {flag: 'wx'});
 
   const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
