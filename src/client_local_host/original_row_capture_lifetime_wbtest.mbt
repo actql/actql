@@ -20,10 +20,13 @@ test "original Source capture remains held beside the same Scope read until both
   let record_names = 2L * 16L + 4L * 8L
   let guards = @planning.query_requirement_guards(requirement)
   assert_eq(guards.max_rows, 100)
-  assert_eq(guards.max_value_bytes, 10000)
-  // Each array needs two brackets and 100 records with one separator
-  // allowance per record. Both wires fit the original input credit.
-  let wire_credit = 2L * 1000102L
+  // The logical value limit follows both installed memory ceilings. The
+  // original read only advances a bounded credit for each physical wire.
+  let installed = client_local_resource_policy()
+  let joint = Int64::min(installed.retained_bytes, installed.execution_bytes)
+  assert_eq(joint, 512L * 1024L * 1024L)
+  assert_eq(guards.max_value_bytes.to_int64(), joint)
+  let wire_credit = 2L * 2000000L
   assert_eq(retention, 22404096L + wire_credit + record_names)
   let page = @utf8.encode(
     "[{\"id\":2,\"amount\":null},{\"id\":1,\"amount\":7}]",
@@ -55,6 +58,9 @@ test "original Source capture remains held beside the same Scope read until both
     page.length().to_int64(),
     128L,
   ).unwrap()
+  let started = @resources.ledger_usage(ledger)
+  assert_eq(started.reserved_retention_bytes, retention + 3L)
+  assert_eq(started.held_bytes, 0L)
   @row_source_host.begin_row_run(run, 128, 2, 2).unwrap()
   assert_eq(@row_source_host.accept_row_run_page(run, page).unwrap(), 2)
   @row_source_host.finish_row_run(run).unwrap()
@@ -102,7 +108,11 @@ test "original Source capture remains held beside the same Scope read until both
   // Independently authored canonical scan and output are each the 44-byte
   // [{"amount":null,"id":2},{"amount":7,"id":1}]. Keep both wires plus the
   // existing 22404096-unit original read/export allowance, not only 88 bytes.
-  assert_eq(captured.held_bytes, 22404184L)
+  let canonical = @utf8.encode(
+    "[{\"amount\":null,\"id\":2},{\"amount\":7,\"id\":1}]",
+  )
+  assert_eq(canonical.length(), 44)
+  assert_eq(captured.held_bytes, 22404096L + 2L * canonical.length().to_int64())
   assert_eq(captured.transferred_bytes, page.length().to_int64())
   assert_eq(captured.reserved_retention_bytes, 3L)
   let read = @publication_host.prepare_client_model_read(scope, 7L, 5L).unwrap()
