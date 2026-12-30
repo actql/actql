@@ -183,10 +183,16 @@ pub fn[I] prepare_request_model_graph(
           if !@publication_host.prepared_client_effect_serialization_occurrences(
               original,
             ).is_empty() &&
-            @publication_host.client_terminal_model_content_coordinates(
-              occurrence,
-            )
-            is None {
+            !multi
+            .map(occurrences => {
+              occurrences.any(original => {
+                @publication_host.client_terminal_model_content_coordinates(
+                  original,
+                )
+                is Some(_)
+              })
+            })
+            .unwrap_or(false) {
             raise Installed(Unsupported)
           }
       }

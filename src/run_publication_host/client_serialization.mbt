@@ -88,7 +88,7 @@ struct ClientSerializationInput {
   input : @execution.CompletedOutput
   encoder : @publication.ContentByteEncoder
   rows : Int32
-  producer : @execution.CompletedOutputOccurrence?
+  producer : @execution.CompletedOutput?
 }
 
 ///|
@@ -137,7 +137,7 @@ pub fn bind_client_serialization_completed_input(
         @publication.cancel_content_byte_encoder(encoder)
         return Err(InputUnavailable)
       }
-      Some(@execution.completed_output_original_occurrence(original))
+      Some(original)
     }
   }
   Ok({ barrier, input, encoder, rows, producer, })

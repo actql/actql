@@ -140,11 +140,10 @@ pub fn bind_client_model_serialization_input_identity(
   @publication.RunEvidenceValueIssue,
 ] {
   let original : ClientSerializationInputOriginal = ModelOutput(output)
-  guard client_serialization_matches_model_output(
-      input.producer,
-      run,
-      plan,
-      output,
+  guard client_serialization_model_component_matches(run, plan) &&
+    input.producer is Some(producer) &&
+    @execution.completed_output_has_original_single_input_ancestor(
+      producer, output, max_depth,
     ) &&
     original.current() else {
     return Err(

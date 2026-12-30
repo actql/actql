@@ -773,18 +773,17 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       if !retain(sources, owner) {
         return Err(FileWorkSourceBinding)
       }
-      let mut imports = 0L
-      for plan in graphs {
-        imports += @host.client_infer_occurrence_result_import_count(
-          plan.occurrence,
-        ).to_int64()
+      let units = @checked.unit_count(@strategy.graph_program(graph))
+      guard sources.length() == graphs.length() &&
+        units > 0 &&
+        units <= entries &&
+        native_model_predecessor_units(graph, graphs, units)
+        is Some(dependencies) else {
+        return Err(FileWorkControlQuote)
       }
+      let imports = dependencies.count
       if imports > 0L {
-        let units = @checked.unit_count(@strategy.graph_program(graph))
-        guard sources.length() == graphs.length() &&
-          units > 0 &&
-          units <= entries &&
-          imports <= entries.to_int64() &&
+        guard imports <= entries.to_int64() &&
           native_whole_result_controls(
             @strategy.graph_task_count(@strategy.captured_dag_graph(run)),
             count,
@@ -797,11 +796,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           return Err(model_failure.val.unwrap_or(FileWorkControlQuote))
         }
         let cached = FixedArray::make(units, None)
+        let staged_imports = FixedArray::make(units, None)
         prepare_task = Some((task, selection) => {
           match
             owner.stage_whole_model_results(
-              managed, task, selection, graphs, sources, configuration, cached, quantum,
-              max_rounds, entries, funding,
+              managed, task, selection, graphs, sources, configuration, cached, dependencies,
+              staged_imports, quantum, max_rounds, entries, funding,
             ) {
             Err(issue) => {
               if model_failure.val is None {
@@ -1146,6 +1146,8 @@ fn original_source_compute_refusal(
   first_model_start~ : NativeValuesWorkStart?,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
+    SiteReadFailure(ModelUnitInvocation(issue)) =>
+      model_unit_invocation_refusal(issue)
     // An acknowledged first start can prove an unsent input refusal. Its
     // terminal owner still checks for dispatch and confirms the return.
     LocalExecution(

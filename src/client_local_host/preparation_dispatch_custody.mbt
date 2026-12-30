@@ -1564,7 +1564,7 @@ pub fn prepare_installed_effect_model_source_unit_artifact(
 ///|
 /// Fund the original producer artifact on the installed Model Plan and pass
 /// the same checked Run and Model component to the common evidence issuer.
-pub fn prepare_installed_effect_model_values_unit_artifact(
+pub fn prepare_installed_effect_model_computed_unit_artifact(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
@@ -1577,6 +1577,7 @@ pub fn prepare_installed_effect_model_values_unit_artifact(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  imported~ : @publication_host.ClientEffectImportedEvidence?,
 ) -> Result[
   (
     @publication_host.ClientEffectLocalInvocation,
@@ -1589,12 +1590,15 @@ pub fn prepare_installed_effect_model_values_unit_artifact(
     plan.model is Some(model) &&
     physical_equal(model.compiled, compiled) &&
     physical_equal(model.graph, receiver) &&
-    prepared_installed_effect_source_occurrences(plan, plan.prepared, request)
-    is Ok(None) else {
+    (
+      imported is Some(_) ||
+      prepared_installed_effect_source_occurrences(plan, plan.prepared, request)
+      is Ok(None)
+    ) else {
     return Err(Run(ForeignOriginal))
   }
   let mut refusal = None
-  let result = @publication_host.issue_preconsumer_source_free_effect_result(
+  let result = @publication_host.issue_preconsumer_computed_effect_result(
     compiled,
     receiver,
     model.definition,
@@ -1623,6 +1627,7 @@ pub fn prepare_installed_effect_model_values_unit_artifact(
         }
       }
     },
+    imported~,
   )
   if refusal is Some(issue) {
     return Err(Run(issue))

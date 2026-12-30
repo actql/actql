@@ -159,6 +159,7 @@ fn model_effect_imported_source(
   imports : ClientEffectImportedEvidence,
   input : ClientInferSourceInput,
 ) -> Bool {
+  guard imports.custody is EffectInputs(inputs) else { return false }
   let program = @checked.effect_program_static_checked_computation(
     imports.owner.candidate,
   )
@@ -169,7 +170,7 @@ fn model_effect_imported_source(
     if model_effect_result_port_source(program, interface, input.original)
       is Some(check) &&
       @strategy.captured_effect_inputs_acquired_source_matches(
-        imports.inputs,
+        inputs,
         @checked.source_execution_subject(check).stage,
         input.identity,
       ) {

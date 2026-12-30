@@ -86,6 +86,7 @@ pub fn issue_client_whole_model_unit_invocation(
     sources,
     request,
     model: None,
+    imports: [],
   }
   let current = () => {
     client_whole_local_unit_original_live(whole) &&

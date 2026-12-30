@@ -101,7 +101,11 @@ pub fn issue_client_effect_capture_inventory(
     return Err(Dependency(InvalidLimits))
   }
   if !physical_equal(imported.owner, materials.prepared) ||
-    !physical_equal(imported.inputs, inputs) ||
+    !effect_result_import_custody_matches(
+      imported.custody,
+      EffectInputs(inputs),
+      materials.prepared,
+    ) ||
     imported.observations.length() != 1 ||
     !physical_equal(artifact.invocation, imported.invocation) ||
     !client_effect_local_source_matches(

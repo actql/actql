@@ -178,38 +178,18 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(
 }
 
 ///|
-/// The standalone Values entry drives one task. An installed mapped CREATE
-/// may select a later Unit under the same policy only when each managed
-/// task is independent. No import or captured prefix can borrow this policy.
-fn native_effect_values_policy_tasks(
+/// A Host Values policy is eligible only for the checked admitted graph with
+/// no external Source. Internal producer edges remain part of that graph.
+fn native_effect_values_policy_inputs(
   allowed : @host.ClientEffectAllowedRun,
   graph : @strategy.CheckedDAG,
-  installed~ : Bool,
 ) -> Bool {
-  let count = @strategy.graph_task_count(graph)
-  if count == 1 {
-    return @strategy.graph_task_input_count(graph, 0) == Some(0)
-  }
-  guard installed &&
-    count > 1 &&
-    physical_equal(
-      graph,
-      @strategy.checked_effect_computation_graph(
-        @host.prepared_client_effect_computation_graph(
-          allowed.compilation.owner,
-        ),
-      ),
-    ) &&
-    @checked.unit_count(@strategy.graph_program(graph)) > 1 &&
-    native_effect_uses_host_result_policy(allowed.compilation.owner) else {
-    return false
-  }
-  for task in 0..<count {
-    if @strategy.graph_task_input_count(graph, task) != Some(0) {
-      return false
-    }
-  }
-  true
+  let original = @strategy.checked_effect_computation_graph(
+    @host.prepared_client_effect_computation_graph(allowed.compilation.owner),
+  )
+  physical_equal(graph, original) &&
+  @strategy.graph_source_free_inputs_complete(graph) &&
+  @strategy.graph_ordered_inputs_complete(graph)
 }
 
 ///|
@@ -349,29 +329,10 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
         (None, None)
       }
     Some(file) => {
-      let generated_content = @host.client_effect_allowed_serialization_run(
-          allowed,
-        )
-        is Ok(_)
       let graph = @strategy.checked_effect_computation_graph(
         @host.prepared_client_effect_computation_graph(prepared),
       )
-      // The registered File Model borrows its policy from the original Plan.
-      // Values and Store Content still select their own eligible preparations.
-      if !@strategy.graph_source_free_inputs_complete(graph) ||
-        @strategy.graph_captured_prefix(graph) != 0 ||
-        (
-          !generated_content &&
-          model_result_policy is None &&
-          !native_effect_values_policy_tasks(
-            allowed,
-            graph,
-            installed=local_policy is Some(_),
-          )
-        ) ||
-        !(@host.prepared_client_effect_infer_count(prepared) == Some(0) ||
-        @host.client_effect_compilation_infer_originals(allowed.compilation)
-        is Some([(_, _)])) {
+      if !native_effect_values_policy_inputs(allowed, graph) {
         return Err(ForeignPreparation)
       }
       match

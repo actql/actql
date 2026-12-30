@@ -96,8 +96,45 @@ pub fn verify_client_whole_model_egress_original(
 }
 
 ///|
+fn client_whole_local_unit_import_artifacts(
+  owner : ClientWholeLocalUnitOriginal,
+) -> Result[
+  Array[
+    (
+      @checked.BuiltResultInterface,
+      ClientWholeLocalResultArtifact,
+      ClientWholeLocalResultManifest,
+    ),
+  ],
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  if owner.model is Some(model) {
+    let imports = Array(capacity=model.imports.length())
+    for observed in model.imports {
+      guard observed.input.original is Whole(artifact, manifest, _) else {
+        return Err(Invocation(ForeignResultImport))
+      }
+      imports.push((observed.input.interface, artifact, manifest))
+    }
+    Ok(imports)
+  } else {
+    Ok(
+      owner.imports.map(input => {
+        (input.interface, input.artifact, input.manifest)
+      }),
+    )
+  }
+}
+
+///|
 fn client_whole_model_import_relations(
-  imports : Array[ClientScopeResultImportObservation],
+  imports : Array[
+    (
+      @checked.BuiltResultInterface,
+      ClientWholeLocalResultArtifact,
+      ClientWholeLocalResultManifest,
+    ),
+  ],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -107,9 +144,8 @@ fn client_whole_model_import_relations(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   let relations = Array(capacity=imports.length())
-  for observed in imports {
-    guard observed.input.original is Whole(artifact, manifest, _) &&
-      client_whole_local_result_manifest_matches(manifest, artifact) &&
+  for (_, artifact, manifest) in imports {
+    guard client_whole_local_result_manifest_matches(manifest, artifact) &&
       artifact.scope is Some(scope) else {
       return Err(Invocation(ForeignResultImport))
     }
@@ -145,8 +181,11 @@ pub fn prepare_client_whole_local_unit_publication(
 ) -> Result[ClientWholeLocalUnitPublication, ClientEffectAcquiredEvidenceIssue] {
   let owner = invocation.owner
   let sources = owner.sources.inputs
-  let imports = owner.model.map(model => model.imports)
-  let import_count = imports.map(values => values.length()).unwrap_or(0)
+  let imports = match client_whole_local_unit_import_artifacts(owner) {
+    Ok(values) => values
+    Err(issue) => return Err(issue)
+  }
+  let import_count = imports.length()
   let count = sources.length().to_int64() + import_count.to_int64()
   if !client_whole_local_unit_original_live(owner) ||
     count <= 0 ||
@@ -163,7 +202,10 @@ pub fn prepare_client_whole_local_unit_publication(
   let rows = Array(capacity=sources.length())
   let backed = (name, geometry) => {
     fund_body(name, geometry) &&
-    (owner.model is None || client_whole_local_unit_publication_current(owner))
+    (
+      (owner.model is None && imports.is_empty()) ||
+      client_whole_local_unit_publication_current(owner)
+    )
   }
   for input in sources {
     guard input.original is Whole(acquisition) else {
@@ -193,7 +235,7 @@ pub fn prepare_client_whole_local_unit_publication(
     inputs.push(logical)
     rows.push(@query.captured_source_relation_row_count(input.identity))
   }
-  if observations.is_empty() && owner.model is None {
+  if observations.is_empty() && owner.model is None && imports.is_empty() {
     return Err(Invocation(MissingCapturedInput))
   }
   if !observations.is_empty() {
@@ -206,7 +248,9 @@ pub fn prepare_client_whole_local_unit_publication(
         max_bytes,
         max_nodes,
         max_depth,
-        include_union=owner.model is None && observations.length() > 1,
+        include_union=owner.model is None &&
+          imports.is_empty() &&
+          observations.length() > 1,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Relation(issue))
@@ -256,27 +300,26 @@ pub fn prepare_client_whole_local_unit_publication(
       relations.push(relation)
     }
   }
-  let imported_relations = match imports {
-    None => None
-    Some(originals) => {
-      let derived = match
-        client_whole_model_import_relations(
-          originals, max_bytes, max_nodes, max_depth, backed,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let bodies = Array(capacity=derived.length())
-      for (scope, relation) in derived {
-        bodies.push(relation)
-        scopes.push(scope)
-        let cid = @publication.publication_contract_identity(relation)
-        if !relations.contains(cid) {
-          relations.push(cid)
-        }
-      }
-      Some(bodies)
+  let imported_relations = if owner.model is None && imports.is_empty() {
+    None
+  } else {
+    let derived = match
+      client_whole_model_import_relations(
+        imports, max_bytes, max_nodes, max_depth, backed,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
+    let bodies = Array(capacity=derived.length())
+    for (scope, relation) in derived {
+      bodies.push(relation)
+      scopes.push(scope)
+      let cid = @publication.publication_contract_identity(relation)
+      if !relations.contains(cid) {
+        relations.push(cid)
+      }
+    }
+    Some(bodies)
   }
   relations.sort_by(@canonical_value.compare_utf16)
   let scope = if scopes.length() == 1 {
@@ -288,7 +331,11 @@ pub fn prepare_client_whole_local_unit_publication(
         max_bytes,
         max_nodes,
         max_depth,
-        before_body=if owner.model is Some(_) { Some(backed) } else { None },
+        before_body=if owner.model is Some(_) || !imports.is_empty() {
+          Some(backed)
+        } else {
+          None
+        },
       ) {
       Ok(value) => value
       Err(issue) => return Err(Relation(issue))
@@ -323,11 +370,12 @@ fn client_whole_local_result_policy_cid(
   let sources = original.sources.inputs.length().to_int64()
   let imports = original.model
     .map(model => model.imports.length())
-    .unwrap_or(0)
+    .unwrap_or(original.imports.length())
     .to_int64()
-  let checks = match original.model {
-    None => count * count
-    Some(_) => sources * sources + imports * imports
+  let checks = if original.model is None && imports == 0L {
+    count * count
+  } else {
+    sources * sources + imports * imports
   }
   if checks > max_work.to_int64() {
     return Err(ForeignDefinition)
@@ -344,15 +392,19 @@ fn client_whole_local_result_policy_cid(
     _ => return Err(ForeignDefinition)
   }
   guard selected is Some(policy) else { return Err(ForeignDefinition) }
-  if original.model is Some(model) {
-    guard value.imported_relations is Some(relations) &&
-      relations.length() == model.imports.length() else {
+  if value.imported_relations is Some(relations) {
+    let imports = match client_whole_local_unit_import_artifacts(original) {
+      Ok(values) => values
+      Err(_) => return Err(ForeignDefinition)
+    }
+    guard relations.length() == imports.length() else {
       return Err(ForeignDefinition)
     }
-    return client_whole_local_model_result_policy(
-      model.call,
+    return client_whole_local_imported_result_policy(
+      original.model.map(model => model.call),
+      original.unit,
       original.sources,
-      model.imports,
+      imports,
       policy,
       program,
     )
@@ -379,10 +431,17 @@ fn client_whole_local_result_policy_cid(
 }
 
 ///|
-fn client_whole_local_model_result_policy(
-  call : ClientInferCallScope,
+fn client_whole_local_imported_result_policy(
+  call : ClientInferCallScope?,
+  unit : Int32,
   sources : ClientInferComposedSources,
-  imports : Array[ClientScopeResultImportObservation],
+  imports : Array[
+    (
+      @checked.BuiltResultInterface,
+      ClientWholeLocalResultArtifact,
+      ClientWholeLocalResultManifest,
+    ),
+  ],
   policy : @checked.PublicationSourcePolicy,
   program : @checked.CheckedProgram,
 ) -> Result[(String, Bool), ClientEffectLocalResultArtifactIssue] {
@@ -390,14 +449,16 @@ fn client_whole_local_model_result_policy(
   let import_count = @checked.publication_policy_import_count(policy)
   guard source_count <= sources.inputs.length() &&
     import_count <= imports.length() &&
-    @checked.unit_pipeline(program, call.plan.occurrence.stage)
-    is Some(pipeline) else {
+    @checked.unit_pipeline(program, unit) is Some(pipeline) else {
     return Err(ForeignDefinition)
   }
   let selected_model = match
     @checked.publication_policy_model_step_count(policy) {
     0 => false
     1 => {
+      guard call is Some(call) && call.plan.occurrence.stage == unit else {
+        return Err(ForeignDefinition)
+      }
       let step = call.source_ordinal
       guard @checked.publication_policy_model_step_at(policy, 0)
         is Some(checked) &&
@@ -432,9 +493,8 @@ fn client_whole_local_model_result_policy(
       return Err(ForeignDefinition)
     }
     let mut matches = 0
-    for imported in imports {
-      if imported.input.interface.input_name == name &&
-        imported.input.original is Whole(artifact, _, _) &&
+    for (interface, artifact, _) in imports {
+      if interface.input_name == name &&
         artifact.invocation.unit == selected.stage &&
         artifact.source.result_name ==
         @checked.publication_result_name(checked.publication) {

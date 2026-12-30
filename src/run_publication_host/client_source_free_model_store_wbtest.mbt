@@ -63,6 +63,8 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
   ).unwrap()
   let structured =
     #|{"version":"actql/0.1","id":"values-infer-store-local-https","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first"}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:first.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}}}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let postposed =
+    #|{"version":"actql/0.1","id":"values-infer-store-local-https","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"original-text","text":"first"}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"infer":{"contract":"model-task:first.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"}],"results":{"reviewed":{"from":"inferred","fields":["outcome"]}}},{"id":"store","inputs":{"reviewed":{"result":{"stage":"main","result":"reviewed"}}},"steps":[{"from":"reviewed","select":["outcome"],"as":"rows"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","order_by":[{"outcome":"asc"}],"bounds":{"max_rows":1,"max_bytes":512}}}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save00":{"command":{"from":{"result":"answer"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}}],"results":{"answer":{"from":{"stage":"store","result":"answer"}}}}
   let text =
     #|SELECT 'key-a' AS id, 'alpha' AS text
     #||> ASSERT UNIQUE BY (id)
@@ -106,6 +108,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
   for
     (document, format) in [
       (structured, @source_frontend.Json),
+      (postposed, @source_frontend.Json),
       (text, @source_frontend.Text),
     ] {
     let lowered = @source_frontend.lower(
@@ -298,7 +301,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     let pure_document = if format is @source_frontend.Json {
       guard @json.parse(document) is Object(fields) &&
         fields.get("stages") is Some(Array(stages)) &&
-        stages[0] is Object(stage) else {
+        stages.last() is Some(Object(stage)) else {
         fail("original JSON stage")
       }
       stage.remove("effects") |> ignore

@@ -13,7 +13,7 @@ pub(all) enum ClientEffectResultImportIssue {
 /// authority is checked separately and is not part of this semantic body.
 struct ClientEffectResultImportObservation {
   owner : PreparedClientEffectComputation
-  inputs : @strategy.CapturedEffectInputs
+  custody : ClientEffectLocalArtifactCustody
   captured : @strategy.CapturedEffectResultImport
   manifest : ClientEffectLocalManifest
   artifact : ClientEffectLocalResultArtifact
@@ -63,19 +63,85 @@ pub fn issue_client_effect_result_import_observation(
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
+  issue_original_effect_result_import_observation(
+    owner,
+    EffectInputs(inputs),
+    captured,
+    manifest,
+    artifact,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+  )
+}
+
+///|
+fn effect_result_import_current(
+  custody : ClientEffectLocalArtifactCustody,
+  captured : @strategy.CapturedEffectResultImport,
+  artifact : ClientEffectLocalResultArtifact,
+) -> Bool {
+  match (custody, artifact.custody) {
+    (EffectInputs(inputs), _) =>
+      @strategy.captured_effect_result_import_matches(
+        captured,
+        inputs,
+        @strategy.captured_effect_result_import_consumer(captured),
+        @strategy.captured_effect_result_import_producer(captured),
+      ) &&
+      client_effect_local_artifact_matches_inputs(artifact, inputs)
+    (AcquiredUnit(consumer), AcquiredUnit(producer)) =>
+      @strategy.captured_effect_result_import_matches_local_unit(
+        captured, consumer, producer,
+      )
+    _ => false
+  }
+}
+
+///|
+fn effect_result_import_custody_matches(
+  left : ClientEffectLocalArtifactCustody,
+  right : ClientEffectLocalArtifactCustody,
+  owner : PreparedClientEffectComputation,
+) -> Bool {
+  match (left, right) {
+    (EffectInputs(a), EffectInputs(b)) =>
+      physical_equal(a, b) &&
+      @strategy.captured_effect_inputs_match_computation(a, owner.graph)
+    (AcquiredUnit(a), AcquiredUnit(b)) =>
+      physical_equal(a, b) &&
+      @strategy.captured_effect_local_unit_inputs_match_computation(
+        a,
+        owner.graph,
+      )
+    _ => false
+  }
+}
+
+///|
+fn issue_original_effect_result_import_observation(
+  owner : PreparedClientEffectComputation,
+  custody : ClientEffectLocalArtifactCustody,
+  captured : @strategy.CapturedEffectResultImport,
+  manifest : ClientEffectLocalManifest,
+  artifact : ClientEffectLocalResultArtifact,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
   let consumer = @strategy.captured_effect_result_import_consumer(captured)
   let producer = @strategy.captured_effect_result_import_producer(captured)
-  if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) ||
-    !@strategy.captured_effect_result_import_matches(
-      captured, inputs, consumer, producer,
-    ) {
+  let current = () => effect_result_import_current(custody, captured, artifact)
+  if !effect_result_import_custody_matches(custody, custody, owner) ||
+    !current() {
     return Err(ForeignInput)
   }
   guard artifact.source is ResultSource(borrow, result_definition) else {
     return Err(ForeignArtifact)
   }
-  if !client_effect_local_artifact_matches_inputs(artifact, inputs) ||
-    !@strategy.captured_any_result_borrows_share_view(
+  if !@strategy.captured_any_result_borrows_share_view(
       borrow,
       @strategy.captured_effect_local_result_borrow(producer),
     ) {
@@ -117,71 +183,22 @@ pub fn issue_client_effect_result_import_observation(
     return Err(ForeignInterface)
   }
   let artifact_cid = client_effect_local_result_artifact_cid(artifact)
-  if before_body is Some(back) {
-    let writer = @encode.construction_measuring_writer(
-      max_wire_bytes, max_nodes, max_depth,
-    ) catch {
-      _ => return Err(Encoding)
-    }
-    let geometry = try {
-      emit_client_effect_result_import(
-        writer,
-        definition,
-        interface.input_name,
-        interface.cid,
-        manifest.cid,
-        artifact_cid,
-        Some(definition),
-      )
-      @encode.finish_construction_measurement(writer)
-    } catch {
-      _ => {
-        @encode.cancel_writer(writer)
-        return Err(Encoding)
-      }
-    }
-    if !back("result_import_observation", geometry) {
-      return Err(Encoding)
-    }
-    if !@strategy.captured_effect_result_import_matches(
-        captured, inputs, consumer, producer,
-      ) ||
-      !client_effect_local_artifact_matches_inputs(artifact, inputs) {
-      return Err(ForeignInput)
-    }
+  let (cid, wire) = match
+    encode_client_result_import(
+      definition,
+      interface,
+      artifact_cid,
+      manifest.cid,
+      current,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      before_body,
+    ) {
+    Ok(body) => body
+    Err(issue) => return Err(issue)
   }
-  let hash = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth) catch {
-    _ => return Err(Encoding)
-  }
-  emit_client_effect_result_import(
-    hash,
-    definition,
-    interface.input_name,
-    interface.cid,
-    manifest.cid,
-    artifact_cid,
-    None,
-  ) catch {
-    _ => return Err(Encoding)
-  }
-  let cid = "sha256:" +
-    (@encode.finish_hash(hash) catch { _ => return Err(Encoding) })
-  let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
-    _ => return Err(Encoding)
-  }
-  emit_client_effect_result_import(
-    writer,
-    definition,
-    interface.input_name,
-    interface.cid,
-    manifest.cid,
-    artifact_cid,
-    Some(cid),
-  ) catch {
-    _ => return Err(Encoding)
-  }
-  let wire = @encode.finish(writer) catch { _ => return Err(Encoding) }
-  Ok({ owner, inputs, captured, manifest, artifact, cid, wire, })
+  Ok({ owner, custody, captured, manifest, artifact, cid, wire, })
 }
 
 ///|
@@ -218,7 +235,7 @@ pub fn client_effect_result_import_observation_retained_capacity(
 ///|
 fn issue_imported_client_effect_local_invocation_body(
   owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
+  custody : ClientEffectLocalArtifactCustody,
   unit : Int32,
   observations : Array[ClientEffectResultImportObservation],
   max_wire_bytes : Int32,
@@ -227,7 +244,7 @@ fn issue_imported_client_effect_local_invocation_body(
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
   source_observation~ : @publication.RunEvidenceValue? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
+  if !effect_result_import_custody_matches(custody, custody, owner) {
     return Err(ForeignCapturedInput)
   }
   let program = @checked.effect_program_static_checked_computation(
@@ -246,7 +263,7 @@ fn issue_imported_client_effect_local_invocation_body(
   }
   let seen : Map[String, Bool] = Map([])
   let cids : Array[String] = []
-  for observation in observations {
+  for index, observation in observations {
     guard observation.artifact.source is ResultSource(borrow, _) else {
       return Err(ForeignResultImport)
     }
@@ -254,10 +271,9 @@ fn issue_imported_client_effect_local_invocation_body(
     let producer = @strategy.captured_effect_result_import_producer(captured)
     let interface = @strategy.captured_effect_result_import_interface(captured)
     if !physical_equal(observation.owner, owner) ||
-      !physical_equal(observation.inputs, inputs) ||
-      !@strategy.captured_effect_result_import_matches(
-        captured, inputs, unit, producer,
-      ) ||
+      !effect_result_import_custody_matches(observation.custody, custody, owner) ||
+      @strategy.captured_effect_result_import_consumer(captured) != unit ||
+      !effect_result_import_current(custody, captured, observation.artifact) ||
       !@strategy.captured_any_result_borrows_share_view(
         borrow,
         @strategy.captured_effect_local_result_borrow(producer),
@@ -268,7 +284,12 @@ fn issue_imported_client_effect_local_invocation_body(
         observation.artifact.invocation,
         observation.manifest.artifacts,
       ) ||
-      seen.contains(interface.input_name) {
+      seen.contains(interface.input_name) ||
+      (
+        custody is AcquiredUnit(_) &&
+        !(@checked.unit_result_import_at(program, unit, index) is Some(checked) &&
+        physical_equal(checked, interface))
+      ) {
       return Err(ForeignResultImport)
     }
     // The captured proof already binds the checked interface and input
@@ -455,68 +476,101 @@ fn encode_scope_result_import_observations(
     )
     // The original opaque Scope just checked its complete kernel-bound input
     // inventory. These immutable body fields need no second current callback.
-    if before_body is Some(back) {
-      let measure = @encode.construction_measuring_writer(
-        max_bytes, max_nodes, max_depth,
-      ) catch {
-        _ => return Err(Encoding)
-      }
-      let shape = try {
-        emit_client_effect_result_import(
-          measure,
-          consumer,
-          original.interface.input_name,
-          original.interface.cid,
-          manifest_cid,
-          artifact_cid,
-          Some(consumer),
-        )
-        @encode.finish_construction_measurement(measure)
-      } catch {
-        _ => {
-          @encode.cancel_writer(measure)
-          return Err(Encoding)
-        }
-      }
-      if !back("result_import_observation", shape) {
-        return Err(Encoding)
-      }
-      if !current() {
-        return Err(ForeignResultImport)
-      }
+    let (cid, wire) = match
+      encode_client_result_import(
+        consumer,
+        original.interface,
+        artifact_cid,
+        manifest_cid,
+        current,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        before_body,
+      ) {
+      Ok(body) => body
+      Err(ForeignInput) => return Err(ForeignResultImport)
+      Err(_) => return Err(Encoding)
     }
-    let hash = @encode.hashing_writer(max_bytes, max_nodes, max_depth) catch {
-      _ => return Err(Encoding)
-    }
-    emit_client_effect_result_import(
-      hash,
-      consumer,
-      original.interface.input_name,
-      original.interface.cid,
-      manifest_cid,
-      artifact_cid,
-      None,
-    ) catch {
-      _ => return Err(Encoding)
-    }
-    let cid = "sha256:" +
-      (@encode.finish_hash(hash) catch { _ => return Err(Encoding) })
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
-      _ => return Err(Encoding)
-    }
-    emit_client_effect_result_import(
-      writer,
-      consumer,
-      original.interface.input_name,
-      original.interface.cid,
-      manifest_cid,
-      artifact_cid,
-      Some(cid),
-    ) catch {
-      _ => return Err(Encoding)
-    }
-    let wire = @encode.finish(writer) catch { _ => return Err(Encoding) }
     observations.push({ input: original, cid, wire, })
   }
   Ok(observations)
+}
+
+///|
+// Shared canonical body. Each caller has already established custody of its
+// exact checked input; funding callbacks must not retire that custody.
+fn encode_client_result_import(
+  consumer : String,
+  interface : @checked.BuiltResultInterface,
+  artifact_cid : String,
+  manifest_cid : String,
+  current : () -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[(String, String), ClientEffectResultImportIssue] {
+  if before_body is Some(back) {
+    let measure = @encode.construction_measuring_writer(
+      max_bytes, max_nodes, max_depth,
+    ) catch {
+      _ => return Err(Encoding)
+    }
+    let shape = try {
+      emit_client_effect_result_import(
+        measure,
+        consumer,
+        interface.input_name,
+        interface.cid,
+        manifest_cid,
+        artifact_cid,
+        Some(consumer),
+      )
+      @encode.finish_construction_measurement(measure)
+    } catch {
+      _ => {
+        @encode.cancel_writer(measure)
+        return Err(Encoding)
+      }
+    }
+    if !back("result_import_observation", shape) {
+      return Err(Encoding)
+    }
+    if !current() {
+      return Err(ForeignInput)
+    }
+  }
+  let hash = @encode.hashing_writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(Encoding)
+  }
+  emit_client_effect_result_import(
+    hash,
+    consumer,
+    interface.input_name,
+    interface.cid,
+    manifest_cid,
+    artifact_cid,
+    None,
+  ) catch {
+    _ => return Err(Encoding)
+  }
+  let cid = "sha256:" +
+    (@encode.finish_hash(hash) catch { _ => return Err(Encoding) })
+  let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
+    _ => return Err(Encoding)
+  }
+  emit_client_effect_result_import(
+    writer,
+    consumer,
+    interface.input_name,
+    interface.cid,
+    manifest_cid,
+    artifact_cid,
+    Some(cid),
+  ) catch {
+    _ => return Err(Encoding)
+  }
+  let wire = @encode.finish(writer) catch { _ => return Err(Encoding) }
+  Ok((cid, wire))
 }

@@ -87,6 +87,7 @@ import {
   "actql/actql/platform_native/result_access",
   "actql/actql/physical_resources" @resources,
   "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/physical_strategy" @strategy_view,
   "actql/actql/platform_native/signature" @crypto,
   "actql/actql/encode_core" @encode,
   "actql/actql/source_value" @source,

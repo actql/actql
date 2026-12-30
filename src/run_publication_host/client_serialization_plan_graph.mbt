@@ -412,9 +412,13 @@ fn issue_acquired_client_serialization_plan_graph(
     guard physical_equal(model.owner, owner) &&
       client_terminal_model_content_coordinates(model.occurrence) ==
       Some((task, step)) &&
-      @checked.publication_policy_model_step_count(selected) == 1 &&
-      @checked.publication_policy_model_step_at(selected, 0) is Some(checked) &&
-      checked.step == model.source_ordinal else {
+      (if client_serialization_model_output_direct(model.occurrence, task, step) {
+        @checked.publication_policy_model_step_count(selected) == 1 &&
+        @checked.publication_policy_model_step_at(selected, 0) is Some(checked) &&
+        checked.step == model.source_ordinal
+      } else {
+        @checked.publication_policy_import_count(selected) > 0
+      }) else {
       return Err(UnsupportedGraph)
     }
   } else if !single && whole_sources is None {
@@ -463,7 +467,13 @@ fn issue_acquired_client_serialization_plan_graph(
     max_depth,
     include_results~,
     whole_sources~,
-    model_input=model_input.map(model => model.output),
+    model_input=model_input.bind(model => {
+      if client_serialization_model_output_direct(model.occurrence, task, step) {
+        Some(model.output)
+      } else {
+        None
+      }
+    }),
   )
 }
 
@@ -504,31 +514,79 @@ fn client_checked_terminal_model_content_coordinates(
     Some(model_task) else {
     return None
   }
-  let step = output + 1
-  guard @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(step))
-    is Some(task) &&
-    client_graph_serialization_occurrences(graph) == [(task, step)] &&
-    @strategy.graph_task_selected_step(graph, task) == Some(step) &&
-    @strategy.graph_task_input_count(graph, task) == Some(1) &&
+  guard client_graph_serialization_occurrences(graph) is [(task, step)] &&
     @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(owner, preparation) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
     @lower.payload(content) is @lower.Serialize(_) &&
-    @lower.node_input_target(content, 0) == Some(@pipeline.Step(output)) else {
+    @lower.node_input_target(content, 0) is Some(input) else {
     return None
   }
+  let local_input = client_serialization_prefix_input(
+    @lower.bound_preparation(owner),
+    input,
+  )
+  let mut selected = None
   for index in 0..<@strategy.graph_data_count(graph) {
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
       return None
     }
-    if @strategy.data_edge_producer(edge) == model_task &&
-      @strategy.data_edge_target(edge) == @pipeline.Step(output) &&
-      @strategy.data_edge_consumer(edge) == task &&
-      @strategy.data_edge_operation_input(edge) == Some((step, 0)) {
-      return Some((task, step))
+    if @strategy.data_edge_consumer(edge) != task {
+      continue
+    }
+    let matched = match @strategy.data_edge_operation_input(edge) {
+      Some(point) =>
+        point == (step, 0) &&
+        input == @pipeline.Step(output) &&
+        physical_equal(owner, preparation)
+      None =>
+        local_input == Some(@strategy.data_edge_input(edge)) &&
+        @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_))
+    }
+    if matched {
+      guard selected is None &&
+        @strategy.data_edge_producer(edge) == model_task &&
+        @strategy.data_edge_target(edge) == @pipeline.Step(output) else {
+        return None
+      }
+      selected = Some((task, step))
     }
   }
-  None
+  selected
+}
+
+///|
+// A checked single-input prefix may reach a named Result port in another
+// Unit. Walk its actual logical input with strictly decreasing step indices.
+fn client_serialization_prefix_input(
+  preparation : @lower.Prepared,
+  selected : @pipeline.Target,
+) -> Int32? {
+  for target = selected {
+    match target {
+      @pipeline.Input(port) => return Some(port)
+      @pipeline.Step(step) => {
+        guard @lower.node_at(preparation, step) is Some(node) &&
+          @lower.node_input_count(node) == 1 &&
+          @lower.node_input_target(node, 0) is Some(previous) &&
+          !(previous is @pipeline.Step(prior) && prior >= step) else {
+          return None
+        }
+        continue previous
+      }
+    }
+  }
+}
+
+///|
+fn client_serialization_model_output_direct(
+  occurrence : ClientInferOccurrence,
+  task : Int32,
+  step : Int32,
+) -> Bool {
+  let graph = occurrence.owner.graph
+  @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+  @strategy.graph_task_owner(graph, task) is Some(owner) &&
+  physical_equal(owner, occurrence.preparation)
 }
 
 ///|
@@ -539,24 +597,34 @@ pub fn client_serialization_model_producer(
   task : Int32,
   step : Int32,
 ) -> Int32? {
-  guard occurrences is [occurrence] &&
-    client_terminal_model_content_coordinates(occurrence) == Some((task, step)) else {
-    return None
+  for occurrence in occurrences {
+    if client_terminal_model_content_coordinates(occurrence) !=
+      Some((task, step)) {
+      continue
+    }
+    guard client_serialization_model_output_direct(occurrence, task, step) else {
+      // A Result imported at a checked input port has no local producer step.
+      return None
+    }
+    return client_infer_occurrence_output_step(occurrence)
   }
-  client_infer_occurrence_output_step(occurrence)
+  None
 }
 
 ///|
 fn client_terminal_model_content(
   components : Array[ClientInferPlanGraph],
 ) -> (ClientInferPlanGraph, Int32, Int32)? {
-  guard components is [model] &&
-    model.serialization is None &&
-    client_terminal_model_content_coordinates(model.occurrence)
-    is Some((task, step)) else {
-    return None
+  let mut selected = None
+  for model in components {
+    if model.serialization is None &&
+      client_terminal_model_content_coordinates(model.occurrence)
+      is Some((task, step)) {
+      guard selected is None else { return None }
+      selected = Some((model, task, step))
+    }
   }
-  Some((model, task, step))
+  selected
 }
 
 ///|
@@ -571,7 +639,10 @@ pub fn client_task_compilation_terminal_model_content(
     physical_equal(model.owner, compilation.owner) &&
     physical_equal(content.owner, compilation.owner) &&
     (content.task, content.step) == (task, step) &&
-    physical_equal(content.input, model.output) else {
+    (
+      !client_serialization_model_output_direct(model.occurrence, task, step) ||
+      physical_equal(content.input, model.output)
+    ) else {
     return None
   }
   Some(content)

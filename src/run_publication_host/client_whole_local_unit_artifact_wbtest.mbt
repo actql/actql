@@ -451,6 +451,34 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let (_, current_read) = @strategy.retain_captured_completed_unit_result_input(
     handoff, first_edge, 10000, 20000,
   ).unwrap()
+  let imported = prepare_client_whole_unit_result_input(
+    occurrences[0].task,
+    0,
+    artifact,
+    manifest,
+    current_read,
+  ).unwrap()
+  assert_eq(imported.edge, first_edge)
+  assert_true(
+    prepare_client_whole_unit_result_input(
+      occurrences[1].task,
+      0,
+      artifact,
+      manifest,
+      current_read,
+    )
+    is None,
+  )
+  assert_true(
+    prepare_client_whole_unit_result_input(
+      occurrences[0].task,
+      0,
+      { ..artifact, },
+      manifest,
+      current_read,
+    )
+    is None,
+  )
   let reader_original = prepare_client_infer_whole_result_reader(
     occurrences[0],
     0,
@@ -708,8 +736,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
         ).unwrap()
         assert_eq(observes.length(), 1)
         assert_true(physical_equal(observes[0].input, original))
+        let imported = [(original.interface, artifact, manifest)]
         let derived = client_whole_model_import_relations(
-          observes,
+          imported,
           65536,
           8192,
           64,
@@ -732,13 +761,9 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
             "\"",
           ),
         )
-        let copied = {
-          ..original,
-          original: Whole({ ..artifact, }, manifest, None),
-        }
         assert_true(
           client_whole_model_import_relations(
-            [{ ..observes[0], input: copied, }],
+            [(original.interface, { ..artifact, }, manifest)],
             65536,
             8192,
             64,
@@ -763,14 +788,20 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
         }
         let policy = modeled_policy(occurrence.stage)
         assert_eq(
-          client_whole_local_model_result_policy(
-            call_scope, selected_sources, observes, policy, program,
+          client_whole_local_imported_result_policy(
+            Some(call_scope),
+            occurrence.stage,
+            selected_sources,
+            imported,
+            policy,
+            program,
           ).unwrap(),
           (policy.cid, true),
         )
         assert_true(
-          client_whole_local_model_result_policy(
-            call_scope,
+          client_whole_local_imported_result_policy(
+            Some(call_scope),
+            occurrence.stage,
             selected_sources,
             [],
             policy,
@@ -779,10 +810,11 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
           is Err(ForeignDefinition),
         )
         assert_true(
-          client_whole_local_model_result_policy(
-            call_scope,
+          client_whole_local_imported_result_policy(
+            Some(call_scope),
+            occurrence.stage,
             selected_sources,
-            observes,
+            imported,
             modeled_policy(occurrences[1 - index].stage),
             program,
           )

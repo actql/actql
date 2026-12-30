@@ -118,6 +118,8 @@ pub fn[T] capture_captured_managed_relation_sample_prefix(CapturedDAG, CapturedT
 
 pub fn capture_captured_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, CapturedOutputPin, Int32, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
 
+pub fn capture_effect_local_unit_result_import(CapturedEffectLocalUnitInputs, CapturedEffectLocalUnitInputs, Int32, Int32) -> Result[CapturedEffectResultImport, RunIssue]
+
 pub fn capture_effect_result_import(CapturedEffectInputs, Int32, Int32, Int32) -> Result[CapturedEffectResultImport, RunIssue]
 
 pub fn captured_any_result_borrow_available(CapturedAnyResultBorrow) -> Bool
@@ -337,6 +339,8 @@ pub fn captured_effect_result_import_consumer(CapturedEffectResultImport) -> Int
 pub fn captured_effect_result_import_interface(CapturedEffectResultImport) -> @program_check.BuiltResultInterface
 
 pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int32, CapturedEffectLocalResult) -> Bool
+
+pub fn captured_effect_result_import_matches_local_unit(CapturedEffectResultImport, CapturedEffectLocalUnitInputs, CapturedEffectLocalUnitInputs) -> Bool
 
 pub fn captured_effect_result_import_producer(CapturedEffectResultImport) -> CapturedEffectLocalResult
 

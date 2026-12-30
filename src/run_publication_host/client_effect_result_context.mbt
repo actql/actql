@@ -17,7 +17,11 @@ pub fn client_effect_imported_result_evidence_refs(
 ] {
   let owner = materials.prepared
   if !physical_equal(imported.owner, owner) ||
-    !physical_equal(imported.inputs, inputs) ||
+    !effect_result_import_custody_matches(
+      imported.custody,
+      EffectInputs(inputs),
+      owner,
+    ) ||
     !physical_equal(materials.compilation, materials.allowed.compilation) ||
     !physical_equal(materials.compilation.owner, owner) ||
     !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {

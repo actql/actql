@@ -293,7 +293,14 @@ pub fn issue_installed_client_composed_infer_plan_graph(
     // occurrence. Its Effect publication remains with the enclosing compiler;
     // this component still emits no Effect action or independent Result.
     if !prepared_client_serialization_occurrences(occurrence.owner).is_empty() &&
-      terminal_content is None {
+      terminal_content is None &&
+      !prepared_client_composed_infer_occurrences(occurrence.owner)
+      .map(occurrences => {
+        occurrences.any(model => {
+          client_terminal_model_content_coordinates(model) is Some(_)
+        })
+      })
+      .unwrap_or(false) {
       return Err(UnsupportedProgram)
     }
     return issue_client_infer_plan_graph_for_occurrence(

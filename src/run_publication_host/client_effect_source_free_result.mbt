@@ -61,10 +61,9 @@ fn checked_preconsumer_source_free_effect_result_policy(
   ClientEffectLocalResultArtifactIssue,
 ] {
   guard compiled.compilation is Effects(allowed) &&
-    allowed.compilation.compiled.infers is [original] &&
-    physical_equal(receiver, original) &&
+    client_compiled_run_has_infer(compiled, receiver) &&
     physical_equal(receiver.occurrence.owner, compiled.owner) &&
-    client_infer_occurrence_matches_plan(receiver.occurrence, original) &&
+    client_infer_occurrence_matches_plan(receiver.occurrence, receiver) &&
     client_infer_occurrence_matches_effect(
       receiver.occurrence,
       allowed.compilation.owner,
@@ -76,10 +75,33 @@ fn checked_preconsumer_source_free_effect_result_policy(
     check_client_compiled_run_definition(compiled, run_definition) is Ok(_) else {
     return Err(ForeignRun)
   }
-  if unit != 0 ||
-    client_infer_occurrence_result_import_count(receiver.occurrence) != 1 ||
-    client_infer_occurrence_result_import_at(receiver.occurrence, 0) !=
-    Some((unit, name)) {
+  let occurrence = receiver.occurrence
+  let program = @strategy.graph_program(compiled.owner.graph)
+  guard unit == 0 && occurrence.stage > unit else {
+    return Err(ForeignDefinition)
+  }
+  let reachable = FixedArray::make(occurrence.stage + 1, false)
+  reachable[occurrence.stage] = true
+  for consumer = occurrence.stage; consumer > unit; consumer = consumer - 1 {
+    if !reachable[consumer] {
+      continue
+    }
+    let count = @checked.unit_result_import_count(program, consumer).unwrap_or(
+      0,
+    )
+    for index in 0..<count {
+      guard client_unit_result_import_at(program, consumer, index)
+        is Some((producer, result)) else {
+        return Err(ForeignDefinition)
+      }
+      if producer == unit && result == name {
+        reachable[unit] = true
+      } else if producer > unit {
+        reachable[producer] = true
+      }
+    }
+  }
+  if !reachable[unit] {
     return Err(ForeignDefinition)
   }
   guard @publication.result_retention_policy_construction_geometry(
@@ -96,9 +118,75 @@ fn checked_preconsumer_source_free_effect_result_policy(
 }
 
 ///|
+/// Select the original completed predecessor before the consumer's Artifact
+/// is published. The producer's opaque Artifact lends its existing pin.
+pub fn issue_client_effect_preconsumer_imports(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  unit : Int32,
+  originals : Array[
+    (ClientEffectLocalResultArtifact, ClientEffectLocalManifest),
+  ],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
+) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
+  let program = @checked.effect_program_static_checked_computation(
+    owner.candidate,
+  )
+  guard @checked.unit_pipeline(program, unit) is Some(pipeline) &&
+    client_effect_source_unit_without_model(pipeline) &&
+    @pipeline.input_count(pipeline) == originals.length() &&
+    originals.length() <= max_nodes else {
+    return Err(Invocation(IncompleteResultImports))
+  }
+  let custody = AcquiredUnit(inputs)
+  let observations = Array(capacity=originals.length())
+  for index, (artifact, manifest) in originals {
+    guard artifact.custody is AcquiredUnit(producer) &&
+      @strategy.capture_effect_local_unit_result_import(
+        inputs, producer, index, max_work,
+      )
+      is Ok(captured) &&
+      @strategy.captured_effect_result_import_consumer(captured) == unit else {
+      return Err(Invocation(ForeignResultImport))
+    }
+    match
+      issue_original_effect_result_import_observation(
+        owner,
+        custody,
+        captured,
+        manifest,
+        artifact,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        Some(fund),
+      ) {
+      Ok(value) => observations.push(value)
+      Err(Encoding) => return Err(Invocation(Encoding))
+      Err(_) => return Err(Invocation(ForeignResultImport))
+    }
+  }
+  issue_original_effect_imported_evidence(
+    owner,
+    custody,
+    unit,
+    observations,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    Some(fund),
+    None,
+  )
+}
+
+///|
 /// Issue the private artifact of the original Values producer for its checked
 /// Model consumer. The final Run observation is outside this producer's custody.
-pub fn issue_preconsumer_source_free_effect_result(
+pub fn issue_preconsumer_computed_effect_result(
   compiled : ClientCompiledRun,
   receiver : ClientInferPlanGraph,
   run_definition : @publication.PublicationContract,
@@ -110,6 +198,7 @@ pub fn issue_preconsumer_source_free_effect_result(
   max_nodes : Int32,
   max_depth : Int32,
   fund : (Array[(String, @encode.EncodingConstructionGeometry)]) -> Bool,
+  imported~ : ClientEffectImportedEvidence?,
 ) -> Result[
   (
     ClientEffectLocalInvocation,
@@ -132,20 +221,53 @@ pub fn issue_preconsumer_source_free_effect_result(
   let captured_definition_cid = @strategy.captured_effect_local_unit_inputs_run_definition_cid(
     inputs,
   )
-  let policy = match
-    checked_preconsumer_source_free_effect_result_policy(
-      compiled, receiver, run_definition, captured_definition_cid, unit, name, retention,
-      max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(original) => @publication.captured_effect_dependency_body_cid(original)
-    Err(issue) => return Err(issue)
+  let custody = AcquiredUnit(inputs)
+  let policy = match imported {
+    None =>
+      match
+        checked_preconsumer_source_free_effect_result_policy(
+          compiled, receiver, run_definition, captured_definition_cid, unit, name,
+          retention, max_bytes, max_nodes, max_depth,
+        ) {
+        Ok(original) =>
+          @publication.captured_effect_dependency_body_cid(original)
+        Err(issue) => return Err(issue)
+      }
+    Some(original) => {
+      guard captured_definition_cid ==
+        Some(@publication.publication_contract_identity(run_definition)) &&
+        check_client_compiled_run_definition(compiled, run_definition) is Ok(_) &&
+        client_infer_occurrence_matches_plan(receiver.occurrence, receiver) &&
+        client_infer_occurrence_matches_effect(receiver.occurrence, owner) &&
+        unit < receiver.occurrence.stage &&
+        original.invocation.unit == unit &&
+        client_effect_imported_evidence_current(original, owner, custody) else {
+        return Err(ForeignRun)
+      }
+      let declared = match compiled.source_free_result_policy {
+        Some(policy) =>
+          Some(@publication.captured_effect_dependency_body_cid(policy))
+        None => prepared_client_effect_publication_data_policy_cid(owner)
+      }
+      guard declared is Some(policy) &&
+        @publication.result_retention_policy_construction_geometry(
+          retention, policy, max_bytes, max_nodes, max_depth,
+        )
+        is Ok(None) else {
+        return Err(Context(@publication.ForeignRetention))
+      }
+      policy
+    }
   }
   let current = () => {
     @strategy.captured_effect_local_unit_inputs_run_definition_cid(inputs) ==
     captured_definition_cid &&
     @strategy.captured_effect_local_unit_result_export_retained(
       inputs, exported,
-    )
+    ) &&
+    imported
+    .map(value => client_effect_imported_evidence_current(value, owner, custody))
+    .unwrap_or(true)
   }
   if !current() ||
     !@strategy.captured_effect_local_unit_result_export_matches_receipt(
@@ -159,34 +281,36 @@ pub fn issue_preconsumer_source_free_effect_result(
     return Err(ForeignExport)
   }
   let fund_body = (kind, geometry) => fund([(kind, geometry)]) && current()
-  let invocation = match
-    issue_source_free_effect_unit_invocation(
-      owner,
-      unit,
-      None,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body=Some(fund_body),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignInvocation)
-  }
-  let scope = match
-    @publication.issue_empty_acquisition_scope(
-      max_bytes,
-      max_nodes,
-      max_depth,
-      before_body=Some(fund_body),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignInvocation)
+  let (invocation, scope, relations) = match imported {
+    Some(value) => (value.invocation, value.scope, value.relations)
+    None => {
+      guard issue_source_free_effect_unit_invocation(
+          owner,
+          unit,
+          None,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          before_body=Some(fund_body),
+        )
+        is Ok(invocation) &&
+        @publication.issue_empty_acquisition_scope(
+          max_bytes,
+          max_nodes,
+          max_depth,
+          before_body=Some(fund_body),
+        )
+        is Ok(scope) else {
+        return Err(ForeignInvocation)
+      }
+      (invocation, scope, [])
+    }
   }
   let geometry = match
     measure_client_effect_unit_result_artifact(
       owner,
       invocation,
-      [],
+      relations,
       scope,
       retention,
       policy,
@@ -220,7 +344,7 @@ pub fn issue_preconsumer_source_free_effect_result(
     @publication.publication_contract_identity(scope),
     policy,
     @publication.run_publication_execution_context(allowed.admission),
-    [],
+    relations.map(@publication.publication_contract_identity),
     max_bytes,
     max_nodes,
     max_depth,

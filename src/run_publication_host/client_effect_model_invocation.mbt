@@ -211,10 +211,8 @@ fn model_effect_imports_match(
     original.observations.length() == count &&
     physical_equal(sources.occurrence.owner, scope.owner) &&
     client_infer_composed_source_origin_matches(sources.occurrence, occurrence) &&
-    @strategy.captured_effect_inputs_match_computation(
-      original.inputs,
-      owner.graph,
-    ) else {
+    original.custody is EffectInputs(inputs) &&
+    @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) else {
     return false
   }
   for observed in original.observations {
@@ -223,7 +221,7 @@ fn model_effect_imports_match(
     )
     guard @strategy.captured_effect_result_import_matches(
       observed.captured,
-      original.inputs,
+      inputs,
       occurrence.stage,
       producer,
     ) else {
@@ -239,8 +237,5 @@ fn model_effect_imports_match(
       return false
     }
   }
-  @strategy.captured_effect_inputs_match_computation(
-    original.inputs,
-    owner.graph,
-  )
+  @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
 }

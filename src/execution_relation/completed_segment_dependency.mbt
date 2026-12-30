@@ -130,3 +130,32 @@ pub fn managed_input_binding_has_original_completion(
     None => false
   }
 }
+
+///|
+/// Verify the actual single-input completion chain. The immutable anchors of
+/// each completed operation, rather than matching rows, identify the producer.
+pub fn completed_output_has_original_single_input_ancestor(
+  output : CompletedOutput,
+  original : CompletedOutput,
+  max_depth : Int32,
+) -> Bool {
+  for current = output, depth = 0; depth <= max_depth; {
+    if current.target == original.target &&
+      physical_equal(
+        current.completion.result_identity,
+        original.completion.result_identity,
+      ) {
+      return true
+    }
+    let completed = current.completion
+    guard !completed.readmitted &&
+      completed._producer_inputs is [anchor] &&
+      completed.input_bindings is [identity] &&
+      physical_equal(anchor.identity, identity) &&
+      physical_equal(anchor.receiver, @lower.sequence_owner(completed.sequence)) else {
+      return false
+    }
+    continue anchor.output, depth + 1
+  }
+  false
+}

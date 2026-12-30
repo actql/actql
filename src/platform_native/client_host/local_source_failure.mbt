@@ -30,10 +30,27 @@ pub enum NativeLocalSourceReadFailure {
   DelegationUnavailable
   AccountDenied
   ComputeUnsupported
+  ModelUnitInvocation(@host.ClientEffectLocalInvocationIssue)
   ProjectDecodePageRequired(String)
   FileListingEvidenceLimit
   FileContentStoreCapacity
   ModelItemLimit
+}
+
+///|
+// Only determined binding failures can be saved as an unsent refusal. A
+// stale owner, revoked Source or failed reservation needs its own stop proof.
+fn model_unit_invocation_refusal(
+  issue : @host.ClientEffectLocalInvocationIssue,
+) -> NativeLocalSourceReadFailure? {
+  match issue {
+    MissingUnit
+    | NotSourceFree
+    | MissingCapturedInput
+    | IncompleteResultImports
+    | ForeignResultImport => Some(ModelUnitInvocation(issue))
+    ForeignCapturedInput | ForeignSourceObservation | Encoding => None
+  }
 }
 
 ///|
@@ -386,6 +403,23 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
     ComputeUnsupported => {
       let (code, _) = @publication.unpublished_run_diagnostic()
       (code, "The selected Compute engine does not support this operation")
+    }
+    ModelUnitInvocation(issue) => {
+      let (code, _) = @publication.unpublished_run_diagnostic()
+      let reason = match issue {
+        MissingUnit => "The checked Unit is unavailable"
+        NotSourceFree => "The Unit requires original Source evidence"
+        ForeignCapturedInput =>
+          "The Unit inputs do not belong to the current Run"
+        MissingCapturedInput => "The Unit is missing an original captured input"
+        ForeignSourceObservation =>
+          "The Source observation does not match the Unit"
+        IncompleteResultImports => "The Unit is missing a checked Result import"
+        ForeignResultImport =>
+          "The Result import does not match the original Unit"
+        Encoding => "The Unit evidence could not be encoded"
+      }
+      (code, reason)
     }
   }
 }
@@ -1515,6 +1549,8 @@ fn file_effect_terminal_failure(
         LocalExecution(issue),
         first_model_start=Some(start),
       ).map(value => SourceRefused(value))
+    NativeLocalFileEffectModelIssue::UnitInvocation(issue) =>
+      model_unit_invocation_refusal(issue).map(value => SourceRefused(value))
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
@@ -1902,7 +1938,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         | ComputeCapacity(_)
         | ComputeSigned64SumOutOfRange
         | ComputeSearchLimit(_)
-        | ComputeUnsupported,
+        | ComputeUnsupported
+        | ModelUnitInvocation(_),
       ),
     ) &&
     !models.iter().all(work => work.has_no_new_dispatch())

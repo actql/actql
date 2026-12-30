@@ -74,7 +74,7 @@ test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
 }
 
 ///|
-test "installed CREATE policy accepts both original Values tasks only for one selected producer" {
+test "installed Effect policy accepts checked internal inputs and rejects a foreign graph" {
   let prelude =
     #|{"id":"before","inputs":{},"steps":[{"as":"selected","values":{"rows":[{"value":"prior"}],"schema":{"value":{"nullable":false,"type":"string"}}}}],"results":{"out":{"fields":["value"],"from":"selected"}}}
   let write =
@@ -135,21 +135,14 @@ test "installed CREATE policy accepts both original Values tasks only for one se
     (allowed, graph)
   }
   let (single, first) = prepare(pair)
-  assert_true(native_effect_values_policy_tasks(single, first, installed=false))
+  assert_true(native_effect_values_policy_inputs(single, first))
   let (allowed, graph) = prepare(staged)
   assert_eq(@strategy.graph_task_count(graph), 2)
   assert_true(native_effect_uses_host_result_policy(allowed.compilation.owner))
-  assert_false(
-    native_effect_values_policy_tasks(allowed, graph, installed=false),
-  )
-  assert_true(native_effect_values_policy_tasks(allowed, graph, installed=true))
+  assert_true(native_effect_values_policy_inputs(allowed, graph))
   let (foreign, _) = prepare(staged)
-  assert_false(
-    native_effect_values_policy_tasks(foreign, graph, installed=true),
-  )
+  assert_false(native_effect_values_policy_inputs(foreign, graph))
   let (imported, chain) = prepare(dependent)
   assert_eq(@strategy.graph_task_input_count(chain, 1), Some(1))
-  assert_false(
-    native_effect_values_policy_tasks(imported, chain, installed=true),
-  )
+  assert_true(native_effect_values_policy_inputs(imported, chain))
 }

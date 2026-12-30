@@ -519,17 +519,36 @@ pub fn client_infer_occurrence_result_import_at(
   index : Int32,
 ) -> (Int32, String)? {
   let program = @strategy.graph_program(occurrence.owner.graph)
-  guard @checked.unit_result_import_at(program, occurrence.stage, index)
+  client_unit_result_import_at(program, occurrence.stage, index)
+}
+
+///|
+/// Resolve the checked stage identity, even when two Units have equal rows.
+pub fn client_unit_result_import_at(
+  program : @checked.CheckedProgram,
+  consumer : Int32,
+  index : Int32,
+) -> (Int32, String)? {
+  guard @checked.unit_result_import_at(program, consumer, index)
     is Some(imported) else {
     return None
   }
-  for unit in 0..<occurrence.stage {
-    if @checked.unit_definition_cid(program, unit) ==
+  let site = @context.result_import_type_site(imported.row)
+  guard site.stage == consumer &&
+    site.requirement is @context.Result(name, original, _) &&
+    name == imported.input_name else {
+    return None
+  }
+  let identity = @checked.source_identity(program)
+  for unit in 0..<consumer {
+    if @context.program_identity_stage_at(identity, unit) is Some(candidate) &&
+      physical_equal(candidate, original) &&
+      @checked.unit_definition_cid(program, unit) ==
       Some(imported.producer_unit_definition_cid) {
       return Some((unit, imported.result_name))
     }
   }
-  Some((-1, imported.result_name))
+  None
 }
 
 ///|
@@ -542,34 +561,60 @@ pub fn client_infer_whole_result_input_edge(
   port : @results.ResultPort,
 ) -> Int32? {
   let graph = @strategy.captured_dag_graph(run)
-  let program = @strategy.graph_program(occurrence.owner.graph)
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     @strategy.source_inputs_dag_matches_original(graph, occurrence.owner.graph) &&
-    @checked.unit_result_import_at(program, occurrence.stage, index)
-    is Some(imported) &&
-    client_infer_result_input_slot(occurrence, imported) is Some(slot) else {
+    client_whole_unit_result_import_edge(run, occurrence.task, index)
+    is Some(edge) &&
+    @strategy_view.graph_result_input_port(graph, edge) is Ok(Some(actual)) &&
+    physical_equal(actual, port) else {
     return None
   }
+  Some(edge)
+}
+
+///|
+/// Select the existing physical edge for a checked Result import at a Task.
+pub fn client_whole_unit_result_import_edge(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  index : Int32,
+) -> Int32? {
+  let graph = @strategy.captured_dag_graph(run)
+  let program = @strategy.graph_program(graph)
+  guard @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
+    @strategy_view.graph_task_owner(graph, task) is Some(owner) &&
+    @checked.unit_result_import_at(program, unit, index) is Some(imported) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(owner)
+  let pipeline = @lower.pipeline(prepared)
+  let mut slot = None
+  for i in 0..<@pipeline.input_count(pipeline) {
+    if @pipeline.input_at(pipeline, i).map(value => value.0) ==
+      Some(imported.input_name) {
+      guard slot is None else { return None }
+      slot = Some(i)
+    }
+  }
+  guard slot is Some(slot) else { return None }
   let mut selected = None
   for i in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, i).unwrap()
-    if @strategy.data_edge_consumer(edge) != occurrence.task {
+    if @strategy.data_edge_consumer(edge) != task {
       continue
     }
     let target = match @strategy.data_edge_operation_input(edge) {
       Some((step, input)) =>
-        @lower.node_at(@lower.bound_preparation(occurrence.preparation), step).bind(node => {
-            @lower.node_input_target(node, input)
-          },
-        )
+        @lower.node_at(prepared, step).bind(node => {
+          @lower.node_input_target(node, input)
+        })
       None => Some(@pipeline.Input(@strategy.data_edge_input(edge)))
     }
     if target != Some(@pipeline.Input(slot)) {
       continue
     }
     guard selected is None &&
-      @strategy_view.graph_result_input_port(graph, i) is Ok(Some(actual)) &&
-      physical_equal(actual, port) else {
+      @strategy_view.graph_result_input_port(graph, i) is Ok(Some(_)) else {
       return None
     }
     selected = Some(i)

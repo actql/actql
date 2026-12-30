@@ -1645,7 +1645,7 @@ pub struct NativeEffectModelResume {
 
 pub enum NativeEffectModelUnitOriginal {
   AcquiredSource(@run_publication_host.ClientEffectCombinedSourceUnit)
-  ComputedValues(@actql/actql/run_publication.PublicationContract)
+  ComputedResult(@actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectImportedEvidence?)
   CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationIdentityScan)
 }
 
@@ -4756,6 +4756,7 @@ pub enum NativeLocalSourceReadFailure {
   DelegationUnavailable
   AccountDenied
   ComputeUnsupported
+  ModelUnitInvocation(@run_publication_host.ClientEffectLocalInvocationIssue)
   ProjectDecodePageRequired(String)
   FileListingEvidenceLimit
   FileContentStoreCapacity

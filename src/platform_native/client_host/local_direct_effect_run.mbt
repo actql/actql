@@ -919,6 +919,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Step(String, NativeClientMockModelIssue)
   Store(NativeLocalStoreOperationIssue)
   SourceUnit(@publication.RunEvidenceValueIssue)
+  UnitInvocation(@host.ClientEffectLocalInvocationIssue)
 }
 
 ///|

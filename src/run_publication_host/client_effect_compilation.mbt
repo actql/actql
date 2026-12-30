@@ -302,11 +302,15 @@ fn issue_client_effect_compilation_internal(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let serialization = if infer is Some(model) {
+  let model_components = match infer {
+    Some(model) => [model]
+    None => infers
+  }
+  let serialization = if !model_components.is_empty() {
     match
       issue_client_terminal_model_content_component(
         value,
-        [model],
+        model_components,
         sequence_limits,
         max_wire_bytes,
         max_nodes,
@@ -316,8 +320,6 @@ fn issue_client_effect_compilation_internal(
       Ok(component) => component
       Err(issue) => return Err(Graph(issue))
     }
-  } else if !infers.is_empty() {
-    None
   } else {
     match
       issue_client_serialization_effect_component(

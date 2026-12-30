@@ -12,7 +12,7 @@ pub(all) enum ClientEffectImportedEvidenceIssue {
 /// owner carries their bodies until Store custody is established.
 struct ClientEffectImportedEvidence {
   owner : PreparedClientEffectComputation
-  inputs : @strategy.CapturedEffectInputs
+  custody : ClientEffectLocalArtifactCustody
   invocation : ClientEffectLocalInvocation
   observations : Array[ClientEffectResultImportObservation]
   relations : Array[@publication.PublicationContract]
@@ -35,6 +35,35 @@ pub fn issue_client_effect_imported_evidence(
     @strategy.CapturedEffectRunDAG,
   )? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
+  issue_original_effect_imported_evidence(
+    owner,
+    EffectInputs(inputs),
+    unit,
+    observations,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+    keyed,
+  )
+}
+
+///|
+fn issue_original_effect_imported_evidence(
+  owner : PreparedClientEffectComputation,
+  custody : ClientEffectLocalArtifactCustody,
+  unit : Int32,
+  observations : Array[ClientEffectResultImportObservation],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  keyed : (
+    ClientEffectKeyedOriginal,
+    ClientKeyedLookupInput,
+    @strategy.CapturedEffectRunDAG,
+  )?,
+) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   // Construction callbacks may re-enter their caller. Keep the originally
   // validated observation sequence identical through issuance and retention.
   let original_observations = if before_body is Some(_) {
@@ -48,7 +77,8 @@ pub fn issue_client_effect_imported_evidence(
   let keyed_completion = match keyed {
     None => None
     Some((parent, lookup, host)) => {
-      guard physical_equal(owner, parent.prepared) &&
+      guard custody is EffectInputs(inputs) &&
+        physical_equal(owner, parent.prepared) &&
         @strategy.captured_effect_inputs_match_captured_run(
           inputs,
           @strategy.captured_effect_run_dag(host),
@@ -67,7 +97,7 @@ pub fn issue_client_effect_imported_evidence(
   let invocation = match
     issue_imported_client_effect_local_invocation_body(
       owner,
-      inputs,
+      custody,
       unit,
       original_observations,
       max_bytes,
@@ -134,7 +164,7 @@ pub fn issue_client_effect_imported_evidence(
   })
   let original = {
     owner,
-    inputs,
+    custody,
     invocation,
     observations: if before_body is Some(_) {
       original_observations
@@ -145,7 +175,7 @@ pub fn issue_client_effect_imported_evidence(
     scope,
   }
   if before_body is Some(_) &&
-    !client_effect_imported_evidence_matches_owner(original, owner, inputs) {
+    !client_effect_imported_evidence_current(original, owner, custody) {
     return Err(Invocation(ForeignResultImport))
   }
   if keyed is Some((parent, lookup, host)) &&
@@ -176,6 +206,13 @@ pub fn client_effect_imported_relation_bodies(
   value : ClientEffectImportedEvidence,
 ) -> Array[String] {
   value.relations.map(@publication.publication_contract_json)
+}
+
+///|
+pub fn client_effect_imported_observation_bodies(
+  value : ClientEffectImportedEvidence,
+) -> Array[String] {
+  value.observations.map(client_effect_result_import_observation_json)
 }
 
 ///|
@@ -311,16 +348,21 @@ fn client_effect_imported_evidence_matches_owner(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
 ) -> Bool {
+  client_effect_imported_evidence_current(imported, owner, EffectInputs(inputs))
+}
+
+///|
+fn client_effect_imported_evidence_current(
+  imported : ClientEffectImportedEvidence,
+  owner : PreparedClientEffectComputation,
+  custody : ClientEffectLocalArtifactCustody,
+) -> Bool {
   physical_equal(imported.owner, owner) &&
-  physical_equal(imported.inputs, inputs) &&
-  @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+  effect_result_import_custody_matches(imported.custody, custody, owner) &&
   imported.observations.all(observed => {
-    @strategy.captured_effect_result_import_matches(
-      observed.captured,
-      inputs,
-      imported.invocation.unit,
-      @strategy.captured_effect_result_import_producer(observed.captured),
-    )
+    @strategy.captured_effect_result_import_consumer(observed.captured) ==
+    imported.invocation.unit &&
+    effect_result_import_current(custody, observed.captured, observed.artifact)
   })
 }
 

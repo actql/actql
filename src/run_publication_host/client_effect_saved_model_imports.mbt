@@ -221,10 +221,8 @@ fn issue_saved_model_acquisition(
     saved_model_imported_scope_matches(compiled, scope, saved) &&
     (match stage {
       PinnedImports(imports) =>
-        @strategy.captured_effect_inputs_match_computation(
-          imports.inputs,
-          owner.graph,
-        )
+        imports.custody is EffectInputs(inputs) &&
+        @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
       BoundPorts(_, _) => client_infer_result_input_inventory_current(scope)
     })
   }
@@ -276,11 +274,9 @@ fn issue_saved_model_acquisition(
         client_effect_local_invocation_matches(imports.invocation, owner, unit) &&
         imports.observations.length() == count &&
         saved.result_inputs.length() == count &&
-        @strategy.captured_effect_inputs_match_computation(
-          imports.inputs,
-          owner.graph,
-        ) &&
-        @strategy.captured_effect_inputs_run_definition_cid(imports.inputs) ==
+        imports.custody is EffectInputs(inputs) &&
+        @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+        @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
         Some(@publication.publication_contract_identity(saved.definition)) else {
         return Err(Invocation(ForeignCapturedInput))
       }
@@ -299,14 +295,15 @@ fn issue_saved_model_acquisition(
         guard observed.artifact.source
           is ResultSource(borrow, result_definition) &&
           physical_equal(observed.owner, owner) &&
-          physical_equal(observed.inputs, imports.inputs) &&
-          client_effect_local_artifact_matches_inputs(
-            observed.artifact,
-            imports.inputs,
+          effect_result_import_custody_matches(
+            observed.custody,
+            imports.custody,
+            owner,
           ) &&
+          client_effect_local_artifact_matches_inputs(observed.artifact, inputs) &&
           @strategy.captured_effect_result_import_matches(
             observed.captured,
-            imports.inputs,
+            inputs,
             unit,
             producer,
           ) &&
@@ -384,12 +381,10 @@ fn issue_saved_model_acquisition(
   }
   match stage {
     PinnedImports(original) =>
-      if !original.observations.all(observed => {
-          client_effect_local_artifact_matches_inputs(
-            observed.artifact,
-            original.inputs,
-          )
-        }) {
+      if !(original.custody is EffectInputs(inputs) &&
+        original.observations.all(observed => {
+          client_effect_local_artifact_matches_inputs(observed.artifact, inputs)
+        })) {
         return Err(Invocation(ForeignCapturedInput))
       }
     BoundPorts(_, port) =>

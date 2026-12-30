@@ -128,7 +128,11 @@ pub fn complete_client_serialization_generation(
       SourceFree | ModelOutput(_) => None
     },
     saved_scope: None,
-    producer: input.producer,
+    producer: match input_evidence.original {
+      ModelOutput(output) =>
+        Some(@execution.completed_output_original_occurrence(output))
+      _ => input.producer.map(@execution.completed_output_original_occurrence)
+    },
   })
 }
 
@@ -158,15 +162,26 @@ fn client_serialization_matches_model_output(
   output : @execution.CompletedOutput,
 ) -> Bool {
   guard producer is Some(original) &&
-    client_compiled_run_infers(run) is [selected] &&
-    physical_equal(selected, plan) &&
-    client_compiled_run_serialization(run) is Some(component) &&
-    client_terminal_model_content_coordinates(plan.occurrence) ==
-    Some((component.task, component.step)) &&
-    physical_equal(component.input, plan.output) else {
+    client_serialization_model_component_matches(run, plan) else {
     return false
   }
   @execution.completed_output_occurrence_matches_original(original, output)
+}
+
+///|
+fn client_serialization_model_component_matches(
+  run : ClientCompiledRun,
+  plan : ClientInferPlanGraph,
+) -> Bool {
+  client_terminal_model_content(client_compiled_run_infers(run))
+  is Some((selected, task, step)) &&
+  physical_equal(selected, plan) &&
+  client_compiled_run_serialization(run) is Some(component) &&
+  (component.task, component.step) == (task, step) &&
+  (
+    !client_serialization_model_output_direct(plan.occurrence, task, step) ||
+    physical_equal(component.input, plan.output)
+  )
 }
 
 ///|

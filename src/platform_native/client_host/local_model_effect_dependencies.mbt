@@ -290,12 +290,20 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
             .require_native_local_effect_proposal(report)
           append_originals(catalog)
         }
-        ComputedValues(scope) =>
-          append(
-            "acquisition_scope",
-            Some(@publication.publication_contract_identity(scope)),
-            @publication.publication_contract_json(scope),
-          )
+        ComputedResult(scope, imported) =>
+          if imported is Some(original) {
+            append_imports(original)
+            for
+              wire in @host.client_effect_imported_observation_bodies(original) {
+              append("result_import_observation", None, wire)
+            }
+          } else {
+            append(
+              "acquisition_scope",
+              Some(@publication.publication_contract_identity(scope)),
+              @publication.publication_contract_json(scope),
+            )
+          }
         CompletedModel(evidence, previous, scan) => {
           guard @infer.preconsumer_model_unit_acquired_evidence(evidence)
             is Some(original) &&

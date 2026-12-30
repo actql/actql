@@ -100,6 +100,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       deferred_keyed=capture_keyed is Some(_),
     )
   })
+  let captured_graph = @strategy.captured_dag_graph(
+    @strategy.captured_effect_run_dag(captured),
+  )
+  let program = @strategy.graph_program(captured_graph)
+  let predecessors = native_model_predecessor_units(
+    captured_graph,
+    models.map(work => work.graph),
+    @checked.unit_count(program),
+  ).require_original_effect_model_source_input()
   let host = self.effect_host.require_original_effect_model_source_input()
   let mut failure : Error? = None
   let report = issue => if failure is None { failure = Some(issue) }
@@ -133,7 +142,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     is Ok(_)
   }
   let content_driver = if self.store_content is Some(content) {
-    guard models is [producer] &&
+    guard models
+      .iter()
+      .find_first(work => {
+        @host.client_terminal_model_content_coordinates(work.graph.occurrence)
+        .map(point => point.0 == content.task)
+        .unwrap_or(false)
+      })
+      is Some(producer) &&
       journal.opening is JournalAcquired(original_host) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
@@ -255,6 +271,41 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     tasks,
     next => {
       try {
+        if predecessors.count > 0L &&
+          @strategy.graph_task_unit_index(captured_graph, next) is Some(stage) &&
+          predecessors.receivers[stage] is Some(receiver) &&
+          receiver == 0 {
+          let model_task = @host.client_infer_occurrence_coordinates(
+              first.graph.occurrence,
+            ).0
+          let count = @checked.unit_result_import_count(program, stage).unwrap_or(
+            0,
+          )
+          ports.with_request(journal, () => {
+            for index in 0..<count {
+              if next != model_task &&
+                @host.client_whole_unit_result_import_edge(
+                  @strategy.captured_effect_run_dag(captured),
+                  next,
+                  index,
+                )
+                is None {
+                continue
+              }
+              let (unit, _) = @host.client_unit_result_import_at(
+                program, stage, index,
+              ).require_original_effect_model_source_input()
+              self.retain_effect_model_unit_exports(
+                run,
+                captured,
+                unit,
+                ports.report_proposal,
+                managed_tasks=Some(tasks),
+              )
+              |> ignore
+            }
+          })
+        }
         for index, work in models {
           let (task, _, _) = @host.client_infer_occurrence_coordinates(
             work.graph.occurrence,
@@ -266,25 +317,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             raise NativeLocalFileEffectModelIssue::PlanUnavailable
           }
           if index == 0 {
-            ports.with_request(journal, () => {
-              let occurrence = work.graph.occurrence
-              for
-                import_index in 0..<@host.client_infer_occurrence_result_import_count(
-                  occurrence,
-                ) {
-                let (unit, _) = @host.client_infer_occurrence_result_import_at(
-                  occurrence, import_index,
-                ).require_original_effect_model_source_input()
-                self.retain_effect_model_unit_exports(
-                  run,
-                  captured,
-                  unit,
-                  ports.report_proposal,
-                  managed_tasks=Some(tasks),
-                )
-                |> ignore
-              }
-            })
             // A managed producer's completed bridge is staged by the same
             // import pin. The keyed prefix can now read that original input.
             if capture_keyed is Some(capture) {

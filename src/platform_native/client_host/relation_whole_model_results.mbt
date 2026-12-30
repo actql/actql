@@ -82,6 +82,47 @@ pub type NativeWholeModelResultInputs = Array[
 ]
 
 ///|
+priv struct NativeModelPredecessorUnits {
+  receivers : FixedArray[Int32?]
+  count : Int64
+}
+
+///|
+// Follow checked Result edges in reverse physical order. All ancestors of a
+// Model borrow its already-admitted Whole Read; unrelated Units are unchanged.
+fn native_model_predecessor_units(
+  graph : @strategy.CheckedDAG,
+  plans : Array[@host.ClientInferPlanGraph],
+  units : Int32,
+) -> NativeModelPredecessorUnits? {
+  let program = @strategy.graph_program(graph)
+  let receivers = FixedArray::make(units, None)
+  for index, plan in plans {
+    let (_, unit, _) = @host.client_infer_occurrence_coordinates(
+      plan.occurrence,
+    )
+    guard unit >= 0 && unit < units else { return None }
+    receivers[unit] = Some(index)
+  }
+  let mut count = 0L
+  for unit = units - 1; unit >= 0; unit = unit - 1 {
+    guard receivers[unit] is Some(receiver) else { continue }
+    let imports = @checked.unit_result_import_count(program, unit).unwrap_or(0)
+    count += imports.to_int64()
+    for index in 0..<imports {
+      guard @host.client_unit_result_import_at(program, unit, index)
+        is Some((producer, _)) else {
+        return None
+      }
+      if receivers[producer] is None {
+        receivers[producer] = Some(receiver)
+      }
+    }
+  }
+  Some({ receivers, count, })
+}
+
+///|
 priv struct NativeWholeModelProducer {
   pins : @strategy.CapturedCompletedUnitResults
   results : Array[@local.LocalWholeUnitResultExport]
@@ -484,6 +525,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
   unit : Int32,
   count : Int32,
   cached : FixedArray[NativeWholeModelProducer?],
+  inputs : Array[@host.ClientWholeUnitResultInput],
   quantum : Int32,
   max_rounds : Int32,
   funding : NativeWholeModelProducerFunding,
@@ -553,7 +595,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
     if length <= 0 || self.require_current() is Err(_) {
       return false
     }
-    if modeled is Some(_) && workspace.val is None {
+    if (modeled is Some(_) || !inputs.is_empty()) && workspace.val is None {
       // Each original scope is drawn from this same bounded Source inventory.
       // Price duplicate scope entries as well as the canonical output keys.
       let entries = Int64::min(8192L, length.to_int64() * length.to_int64()).to_int()
@@ -588,7 +630,18 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
         64,
         fund_sources,
         fund_body,
-      ).map_err(_ => native_whole_model_binding_issue(SourceInvocation))
+        imports=inputs,
+      ).map_err(issue => {
+        native_whole_model_binding_issue(
+          SourceInvocation,
+          reason=native_whole_model_invocation_reason(issue),
+        )
+        |> ignore
+        match self.require_current() {
+          Ok(_) => SiteReadFailure(ModelUnitInvocation(issue))
+          Err(failure) => failure
+        }
+      })
     Some(model) => {
       guard (configuration.completed)(model) is Some(held) else {
         return Err(native_whole_model_binding_issue(ProducerCompletion))
@@ -688,41 +741,44 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
   sources : Array[@host.ClientInferComposedSources],
   configuration : NativeWholeModelResults,
   cached : FixedArray[NativeWholeModelProducer?],
+  dependencies : NativeModelPredecessorUnits,
+  staged_imports : FixedArray[Array[@host.ClientWholeUnitResultInput]?],
   quantum : Int32,
   max_rounds : Int32,
   max_entries : Int32,
   funding : NativeWholeModelProducerFunding,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  guard @local.local_whole_task_preparation_matches(
-      selected,
-      self.run.unwrap(),
-      task,
-    ) &&
+  let run = self.run.unwrap()
+  guard @local.local_whole_task_preparation_matches(selected, run, task) &&
     self.require_current() is Ok(_) else {
     return Err(OriginalRunNotCurrent)
   }
-  let mut matching = None
-  for receiver, plan in plans {
-    if @host.client_infer_occurrence_coordinates(plan.occurrence).0 == task {
-      if matching is Some(_) {
-        return Err(native_whole_model_binding_issue(ReceiverSelection))
-      }
-      matching = Some((receiver, plan))
-    }
+  let graph = @strategy.captured_dag_graph(run)
+  guard @strategy.graph_task_unit_index(graph, task) is Some(stage) &&
+    dependencies.receivers[stage] is Some(receiver) else {
+    return Ok(())
   }
-  guard matching is Some((receiver, plan)) else { return Ok(()) }
-  let count = @host.client_infer_occurrence_result_import_count(plan.occurrence)
+  let occurrence = plans[receiver].occurrence
+  let model_task = @host.client_infer_occurrence_coordinates(occurrence).0 ==
+    task
+  let program = @strategy.graph_program(graph)
+  let count = @checked.unit_result_import_count(program, stage).unwrap_or(0)
   if count == 0 {
     return Ok(())
   }
-  let graph = @strategy.captured_dag_graph(self.run.unwrap())
-  let program = @strategy.graph_program(graph)
   let selected_results : NativeWholeModelResultInputs = Array(capacity=count)
   for index in 0..<count {
-    guard @host.client_infer_occurrence_result_import_at(plan.occurrence, index)
-      is Some((unit, _)) &&
-      unit >= 0 &&
-      unit < cached.length() else {
+    guard @host.client_whole_unit_result_import_edge(run, task, index)
+      is Some(edge) else {
+      if model_task {
+        return Err(native_whole_model_binding_issue(ReceiverSelection))
+      }
+      continue
+    }
+    guard @strategy.graph_data_at(graph, edge) is Some(data) &&
+      @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(data))
+      is Some(unit) &&
+      unit < stage else {
       return Err(native_whole_model_binding_issue(ReceiverSelection))
     }
     let producer = match cached[unit] {
@@ -734,6 +790,8 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
           result_count <= max_entries else {
           return Err(native_whole_model_binding_issue(ReceiverSelection))
         }
+        let inputs = staged_imports[unit].unwrap_or([])
+        @host.order_client_whole_unit_result_inputs(inputs)
         match
           self.issue_whole_model_producer(
             managed,
@@ -745,6 +803,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
             unit,
             result_count,
             cached,
+            inputs,
             quantum,
             max_rounds,
             funding,
@@ -768,34 +827,50 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
         is Some((port, _)) else {
         return Err(native_whole_model_binding_issue(ReceiverReader))
       }
-      if @host.client_infer_whole_result_input_edge(
-          plan.occurrence,
-          index,
-          self.run.unwrap(),
-          port,
-        )
-        is Some(edge) {
+      guard @strategy_view.graph_result_input_port(graph, edge)
+        is Ok(Some(actual)) else {
+        return Err(native_whole_model_binding_issue(ReceiverReader))
+      }
+      if physical_equal(actual, port) {
         guard matched is None else {
           return Err(native_whole_model_binding_issue(ReceiverReader))
         }
-        matched = Some((result_index, edge, handoff))
+        matched = Some((result_index, handoff))
       }
     }
-    guard matched is Some((result_index, edge, handoff)) &&
+    guard matched is Some((result_index, handoff)) &&
       @strategy.retain_captured_completed_unit_result_input(
         handoff, edge, max_entries, 65536,
       )
       is Ok((position, read)) else {
       return Err(native_whole_model_binding_issue(ReceiverReader))
     }
-    selected_results.push(
-      (index, artifacts[result_index], manifest, position, read),
-    )
+    let artifact = artifacts[result_index]
+    if model_task {
+      selected_results.push((index, artifact, manifest, position, read))
+    } else {
+      guard @host.prepare_client_whole_unit_result_input(
+          task, index, artifact, manifest, read,
+        )
+        is Some(input) else {
+        return Err(native_whole_model_binding_issue(ReceiverReader))
+      }
+      let inputs = match staged_imports[stage] {
+        Some(values) => values
+        None => {
+          let values = Array(capacity=count)
+          staged_imports[stage] = Some(values)
+          values
+        }
+      }
+      inputs.push(input)
+    }
   }
   self
   .require_current()
   .bind(_ => {
-    if !(configuration.retain)(task, selected_results, funding.retain) {
+    if model_task &&
+      !(configuration.retain)(task, selected_results, funding.retain) {
       return Err(native_whole_model_binding_issue(ReceiverRetain))
     }
     self.require_current()

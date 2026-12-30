@@ -222,7 +222,15 @@ fn issue_client_terminal_model_content_component(
       max_nodes,
       max_depth,
       include_results=false,
-      model_input=Some(model.output),
+      model_input=if client_serialization_model_output_direct(
+          model.occurrence,
+          task,
+          step,
+        ) {
+        Some(model.output)
+      } else {
+        None
+      },
     )
   } else {
     issue_acquired_client_serialization_plan_graph(
@@ -245,7 +253,15 @@ fn issue_client_terminal_model_content_component(
   .map(content => {
     Some({
       serialization: content,
-      input: content.output,
+      input: if client_serialization_model_output_direct(
+          model.occurrence,
+          task,
+          step,
+        ) {
+        content.output
+      } else {
+        content.input
+      },
       output: content.output,
       graph: content.graph,
       external_ports: [],
@@ -352,9 +368,8 @@ fn issue_client_task_plan_graph(
       (
         (effects && components.is_empty()) ||
         (
-          components is [model] &&
-          client_terminal_model_content_coordinates(model.occurrence) ==
-          Some((original.task, original.step))
+          client_terminal_model_content(components) is Some((_, task, step)) &&
+          (task, step) == (original.task, original.step)
         )
       ) else {
       return Err(UnsupportedGraph)
