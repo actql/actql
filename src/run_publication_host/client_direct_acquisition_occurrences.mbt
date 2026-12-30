@@ -191,14 +191,15 @@ fn client_direct_acquisition_occurrence_coordinate(
     return Err(WorkLimit)
   }
   remaining.val -= tasks
-  let route = match
-    @strategy.select_checked_source_acquisition_route(
-      graph,
-      subject.stage,
-      requests,
-      subject.input,
-      remaining,
-    ) {
+  let (route, unspent) = @strategy.select_checked_source_acquisition_route(
+    graph,
+    subject.stage,
+    requests,
+    subject.input,
+    remaining.val,
+  )
+  remaining.val = unspent
+  let route = match route {
     Ok(value) => value
     Err(@acquisition.QueryShape(@acquisition.WorkLimit))
     | Err(@acquisition.SourceInput(@acquisition.WorkLimit)) =>

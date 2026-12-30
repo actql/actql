@@ -267,12 +267,8 @@ fn issue_client_effect_compilation_internal(
           }
           match
             @strategy.select_checked_source_acquisition_route(
-              graph,
-              stage,
-              requests,
-              input,
-              Ref(1000000),
-            ) {
+              graph, stage, requests, input, 1000000,
+            ).0 {
             Ok(@acquisition.WholeInputRoute(_)) => ()
             Ok(@acquisition.QueryRoute(_)) =>
               if prepare_client_query_acquisition_shape(

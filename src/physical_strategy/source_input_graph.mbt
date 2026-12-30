@@ -6,51 +6,59 @@ pub fn select_checked_source_acquisition_route(
   stage : Int32,
   requests : @acquisition.PipelineRequests,
   source : Int32,
-  remaining : Ref[Int32],
-) -> Result[
-  @acquisition.SourceAcquisitionRoute,
-  @acquisition.SourceAcquisitionRouteIssue,
-] {
+  remaining : Int32,
+) -> (
+  Result[
+    @acquisition.SourceAcquisitionRoute,
+    @acquisition.SourceAcquisitionRouteIssue,
+  ],
+  Int32,
+) {
   guard @context.program_identity_stage_requests(
       @checked.source_identity(graph.program),
       stage,
     )
     is Some(original) &&
     physical_equal(requests, original) else {
-    return Err(@acquisition.SourceInput(@acquisition.UnboundRequest))
+    return (
+      Err(@acquisition.SourceInput(@acquisition.UnboundRequest)),
+      remaining,
+    )
   }
   let route = @acquisition.select_source_acquisition_route(
-    requests,
-    source,
-    remaining.val,
+    requests, source, remaining,
   )
   match route {
-    Ok(@acquisition.WholeInputRoute(input)) => {
-      remaining.val -= @acquisition.source_acquisition_work(input)
-      route
-    }
+    Ok(@acquisition.WholeInputRoute(input)) =>
+      (route, remaining - @acquisition.source_acquisition_work(input))
     Ok(@acquisition.QueryRoute(query)) => {
-      remaining.val -= @acquisition.query_acquisition_work(query)
+      let remaining = remaining - @acquisition.query_acquisition_work(query)
       let capture = @acquisition.query_acquisition_capture(query)
       guard capture is @pipeline.Step(step) &&
         graph_stage_operation_task(graph, stage, step) is Some(task) else {
-        return Err(@acquisition.QueryShape(@acquisition.UnboundRequest))
+        return (
+          Err(@acquisition.QueryShape(@acquisition.UnboundRequest)),
+          remaining,
+        )
       }
-      if graph.data.length() > remaining.val {
-        return Err(@acquisition.QueryShape(@acquisition.WorkLimit))
+      if graph.data.length() > remaining {
+        return (Err(@acquisition.QueryShape(@acquisition.WorkLimit)), remaining)
       }
-      remaining.val -= graph.data.length()
+      let remaining = remaining - graph.data.length()
       if !graph.data.any(edge => edge.producer == task && edge.target != capture) {
-        return route
+        return (route, remaining)
       }
-      @acquisition.derive_source_acquisition(requests, source, remaining.val)
-      .map(input => {
-        remaining.val -= @acquisition.source_acquisition_work(input)
-        @acquisition.WholeInputRoute(input)
-      })
-      .map_err(issue => @acquisition.SourceInput(issue))
+      match
+        @acquisition.derive_source_acquisition(requests, source, remaining) {
+        Ok(input) =>
+          (
+            Ok(@acquisition.WholeInputRoute(input)),
+            remaining - @acquisition.source_acquisition_work(input),
+          )
+        Err(issue) => (Err(@acquisition.SourceInput(issue)), remaining)
+      }
     }
-    Err(_) => route
+    Err(_) => (route, remaining)
   }
 }
 

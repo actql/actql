@@ -973,8 +973,8 @@ fn infer_scope_expected_whole_sources(
         stage,
         requests,
         input,
-        Ref(1000000),
-      ) {
+        1000000,
+      ).0 {
       Ok(@acquisition.QueryRoute(acquisition)) =>
         @planning.query_acquisition_source_evidence_facts(acquisition)
       Ok(@acquisition.WholeInputRoute(acquisition)) => {
