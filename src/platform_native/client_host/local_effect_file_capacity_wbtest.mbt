@@ -28,14 +28,16 @@ test "Native serial capture retains every row and one original constructor works
 ///|
 test "direct Source evidence funds the checked census before narrowing copy counts" {
   // A single input holds two per-Source bodies and both final bodies.
-  // The representation includes H47/R180/W40 and the bounded protocol slots.
-  assert_eq(file_effect_source_evidence_bytes(1), Some(1182160L))
+  // The representation includes H47/R180/W41 and the bounded protocol slots.
+  // retained_source_metadata is one scalar for the entire capture.
+  let first = 1182168L
+  assert_eq(file_effect_source_evidence_bytes(1), Some(first))
   // Each additional input retains two bodies, H4/R32/W4. This quote
   // alone does not admit the graph, observation wire or Ledger capacity.
-  assert_eq(file_effect_source_evidence_bytes(2), Some(1706800L))
+  assert_eq(file_effect_source_evidence_bytes(2), Some(first + 524640L))
   assert_eq(
     file_effect_source_evidence_bytes(1025),
-    Some(1182160L + 1024L * 524640L),
+    Some(first + 1024L * 524640L),
   )
   for count in [-1, 0, 1073741823, 2147483647] {
     assert_true(file_effect_source_evidence_bytes(count) is None)
