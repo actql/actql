@@ -536,7 +536,6 @@ pub fn source_input_dag_matches_read_at(
 ) -> Bool {
   !run.stopped &&
   !run.graph.is_capture_task(task) &&
-  !run.graph.source_free_root_value() &&
   run.supplied_reads
   .get(task)
   .map(ports => {
@@ -563,7 +562,6 @@ pub fn source_input_dag_retains_completed_read_at(
 ) -> Bool {
   guard !run.stopped &&
     !run.graph.is_capture_task(task) &&
-    !run.graph.source_free_root_value() &&
     task >= 0 &&
     task < run.done.length() &&
     run.done[task] &&
@@ -3290,7 +3288,7 @@ fn source_inputs_original_reads(
   ),
   RunIssue,
 ] {
-  if graph.source_free_root_value() || graph.supplied_slots_count() == 0 {
+  if graph.supplied_slots_count() == 0 {
     return Err(ForeignCapture)
   }
   let reads = []

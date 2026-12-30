@@ -591,6 +591,119 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
 
 ///|
 #cfg(target="js")
+test "a local Effect root keeps a later Whole Source on its original task and port" {
+  let captured_stage =
+    #|{"id":"acquire","inputs":{"remote":{"connector":"operation-source","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}
+  let local_stage =
+    #|{"id":"acquire","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":4}]},"as":"generated"}],"results":{"rows":{"from":"generated","fields":["id"]}}}
+  let plan = effect_operation_source_plan_fixture(
+    additional_source=true,
+    installed_rows=true,
+    whole_source_count=1,
+    document_for=Some(document => {
+      document.replace(old=captured_stage, new=local_stage)
+    }),
+  )
+  assert_true(plan.graph.source_free_root_value())
+  assert_false(@strategy.graph_source_free_inputs_complete(plan.graph))
+  assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
+  assert_eq(plan.whole_sources.length(), 1)
+  assert_eq(
+    @publication_host.client_direct_acquisition_binding_at(
+      plan.direct_occurrences.unwrap(),
+      0,
+    ),
+    Some(@publication_host.SupplyPort(1, 0)),
+  )
+  let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+    plan,
+    prepared_installed_effect_managed_requirements(plan),
+  )
+  let owner = begin_preparation_owned_installed_effect_managed_run(
+    initial,
+    input,
+    capacity,
+    plan.prepared,
+    plan.request,
+    plan,
+  ).unwrap()
+  let (declaration, original) = plan.whole_sources[0].unwrap()
+  let (read, acquisition, material) = match
+    begin_installed_effect_original_source_read(
+      owner,
+      plan.prepared,
+      plan.request,
+      declaration,
+      0,
+      (1, 0, 1),
+    ) {
+    Ok(OriginalWholeRead(read, selected, acquisition, material)) => {
+      assert_true(physical_equal(original.original, selected))
+      (read, acquisition, material)
+    }
+    _ => fail("the checked later Source must open the existing Whole reader")
+  }
+  assert_true(physical_equal(material, original))
+  let row_run = start_installed_whole_source_read_rows(
+    read,
+    acquisition,
+    "effect-whole-after-local",
+    _ => true,
+    1024L,
+    2048L,
+  ).unwrap()
+  @row_source_host.begin_row_run_with_page_limits(
+    row_run,
+    { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
+    3,
+  ).unwrap()
+  let page = @utf8.encode("[{\"id\":3}]")
+  let charge = @row_source_host.charge_row_run_page(row_run, page).unwrap()
+  @row_source_host.accept_charged_row_run_page(row_run, charge, page).unwrap()
+  |> ignore
+  @row_source_host.finish_row_run(row_run).unwrap()
+  @row_source_host.begin_row_capture(row_run).unwrap()
+  let complete = for _ in 0..<10000 {
+    if @row_source_host.advance_row_capture(row_run, 256).unwrap().0 {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  assert_true(complete)
+  let capture = @row_source_host.capture_row_run(row_run).unwrap()
+  let source = @row_source_host.row_capture_source(capture).unwrap()
+  let (_, _, _, bound) = effect_publication_binding_materials(plan.prepared)
+  assert_true(
+    open_installed_effect_managed_host(owner, bound, []) is Err(ForeignOriginal),
+  )
+  let (_, captured, _) = open_installed_effect_managed_host(owner, bound, [
+      source,
+    ])
+    .unwrap()
+    .unwrap()
+  let dag = @strategy.captured_effect_run_dag(captured)
+  let supplied = @query.captured_source_original_input_read(source).unwrap()
+  assert_eq(@strategy.next_captured_task(dag), Some(0))
+  assert_true(@strategy.source_input_dag_matches_read_at(dag, supplied, 1))
+  assert_false(@strategy.source_input_dag_matches_read_at(dag, supplied, 0))
+  assert_true(
+    @strategy.captured_source_input_original_matches(dag, 1, 0, source),
+  )
+  assert_false(
+    @strategy.captured_source_input_original_matches(dag, 1, 1, source),
+  )
+  @row_source_host.check_row_input_compute_binding(capture, dag, 1).unwrap()
+  @strategy.stop_captured_dag(dag)
+  assert_false(@strategy.source_input_dag_matches_read_at(dag, supplied, 1))
+  assert_true(retire_installed_effect_captured_consumers(owner).unwrap())
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+#cfg(target="js")
 test "Effect whole read fences reentrant retirement without replacing its sibling input" {
   let plan = effect_operation_source_plan_fixture(whole_inputs=true)
   let selected_owner : Ref[ClientInstalledManagedRun?] = Ref(None)

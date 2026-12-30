@@ -693,7 +693,17 @@ pub fn prepare_installed_effect_managed_source_plan(
       provider_sources += 1
     }
   }
-  let source_free = if @strategy.graph_captured_prefix(graph) == 0 {
+  let direct_occurrences = if @strategy.graph_source_free_inputs_complete(graph) {
+    None
+  } else {
+    Some(
+      match installed_direct_occurrences_owned(Effect(prepared)) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      },
+    )
+  }
+  let source_free = if direct_occurrences is None {
     Some(
       match
         prepare_installed_zero_acquisition_plan(
@@ -712,16 +722,6 @@ pub fn prepare_installed_effect_managed_source_plan(
     )
   } else {
     None
-  }
-  let direct_occurrences = if @strategy.graph_captured_prefix(graph) == 0 {
-    None
-  } else {
-    Some(
-      match installed_direct_occurrences_owned(Effect(prepared)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      },
-    )
   }
   let (declarations, acquisitions, captures, bindings) = match
     prepare_installed_effect_source_inputs(

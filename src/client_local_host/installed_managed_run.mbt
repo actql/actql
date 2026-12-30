@@ -280,8 +280,10 @@ fn installed_managed_owner_shape_supported(
   content : ClientInstalledContentShape,
 ) -> Bool {
   let graph = installed_managed_owner_graph(owner)
-  let captured = @strategy.graph_captured_prefix(graph)
-  guard captured > 0 || @strategy.graph_source_free_inputs_complete(graph) else {
+  // A Whole Source can feed a later task without a completed capture prefix.
+  // Plan admission still binds every checked acquisition to its own read.
+  guard @strategy.graph_source_free_inputs_complete(graph) ||
+    @checked.source_execution_count(@strategy.graph_program(graph)) > 0 else {
     return false
   }
   guard installed_owner_model_occurrences(owner) is Some(expected) else {
