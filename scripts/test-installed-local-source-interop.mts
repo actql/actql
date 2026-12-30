@@ -4280,7 +4280,8 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     phase === 'approve-crash' || phase === 'prepare-crash' ? 'SIGKILL' : 0);
   if (approval === 'cancel-prepared') {
     const first = step('prepare-crash');
-    const lookup = () => JSON.parse(child([cli, ...lookupConfiguration, 'lookup-submission', '--submission-ref-file', handoffName],
+    const lookup = () => JSON.parse(child([cli, ...lookupConfiguration, '--input-root', project,
+      'lookup-submission', '--submission-ref-file', handoffName],
     project, environment, 'direct-file-effect-' + name + '-cli-lookup').stdout);
     const preparing = lookup();
     assert.equal(preparing.phase, 'preparing');
