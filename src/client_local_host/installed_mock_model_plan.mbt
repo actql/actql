@@ -73,9 +73,13 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  if !installed_mock_model_compilation_matches(prepared, compilation) ||
-    terminal_model_content_component(compilation) is Some(_) {
+  if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
+  }
+  // This module has no terminal Content provider. The checked original is
+  // still valid, so this is a definite preparation refusal.
+  if terminal_model_content_component(compilation) is Some(_) {
+    return Err(Unsupported)
   }
   let original = match
     prepare_installed_zero_acquisition_plan(

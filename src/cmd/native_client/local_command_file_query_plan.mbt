@@ -67,23 +67,6 @@ fn[I] prepare_local_native_model_file_request_module(
 }
 
 ///|
-// Preserve the actual typed primary before its stable public stage projection.
-// No Source body, credential, path or opaque original is stringified here.
-fn[T] local_command_query_preparation_result(
-  control : LocalCommandPreparationOriginal,
-  result : Result[T, LocalCommandPreparationIssue],
-  message : String,
-) -> T raise ClientStop {
-  match result {
-    Ok(value) => value
-    Err(issue) => {
-      control.retain_primary(issue)
-      stop(message)
-    }
-  }
-}
-
-///|
 // Project common preparation failures into the original CLI diagnostics.
 fn[T] local_command_file_preparation_failure(
   control : LocalCommandPreparationOriginal,

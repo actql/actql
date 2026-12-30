@@ -64,30 +64,29 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         query_contracts~,
       ).map(selected => FileModelModule(selected))
     None => {
-      let prepared = Ok(
-        @local_values.prepare_request_model_source_free_module(
-          parent,
-          input,
-          request,
-          compiled,
-          definition,
-          model.plan.compilation,
-          self.installed_contracts,
-          true,
-          providers,
-          native_request_provider_factory,
-          component_factory~,
-          components_factory~,
-        ),
+      let prepared = @local_values.prepare_request_model_source_free_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        model.plan.compilation,
+        self.installed_contracts,
+        true,
+        providers,
+        native_request_provider_factory,
+        component_factory~,
+        components_factory~,
       ) catch {
-        issue => Err(CommandBusinessModelGraph(issue))
+        issue => {
+          self.original.retain_primary(CommandBusinessModelGraph(issue))
+          if issue.model_module_preparation_refusal() is Some(problem) {
+            return Err(AcquisitionRefused(problem))
+          }
+          stop("LocalOriginalModelModuleUnavailable")
+        }
       }
-      let selected = local_command_query_preparation_result(
-        self.original,
-        prepared,
-        "LocalOriginalModelModuleUnavailable",
-      )
-      Ok(SourceFreeModelModule(selected))
+      Ok(SourceFreeModelModule(prepared))
     }
   }
 }

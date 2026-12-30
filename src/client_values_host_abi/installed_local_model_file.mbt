@@ -77,7 +77,12 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       component_factory~,
       components_factory~,
     ) catch {
-      issue => return Err(Compilation(issue))
+      issue => {
+        if issue.model_module_preparation_refusal() is Some(problem) {
+          return Err(AdoptionRefusal(problem))
+        }
+        return Err(Compilation(issue))
+      }
     }
     guard selected_module.model_local_requirements(prepared)
       is Some(requirements) else {

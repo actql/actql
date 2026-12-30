@@ -441,6 +441,21 @@ fn lower_request_model_component(
 }
 
 ///|
+/// A checked Model module with no supported execution plan is a definite
+/// refusal. Foreign originals and pending cleanup retain their own outcomes.
+pub fn ClientRequestProgramPlanIssue::model_module_preparation_refusal(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    Installed(Unsupported) => {
+      let code = "ClientProgramUnsupported"
+      Some((code, @publication_host.client_submit_problem_classification(code)))
+    }
+    _ => None
+  }
+}
+
+///|
 /// Construct the original configured module on this SAME Request, after its
 /// variable Plan debit and actual module containers are backed. The returned
 /// module is retained before any later Plan/Scope/current callback can fail.

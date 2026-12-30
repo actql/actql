@@ -2098,6 +2098,7 @@ pub suberror ClientRequestProgramPlanIssue {
   InferMaterials(@run_publication_host.ClientTaskRunMaterialsIssue)
   TaskMaterials(@run_publication_host.ClientTaskRunMaterialsIssue)
 }
+pub fn ClientRequestProgramPlanIssue::model_module_preparation_refusal(Self) -> (String, String)?
 
 pub suberror ClientRequestQueryLoweringIssue {
   Request(ClientRequestPreparationIssue)

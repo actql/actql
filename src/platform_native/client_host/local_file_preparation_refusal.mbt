@@ -48,6 +48,7 @@ pub fn NativeLocalFileModelPreparationIssue::submission_refusal(
   match self {
     ModelFileSource(AcquisitionUnsupported as issue) =>
       issue.submission_refusal()
+    ModelFileModule(issue) => issue.model_module_preparation_refusal()
     _ => None
   }
 }

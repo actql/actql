@@ -622,6 +622,7 @@ fn request_serialized_model_fixture(
   nonterminal~ : Bool = false,
   authored~ : String? = None,
   source_declaration~ : @row_source_host.RowDeclaration? = None,
+  model_content_policy_wire~ : String? = None,
 ) -> RequestSerializedModelFixture raise {
   let declaration = if single_capture || two_captures {
     Some(
@@ -704,7 +705,7 @@ fn request_serialized_model_fixture(
     contracts,
     manifests~,
     compilation_limits~,
-    model_content_policy_wire=None,
+    model_content_policy_wire~,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -735,6 +736,49 @@ fn request_serialized_model_fixture(
     request,
     declaration,
   }
+}
+
+///|
+test "unsupported terminal Model Content keeps the original request returnable" {
+  let document =
+    #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":1,"text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let f = request_serialized_model_fixture(
+    serialized=false,
+    authored=Some(document),
+    model_content_policy_wire=Some(request_graph_policy_wire),
+  )
+  assert_true(terminal_model_content_component(f.compilation) is Some(_))
+  let prepared = Ok(
+    prepare_request_model_source_free_module(
+      f.parent,
+      f.input,
+      f.request,
+      f.compiled,
+      f.definition,
+      f.compilation,
+      f.contracts,
+      true,
+      0,
+      _ => abort("unexpected provider"),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  guard prepared is Err(Installed(Unsupported) as refused) else {
+    fail("expected a checked capability refusal")
+  }
+  assert_eq(
+    refused.model_module_preparation_refusal(),
+    Some(("ClientProgramUnsupported", "implementation_limit")),
+  )
+  let foreign : ClientRequestProgramPlanIssue = Installed(ForeignOriginal)
+  let pending : ClientRequestProgramPlanIssue = Installed(CleanupPending)
+  assert_eq(foreign.model_module_preparation_refusal(), None)
+  assert_eq(pending.model_module_preparation_refusal(), None)
+  assert_true(f.parent.program_source_free is None)
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|
