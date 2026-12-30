@@ -759,6 +759,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   Step(String, NativeClientMockModelIssue)
   Store(NativeLocalStoreOperationIssue)
   SourceUnit(@actql/actql/run_publication.RunEvidenceValueIssue)
+  UnitInvocation(@run_publication_host.ClientEffectLocalInvocationIssue)
 }
 
 pub(all) suberror NativeLocalFileEffectPlanIssue {
@@ -2233,7 +2234,7 @@ pub struct NativeLocalEffectCompilation {
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[NativeLocalEffectModelInput]
 }
-pub fn NativeLocalEffectCompilation::accept_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @actql/actql/run_publication.PublicationContract, String, Double, project_source_selection~ : String?, registered_plan? : @client_local_host.ClientInstalledEffectManagedPlan?) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
+pub fn NativeLocalEffectCompilation::accept_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @actql/actql/run_publication.PublicationContract, String, Double, project_source_selection~ : String?, plan~ : @client_local_host.ClientInstalledEffectManagedPlan) -> Result[Result[NativeClientSubmittedIntentRecord, NativeClientSubmittedEffectMaterialsIssue], NativeLocalAdoptionIssue]
 pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledEffectManagedPlan, Array[Array[@execution_relation.ExecutionCapacity]], (NativeLocalFileEffectWork) -> Unit, () -> Unit, keyed? : (NativeLocalSiteKeyedPlan, @client_local_host.ClientInstalledSequenceContracts)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, Int32, (NativeLocalFileEffectWork) -> Unit, () -> Unit, values~ : @client_local_host.ClientLocalValuesInstallationData?, query_contracts? : (String, String)?, model_work? : Array[NativeClientMockModelWork]) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue] raise NativeLocalFileEffectPlanIssue
 pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(Self, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], @client_local_host.ClientInstalledEffectManagedPlan, () -> Unit, (Array[@run_publication_host.ClientModelReadScope]) -> Unit, keyed? : (NativeLocalSiteKeyedPlan, @client_local_host.ClientInstalledSequenceContracts, (NativeLocalEffectKeyedFileOriginal) -> Unit)?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeLocalFileEffectAdoptionIssue]
