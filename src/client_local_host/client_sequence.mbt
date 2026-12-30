@@ -792,7 +792,16 @@ fn prepare_client_local_sequences_owned(
         _ =>
           match serialization_input {
             Some((serialization_task, barrier)) if task == serialization_task =>
-              @lower.prepare_serialization_input_sequence(barrier, task_limits)
+              @lower.prepare_serialization_input_sequence(
+                barrier,
+                task_limits,
+                producer=if @strategy.graph_task_selected_step(graph, task) ==
+                  Some(@lower.serialization_step(barrier)) {
+                  Some(@lower.serialization_step(barrier) - 1)
+                } else {
+                  None
+                },
+              )
             _ =>
               match infer_prefix {
                 Some((prefix_task, terminal)) if task == prefix_task =>

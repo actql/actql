@@ -271,6 +271,22 @@ pub fn NativeLocalFileEffectWork::build_computation(
   report : (NativeLocalEffectProposalIssue) -> Unit,
   managed_run~ : @local.ClientInstalledManagedRun? = None,
 ) -> Unit raise NativeLocalEffectComputationIssue {
+  let model_content = match (state.first.model_compiled, state.store_content) {
+    (Some(compiled), Some(content)) => {
+      guard physical_equal(compiled, content.compiled) &&
+        content.generation is Some(value) &&
+        @host.client_serialization_generation_capture_for(
+          value,
+          compiled,
+          state.first.definition,
+        )
+        is Some(owned) else {
+        raise NativeLocalEffectComputationIssue::Unavailable
+      }
+      Some(owned)
+    }
+    _ => None
+  }
   build_native_local_effect_computation(
     {
       captured,
@@ -281,6 +297,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
       request: state.first.request,
       plan: state._retained_plan,
       model_source_units: state.model_source_units,
+      model_content,
     },
     limits,
     max_bytes,

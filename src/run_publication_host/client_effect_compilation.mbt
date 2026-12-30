@@ -328,7 +328,20 @@ fn issue_client_effect_compilation_internal(
       infer.owner
     }
   }
-  let serialization = if infer is Some(_) || !infers.is_empty() {
+  let serialization = if infer is Some(model) {
+    match
+      issue_client_terminal_model_content_component(
+        value,
+        [model],
+        sequence_limits,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(component) => component
+      Err(issue) => return Err(Graph(issue))
+    }
+  } else if !infers.is_empty() {
     None
   } else {
     match
@@ -455,8 +468,9 @@ fn issue_client_effect_compilation_internal(
       infer~,
       infers~,
       serialization=match infer {
-        Some(component) => component.serialization
-        None => serialization.map(component => component.serialization)
+        Some(component) if component.serialization is Some(_) =>
+          component.serialization
+        _ => serialization.map(component => component.serialization)
       },
     ) {
     Ok(compiled) => compiled

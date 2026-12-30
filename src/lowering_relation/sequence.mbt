@@ -169,17 +169,23 @@ pub fn prepare_sequence_prefix(
 pub fn prepare_serialization_input_sequence(
   barrier : PreparedSerialization,
   limits : SequenceLimits,
+  producer~ : Int32? = None,
 ) -> Result[PreparedSequence, SequenceIssue] {
   let input = @pipeline.serialization_order_input(barrier.order)
-  let model = match input {
-    Step(index) if index == barrier.step - 1 &&
+  if producer is Some(index) &&
+    (index < 0 || index >= barrier.step || input != Step(index)) {
+    return Err(KernelFailure(barrier.step, InvalidKernelWiring))
+  }
+  let borrowed = match (producer, input) {
+    (Some(index), _) => Some(index)
+    (None, Step(index)) if index == barrier.step - 1 &&
       barrier.owner.prepared.nodes.get(index) is Some({ payload: Infer(_), .. }) =>
       Some(index)
     _ => None
   }
   if @pipeline.serialization_sort(barrier.checked) is None {
-    if model is Some(index) {
-      // Execution must borrow the original completed Model at this edge.
+    if borrowed is Some(index) {
+      // Execution must borrow the original checked producer at this edge.
       // The prefix consists only of non-executable producer boundaries.
       return prepare_sequence_count(
         barrier.owner,
@@ -199,7 +205,7 @@ pub fn prepare_serialization_input_sequence(
     barrier.step + 1,
     limits,
     serialization_input=Some(barrier.step),
-    completed_producer=model,
+    completed_producer=borrowed,
   )
 }
 
@@ -212,9 +218,14 @@ pub fn prepare_sequence_with_infer_boundary(
   step : Int32,
   limits : SequenceLimits,
   serialization~ : Int32? = None,
+  terminal~ : Int32? = None,
 ) -> Result[PreparedSequence, SequenceIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) && node.payload is Infer(_) else {
     return Err(KernelFailure(step, MissingKernelNode))
+  }
+  let end = terminal.unwrap_or(owner.prepared.nodes.length() - 1)
+  guard end >= step && end < owner.prepared.nodes.length() else {
+    return Err(KernelFailure(end, MissingKernelNode))
   }
   if serialization is Some(content) {
     guard owner.prepared.nodes.get(content) is Some(node) &&
@@ -222,9 +233,10 @@ pub fn prepare_sequence_with_infer_boundary(
       (
         content < step ||
         (
-          content == step + 1 &&
-          content == owner.prepared.nodes.length() - 1 &&
-          node_input_target(node, 0) == Some(Step(step))
+          content > step &&
+          node_input_target(node, 0) is Some(Step(producer)) &&
+          producer >= step &&
+          producer < content
         )
       ) else {
       return Err(KernelFailure(content, MissingKernelNode))
@@ -232,7 +244,7 @@ pub fn prepare_sequence_with_infer_boundary(
   }
   prepare_sequence_count(
     owner,
-    owner.prepared.nodes.length(),
+    end + 1,
     limits,
     infer_boundary=Some(step),
     serialization_boundary=serialization,

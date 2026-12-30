@@ -7,6 +7,7 @@ fn[ScopeIssue] prepare_effect_model_observation(
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  generations~ : Array[@host.ClientSerializationGeneration],
 ) -> Unit raise Error {
   guard physical_equal(operation.receiver.capture, journal) &&
     physical_equal(work.capture, journal) &&
@@ -24,6 +25,7 @@ fn[ScopeIssue] prepare_effect_model_observation(
         plans,
         effect_group=true,
         effect_store=Some(store),
+        generations~,
       ) {
       Err(issue) =>
         raise NativeLocalFileEffectModelIssue::Step(

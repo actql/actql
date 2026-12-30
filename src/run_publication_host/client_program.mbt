@@ -1137,7 +1137,11 @@ fn prepare_prepared_client_task_pipeline_input(
       prefix_end,
       selected is Some(_) && completed_serialization is None,
       limits,
-      infer_boundary=completed_infer,
+      infer_boundary=if completed_serialization is None {
+        completed_infer
+      } else {
+        None
+      },
       completed_serialization~,
       preparation=Some((value, task)),
     ),
@@ -1191,6 +1195,7 @@ fn prepare_client_task_pipeline_input(
       step,
       limits,
       serialization=serialization_boundary,
+      terminal=Some(end_step),
     )
   } else if acquisition_prefix {
     @lower.prepare_sequence_prefix(owner, end_step, limits, original_input~)

@@ -178,11 +178,15 @@ pub fn[I] prepare_request_model_graph(
             raise Installed(Unsupported)
           }
         Effect(original) =>
-          // A Content component must first be retained by its existing owner.
-          // An unselected serialized prefix cannot be reconstructed here.
+          // A separate checked Content task can consume this Model output.
+          // A serialized prefix must still be borrowed before preparation.
           if !@publication_host.prepared_client_effect_serialization_occurrences(
               original,
-            ).is_empty() {
+            ).is_empty() &&
+            @publication_host.client_terminal_model_content_coordinates(
+              occurrence,
+            )
+            is None {
             raise Installed(Unsupported)
           }
       }

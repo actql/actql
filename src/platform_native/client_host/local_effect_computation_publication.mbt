@@ -30,6 +30,7 @@ pub(all) struct NativeLocalEffectComputationInputs {
   request : @host.ClientRequestIdentity
   plan : @local.ClientInstalledEffectManagedPlan
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
+  model_content : @publication.BoundContentGeneration?
 }
 
 ///|
@@ -84,7 +85,8 @@ pub fn build_native_local_effect_computation(
       @host.client_effect_invocation_original_content(publication)
     CombinedSources(publication, _) =>
       @host.client_effect_direct_sources_content(publication)
-    ModelAcquired(_) | KeyedSource(_) => None
+    ModelAcquired(_) => original.model_content
+    KeyedSource(_) => None
   }
   let content_generations = match generation {
     None => []
@@ -439,6 +441,7 @@ pub fn build_native_local_effect_computation(
       held,
       inventory,
       geometry,
+      content_generations,
       wire.max_columns,
       policy.effects.max_work,
       max_bytes,
@@ -448,6 +451,9 @@ pub fn build_native_local_effect_computation(
       report,
     )
   } else {
+    guard content_generations.is_empty() else {
+      raise NativeLocalEffectComputationIssue::Unavailable
+    }
     @host.prepare_client_effect_captured_run(
       materials,
       proposals.inputs,
@@ -563,6 +569,7 @@ fn native_local_measured_effect_capture(
   held : NativeLocalEffectComputation,
   inventory : @publication.CapturedEffectDependencyInventory,
   geometry : @encode.EncodingConstructionGeometry,
+  content_generations : Array[@publication.BoundContentGeneration],
   max_fields : Int32,
   max_work : Int32,
   max_bytes : Int32,
@@ -581,6 +588,7 @@ fn native_local_measured_effect_capture(
     preview._retained_captured_sources.length().to_int64() +
     preview._retained_local_sources.length().to_int64() +
     preview._retained_models.length().to_int64() +
+    content_generations.length().to_int64() +
     2L * members.to_int64()
   let fixed = if slots <= 2147483647L {
     @local.installed_effect_dependency_fixed_capacity(
@@ -638,7 +646,7 @@ fn native_local_measured_effect_capture(
     wires,
     inventory,
     geometry,
-    [],
+    content_generations,
     max_bytes,
     max_nodes,
     max_depth,
@@ -658,7 +666,7 @@ fn native_local_measured_effect_capture(
       preview._retained_local_sources.length(),
       0,
       members,
-      0,
+      content_generations.length(),
       wires,
       max_bytes,
       max_nodes,

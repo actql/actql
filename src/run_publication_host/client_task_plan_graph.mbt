@@ -149,40 +149,13 @@ fn issue_client_multi_infer_task_plan_graph(
       return Err(UnsupportedGraph)
     }
   }
-  let terminal = if client_terminal_model_content(components)
-    is Some((model, task, step)) {
-    guard prepared_client_terminal_serialization_ceilings(value)
-      is Some((rows, bytes)) else {
-      return Err(Serialization(InvalidLimits))
-    }
-    match
-      issue_acquired_client_serialization_plan_graph(
-        value,
-        task,
-        step,
-        rows,
-        bytes,
-        max_nodes,
-        sequence_limits,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        false,
-        model_input=Some(model),
-      ) {
-      Ok(content) => Some(content)
-      Err(issue) => return Err(Serialization(issue))
-    }
-  } else {
-    None
+  let serialization = match
+    issue_client_terminal_model_content_component(
+      value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
-  let serialization = terminal.map(content => {
-    serialization: content,
-    input: content.output,
-    output: content.output,
-    graph: content.graph,
-    external_ports: [],
-  })
   issue_client_task_plan_graph(
     value,
     sequence_limits,
@@ -193,7 +166,54 @@ fn issue_client_multi_infer_task_plan_graph(
     [],
     infers=components,
     serialization~,
-  ).map(graph => (graph, terminal))
+  ).map(graph => {
+    (graph, serialization.map(component => component.serialization))
+  })
+}
+
+///|
+/// Pure and Effect consumers share the authenticated Model output edge and
+/// the same acquired Content policy, limits and encoder Plan.
+fn issue_client_terminal_model_content_component(
+  value : PreparedClientProgram,
+  components : Array[ClientInferPlanGraph],
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientSerializationTaskComponent?, ClientTaskPlanGraphIssue] {
+  guard client_terminal_model_content(components) is Some((model, task, step)) else {
+    return Ok(None)
+  }
+  guard prepared_client_terminal_serialization_ceilings(value)
+    is Some((rows, bytes)) else {
+    return Err(Serialization(InvalidLimits))
+  }
+  issue_acquired_client_serialization_plan_graph(
+    value,
+    task,
+    step,
+    rows,
+    bytes,
+    max_nodes,
+    sequence_limits,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    false,
+    effect_component=@strategy.graph_program_has_effects(value.graph),
+    model_input=Some(model),
+  )
+  .map(content => {
+    Some({
+      serialization: content,
+      input: content.output,
+      output: content.output,
+      graph: content.graph,
+      external_ports: [],
+    })
+  })
+  .map_err(issue => Serialization(issue))
 }
 
 ///|
@@ -288,13 +308,14 @@ fn issue_client_task_plan_graph(
     guard physical_equal(original.owner, value) &&
       original.task >= 0 &&
       original.task < count &&
-      (if effects {
-        components.is_empty()
-      } else {
-        components is [model] &&
-        client_terminal_model_content_coordinates(model.occurrence) ==
-        Some((original.task, original.step))
-      }) else {
+      (
+        (effects && components.is_empty()) ||
+        (
+          components is [model] &&
+          client_terminal_model_content_coordinates(model.occurrence) ==
+          Some((original.task, original.step))
+        )
+      ) else {
       return Err(UnsupportedGraph)
     }
   }

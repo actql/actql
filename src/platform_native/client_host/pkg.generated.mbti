@@ -2292,6 +2292,7 @@ pub(all) struct NativeLocalEffectComputationInputs {
   request : @run_publication_host.ClientRequestIdentity
   plan : @client_local_host.ClientInstalledEffectManagedPlan
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
+  model_content : @actql/actql/run_publication.BoundContentGeneration?
 }
 
 type NativeLocalEffectKeyedFileOriginal

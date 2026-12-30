@@ -559,20 +559,26 @@ fn carrier_segment_prefix_end(
     graph.prefix_ends[stage] is Some(_) {
     return None
   }
-  // A terminal Content operation receives the same checked Model relation
-  // through an ordinary task edge. Its output is the only new task.
+  // A checked Content operation can consume the complete Model relation
+  // as its own task. Keep the same Stage owner and ordinary producer edge.
   let owner = @lower.bound_preparation(graph.owners[stage])
-  let last = @pipeline.step_count(@lower.pipeline(owner)) - 1
-  if last > 1 &&
-    !graph_program_has_effects(graph) &&
-    @lower.node_at(owner, last) is Some(content) &&
-    @lower.payload(content) is @lower.Serialize(_) &&
-    @lower.node_at(owner, last - 1) is Some(producer) &&
-    @lower.payload(producer) is @lower.Infer(_) {
-    carrier_work(work)
-    if infer_result_prefix_end(graph, stage, work, serialize_at=Some(last))
-      is Some(prefix) {
-      return Some(prefix)
+  if !graph.source_free_root || !graph_program_has_effects(graph) {
+    let mut serialize = None
+    for step in 2..<@lower.node_count(owner) {
+      carrier_work(work)
+      if @lower.node_at(owner, step) is Some(node) &&
+        @lower.payload(node) is @lower.Serialize(_) {
+        if serialize is Some(_) {
+          serialize = None
+          break
+        }
+        serialize = Some(step)
+      }
+    }
+    if serialize is Some(step) &&
+      infer_result_prefix_end(graph, stage, work, serialize_at=Some(step)) ==
+      Some(step - 1) {
+      return Some(step - 1)
     }
   }
   if stage < graph.captured_prefix {

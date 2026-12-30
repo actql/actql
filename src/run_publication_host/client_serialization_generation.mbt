@@ -158,7 +158,7 @@ fn client_serialization_matches_model_output(
   output : @execution.CompletedOutput,
 ) -> Bool {
   guard producer is Some(original) &&
-    run.compilation is Tasks({ infers: [selected], .. }) &&
+    client_compiled_run_infers(run) is [selected] &&
     physical_equal(selected, plan) &&
     client_compiled_run_serialization(run) is Some(component) &&
     client_terminal_model_content_coordinates(plan.occurrence) ==

@@ -441,11 +441,20 @@ pub fn client_terminal_model_content_coordinates(
   occurrence : ClientInferOccurrence,
 ) -> (Int32, Int32)? {
   let graph = occurrence.owner.graph
-  let step = occurrence.step + 1
   guard !@strategy.graph_source_free_inputs_complete(graph) &&
-    !@strategy.graph_program_has_effects(graph) &&
-    client_infer_occurrence_terminal(occurrence) &&
+    client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+    client_infer_occurrence_output_step(occurrence) is Some(output) &&
+    output >= occurrence.step &&
     @strategy.graph_stage_target_task(
+      graph,
+      occurrence.stage,
+      @pipeline.Step(output),
+    ) ==
+    Some(occurrence.task) else {
+    return None
+  }
+  let step = output + 1
+  guard @strategy.graph_stage_target_task(
       graph,
       occurrence.stage,
       @pipeline.Step(step),
@@ -459,8 +468,7 @@ pub fn client_terminal_model_content_coordinates(
     physical_equal(owner, occurrence.preparation) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
     @lower.payload(content) is @lower.Serialize(_) &&
-    @lower.node_input_target(content, 0) ==
-    Some(@pipeline.Step(occurrence.step)) else {
+    @lower.node_input_target(content, 0) == Some(@pipeline.Step(output)) else {
     return None
   }
   Some((task, step))

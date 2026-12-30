@@ -316,3 +316,81 @@ test "mixed Effect components reject equal Programs with foreign checked owners"
     is Err(UnsupportedProgram),
   )
 }
+
+///|
+test "Effect compilation and restoration keep the checked Model output leading to Content" {
+  let (_, _, limits) = client_composed_effect_base_fixture()
+  let base = admit_client_check_environment(
+    local_normalization_environment_wire,
+    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"original-model-content-effect","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}},{"id":"classify","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}},{"id":"apply","inputs":{"classified":{"result":{"stage":"classify","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
+  let owner = prepare_client_effect_computation(
+    document,
+    Json,
+    client_composed_effect_test_environment(base),
+    None,
+    [],
+    { ..limits, program: client_standard_program_preparation_limits(), },
+  ).unwrap()
+  let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
+  let (model_task, _, infer_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let (content_task, content_step) = client_terminal_model_content_coordinates(
+    occurrence,
+  ).unwrap()
+  assert_true(model_task < content_task)
+  assert_eq(
+    client_infer_occurrence_output_step(occurrence),
+    Some(content_step - 1),
+  )
+  assert_true(infer_step < content_step - 1)
+  assert_eq(prepared_client_effect_serialization_occurrences(owner), [
+    (content_task, content_step),
+  ])
+  let execution = client_infer_graph_test_execution(
+    occurrence.owner,
+    occurrence=Some(occurrence),
+  )
+  let sequence = run_materials_limits().sequence
+  let measured = measure_installed_client_composed_infer_graph_construction(
+    occurrence, execution, sequence, 1000000, 100000, 100,
+  ).unwrap()
+  let initial = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    execution,
+    sequence,
+    1000000,
+    100000,
+    100,
+    construction=Some(measured),
+  ).unwrap()
+  let restored = issue_installed_client_composed_infer_plan_graph(
+    occurrence, execution, sequence, 1000000, 100000, 100,
+  ).unwrap()
+  assert_eq(initial.graph.wire, restored.graph.wire)
+  assert_true(initial.serialization is None)
+  let compilation = issue_prepared_client_effect_compilation(
+    owner,
+    run_materials_manifests(),
+    sequence,
+    1000000,
+    1000000,
+    1000000,
+    100000,
+    100,
+    infer=Some(initial),
+  ).unwrap()
+  let content = client_task_compilation_terminal_model_content(
+    compilation.compiled,
+  ).unwrap()
+  assert_eq(
+    client_serialization_plan_graph_coordinates(content),
+    (content_task, content_step),
+  )
+  assert_true(physical_equal(compilation.compiled.infers[0], initial))
+}

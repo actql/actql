@@ -32,12 +32,22 @@ fn NativeFileEffectContent::retain_step(
 }
 
 ///|
+priv enum NativeFileEffectContentInput {
+  Acquired(NativeLocalFileEffectEvidence)
+  Model(
+    NativeClientMockModelWork,
+    @local.ClientInstalledManagedRun,
+    @local.ClientInstalledEffectManagedPlan,
+  )
+}
+
+///|
 fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   publisher : NativeLocalPublisherBinding,
-  evidence : NativeLocalFileEffectEvidence,
+  original : NativeFileEffectContentInput,
   current : () -> Bool,
 ) -> Unit raise Error {
   let unavailable = NativeLocalDirectFileEffectIssue::Evidence(Coverage)
@@ -53,16 +63,38 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
   }
   let ref_limits = native_content_workspace_reference_limits(limits)
   let (generation_input, candidate, holding) = ports.with_request(journal, () => {
-    guard @host.bind_client_effect_content_input(
-        self.compiled,
-        evidence.content_inputs,
-        input,
-        receipt,
-        limits.contract_bytes,
-        limits.contract_nodes,
-        limits.contract_depth,
-      )
-      is Ok(generation_input) &&
+    let bound = match original {
+      Acquired(evidence) =>
+        @host.bind_client_effect_content_input(
+          self.compiled,
+          evidence.content_inputs,
+          input,
+          receipt,
+          limits.contract_bytes,
+          limits.contract_nodes,
+          limits.contract_depth,
+        )
+      Model(work, _, _) => {
+        guard work.effect_model_output is Some(output) &&
+          physical_equal(work.compiled, self.compiled) &&
+          physical_equal(work.definition, publisher.definition) &&
+          physical_equal(work.request, publisher.request) else {
+          raise unavailable
+        }
+        @infer.bind_original_model_serialization_input(
+          output,
+          work.compiled,
+          work.definition,
+          work.graph,
+          input,
+          receipt,
+          limits.contract_bytes,
+          limits.contract_nodes,
+          limits.contract_depth,
+        )
+      }
+    }
+    guard bound is Ok(generation_input) &&
       publisher.generated_content_reference_selection(
         self.compiled,
         encoder,
@@ -84,7 +116,21 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
       @execution.execution_capacity(bytes, bytes) is Some(capacity) else {
       raise unavailable
     }
-    evidence.grow(capacity)
+    match original {
+      Acquired(evidence) => evidence.grow(capacity)
+      Model(work, run, plan) =>
+        match
+          @local.reserve_effect_unit_publication_capacity(
+            run,
+            plan,
+            work.request,
+            capacity,
+          ) {
+          Ok(_) => ()
+          Err(issue) =>
+            raise NativeLocalDirectFileEffectIssue::Evidence(Installed(issue))
+        }
+    }
     (generation_input, candidate, holding)
   })
   guard current() &&
@@ -137,6 +183,91 @@ fn[ScopeIssue] NativeFileEffectContent::complete_in_original_read(
 }
 
 ///|
+fn bind_file_effect_content_publisher(
+  original_host : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  policy : NativeLocalRunPolicyBinding,
+  first : NativeLocalEffectCompilation,
+) -> NativeLocalPublisherBinding raise Error {
+  let (principal, connection) = policy.subjects()
+  match
+    original_host.bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      first.request,
+      first.definition,
+      policy.run_installation_name(),
+      store,
+      sdk_policy=policy.sdk_publication_store().map(_ => policy),
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectPublisherUnavailable(issue)
+  }
+}
+
+///|
+fn[ScopeIssue] NativeFileEffectContent::driver(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  publisher : () -> NativeLocalPublisherBinding raise Error,
+  original : NativeFileEffectContentInput,
+  current : () -> Bool,
+  report : (Error) -> Unit,
+) -> @local.LocalScheduledModelDriver {
+  (task, steps) => {
+    if task != self.task {
+      return None
+    }
+    Some(quantum => {
+      let advanced = ports.with_request(journal, () => (steps.advance)(quantum)) catch {
+        issue => {
+          report(issue)
+          return Err(@local.Fenced)
+        }
+      }
+      advanced
+      .map_err(issue => @local.Driver(issue))
+      .bind(progress => {
+        if progress.complete {
+          return Ok(@local.ModelComplete)
+        }
+        if progress.settlement is Some(1) {
+          return Ok(
+            @local.ModelAwaitPhysical(() => {
+              try {
+                self.complete_in_original_read(
+                  journal,
+                  ports,
+                  publisher(),
+                  original,
+                  current,
+                )
+                Ok(())
+              } catch {
+                issue => {
+                  report(issue)
+                  Err(@local.Fenced)
+                }
+              }
+            }),
+          )
+        }
+        if progress.waiting ||
+          progress.await_io ||
+          progress.settlement is Some(_) {
+          Err(@local.UnsupportedGraph)
+        } else {
+          Ok(@local.ModelYield)
+        }
+      })
+    })
+  }
+}
+
+///|
 /// Lend the existing task scheduler the Content settlement on its same Task.
 /// Compute quotes and polls in the original Request. Store I/O runs after the
 /// task returned that Request to its existing Read owner.
@@ -160,21 +291,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
     physical_equal(selected, content) else {
     raise unavailable
   }
-  let (principal, connection) = policy.subjects()
-  let publisher = match
-    original_host.bind_original_run_publisher(
-      operation,
-      principal,
-      connection,
-      self.first.request,
-      self.first.definition,
-      policy.run_installation_name(),
-      store,
-      sdk_policy=policy.sdk_publication_store().map(_ => policy),
-    ) {
-    Ok(value) => value
-    Err(issue) => raise FileEffectPublisherUnavailable(issue)
-  }
+  let publisher = bind_file_effect_content_publisher(
+    original_host,
+    operation,
+    store,
+    policy,
+    self.first,
+  )
   let mut failure : Error? = None
   let in_request = fn(action : () -> Unit) {
     try {
@@ -187,50 +310,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_store_content_capture(
       }
     }
   }
-  let driver : @local.LocalScheduledModelDriver = (task, steps) => {
-    if task != content.task {
-      return None
-    }
-    Some(quantum => {
-      let advanced = ports.with_request(journal, () => (steps.advance)(quantum)) catch {
-        issue => {
-          failure = Some(issue)
-          return Err(@local.Fenced)
-        }
-      }
-      advanced
-      .map_err(issue => @local.Driver(issue))
-      .bind(progress => {
-        if progress.complete {
-          return Ok(@local.ModelComplete)
-        }
-        if progress.settlement is Some(1) {
-          return Ok(
-            @local.ModelAwaitPhysical(() => {
-              try {
-                content.complete_in_original_read(
-                  journal, ports, publisher, direct, current,
-                )
-                Ok(())
-              } catch {
-                issue => {
-                  failure = Some(issue)
-                  Err(@local.Fenced)
-                }
-              }
-            }),
-          )
-        }
-        if progress.waiting ||
-          progress.await_io ||
-          progress.settlement is Some(_) {
-          Err(@local.UnsupportedGraph)
-        } else {
-          Ok(@local.ModelYield)
-        }
-      })
-    })
-  }
+  let driver = content.driver(
+    journal,
+    ports,
+    () => publisher,
+    Acquired(direct),
+    current,
+    issue => failure = Some(issue),
+  )
   let execution_current = () => {
     (ports.execution_current)() &&
     @local.check_installed_effect_managed_run(

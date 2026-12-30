@@ -655,13 +655,31 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   } else {
     None
   }
-  let (content, content_work) = if model is None &&
-    self.members.any(selected => selected is Store(_)) &&
-    !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() {
-    guard @host.client_effect_allowed_serialization_run(first.allowed)
-      is Ok(compiled) &&
-      @host.client_compiled_run_serialization(compiled) is Some(component) else {
-      return Err(Plan(ForeignOriginal))
+  let (content, content_work) = if self.members.any(selected => {
+      selected is Store(_)
+    }) &&
+    first.materials.compilation.compiled.serialization is Some(component) &&
+    (
+      first.model_compiled is None ||
+      @host.client_task_compilation_terminal_model_content(
+        first.materials.compilation.compiled,
+      )
+      is Some(_)
+    ) {
+    let compiled = match first.model_compiled {
+      Some(original) if @host.client_task_compilation_terminal_model_content(
+          first.materials.compilation.compiled,
+        )
+        is Some(selected) &&
+        physical_equal(selected, component) => original
+      Some(_) => return Err(Plan(ForeignOriginal))
+      None => {
+        guard @host.client_effect_allowed_serialization_run(first.allowed)
+          is Ok(original) else {
+          return Err(Plan(ForeignOriginal))
+        }
+        original
+      }
     }
     let owner = NativeFileEffectContent::new(compiled, component.task)
     match

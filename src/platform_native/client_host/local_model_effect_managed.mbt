@@ -64,6 +64,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
+  policy : NativeLocalRunPolicyBinding,
   models : Array[NativeClientMockModelWork],
   scope : @host.ClientModelReadScope,
   started_at : String,
@@ -122,14 +123,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   defer (for work in models {
     work.effect_model_input = None
   })
-  let driver : @local.LocalScheduledModelDriver = (task, operations) => {
-    for select in drivers {
-      if select(task, operations) is Some(selected) {
-        return Some(selected)
-      }
-    }
-    None
-  }
   let current = () => {
     (ports.owner_current)() &&
     @local.check_installed_effect_managed_run(
@@ -138,6 +131,40 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       self.first.request,
     )
     is Ok(_)
+  }
+  let content_driver = if self.store_content is Some(content) {
+    guard models is [producer] &&
+      journal.opening is JournalAcquired(original_host) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    Some(
+      content.driver(
+        journal,
+        ports,
+        () => {
+          bind_file_effect_content_publisher(
+            original_host,
+            operation,
+            store,
+            policy,
+            self.first,
+          )
+        },
+        Model(producer, run, self._retained_plan),
+        () => current() && (ports.execution_current)(),
+        report,
+      ),
+    )
+  } else {
+    None
+  }
+  let driver : @local.LocalScheduledModelDriver = (task, operations) => {
+    for select in drivers {
+      if select(task, operations) is Some(selected) {
+        return Some(selected)
+      }
+    }
+    content_driver.bind(select => select(task, operations))
   }
   let snapshots = native_local_carrier_snapshot_ports(
     Some(store),
@@ -201,13 +228,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     }
   })
   let mut next_model = 0
-  let is_model_task = task => {
+  let uses_original_read = task => {
     models.any(work => {
       let (selected, _, _) = @host.client_infer_occurrence_coordinates(
         work.graph.occurrence,
       )
       selected == task
-    })
+    }) ||
+    self.store_content.map(content => content.task == task).unwrap_or(false)
   }
   let request_turn = advance => {
     try {
@@ -221,7 +249,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     }
   }
   let (task_turn, boundary_turn) = file_effect_task_request_turns(
-    is_model_task, request_turn,
+    uses_original_read, request_turn,
   )
   let outcome = @local.drive_scheduled_local_tasks(
     tasks,

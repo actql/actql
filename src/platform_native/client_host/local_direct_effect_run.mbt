@@ -1080,6 +1080,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     run,
     operation,
     store,
+    policy,
     models,
     scope,
     started,
@@ -1248,8 +1249,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   }
   let published = try {
     self.run_managed_effect_models_in_original_read(
-      journal, run, operation, store, models, scope, started, completed, retention,
-      record_bytes, await_io, ports, capture_keyed, waiting,
+      journal, run, operation, store, policy, models, scope, started, completed,
+      retention, record_bytes, await_io, ports, capture_keyed, waiting,
     )
     self.complete_model_effect_after_managed_in_original_read(
       journal,
@@ -1354,7 +1355,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   guard models.last() is Some(producer) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  let plans = ports.with_request(journal, () => {
+  let (plans, generations) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(_) &&
       producer.effect_model_output is Some(held) &&
@@ -1364,7 +1365,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     self.model_use = Some(held)
     producer.effect_model_output = None
     let count = models.length().to_int64()
-    guard @execution.preparation_array_representation(2L, count * 2L, true)
+    let generation = match self.store_content {
+      None => None
+      Some({ generation: Some(value), .. }) => Some(value)
+      Some(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    let extra = if generation is Some(_) { 1L } else { 0L }
+    guard @execution.preparation_array_representation(
+        2L + extra,
+        count * 2L + extra,
+        true,
+      )
       is Some(inventory) &&
       @execution.preparation_representation_cost(inventory) is Some(bytes) &&
       @execution.execution_capacity(bytes, bytes) is Some(quote) else {
@@ -1382,10 +1393,23 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
         raise NativeLocalDirectFileEffectIssue::Evidence(Installed(cause))
       Err(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
-    models.map(selected => selected.graph)
+    (
+      models.map(selected => selected.graph),
+      match generation {
+        Some(value) => [value]
+        None => []
+      },
+    )
   })
   prepare_effect_model_observation(
-    journal, operation, store, producer, models, plans, ports,
+    journal,
+    operation,
+    store,
+    producer,
+    models,
+    plans,
+    ports,
+    generations~,
   )
   self.retain_local_effect_model_observation(journal, producer, ports)
   self.prepare_model_effect_proposals(
