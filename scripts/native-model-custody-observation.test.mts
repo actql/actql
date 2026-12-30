@@ -7,7 +7,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {canonicalText} from './check-canonical-json.mjs';
-import {inspectNativeModelCustody, withMissingNativeModelFixtureCell} from './fixtures/native-model-custody-observation.mjs';
+import {inspectNativeModelCustody, requireDeclaredModelResultPort,
+  withMissingNativeModelFixtureCell} from './fixtures/native-model-custody-observation.mjs';
 
 const knownCid = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 const recordTable = 'CREATE TABLE actql_records (namespace TEXT, record_key TEXT, revision INTEGER, body BLOB,' +
@@ -82,8 +83,10 @@ async function writeControlledRecords(t: TestContext,
           model_invocation_scope_cid: scope, connection: originalProvider}),
         call: JSON.stringify({...selected, model_call_slot_cid: slot}),
         ...(receiver ? {dependency: {
-          scope_cid: scope, ports: [{input: 0, stage: 1, step: 1, artifact_cid: knownCid('producer artifact'),
-            manifest_cid: knownCid('producer manifest'), producer_scope_cid: knownCid('invocation scope 0')}],
+          scope_cid: scope, ports: [{input: 0, stage: 1, step: 1,
+            evidence: {artifact_cid: knownCid('producer artifact'), kind: 'declared_result',
+              manifest_cid: knownCid('producer manifest')},
+            producer_scope_cid: knownCid('invocation scope 0')}],
           producers: [{scope_cid: knownCid('invocation scope 0'), slots: [{slot: 0, attempt_cid: attempts[0],
             raw_cid: knownCid('model_raw_response0'), bundle_cid: knownCid('model_capture_bundle0')}]}],
         }} : {}),
@@ -295,6 +298,29 @@ test('dependent custody binds the original confirmed producer to the receiving E
   assert.equal((snapshot.receiver!.dependency!.producers as readonly DependencyProducer[])[0].slots[0].attempt_cid, query.attempts[0]);
   assert.equal(snapshot.observed.length, 2);
   assert.equal(snapshot.terminalRun, undefined);
+});
+
+test('declared Model Result ports require both nested CIDs and the original scopes', () => {
+  const producer = knownCid('producer scope');
+  const receiver = knownCid('receiver scope');
+  const artifact_cid = knownCid('producer artifact');
+  const manifest_cid = knownCid('producer manifest');
+  const evidence = {kind: 'declared_result', artifact_cid, manifest_cid};
+  const coordinates = {input: 0, stage: 1, step: 1, producer_scope_cid: producer};
+  const port = {...coordinates, evidence};
+  const dependency = {scope_cid: receiver, ports: [port]};
+  assert.equal(requireDeclaredModelResultPort(dependency, producer, receiver), port);
+  for (const different of [
+    {...dependency, scope_cid: knownCid('another receiver')},
+    {...dependency, ports: [port, port]},
+    {...dependency, ports: [{...port, producer_scope_cid: knownCid('another producer')}]},
+    {...dependency, ports: [{...coordinates, artifact_cid, manifest_cid}]},
+    {...dependency, ports: [{...port, evidence: {...evidence, kind: 'internal_output'}}]},
+    {...dependency, ports: [{...port, evidence: {kind: evidence.kind, manifest_cid}}]},
+    {...dependency, ports: [{...port, evidence: {kind: evidence.kind, artifact_cid}}]},
+  ]) {
+    assert.throws(() => requireDeclaredModelResultPort(different, producer, receiver));
+  }
 });
 
 test('a complete dependent RateLimit retains both Attempts, but only A has a successful invocation', async t => {

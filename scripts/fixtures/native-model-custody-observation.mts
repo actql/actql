@@ -15,7 +15,11 @@ type DependentModel = {
 };
 type TerminalModel = {submissionId: string; diagnostic?: unknown};
 type Dependency = {
-  ports: readonly {artifact_cid: string; manifest_cid: string}[]; producers: unknown; scope_cid: string;
+  ports: readonly unknown[]; producers: unknown; scope_cid: string;
+};
+type DeclaredModelResultPort = {
+  evidence: {artifact_cid: string; kind: 'declared_result'; manifest_cid: string};
+  input: number; producer_scope_cid: string; stage: number; step: number;
 };
 type Receiver = {
   attempt: string; task: string; provider: string; scope: string; entryBodyCid: string;
@@ -68,6 +72,24 @@ const successRoles = [
   'model_attempt_accounting', 'model_attempt_outcome', 'model_call_attempt', 'model_capture_bundle',
   'model_dispatch_authority', 'model_invocation_evidence', 'model_slot_capture',
 ];
+
+export function requireDeclaredModelResultPort(dependency: Pick<Dependency, 'ports' | 'scope_cid'>,
+  producerScope: unknown, receiverScope: unknown) {
+  requireCid(producerScope);
+  requireCid(receiverScope);
+  assert.notEqual(producerScope, receiverScope);
+  assert.equal(dependency.scope_cid, receiverScope);
+  assert.equal(dependency.ports.length, 1);
+  const port = dependency.ports[0] as DeclaredModelResultPort;
+  assert.equal(port?.producer_scope_cid, producerScope);
+  assert.equal(port.evidence?.kind, 'declared_result');
+  const {artifact_cid, manifest_cid} = port.evidence;
+  requireCid(artifact_cid);
+  requireCid(manifest_cid);
+  assert.deepEqual(port, {evidence: {artifact_cid, kind: 'declared_result', manifest_cid}, input: port.input,
+    producer_scope_cid: producerScope, stage: port.stage, step: port.step});
+  return port;
+}
 
 function holdingCid({definition, authority, scope, slot, attempt}: Scope, phase: 'entered' | 'settled', role: string) {
   // The contract preimage uses canonical key order. Values here are CIDs and
@@ -374,12 +396,8 @@ export async function inspectNativeModelCustody({
         const evidenceCid = (role: string) => producer.evidence.find(value => value.role === role)!.evidenceCid;
         const dependency = receiver.dependency!;
         assert.deepEqual(Object.keys(dependency), ['ports', 'producers', 'scope_cid']);
-        assert.equal(dependency.scope_cid, receiver.scope);
-        assert.equal(dependency.ports.length, 1);
-        const [port] = dependency.ports;
-        for (const original of [port.artifact_cid, port.manifest_cid]) requireCid(original);
-        assert.deepEqual(port, {artifact_cid: port.artifact_cid, input: 0, manifest_cid: port.manifest_cid,
-          producer_scope_cid: producer.scope, stage: 1, step: 1});
+        const port = requireDeclaredModelResultPort(dependency, producer.scope, receiver.scope);
+        assert.deepEqual([port.input, port.stage, port.step], [0, 1, 1]);
         assert.deepEqual(dependency.producers, [{scope_cid: producer.scope, slots: [{
           attempt_cid: producer.attempt, bundle_cid: evidenceCid('model_capture_bundle'),
           raw_cid: evidenceCid('model_raw_response'), slot: 0,

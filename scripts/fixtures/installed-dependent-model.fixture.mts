@@ -10,6 +10,7 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import localSqliteFormat from '../local-sqlite-format.json' with {type: 'json'};
 import {effectTargetSnapshot, observeInstalledModel} from '../native-cli-model-scenario.mjs';
 import {adoptInstalledModelClient, installedModelInputs} from './installed-file-model-effect.mjs';
+import {requireDeclaredModelResultPort} from './native-model-custody-observation.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -278,15 +279,7 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
     assert.equal(JSON.parse(entry.attempt).self_cid, receiver.attempt);
     const authority = JSON.parse(entry.authority);
     const dependency = entry.dependency;
-    assert.notEqual(authority.model_invocation_scope_cid, saved.scope_cid);
-    assert.equal(dependency.scope_cid, authority.model_invocation_scope_cid);
-    assert.equal(dependency.ports.length, 1);
-    const port = dependency.ports[0];
-    assert.equal(port.producer_scope_cid, saved.scope_cid);
-    assert.equal(port.evidence?.kind, 'declared_result');
-    for (const cid of [port.evidence.artifact_cid, port.evidence.manifest_cid]) {
-      assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
-    }
+    requireDeclaredModelResultPort(dependency, saved.scope_cid, authority.model_invocation_scope_cid);
     const evidenceCid = (role: string) => saved.evidence.find((item: {role: string}) => item.role === role).cid;
     assert.deepEqual(dependency.producers, [{scope_cid: saved.scope_cid, slots: [{
       attempt_cid: producer.attempt, bundle_cid: evidenceCid('model_capture_bundle'),

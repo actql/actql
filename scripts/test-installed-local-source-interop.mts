@@ -44,6 +44,7 @@ import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectO
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
+import {requireDeclaredModelResultPort} from './fixtures/native-model-custody-observation.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
 import {captureNativeMockCommand, nativeLauncherEnvelope,
@@ -4057,17 +4058,12 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
           const consumers = dependent.filter(({proof}) => proof.ports[0]?.producer_scope_cid === producer.scope);
           assert.equal(consumers.length, 1);
           const [{row, proof}] = consumers;
-          assert.equal(proof.scope_cid, row.scope);
+          const port = requireDeclaredModelResultPort(proof, producer.scope, row.scope);
           assert.deepEqual(proof.producers, [{
             scope_cid: producer.scope,
             slots: [{attempt_cid: producer.attempt, bundle_cid: producer.bundle, raw_cid: null, slot: 0}],
           }]);
-          assert.equal(proof.ports.length, 1);
-          const [port] = proof.ports;
-          assert.deepEqual([port.input, port.stage, port.step, port.producer_scope_cid],
-            [0, stage, 1, producer.scope]);
-          assert.match(port.artifact_cid, /^sha256:[0-9a-f]{64}$/u);
-          assert.match(port.manifest_cid, /^sha256:[0-9a-f]{64}$/u);
+          assert.deepEqual([port.input, port.stage, port.step], [0, stage, 1]);
           if (stage > 1) assert.equal(row.task, producer.task);
           producer = row;
         }
