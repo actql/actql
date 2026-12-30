@@ -766,15 +766,15 @@ pub fn CapturedContentCustody::retry_cleanup(
 }
 
 ///|
-/// The command has returned its original Journal Read. A confirmed publication
-/// only retires its own child through the same Store's final cleanup route.
+/// Return the published generation's child while its parent Store still owns
+/// the original Journal route for terminal cleanup.
 pub fn CapturedContentCustody::finish_published_generated(
   self : Self,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard self.original is Generated(_) && self.committed else {
     return Err(StateCollision)
   }
-  self.retire_generated_or_close(discard=false, final_close=true)
+  self.retire_generated_or_close(discard=false)
 }
 
 ///|

@@ -135,22 +135,17 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 priv struct NativePublishedModelStop {
   reference : NativeClientSubmissionReference
   observed : NativeLocalObservedRunState
-  after_store_return : Bool
   source_checkpoint : String?
 }
 
 ///|
-/// Record the physical stop after Work returns. Content has already retired
-/// its ordinary Store route, so its Journal loan follows Store return.
+/// Record the physical stop after Work returns, then reclaim transient Model
+/// inputs before returning the original Store.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
   observe : ((NativeStoppedRun) -> Unit)?,
-  after_store_return~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.receiver.model_values_stop is Some(stop) &&
-    stop.after_store_return == after_store_return else {
-    return Ok(())
-  }
+  guard self.receiver.model_values_stop is Some(stop) else { return Ok(()) }
   let capture = self.receiver.capture
   let retain = () => {
     capture
@@ -160,9 +155,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       if observe is Some(present) {
         present(stopped)
       }
-      guard !after_store_return && stop.source_checkpoint is Some(checkpoint) else {
-        return Ok(())
-      }
+      guard stop.source_checkpoint is Some(checkpoint) else { return Ok(()) }
       // A refused reclamation keeps the saved stop and the original durable
       // holdings available to the existing maintenance Read.
       capture
@@ -176,11 +169,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       .bind(result => result)
     })
   }
-  let retained = if after_store_return {
-    self.return_business_journal_route().bind(_ => retain())
-  } else {
-    self.with_returned_business_stop_read(retain)
-  }
+  let retained = self.with_returned_business_stop_read(retain)
   match retained {
     Err(Journal(AuthorizationDenied)) => {
       self.receiver.model_values_stop = None

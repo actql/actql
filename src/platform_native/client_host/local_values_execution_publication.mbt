@@ -1086,7 +1086,6 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
           owner.receiver.model_values_stop = Some({
             reference,
             observed: receipt,
-            after_store_return: terminal_content is Some(_),
             source_checkpoint,
           })
         }

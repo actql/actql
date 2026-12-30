@@ -212,7 +212,7 @@ test "published Content cleanup returns only the selected holding of equal outpu
 
 ///|
 #cfg(target="js")
-test "published Content returns its pinned Store before reading the same SQLite Journal" {
+test "published Content keeps its original Store available for terminal Journal cleanup" {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/sdk-installation"
   let filesystem = @node_filesystem.node_local_filesystem()
@@ -305,6 +305,24 @@ test "published Content returns its pinned Store before reading the same SQLite 
         is Err(OriginalResourceScopePending),
       )
       return_terminal_content_generation(content, true).unwrap()
+      assert_true(route.receiver.ready)
+      assert_true(host.database.matches_original_store_operation(bridge))
+      route
+      .with_returned_business_stop_read(() => {
+        capture
+        .with_original_read(_ => {
+          capture.with_borrowed_journal_in_original_read(
+            () => Err(OriginalResourceScopePending),
+            (_, _, _, write) => {
+              store
+              .require_borrowed_journal_write(write.rows)
+              .map_err(issue => Journal(PublicationObservation(issue)))
+            },
+          )
+        })
+        .bind(result => result)
+      })
+      .unwrap()
       assert_true(store.close().unwrap())
       assert_true(host.database.matches_original_store_operation(bridge))
       assert_false(route.receiver.ready)

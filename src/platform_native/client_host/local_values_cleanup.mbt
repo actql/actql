@@ -122,27 +122,11 @@ pub fn[E] close_original_local_values_children(
       None => Ok(())
       Some(original) =>
         original
-        .finish_model_values_stop_after_return(
-          observe_published_stop,
-          after_store_return=false,
-        )
+        .finish_model_values_stop_after_return(observe_published_stop)
         .map_err(refuse_stop)
     }
     // Store return still runs after a stop refusal. Keep the earlier cause.
-    let returned = store()
-      .bind(_ => {
-        match operation {
-          None => Ok(())
-          Some(original) =>
-            original
-            .finish_model_values_stop_after_return(
-              observe_published_stop,
-              after_store_return=true,
-            )
-            .map_err(refuse_stop)
-        }
-      })
-      .bind(_ => after_store())
+    let returned = store().bind(_ => after_store())
     observation.bind(_ => returned)
   })
 }
