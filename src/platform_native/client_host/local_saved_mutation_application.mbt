@@ -243,27 +243,37 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
     extent,
     exchange,
     response => {
-      // The caller is inside the approved original Read. Only the boolean
-      // result survives the projection, so do not retain its parser workspace.
+      // Both callers project under the original Read. The temporary parser
+      // workspace cannot survive the check or invalidate an otherwise live Read.
       match check.input_capacity(response.response.body) {
         Ok(None) => ()
-        Ok(Some(extra)) => {
-          guard journal.fund_saved_result_read_metadata(
-            extra.retained_bytes,
-            extra.execution_bytes,
-            retain_output=false,
-          ) else {
-            return None
+        Ok(Some(extra)) =>
+          match
+            journal.with_original_journal_queries((_, queries) => {
+              queries
+              .reserve_metadata_construction(
+                extra.retained_bytes,
+                extra.execution_bytes,
+                native_read_metadata_working_placement(
+                  Int64::max(extra.retained_bytes, extra.execution_bytes),
+                ),
+                optional_limit=true,
+                retain_output=false,
+              )
+              .map_err(issue => Journal(issue))
+            }) {
+            Ok(true) => ()
+            Ok(false) => return Err(HostAttestationJournal(CapacityExceeded))
+            Err(issue) => return Err(registered_effect_read_issue(issue))
           }
-        }
-        Err(_) => return None
+        Err(_) => return Err(HostAttestationUnavailable)
       }
       match project_registered_mutation_read(check, response) {
-        Some(Verified) => Some(true)
-        Some(WriteDenied) => Some(false)
-        Some(Before(_, version, _)) => Some(guard_version == Some(version))
-        Some(Absent(_)) => Some(guard_version is None)
-        _ => None
+        Some(Verified) => Ok(true)
+        Some(WriteDenied) => Ok(false)
+        Some(Before(_, version, _)) => Ok(guard_version == Some(version))
+        Some(Absent(_)) => Ok(guard_version is None)
+        _ => Err(HostAttestationUnavailable)
       }
     },
   ).map(read => {

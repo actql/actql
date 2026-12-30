@@ -82,7 +82,7 @@ priv struct NativeDirectRegisteredDelivery {
   credential : @credential_resource.NativeCredentialMaterial
   mutation_slot : Int32
   mutation_operation : String?
-  check_slot : Int32?
+  first_row_check_slot : Int32
   confirmation_slot : Int32?
   return_observation : async () -> Bool noraise
 }
@@ -103,7 +103,7 @@ fn NativeRegisteredCreateSubmission::direct_delivery(
     credential: HostResolver,
     mutation_slot: NativeRegisteredCreateRowRole::Mutation.slot(),
     mutation_operation: None,
-    check_slot: None,
+    first_row_check_slot: NativeRegisteredCreateRowRole::BeforeMutationRead.slot(),
     confirmation_slot: Some(
       NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
     ),
@@ -128,7 +128,7 @@ fn NativeRegisteredMutationSubmission::direct_delivery(
     credential: original.site.mutation_credential(),
     mutation_slot: 2,
     mutation_operation: Some(original.codec.recipe.operation),
-    check_slot: Some(3 + original.codec.target_read_recipes.length()),
+    first_row_check_slot: 3 + original.codec.target_read_recipes.length(),
     confirmation_slot: None,
     return_observation: () => self.return_observation(),
   }
@@ -445,10 +445,15 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
           exchange,
         ) {
         Ok(value) =>
-          match (observation.project)(value) {
-            Some(outcome) => Ok(outcome)
-            None => Err(HostAttestationUnavailable)
-          }
+          operation
+          .with_original_source_control_read(capture => {
+            if !read_current(capture) {
+              return Err(HostAttestationJournal(AuthorizationDenied))
+            }
+            (observation.project)(value)
+          })
+          .map_err(registered_effect_read_issue)
+          .bind(result => result)
         Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue))) =>
           Err(HostAttestationCredential(issue))
         Err(_) => Err(HostAttestationUnavailable)

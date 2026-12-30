@@ -543,7 +543,7 @@ test "registered progress funds member positions separately from row storage" {
 }
 
 ///|
-async test "a changed registered guard in the middle of 1000 rows blocks every write" {
+async test "a changed or underfunded registered guard blocks every write" {
   assert_eq(
     complete_registered_preflight_read(Ok(false), Err("return unconfirmed")),
     Err("return unconfirmed"),
@@ -577,7 +577,7 @@ async test "a changed registered guard in the middle of 1000 rows blocks every w
       operation: authority,
       extent: make_extent(operation),
       exchange: (_, _) => Err(@effect.DefinitelyNotSent(())),
-      project: _ => None,
+      project: _ => Err(HostAttestationUnavailable),
     }
   }
   let describe : NativeRegisteredEffectRead[Bool, Unit] = make_read("describe")
@@ -647,48 +647,55 @@ async test "a changed registered guard in the middle of 1000 rows blocks every w
       rows: Array::make(500, ItemUnattempted),
     },
   ]).unwrap()
-  for changed in [Some(512), None] {
+  let capacity = SavedEffectAnswerResume(
+    HostAttestationJournal(CapacityExceeded),
+  )
+  let pending = SavedEffectAnswerAdoption(OriginalResourceScopePending)
+  for check in [Ok(false), Err(capacity), Err(pending), Ok(true)] {
     let reads = []
     let metadata = []
     let writes = []
-    let preflight = set
-      .preflight_ready(progress.frontier(), async fn(
-        member_index,
-        first,
-        selected,
+    let preflight = set.preflight_ready(progress.frontier(), async fn(
+      member_index,
+      first,
+      selected,
+    ) noraise {
+      selected.preflight_http(set.rows, first, fn(
+        ordinal,
+        row,
+        read,
+        occurrence,
       ) noraise {
-        selected.preflight_http(set.rows, first, fn(
-          ordinal,
-          row,
-          read,
-          occurrence,
-        ) noraise {
-          let index = selected.offset + ordinal
-          let foreign = SavedEffectAnswerResume(HostAttestationUnavailable)
-          guard row.dispatch_key_cid == "dispatch-" + index.to_string() else {
-            return Err(foreign)
+        let index = selected.offset + ordinal
+        let foreign = SavedEffectAnswerResume(HostAttestationUnavailable)
+        guard row.dispatch_key_cid == "dispatch-" + index.to_string() else {
+          return Err(foreign)
+        }
+        match occurrence {
+          MemberCheck(0) if read.request.operation == "describe" => {
+            metadata.push(member_index)
+            Ok(true)
           }
-          match occurrence {
-            MemberCheck(0) if read.request.operation == "describe" => {
-              metadata.push(member_index)
-              Ok(true)
+          RowCheck(0, checks_target=true) if read.request.operation == "observe" => {
+            reads.push(index)
+            if index != 512 {
+              return Ok(true)
             }
-            RowCheck(0, checks_target=true) if read.request.operation ==
-              "observe" => {
-              reads.push(index)
-              complete_registered_preflight_read(
-                Ok(changed != Some(index)),
-                Ok(()),
+            if check is Err(SavedEffectAnswerAdoption(_)) {
+              return complete_registered_preflight_read(
+                Err(capacity),
+                Err(pending),
               )
             }
-            _ => Err(foreign)
+            complete_registered_preflight_read(check, Ok(()))
           }
-        })
+          _ => Err(foreign)
+        }
       })
-      .unwrap()
+    })
     match preflight {
-      RegisteredPreflightReady(ready) => {
-        assert_eq(changed, None)
+      Ok(RegisteredPreflightReady(ready)) => {
+        assert_true(check is Ok(true))
         assert_eq(reads, Array::makei(1000, index => index))
         for (member_index, first) in ready {
           let selected = set.members[member_index]
@@ -698,8 +705,22 @@ async test "a changed registered guard in the middle of 1000 rows blocks every w
         }
         assert_eq(writes, Array::makei(1000, index => index))
       }
-      RegisteredPreflightRefused => {
-        assert_eq(changed, Some(512))
+      Ok(RegisteredPreflightRefused) => {
+        assert_true(check is Ok(false))
+        assert_eq(reads, Array::makei(513, index => index))
+        assert_true(writes.is_empty())
+      }
+      Ok(RegisteredPreflightCapacityRefused(issue)) => {
+        assert_true(check is Err(SavedEffectAnswerResume(_)))
+        assert_true(issue.application_capacity_refusal())
+        assert_eq(reads, Array::makei(513, index => index))
+        assert_true(writes.is_empty())
+      }
+      Err(issue) => {
+        assert_true(check is Err(SavedEffectAnswerAdoption(_)))
+        assert_true(
+          issue is SavedEffectAnswerAdoption(OriginalResourceScopePending),
+        )
         assert_eq(reads, Array::makei(513, index => index))
         assert_true(writes.is_empty())
       }

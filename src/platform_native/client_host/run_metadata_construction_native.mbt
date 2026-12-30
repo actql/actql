@@ -95,7 +95,15 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
       optional_limit~,
     ) {
     Err(
-      Domain(Accounting(@resources.Resource(@resources.InvalidLimits)))
+      Domain(
+        Accounting(
+          @resources.Resource(
+            @resources.InvalidLimits
+            | @resources.RetentionLimit
+            | @resources.ExecutionLimit,
+          ),
+        ),
+      )
       | Read(
         @resources.Resource(
           @resources.RetentionLimit

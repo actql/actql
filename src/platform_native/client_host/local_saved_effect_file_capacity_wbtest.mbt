@@ -315,7 +315,7 @@ test "registered saved Effect accounts one member read before the row operations
     },
     extent: member_extent,
     exchange: (_, _) => Err(@effect.DefinitelyNotSent(())),
-    project: _ => None,
+    project: _ => Err(HostAttestationUnavailable),
   }
   let original : NativeRegisteredEffectApplication[Unit] = {
     extent: extent("write", 23L, 90L),

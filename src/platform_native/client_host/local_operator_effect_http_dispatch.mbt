@@ -803,7 +803,10 @@ pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
   operation : @credential_resource.NativeCredentialOperation
   extent : @local.ClientInstalledEffectOperationExtent
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause]
-  project : (@credential_resource.NativeCredentialResponse) -> Reply?
+  project : (@credential_resource.NativeCredentialResponse) -> Result[
+    Reply,
+    NativeLocalInitialHostAttestationIssue,
+  ]
 }
 
 ///|
@@ -1082,11 +1085,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
       unsent,
       controlled~,
     ) {
-    Ok(observed) =>
-      match (confirmation.project)(observed) {
-        Some(outcome) => Ok(outcome)
-        None => Err(HostAttestationUnavailable)
-      }
+    Ok(observed) => (confirmation.project)(observed)
     Err(_) => Err(HostAttestationUnavailable)
   }
 }
@@ -1150,10 +1149,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
           Ok(Stale) => return Err(stale_issue)
           _ => return Err(HostAttestationJournal(AuthorizationDenied))
         }
-        match (check.project)(response) {
-          Some(current) => Ok(current)
-          None => Err(HostAttestationUnavailable)
-        }
+        (check.project)(response)
       },
       controlled~,
     )

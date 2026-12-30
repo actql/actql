@@ -839,6 +839,8 @@ fn NativeDirectRegisteredRowIssue::application_issue(
     )
     | DirectRowResource(InsufficientCapacity | MetadataCapacityUnavailable) =>
       SavedEffectAnswerResume(HostAttestationJournal(CapacityExceeded))
+    DirectRowResource(Ledger(issue) | Resource(Resource(issue))) =>
+      SavedEffectAnswerApplication(Resource(issue))
     DirectRowNotSent(_, issue) => issue.application_issue()
     DirectRowReturn => SavedEffectAnswerAdoption(OriginalResourceScopePending)
     DirectRowNeedsReconciliation(_) =>
@@ -1056,6 +1058,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
 priv enum NativeDirectEffectApplyRefusal {
   DirectApplyCurrent
   DirectApplyPreflightRefused
+  DirectApplyPreflightCapacityRefused
   DirectApplyInterrupted(NativeLocalSavedEffectAnswerIssue)
 }
 
@@ -1219,7 +1222,8 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
   ],
 ) -> Result[NativeStoppedRun, NativeLocalAdoptionIssue] {
   let reason : @host.ClientDirectEffectUnpublishedReason = match self.refusal {
-    DirectApplyPreflightRefused => RefusedPreflight
+    DirectApplyPreflightRefused | DirectApplyPreflightCapacityRefused =>
+      RefusedPreflight
     DirectApplyCurrent | DirectApplyInterrupted(_) => ObservedOutcomes
   }
   let guards = match self.ledger.unpublished_guards(received, reason) {
@@ -1326,8 +1330,12 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
                 return Err(CustodyLost)
               }
             }
-            let wire = match disposition {
-              NeedsReconciliation =>
+            let wire = match (self.refusal, disposition) {
+              (DirectApplyPreflightCapacityRefused, Failed) =>
+                @checkpoint.issue_unsent_effect_capacity_run_state(
+                  run_id, at, declared_results, limits,
+                ).map_err(_ => @publication.RunStateIssue::Encoding)
+              (_, NeedsReconciliation) =>
                 @publication.issue_admitted_effect_reconciliation_run_state_wire(
                   outcomes,
                   run_id,
@@ -1337,7 +1345,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
                   limits.max_nodes,
                   limits.max_depth,
                 )
-              Failed =>
+              (_, Failed) =>
                 @publication.issue_admitted_effect_failed_run_state_wire(
                   outcomes,
                   run_id,
@@ -1347,7 +1355,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
                   limits.max_nodes,
                   limits.max_depth,
                 )
-              Publishable => return Err(CustodyLost)
+              (_, Publishable) => return Err(CustodyLost)
             }
             guard wire is Ok(wire) else { return Err(CustodyLost) }
             journal
@@ -1471,6 +1479,8 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
     Ok(RegisteredPreflightReady(ready)) => ready
     Ok(RegisteredPreflightRefused) =>
       return { ..prepared, refusal: DirectApplyPreflightRefused, }
+    Ok(RegisteredPreflightCapacityRefused(_)) =>
+      return { ..prepared, refusal: DirectApplyPreflightCapacityRefused, }
     Err(issue) => raise DirectRegisteredApplication(issue)
   }
   let mut ledger = prepared.ledger
@@ -1609,7 +1619,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
       match completed.refusal {
         DirectApplyInterrupted(refused) =>
           raise DirectRegisteredApplication(refused)
-        DirectApplyCurrent | DirectApplyPreflightRefused =>
+        DirectApplyCurrent
+        | DirectApplyPreflightRefused
+        | DirectApplyPreflightCapacityRefused =>
           raise DirectRegisteredReceipts(issue)
       }
   }
@@ -1745,12 +1757,7 @@ async fn NativeLocalFileEffectWork::check_direct_registered_target(
         registered_mutation_commit_metadata_slot(metadata_count, index),
         index,
       )
-    RowCheck(index, ..) => {
-      guard delivery.check_slot is Some(first_slot) else {
-        return Err(DirectRowRequest(HostAttestationUnavailable))
-      }
-      (true, first_slot + index, index)
-    }
+    RowCheck(index, ..) => (true, delivery.first_row_check_slot + index, index)
   }
   let borrowed = match
     @local.borrow_installed_effect_operation(

@@ -209,6 +209,23 @@ fn journal_metadata_original_row(ordinal : Int32) -> (String, Bytes) {
 }
 
 ///|
+fn JournalMetadataOriginalReadFixture::queries(
+  self : Self,
+) -> NativeLocalJournalReadQueries {
+  {
+    original: self.original,
+    database: self.database.val.unwrap(),
+    crypto: None,
+    stamp_original: None,
+    write_host: None,
+    publication_read: @publication_store.standalone_publication_read_entry(),
+    stamped_write: None,
+    failure: None,
+    invalidate_snapshot: _ => (),
+  }
+}
+
+///|
 fn journal_metadata_decode_original(
   fixture : JournalMetadataOriginalReadFixture,
   key : String,
@@ -216,17 +233,7 @@ fn journal_metadata_decode_original(
   fixture.original.stage(@arena.HostRead, fn() {
     // A new router for each decode must not reset the original Read's retained
     // output. The SQL query leaves/reenters the SAME bound physical pair.
-    let queries : NativeLocalJournalReadQueries = {
-      original: fixture.original,
-      database: fixture.database.val.unwrap(),
-      crypto: None,
-      stamp_original: None,
-      write_host: None,
-      publication_read: @publication_store.standalone_publication_read_entry(),
-      stamped_write: None,
-      failure: None,
-      invalidate_snapshot: _ => (),
-    }
+    let queries = fixture.queries()
     let reads = queries.access()
     let decoded : Result[NativeClientRunRecord, NativeLocalAdoptionIssue] = match
       read_client_journal_value(reads.database, "client_runs", key, Some(reads)) {
@@ -286,6 +293,21 @@ test "pre-placement capacity refusal keeps the same Host and Journal available f
       ),
     ),
   )
+  let (funded, problem) = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let queries = fixture.queries()
+      let funded = queries.reserve_metadata_construction(
+        limit,
+        0L,
+        1L,
+        optional_limit=true,
+        retain_output=false,
+      )
+      Ok((funded, queries.failure))
+    })
+    .unwrap()
+  assert_true(funded is Ok(false))
+  assert_true(problem is None)
   assert_eq(fixture.original.metadata_retained(), retained)
   assert_true(physical_equal(fixture.original.read, fixture.read))
   // The original router leaves for the SQLite SELECT and re-enters this

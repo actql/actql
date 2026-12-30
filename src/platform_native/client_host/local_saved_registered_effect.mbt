@@ -709,7 +709,7 @@ async fn NativeLocalSavedEffectFileWork::return_registered_effect_transfer(
   }
   @resources.settle_reservation(ledger, reservation)
   .map(_ => self.reservation = None)
-  .map_err(_ => HostAttestationJournal(CapacityExceeded))
+  .map_err(_ => HostAttestationOriginal(OriginalResourceScopePending))
 }
 
 ///|
@@ -801,8 +801,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   let transfer = match
     self.reserve_registered_effect_transfer(ledger, check.extent) {
     Ok(value) => value
-    Err(AttemptLimit | TransferLimit | RetentionLimit | ExecutionLimit) =>
-      return Ok(false)
     Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
   }
   let checked = continuation.check_saved_registered_http_target(
@@ -833,7 +831,7 @@ fn[Issue] complete_registered_preflight_read(
   read : Result[Bool, Issue],
   returned : Result[Unit, Issue],
 ) -> Result[Bool, Issue] {
-  read.bind(verified => returned.map(_ => verified))
+  returned.bind(_ => read)
 }
 
 ///|
@@ -1088,6 +1086,7 @@ fn settle_registered_row(
 priv enum NativeRegisteredPreflightFrontier {
   RegisteredPreflightReady(Array[(Int32, Int32)])
   RegisteredPreflightRefused
+  RegisteredPreflightCapacityRefused(NativeLocalSavedEffectAnswerIssue)
 }
 
 ///|
@@ -1112,6 +1111,8 @@ async fn[Cause] NativeRegisteredEffectSet::preflight_ready(
     match check(member_idx, first, selected) {
       Ok(true) => ()
       Ok(false) => return Ok(RegisteredPreflightRefused)
+      Err(issue) if issue.application_capacity_refusal() =>
+        return Ok(RegisteredPreflightCapacityRefused(issue))
       Err(issue) => return Err(issue)
     }
   }
@@ -1292,7 +1293,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           return self.finish_registered_preflight_refusal(
             continuation, operation, rows, untouched,
           )
-        Err(issue) => return Err(issue)
+        Ok(RegisteredPreflightCapacityRefused(issue)) | Err(issue) =>
+          return Err(issue)
       }
     }
     for member_index, selected in registered.members {

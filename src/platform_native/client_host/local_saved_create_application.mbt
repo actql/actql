@@ -308,7 +308,10 @@ fn[Reply, Cause] portable_saved_effect_read(
   source : @connector_io.Request,
   extent : @local.ClientInstalledEffectOperationExtent,
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
-  project : (@connector_io.Receipt) -> Reply?,
+  project : (@connector_io.Receipt) -> Result[
+    Reply,
+    NativeLocalInitialHostAttestationIssue,
+  ],
 ) -> Result[
   NativeRegisteredEffectRead[Reply, Cause],
   NativeLocalInitialHostAttestationIssue,
@@ -442,7 +445,12 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             row.target_read,
             extents.check,
             exchange,
-            receipt => (row.target_current)(receipt.response),
+            receipt => {
+              match (row.target_current)(receipt.response) {
+                Some(current) => Ok(current)
+                None => Err(HostAttestationUnavailable)
+              }
+            },
           )
         },
       },
@@ -502,7 +510,11 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             extents.confirmation,
             exchange,
             receipt => {
-              (confirmation.project)(receipt.response).bind(outcome_wire)
+              match
+                (confirmation.project)(receipt.response).bind(outcome_wire) {
+                Some(outcome) => Ok(outcome)
+                None => Err(HostAttestationUnavailable)
+              }
             },
           ).map(value => RegisteredConfirmation(value))
         Confirm(_) | Unresolved => Err(HostAttestationUnavailable)
