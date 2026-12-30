@@ -503,7 +503,7 @@ fn NativeRegisteredEffectInputs::file_effect_plan_inputs(
 ///|
 /// Build and adopt the registered Effect's managed Work under the same
 /// Request. Both entry points retain the Work before returning its body.
-pub fn[I] NativeRegisteredEffectPlan::adopt_work(
+fn[I] NativeRegisteredEffectPlan::adopt_work(
   self : Self,
   first : NativeLocalEffectCompilation,
   parent : @local.ClientRequestPreparation[I],
@@ -518,7 +518,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   live~ : () -> Bool,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
-  NativeLocalFileEffectAdoptionIssue,
+  NativeLocalEffectPreparationIssue,
 ] {
   self
   .prepare_registered_file_effect_plan(
@@ -529,8 +529,15 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     model_work,
     inputs.sites.map(ports => (ports, live)),
   )
+  .map_err(issue => {
+    match issue {
+      Plan(cause) => NativeLocalEffectPreparationIssue::RegisteredPlan(cause)
+      _ => NativeLocalEffectPreparationIssue::Adoption(issue)
+    }
+  })
   .bind(selected => {
-    first.adopt_effect_work_in_original_read(
+    first
+    .adopt_effect_work_in_original_read(
       parent,
       input,
       body,
@@ -545,6 +552,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
       body_returned,
       keyed=selected.keyed.map(site => (site, contracts)),
     )
+    .map_err(issue => NativeLocalEffectPreparationIssue::Adoption(issue))
   })
 }
 
@@ -586,12 +594,12 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     ModelDemand(ExecutionCapacity | PublicationCapacity) =>
       return Err(Plan(InsufficientCapacity))
     Managed(issue) => return Err(Plan(issue))
-    _ => return Err(Plan(Unsupported))
+    _ => return Err(Plan(ForeignOriginal))
   }
   let plan_inputs = inputs.file_effect_plan_inputs()
   let bodies = first.file_effect_plan_bodies(contracts, values, plan_inputs) catch {
     Managed(issue) => return Err(Plan(issue))
-    _ => return Err(Plan(Unsupported))
+    _ => return Err(Plan(ForeignOriginal))
   }
   let catalog = inputs.catalog()
   let selected_site : NativeLocalRegisteredEffectSourcePorts? = match site {
@@ -681,7 +689,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     model.provider_factory,
   ) catch {
     Managed(issue) => return Err(Plan(issue))
-    _ => return Err(Plan(Unsupported))
+    _ => return Err(Plan(ForeignOriginal))
   }
   let demands = []
   for source in catalog {

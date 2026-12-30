@@ -586,7 +586,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
 ///|
 /// Prepare and adopt the checked Plan in its existing Request scope. Retain
 /// the same Work before returning the borrowed body or entering the DAG.
-pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
+fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
   input : I,

@@ -43,6 +43,42 @@ fn[T] local_effect_compilation_result(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::effect_preparation_stop(
+  self : Self,
+  issue : @local_host.NativeLocalEffectPreparationIssue,
+) -> Bool raise ClientStop {
+  match issue {
+    Compilation(EffectModelPreparation(cause)) =>
+      stop(self.effect_model_plan_stop(cause))
+    Compilation(cause) => local_effect_compilation_result(Err(cause))
+    Original => stop("LocalBusinessOriginalUnavailable")
+    Runtime => stop("LocalOriginalEffectPlanUnavailable")
+    ModelWork(cause) => {
+      self.retain_primary(CommandBusinessModel(cause))
+      stop("LocalOriginalModelWorkUnavailable")
+    }
+    Construction(TargetUnavailable) =>
+      stop("LocalOriginalEffectImplementationUnavailable")
+    Construction(CapacityUnavailable | ModelDemand(ExecutionCapacity)) =>
+      stop("LocalOriginalEffectCapacityUnavailable")
+    Construction(ModelDemand(PublicationCapacity)) =>
+      stop("LocalOriginalModelPublicationCapacityUnavailable")
+    Construction(HttpSourceUnavailable) =>
+      stop("LocalOriginalModelHttpEffectUnavailable")
+    Construction(Managed(cause))
+    | RegisteredPlan(cause)
+    | Adoption(Plan(cause)) => {
+      self.retain_primary(CommandBusinessEffectProposals(Managed(cause)))
+      stop("LocalOriginalEffectPlanUnavailable")
+    }
+    Adoption(ModelBounds) => stop("LocalOriginalModelBoundsUnavailable")
+    Adoption(ModelScope(_)) => stop("LocalOriginalModelScopeUnavailable")
+    Construction(ModelUnavailable | ModelDemand(Managed)) | Adoption(_) =>
+      stop("LocalOriginalEffectPlanUnavailable")
+  }
+}
+
+///|
 fn local_effect_request_identity(
   preparation : @local_host.NativeClientSubmittedPreparation,
   scope : String,
@@ -194,51 +230,48 @@ async fn local_effect_prepare_start_with_clocks(
       Some(business.select_registered_effect_inputs(prepared))
     _ => None
   }
-  let original = match
-    business.compile_effect_first(
-      scope,
+  let native_effect = match
+    business.prepare_effect_first(
       configuration_cid,
-      run.namespace_id,
-      request_id,
       now,
       until,
       request,
       utc_now,
       settings.model_http_installations,
-      registered_effect~,
-      registered_inputs~,
-      values=run.source_free,
+      registered_effect,
+      registered_inputs,
+      run,
     ) {
-    Err(issue) if target_recovery is None &&
-      issue.submission_refusal() is Some(problem) => {
-      // Compilation has returned the Request loan. Now persist the
-      // refusal against the exact preparing Submission.
-      let failure = business.capture.compiled_preparation_refusal_in_original_read(
-        binding, submitted, problem, epoch_now,
-      )
-      raise local_compiled_run_failure(
-        business,
-        binding,
-        failure,
-        ordinary_values=false,
-      )
+    Ok(EffectAdopted) => true
+    Ok(EffectImplementationUnavailable) => false
+    Err(issue) => {
+      let origin : @local_host.NativeLocalEffectPreparationSubmission = if target_recovery
+        is Some(_) {
+        RetainedEffectRun
+      } else {
+        OriginalEffectSubmission(submitted)
+      }
+      match
+        business.capture.record_effect_preparation_refusal(
+          binding, origin, issue, epoch_now,
+        ) {
+        Ok(Some(record)) =>
+          raise local_compiled_run_failure(
+            business,
+            binding,
+            SourcePreparationRefused(record),
+            ordinary_values=false,
+          )
+        Err(failure) =>
+          raise local_compiled_run_failure(
+            business,
+            binding,
+            SourceRefusalWrite(failure),
+            ordinary_values=false,
+          )
+        Ok(None) => business.original.effect_preparation_stop(issue)
+      }
     }
-    Err(EffectModelPreparation(issue)) =>
-      stop(business.original.effect_model_plan_stop(issue))
-    outcome => local_effect_compilation_result(outcome)
-  }
-  if original.request != request {
-    stop("LocalEffectSourceExecutionProfileNotSupported")
-  }
-  let native_effect = match (registered_effect, registered_inputs) {
-    (Some(plan), Some(sources)) =>
-      business.prepare_registered_effect_plan(original, plan, sources)
-    _ if business.original.project is Some(project) &&
-      project.mock_declarations is Some(_) => {
-      business.prepare_mock_effect_plan(original, run)
-      true
-    }
-    _ => false
   }
   if !submit_allowed() {
     stop("LocalSubmissionAuthorizationDenied")

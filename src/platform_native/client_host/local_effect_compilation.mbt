@@ -468,25 +468,6 @@ pub fn compile_native_local_effect(
 }
 
 ///|
-/// Issue materials under the original Request's existing preparation capacity.
-/// The caller must return the suspended Read before persisting a refusal.
-pub fn[I] compile_native_local_effect_in_request(
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  prepared : @host.PreparedClientEffectComputation,
-  compile : ((String, Int32, Int32, Int32) -> Bool) -> Result[
-    NativeLocalEffectCompilation,
-    NativeLocalEffectCompilationIssue,
-  ],
-) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
-  @local.construct_request_effect_materials(parent, input, prepared, fund => {
-    Ok(compile(fund))
-  }) catch {
-    issue => Err(MaterialPreparation(issue))
-  }
-}
-
-///|
 pub(all) enum NativeLocalEffectModelDemandIssue {
   PublicationCapacity
   ExecutionCapacity

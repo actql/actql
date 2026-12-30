@@ -98,8 +98,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   UnsupportedProfile
   PureInputs(@installed_host.NativeLocalInstalledPureInputsIssue)
   OriginalRuntime(@installed_host.NativeLocalPackagedRuntimeIssue)
-  EffectCompilation(@installed_host.NativeLocalEffectCompilationIssue)
-  EffectModelPlan(@installed_host.NativeLocalFileEffectModelPlanIssue)
+  EffectPreparation(@installed_host.NativeLocalEffectPreparationIssue)
   ModelPlanBorrow(@installed_host.NativeLocalModelPlanBorrowIssue)
   ModelPlanning(@installed_host.NativeLocalModelPlanningIssue)
   ModelSourceRead(@installed_host.NativeLocalAdoptionIssue)
@@ -119,7 +118,6 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelWork(@installed_host.NativeClientMockModelIssue)
   ModelCancellationTerminal(@installed_host.NativeLocalAdoptionIssue)
   EffectAcceptance(@installed_host.NativeClientSubmittedEffectMaterialsIssue)
-  EffectPlan(@installed_host.NativeLocalFileEffectPlanIssue)
   EffectProposal(@installed_host.NativeLocalEffectProposalIssue)
   EffectFailureUnrecorded(
     @installed_host.NativeLocalFileEffectUnrecordedFailure,
@@ -779,11 +777,7 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
         SourceInstallationCapacity(_)
         | AdoptionRefusal(_)
         | ModelPlanning(_)
-        | EffectModelPlan(_),
-      ) ||
-      (
-        prepared is Err(EffectCompilation(issue)) &&
-        issue.submission_refusal() is Some(_)
+        | EffectPreparation(_),
       )
     let returned = returned.map_err(
       installed_local_request_preparation_scope_issue,

@@ -2183,8 +2183,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   UnsupportedProfile
   PureInputs(@client_host.NativeLocalInstalledPureInputsIssue)
   OriginalRuntime(@client_host.NativeLocalPackagedRuntimeIssue)
-  EffectCompilation(@client_host.NativeLocalEffectCompilationIssue)
-  EffectModelPlan(@client_host.NativeLocalFileEffectModelPlanIssue)
+  EffectPreparation(@client_host.NativeLocalEffectPreparationIssue)
   ModelPlanBorrow(@client_host.NativeLocalModelPlanBorrowIssue)
   ModelPlanning(@client_host.NativeLocalModelPlanningIssue)
   ModelSourceRead(@client_host.NativeLocalAdoptionIssue)
@@ -2204,7 +2203,6 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelWork(@client_host.NativeClientMockModelIssue)
   ModelCancellationTerminal(@client_host.NativeLocalAdoptionIssue)
   EffectAcceptance(@client_host.NativeClientSubmittedEffectMaterialsIssue)
-  EffectPlan(@client_host.NativeLocalFileEffectPlanIssue)
   EffectProposal(@client_host.NativeLocalEffectProposalIssue)
   EffectFailureUnrecorded(@client_host.NativeLocalFileEffectUnrecordedFailure)
   ModelApproval(@client_host.NativeLocalModelApprovalIssue)

@@ -128,7 +128,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     reference,
   )
   let intent_cid = @host.client_submitted_intent_cid(input.intent())
-  try {
+  let result = try {
     let request = require_installed_local_submission(
       @installed_host.native_local_effect_request_identity(
         preparation,
@@ -217,7 +217,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       None
     }
     let source_inputs = match registered_inputs {
-      Some(inputs) => inputs.files()
+      Some(_) => []
       None =>
         require_installed_local_submission(
           self.file
@@ -235,18 +235,10 @@ async fn InstalledLocalSubmission::run_file_effect(
         http_available=runtime.has_model_http_transport(),
       ) {
       Ok(route) => route
-      Err(issue) if origin is SubmittedEffect(submitted, original) &&
-        issue.submission_refusal() is Some(problem) =>
-        return installed_local_record_preparation_refusal(
-          journal,
-          policy,
-          original,
-          submitted,
-          scope,
-          problem,
-          unclaimed=None,
+      Err(issue) =>
+        raise InstalledLocalSubmissionStop(
+          EffectPreparation(Compilation(issue)),
         )
-      Err(issue) => return Err(EffectCompilation(issue))
     }
     let mock = route is Some(MockRoute)
     let prepared_models = if route is None {
@@ -283,146 +275,74 @@ async fn InstalledLocalSubmission::run_file_effect(
         installed_local_file_effect_model_plan_issue,
       )
     }
-    let models = match prepared_models {
-      Ok(models) => models
-      Err(EffectModelPlan(issue)) if origin
-        is SubmittedEffect(submitted, original) &&
-        @installed_host.NativeLocalEffectCompilationIssue::EffectModelPreparation(
-          issue,
-        ).submission_refusal()
-        is Some(problem) =>
-        return installed_local_record_preparation_refusal(
-          journal,
-          policy,
-          original,
-          submitted,
-          scope,
-          problem,
-          unclaimed=None,
+    let models = require_installed_local_submission(prepared_models)
+    let route : @installed_host.NativeLocalEffectPreparationRoute = match
+      (registered_plan, registered_inputs, sources) {
+      (Some(plan), Some(inputs), _) =>
+        RegisteredFileEffect(runtime, plan, inputs)
+      (None, _, Some(files)) => {
+        let protocols = if source_inputs.is_empty() {
+          None
+        } else {
+          require_installed_local_submission(
+            runtime
+            .query_contract_assets()
+            .map_err(issue => OriginalRuntime(issue)),
+          )
+        }
+        ProjectFileEffect(
+          source_inputs,
+          files.effect_writes,
+          max_bytes,
+          protocols,
         )
-      Err(issue) => return Err(issue)
+      }
+      _ => EffectPreflightOnly(source_inputs)
     }
-    let first = match
+    let selected = require_installed_local_submission(
       self.with_request_preparation(journal, () => {
-        @installed_host.compile_native_local_effect_in_request(
+        journal
+        .prepare_effect_work_in_request(
           parent,
           input,
-          prepared,
-          before_body => {
-            @installed_host.compile_native_local_effect(
-              preparation,
-              scope,
-              configuration.configuration_cid(),
-              installation.namespace_id,
-              request_id,
-              issued_at,
-              until,
-              infers=models.map(model => model.graph),
-              models~,
-              request=Some(request),
-              source_inputs~,
-              registered_mapping=registered_plan is Some(_),
-              values=installation.source_free,
-              before_body~,
-            )
+          body,
+          contracts,
+          {
+            preparation,
+            request,
+            configuration_cid: configuration.configuration_cid(),
+            namespace_id: installation.namespace_id,
+            issued_at,
+            valid_until: until,
+            models,
+            values: installation.source_free,
           },
-        ).map_err(issue => EffectCompilation(issue))
-      }) {
-      Ok(compilation) => compilation
-      Err(EffectCompilation(issue)) if origin
-        is SubmittedEffect(submitted, original) &&
-        issue.submission_refusal() is Some(problem) =>
-        return installed_local_record_preparation_refusal(
-          journal,
-          policy,
-          original,
-          submitted,
-          scope,
-          problem,
-          unclaimed=None,
-        )
-      Err(issue) => return Err(issue)
-    }
-    let query_contracts = if registered_inputs is Some(_) ||
-      source_inputs.is_empty() {
-      None
-    } else {
-      require_installed_local_submission(
-        runtime.query_contract_assets().map_err(issue => OriginalRuntime(issue)),
-      )
-    }
-    let (work, managed) = require_installed_local_submission(
-      self.with_request_preparation(journal, () => {
-        let (principal, _) = policy.subjects()
-        if first.prepare_mock_effect_model_works(
-            journal,
-            self.model.work,
-            principal,
-            installation.namespace_id,
-            () => {
-              @values.epoch_milliseconds_timestamp(
-                @env.now().to_double().to_int64(),
-              ).unwrap_or(observed_at)
+          route,
+          {
+            model_work: self.model.work,
+            retain_work: value => self.effect_work = Some(value),
+            return_body: () => self.body = None,
+            retain_run: value => {
+              self.managed = Some(value)
+              self.parent = None
             },
-          )
-          is Err(issue) {
-          return Err(ModelWork(issue))
-        }
-        let adopted = try {
-          match (registered_plan, sources) {
-            (Some(plan), _) => {
-              guard runtime.installed_assets() is Ok(_) &&
-                registered_inputs is Some(inputs) else {
-                return Err(UnsupportedProfile)
-              }
-              plan.adopt_work(
-                first,
-                parent,
-                input,
-                body,
-                inputs,
-                contracts,
-                work => self.effect_work = Some(work),
-                () => self.body = None,
-                values=installation.source_free,
-                model_work=self.model.work,
-                live=() => self.connection.is_open(),
-              )
-            }
-            (None, Some(files)) =>
-              first.adopt_file_effect_work(
-                parent,
-                input,
-                body,
-                files.effect_writes,
-                contracts,
-                max_bytes,
-                work => self.effect_work = Some(work),
-                () => self.body = None,
-                values=installation.source_free,
-                query_contracts~,
-                model_work=self.model.work,
-              )
-            (None, None) => return Err(UnsupportedProfile)
-          }
-        } catch {
-          issue => return Err(EffectPlan(issue))
-        }
-        adopted
-        .map(adopted => {
-          self.managed = Some(adopted.1)
-          self.parent = None
-          adopted
-        })
-        .map_err(issue => {
-          match issue {
-            Body(cause) => RequestBody(cause)
-            Plan(cause) | ModelScope(cause) => Managed(cause)
-            _ => PublicationUnavailable
-          }
-        })
+            live: () => self.connection.is_open(),
+          },
+          principal,
+          () => {
+            @values.epoch_milliseconds_timestamp(
+              @env.now().to_double().to_int64(),
+            ).unwrap_or(observed_at)
+          },
+        )
+        .map_err(issue => EffectPreparation(issue))
       }),
     )
+    guard selected is EffectAdopted &&
+      self.effect_work is Some(work) &&
+      self.managed is Some(managed) else {
+      return Err(UnsupportedProfile)
+    }
     let mut proposal = None
     let mut target = None
     let project_issue = issue => {
@@ -457,7 +377,10 @@ async fn InstalledLocalSubmission::run_file_effect(
     let approval = require_installed_local_submission(
       journal
       .submitted_effect_model_approval_in_original_read(
-        environment, first, registered_inputs, target_recovery,
+        environment,
+        work.first,
+        registered_inputs,
+        target_recovery,
       )
       .map_err(issue => ModelApproval(issue)),
     )
@@ -551,13 +474,30 @@ async fn InstalledLocalSubmission::run_file_effect(
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
+  guard result is Err(EffectPreparation(issue)) else { return result }
+  let selected : @installed_host.NativeLocalEffectPreparationSubmission = match
+    origin {
+    SubmittedEffect(_, original) => OriginalEffectSubmission(original)
+    ResumedTargetRead(_) => RetainedEffectRun
+  }
+  match
+    journal.record_effect_preparation_refusal(policy, selected, issue, () => {
+      @env.now().to_double()
+    }) {
+    Ok(Some(record)) if origin is SubmittedEffect(submitted, _) =>
+      installed_local_preparation_failed_reply(
+        journal, policy, scope, record, submitted, "recorded",
+      )
+    Ok(_) => result
+    Err(failure) => Err(Journal(failure))
+  }
 }
 
 ///|
 fn installed_local_file_effect_model_plan_issue(
   issue : @installed_host.NativeLocalFileEffectModelPlanIssue,
 ) -> InstalledLocalSubmissionIssue {
-  EffectModelPlan(issue)
+  EffectPreparation(Compilation(EffectModelPreparation(issue)))
 }
 
 ///|
