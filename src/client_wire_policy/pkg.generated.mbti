@@ -92,6 +92,7 @@ pub(all) struct HostObservationProfile {
   validRunId : (String) -> Bool
   diagnostic : (ObservationSettings, String, String?) -> FixedArray[ObservationEvent]
   admitRecord : (ObservationSettings, String, String, FixedArray[String]?, Bool) -> String
+  localBudget : (ObservationSettings) -> ObservationLocalBudget
   project : (ObservationSettings, ObservationFacts) -> FixedArray[ObservationAttribute]
   availableMeasurements : FixedArray[String]
   maxOperations : Int32
@@ -184,6 +185,16 @@ pub(all) struct ObservationInput {
 pub(all) struct ObservationLimit[T] {
   name : String
   value : T
+}
+
+pub(all) struct ObservationLocalBudget {
+  nextSequence : () -> Double
+  recordExtent : (Double) -> Double
+  fitsRecord : (Double) -> Bool
+  canQueue : (Double, Double, Double) -> Bool
+  canRecordInSegment : (Double) -> Bool
+  canRetainOperation : (Double) -> Bool
+  canStartSegment : (Double) -> Bool
 }
 
 pub(all) struct ObservationSelection {

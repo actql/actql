@@ -241,7 +241,8 @@ export function installHostObservation(connection: ObservationConnection | undef
   const runIdentityLimit = Symbol('RunIdentityLimit');
   const observeRows = config.settings.eventLevel === 'diagnostic' && config.allowed.has('run') &&
     config.measurements.has('rows');
-  let queuedBytes = 0, closed = false, pumping = false, sequence = 0, activeSegments = 0;
+  const budgetPolicy = profile.localBudget(config.settings);
+  let queuedBytes = 0, closed = false, pumping = false, activeSegments = 0;
   let activeCallbacks = 0, callbackState: Readonly<{active: boolean}> = Object.freeze({active: false});
   const enterApplicationCallback = () => {
     activeCallbacks++;
@@ -327,8 +328,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     if (original?.finished && !terminal) return undefined;
     const key = JSON.stringify([ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid]);
     if (original?.runIdentities?.has(key)) return original.runIdentities.get(key);
-    if ((original?.runIdentities?.size ?? 0) >=
-        Math.min(config.selected.requestRecords, config.selected.segmentRecords)) throw runIdentityLimit;
+    if (!budgetPolicy.canRecordInSegment(original?.runIdentities?.size ?? 0)) throw runIdentityLimit;
     const id = runId?.(ref);
     if (typeof id !== 'string' || !profile.validRunId(id)) return undefined;
     // Only an actual positive result from this installation's resolver is
@@ -349,8 +349,9 @@ export function installHostObservation(connection: ObservationConnection | undef
       if (admission !== 'emit') {drop(admission); return;}
       const current = contexts.getStore();
       const context = options.preRun === undefined && current?.owner === contextOwner ? current : undefined;
-      if (context && context.records >= Math.min(config.selected.requestRecords,
-        config.selected.segmentRecords)) {context.records++; drop('limited'); return;}
+      if (context && !budgetPolicy.canRecordInSegment(context.records)) {
+        context.records++; drop('limited'); return;
+      }
       const ref = event === 'selected_rows_observed' ? facts.ref : facts.ref ?? context?.ref;
       if (context && cid(facts.ref?.runDefinitionCid)) context.ref = facts.ref;
       const attributes: Attributes = {};
@@ -360,7 +361,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       if (logical) Object.assign(borrowed, logical);
       const parent = options.preRun?.parent ?? context?.trace;
       const record: Omit<ObservationRecord, 'link'> & {link?: ObservationContext} = {version: observationVersion, operation, event,
-        sequence: sequence++, observedAt: Date.now(),
+        sequence: budgetPolicy.nextSequence(), observedAt: Date.now(),
         monotonicAt: performance.now(), attributes,
         ...(options.segment === undefined ? {} : {segment: options.segment}),
         ...(!Number.isFinite(options.durationMs) || options.durationMs! < 0
@@ -391,12 +392,9 @@ export function installHostObservation(connection: ObservationConnection | undef
         borrowed: Object.keys(borrowed),
       });
       for (const field of projected) attributes[field._0] = field.$tag === 3 ? borrowed[field._0] : field._1;
-      // Reserve space for both restored correlation contexts before reading
-      // optional journal metadata. Neither contains arbitrary attribute data.
-      const bytes = Buffer.byteLength(JSON.stringify(record)) + 384;
-      if (bytes > config.selected.recordBytes) { drop('limited'); return; }
-      if (context && ++context.records > Math.min(config.selected.requestRecords,
-        config.selected.segmentRecords)) { drop('limited'); return; }
+      const bytes = budgetPolicy.recordExtent(Buffer.byteLength(JSON.stringify(record)));
+      if (!budgetPolicy.fitsRecord(bytes)) { drop('limited'); return; }
+      if (context && !budgetPolicy.canRecordInSegment(context.records++)) { drop('limited'); return; }
       if (cid(ref?.runDefinitionCid)) {
         if (storageUnavailable || storage === undefined) { drop('budgetUnavailable'); return; }
         const budget = storage.consume({ref, scope: config.scope,
@@ -411,8 +409,7 @@ export function installHostObservation(connection: ObservationConnection | undef
             (record.parent?.spanId !== budget.context.spanId ||
              record.parent?.traceId !== budget.context.traceId)) record.link = budget.context;
       }
-      if (queue.length >= config.selected.queueRecords ||
-          queuedBytes + bytes > config.selected.queueBytes) { drop('queueOverflow'); return; }
+      if (!budgetPolicy.canQueue(queue.length, queuedBytes, bytes)) { drop('queueOverflow'); return; }
       Object.freeze(attributes);
       queue.push({record: Object.freeze(record), bytes, custody: options.logicalCustody});
       queuedBytes += bytes;
@@ -466,7 +463,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     if (closed || !observeRows) return undefined;
     const context = contexts.getStore();
     if (context?.owner !== contextOwner || context.finished) return undefined;
-    if (context.children >= config.selected.requestRecords) {drop('limited'); return undefined;}
+    if (!budgetPolicy.canRetainOperation(context.children)) {drop('limited'); return undefined;}
     context.children++;
     let original: ObservationFrame | undefined = context;
     return Object.freeze({
@@ -531,7 +528,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     {http, segments = true}: Readonly<{http?: IngressFacts; segments?: boolean}> = {}) => {
     if (closed || config.allowed.size === 0) return work();
     const parent = readTraceParent(trace);
-    if (activeSegments >= config.selected.activeSegments) {
+    if (!budgetPolicy.canStartSegment(activeSegments)) {
       drop('limited'); return work();
     }
     activeSegments++;
@@ -590,8 +587,8 @@ export function installHostObservation(connection: ObservationConnection | undef
         // Admit the complete borrowed string before any record/string copy.
         // Its original canonical meaning and same-Run/permission/backing checks
         // belong to the Core/Host read supplier, never this shape marker.
-        if (wire.length === 0 || wire.length > config.selected.recordBytes ||
-            Buffer.byteLength(wire) > config.selected.recordBytes) {drop('limited'); return false;}
+        if (wire.length === 0 || !budgetPolicy.fitsRecord(wire.length) ||
+            !budgetPolicy.fitsRecord(Buffer.byteLength(wire))) {drop('limited'); return false;}
         event = 'logical_boundary_observed';
         logicalAttributes = {'actql.logical_step.key': wire, 'actql.logical_boundary.phase': own('phase')};
       } else if (state === 'not_projected' && count === 2 && own('reason') === 'not_projected') {

@@ -59,6 +59,7 @@ pub(all) struct HostObservationProfile {
     ObservationEvent,
   ]
   admitRecord : (ObservationSettings, String, String, FixedArray[String]?, Bool) -> String
+  localBudget : (ObservationSettings) -> ObservationLocalBudget
   project : (ObservationSettings, ObservationFacts) -> FixedArray[
     ObservationAttribute,
   ]
@@ -306,6 +307,7 @@ pub fn host_observation_profile(
         required, diagnostics, operation, event, logical, rows,
       )
     },
+    localBudget: observation_local_budget,
     project: (settings, facts) => settings.project(facts),
     availableMeasurements: ["duration", "resources", "rows"],
     maxOperations: operations.length(),

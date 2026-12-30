@@ -203,6 +203,15 @@ export declare function hostObservationProfile(ledgerAttributes: readonly string
   admitRecord(settings: ObservationSettings, operation: string, event: string,
     logical: readonly string[] | undefined, selectedRows: boolean):
     'skip' | 'emit' | 'limited' | 'rowsUnavailable' | 'requiredAttributeExcluded';
+  localBudget(settings: ObservationSettings): Readonly<{
+    nextSequence(): number;
+    recordExtent(bytes: number): number;
+    fitsRecord(bytes: number): boolean;
+    canQueue(records: number, bytes: number, next: number): boolean;
+    canRecordInSegment(records: number): boolean;
+    canRetainOperation(children: number): boolean;
+    canStartSegment(active: number): boolean;
+  }>;
   project(settings: ObservationSettings, facts: ObservationFacts): readonly ObservationAttribute[];
   select(input: ObservationInput | undefined): ObservationAdmission;
 }>;
