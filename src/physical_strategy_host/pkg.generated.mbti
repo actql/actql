@@ -308,6 +308,8 @@ pub fn captured_effect_local_unit_result_matches_source(CapturedEffectLocalUnitI
 
 pub fn captured_effect_local_unit_source_ancestor_matches(CapturedEffectLocalUnitInputs, Int32, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
+pub fn captured_effect_model_unit_result_matches(CapturedEffectLocalResultExport, @physical_strategy.CheckedEffectComputationDAG, Int32, Array[(Int32, @execution_relation.CompletedOutput)], @execution_relation.CompletedRelationExportReceipt) -> Bool
+
 pub fn captured_effect_plan_proof_matches(CapturedEffectPlanProof, CapturedEffectPreviewInputs, Int32) -> Bool
 
 pub fn captured_effect_preview_input_at(CapturedEffectPreviewInputs, Int32) -> CapturedEffectInput?

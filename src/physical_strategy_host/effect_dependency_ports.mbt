@@ -431,6 +431,52 @@ pub fn captured_effect_local_result_export_matches_computed_unit(
 }
 
 ///|
+/// Prove a named Result against the original completed Model Unit. Follow the
+/// same committed input edges as the ordinary suffix check, stopping each
+/// branch at its actual Model output. A JOIN must retain both sides.
+pub fn captured_effect_model_unit_result_matches(
+  value : CapturedEffectLocalResultExport,
+  computation : CheckedEffectComputationDAG,
+  unit : Int32,
+  originals : Array[(Int32, @execution.CompletedOutput)],
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> Bool {
+  guard captured_effect_local_result_export_matches_computed_unit(
+      value, computation, unit,
+    ) &&
+    (match value.owner {
+      EffectInputs(inputs) =>
+        captured_effect_local_result_export_matches_receipt(
+          inputs, value, receipt,
+        )
+      LocalUnit(inputs) =>
+        captured_effect_local_unit_result_export_matches_receipt(
+          inputs, value, receipt,
+        )
+    }) else {
+    return false
+  }
+  let run = match value.owner {
+    EffectInputs(inputs) => inputs.run.captured
+    LocalUnit(inputs) => inputs.run.captured
+  }
+  let task = value.result.task
+  if originals.iter().find_first(original => original.0 == task)
+    is Some((_, output)) &&
+    !@execution.completed_relation_export_matches_output(receipt, output) {
+    return false
+  }
+  captured_model_unit_outputs_match_committed_result(run, unit, task, originals) &&
+  captured_effect_local_result_export_derived_retained(value) &&
+  (match value.owner {
+    EffectInputs(inputs) =>
+      captured_effect_local_result_export_retained(inputs, value)
+    LocalUnit(inputs) =>
+      captured_effect_local_unit_result_export_retained(inputs, value)
+  })
+}
+
+///|
 /// Bind a serial post-Model Result to the original Model input actually read
 /// by this captured Run. The completed Result is intentionally not the Model
 /// boundary itself. This follows the original DAG's committed input edges,

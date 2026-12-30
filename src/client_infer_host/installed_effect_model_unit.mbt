@@ -85,10 +85,12 @@ pub fn prepare_installed_effect_model_unit_artifact(
   @publication_host.ClientEffectLocalResultArtifact,
   @input.ClientEffectUnitPreparationIssue,
 ] {
-  guard original.for_result(owner, inputs, exported, receipt) is Some(producer) &&
-    preconsumer_model_unit_acquired_evidence(producer) is Some(acquired) else {
-    return Err(Artifact(ForeignOwner))
+  let proof = match
+    original.prepare_result_artifact(owner, inputs, exported, receipt) {
+    Ok(value) => value
+    Err(issue) => return Err(Artifact(issue))
   }
+  let acquired = proof.acquisition()
   let result = @strategy.captured_effect_local_result_export_result(exported)
   let unit = @strategy.captured_effect_local_result_stage(result)
   let name = @relation.managed_result_occurrence_name(
@@ -114,8 +116,8 @@ pub fn prepare_installed_effect_model_unit_artifact(
   }
   // Resource resize/current callbacks may retire the original Model. Fence
   // that actual boundary before constructing even its local Definition.
-  guard preconsumer_model_unit_acquired_evidence(producer) is Some(same) &&
-    physical_equal(same, acquired) else {
+  guard preconsumer_model_unit_acquired_evidence(original) is Some(_) &&
+    proof.current() else {
     return Err(Artifact(ForeignOwner))
   }
   let definition = match
@@ -125,8 +127,18 @@ pub fn prepare_installed_effect_model_unit_artifact(
     Ok(value) => value
     Err(_) => return Err(Artifact(ForeignDefinition))
   }
-  issue_preconsumer_original_model_unit_artifact(
-    producer, owner, inputs, exported, definition, receipt, admission, max_bytes,
-    max_nodes, max_depth,
-  ).map_err(issue => Artifact(issue))
+  let result = @publication_host.issue_client_effect_model_unit_result_artifact(
+    proof,
+    definition,
+    admission,
+    original.definition,
+    None,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+  guard preconsumer_model_unit_acquired_evidence(original) is Some(_) else {
+    return Err(Artifact(ForeignOwner))
+  }
+  result.map_err(issue => Artifact(issue))
 }

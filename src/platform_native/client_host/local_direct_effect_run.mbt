@@ -1473,7 +1473,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
         scalar_words: inventory.scalar_words + 1L,
       })
       is Some(bytes) &&
-      @execution.execution_capacity(bytes, bytes) is Some(quote) else {
+      @execution.execution_capacity(bytes, bytes) is Some(census) &&
+      @infer.original_model_unit_result_proof_capacity(unit_count)
+      is Some(proof) &&
+      @execution.add_execution_capacity(census, proof) is Some(quote) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     match

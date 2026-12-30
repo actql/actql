@@ -122,9 +122,36 @@ pub fn issue_original_local_model_unit_acquired_evidence(
 }
 
 ///|
-/// Prove the exact producer for the selected Result before entering the
-/// existing Artifact issuer. Compiler order visits the closest eligible
-/// Model first, and the result receipt still proves its physical ancestry.
+/// Temporary census and owner for one Result proof. The underlying edge walk
+/// uses the existing completion traversal workspace and returns before the
+/// next Result. Reserve the additional member references on that same Work.
+pub fn original_model_unit_result_proof_capacity(
+  count : Int64,
+) -> @relation.ExecutionCapacity? {
+  guard @relation.preparation_array_representation(1L, count, true)
+    is Some(outputs) &&
+    @shape.map_construction_extent(1L, count) is Some(model_slots) &&
+    @relation.preparation_representation_cost({
+      ..outputs,
+      record_headers: outputs.record_headers +
+      model_slots.record_headers +
+      count +
+      1L,
+      reference_slots: outputs.reference_slots +
+      model_slots.reference_slots +
+      count +
+      6L,
+      scalar_words: outputs.scalar_words + model_slots.scalar_words + count,
+    })
+    is Some(bytes) else {
+    return None
+  }
+  @relation.execution_capacity(0L, bytes)
+}
+
+///|
+/// The complete Model observation issuer lends its ordered original Unit
+/// to the named Result. The checked completed input edges decide its proof.
 pub fn issue_original_local_model_unit_effect_artifact(
   unit : LocalModelUnitObservation,
   acquired : @publication_host.ClientEffectModelUnitAcquisition,
@@ -141,153 +168,66 @@ pub fn issue_original_local_model_unit_effect_artifact(
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
 ] {
-  for index = unit.members.length() - 1; index >= 0; index = index - 1 {
-    let value = unit.members[index]
-    guard value.held.owner.call_scope is Some(scope) &&
-      acquired.for_scope(scope) is Some(original) &&
-      @publication_host.client_effect_model_acquired_matches_export(
-        materials.prepared,
-        inputs,
-        original,
-        exported,
-        value.held.output,
-        receipt,
-      ) else {
-      continue
+  let root = unit.root
+  let issued = root.issued
+  let current = () => {
+    unit.members.all(value => {
+      original_local_model_observation_current(value.held, value.issued)
+    })
+  }
+  guard current() &&
+    root.held.owner.call_scope is Some(scope) &&
+    acquired.for_scope(scope) is Some(original) &&
+    @publication_host.client_effect_model_acquired_matches(
+      original,
+      issued.state.compiled,
+      scope,
+      root.body,
+    ) &&
+    @publication.publication_contract_identity(materials.run_definition) ==
+    @publication.publication_contract_identity(issued.state.definition) &&
+    issued.state.observation is Some(observation) &&
+    issued.state.invocation is Some(invocation) else {
+    return Err(ForeignOwner)
+  }
+  let outputs = Array(capacity=unit.members.length())
+  for value in unit.members {
+    guard value.held.owner.call_scope is Some(scope) else {
+      return Err(ForeignOwner)
     }
-    return issue_original_local_model_effect_artifact(
-      value,
-      materials,
+    outputs.push((scope.plan.task, value.held.output))
+  }
+  let proof = match
+    @publication_host.prepare_client_effect_model_unit_result_evidence(
+      materials.prepared,
       inputs,
       exported,
-      original,
-      definition,
       receipt,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      funding~,
-    )
-  }
-  Err(ForeignExport)
-}
-
-///|
-/// Bind the exported Result to this exact original completed Model output.
-/// Run observation/Invocation come from the retained issuer, not caller wire.
-/// Saved restoration remains a separate authenticated original entrance.
-pub fn issue_original_local_model_effect_artifact(
-  value : LocalModelObservation,
-  materials : @publication_host.ClientEffectRunMaterials,
-  inputs : @strategy.CapturedEffectInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : @publication_host.ClientEffectModelAcquiredEvidence,
-  definition : @publication_host.ClientEffectLocalResultDefinition,
-  receipt : @relation.CompletedRelationExportReceipt,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  funding~ : @publication_host.ClientEffectModelArtifactFunding? = None,
-) -> Result[
-  @publication_host.ClientEffectLocalResultArtifact,
-  @publication_host.ClientEffectLocalResultArtifactIssue,
-] {
-  guard value.issued.state.observation is Some(observation) &&
-    value.issued.state.invocation is Some(invocation) else {
-    return Err(ForeignOwner)
-  }
-  issue_original_local_model_effect_artifact_with_context(
-    value,
-    materials.prepared,
-    inputs,
-    exported,
-    acquired,
-    definition,
-    receipt,
-    @publication_host.client_effect_allowed_run_admission(materials.allowed),
-    materials.run_definition,
-    invocation,
-    observation,
-    max_bytes,
-    max_nodes,
-    max_depth,
-    funding~,
-  )
-}
-
-///|
-/// The installed publisher already retains these original typed contracts.
-/// Require the SAME complete issuer context; do not reconstruct materials or
-/// accept a Source-only invocation in place of the original Model invocation.
-/// Existing artifact admission still binds the actual output/Result/current
-/// custody and full publication tuple. This grants no Store/Effect authority.
-pub fn issue_original_local_model_effect_artifact_with_context(
-  value : LocalModelObservation,
-  owner : @publication_host.PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : @publication_host.ClientEffectModelAcquiredEvidence,
-  definition : @publication_host.ClientEffectLocalResultDefinition,
-  receipt : @relation.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  funding~ : @publication_host.ClientEffectModelArtifactFunding? = None,
-) -> Result[
-  @publication_host.ClientEffectLocalResultArtifact,
-  @publication_host.ClientEffectLocalResultArtifactIssue,
-] {
-  guard original_local_model_observation_current(value.held, value.issued) &&
-    value.held.owner.call_scope is Some(scope) &&
-    @publication_host.client_effect_model_acquired_matches(
       acquired,
-      value.issued.state.compiled,
-      scope,
-      value.body,
-    ) &&
-    @publication.publication_contract_identity(run_definition) ==
-    @publication.publication_contract_identity(value.issued.state.definition) &&
-    value.issued.state.observation is Some(original_observation) &&
-    physical_equal(observation, original_observation) &&
-    value.issued.state.invocation is Some(original_invocation) &&
-    physical_equal(invocation, original_invocation) else {
-    return Err(ForeignOwner)
+      outputs,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let funding : @publication_host.ClientEffectModelArtifactFunding? = funding.map(fund => {
       reserve_measurement: count => {
-        (fund.reserve_measurement)(count) &&
-        original_local_model_observation_current(value.held, value.issued)
+        (fund.reserve_measurement)(count) && current()
       },
-      reserve_bodies: bodies => {
-        (fund.reserve_bodies)(bodies) &&
-        original_local_model_observation_current(value.held, value.issued)
-      },
+      reserve_bodies: bodies => (fund.reserve_bodies)(bodies) && current(),
     },
   )
-  let result = @publication_host.issue_model_client_effect_local_result_artifact(
-    owner,
-    inputs,
-    exported,
-    acquired,
-    value.held.output,
+  let result = @publication_host.issue_client_effect_model_unit_result_artifact(
+    proof,
     definition,
-    receipt,
-    admission,
-    run_definition,
-    invocation,
-    observation,
+    @publication_host.client_effect_allowed_run_admission(materials.allowed),
+    materials.run_definition,
+    Some((invocation, observation)),
     max_bytes,
     max_nodes,
     max_depth,
     funding~,
   )
-  if !original_local_model_observation_current(value.held, value.issued) {
-    return Err(ForeignOwner)
-  }
+  guard current() else { return Err(ForeignOwner) }
   result
 }
 
@@ -477,29 +417,30 @@ fn PreconsumerModelUnitEvidence::for_output(
 }
 
 ///|
-fn PreconsumerModelUnitEvidence::for_result(
+fn PreconsumerModelUnitEvidence::prepare_result_artifact(
   self : Self,
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
   receipt : @relation.CompletedRelationExportReceipt,
-) -> PreconsumerModelUnitEvidence? {
-  for index = self.outputs.length() - 1; index >= 0; index = index - 1 {
-    let output = self.outputs[index]
-    guard self.for_output(output) is Some(value) &&
-      @publication_host.client_effect_model_acquired_matches_unit_export(
-        owner,
-        inputs,
-        value.acquired,
-        exported,
-        value.held.output,
-        receipt,
-      ) else {
-      continue
-    }
-    return Some(value)
+) -> Result[
+  @publication_host.ClientEffectModelUnitResultEvidence,
+  @publication_host.ClientEffectLocalResultArtifactIssue,
+] {
+  guard preconsumer_model_unit_acquired_evidence(self) is Some(_) else {
+    return Err(ForeignOwner)
   }
-  None
+  let outputs = self.outputs.map(output => {
+    (output.scope.plan.task, output.input.held.output)
+  })
+  @publication_host.prepare_preconsumer_effect_model_unit_result_evidence(
+    owner,
+    inputs,
+    exported,
+    receipt,
+    self.group,
+    outputs,
+  )
 }
 
 ///|
@@ -564,53 +505,6 @@ pub fn preconsumer_model_unit_acquisition(
     return None
   }
   Some(unit.group)
-}
-
-///|
-/// Use the one original Model semantic body for its actual completed Unit
-/// Result/suffix. Neither a global Model ObservationSet nor final Run binding
-/// is synthesized before the remaining Models execute.
-pub fn issue_preconsumer_original_model_unit_artifact(
-  value : PreconsumerModelUnitEvidence,
-  owner : @publication_host.PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectLocalUnitInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  definition : @publication_host.ClientEffectLocalResultDefinition,
-  receipt : @relation.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @publication_host.ClientEffectLocalResultArtifact,
-  @publication_host.ClientEffectLocalResultArtifactIssue,
-] {
-  guard preconsumer_model_unit_acquired_evidence(value) is Some(acquired) else {
-    return Err(ForeignOwner)
-  }
-  let result = @publication_host.issue_preconsumer_model_client_effect_unit_result_artifact(
-    owner,
-    inputs,
-    exported,
-    acquired,
-    value.held.output,
-    definition,
-    receipt,
-    admission,
-    value.definition,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-  if !original_host_output_matches(
-      value.held,
-      value.compiled,
-      value.definition,
-      value.plan,
-    ) {
-    return Err(ForeignOwner)
-  }
-  result
 }
 
 ///|

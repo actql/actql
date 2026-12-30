@@ -140,6 +140,84 @@ pub fn captured_operation_input_matches_model(
 }
 
 ///|
+// The positive entries index the supplied Model outputs. A reached Model
+// boundary is negative; a reached local operation is zero. That lets the
+// same bounded walk check both inputs of a JOIN without following a Model's
+// own input a second time.
+fn captured_model_unit_outputs_match_committed_result(
+  run : CapturedDAG,
+  unit : Int32,
+  result : Int32,
+  originals : Array[(Int32, @execution.CompletedOutput)],
+) -> Bool {
+  let graph = run.graph
+  guard !run.stopped &&
+    graph_task_unit_index(graph, result) == Some(unit) &&
+    run.done[result] &&
+    run.lifetimes[result].live else {
+    return false
+  }
+  let visited : Map[Int32, Int32] = Map([])
+  for index, (task, _) in originals {
+    guard !visited.contains(task) &&
+      graph_task_unit_index(graph, task) == Some(unit) &&
+      !graph.is_capture_task(task) else {
+      return false
+    }
+    visited[task] = index + 1
+  }
+  let check = (task, index) => {
+    let output = originals[index - 1].1
+    run.done[task] &&
+    run.lifetimes[task].live &&
+    captured_recorded_output_matches(run, task, output) &&
+    @execution.completed_output_available(output)
+  }
+  if visited.get(result) is Some(index) {
+    guard check(result, index) else { return false }
+    visited[result] = -index
+  } else {
+    visited[result] = 0
+    let mut found = false
+    for index = @graph.graph_data_count(graph) - 1
+        index >= 0
+        index = index - 1 {
+      let edge = @graph.graph_data_at(graph, index).unwrap()
+      if visited.get(edge.consumer) != Some(0) ||
+        graph_task_unit_index(graph, edge.producer) != Some(unit) ||
+        graph.is_capture_task(edge.producer) {
+        continue
+      }
+      guard captured_completed_edge_matches(run, index) is Some(_) else {
+        return false
+      }
+      match visited.get(edge.producer) {
+        Some(origin) if origin > 0 => {
+          guard check(edge.producer, origin) else { return false }
+          visited[edge.producer] = -origin
+          found = true
+        }
+        Some(_) => ()
+        None => visited[edge.producer] = 0
+      }
+    }
+    if !found {
+      return false
+    }
+  }
+  for index, (task, output) in originals {
+    if visited.get(task) == Some(-index - 1) &&
+      (
+        !run.lifetimes[task].live ||
+        !captured_recorded_output_matches(run, task, output)
+      ) {
+      return false
+    }
+  }
+  !run.stopped && run.lifetimes[result].live
+}
+
+///|
 fn captured_completion_derives_from(
   run : CapturedDAG,
   task : Int32,

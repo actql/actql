@@ -536,96 +536,117 @@ pub(all) struct ClientEffectModelArtifactFunding {
 }
 
 ///|
-/// Bind the named Result's exact export to the original completed Model host
-/// output, directly or through its checked serial same-Unit suffix input.
-/// The calling Model owner retains OutputUse/currentness; the captured
-/// Run retains the same Result pin. No individual contribution can enter here
-/// as a whole Unit, and equal rows or another completion are insufficient.
-pub fn issue_model_client_effect_local_result_artifact(
+/// One named Result borrows its whole Model Unit's acquisition and the
+/// original completion of each Model. The Result's committed edges, not the
+/// order of those Models, decide which outputs form its provenance.
+struct ClientEffectModelUnitResultEvidence {
+  owner : PreparedClientEffectComputation
+  custody : ClientEffectLocalArtifactCustody
+  exported : @strategy.CapturedEffectLocalResultExport
+  receipt : @execution.CompletedRelationExportReceipt
+  unit : ClientEffectModelUnitAcquisition
+  outputs : Array[(Int32, @execution.CompletedOutput)]
+}
+
+///|
+pub fn ClientEffectModelUnitResultEvidence::acquisition(
+  self : Self,
+) -> ClientEffectModelAcquiredEvidence {
+  self.unit.acquired
+}
+
+///|
+pub fn ClientEffectModelUnitResultEvidence::current(self : Self) -> Bool {
+  let unit = self.unit
+  let invocation = unit.acquired.invocation
+  let observations = unit.observations
+  if self.outputs.length() != observations.members.length() ||
+    !effect_unit_export_matches_owner(
+      self.owner,
+      self.custody,
+      invocation,
+      self.exported,
+    ) {
+    return false
+  }
+  for index, (task, _) in self.outputs {
+    if task != observations.members[index].0.plan.task {
+      return false
+    }
+  }
+  observations.current() &&
+  observations.matches_original_roots(unit.acquired.call_scope) &&
+  @strategy.captured_effect_model_unit_result_matches(
+    self.exported,
+    self.owner.graph,
+    invocation.unit,
+    self.outputs,
+    self.receipt,
+  )
+}
+
+///|
+fn require_client_effect_model_unit_result_evidence(
+  value : ClientEffectModelUnitResultEvidence,
+) -> Result[
+  ClientEffectModelUnitResultEvidence,
+  ClientEffectLocalResultArtifactIssue,
+] {
+  if value.current() {
+    Ok(value)
+  } else {
+    Err(ForeignExport)
+  }
+}
+
+///|
+pub fn prepare_client_effect_model_unit_result_evidence(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : ClientEffectModelAcquiredEvidence,
-  expected_output : @execution.CompletedOutput,
-  definition : ClientEffectLocalResultDefinition,
   receipt : @execution.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  run_invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  funding~ : ClientEffectModelArtifactFunding? = None,
+  unit : ClientEffectModelUnitAcquisition,
+  outputs : Array[(Int32, @execution.CompletedOutput)],
 ) -> Result[
-  ClientEffectLocalResultArtifact,
+  ClientEffectModelUnitResultEvidence,
   ClientEffectLocalResultArtifactIssue,
 ] {
-  build_model_client_effect_local_result_artifact(
+  require_client_effect_model_unit_result_evidence({
     owner,
-    EffectInputs(inputs),
+    custody: EffectInputs(inputs),
     exported,
-    acquired,
-    expected_output,
-    definition,
     receipt,
-    admission,
-    run_definition,
-    Some((run_invocation, observation)),
-    max_bytes,
-    max_nodes,
-    max_depth,
-    funding~,
-  )
+    unit,
+    outputs,
+  })
 }
 
 ///|
-/// Semantic Artifact of the actual completed Model Unit, before later Models.
-/// The original Unit pins, full CallScope and output/suffix receipt remain the
-/// issuer's custody. Final Run publication is unbound until its real completion.
-pub fn issue_preconsumer_model_client_effect_unit_result_artifact(
+pub fn prepare_preconsumer_effect_model_unit_result_evidence(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : ClientEffectModelAcquiredEvidence,
-  expected_output : @execution.CompletedOutput,
-  definition : ClientEffectLocalResultDefinition,
   receipt : @execution.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  unit : ClientEffectModelUnitAcquisition,
+  outputs : Array[(Int32, @execution.CompletedOutput)],
 ) -> Result[
-  ClientEffectLocalResultArtifact,
+  ClientEffectModelUnitResultEvidence,
   ClientEffectLocalResultArtifactIssue,
 ] {
-  build_model_client_effect_local_result_artifact(
+  require_client_effect_model_unit_result_evidence({
     owner,
-    AcquiredUnit(inputs),
+    custody: AcquiredUnit(inputs),
     exported,
-    acquired,
-    expected_output,
-    definition,
     receipt,
-    admission,
-    run_definition,
-    None,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
+    unit,
+    outputs,
+  })
 }
 
 ///|
-fn build_model_client_effect_local_result_artifact(
-  owner : PreparedClientEffectComputation,
-  custody : ClientEffectLocalArtifactCustody,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : ClientEffectModelAcquiredEvidence,
-  expected_output : @execution.CompletedOutput,
+pub fn issue_client_effect_model_unit_result_artifact(
+  original : ClientEffectModelUnitResultEvidence,
   definition : ClientEffectLocalResultDefinition,
-  receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
   final_context : (
@@ -640,15 +661,15 @@ fn build_model_client_effect_local_result_artifact(
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
 ] {
-  let invocation = acquired.invocation
-  if !effect_unit_export_matches_owner(owner, custody, invocation, exported) {
-    return Err(ForeignOwner)
-  }
-  if !model_result_original_export_matches(
-      owner, custody, exported, acquired, expected_output, receipt,
-    ) {
+  if !original.current() {
     return Err(ForeignExport)
   }
+  let owner = original.owner
+  let custody = original.custody
+  let exported = original.exported
+  let acquired = original.acquisition()
+  let receipt = original.receipt
+  let invocation = acquired.invocation
   let borrow = @strategy.captured_effect_local_result_borrow(
     @strategy.captured_effect_local_result_export_result(exported),
   )
@@ -671,11 +692,7 @@ fn build_model_client_effect_local_result_artifact(
       if !(fund.reserve_measurement)(relation_count) {
         return Err(Evidence(IssuanceEncoding))
       }
-      guard custody is EffectInputs(inputs) &&
-        model_result_original_export_matches(
-          owner, custody, exported, acquired, expected_output, receipt,
-        ) &&
-        @strategy.captured_effect_local_result_export_retained(inputs, exported) else {
+      if !original.current() {
         return Err(ForeignExport)
       }
       let relations = match effect_model_acquired_relation_cids(acquired) {
@@ -729,18 +746,13 @@ fn build_model_client_effect_local_result_artifact(
       if !(fund.reserve_bodies)(bodies) {
         return Err(Evidence(IssuanceEncoding))
       }
-      if !model_result_original_export_matches(
-          owner, custody, exported, acquired, expected_output, receipt,
-        ) ||
-        !@strategy.captured_effect_local_result_export_retained(
-          inputs, exported,
-        ) {
+      if !original.current() {
         return Err(ForeignExport)
       }
       Some(relations)
     }
   }
-  finish_effect_unit_artifact(
+  let artifact = finish_effect_unit_artifact(
     acquired,
     effect_model_acquired_relation_cids,
     measured_relations,
@@ -756,6 +768,8 @@ fn build_model_client_effect_local_result_artifact(
     max_nodes,
     max_depth,
   )
+  guard original.current() else { return Err(ForeignExport) }
+  artifact
 }
 
 ///|
@@ -812,56 +826,6 @@ fn model_result_original_export_matches(
         )
     }
   }
-}
-
-///|
-pub fn client_effect_model_acquired_matches_export(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  acquired : ClientEffectModelAcquiredEvidence,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  expected_output : @execution.CompletedOutput,
-  receipt : @execution.CompletedRelationExportReceipt,
-) -> Bool {
-  effect_unit_export_matches_owner(
-    owner,
-    EffectInputs(inputs),
-    acquired.invocation,
-    exported,
-  ) &&
-  model_result_original_export_matches(
-    owner,
-    EffectInputs(inputs),
-    exported,
-    acquired,
-    expected_output,
-    receipt,
-  )
-}
-
-///|
-pub fn client_effect_model_acquired_matches_unit_export(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectLocalUnitInputs,
-  acquired : ClientEffectModelAcquiredEvidence,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  expected_output : @execution.CompletedOutput,
-  receipt : @execution.CompletedRelationExportReceipt,
-) -> Bool {
-  effect_unit_export_matches_owner(
-    owner,
-    AcquiredUnit(inputs),
-    acquired.invocation,
-    exported,
-  ) &&
-  model_result_original_export_matches(
-    owner,
-    AcquiredUnit(inputs),
-    exported,
-    acquired,
-    expected_output,
-    receipt,
-  )
 }
 
 ///|

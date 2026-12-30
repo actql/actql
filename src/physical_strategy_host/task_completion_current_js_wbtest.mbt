@@ -632,9 +632,12 @@ test "completed JOIN keeps both exact producer ports through the same proof" {
 }
 
 ///|
+let task_completion_same_unit_join_program =
+  #|{"version":"actql/0.1","id":"boundary.ready-operation-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+
+///|
 test "ready and active operations prove model lineage from the exact DAG ports" {
-  let program =
-    #|{"version":"actql/0.1","id":"boundary.ready-operation-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","join":{"kind":"inner","with":"b","on":[{"left":"n","right":"n"}],"select":{"n":"left.n"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let program = task_completion_same_unit_join_program
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let graph = task_completion_fixture_graph(program~, tasks=Some(3))
   assert_eq(graph_task_selected_step(graph, 2), Some(2))
@@ -771,6 +774,95 @@ test "ready and active operations prove model lineage from the exact DAG ports" 
   settle_task_execution(run, execution, true).unwrap()
   assert_true(retire_captured_task_outputs(run))
   assert_false(proves(0, first, 0, outputs[0], 8))
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
+}
+
+///|
+test "one completed Unit Result authenticates both joined producer ports" {
+  let load = task_completion_fixture_require(task_completion_fixture_url())
+  let graph = task_completion_fixture_graph(
+    program=task_completion_same_unit_join_program,
+    tasks=Some(3),
+  )
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 3,
+    holdings: 3,
+    transfer_bytes: 4096L,
+    retained_bytes: 262144L,
+    execution_bytes: 262144L,
+  }).unwrap()
+  let run = open_source_free_dag(graph, ledger).unwrap()
+  retain_completion_receipts_for_fixture(run)
+  let targets = [@pipeline.Step(0), @pipeline.Step(1)]
+  let completion = task_completion_fixture_sequence(load, graph, 0, [], targets)
+  let outputs = targets.map(target => {
+    @execution.completed_output(completion, target).unwrap()
+  })
+  let commit = (task, output) => {
+    let reservation = @resources.reserve_attempt(ledger, 0L, 64L, 32L).unwrap()
+    let holding = @resources.retain_allocation(ledger, reservation, 64L).unwrap()
+    @resources.consume_reserved_attempt(ledger, reservation).unwrap()
+    commit_materialized_task_output(
+      run,
+      task,
+      output,
+      holding,
+      ForeignCandidate,
+      reservation,
+      64L,
+      0L,
+    ).unwrap()
+  }
+  for task, output in outputs {
+    commit(task, output)
+  }
+  let originals = [(0, outputs[0]), (1, outputs[1])]
+  assert_false(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+  )
+  let left = captured_task_input(run, 2, 16, 4096, input_index=0).unwrap()
+  let right = captured_task_input(run, 2, 16, 4096, input_index=1).unwrap()
+  let target = @pipeline.Step(2)
+  let output = @execution.completed_output(
+    task_completion_fixture_sequence(load, graph, 2, [left, right], [target]),
+    target,
+  ).unwrap()
+  commit(2, output)
+  assert_true(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+  )
+  assert_true(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, [
+      (1, outputs[1]),
+      (0, outputs[0]),
+    ]),
+  )
+  assert_false(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, [
+      (0, outputs[0]),
+      (1, outputs[0]),
+    ]),
+  )
+  let denied = @execution.restrict_completed_output(outputs[1], () => false)
+  let revoked = [(0, outputs[0]), (1, denied)]
+  assert_true(
+    captured_model_unit_outputs_match_committed_result(run, 0, 0, revoked),
+  )
+  assert_false(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, revoked),
+  )
+  let original = run.lifetimes[2].completion.unwrap()
+  run.lifetimes[2].completion = Some({ ..original, committed_inputs: Some(1), })
+  assert_false(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+  )
+  run.lifetimes[2].completion = Some(original)
+  assert_true(retire_captured_task_outputs(run))
+  assert_false(
+    captured_model_unit_outputs_match_committed_result(run, 0, 2, originals),
+  )
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
 }
