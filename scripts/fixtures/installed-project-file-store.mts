@@ -137,11 +137,11 @@ try {
     const rows = observeAvailability || conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(row => {
       const contentCid = row.content.metadata.content_cid;
       const size_bytes = Number(row.size_bytes);
-      return format === 'sql'
+      return 'path' in row
         ? {path: row.path, contentCid, size_bytes}
         : {name: row.name, contentCid, size_bytes, row_count: Number(row.row_count)};
     });
-    if (format === 'sql') rows?.sort((left, right) => left.path.localeCompare(right.path));
+    if (rows?.length > 1) rows.sort((left, right) => left.path.localeCompare(right.path));
     answer = {ref: run.ref, state, rows, starts};
   }
 } catch (issue) {
@@ -477,7 +477,7 @@ export async function checkInstalledProjectFileStore(
   assertCombinedProjectFileStore(directory);
   const attempts = observeProjectFileStoreAttempts(directory, ref);
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
-    authored.inputs.map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
+    ('capturedContents' in authored ? authored.capturedContents : authored.inputs).map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
   const beforeApproval = await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
   if (capacityBoundary === 'exact') {
     const [privateBytes, ...otherPayloads] = observeProjectFileStoreSealedPayloadBytes(directory);
@@ -770,11 +770,11 @@ export async function checkInstalledProjectFileStore(
       rows = result.stdout.trimEnd().split('\n').map(line => {
         const row = JSON.parse(line);
         const contentCid = row.content.metadata.content_cid;
-        return sql
+        return 'path' in row
           ? {path: row.path, contentCid, size_bytes: Number(row.size_bytes)}
           : {name: row.name, contentCid, size_bytes: row.size_bytes, row_count: row.row_count};
       });
-      if (sql) rows.sort((left, right) => {
+      if (rows.length > 1) rows.sort((left, right) => {
         assert('path' in left && 'path' in right);
         return left.path.localeCompare(right.path);
       });

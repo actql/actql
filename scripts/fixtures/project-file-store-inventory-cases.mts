@@ -90,10 +90,23 @@ export function projectFileStoreMembers17() {
   return projectFileStoreMembers(17);
 }
 
+function projectFileStoreSerializedListing() {
+  const original = Object.freeze({path:'entry.txt', body:'not the serialized body'});
+  const body = JSON.stringify({path:original.path}) + '\n';
+  return Object.freeze({name:'project-file-store-serialized-listing',format:'sql' as const,
+    source:"SELECT path FROM LIST_FILES(source) " +
+      "|> SERIALIZE FORMAT JSONL ORDER BY path OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512) " +
+      "|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)",
+    inputs:Object.freeze([original]), capturedContents:Object.freeze([]),
+    expectedWrites:1,expectedDefinitions:1,resultName:'answer',
+    expectedProjection:Object.freeze([Object.freeze({name:'one.jsonl',size_bytes:Buffer.byteLength(body),row_count:1})]),
+    expectedFiles:Object.freeze([Object.freeze({path:'one.jsonl',body})])});
+}
+
 export function projectFileStoreOrdinaryCases() {
   const one = projectFileStoreMember1();
   return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
-    projectFileStoreEmptyContent(), projectFileStoreKeyedSource(),
+    projectFileStoreEmptyContent(), projectFileStoreKeyedSource(), projectFileStoreSerializedListing(),
     {...one, name: one.name + '-conflict', conflict: true},
     {...one, name: one.name + '-without-write', refuse: true}];
 }
