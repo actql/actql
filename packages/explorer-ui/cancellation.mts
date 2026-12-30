@@ -1,9 +1,8 @@
 import type * as Public from './cancellation.js';
 type Original = Public.OriginalCancellation;
 interface ObservationFields {state?:unknown;original?:{cancelRef?:unknown;attemptRef?:unknown};outcome?:unknown}
-import {validCancellationRef, validOperationAttemptRef, validCancellationAttempt} from '@actql/client-wire';
+import {sameRunTarget, validCancellationRef, validOperationAttemptRef, validCancellationAttempt} from '@actql/client-wire';
 const reject:()=>never=()=>{throw Object.assign(new Error('ExplorerInvalidCancellation'),{code:'ExplorerInvalidCancellation'});};
-const sameRun=(a:Original['cancelRef'],b:Original['cancelRef'])=>(['namespaceId','authorityScopeCid','runDefinitionCid'] as const).every(key=>a?.[key]===b?.[key]);
 
 // Retain exact Client-owned identities before dispatch. These are references,
 // not a cancellation admission, permission, new revision or physical-stop ACK.
@@ -24,7 +23,7 @@ export function validCancellationObservation(value:unknown, original:unknown):va
   let saved,expected;try{saved=captureCancellation((value as ObservationFields).original?.cancelRef,(value as ObservationFields).original?.attemptRef);
     expected=captureCancellation((original as ObservationFields['original'])?.cancelRef,(original as ObservationFields['original'])?.attemptRef);}catch{return false;}
   const a=saved,b=expected;
-  if (!sameRun(a.cancelRef,b.cancelRef) || a.cancelRef.cancelId!==b.cancelRef.cancelId ||
+  if (!sameRunTarget(a.cancelRef,b.cancelRef) || a.cancelRef.cancelId!==b.cancelRef.cancelId ||
       a.cancelRef.expectedRevision!==b.cancelRef.expectedRevision ||
       a.attemptRef.attemptId!==b.attemptRef.attemptId || a.attemptRef.operation!==b.attemptRef.operation) return false;
   return (value as ObservationFields).state==='unknown'||validCancellationAttempt((value as ObservationFields).outcome,saved.cancelRef,saved.attemptRef);

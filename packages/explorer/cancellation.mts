@@ -1,13 +1,12 @@
 import {validCancellationRef, validCancellationAttempt, validCancellationLookup} from '@actql/client-wire';
 import {captureCancellation} from '@actql/explorer-ui/cancellation';
-import type {Client, RunReference} from '@actql/sdk';
+import type {Client} from '@actql/sdk';
 import type {WireCancellationLookup} from '@actql/client-wire';
 import type {ReadTicket} from '@actql/explorer-ui/read-model';
 import type {CancellationObservation} from '@actql/explorer-ui/cancellation';
 
 export {captureCancellation,validCancellationObservation} from '@actql/explorer-ui/cancellation';
 const reject:()=>never=()=>{throw Object.assign(new Error('ExplorerInvalidCancellation'),{code:'ExplorerInvalidCancellation'});};
-const sameRun=(a:RunReference,b:RunReference)=>(['namespaceId','authorityScopeCid','runDefinitionCid'] as const).every(key=>a?.[key]===b?.[key]);
 
 export async function requestExistingCancellation(client: Pick<Client,'attach'>, original: {cancelRef: unknown; attemptRef: unknown}, ticket: ReadTicket): Promise<CancellationObservation> {
   const {cancelRef,attemptRef}=captureCancellation(original.cancelRef,original.attemptRef);
@@ -39,7 +38,6 @@ export async function lookupExistingCancellation(client: Pick<Client,'attach'>, 
   if (typeof run.lookupCancellation !== 'function') throw Object.assign(new Error('ExplorerCapabilityUnavailable'),
     {code:'ExplorerCapabilityUnavailable'});
   const answer=structuredClone(await run.lookupCancellation(cancelRef));ticket.assertCurrent();
-  if (!validCancellationLookup(answer,cancelRef) ||
-      answer.kind==='found' && !sameRun(answer.cancellation.ref,ref)) reject();
+  if (!validCancellationLookup(answer,cancelRef)) reject();
   return answer;
 }

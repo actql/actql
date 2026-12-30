@@ -12,7 +12,7 @@ interface SnapshotFields {
 }
 type HistoryOwner = Extract<Model['histories'],{state:'observed'}>['owners'][number];
 
-import {validRunRef, validWireRunViewShape, validOwnerObservations,
+import {sameRunTarget, validRunReferenceView, validRunRef, validWireRunViewShape, validOwnerObservations,
   withinResultDescriptionLimits} from '@actql/client-wire';
 import {ExplorerReadError} from './presentation-limits.mjs';
 
@@ -20,8 +20,6 @@ import {ExplorerReadError} from './presentation-limits.mjs';
 export const runObservationLimits = Object.freeze({maxEntries: 32,
   maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64});
 const refuse:()=>never = () => {throw new ExplorerReadError('ExplorerInvalidRunObservation');};
-const sameRef = (a:RunReference, b:RunReference) => (['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const)
-  .every(key => a[key] === b[key]);
 const frozen = <T,>(value:T):T => {
   if (value !== null && typeof value === 'object') {
     for (const child of Object.values(value)) frozen(child);
@@ -66,7 +64,7 @@ function historyModel(owners:WireOwnerObservations|null, ref:RunReference):Model
 // neither seals a new identity nor joins Owner history to logical steps.
 export function runObservationModel(view:WireRunView, owners:WireOwnerObservations|null, ref:RunReference):Model {
   if (!validRunRef(ref) || !withinResultDescriptionLimits(view, runObservationLimits) ||
-      !validWireRunViewShape(view) || !sameRef(view.run_ref, ref) ||
+      !validRunReferenceView(view, ref, validWireRunViewShape) ||
       owners !== null && !validOwnerObservations(owners, ref, runObservationLimits)) refuse();
   const state = view.run_state, legacy = state.legacy_state;
   const resultAvailability:Model['resultAvailability'] = legacy === undefined ? unavailable() : {
@@ -109,7 +107,7 @@ export function runObservationModel(view:WireRunView, owners:WireOwnerObservatio
 // Plan. The number identifies its presentation position, never an operation.
 export function observedPlanStep(...[observation, ref, plan]: Parameters<typeof Public.observedPlanStep>) {
   const boundary = observation?.run.boundary;
-  if (!plan || !ref || !observation || !boundary?.step_id || !sameRef(observation.runRef, ref) ||
+  if (!plan || !ref || !observation || !boundary?.step_id || !sameRunTarget(observation.runRef, ref) ||
       observation.planBinding.compiledPlanCid !== plan.compiledPlanCid ||
       observation.planBinding.logicalMapCid !== plan.logicalMapCid) return undefined;
   const index = plan.nodes.findIndex(node => node.id === boundary.step_id);

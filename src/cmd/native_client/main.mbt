@@ -240,7 +240,7 @@ fn cancellation_request(request_wire : Bytes) -> (Json, Json?)? {
 }
 
 ///|
-fn cancellation_reader() -> @wire_policy.CancellationReader[Json] {
+fn reply_fields() -> @wire_policy.ReplyFields[Json] {
   {
     field: (item, key) => {
       if item is Object(fields) {
@@ -263,6 +263,16 @@ fn cancellation_reader() -> @wire_policy.CancellationReader[Json] {
         None
       }
     },
+  }
+}
+
+///|
+fn cancellation_reader() -> @wire_policy.CancellationReader[Json] {
+  let read = reply_fields()
+  {
+    field: read.field,
+    text: read.text,
+    number: read.number,
     valid_reference: wire_cancellation_ref_shape,
     valid_outcome: wire_cancellation_shape,
   }
@@ -436,75 +446,24 @@ fn valid_submission_ref(value : Json) -> Bool {
 }
 
 ///|
-fn valid_original_submission_reply(
-  value : Json,
-  expected : Json,
-  intent_cid : Json?,
-  unresolved_history : Json?,
-  selected : Json,
-  lookup : Bool,
-) -> Bool {
-  if lookup {
-    if !wire_submission_lookup_shape(value) {
-      return false
-    }
-  } else if !wire_submission_outcome_shape(value) {
-    return false
-  }
-  guard value is Object(fields) &&
-    valid_submission_ref(expected) &&
-    fields.get("submissionRef") == Some(expected) else {
-    return false
-  }
-  if !lookup && fields.get("intentCid") != intent_cid {
-    return false
-  }
-  let history = fields.get("unresolvedHistory")
-  // A submit reply cannot introduce an acknowledgement the caller never sent.
-  // Readonly lookup may return the original saved link, bound to this epoch.
-  if !lookup && history != unresolved_history {
-    return false
-  }
-  if history is Some(value) {
-    guard wire_submission_restart_shape(value) &&
-      value is Object(restart) &&
-      restart.get("submissionRef") is Some(original) &&
-      valid_submission_ref(original) &&
-      original is Object(old_reference) &&
-      old_reference.get("epoch") is Some(Object(old_epoch)) &&
-      expected is Object(fresh_reference) &&
-      fresh_reference.get("epoch") is Some(Object(fresh_epoch)) &&
-      old_epoch.get("expiresAt") is Some(Number(old_expiry, ..)) &&
-      fresh_epoch.get("expiresAt") is Some(Number(fresh_expiry, ..)) else {
-      return false
-    }
-    if old_epoch.get("authorityScopeCid") !=
-      fresh_epoch.get("authorityScopeCid") ||
-      old_expiry >= fresh_expiry {
-      return false
-    }
-  }
-  match json_text(fields, "kind") {
-    Some("ready") => {
-      guard fields.get("admission") is Some(admission) &&
-        wire_admission(admission, selected) &&
-        admission is Object(admitted) &&
-        admitted.get("ref") is Some(Object(run)) &&
-        expected is Object(reference) &&
-        reference.get("epoch") is Some(Object(epoch)) else {
-        return false
-      }
-      run.get("authorityScopeCid") == epoch.get("authorityScopeCid")
-    }
-    Some("held") => {
-      guard fields.get("held") is Some(held) &&
-        expected is Object(reference) &&
-        json_text(reference, "nonce") is Some(nonce) else {
-        return false
-      }
-      wire_held(held, nonce) && wire_connection_shape(selected)
-    }
-    _ => true
+fn submission_reader() -> @wire_policy.SubmissionReader[Json] {
+  let read = reply_fields()
+  {
+    read,
+    reference: valid_submission_ref,
+    restart: (link, fresh) => {
+      wire_submission_restart_shape(link) &&
+      (read.field)(link, "submissionRef") is Some(previous) &&
+      valid_submission_ref(previous) &&
+      read.restart(previous, fresh)
+    },
+    valid_attempt: wire_operation_attempt_ref_shape,
+    connection: wire_connection_shape,
+    admission: wire_admission,
+    held: wire_held,
+    check: wire_check_outcome_shape,
+    valid_outcome: wire_submission_outcome_shape,
+    valid_lookup: wire_submission_lookup_shape,
   }
 }
 
@@ -521,31 +480,21 @@ fn valid_submission_reply(
     request_fields.get("submissionRef") is Some(expected) else {
     return false
   }
-  let intent_cid = request_fields.get("intentCid")
-  let unresolved_history = request_fields.get("unresolvedHistory")
+  let reader = submission_reader()
   if lookup {
-    return valid_original_submission_reply(
-      value, expected, intent_cid, unresolved_history, selected, true,
-    )
+    return reader.lookup(value, selected, expected)
   }
-  guard wire_submission_attempt_shape(value) &&
-    value is Object(fields) &&
-    fields.get("attemptRef") == request_fields.get("attemptRef") &&
-    fields.get("attemptRef") is Some(Object(attempt)) &&
-    json_text(attempt, "operation") == Some("submit") else {
-    return false
-  }
-  if fields.get("outcome") is Some(original) {
-    return valid_original_submission_reply(
-      original, expected, intent_cid, unresolved_history, selected, false,
-    )
-  }
-  if json_text(fields, "kind") == Some("refused") &&
-    json_text(fields, "reason") == Some("authorization") {
-    return true
-  }
-  fields.get("submissionRef") == Some(expected) &&
-  fields.get("intentCid") == intent_cid
+  wire_submission_attempt_shape(value) &&
+  json_text(request_fields, "intentCid") is Some(intent) &&
+  request_fields.get("attemptRef") is Some(attempt) &&
+  reader.attempt(
+    value,
+    selected,
+    expected,
+    intent,
+    attempt,
+    request_fields.get("unresolvedHistory"),
+  )
 }
 
 ///|
@@ -575,39 +524,15 @@ fn valid_named_submission_reply(
 ) -> Bool {
   let text = @utf8.decode(request_wire) catch { _ => return false }
   let request = @json.parse(text) catch { _ => return false }
-  guard wire_named_submission_attempt_shape(value) &&
-    wire_connection_shape(selected) &&
-    request is Object(request_fields) &&
-    json_text(request_fields, "requestName") is Some(name) &&
-    valid_native_submission_name(name) &&
-    request_fields.get("submissionRef") is Some(candidate) &&
-    valid_submission_ref(candidate) &&
-    candidate is Object(candidate_ref) &&
-    candidate_ref.get("epoch") is Some(Object(candidate_epoch)) &&
-    value is Object(fields) &&
-    fields.get("requestName") == request_fields.get("requestName") &&
-    fields.get("intentCid") == request_fields.get("intentCid") &&
-    fields.get("attemptRef") == request_fields.get("attemptRef") else {
-    return false
-  }
-  if json_text(fields, "kind") != Some("observed") {
-    return true
-  }
-  guard fields.get("outcome") is Some(outcome) &&
-    outcome is Object(observation) &&
-    observation.get("submissionRef") is Some(original) &&
-    original is Object(reference) &&
-    reference.get("epoch") is Some(Object(epoch)) &&
-    epoch.get("authorityScopeCid") == candidate_epoch.get("authorityScopeCid") else {
-    return false
-  }
-  valid_original_submission_reply(
-    outcome,
-    original,
-    request_fields.get("intentCid"),
-    None,
-    selected,
-    json_text(observation, "kind") == Some("unresolvable"),
+  wire_named_submission_attempt_shape(value) &&
+  request is Object(fields) &&
+  json_text(fields, "requestName") is Some(name) &&
+  valid_native_submission_name(name) &&
+  fields.get("submissionRef") is Some(candidate) &&
+  json_text(fields, "intentCid") is Some(intent) &&
+  fields.get("attemptRef") is Some(attempt) &&
+  submission_reader().named_attempt(
+    value, selected, name, candidate, intent, attempt,
   )
 }
 

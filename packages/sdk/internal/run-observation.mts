@@ -10,7 +10,7 @@ import {canonicalContentCid, selfCidMatches, planIdentityMatches, explanationFac
   createRunObservation, prepareRunResumeCommand, resolveRunCancellationRevision}
   from './client-observation.generated.mjs';
 import {validStaticExplanationBinding, defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
-  validCancellationLookup, validCancellationRef, validClientBody,
+  sameRunTarget, validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
   validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
   validRunReferenceView, validRunSampleReference, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
@@ -340,9 +340,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
           const capturedReference = captureResponse(reference);
           if (!validCancellationRef(capturedReference)) fail('InvalidCancellationReference');
           cancelRef = freezeInput(capturedReference);
-          if (['namespaceId', 'authorityScopeCid', 'runDefinitionCid'].some(key => cancelRef[key as keyof RunReference] !== ref[key as keyof RunReference])) {
-            fail('InvalidCancellationReference');
-          }
+          if (!sameRunTarget(cancelRef, ref)) fail('InvalidCancellationReference');
         } catch { fail('InvalidCancellationReference'); }
         const context = freezeInput({ref: {...ref}, cancelRef});
         let response;

@@ -1,8 +1,5 @@
 ///|
-fn cancellation_reader(
-  valid_ref : (WireValue) -> Bool,
-  valid_reply : (WireValue) -> Bool,
-) -> @policy.CancellationReader[WireValue] {
+fn reply_fields() -> @policy.ReplyFields[WireValue] {
   {
     field: (item, key) => {
       let part = optional_wire_field(item, key)
@@ -28,6 +25,19 @@ fn cancellation_reader(
         None
       }
     },
+  }
+}
+
+///|
+fn cancellation_reader(
+  valid_ref : (WireValue) -> Bool,
+  valid_reply : (WireValue) -> Bool,
+) -> @policy.CancellationReader[WireValue] {
+  let read = reply_fields()
+  {
+    field: read.field,
+    text: read.text,
+    number: read.number,
     valid_reference: valid_ref,
     valid_outcome: valid_reply,
   }
@@ -72,4 +82,15 @@ pub fn wire_cancellation_attempt(
   valid_reply : (WireValue) -> Bool,
 ) -> Bool {
   cancellation_reader(valid_ref, valid_reply).attempt(value, expected, attempt)
+}
+
+///|
+#export_name("wireCancellationTarget")
+pub fn wire_cancellation_target(
+  value : WireValue,
+  expected : WireValue,
+  valid_ref : (WireValue) -> Bool,
+  valid_reply : (WireValue) -> Bool,
+) -> Bool {
+  cancellation_reader(valid_ref, valid_reply).same_target(value, expected)
 }

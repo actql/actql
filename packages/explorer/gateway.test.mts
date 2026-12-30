@@ -135,6 +135,28 @@ test('the browser reads the retained Relation for its exact original Run and por
   } finally {release(); source.close(); await h.gateway.close();}
 });
 
+test('Explorer refuses a prepared Resume for a different Run before sending it', async t => {
+  let prepared = 0;
+  const h = harness({allowDebugResume: true, client: {attach(original) {
+    assert.deepEqual(original, ref);
+    return {
+      prepareResume({operationId, expectedRevision, until}) {
+        prepared++;
+        return {version: 'actql-control-command/0.1', operation: 'resume',
+          run_ref: {...original, namespaceId: 'another'}, operation_id: operationId,
+          expected_control_revision: expectedRevision, self_cid: 'sha256:' + 'a'.repeat(64),
+          interval: {until, guards: null}};
+      },
+      resume() { assert.fail('no Resume for a foreign Run'); },
+    };
+  }}});
+  t.after(() => h.gateway.close());
+  const response = await h.read('prepare-resume',
+    {ref, operationId: 'original-step', expectedRevision: 7, until: 'step'}, await h.connect());
+  assert.equal(prepared, 1);
+  assert.equal(response.status, 409);
+});
+
 test('Explorer Resume preserves the original lookup after lost reply and distinguishes revision conflict', async t => {
   const cid = 'sha256:' + 'a'.repeat(64);
   const commands: WireControlCommand[] = [], requests: string[] = [];

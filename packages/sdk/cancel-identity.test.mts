@@ -192,8 +192,9 @@ test('exact cancellation lookup rejects a changed operation without dispatching'
     cancelRef: {...cancelRef, expectedRevision: 20}}}));
   await assert.rejects(f.run.lookupCancellation(cancelRef), {code: 'InvalidHostCancellationLookup'});
   assert.equal(f.calls.filter(call => call.operation === 'cancel').length, 0);
-  await assert.rejects(f.run.lookupCancellation({...cancelRef, runDefinitionCid: cid('f')}),
-    {code: 'InvalidCancellationReference'});
+  for (const change of [{namespaceId: 'namespace-b'}, {authorityScopeCid: cid('f')}, {runDefinitionCid: cid('f')}]) {
+    await assert.rejects(f.run.lookupCancellation({...cancelRef, ...change}), {code: 'InvalidCancellationReference'});
+  }
   assert.equal(f.calls.filter(call => call.operation === 'lookup-cancellation').length, 1);
 });
 

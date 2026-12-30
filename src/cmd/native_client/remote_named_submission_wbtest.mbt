@@ -29,6 +29,20 @@ test "Native named submission retains an earlier scoped original and refuses for
     original.get("epoch") is Some(Object(epoch)) else {
     fail("invalid fixture")
   }
+  let prior_epoch = epoch.copy()
+  prior_epoch["notBefore"] = 500
+  prior_epoch["expiresAt"] = 1500
+  outcome["unresolvedHistory"] = {
+    "submissionRef": { "epoch": Json::object(prior_epoch), "nonce": "prior" },
+    "acknowledgement": "possible_prior_execution_and_effects",
+  }
+  assert_true(valid_named_submission_reply(response, request_wire, connection))
+  prior_epoch["expiresAt"] = 2000
+  assert_false(valid_named_submission_reply(response, request_wire, connection))
+  prior_epoch["expiresAt"] = 1500
+  prior_epoch["authorityScopeCid"] = Json::string("sha256:" + "0".repeat(64))
+  assert_false(valid_named_submission_reply(response, request_wire, connection))
+  outcome.remove("unresolvedHistory")
   let name = fields["requestName"]
   fields["requestName"] = Json::string("other-query")
   assert_false(valid_named_submission_reply(response, request_wire, connection))

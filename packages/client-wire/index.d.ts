@@ -331,6 +331,7 @@ export declare function validCancellation(value: unknown,
 export declare function resumeControlOperationRef(command: WireControlCommand): WireControlOperationRef;
 export declare function validControlOperationLookup(value: unknown,
   operationRef: WireControlOperationRef): value is WireControlOperationLookup;
+export declare function sameRunTarget(value: WireRunRef, expected: WireRunRef | undefined): boolean;
 export declare function validCancellationLookup(value: unknown,
   expected: WireCancellationRef): value is WireCancellationLookup;
 

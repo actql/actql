@@ -153,6 +153,8 @@ pub fn wire_cancellation_lookup(WireValue, WireValue, (WireValue) -> Bool, (Wire
 
 pub fn wire_cancellation_outcome(WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
 
+pub fn wire_cancellation_target(WireValue, WireValue, (WireValue) -> Bool, (WireValue) -> Bool) -> Bool
+
 pub fn wire_checkpoint_page(WireValue, Double, WireValue, (WireValue) -> Bool) -> Bool
 
 pub fn wire_control_lookup(WireValue, WireValue) -> Bool

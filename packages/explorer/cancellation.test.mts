@@ -25,6 +25,16 @@ test('cancellation captures exact identities and dispatches once without status 
   assert(!Object.hasOwn(answer,'physicalStop'));
 });
 
+test('a cancellation observation belongs only to the selected Run', () => {
+  const observation = {state: 'unknown', original: original()};
+  for (const change of [{namespaceId: 'other'}, {authorityScopeCid: ref.runDefinitionCid},
+    {runDefinitionCid: ref.authorityScopeCid}]) {
+    const other = original();
+    Object.assign(other.cancelRef, change);
+    assert.equal(validCancellationObservation(observation, other), false);
+  }
+});
+
 test('lost or malformed cancellation replies stay presentation Unknown with original references and no retry',async()=>{
   for(const behavior of ['throw','foreign','malformed']){
     let requests=0;

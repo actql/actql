@@ -4,7 +4,7 @@ import {validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRu
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  wireCancellationAttempt, wireCancellationLookup, wireCancellationOutcome,
+  wireCancellationAttempt, wireCancellationLookup, wireCancellationOutcome, wireCancellationTarget,
   wireResultDescription, wireExplanationBinding, wireExplanationPlanBinding, wireControlLookup, wireCheckpointPage,
   wireResolveResults, wireDeliveryLookup, wireRequestCancellation,
   wireResourceListing, wireResourceInspection, wireResourcePeek, wireEpochOrder, wireSameSubmission,
@@ -432,6 +432,8 @@ export const prepareHttpReadView: typeof Public.prepareHttpReadView =
 
 export const validCancellation: typeof Public.validCancellation = (value: unknown, expected?: Public.WireCancellationRef): value is Public.WireCancellation =>
   wireCancellationOutcome(value, expected, validCancellationRef, validCancellationShape);
+export const sameRunTarget: typeof Public.sameRunTarget = (value, expected) =>
+  wireCancellationTarget(value, expected, validCancellationRef, validCancellationShape);
 export function validCancellationLookup(value: unknown, expected: Public.WireCancellationRef): value is Public.WireCancellationLookup {
   return validCancellationLookupShape(value) &&
     wireCancellationLookup(value, expected, validCancellationRef, validCancellationShape);

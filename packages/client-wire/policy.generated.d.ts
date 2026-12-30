@@ -239,6 +239,8 @@ export declare function clientWorkspaceAssertion(asserted: unknown, installed: u
 export declare function validClientSubmissionLabel(text: string, bytes: number): boolean;
 export declare function admitClientRequest(limits: RequestLimits, shapes: RequestShapes, operation: string, body: unknown): boolean;
 
+export declare function wireCancellationTarget(value: unknown, expected: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;
+
 export declare function wireCancellationOutcome(value: unknown, expected: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;
 
 export declare function wireCancellationLookup(value: unknown, expected: unknown, validRef: (item: unknown) => boolean, validOutcome: (item: unknown) => boolean): boolean;

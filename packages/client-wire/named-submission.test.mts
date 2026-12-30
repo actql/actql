@@ -75,6 +75,15 @@ test('named request packets are closed and do not reinterpret old submissions', 
 
 test('named observations correlate the original reference without weakening explicit epochs', () => {
   assert.equal(valid(observed), true);
+  const prior = {...original, nonce: 'prior', epoch: {...epoch, notBefore: 500, expiresAt: 1500}};
+  const saved = (submissionRef: WireSubmissionRef) => ({...outcome, unresolvedHistory: {
+    acknowledgement: 'possible_prior_execution_and_effects' as const, submissionRef,
+  }});
+  assert.equal(valid({...observed, outcome: saved(prior)}), true);
+  assert.equal(valid({...observed, outcome: saved(original)}), false);
+  assert.equal(valid({...observed, outcome: saved({...prior, epoch: {...prior.epoch, authorityScopeCid: cid('0')}})}), false);
+  assert.equal(validSubmissionAttempt({kind: 'recorded', attemptRef, outcome: saved(prior)},
+    connection, original, intentCid, attemptRef), false);
   assert.equal(validSubmissionAttempt({kind: 'recorded', attemptRef, outcome},
     connection, candidate, intentCid, attemptRef), false);
   assert.equal(validSubmissionAttempt({kind: 'recorded', attemptRef, outcome},

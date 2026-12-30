@@ -7,7 +7,7 @@ interface Session {csrf:string;scopeEpoch:number;expiresAt:number;cancellation:b
 interface SessionReply {capabilities:Record<string,unknown>;csrf:unknown;scopeEpoch:unknown;expiresAt:unknown}
 
 import {checkpointPageModel,captureReviewReference,validReviewObservation} from '@actql/explorer-ui/checkpoint-review';
-import {resumeControlOperationRef, validControlOperationLookup, validWireControlCommandShape,
+import {sameRunTarget, validRunReferenceView, resumeControlOperationRef, validControlOperationLookup, validWireControlCommandShape,
   validWireControlOperationRefShape, snapshotClientRequest, validCancellationLookup, validRunRef, validSubmissionRef, validWireRunExplanationViewShape} from '@actql/client-wire';
 import {captureCancellation, validCancellationObservation} from '@actql/explorer-ui/cancellation';
 import {createReadEpoch, sampleMatchesPort, validSamplePortSelection} from '@actql/explorer-ui/read-model';
@@ -120,9 +120,7 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
     if (!validRunRef(original)) refused('ExplorerInvalidReply');
     const value = await read<Projection>(kind, {ref: original});
     const response = value?.runRef;
-    if (!validRunRef(response) || response.namespaceId !== original.namespaceId ||
-        response.authorityScopeCid !== original.authorityScopeCid ||
-        response.runDefinitionCid !== original.runDefinitionCid) refused('ExplorerInvalidReply');
+    if (!validRunRef(response) || !sameRunTarget(response, original)) refused('ExplorerInvalidReply');
     return value;
   };
   return Object.freeze<BrowserSource>({
@@ -202,10 +200,7 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
       const original = Object.freeze({...ref});
       if (!validRunRef(original)) refused('ExplorerInvalidReply');
       const value = await read('run-explanation', {ref: original});
-      if (!validWireRunExplanationViewShape(value) ||
-          value.run_ref.namespaceId !== original.namespaceId ||
-          value.run_ref.authorityScopeCid !== original.authorityScopeCid ||
-          value.run_ref.runDefinitionCid !== original.runDefinitionCid) refused('ExplorerInvalidReply');
+      if (!validRunReferenceView(value, original, validWireRunExplanationViewShape)) refused('ExplorerInvalidReply');
       return value;
     },
     async runContext(ref, locale = 'en') {
@@ -213,9 +208,7 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
       if (!validRunRef(original) || (locale !== 'en' && locale !== 'ja')) refused('ExplorerInvalidReply');
       const value = await read<SavedExplanation>('run-explanation-context', {ref: original, locale});
       if (!validRunRef(value?.runRef) || Object.keys(value).length !== 3 ||
-          value.runRef.namespaceId !== original.namespaceId ||
-          value.runRef.authorityScopeCid !== original.authorityScopeCid ||
-          value.runRef.runDefinitionCid !== original.runDefinitionCid) refused('ExplorerInvalidReply');
+          !sameRunTarget(value.runRef, original)) refused('ExplorerInvalidReply');
       const {plan, explanation} = value;
       if (explanation?.state === 'projected') {
         if (Object.keys(explanation).length !== 3 ||
@@ -242,9 +235,7 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
       }
       const value = await read<Awaited<ReturnType<BrowserSource['runPresentation']>>>('run-presentation', {ref: original, locale});
       if (!validRunRef(value?.runRef) ||
-          value.runRef.namespaceId !== original.namespaceId ||
-          value.runRef.authorityScopeCid !== original.authorityScopeCid ||
-          value.runRef.runDefinitionCid !== original.runDefinitionCid) refused('ExplorerInvalidReply');
+          !sameRunTarget(value.runRef, original)) refused('ExplorerInvalidReply');
       const {plan, explanation} = value;
       if (explanation?.state === 'projected') {
         if (!validNarrative(plan, explanation.story, [], locale)) refused('ExplorerInvalidReply');
@@ -260,9 +251,7 @@ export function createExplorerBrowserSource({origin, fetch: send = globalThis.fe
       if (!validRunRef(original)) refused('ExplorerInvalidReply');
       const command = await read('prepare-resume', {ref: original, operationId, expectedRevision, until});
       if (!validWireControlCommandShape(command) || command.operation !== 'resume' ||
-          command.run_ref.namespaceId !== original.namespaceId ||
-          command.run_ref.authorityScopeCid !== original.authorityScopeCid ||
-          command.run_ref.runDefinitionCid !== original.runDefinitionCid ||
+          !sameRunTarget(command.run_ref, original) ||
           command.operation_id !== operationId || command.expected_control_revision !== expectedRevision ||
           command.interval?.until !== until || command.interval.guards !== null) refused('ExplorerInvalidReply');
       return command;

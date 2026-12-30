@@ -3,7 +3,7 @@ import {useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEve
 import {createRoot} from 'react-dom/client';
 import {PlanExplorer, OriginalPlanMetadata, RunInspector, CheckpointPanel} from '@actql/explorer-ui/plan-explorer';
 import type {OriginalCancellation, CancellationObservation} from '@actql/explorer-ui/plan-explorer';
-import {resumeControlOperationRef, validCancellationRef, validOperationAttemptRef, validRunRef} from '@actql/client-wire';
+import {sameRunTarget, resumeControlOperationRef, validCancellationRef, validOperationAttemptRef, validRunRef} from '@actql/client-wire';
 import type {RunReference} from '@actql/sdk';
 import type {WireCancellationLookup, WireControlOperationLookup, WireControlOperationRef, WireRunSample, WireSubmissionRef} from '@actql/client-wire';
 import {observedPlanStep, runObservationModel, storyNextPause, type RunObservationModel, type StoryNextPause} from '@actql/explorer-ui/run-observation';
@@ -17,11 +17,6 @@ import {storyCardGroups, type StoryGroup} from './story-card-groups.mts';
 
 type StoryContext = StaticExplanationReadModel['context'];
 type Step = ExplanationStoryModel['occurrences'][number];
-
-function sameRun(original: RunReference, other: RunReference | undefined) {
-  return other?.namespaceId === original.namespaceId && other.authorityScopeCid === original.authorityScopeCid &&
-    other.runDefinitionCid === original.runDefinitionCid;
-}
 
 function parseLocalJson(text: string): unknown {
   try {return JSON.parse(text);}
@@ -717,7 +712,7 @@ function App() {
     finally {if (original === epoch.current) busy(false);}
   };
   useEffect(() => {
-    if (!follow || !run || pending || !connected || !selectedRef || !sameRun(selectedRef, run.runRef)) return;
+    if (!follow || !run || pending || !connected || !selectedRef || !sameRunTarget(selectedRef, run.runRef)) return;
     const selection = runSelection.current, scope = epoch.current;
     let active = true;
     const current = () => active && runSelection.current === selection && epoch.current === scope;
@@ -893,7 +888,7 @@ function App() {
     setFollow(false);
     const current = () => runSelection.current === selected && epoch.current === scope;
     const adopt = () => {
-      if (!sameRun(original, selectedRef)) {
+      if (!sameRunTarget(original, selectedRef)) {
         showRun(undefined); showResult(undefined); showOriginalPlan(undefined); showOriginalPresentation(undefined);
       }
       selectRef(original); showPlan(undefined); showStaticExplanation(undefined); showLauncherProgram(false);
@@ -960,7 +955,7 @@ function App() {
     showStops(current => new Map(current).set(key, attempt));
   };
   const prepareCancellation = () => {
-    if (!run || !connected || !cancellationEnabled || !selectedRef || !sameRun(selectedRef, run.runRef) ||
+    if (!run || !connected || !cancellationEnabled || !selectedRef || !sameRunTarget(selectedRef, run.runRef) ||
         run.run.terminal || sentStops.current.has(runKey(selectedRef))) return;
     const original = Object.freeze({cancelRef: Object.freeze({...run.runRef,
       cancelId: crypto.randomUUID(), expectedRevision: run.run.controlRevision}),
@@ -969,7 +964,7 @@ function App() {
   };
   const requestCancellation = () => {
     if (!stopDraft || !run || !connected || pending || !cancellationEnabled || !selectedRef ||
-        !sameRun(selectedRef, stopDraft.cancelRef) || !sameRun(selectedRef, run.runRef)) return;
+        !sameRunTarget(selectedRef, stopDraft.cancelRef) || !sameRunTarget(selectedRef, run.runRef)) return;
     if (run.run.terminal || run.run.controlRevision !== stopDraft.cancelRef.expectedRevision) {
       stageStop(undefined); showDrawer(undefined);
       showError(words.theRunChangedCheckItsCurrentStatusBeforeStoppingIt);
@@ -989,7 +984,7 @@ function App() {
     });
   };
   const lookupCancellation = (stop: StopAttempt) => {
-    if (!selectedRef || !connected || !cancellationEnabled || !sameRun(selectedRef, stop.original.cancelRef)) return;
+    if (!selectedRef || !connected || !cancellationEnabled || !sameRunTarget(selectedRef, stop.original.cancelRef)) return;
     const key = runKey(selectedRef), scope = epoch.current, selection = runSelection.current;
     void perform(async () => {
       const history = await source.lookupCancellation(stop.original.cancelRef);
@@ -1003,7 +998,7 @@ function App() {
     const record = input as {cancelRef?: unknown; attemptRef?: unknown} | undefined;
     if (!record || Object.keys(record).length !== 2 || !validCancellationRef(record.cancelRef) ||
         !validOperationAttemptRef(record.attemptRef) || record.attemptRef.operation !== 'cancel' ||
-        !sameRun(selectedRef, record.cancelRef)) {
+        !sameRunTarget(selectedRef, record.cancelRef)) {
       showError(words.enterTheOriginalCancellationReferenceForThisRun);
       return;
     }
@@ -1049,7 +1044,7 @@ function App() {
   const planOnly = !story ? map : undefined;
   const originalStep = observedPlanStep(run, selectedRef, map);
   const pause = storyNextPause(run, selectedRef, map, Date.now());
-  const exactRun = selectedRef && run && sameRun(run.runRef, selectedRef) &&
+  const exactRun = selectedRef && run && sameRunTarget(run.runRef, selectedRef) &&
     run.planBinding.compiledPlanCid === map?.compiledPlanCid && run.planBinding.logicalMapCid === map?.logicalMapCid
     ? run : undefined;
   const {run: state} = exactRun ?? {};
@@ -1189,7 +1184,7 @@ function App() {
     stopOutcome?.kind === 'conflict' ? words.stopConflictTheRunChanged :
     stopOutcome?.kind === 'refused' ? words.stopRefused : undefined;
   const stopEnabled = connected && cancellationEnabled && !!run && !run.run.terminal && selectedRef !== undefined &&
-    sameRun(selectedRef, run.runRef) && !stop && !stopping;
+    sameRunTarget(selectedRef, run.runRef) && !stop && !stopping;
   const observedTime = observationAt === undefined ? undefined :
     new Date(observationAt).toLocaleTimeString(words.enGb, {hour12: false});
   const launcherCommand = 'npx actql-explorer --local --state-dir .actql --run run.json';

@@ -14,7 +14,7 @@ import {readWaitingCheckpoints,readCheckpointReview} from './checkpoint-read.mjs
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {Hono} from 'hono';
 import {serve} from '@hono/node-server';
-import {resumeControlOperationRef, sameSubmissionRef, validControlOperationLookup, validRunRef, validSubmissionRef,
+import {sameRunTarget, resumeControlOperationRef, sameSubmissionRef, validControlOperationLookup, validRunRef, validSubmissionRef,
   validWireControlCommandShape, validWireControlOperationRefShape, withinResultDescriptionLimits} from '@actql/client-wire';
 import {getSubmissionOutcome} from '@actql/sdk';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -188,15 +188,10 @@ async function prepareDebugResume(client: Pick<Client, 'attach'>, body: unknown,
   if (typeof run.prepareResume !== 'function') fail('ExplorerCapabilityUnavailable', 404);
   const command = await run.prepareResume({operationId, expectedRevision, until});
   ticket.assertCurrent();
-  if (!resumeCommand(command) || !sameRunRef(ref, command.run_ref) ||
+  if (!resumeCommand(command) || !sameRunTarget(ref, command.run_ref) ||
       command.operation_id !== operationId || command.expected_control_revision !== expectedRevision ||
       command.interval?.until !== until) fail('ExplorerInvalidReply', 409);
   return command;
-}
-
-function sameRunRef(left: WireControlOperationRef['run_ref'], right: WireControlOperationRef['run_ref']) {
-  return left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid &&
-    left.runDefinitionCid === right.runDefinitionCid;
 }
 
 async function observeDebugResume(client: Pick<Client, 'attach'>, original: WireControlOperationRef,

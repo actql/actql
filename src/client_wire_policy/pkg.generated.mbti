@@ -222,6 +222,14 @@ pub(all) enum ProgramInput {
   Invalid
 }
 
+pub(all) struct ReplyFields[T] {
+  field : (T, String) -> T?
+  text : (T, String) -> String?
+  number : (T, String) -> Double?
+}
+pub fn[T] ReplyFields::restart(Self[T], T, T) -> Bool
+pub fn[T] ReplyFields::same_submission(Self[T], T, T) -> Bool
+
 pub(all) struct RequestExtent {
   bytes : Double
   nodes : Double
@@ -274,6 +282,28 @@ pub(all) enum SavedEffectApplicationRefusal {
   EffectApplicationPublicationCapacity
 }
 pub fn SavedEffectApplicationRefusal::code(Self) -> String
+
+pub(all) enum SubmissionHistory[T] {
+  SubmittedHistory(T?)
+  SavedHistory
+}
+
+pub(all) struct SubmissionReader[T] {
+  read : ReplyFields[T]
+  reference : (T) -> Bool
+  restart : (T, T) -> Bool
+  valid_attempt : (T) -> Bool
+  connection : (T) -> Bool
+  admission : (T, T) -> Bool
+  held : (T, String) -> Bool
+  check : (T) -> Bool
+  valid_outcome : (T) -> Bool
+  valid_lookup : (T) -> Bool
+}
+pub fn[T] SubmissionReader::attempt(Self[T], T, T, T, String, T, T?) -> Bool
+pub fn[T] SubmissionReader::lookup(Self[T], T, T, T) -> Bool
+pub fn[T] SubmissionReader::named_attempt(Self[T], T, T, String, T, String, T) -> Bool
+pub fn[T] SubmissionReader::outcome(Self[T], T, T, T, String?, SubmissionHistory[T]) -> Bool
 
 // Type aliases
 
