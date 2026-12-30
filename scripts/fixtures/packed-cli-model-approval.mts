@@ -5,7 +5,7 @@ import {appendFile, readFile, rename, stat, unlink, writeFile} from 'node:fs/pro
 import {join} from 'node:path';
 import {DatabaseSync, type SQLOutputValue} from 'node:sqlite';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
+import {assertModelApprovalSourceReservations, assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
@@ -329,6 +329,9 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(modelRequests(), modelBefore);
   assert.equal(sourceQueries(), expectedQueries);
   const sourceCount = scenario?.sourceCount ?? (siteInput ? 1 : undefined);
+  const mixedQueryWhole = scenario?.name === 'cli-model-file-http-pure-query-whole';
+  const waitingReservations = mixedQueryWhole
+    ? assertModelApprovalSourceReservations(directory, model!.checkpoint_cid, 2) : undefined;
   if (sourceCount !== undefined) {
     const db = new DatabaseSync(databasePath, {readOnly: true});
     try {
@@ -604,4 +607,12 @@ export async function observePackedCliModelApproval({root, adoption, environment
     processes.push(reply.pid);
   }
   assert.equal(new Set(processes).size, processes.length);
+  if (waitingReservations !== undefined) {
+    assertModelApprovalSourceReservations(directory, model!.checkpoint_cid, 0);
+    console.log('packed CLI mixed Model Source reservations ' + JSON.stringify({
+      programSha256: createHash('sha256').update(JSON.stringify(document)).digest('hex'),
+      sourceCaptures: waitingReservations.length, remainingSourceReservations: 0,
+      runId: state.run_id, approvalPid: resumed.pid, coldPid: cold.pid,
+    }));
+  }
 }

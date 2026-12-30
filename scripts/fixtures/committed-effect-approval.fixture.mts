@@ -99,6 +99,38 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
   return observeJournal(directory, db => readEffectReceipts(db, runDefinitionCid));
 }
 
+export function readModelApprovalSourceReservations(directory: string, checkpointCid: string) {
+  return observeJournal(directory, db => db.prepare(`
+    SELECT original.record_key AS key, length(original.body) AS heldBytes,
+      capacity.reserved_bytes AS reservedBytes, capacity.reserved_objects AS reservedObjects
+    FROM actql_records AS original
+    LEFT JOIN actql_capacity AS capacity ON capacity.namespace = 'publication_payload'
+      AND capacity.reservation_key = 'model-checkpoint:' || original.record_key
+    WHERE original.namespace = 'model_evidence_custody' AND original.record_key GLOB ?
+    UNION ALL
+    SELECT substr(capacity.reservation_key, length('model-checkpoint:') + 1), NULL,
+      capacity.reserved_bytes, capacity.reserved_objects
+    FROM actql_capacity AS capacity
+    WHERE capacity.namespace = 'publication_payload' AND capacity.reservation_key GLOB ?
+      AND NOT EXISTS (SELECT 1 FROM actql_records AS original
+        WHERE original.namespace = 'model_evidence_custody'
+          AND capacity.reservation_key = 'model-checkpoint:' || original.record_key)
+    ORDER BY key
+  `).all(checkpointCid + '/source/*', 'model-checkpoint:' + checkpointCid + '/source/*'));
+}
+
+export function assertModelApprovalSourceReservations(directory: string, checkpointCid: string, count: number) {
+  const reservations = readModelApprovalSourceReservations(directory, checkpointCid);
+  assert.deepEqual(reservations.map(row => row.key),
+    Array.from({length: count}, (_, index) => checkpointCid + '/source/' + index));
+  for (const {heldBytes, reservedBytes, reservedObjects} of reservations) {
+    assert.equal(reservedObjects, 1);
+    assert(typeof heldBytes === 'number' && heldBytes > 0);
+    assert.equal(reservedBytes, heldBytes);
+  }
+  return reservations;
+}
+
 const custodyKinds = ['capture', 'preview', 'checkpoint', 'continuation'] as const;
 
 function effectHoldings(db: DatabaseSync) {
