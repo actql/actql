@@ -82,6 +82,19 @@ fn Store::decode_private_evidence_parts(
   body : Bytes,
   extent : @publication.PrivateEvidenceExtent,
 ) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
+  let maximum = @publication.private_evidence_record_bytes(
+    extent.limit(),
+    extent~,
+  )
+  self.decode_private_evidence_parts_bounded(body, maximum.unwrap_or(0))
+}
+
+///|
+fn Store::decode_private_evidence_parts_bounded(
+  self : Store,
+  body : Bytes,
+  maximum : Int32,
+) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
   if body.length() != effect_capture_parts_reference_bytes {
     return Ok(None)
   }
@@ -90,9 +103,7 @@ fn Store::decode_private_evidence_parts(
     (body[width_offset + 1].to_int() << 8) |
     (body[width_offset + 2].to_int() << 16) |
     (body[width_offset + 3].to_int() << 24)
-  guard @publication.private_evidence_record_bytes(extent.limit(), extent~)
-    is Some(maximum) &&
-    @run_host.ClientModelEvidenceFileReference::decode(
+  guard @run_host.ClientModelEvidenceFileReference::decode(
       body[:width_offset].to_owned(),
       maximum,
     )

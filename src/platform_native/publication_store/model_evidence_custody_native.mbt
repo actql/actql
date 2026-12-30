@@ -485,6 +485,33 @@ fn read_model_evidence_file_reference(
 }
 
 ///|
+fn Store::read_model_evidence_parts_reference(
+  self : Store,
+  read : @sqlite.NativeStoreRead,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  maximum : Int32,
+) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
+  if header.body_bytes != effect_capture_parts_reference_bytes.to_int64() {
+    return Ok(None)
+  }
+  read
+  .read_exact_body_extent(MODEL_EVIDENCE_CUSTODY, holding, header)
+  .map_err(issue => Database(issue))
+  .bind(row => {
+    guard row.revision == 0L else { return Err(StateCollision) }
+    self.decode_private_evidence_parts_bounded(row.body, maximum)
+  })
+}
+
+///|
+priv enum ModelSettlementEvidenceStorage {
+  InlineModelEvidence
+  ModelEvidenceFile(@run_host.ClientModelEvidenceFileReference)
+  ModelEvidenceParts(PrivateEvidenceRecordParts)
+}
+
+///|
 /// One selected settlement leaf retains its original observed extent.
 /// The caller owns the exact Journal locator and must fund the returned layout.
 struct ModelSettlementReadExtent {
@@ -494,7 +521,7 @@ struct ModelSettlementReadExtent {
   aad_role : String
   max_wire : Int32
   header : @sqlite.NativeJournalHeader
-  reference : @run_host.ClientModelEvidenceFileReference?
+  storage : ModelSettlementEvidenceStorage
 }
 
 ///|
@@ -559,11 +586,10 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  let maximum = raw_cipher_envelope_bytes(max_wire.to_int64()).min(
-    self.max_record_bytes.to_int64(),
-  )
-  let reference = match
-    read_model_evidence_file_reference(
+  let maximum = raw_cipher_envelope_bytes(max_wire.to_int64())
+  let single_record_maximum = maximum.min(self.max_record_bytes.to_int64())
+  let parts = match
+    self.read_model_evidence_parts_reference(
       store_read,
       holding,
       header,
@@ -572,18 +598,52 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let size = reference
-    .map(value => value.bytes.to_int64())
-    .unwrap_or(header.body_bytes)
-  guard header.revision == 0L &&
-    size <= maximum &&
-    private_evidence_envelope_construction(
-      size,
-      self.private_record_evidence_extent(),
-    )
-    is Some(layout) else {
-    return Err(RecoveryRequired)
+  let reference = match
+    read_model_evidence_file_reference(
+      store_read,
+      holding,
+      header,
+      single_record_maximum.to_int(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
+  let (size, layout, storage) = match parts {
+    Some(parts) => {
+      let size = parts.reference.bytes.to_int64()
+      guard private_evidence_envelope_construction(
+          size,
+          @publication.EvidenceLeaf,
+        )
+        is Some(layout) else {
+        return Err(RecoveryRequired)
+      }
+      (
+        size,
+        effect_capture_parts_construction(layout, parts.reference.bytes),
+        ModelEvidenceParts(parts),
+      )
+    }
+    None => {
+      let size = reference
+        .map(value => value.bytes.to_int64())
+        .unwrap_or(header.body_bytes)
+      guard size <= single_record_maximum &&
+        private_evidence_envelope_construction(
+          size,
+          self.private_record_evidence_extent(),
+        )
+        is Some(layout) else {
+        return Err(RecoveryRequired)
+      }
+      let storage = match reference {
+        Some(reference) => ModelEvidenceFile(reference)
+        None => InlineModelEvidence
+      }
+      (size, layout, storage)
+    }
+  }
+  guard header.revision == 0L else { return Err(RecoveryRequired) }
   let retained = {
     ..layout.retained,
     owned_utf16_units: layout.retained.owned_utf16_units + size,
@@ -597,7 +657,7 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
         aad_role,
         max_wire,
         header,
-        reference,
+        storage,
       },
       { ..layout, retained, },
     ),
@@ -616,18 +676,57 @@ pub fn NativePublicationRead::read_original_wire(
   guard read.live && physical_equal(read.store, self.store) else {
     return Err(InvalidConfiguration)
   }
-  self.store
-  .read_original_model_evidence_wire(
-    read.rows,
-    self.holding,
-    self.header,
-    self.reference,
-    self.aad_role,
-    self.evidence_cid,
-    crypto,
-    key,
-  )
-  .bind(wire => {
+  let wire = match self.storage {
+    ModelEvidenceParts(parts) => {
+      guard @publication.private_evidence_aad(self.aad_role, self.evidence_cid)
+        is Some(aad) else {
+        return Err(PrivateEvidence(InvalidInput))
+      }
+      self.store
+      .read_model_evidence_parts_reference(
+        read.rows,
+        self.holding,
+        self.header,
+        parts.reference.bytes,
+      )
+      .bind(observed => {
+        guard observed is Some(original) && original.encode() == parts.encode() else {
+          return Err(StateCollision)
+        }
+        original.read(read.rows, self.holding)
+      })
+      .bind(envelope => {
+        open_original_private_evidence(
+          crypto,
+          key,
+          aad,
+          envelope,
+          @publication.EvidenceLeaf,
+        )
+      })
+      .bind(body => {
+        let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
+        Ok(wire)
+      })
+    }
+    InlineModelEvidence | ModelEvidenceFile(_) => {
+      let reference = match self.storage {
+        ModelEvidenceFile(reference) => Some(reference)
+        _ => None
+      }
+      self.store.read_original_model_evidence_wire(
+        read.rows,
+        self.holding,
+        self.header,
+        reference,
+        self.aad_role,
+        self.evidence_cid,
+        crypto,
+        key,
+      )
+    }
+  }
+  wire.bind(wire => {
     if @scalar.admit_utf8_length(wire, self.max_wire) is Ok(_) {
       Ok(wire)
     } else {

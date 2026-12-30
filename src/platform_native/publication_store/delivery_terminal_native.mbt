@@ -104,9 +104,7 @@ fn Store::match_fenced_journal_successor(
   body : Bytes,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   match_fenced_store_row(lookup, namespace_name, key, revision, body).bind(matches => {
-    guard matches &&
-      namespace_name == MODEL_EVIDENCE_CUSTODY &&
-      key.has_prefix("captured-input:") else {
+    guard matches && namespace_name == MODEL_EVIDENCE_CUSTODY else {
       return Ok(matches)
     }
     self

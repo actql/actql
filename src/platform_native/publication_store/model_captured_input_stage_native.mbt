@@ -22,7 +22,7 @@ pub fn Store::stage_model_captured_input_in_journal_write(
     receipt.cid,
   )
   guard receipt.aad() is Some(aad) else { return Err(InvalidConfiguration) }
-  self.stage_model_file_in_journal_write(
+  self.stage_model_envelope_in_journal_write(
     write,
     address,
     aad,
@@ -60,7 +60,7 @@ pub fn Store::stage_stopped_model_leaf_in_journal_write(
   }
   let body = @utf8.encode(@publication.run_evidence_value_json(leaf))
   self
-  .stage_model_file_in_journal_write(
+  .stage_model_envelope_in_journal_write(
     write,
     address,
     aad,
@@ -75,7 +75,7 @@ pub fn Store::stage_stopped_model_leaf_in_journal_write(
 }
 
 ///|
-fn Store::stage_model_file_in_journal_write(
+fn Store::stage_model_envelope_in_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
   address : String,
@@ -102,9 +102,6 @@ fn Store::stage_model_file_in_journal_write(
     return Err(InvalidConfiguration)
   }
   let split = extent > self.max_record_bytes
-  if split && !(kind is @publication.ModelInput) {
-    return Err(InvalidConfiguration)
-  }
   if split && self.max_record_bytes < effect_capture_parts_reference_bytes {
     return Err(Database(@sqlite.CapacityExceeded))
   }

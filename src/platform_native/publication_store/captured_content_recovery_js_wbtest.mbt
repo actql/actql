@@ -2761,3 +2761,118 @@ test "original Model input shares bounded parts, exact recovery and readback" {
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "a stopped Model evidence leaf uses the same parts and lost COMMIT observation" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("split stopped evidence Store")
+  let definition = model_evidence_capacity_definition("split-stopped-model")
+  let scope = captured_recovery_cid("split scope")
+  let slot = captured_recovery_cid("split slot")
+  let attempt = captured_recovery_cid("split attempt")
+  let wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let leaf = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", wire, 16384, 256, 8,
+  ).unwrap()
+  let cid = @publication.run_evidence_value_identity(leaf)
+  let holding = @publication.model_scoped_private_holding_cid(
+    definition, authority, scope, slot, attempt, 1, "settled", "model_attempt_outcome",
+  ).unwrap()
+  let plain = @utf8.encode(@publication.run_evidence_value_json(leaf))
+  let extent = @publication.private_evidence_record_bytes(plain.length())
+    .unwrap()
+    .to_int64()
+  let record_limit = extent - 1L
+  let pending = Ref(false)
+  let lost = Ref(false)
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      pending=() => pending.val,
+      payload_bytes=extent + 72L,
+      max_objects=3L,
+      record_bytes=record_limit,
+      lose_commit_reply=Some(lost),
+      store => {
+        if initialize {
+          let write = store.database
+            .enter_store_operation(store.operation_original)
+            .unwrap()
+          pending.val = true
+          store.database.begin_immediate().unwrap()
+          store
+          .stage_stopped_model_leaf_in_journal_write(
+            write,
+            holding,
+            leaf,
+            crypto,
+            key,
+            _ => true,
+          )
+          .unwrap()
+          let row = write
+            .read_access()
+            .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, holding, 72L)
+            .unwrap()
+          let successors : @run_host.ClientJournalPhysicalWritePlan = {
+            guards: [],
+            mutations: [
+              {
+                target: {
+                  namespace_name: MODEL_EVIDENCE_CUSTODY,
+                  key: holding,
+                },
+                expected_revision: None,
+                body: row.body,
+              },
+            ],
+            exact_replacement: None,
+          }
+          lost.val = true
+          assert_true(
+            store.database.commit_journal_write()
+            is Err({ outcome: @sqlite.CommitUnknown, .. }),
+          )
+          pending.val = false
+          assert_false(lost.val)
+          assert_true(
+            store
+            .observe_journal_plan_commit(store.database, successors)
+            .unwrap(),
+          )
+        } else {
+          let wire = store
+            .with_publication_read(read => {
+              read
+              .model_settlement_restore_construction(
+                definition,
+                scope,
+                slot,
+                attempt,
+                Outcome,
+                cid,
+              )
+              .bind(original => read.read_original_wire(original.0, crypto, key))
+            })
+            .unwrap()
+          assert_eq(@utf8.encode(wire), plain)
+          let usage = store.capacity_usage().unwrap()
+          assert_eq(
+            (usage.reserved_bytes, usage.reserved_objects),
+            (extent + 72L, 3L),
+          )
+        }
+        assert_true(store.close(recover_private_results=false).unwrap())
+      },
+    )
+  }
+}
