@@ -176,6 +176,56 @@ test "composed INFER selects its checked JOIN task rather than task zero" {
 }
 
 ///|
+test "composed INFER borrows both internal Named Results at their original producer steps" {
+  let document =
+    #|{"version":"actql/0.1","id":"f20-14-h-m1-w0","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed_row"}],"results":{"rows":{"from":"seed_row","fields":["id","text"]}}},{"id":"split","inputs":{"previous":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"previous","select":["id"],"as":"id_rows"},{"from":"previous","select":["id","text"],"as":"text_rows"}],"results":{"ids":{"from":"id_rows","fields":["id"]},"texts":{"from":"text_rows","fields":["id","text"]}}},{"id":"main","inputs":{"left_rows":{"result":{"stage":"split","result":"ids"}},"right_rows":{"result":{"stage":"split","result":"texts"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"from":"inferred","select":["outcome"],"as":"projected"}],"results":{"answer":{"from":"projected","fields":["outcome"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let prepared = client_composed_infer_test_program(authored=Some(document))
+  let graph = prepared.graph
+  let names = []
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.graph_task_unit_index(graph, edge.producer) != Some(1) {
+      continue
+    }
+    guard @strategy_view.graph_result_input_port(graph, index) is Ok(Some(port)) else {
+      fail("missing original private Result edge")
+    }
+    let name = @results.name(@results.port_result(port))
+    assert_true(name == "ids" || name == "texts")
+    assert_eq(
+      @strategy.graph_task_selected_step(graph, edge.producer),
+      Some(if name == "ids" { 0 } else { 1 }),
+    )
+    names.push(name)
+  }
+  names.sort()
+  assert_eq(names, ["ids", "texts"])
+  let bounds = run_materials_limits()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let component = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  let compilation = issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [component],
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+    source_free_policy=None,
+  ).unwrap()
+  assert_eq(client_task_compilation_result_names(compilation), ["answer"])
+}
+
+///|
 test "composition selection preserves the existing source-free occurrence" {
   let prepared = client_infer_prefix_test_program()
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
