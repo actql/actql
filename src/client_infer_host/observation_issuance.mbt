@@ -152,8 +152,11 @@ fn original_model_terminal_generations_match(
   match generations {
     [] => @publication_host.client_compiled_run_serialization(compiled) is None
     [generation] =>
-      owners is [active] &&
-      active.plan is Some(plan) &&
+      @publication_host.client_compiled_run_terminal_model_content(compiled)
+      is Some((slot, plan, _)) &&
+      owners.get(slot) is Some(active) &&
+      active.plan is Some(original) &&
+      physical_equal(original, plan) &&
       active.completed is Some(output) &&
       @publication_host.client_serialization_generation_matches_model_output(
         generation, compiled, plan, output,

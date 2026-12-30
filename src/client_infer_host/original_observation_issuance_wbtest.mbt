@@ -688,10 +688,113 @@ test "complete original observation refuses duplicate and foreign parent before 
 }
 
 ///|
+fn original_observation_terminal_generation(
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  output : @relation.CompletedOutput,
+  live : Ref[Bool],
+) -> @publication_host.ClientSerializationGeneration raise {
+  let (_, _, content) = @publication_host.client_compiled_run_terminal_model_content(
+    compiled,
+  ).unwrap()
+  let barrier = content.barrier
+  let receiver = @lower.serialization_owner(barrier)
+  let producer = @relation.bind_completed_operation_input(
+    receiver,
+    @lower.serialization_step(barrier),
+    0,
+    receiver,
+    output,
+  ).unwrap()
+  let read = @relation.prepare_producer_read(receiver, producer, 16, 256).unwrap()
+  let encoder = @publication_host.start_client_serialization_encoder(
+    barrier,
+    max_rows=1,
+    max_bytes=256,
+    max_value_nodes=256,
+    max_value_depth=16,
+    max_frames=64,
+  ).unwrap()
+  let input = @publication_host.bind_client_serialization_completed_input(
+    barrier,
+    output,
+    encoder,
+    producer=Some(read),
+  ).unwrap()
+  assert_eq(@publication_host.client_serialization_input_rows(input), 1)
+  for part in 0..<=1 {
+    if part > 0 {
+      @publication_host.start_client_serialization_input_row(input, part - 1).unwrap()
+    }
+    for _ in 0..<1000 {
+      match @publication.advance_content_bytes(encoder, 7) {
+        ContentBytesContinue(_, ..) => ()
+        ContentBytesReady(_, ..) => break
+        _ => abort("original terminal Content did not encode")
+      }
+    }
+  }
+  let completion = @publication.finish_content_bytes(encoder).unwrap()
+  assert_eq((completion.row_count, completion.size_bytes), (1, 17))
+  let receipt = local_model_observation_test_export(output)
+  defer @relation.cancel_completed_relation_export_receipt(receipt)
+  let evidence = @publication_host.bind_client_serialization_input_identity(
+    compiled, input, receipt, 16384, 256, 16,
+  ).unwrap()
+  let limits : @admitted.ReferenceLimits = {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  }
+  let candidate = @publication.prepare_generated_content_reference(
+    encoder,
+    {
+      content_store_id: "terminal-model-observation-fixture",
+      content_store_cid: "sha256:" + "1".repeat(64),
+      workspace_scope_cid: "sha256:" + "2".repeat(64),
+      storage_scope: "workspace",
+      retention_class: "fixture",
+      expires_at: None,
+      availability_evidence_cid: "sha256:" + "3".repeat(64),
+      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
+        content.policy,
+      ),
+      data_classification: "unknown",
+      issuer_contract_cid: "sha256:" + "5".repeat(64),
+      capture_authority_cid: "sha256:" + "6".repeat(64),
+    },
+    limits,
+  ).unwrap()
+  let wire = @publication.generated_content_reference_wire(candidate)
+  let issuer = @admitted.bind_reference_issuer(
+    (_, candidate) => live.val && candidate == wire,
+    _ => live.val,
+  )
+  let reference = @publication.issue_generated_content_reference(
+    candidate, issuer, limits,
+  ).unwrap()
+  @publication_host.complete_client_serialization_generation(
+    compiled,
+    definition,
+    input,
+    evidence,
+    candidate,
+    reference,
+    () => live.val,
+    standard_limits().output_values,
+    256,
+  ).unwrap()
+}
+
+///|
 // Real checked two-Model Program, Task compiler, original Scope group and
 // native Model executions. Provider/Account and finite Resource allowances are
 // explicit component ports, not normal installed IO/backing or public Saved.
-fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
+fn check_two_original_model_observations(
+  deny_second~ : Bool,
+  terminal_content~ : Bool = false,
+) -> Unit raise {
   let single_row =
     #|{"version":"actql/0.1","id":"two-original-publications","stages":[{"id":"first","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"first"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessment"}],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}},{"id":"second","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"second"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessment"}],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
   let source = if deny_second {
@@ -701,6 +804,16 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     )
   } else {
     single_row
+  }
+  let source = if terminal_content {
+    let original =
+      #|],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+    let terminal =
+      #|,{"serialize":{"format":"jsonl","fields":["outcome"],"name":"second.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":256}},"as":"attachment"}],"results":{"rows":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+    assert_true(source.contains(original))
+    source.replace(old=original, new=terminal)
+  } else {
+    source
   }
   let prepared = fixture_prepared(source~)
   let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
@@ -730,6 +843,20 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     10000,
     100,
   ).unwrap()
+  let policy_wire = "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}"
+  let source_free_policy = if terminal_content {
+    Some(
+      @publication_host.admit_source_free_result_policy_body(
+        invocation_fixture_policy_cid(),
+        policy_wire,
+        16384,
+        1024,
+        20,
+      ).unwrap(),
+    )
+  } else {
+    None
+  }
   let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
     prepared,
     plans,
@@ -740,7 +867,7 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     1000000,
     100000,
     100,
-    source_free_policy=None,
+    source_free_policy~,
   ).unwrap()
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -752,7 +879,7 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
   let compiled = @publication_host.with_client_infer_result_policy(
     compiled,
     invocation_fixture_policy_cid(),
-    "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
+    policy_wire,
     16384,
     1024,
     20,
@@ -931,18 +1058,53 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     assert_eq(@resources.ledger_usage(ledger).attempts, 2)
     return
   }
+  let content_live = Ref(true)
+  let generations = if terminal_content {
+    [
+      original_observation_terminal_generation(
+        compiled,
+        definition,
+        ordered[1].completed.unwrap(),
+        content_live,
+      ),
+    ]
+  } else {
+    []
+  }
+  if terminal_content {
+    let foreign_output = { ..ordered[1], completed: ordered[0].completed, }
+    assert_true(
+      original_model_observation_requirements(
+        [ordered[0], foreign_output],
+        plans,
+        generations~,
+      )
+      is None,
+    )
+    assert_true(original_model_observation_requirements(ordered, plans) is None)
+  }
   let before_quote = @resources.ledger_usage(ledger)
   let (publication_limits, publication_bytes) = original_model_observation_requirements(
-    ordered, plans,
+    ordered,
+    plans,
+    generations~,
   ).unwrap()
   assert_eq(publication_limits.max_slots, 2)
   assert_eq(@resources.ledger_usage(ledger), before_quote)
   assert_true(
-    original_model_observation_requirements([ordered[1], ordered[0]], plans)
+    original_model_observation_requirements(
+      [ordered[1], ordered[0]],
+      plans,
+      generations~,
+    )
     is None,
   )
   assert_true(
-    original_model_observation_requirements(ordered, [plans[1], plans[0]])
+    original_model_observation_requirements(
+      ordered,
+      [plans[1], plans[0]],
+      generations~,
+    )
     is None,
   )
 
@@ -981,12 +1143,26 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
   )
   let before = @resources.ledger_usage(ledger)
   let issued = start_complete_original_observation_issuance(
-    ordered, publication, publication_limits,
+    ordered,
+    publication,
+    publication_limits,
+    generations~,
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   issuance_finish(issued)
-  let (observation, invocation) = observation_issuance_value(issued).unwrap()
+  let (observation, invocation, content) = observation_issuance_value_with_content(
+    issued,
+  ).unwrap()
   assert_eq(@publication.model_observation_slot_count(observation), Some(2))
+  assert_eq(content.length(), generations.length())
+  if generations is [generation] {
+    assert_true(
+      physical_equal(
+        content[0],
+        @publication_host.client_serialization_generation_capture(generation).unwrap(),
+      ),
+    )
+  }
   let before_projection = @resources.ledger_usage(ledger)
   assert_true(
     original_model_publication_inputs(issued, compiled, definition) is None,
@@ -1036,7 +1212,12 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     let policy = invocation_fixture_policy_cid()
     assert_true(
       @publication.model_invocation_matches(
-        template, observation, invocation, inputs, policy,
+        template,
+        observation,
+        invocation,
+        inputs,
+        policy,
+        content~,
       ),
     )
     assert_not_eq(inputs[0], inputs[1])
@@ -1047,6 +1228,7 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
         invocation,
         [inputs[1], inputs[0]],
         policy,
+        content~,
       ),
     )
     assert_false(
@@ -1056,6 +1238,7 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
         invocation,
         inputs,
         "sha256:" + "9".repeat(64),
+        content~,
       ),
     )
     for index, owner in ordered {
@@ -1188,6 +1371,11 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
       original_local_model_observation_body(originals[1]).unwrap(),
     ),
   )
+  if terminal_content {
+    assert_true(observation_issuance_value_with_content(issued) is Some(_))
+    content_live.val = false
+    assert_true(observation_issuance_value_with_content(issued) is None)
+  }
   for active in ordered {
     assert_false(cleanup(active).unwrap())
   }
@@ -1232,6 +1420,14 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
 ///|
 test "complete original observation keeps compiler order when the second Model owns the one publication borrow" {
   check_two_original_model_observations(deny_second=false)
+}
+
+///|
+test "complete original observation uses the terminal Content producer slot of two Models" {
+  check_two_original_model_observations(
+    deny_second=false,
+    terminal_content=true,
+  )
 }
 
 ///|
