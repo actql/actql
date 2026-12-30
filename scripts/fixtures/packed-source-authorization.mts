@@ -20,7 +20,9 @@ const connection = 'cli';
 const realization = 'salesforce-acquired';
 const program = await readFile('source-program.json', 'utf8');
 const adoptedAccount = await readFile(accountPath);
-const account = JSON.parse(adoptedAccount.toString('utf8')) as {entries: readonly {entry_id: string}[]};
+const account = JSON.parse(adoptedAccount.toString('utf8')) as {
+  entries: readonly {entry_id: string; operation: {any_of: readonly string[]}}[];
+};
 let currentAccount: Uint8Array = adoptedAccount;
 function withoutGrants(...ids: string[]) {
   const entries = account.entries.filter(entry => !ids.includes(entry.entry_id));
@@ -62,8 +64,34 @@ try {
   journal.counts(directory);
   const requestName = 'configured-source-auth';
   const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
-  const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
+
+  const unadmittedSubmission = client.newSubmission({nonce: 'unadmitted-configured-source'});
   await selectAccount(withoutGrants('publish', 'source-write'));
+  const writesBeforeDenial = journal.writeCount(directory);
+  const statusesBeforeDenial = submissionStatuses.length;
+  await assert.rejects(client.startSource('SELECT', {format: 'sql',
+    submissionRef: unadmittedSubmission}), error => {
+    assert(error instanceof Error && 'code' in error);
+    assert.equal(error.code, 'SubmissionUnknown');
+    assert(error.cause instanceof Error && 'code' in error.cause);
+    assert.equal(error.cause.code, transport === 'local' ? 'ClientHostFailure' : 'ACTQL_E_ACCOUNT_NO_MATCH');
+    assert.equal(getSubmissionAttempt(error), undefined);
+    assert.equal(getSubmissionOutcome(error), undefined);
+    return true;
+  });
+  assert.equal(journal.writeCount(directory), writesBeforeDenial);
+  assert.equal(journal.counts(directory).runs, 0);
+  if (transport === 'https') assert.deepEqual(submissionStatuses.slice(statusesBeforeDenial), [403]);
+
+  // A durable syntax refusal is a submission write. Keep the adopted submit
+  // and HTTPS realization grants while removing only the publish operation.
+  const publicationGrant = account.entries.find(entry => entry.entry_id === 'publish');
+  assert.ok(publicationGrant);
+  assert.deepEqual(publicationGrant.operation.any_of, ['publish', 'submit']);
+  const entries = account.entries.map(entry => entry === publicationGrant
+    ? {...entry, operation: {...entry.operation, any_of: ['submit']}} : entry);
+  await selectAccount(Buffer.from(canonicalJson({...account, entries})));
+  const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
   await assert.rejects(client.startSource('SELECT', {format: 'sql',
     submissionRef: rejectedSubmission}), error => {
     assert(error instanceof Error && 'code' in error);
@@ -132,7 +160,7 @@ try {
     await assert.rejects(run.lookupCancellation(cancelRef), {code: 'ClientConnectionDenied'});
     assert.equal(journal.transactionCount(directory) - before, 0);
   }
-  console.log(JSON.stringify({transport, submit: 'not_accepted', cancel: observed.kind,
+  console.log(JSON.stringify({transport, unadmittedSubmit: 'no_attempt', submit: 'not_accepted', cancel: observed.kind,
     cancelRequest: 'already_terminal', lookupCancellation: 'found',
     ...(transport === 'https' ? {foreignPrincipal: 'ClientConnectionDenied', rejectedTransactions: 0} : {})}));
 } finally {
