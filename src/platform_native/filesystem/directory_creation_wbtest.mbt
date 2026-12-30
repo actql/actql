@@ -20,7 +20,8 @@ fn directory_creation_fixture() -> DirectoryCreationFixture {
   defer parent.close().unwrap()
   let name = "directory-creation-refusals"
   parent.create_directory(name).unwrap() |> ignore
-  let root = open_private_root(parent_path + "/" + name).unwrap()
+  let root = open_root(parent_path + "/" + name).unwrap()
+  root.private_ownership().unwrap() |> ignore
   {
     root,
     set_mode: mode => assert_true(test_private_mode(root, mode)),
@@ -95,6 +96,7 @@ fn directory_creation_fixture() -> DirectoryCreationFixture {
     private_root=true,
     primitives=filesystem,
   ).unwrap()
+  root.private_ownership().unwrap() |> ignore
   {
     root,
     set_mode: mode => test_directory_chmod(path, mode),
@@ -109,7 +111,7 @@ test "directory creation confirms only an unacquired child on the same Root" {
   let fixture = directory_creation_fixture()
   let root = fixture.root
   defer root.close().unwrap()
-  for mode in [0o500, 0o555] {
+  for mode in [0o500, 0o555, 0o750] {
     (fixture.set_mode)(mode)
     let refused = root.create_directory("mode-refusal")
     // Restore the owned directory before checking the outcome.
@@ -127,9 +129,37 @@ test "directory creation confirms only an unacquired child on the same Root" {
   assert_true(root.create_directory("conflict") is Err(Conflict))
   assert_eq(root.inspect_directory("conflict").unwrap(), Some(existing))
   (fixture.replace_root)()
-  (fixture.no_space)()
   guard root.create_directory("foreign-root") is Err(unknown) else {
     fail("a different directory took the original Root name")
   }
   assert_false(unknown is DirectoryCreationRefused(_) || unknown is Conflict)
+}
+
+///|
+#cfg(target="native")
+test "ordinary relative and aliased Roots preserve directory conflicts" {
+  let cwd = @env.current_dir().unwrap()
+  let mut level = 0
+  for component in cwd.split("/") {
+    if !component.is_empty() {
+      level += 1
+    }
+  }
+  let parent = @env.get_env_var("ACTQL_TEST_NATIVE_PRIVATE_ROOT").unwrap()
+  let relative = "../".repeat(level) +
+    parent.strip_prefix("/").unwrap().to_owned()
+  let aliased = @env.get_env_var("ACTQL_TEST_NATIVE_PRIVATE_ALIAS").unwrap()
+  for (path, name) in [(relative, "relative-area"), (aliased, "aliased-area")] {
+    let root = open_root(path + "/nested").unwrap()
+    defer root.close().unwrap()
+    let identity = root.create_directory(name).unwrap()
+    assert_true(root.create_directory(name) is Err(Conflict))
+    assert_eq(root.inspect_directory(name).unwrap(), Some(identity))
+    test_directory_create_no_space(root)
+    assert_true(
+      root.create_directory(name + "-unconfirmed") is Err(WriterCreate(_)),
+    )
+    assert_eq(root.inspect_directory(name + "-unconfirmed").unwrap(), None)
+    assert_true(root.remove_directory(name, identity).unwrap())
+  }
 }

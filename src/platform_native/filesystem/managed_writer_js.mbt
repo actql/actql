@@ -36,7 +36,7 @@ pub fn Root::create_directory(
     }
   }
   let created = match (self.primitives.mkdir)(self.path + "/" + name, 0o700U) {
-    Err(DirectoryCreationRefused(_) | Conflict as refused) =>
+    Err(DirectoryCreationRefused(_) as refused) =>
       self
       .inspect_original_directory()
       .bind(current => {

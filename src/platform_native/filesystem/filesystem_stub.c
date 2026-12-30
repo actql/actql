@@ -94,6 +94,7 @@ typedef struct {
   char *census_cleanup_error;
   int32_t test_census_close_failures;
   bool directory_lock_attempted;
+  bool private_root_selected;
   bool namespace_cleanup_unconfirmed;
   char *namespace_cleanup_error;
   int32_t test_namespace_close_failures;
@@ -861,6 +862,10 @@ static int actql_open_contained_directory(char *text) {
 static bool actql_package_namespace_close(actql_native_filesystem_root *, int);
 static int actql_package_namespace_walk(actql_native_filesystem_root *);
 
+static bool actql_private_directory_mode(const struct stat *status) {
+  return (status->st_mode & 0777) == 0700;
+}
+
 static bool actql_private_root_namespace(
   actql_native_filesystem_root *root,
   const struct stat *original
@@ -872,7 +877,7 @@ static bool actql_private_root_namespace(
   bool matches = fstat(descriptor, &current) == 0 &&
     current.st_dev == original->st_dev && current.st_ino == original->st_ino &&
     current.st_nlink > 0 && current.st_uid == geteuid() &&
-    (current.st_mode & 0777) == 0700;
+    actql_private_directory_mode(&current);
   return actql_package_namespace_close(root, descriptor) && matches;
 }
 
@@ -1137,7 +1142,7 @@ int32_t actql_native_filesystem_private_root_identity(
     return 0;
   }
   if (!actql_private_root_owner(&status) ||
-      (status.st_mode & 0777) != 0700 || !actql_private_root_acl(root->fd)) {
+      !actql_private_directory_mode(&status) || !actql_private_root_acl(root->fd)) {
     actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "Host root is not user-owned and private");
     return 0;
   }
@@ -1149,6 +1154,7 @@ int32_t actql_native_filesystem_private_root_identity(
   }
   root->result_device = (uint64_t)status.st_dev;
   root->result_inode = (uint64_t)status.st_ino;
+  root->private_root_selected = true;
   return 1;
 }
 
@@ -2914,13 +2920,12 @@ int32_t actql_native_filesystem_test_reader_consumed_unknown(
 
 // Verify the held root through its parent. A denied leaf may have no search
 // permission of its own, so do not require opening it again.
-static bool actql_directory_create_refusal_root_current(
-  actql_native_filesystem_root *root
+static bool actql_directory_creation_root_current(
+  actql_native_filesystem_root *root, struct stat *held
 ) {
-  struct stat held;
   if (root->custody_path == NULL || root->census_cleanup_unconfirmed ||
-      root->namespace_cleanup_unconfirmed || fstat(root->fd, &held) != 0 ||
-      !actql_private_root_owner(&held) || !actql_private_root_acl(root->fd))
+      root->namespace_cleanup_unconfirmed || fstat(root->fd, held) != 0 ||
+      !actql_private_root_owner(held) || !actql_private_root_acl(root->fd))
     return false;
   const char *leaf = strrchr(root->custody_path, '/');
   if (leaf == NULL || leaf[1] == '\0') return false;
@@ -2929,8 +2934,8 @@ static bool actql_directory_create_refusal_root_current(
   if (parent < 0) return false;
   struct stat named;
   bool same = fstatat(parent, leaf + 1, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
-    actql_private_root_owner(&named) && named.st_dev == held.st_dev &&
-    named.st_ino == held.st_ino;
+    actql_private_root_owner(&named) && named.st_dev == held->st_dev &&
+    named.st_ino == held->st_ino && named.st_mode == held->st_mode;
   return actql_package_namespace_close(root, parent) && same;
 }
 
@@ -2938,7 +2943,6 @@ static bool actql_directory_create_refusal_root_current(
 // cause. Ambiguous I/O errors still need the original recovery owner.
 static int32_t actql_directory_creation_refusal(int failure) {
   switch (failure) {
-    case EEXIST: return 1;
     case EACCES:
     case EPERM: return 2;
     case EROFS: return 3;
@@ -2972,6 +2976,21 @@ int32_t actql_native_filesystem_create_directory(
     actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "invalid directory name");
     return -1;
   }
+  if (root->private_root_selected) {
+    struct stat current;
+    if (!actql_directory_creation_root_current(root, &current)) {
+      free(name_text);
+      if (!root->namespace_cleanup_unconfirmed && !root->census_cleanup_unconfirmed) {
+        actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+          "original Store root cannot be confirmed");
+      }
+      return -1;
+    }
+    if (!actql_private_directory_mode(&current)) {
+      free(name_text);
+      return 2;
+    }
+  }
   int created;
   if (root->test_directory_create_error != 0) {
     errno = root->test_directory_create_error;
@@ -2983,9 +3002,11 @@ int32_t actql_native_filesystem_create_directory(
   if (created != 0) {
     int create_error = errno;
     free(name_text);
+    if (create_error == EEXIST) return 1;
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "create directory", create_error);
     int32_t refusal = actql_directory_creation_refusal(create_error);
-    if (refusal > 0 && actql_directory_create_refusal_root_current(root)) return refusal;
+    struct stat current;
+    if (refusal > 0 && actql_directory_creation_root_current(root, &current)) return refusal;
     return -1;
   }
   root->result_directory_acquired = 1;
