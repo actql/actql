@@ -198,7 +198,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     fixture: {
       modelItems: testCase.expectedPosts.length === 2 || expectedRefusal ? 2 : 1,
       ...(dependentModel ? {dependentModel} : {}),
-      ...(testCase.store ? {signedStoreReview: true} : {}),
+      ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
       ...(testCase.csv ? {
         resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
         modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
@@ -267,7 +267,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
     await mkdir(home, {mode: 0o700});
     const operator = join(home, '.config', 'actql');
     await mkdir(operator, {recursive: true, mode: 0o700});
-    if (!testCase.store) {
+    if (!testCase.store || entry === 'cli') {
       await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {mode: 0o600});
     }
     const policy = project + '-program.json';
@@ -370,7 +370,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
       assert.equal(journalCounts(journal).client_effect_row_receipt, 0);
       assert.deepEqual(await readdir(destination), []);
       if (entry === 'cli') {
-        state = await native('approve-effect', 'approve', checkpoint, '--signer', projectFileStoreReviewer.id, '--wait', '--json');
+        state = await native('approve-effect', 'approve', checkpoint, '--wait', '--json');
       } else {
         const answer = await sdk('approve', 'approve-effect', {checkpoint, kind: 'effect_set', nextCheckpoint: false});
         assert.deepEqual(answer.ref, ref);

@@ -26,7 +26,7 @@ const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
-    dependentModel?: ModelDependencyPositions; signedStoreReview?: true}};
+    dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature'}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -231,11 +231,13 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       configuration.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
       configuration.native.local.effect_review_readers = [principal, ...metadataPeers].sort();
       account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']));
-      if (fixture?.signedStoreReview) {
+      if (fixture?.storeReview !== undefined) {
         assert.equal(caseId, 'direct-project');
-        await writeProjectFileStoreReviewer(directory, join(homedir(), '.config', 'actql'), principal, connection);
-        configuration.native.local.reviewer_file = projectFileStoreReviewer.selectionFile;
-        configuration.native.local.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
+        if (fixture.storeReview === 'external-signature') {
+          await writeProjectFileStoreReviewer(directory, join(homedir(), '.config', 'actql'), principal, connection);
+          configuration.native.local.reviewer_file = projectFileStoreReviewer.selectionFile;
+          configuration.native.local.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
+        }
         account.entries.push(...projectFileStorePermissions(principal, true));
       } else {
         account.entries.push(permit('store-destination', 'files', ['effect', 'files.write', 'read'], 'destination'));
