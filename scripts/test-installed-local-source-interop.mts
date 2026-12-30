@@ -5827,12 +5827,12 @@ const csvApprovalSelections = ['csv-cli', 'csv-sdk'] as const;
 const valuesResultSelections = ['values-result-cli', 'values-result-sdk',
   'values-result-two-stage-cli', 'values-result-two-stage-sdk'] as const;
 const filteredCsvApprovals = [
-  {selection: 'csv-model-filtered-cli', entry: 'cli', variant: 'csv', review: 'none'},
-  {selection: 'csv-model-filtered-sdk', entry: 'sdk', variant: 'csv', review: 'none'},
-  {selection: 'csv-store-model-filtered-cli', entry: 'cli', variant: 'csv-file-store', review: 'signed'},
-  {selection: 'csv-store-model-filtered-sdk', entry: 'sdk', variant: 'csv-file-store', review: 'signed'},
-  {selection: 'csv-store-model-filtered-allow-cli', entry: 'cli', variant: 'csv-file-store', review: 'allow-only'},
-  {selection: 'csv-store-model-filtered-allow-sdk', entry: 'sdk', variant: 'csv-file-store', review: 'allow-only'},
+  {selection: 'csv-model-filtered-cli', entry: 'cli', variant: 'csv', storeRefusal: ''},
+  {selection: 'csv-model-filtered-sdk', entry: 'sdk', variant: 'csv', storeRefusal: ''},
+  {selection: 'csv-store-model-filtered-cli', entry: 'cli', variant: 'csv-file-store', storeRefusal: ''},
+  {selection: 'csv-store-model-filtered-sdk', entry: 'sdk', variant: 'csv-file-store', storeRefusal: ''},
+  {selection: 'csv-store-model-filtered-allow-cli', entry: 'cli', variant: 'csv-file-store', storeRefusal: 'ACTQL_E_ACCOUNT_DENIED'},
+  {selection: 'csv-store-model-filtered-allow-sdk', entry: 'sdk', variant: 'csv-file-store', storeRefusal: 'ACTQL_E_ACCOUNT_DENIED'},
 ] as const;
 type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store'
   | typeof csvApprovalSelections[number] | typeof valuesResultSelections[number]
@@ -5930,6 +5930,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const csv = units ? units.input === 'csv' : variant === 'csv' || variant === 'csv-file-store' || sdkOpen || signed64;
         const pair = variant === 'later-lookup-file-store' || variant === 'independent-lookup-file-store' ||
           variant === 'two-lookup-file-store';
+        const expectedModelSends = pair ? 2 : 1;
         const sources = valuesStore || valuesResult ? 'csv-file-store' : resident ? 'resident-lookup-file-store'
           : lookup && !declared ? 'lookup-file-store' : large || variant === 'listing' ? 'file-store'
           : variant === 'unused-declared' ? 'declared' : sdkOpen || signed64 ? 'csv-file-store' : variant;
@@ -5963,8 +5964,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           } finally { db.closeSync(); }
           await writeFile(project + '.resident.json', canonicalText({database, environment, source}), {flag: 'wx'});
         }
-        const signedStore = filteredCsv?.review === 'signed';
-        const storeRefusal = filteredCsv?.review === 'allow-only' ? 'ACTQL_E_ACCOUNT_DENIED' : '';
+        const store = variant.endsWith('file-store');
+        const storeRefusal = filteredCsv?.storeRefusal ?? '';
+        const signedStore = store && !storeRefusal && !readOnlyEffect;
         if (sources.endsWith('file-store')) {
           const operator = join(home, '.config', 'actql');
           await mkdir(operator, {recursive: true, mode: 0o700});
@@ -5974,7 +5976,6 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               {mode: 0o600, flag: 'wx'});
           }
         }
-        const store = variant.endsWith('file-store');
         const format = jsonValuesStore || valuesResult ? 'json' : valuesStore || csv ? 'aql'
           : store || large || declared || variant === 'listing' ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
@@ -6224,7 +6225,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.deepEqual(fact.output_ports, portIds('output'));
           }
           assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
-            .map((item: {task_id: string}) => item.task_id), Array(pair ? 2 : 1).fill('model-task:first.v1'));
+            .map((item: {task_id: string}) => item.task_id), Array(expectedModelSends).fill('model-task:first.v1'));
           requireAdoptedModelCheck(modelCheck.value, journal);
           assert.equal(modelSends, before);
           assert.equal(restGets, 0);
@@ -6263,7 +6264,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.equal(resolved.value.result_available, false);
             const effect = resolved.value.checkpoint.checkpoint_id;
             assert(effect && effect !== checkpoint);
-            assert.equal(modelSends - before, 1);
+            assert.equal(modelSends - before, expectedModelSends);
             await checkUnwritten();
             modelApprovalPid = resolved.pid;
             approved = await native('approve', effect, '--wait', '--json');
@@ -6303,7 +6304,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             assert.equal(waiting.value.checkpointKind, 'effect_set');
             assert.notEqual(waiting.value.checkpoint, submitted.value.checkpoint);
             assert(waiting.value.checkpoint);
-            assert.equal(modelSends - before, 1);
+            assert.equal(modelSends - before, expectedModelSends);
             await checkUnwritten();
             modelApprovalPid = waiting.pid;
             approved = await sdk('approve-effect', reference, waiting.value.checkpoint);
@@ -6315,7 +6316,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         }
         if (failure) throw failure;
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
-        assert.equal(modelSends - before, pair ? 2 : 1);
+        assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
         if (storeRefusal) {
           const stopped = entry === 'cli' ? approved.value : approved.value.state;
@@ -6411,14 +6412,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         if (pair) assert(advancePid && ![submitted.pid, approved.pid, cold.pid].includes(advancePid));
         if (signedStore) assert(modelApprovalPid && ![submitted.pid, approved.pid, cold.pid].includes(modelApprovalPid));
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
-        assert.equal(modelSends - before, pair ? 2 : 1);
+        assert.equal(modelSends - before, expectedModelSends);
         assert.equal(restGets, 0);
         if (units) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
         const verified = {
           projectModelApproval: unitName ?? name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
           ...(signedStore ? {modelApprovalPid, effectApprovalPid: approved.pid} : {}),
-          ...(filteredCsv || units || twoStageValuesResult ? {
+          ...(signedStore || filteredCsv || units || twoStageValuesResult ? {
             submitPid: submitted.pid, approvalPid: approved.pid, additionalModelSends: modelSends - sendsBeforeColdRead,
             additionalSourceGets: restGets - getsBeforeColdRead,
           } : {}),
