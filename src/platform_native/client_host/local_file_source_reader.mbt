@@ -169,6 +169,7 @@ async fn read_native_local_file_source_rows(
   primitives : @filesystem.LocalRootPrimitives?,
   policy : @rows.RowInputLimits,
   listing~ : Bool = false,
+  project_current~ : () -> Bool = () => true,
   prepare : (
     @local.ClientInstalledOriginalSourceRead,
     @rows.RowInputLimits,
@@ -356,7 +357,10 @@ async fn read_native_local_file_source_rows(
         }
         // Authorization takes precedence even when the original body failed.
         let permission = authorized()
-        let valid = permission is Ok(_) && (input.live)() && current()
+        let valid = permission is Ok(_) &&
+          (input.live)() &&
+          current() &&
+          project_current()
         guard valid && stopped.val && body is Ok(bytes) else {
           ignore((retire_response.val)())
           if permission is Err(SourceAccountDenied) {
