@@ -1858,6 +1858,10 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-capacity-contract"
     CommonInputRows =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-input-rows"
+    SerializationRowLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-serialization-row-limit"
+    SerializationByteLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-serialization-byte-limit"
     ModelItemLimit =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-model-item-limit"
     ModelAdditionalRequestRefused =>
