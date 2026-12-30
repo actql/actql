@@ -1481,20 +1481,25 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
   const reports = cases.filter(step => step.with?.name === 'phase2-source-listing-and-lease-${{ github.sha }}');
   assert.deepEqual([listing.length, lease.length, reports.length], [1, 1, 1]);
+  const int64Approval = cases.filter(step => step.run?.trimEnd().endsWith(' --project-model-approval-csv-int64'));
+  const readOnlyEffect = cases.filter(step => step.run?.trimEnd().endsWith(' --read-only-effect'));
   const geometry = cases.filter(step => step.run?.trimEnd().endsWith(' --saved-result-read-geometry'));
   const unusedModel = cases.filter(step => step.run?.trimEnd().endsWith(' --file-effect-with-unused-model'));
   const pureMock = interopCases.filter(step => step.run?.trimEnd().endsWith(' --pure-project-mock-infer'));
-  assert.deepEqual([geometry.length, unusedModel.length, pureMock.length], [1, 1, 1]);
+  assert.deepEqual([int64Approval.length, readOnlyEffect.length, geometry.length, unusedModel.length, pureMock.length],
+    [1, 1, 1, 1, 1]);
   const previousFailure = {
     matrix: {scope: interop}, inputs: {diagnostic_job: ''}, cancelled: () => false, success: () => false,
     steps: {install: {outcome: 'success'}, earlierCase: {outcome: 'failure'}},
   };
-  for (const step of largeApproval) assert(evaluate(step.if!, previousFailure));
+  for (const step of [...largeApproval, ...int64Approval, ...readOnlyEffect]) assert(evaluate(step.if!, previousFailure));
+  for (const step of [...int64Approval, ...readOnlyEffect]) assert(!step['continue-on-error']);
   assert.deepEqual(largeModel.map(step => step.env.TMPDIR), ['cli', 'sdk'].map(entry =>
     `\${{ runner.temp }}/large-project-model-approval/${entry}`));
   assert.equal(largeModelReports[0]!.with.path,
     '${{ runner.temp }}/large-project-model-approval/*/actql-installed-source-interop-*/report.json');
-  const addedInterop = [...largeApproval, ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
+  const addedInterop = [...largeApproval, ...int64Approval, ...readOnlyEffect,
+    ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
   assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
   assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...listing, ...lease].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
@@ -1940,6 +1945,8 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const savedGeometry = '--saved-result-read-geometry';
+  const int64Approval = '--project-model-approval-csv-int64';
+  const readOnlyEffect = '--read-only-effect';
   const orderedFileCli = '--ordered-file-model-effect-cli';
   const fileEffectWithUnusedModel = '--file-effect-with-unused-model';
   const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
@@ -1955,8 +1962,8 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(commands[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = commands[1]!.argv;
     assert(invocation.includes(revision));
-    const ordinaryOnly = [savedGeometry, orderedFileCli, fileEffectWithUnusedModel, orderedFileModelReplyLoss, pureProjectMock]
-      .includes(invocation.at(-1)!);
+    const ordinaryOnly = [savedGeometry, int64Approval, readOnlyEffect, orderedFileCli,
+      fileEffectWithUnusedModel, orderedFileModelReplyLoss, pureProjectMock].includes(invocation.at(-1)!);
     assert.equal(step.if, ordinaryOnly
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
       : rest[0]!.if, step.name);
@@ -1967,9 +1974,13 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(!defaultInterop.includes(orderedFileCli));
   assert(!defaultInterop.includes(orderedFileModelReplyLoss));
   assert(!defaultInterop.includes('--project-model-approval-large-file'));
+  assert(!defaultInterop.includes(int64Approval));
+  assert(!defaultInterop.includes(readOnlyEffect));
   assert.deepEqual(interopCalls.slice(0, 2), ['cli', 'sdk'].map(entry =>
     [...defaultInterop, '--project-model-approval-large-file', entry]));
   assert.deepEqual(interopCalls.slice(3), [
+    [int64Approval],
+    [readOnlyEffect],
     ['--terminal-serialization-capacity'],
     [savedGeometry],
     ['--project-file-store'],
