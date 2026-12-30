@@ -30,13 +30,19 @@ export function projectFileStoreListedRows(count: 82 | 101 | 256) {
   return projectFileStoreRows(count, false, `project-file-store-${count}rows-one-listing`);
 }
 
-function projectFileStoreRows(count: 82 | 101 | 256, split: boolean, name: string) {
+export function projectFileStoreReviewBoundary(count: 135 | 136) {
+  return projectFileStoreRows(count, true, `project-file-store-review-${count}`);
+}
+
+function projectFileStoreRows(count: 82 | 101 | 135 | 136 | 256, split: boolean, name: string) {
   const expected=Array.from({length:count},(_,index)=>({
     path:`${split ? (index % 2 === 0 ? 'left-' : 'right-') : ''}input-${String(index).padStart(3,'0')}.jsonl`,
     body:JSON.stringify({id:index,token:`payload-${(index*37)%count}`})+'\n'}));
   // Creation order deliberately differs from key order. Every key also owns
   // distinct literal bytes, so zipping independently ordered inventories fails.
-  const inputs=Array.from({length:count},(_,index)=>expected[(index*57)%count]);
+  // Use a rotation when 57 is not coprime with the inventory size.
+  const inputs=Array.from({length:count},(_,index)=>
+    expected[(count % 3 === 0 || count % 19 === 0 ? index + 1 : index * 57) % count]);
   const listing = (prefix: string) =>
     `FROM LIST_FILES(source, glob => '${prefix}-*') |> SELECT path, size_bytes, resource, version`;
   const source = split
