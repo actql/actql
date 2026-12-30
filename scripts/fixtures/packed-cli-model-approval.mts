@@ -5,7 +5,8 @@ import {appendFile, readFile, rename, stat, unlink, writeFile} from 'node:fs/pro
 import {join} from 'node:path';
 import {DatabaseSync, type SQLOutputValue} from 'node:sqlite';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
+import {assertModelCallHistory, assertOriginalModelScopeIndex, readApprovalWork, readCommittedEffectReceipts,
+  readModelApprovalSourceReservations} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
@@ -329,14 +330,19 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(modelRequests(), modelBefore);
   assert.equal(sourceQueries(), expectedQueries);
   const sourceCount = scenario?.sourceCount ?? (siteInput ? 1 : undefined);
+  const terminalContent = results.some(result => 'content' in result);
   if (sourceCount !== undefined) {
-    const db = new DatabaseSync(databasePath, {readOnly: true});
-    try {
-      const keys = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
-        'AND record_key GLOB ? ORDER BY record_key').all(model!.checkpoint_cid + '/source/*');
-      assert.deepEqual(keys.map(row => row.record_key),
-        Array.from({length: sourceCount}, (_, index) => model!.checkpoint_cid + '/source/' + index));
-    } finally {db.close();}
+    const holdings = readModelApprovalSourceReservations(directory, model!.checkpoint_cid);
+    const sources = terminalContent ? holdings : holdings.filter(row => row.heldBytes !== null);
+    assert.deepEqual(sources.map(row => row.key),
+      Array.from({length: sourceCount}, (_, index) => model!.checkpoint_cid + '/source/' + index));
+    if (terminalContent) {
+      for (const {heldBytes, reservedBytes, reservedObjects} of sources) {
+        assert(typeof heldBytes === 'number' && heldBytes > 0);
+        assert.equal(reservedBytes, heldBytes);
+        assert.equal(reservedObjects, 1);
+      }
+    }
   }
   checkAcquisition();
   assert.equal(writes().length, 0);
@@ -473,6 +479,10 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(state.status, 'succeeded');
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, true);
+  if (terminalContent) {
+    assert.deepEqual(readModelApprovalSourceReservations(directory, model!.checkpoint_cid), [],
+      'The original Model Source bodies and reservations were returned before cold status');
+  }
   for (const {name} of results) {
     assert.equal(state.result_availability[name].state, 'available');
     assert.equal(state.result_availability[name].reason, 'confirmed_present');
@@ -604,4 +614,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
     processes.push(reply.pid);
   }
   assert.equal(new Set(processes).size, processes.length);
+  if (terminalContent) {
+    assert.deepEqual(readModelApprovalSourceReservations(directory, model!.checkpoint_cid), [],
+      'Reading the same committed Content did not restore temporary Model Source holdings');
+  }
 }

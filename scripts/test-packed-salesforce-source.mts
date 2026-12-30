@@ -106,7 +106,9 @@ const unclassifiedSiteModelApproval = process.argv.includes('--model-approval-cl
 const classifiedSiteModelApproval = process.argv.includes('--model-approval-cli-site-only');
 const siteModelApprovalCliOnly = classifiedSiteModelApproval || unclassifiedSiteModelApproval;
 const fileHttpQueryWholeCliOnly = process.argv.includes('--model-approval-cli-file-http-query-whole');
-const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || process.argv.includes('--model-approval-cli-file-http-pure');
+const fileHttpContentCliOnly = process.argv.includes('--model-approval-cli-file-http-content');
+const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || fileHttpContentCliOnly ||
+  process.argv.includes('--model-approval-cli-file-http-pure');
 const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
@@ -3316,7 +3318,7 @@ try {
       const originalMapping = JSON.parse(await readFile(sitePublication, 'utf8')).mappings.find(
         (entry: {write: {resource: string}}) => entry.write.resource === 'Test_Record__c');
       const cases = fileHttpPureCliOnly ? [
-        {input: 'file-http', completion: 'pure'},
+        {input: 'file-http', completion: 'pure', content: fileHttpContentCliOnly},
       ] as const : [
         {input: 'literal', completion: 'review'},
         {input: 'site', completion: 'review'},
@@ -3328,6 +3330,13 @@ try {
       const caseName = (testCase: typeof cases[number]) => 'cli-model-' + testCase.input + '-' + testCase.completion +
         ('content' in testCase && testCase.content ? '-jsonl' : '') +
         (fileHttpQueryWholeCliOnly ? '-query-whole' : '');
+      const serializeClassified = (classify: ReturnType<typeof compositionProgram>['stages'][number]) => ({
+        ...classify, steps: [...classify.steps, {from: 'ordered', serialize: {
+          format: 'jsonl', fields: ['id', 'risk'], name: 'classified.jsonl', preserve_order: true,
+          bounds: {max_rows: 2, max_bytes: 128},
+        }, as: 'serialized'}], results: {rows: {from: 'serialized',
+          fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+      });
       const observeCase = async (testCase: typeof cases[number]) => {
         const name = caseName(testCase);
         childBoundary = {source: name, protocol: transport};
@@ -3359,18 +3368,16 @@ try {
           [{name: 'answer', rows: modelEffectRows}];
         let document: object;
         if (fileHttp) {
-          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name, fileHttpQueryWholeCliOnly);
+          const composed = fileHttpPureApprovalProgram(mapping.mapping_ref, name, fileHttpQueryWholeCliOnly);
+          const [file, http, classify] = composed.stages;
+          document = content ? {...composed, stages: [file, http, serializeClassified(classify)]} : composed;
         } else if (!site) {
           document = modelEffectProgram({target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref});
         } else {
           const composed = siteApprovalProgram(mapping.mapping_ref);
           if (pure) {
             const [source, classify] = composed.stages;
-            const terminal = content ? {...classify, steps: [...classify.steps, {from: 'ordered', serialize: {
-              format: 'jsonl', fields: ['id', 'risk'], name: 'classified.jsonl', preserve_order: true,
-              bounds: {max_rows: 2, max_bytes: 128},
-            }, as: 'serialized'}], results: {rows: {from: 'serialized',
-              fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}}} : classify;
+            const terminal = content ? serializeClassified(classify) : classify;
             document = {...composed, id: name, stages: [source, terminal],
               results: {classified: {from: {stage: 'classify', result: 'rows'}}}};
           } else {
