@@ -502,6 +502,7 @@ test "Local Source preparation saves the original refusal without granting RunRe
           compile: _ => Ok(compilation.compilation),
           adopt: _ => Ok(None),
           selection_current: None,
+          model_http_installations: [][:],
           refuse: issue => issue,
         }
         assert_true(
