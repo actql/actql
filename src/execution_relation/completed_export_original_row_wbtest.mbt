@@ -237,10 +237,10 @@ test "Result export retains the original receipt and closed stream metadata once
   let receipt_only = completed_relation_export_retained_capacity(receipt).unwrap()
   // The closed stream retains the spare_row reference slot with no cursor.
   assert_true(stream.spare_row is None)
-  // The fixed controls contain 24 headers, 73 references, and 80 scalar words.
+  // The fixed controls contain 24 headers, 74 references, and 80 scalar words.
   // Include 15 array wrappers and four order tuples. The receipt already
   // counts both shared name arrays.
-  let fixed = 24L * 16L + (73L + 80L) * 8L + 15L * 56L + 4L * 32L
+  let fixed = 24L * 16L + (74L + 80L) * 8L + 15L * 56L + 4L * 32L
   let extra = fixed +
     8L *
     (
@@ -493,9 +493,9 @@ test "Result export admits the original row measurement before allocating its cu
   let schema = first.schema.unwrap()
   // The unread stream also carries an empty spare_row slot.
   assert_true(first.spare_row is None)
-  // The fixed controls contain 26 headers, 75 references, and 85 scalar words.
+  // The fixed controls contain 26 headers, 76 references, and 85 scalar words.
   // Include 15 array wrappers and four order tuples.
-  let fixed = 26L * 16L + (75L + 85L) * 8L + 15L * 56L + 4L * 32L
+  let fixed = 26L * 16L + (76L + 85L) * 8L + 15L * 56L + 4L * 32L
   let scalar_slots = first.column_rows.capacity() +
     first.column_bytes.capacity() +
     first.column_nodes.capacity() +

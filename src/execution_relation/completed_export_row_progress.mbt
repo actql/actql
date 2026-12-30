@@ -202,6 +202,11 @@ fn finish_scalar_measurement(
 ) -> CompletedExportIssue? {
   release_slots(cursor.workspace, 2)
   if bytes > stream.measurement_max_bytes {
+    stream.measurement_refusal = Some({
+      requested: bytes,
+      available: stream.measurement_max_bytes,
+      limit: stream.measurement_max_bytes,
+    })
     return Some(Wire(Encoding(@encode.OutputLimit)))
   }
   return record_completed_export_cell_usage(
@@ -236,6 +241,23 @@ fn start_completed_export_scalar_measurement(
 }
 
 ///|
+// The measuring writer is released with the row cursor, before the save
+// owner observes the failure. Keep only its original byte refusal.
+fn cell_measurement_failure(
+  stream : CompletedOutputExport,
+  writer : @encode.Writer,
+  issue : SteppedRuntimeWireIssue,
+) -> CompletedExportIssue {
+  match issue {
+    Workspace => Admission(CaptureLimit)
+    Encoding(cause) => {
+      stream.measurement_refusal = @encode.observed_writer_byte_refusal(writer)
+      Wire(Encoding(cause))
+    }
+  }
+}
+
+///|
 fn start_completed_export_cell_measurement(
   until_step : Int32,
   stream : CompletedOutputExport,
@@ -261,13 +283,9 @@ fn start_completed_export_cell_measurement(
   let wire = match start_stepped_runtime_wire(cell, writer, cursor.workspace) {
     Ok(wire) => wire
     Err(issue) => {
+      let failure = cell_measurement_failure(stream, writer, issue)
       @encode.cancel_writer(writer)
-      return Some(
-        match issue {
-          Workspace => Admission(CaptureLimit)
-          Encoding(issue) => Wire(Encoding(issue))
-        },
-      )
+      return Some(failure)
     }
   }
   cursor.phase = MeasureWire(wire, writer)
@@ -512,8 +530,8 @@ fn advance_completed_export_row_frame(
           references.rows[stream.row][column].push(Some(reference))
         }
         match advance_stepped_runtime_wire(wire) {
-          Err(Workspace) => return Some(Admission(CaptureLimit))
-          Err(Encoding(issue)) => return Some(Wire(Encoding(issue)))
+          Err(issue) =>
+            return Some(cell_measurement_failure(stream, writer, issue))
           Ok(false) => ()
           Ok(true) => {
             let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
@@ -826,6 +844,9 @@ pub fn start_completed_output_hash_only(
 pub fn completed_output_export_byte_refusal(
   stream : CompletedOutputExport,
 ) -> @encode.OutputByteRefusal? {
+  if stream.measurement_refusal is Some(_) {
+    return stream.measurement_refusal
+  }
   match @encode.observed_writer_byte_refusal(stream.writer) {
     Some(refusal) => Some(refusal)
     None => stream.logical_writer.bind(@encode.observed_writer_byte_refusal)

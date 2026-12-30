@@ -18,6 +18,7 @@ struct CompletedOutputExport {
   mut column_max_value_bytes : Array[Int32]
   mut column_null_rows : Array[Int32]
   mut column_admitted_depths : Array[Int32]
+  mut measurement_refusal : @encode.OutputByteRefusal?
   measurement_max_bytes : Int32
   measurement_max_nodes : Int32
   measurement_max_depth : Int32

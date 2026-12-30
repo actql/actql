@@ -183,7 +183,7 @@ pub fn completed_result_export_retained_metadata_capacity(
     cells +
     3L * keys,
     reference_slots: received.reference_slots +
-    73L +
+    74L +
     refs.reference_slots +
     scalars.reference_slots +
     cells +
@@ -737,7 +737,7 @@ pub fn completed_result_export_open_metadata_capacity(
     scalar_arrays.record_headers +
     entries +
     3L * keys,
-    reference_slots: 75L +
+    reference_slots: 76L +
     refs.reference_slots +
     scalar_arrays.reference_slots +
     entries +

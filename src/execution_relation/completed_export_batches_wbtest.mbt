@@ -510,6 +510,10 @@ test "mirroring preserves independent logical byte and depth limits" {
         advance_completed_output_export_whole_rows(stream, 512, 80, 3)
         is Err(Wire(Encoding(@encode.OutputLimit))),
       )
+      assert_eq(
+        completed_output_export_byte_refusal(stream) is Some(_),
+        logical.max_bytes == 28,
+      )
     }
   }
 }
@@ -562,5 +566,99 @@ test "Native save identity still refuses an oversized row behind pending complet
       is Err(Wire(Encoding(@encode.OutputLimit))),
     )
     assert_true(finish_completed_relation_export(stream) is Err(Closed))
+  }
+}
+
+///|
+test "one oversized cell keeps its original measurement refusal before payload emission" {
+  let rows = "[{\"n\":42,\"payload\":\"" + String::make(2048, 'x') + "\"}]"
+  let source = save_identity_fixture(
+    (
+      #|{"n":{"type":"number","nullable":false},"payload":{"type":"string","nullable":false}}
+    ),
+    rows,
+  )
+  for mirrored in [false, true] {
+    let wire = { ..row_wire_limits(), max_bytes: 1024, }
+    let stream = prepare_completed_relation_export(
+      source,
+      1,
+      stream_value_limits(),
+      wire,
+      wire,
+      publication_schema_limits(),
+      1024,
+    ).unwrap()
+    if mirrored {
+      start_completed_output_logical_mirror(stream).unwrap()
+    }
+    let before = completed_output_export_emitted_bytes(stream)
+    let mut refused = false
+    for _ in 0..<1000 {
+      match advance_completed_output_export_whole_rows(stream, 32, 80, 1) {
+        Ok((progress, advanced)) => {
+          assert_false(progress.complete)
+          assert_true(progress.batch is None)
+          assert_eq(advanced, 0)
+        }
+        Err(Wire(Encoding(@encode.OutputLimit))) => {
+          refused = true
+          break
+        }
+        Err(_) => fail("unexpected export failure")
+      }
+    }
+    assert_true(refused)
+    assert_eq(completed_output_export_emitted_bytes(stream), before)
+    assert_true(stream.source is None && stream.pending_row is None)
+    assert_true(@encode.observed_writer_byte_refusal(stream.writer) is None)
+    assert_true(
+      @encode.observed_writer_byte_refusal(stream.logical_writer.unwrap())
+      is None,
+    )
+    cancel_completed_output_export(stream)
+    assert_eq(
+      completed_output_export_byte_refusal(stream),
+      Some({ requested: 64, available: 63, limit: 1024, }),
+    )
+  }
+}
+
+///|
+test "aggregate payload accepts exact bytes and keeps the final delimiter refusal" {
+  let rows = "[{\"n\":15},{\"n\":23}]"
+  let source = save_identity_fixture(
+    "{\"n\":{\"type\":\"number\",\"nullable\":false}}", rows,
+  )
+  let exact = @utf8.encode(rows).length()
+  for limit in [exact, exact - 1] {
+    let stream = prepare_completed_relation_export(
+      source,
+      2,
+      stream_value_limits(),
+      { ..row_wire_limits(), max_bytes: limit, },
+      row_wire_limits(),
+      publication_schema_limits(),
+      64,
+    ).unwrap()
+    start_completed_output_logical_mirror(stream).unwrap()
+    let (progress, advanced) = advance_completed_output_export_whole_rows(
+      stream, 512, 80, 2,
+    ).unwrap()
+    assert_eq(advanced, 2)
+    assert_true(completed_output_export_byte_refusal(stream) is None)
+    let result = finish_completed_relation_export(stream)
+    if limit == exact {
+      let (receipt, tail) = result.unwrap()
+      assert_eq(progress.batch.unwrap() + tail, rows)
+      assert_true(completed_output_export_byte_refusal(stream) is None)
+      cancel_completed_export_receipt(receipt.rows)
+    } else {
+      assert_true(result is Err(Wire(Encoding(@encode.OutputLimit))))
+      assert_eq(
+        completed_output_export_byte_refusal(stream),
+        Some({ requested: 1, available: 0, limit, }),
+      )
+    }
   }
 }

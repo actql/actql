@@ -313,6 +313,7 @@ fn complete_export_metadata(
       column_max_value_bytes: value.column_max_value_bytes,
       column_null_rows: value.column_null_rows,
       column_admitted_depths: value.column_admitted_depths,
+      measurement_refusal: None,
       measurement_max_bytes: value.wire.max_bytes,
       measurement_max_nodes: value.wire.max_nodes,
       measurement_max_depth: value.wire.max_depth,
