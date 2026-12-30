@@ -1063,6 +1063,8 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
   // Keep the authored Project inputs at their original relative paths in
   // the isolated wrapper checkout.
   for (const path of ['packages/native-cli/lib/project-template.mjs',
+    'packages/native-cli/lib/local-runtime.mjs',
+    'packages/native-cli/lib/startup-platform.generated.mjs',
     'adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs',
     'adapters/connectors/salesforce/test/mock-file-create.fixture.mjs',
     'adapters/host-node/fixtures/mock-nullable-update.fixture.mjs']) {
