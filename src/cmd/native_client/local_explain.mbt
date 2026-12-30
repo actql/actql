@@ -89,12 +89,10 @@ fn local_explain_for_environment(
   let supplied = optional(child, "parameters-file").map(name => {
     local_input_cursor(local_input_text_file(input_root, name, 65536L))
   })
-  let declarations = match optional(child, "parameter-declarations-file") {
+  let declarations = match
+    native_program_parameter_declarations_file(child, format) {
     None => None
     Some(name) => {
-      if format != Text && format != Sql {
-        stop("external declarations require aql-text or sql")
-      }
       let source = local_input_cursor(
         local_input_text_file(input_root, name, 65536L),
       )

@@ -187,21 +187,14 @@ fn construct_local_business_intent(
 ) -> @run_host.ClientSubmittedIntent raise ClientStop {
   let requested_stop = native_requested_stop_before(child)
   let source = native_program_source(operation, child)
-  let format = source.format
-  guard @frontend.select_format(format) is Ok(_) else {
+  guard @frontend.select_format(source.format) is Ok(format) else {
     stop("UnsupportedLocalSourceFormat")
   }
   source.reserve_inline_intake(reserve_inline)
   let text = source.read(maximum, path => read(path, false))
-  let declarations = match optional(child, "parameter-declarations-file") {
-    None => ""
-    Some(file) => {
-      if format != "aql-text" && format != "sql" {
-        stop("external declarations require aql-text or sql")
-      }
-      ",\"parameterDeclarations\":" + read(file, true)
-    }
-  }
+  let declarations = native_program_parameter_declarations_file(child, format)
+    .map(file => ",\"parameterDeclarations\":" + read(file, true))
+    .unwrap_or("")
   let parameters = match optional(child, "parameters-file") {
     Some(file) => read(file, true)
     None => "null"
@@ -213,7 +206,7 @@ fn construct_local_business_intent(
   let wire = "{\"kind\":\"aql\",\"input\":{\"text\":" +
     local_business_quote_input(text) +
     ",\"format\":" +
-    local_business_quote_input(format) +
+    local_business_quote_input(source.format) +
     declarations +
     "}" +
     ",\"parameters\":" +

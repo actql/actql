@@ -346,6 +346,39 @@ for (const [operation, query, id] of [
   });
 }
 
+test('Native Local shares external declarations across file and inline SQL and AQL Run input', async () => {
+  const source = 'SELECT @message AS message\n';
+  const file = 'parameterized-run.sql';
+  await writeFile(join(project, file), source, {flag:'wx'});
+  await writeFile(join(project, 'run-declarations.json'), JSON.stringify({message: {type: 'string'}}), {flag:'wx'});
+  await writeFile(join(project, 'run-parameters.json'), JSON.stringify({message: 'preserved parameter'}), {flag:'wx'});
+  for (const format of ['sql', 'aql', 'aql-text']) {
+    const nonce = 'declared-program-' + format;
+    const reference = runNative(['new-submission', '--request-id', nonce]);
+    assert.equal(reference.status, 0, reference.stderr);
+    const refFile = nonce + '.json';
+    await writeFile(join(project, refFile), reference.stdout, {flag:'wx', mode:0o600});
+    const options = ['--format', format, '--parameter-declarations-file', 'run-declarations.json',
+      '--params', 'run-parameters.json', '--request-id', nonce, '--submission-ref-file', refFile,
+      '--operation-attempt-id', nonce + '-submit', '--json'];
+    const first = observedResultCommand(['run', '--program-file', file, ...options]);
+    const replay = observedResultCommand(['run', '--source', source, ...options]);
+    const saved = JSON.parse(first.stdout);
+    const observed = JSON.parse(replay.stdout);
+    assert.equal(saved.status, 'succeeded');
+    assert.equal(saved.control.physical_stop, 'confirmed');
+    assert.equal(observed.run_id, saved.run_id);
+    assert.equal(observed.status, saved.status);
+    assert.equal(observed.control.physical_stop, saved.control.physical_stop);
+    assert.notEqual(first.pid, replay.pid);
+    assert.deepEqual([replay.submissions, replay.compilation], [0, 0]);
+    const result = observedResultCommand(['result', saved.run_id, '--format', 'jsonl']);
+    assert.notEqual(result.pid, replay.pid);
+    assert.deepEqual([result.submissions, result.compilation], [0, 0]);
+    assert.deepEqual(JSON.parse(result.stdout), {message: 'preserved parameter'});
+  }
+});
+
 test('Native Local rejects retired Program command lines before opening a Host', () => {
   for (const args of [
     ['start', '--program-file', 'values.json'],

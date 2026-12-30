@@ -468,20 +468,29 @@ try {
   assert.deepEqual(sent!.body.parameters, {minimum: 1});
   assert.deepEqual(JSON.parse(sent!.body.input!.text),
     JSON.parse(await readFile(join(root, 'program.json'), 'utf8')));
-  const query = await run('run', '--json', '--program-file', 'query.sql',
-    '--parameter-declarations-file', 'parameter-declarations.json',
-    '--parameters-file', 'parameters.json', '--format', 'sql',
-    '--request-id', 'saved-query-id');
-  assert.equal(query.code, 0, query.stderr);
-  assert.deepEqual(JSON.parse(query.stdout), {ref, state: completedRun});
+  const sqlQuery = 'SELECT id FROM records WHERE id = @minimum';
+  const pipeQuery = 'FROM records |> WHERE id = @minimum |> SELECT id';
+  await writeFile(join(root, 'query.aql'), pipeQuery);
+  for (const [format, file, text] of [
+    ['sql', 'query.sql', sqlQuery], ['aql', 'query.aql', pipeQuery], ['aql-text', 'query.aql', pipeQuery],
+  ] as const) {
+    const requestId = `saved-query-${format}`;
+    const begin = requests.length;
+    for (const input of [['--program-file', file], ['--source', text]]) {
+      const query = await run('run', ...input, '--json',
+        '--parameter-declarations-file', 'parameter-declarations.json',
+        '--parameters-file', 'parameters.json', '--format', format, '--request-id', requestId);
+      assert.equal(query.code, 0, query.stderr);
+      assert.deepEqual(JSON.parse(query.stdout), {ref, state: completedRun});
+    }
+    assert.deepEqual(requests.slice(begin).map(item => item.operation),
+      ['connect', 'submit-intent', 'wait', 'connect', 'submit-intent', 'wait']);
+    const body = requests[begin + 1]!.body;
+    assert.deepEqual(body, requests[begin + 4]!.body);
+    assert.deepEqual(body.input, {text, format, parameterDeclarations: {minimum: {type: 'number'}}});
+    assert.deepEqual(body.parameters, {minimum: 1});
+  }
   runStateReply = undefined;
-  const querySubmit = requests.find(item => item.operation === 'submit-intent' &&
-    item.body.submissionRef!.nonce === 'saved-query-id');
-  assert.deepEqual(querySubmit!.body.input, {
-    text: 'SELECT id FROM records WHERE id = @minimum', format: 'sql',
-    parameterDeclarations: {minimum: {type: 'number'}},
-  });
-  assert.deepEqual(querySubmit!.body.parameters, {minimum: 1});
   await writeFile(join(root, 'budget-numbers.json'),
     JSON.stringify({numbers: Array(8192).fill(1)}));
   await writeFile(join(root, 'budget-depth.json'),

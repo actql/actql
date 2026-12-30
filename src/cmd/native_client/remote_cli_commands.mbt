@@ -24,29 +24,23 @@ fn remote_source_input(
   root : String,
   maximum : Int32,
 ) -> Json raise ClientStop {
-  let format = source.format
-  if !["json", "yaml", "aql-json", "aql-yaml", "aql", "aql-text", "sql"].contains(
-      format,
-    ) {
+  guard @frontend.select_format(source.format) is Ok(format) else {
     stop("unsupported AQL source format")
   }
   let byte_limit = maximum.to_int64()
   let text = source.read(byte_limit, path => text_file(root, path, byte_limit))
-  let source : Map[String, Json] = Map([
+  let input : Map[String, Json] = Map([
     ("text", Json::string(text)),
-    ("format", Json::string(format)),
+    ("format", Json::string(source.format)),
   ])
-  if optional(child, "parameter-declarations-file") is Some(name) {
-    if !["aql", "aql-text", "sql"].contains(format) {
-      stop("external declarations require aql-text or sql")
-    }
+  if native_program_parameter_declarations_file(child, format) is Some(name) {
     let declarations = json_file(root, name, maximum.to_int64())
     guard declarations is Object(_) else {
       stop("parameter declarations must be a JSON object")
     }
-    source["parameterDeclarations"] = declarations
+    input["parameterDeclarations"] = declarations
   }
-  Json::object(source)
+  Json::object(input)
 }
 
 ///|

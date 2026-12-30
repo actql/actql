@@ -145,12 +145,10 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
     let parameters = optional(child, "parameters-file").map(name => {
       self.business_input_text(producer, name, false)
     })
-    let declarations = optional(child, "parameter-declarations-file").map(name => {
-      self.business_input_text(producer, name, false)
-    })
-    if declarations is Some(_) && format != Sql && format != Text {
-      stop("external declarations require aql-text or sql")
-    }
+    let declarations = native_program_parameter_declarations_file(child, format).map(name => {
+        self.business_input_text(producer, name, false)
+      },
+    )
     source.reserve_inline_intake(units => self.reserve_business_intake(units))
     {
       document: source.read(native_owned_program_maximum, path => {

@@ -399,3 +399,89 @@ test "Native Program text shares exact UTF-8 limits across inline and ordinary f
   }
   effect_finite_cli_ok(context.host.close(), "program.host.close")
 }
+
+///|
+test "Native Program parameter declarations preserve the caller format in Local and Remote" {
+  let (context, root) = check_cli_fixture(
+    "program-format-parameter-declarations",
+  )
+  let files = effect_finite_cli_ok(
+    @local_filesystem.open_private_root(root),
+    "parameters.files",
+  )
+  let text = "SELECT @message AS message"
+  let declarations =
+    #|{"message":{"type":"string"}}
+  let parameters =
+    #|{"message":"first"}
+  result_fresh_host_write(files, "original.sql", text)
+  result_fresh_host_write(files, "declarations.json", declarations)
+  result_fresh_host_write(files, "parameters.json", parameters)
+  effect_finite_cli_ok(files.close(), "parameters.files.close")
+  let args = [
+    "--parameter-declarations-file", "declarations.json", "--params", "parameters.json",
+  ]
+  for format in ["aql", "aql-text", "sql"] {
+    let file = public_program_arguments(
+      "run",
+      args + ["--program-file", "original.sql", "--format", format],
+    )
+    let inline = public_program_arguments(
+      "run",
+      args + ["--source", text, "--format", format],
+    )
+    for matches in [file, inline] {
+      normalize_native_program_arguments(matches)
+      let child = matches.subcommand.unwrap().1
+      let wire = @json.parse(local_intent_wire(root, "run", child))
+      let input = local_explain_field(wire, "input")
+      assert_eq(local_explain_field(input, "format"), Json::string(format))
+      assert_eq(
+        local_explain_field(input, "parameterDeclarations"),
+        @json.parse(declarations),
+      )
+      assert_eq(local_explain_field(input, "text"), Json::string(text))
+      assert_eq(
+        local_explain_field(wire, "parameters"),
+        @json.parse(parameters),
+      )
+      assert_eq(
+        remote_source_input(
+          native_program_source("run", child),
+          child,
+          root,
+          65536,
+        ),
+        input,
+      )
+      assert_eq(remote_parameters(child, root, 65536), @json.parse(parameters))
+    }
+  }
+  let named = public_program_arguments("run", [
+    "--source", "{}", "--format", "json", "--parameter-declarations-file", "declarations.json",
+  ])
+  let selected = named.subcommand.unwrap().1
+  for
+    make in [
+      () => ignore(local_intent_wire(root, "run", selected)),
+      () => {
+        ignore(
+          remote_source_input(
+            native_program_source("run", selected),
+            selected,
+            root,
+            65536,
+          ),
+        )
+      },
+    ] {
+    let refusal = try {
+      make()
+      "unexpected success"
+    } catch {
+      ClientStop(message) => message
+    }
+    assert_eq(refusal, "external declarations require aql-text or sql")
+  }
+  effect_finite_cli_ok(context.host.close(), "parameters.host.close")
+}

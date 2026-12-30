@@ -41,6 +41,18 @@ fn native_program_source(
 }
 
 ///|
+fn native_program_parameter_declarations_file(
+  child : @argparse.Matches,
+  format : @frontend.Format,
+) -> String? raise ClientStop {
+  let file = optional(child, "parameter-declarations-file")
+  guard file is None || format is (Text | Sql) else {
+    stop("external declarations require aql-text or sql")
+  }
+  file
+}
+
+///|
 // Match the existing bounded text reader's signed byte representation.
 // An adopted Local Request still reserves and checks its own payload budget.
 let native_owned_program_maximum : Int64 = 2147483518L

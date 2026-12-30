@@ -436,12 +436,10 @@ fn local_check_for_host(
       stop("UnsupportedLocalSourceFormat")
     },
   )
-  let declarations = optional(child, "parameter-declarations-file").map(name => {
-    local_input_text_file(input_root, name, 65536L)
-  })
-  if declarations is Some(_) && format != Text && format != Sql {
-    stop("external declarations require aql-text or sql")
-  }
+  let declarations = native_program_parameter_declarations_file(child, format).map(name => {
+      local_input_text_file(input_root, name, 65536L)
+    },
+  )
   let input : LocalCheckInput = {
     document: local_input_text_file(
       input_root,
