@@ -4118,12 +4118,9 @@ fn original_composed_keyed_consumer(
       started,
       completed,
       None,
-    ).unwrap()
-    assert_eq(physical_equal(bound, source_closure), !parallel)
-    assert_true(
-      @publication_host.client_infer_composed_sources_matches(bound, second),
     )
     if parallel {
+      assert_true(bound is Err(@publication_host.ForeignInput))
       assert_true(
         @publication_host.bind_client_infer_composed_sibling(
           source_closure, second,
@@ -4131,6 +4128,13 @@ fn original_composed_keyed_consumer(
         is Err(@publication_host.UnsupportedBindings),
       )
     } else {
+      let selected = bound.unwrap()
+      assert_true(physical_equal(selected, source_closure))
+      assert_true(
+        @publication_host.client_infer_composed_sources_matches(
+          selected, second,
+        ),
+      )
       let inherited = @publication_host.bind_client_infer_composed_sibling(
         source_closure, second,
       ).unwrap()
