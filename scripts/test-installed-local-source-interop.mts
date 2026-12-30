@@ -3639,7 +3639,7 @@ async function checkPureProjectMockInfer() {
       modelRecords = writeCount();
       await withdraw();
       cold = native('cold', 'read', '--ref-file', 'ref.json', ...input,
-        '--result-name', original.result, '--purpose', 'inspection', '--format', 'jsonl',
+        '--result-name', original.result, '--purpose', 'cli-read', '--format', 'jsonl',
         '--attempt-id', 'pure-project-mock-cold', '--max-output-bytes', '65536');
       checkTerminalMockRows('terminal-infer', cold.stdout.trim().split('\n').map(row => JSON.parse(row)));
       const observed = JSON.parse(native('status', 'status', completed.run_id, '--json').stdout);
