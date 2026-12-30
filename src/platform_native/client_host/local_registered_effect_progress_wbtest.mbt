@@ -541,3 +541,169 @@ test "registered progress funds member positions separately from row storage" {
     registered_effect_application_controls(9223372036854775807L, 1L) is None,
   )
 }
+
+///|
+async test "a changed registered guard in the middle of 1000 rows blocks every write" {
+  assert_eq(
+    complete_registered_preflight_read(Ok(false), Err("return unconfirmed")),
+    Err("return unconfirmed"),
+  )
+  let make_extent = operation => {
+    @local.prepare_installed_effect_operation_extent(
+      operation,
+      @execution.execution_capacity(128L, 128L).unwrap(),
+      32L,
+      true,
+    ).unwrap()
+  }
+  let make_read = operation => {
+    let path = "/" + operation
+    let (request, authority) = portable_saved_effect_http_request(
+      "https://fixture.example",
+      {
+        operation,
+        verb: Get,
+        path,
+        headers: [],
+        response_headers: [],
+        body: b"",
+        max_request_bytes: 0,
+        max_response_bytes: 32,
+      },
+    ).unwrap()
+    NativeRegisteredEffectRead::{
+      resource: "records",
+      request,
+      operation: authority,
+      extent: make_extent(operation),
+      exchange: (_, _) => Err(@effect.DefinitelyNotSent(())),
+      project: _ => None,
+    }
+  }
+  let describe : NativeRegisteredEffectRead[Bool, Unit] = make_read("describe")
+  let observe : NativeRegisteredEffectRead[Bool, Unit] = make_read("observe")
+  let physical : NativeRegisteredEffectApplication[Unit] = {
+    extent: make_extent("update"),
+    confirmation_extent: None,
+    member_checks: [describe],
+    row_checks: [
+      {
+        extent: observe.extent,
+        checks_target: true,
+        prepare: (_, _) => Ok(observe),
+      },
+    ],
+    request: _ => Err(HostAttestationUnavailable),
+    exchange: (_, _, _) => (_, _) => Err(@effect.DefinitelyNotSent(())),
+    unsent: (),
+    project: (_, _) => Err(HostAttestationUnavailable),
+    return_transport: () => true,
+  }
+  let (write_request, write_operation) = portable_saved_effect_http_request(
+    "https://fixture.example",
+    {
+      operation: "update",
+      verb: Patch,
+      path: "/records",
+      headers: [],
+      response_headers: [],
+      body: b"{}",
+      max_request_bytes: 2,
+      max_response_bytes: 32,
+    },
+  ).unwrap()
+  let rows : Array[NativeRegisteredEffectRow] = Array::makei(1000, index => {
+    RegisteredHttpRow({
+      authority: "fixture-issuer",
+      registration: "fixture",
+      connection: "fixture-connection",
+      revision: "fixture/0.1",
+      resource: "records",
+      request_cid: "request-" + index.to_string(),
+      dispatch_key_cid: "dispatch-" + index.to_string(),
+      original_membership_cid: "member-" + (index / 500).to_string(),
+      profile_selection: None,
+      request: write_request,
+      operation: write_operation,
+      response_bytes: 32,
+    })
+  })
+  let set : NativeRegisteredEffectSet[Unit] = {
+    members: [
+      { offset: 0, count: 500, physical: RegisteredHttp(physical), },
+      { offset: 500, count: 500, physical: RegisteredHttp(physical), },
+    ],
+    rows,
+  }
+  let progress = registered_http_set_progress([
+    {
+      effect_id: "first",
+      policy: HaltMember,
+      rows: Array::make(500, ItemUnattempted),
+    },
+    {
+      effect_id: "second",
+      policy: HaltMember,
+      rows: Array::make(500, ItemUnattempted),
+    },
+  ]).unwrap()
+  for changed in [Some(512), None] {
+    let reads = []
+    let metadata = []
+    let writes = []
+    let preflight = set
+      .preflight_ready(progress.frontier(), async fn(
+        member_index,
+        first,
+        selected,
+      ) noraise {
+        selected.preflight_http(set.rows, first, fn(
+          ordinal,
+          row,
+          read,
+          occurrence,
+        ) noraise {
+          let index = selected.offset + ordinal
+          let foreign = SavedEffectAnswerResume(HostAttestationUnavailable)
+          guard row.dispatch_key_cid == "dispatch-" + index.to_string() else {
+            return Err(foreign)
+          }
+          match occurrence {
+            MemberCheck(0) if read.request.operation == "describe" => {
+              metadata.push(member_index)
+              Ok(true)
+            }
+            RowCheck(0, checks_target=true) if read.request.operation ==
+              "observe" => {
+              reads.push(index)
+              complete_registered_preflight_read(
+                Ok(changed != Some(index)),
+                Ok(()),
+              )
+            }
+            _ => Err(foreign)
+          }
+        })
+      })
+      .unwrap()
+    match preflight {
+      RegisteredPreflightReady(ready) => {
+        assert_eq(changed, None)
+        assert_eq(reads, Array::makei(1000, index => index))
+        for (member_index, first) in ready {
+          let selected = set.members[member_index]
+          for row in first..<selected.count {
+            writes.push(selected.offset + row)
+          }
+        }
+        assert_eq(writes, Array::makei(1000, index => index))
+      }
+      RegisteredPreflightRefused => {
+        assert_eq(changed, Some(512))
+        assert_eq(reads, Array::makei(513, index => index))
+        assert_true(writes.is_empty())
+      }
+    }
+    assert_eq(metadata, [0, 1])
+  }
+}

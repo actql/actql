@@ -1432,16 +1432,16 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
       Err(NativeClientRunJournalIssue::ForeignRun)
     }
   }
-  let frontier = progress.frontier()
-  for (member_index, first) in frontier.ready {
-    guard target.members[member_index].direct_delivery() is Some(delivery) else {
-      raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(CustodyLost))
-    }
-    let selected = registered.members[member_index]
-    guard selected.physical is RegisteredHttp(physical) else {
-      raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(CustodyLost))
-    }
-    match
+  let ready = match
+    registered.preflight_ready(progress.frontier(), async fn(
+      member_index,
+      first,
+      selected,
+    ) noraise {
+      guard target.members[member_index].direct_delivery() is Some(delivery) &&
+        selected.physical is RegisteredHttp(physical) else {
+        return Err(SavedEffectAnswerAdoption(CustodyLost))
+      }
       selected.preflight_http(registered.rows, first, async fn(
         ordinal,
         row,
@@ -1465,19 +1465,18 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
           stop,
           primitives,
         )
-        .map(current => if current { None } else { Some(()) })
         .map_err(issue => issue.application_issue())
-      }) {
-      Ok(None) => ()
-      Ok(Some(_)) =>
-        return { ..prepared, refusal: DirectApplyPreflightRefused, }
-      Err(issue) => raise DirectRegisteredApplication(issue)
-    }
+      })
+    }) {
+    Ok(RegisteredPreflightReady(ready)) => ready
+    Ok(RegisteredPreflightRefused) =>
+      return { ..prepared, refusal: DirectApplyPreflightRefused, }
+    Err(issue) => raise DirectRegisteredApplication(issue)
   }
   let mut ledger = prepared.ledger
   // Canonical member order is fixed by the original Preview. Only the
   // confirmed head can expose another ordinal in the same member.
-  for (member_index, first) in frontier.ready {
+  for (member_index, first) in ready {
     for ordinal in first..<registered.members[member_index].count {
       if !progress.ready_at(member_index, ordinal) {
         break
@@ -1817,10 +1816,15 @@ async fn NativeLocalFileEffectWork::check_direct_registered_target(
   }) catch {
     _ => false
   }
-  guard @local.retire_installed_effect_operation(borrowed, returned) is Ok(true) else {
-    return Err(DirectRowReturn)
+  let retired = match
+    @local.retire_installed_effect_operation(borrowed, returned) {
+    Ok(true) => Ok(())
+    _ => Err(DirectRowReturn)
   }
-  checked.map_err(issue => DirectRowRequest(issue))
+  complete_registered_preflight_read(
+    checked.map_err(issue => DirectRowRequest(issue)),
+    retired,
+  )
 }
 
 ///|

@@ -761,27 +761,14 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   ledger : @resources.Ledger,
   run_id : String,
   member_index : Int32,
-  offset : Int32,
   ordinal : Int32,
-  rows : Array[NativeRegisteredEffectRow],
+  row : NativeRegisteredEffectHttpRow,
   check : NativeRegisteredEffectRead[Bool, Cause],
   physical : NativeRegisteredEffectApplication[Cause],
   occurrence : NativeRegisteredEffectCheckOccurrence,
-  untouched~ : Bool,
-) -> Result[
-  RegisteredEffectTerminalObservation?,
-  NativeLocalSavedEffectAnswerIssue,
-] noraise {
+) -> Result[Bool, NativeLocalSavedEffectAnswerIssue] noraise {
   if !@local.installed_effect_operation_extent_physical(check.extent) {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-  }
-  guard rows[offset + ordinal] is RegisteredHttpRow(row) else {
-    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-  }
-  let refuse = (retire_unsent : Bool) => {
-    self.finish_registered_preflight_refusal(
-      continuation, operation, rows, retire_unsent,
-    )
   }
   // Check current commit and target-read authority before provider I/O,
   // including when the original Set already owns receipts or an unknown row.
@@ -804,7 +791,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
       Ok(true) => ()
       // A previous preflight read is not a write attempt. The saved
       // progress covers every member before this dispatch pass begins.
-      Ok(false) => return refuse(untouched)
+      Ok(false) => return Ok(false)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
@@ -815,7 +802,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     self.reserve_registered_effect_transfer(ledger, check.extent) {
     Ok(value) => value
     Err(AttemptLimit | TransferLimit | RetentionLimit | ExecutionLimit) =>
-      return refuse(untouched)
+      return Ok(false)
     Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
   }
   let checked = continuation.check_saved_registered_http_target(
@@ -834,11 +821,19 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
     ledger,
     physical.return_transport,
   )
-  match checked.bind(value => returned.map(_ => value)) {
-    Ok(true) => Ok(None)
-    Ok(false) => refuse(untouched)
-    Err(issue) => Err(SavedEffectAnswerResume(issue))
-  }
+  complete_registered_preflight_read(checked, returned).map_err(issue => {
+    SavedEffectAnswerResume(issue)
+  })
+}
+
+///|
+/// The observation can release the preflight gate only after its own transfer
+/// owner has acknowledged return. Keep the exact failure from the read.
+fn[Issue] complete_registered_preflight_read(
+  read : Result[Bool, Issue],
+  returned : Result[Unit, Issue],
+) -> Result[Bool, Issue] {
+  read.bind(verified => returned.map(_ => verified))
 }
 
 ///|
@@ -1090,10 +1085,43 @@ fn settle_registered_row(
 }
 
 ///|
-/// Revalidate the original member and row checks for the entire ready suffix
-/// before its caller admits any dispatch. Each caller lends its current
-/// authority and the physical owner of the same declared check occurrence.
-async fn[Cause, Stop] NativeRegisteredMemberApplication::preflight_http(
+priv enum NativeRegisteredPreflightFrontier {
+  RegisteredPreflightReady(Array[(Int32, Int32)])
+  RegisteredPreflightRefused
+}
+
+///|
+/// Keep the original ready coordinates behind one preflight barrier. Earlier
+/// members can lend their checks, but cannot dispatch while a later check is
+/// still undecided.
+async fn[Cause] NativeRegisteredEffectSet::preflight_ready(
+  self : Self[Cause],
+  frontier : @effect.EffectSetFrontier,
+  check : async (Int32, Int32, NativeRegisteredMemberApplication[Cause]) -> Result[
+    Bool,
+    NativeLocalSavedEffectAnswerIssue,
+  ] noraise,
+) -> Result[
+  NativeRegisteredPreflightFrontier,
+  NativeLocalSavedEffectAnswerIssue,
+] noraise {
+  for (member_idx, first) in frontier.ready {
+    guard self.members.get(member_idx) is Some(selected) else {
+      return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+    }
+    match check(member_idx, first, selected) {
+      Ok(true) => ()
+      Ok(false) => return Ok(RegisteredPreflightRefused)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(RegisteredPreflightReady(frontier.ready))
+}
+
+///|
+/// Revalidate the original member and row checks for the entire ready suffix.
+/// The observer lends only the authority and transport from the exact owner.
+async fn[Cause] NativeRegisteredMemberApplication::preflight_http(
   self : Self[Cause],
   rows : Array[NativeRegisteredEffectRow],
   first : Int32,
@@ -1102,8 +1130,8 @@ async fn[Cause, Stop] NativeRegisteredMemberApplication::preflight_http(
     NativeRegisteredEffectHttpRow,
     NativeRegisteredEffectRead[Bool, Cause],
     NativeRegisteredEffectCheckOccurrence,
-  ) -> Result[Stop?, NativeLocalSavedEffectAnswerIssue] noraise,
-) -> Result[Stop?, NativeLocalSavedEffectAnswerIssue] noraise {
+  ) -> Result[Bool, NativeLocalSavedEffectAnswerIssue] noraise,
+) -> Result[Bool, NativeLocalSavedEffectAnswerIssue] noraise {
   let unavailable = SavedEffectAnswerResume(HostAttestationUnavailable)
   guard self.physical is RegisteredHttp(physical) &&
     rows.get(self.offset + first) is Some(RegisteredHttpRow(first_row)) else {
@@ -1111,7 +1139,7 @@ async fn[Cause, Stop] NativeRegisteredMemberApplication::preflight_http(
   }
   for index, member_check in physical.member_checks {
     match check(first, first_row, member_check, MemberCheck(index)) {
-      Ok(None) => ()
+      Ok(true) => ()
       result => return result
     }
   }
@@ -1131,17 +1159,15 @@ async fn[Cause, Stop] NativeRegisteredMemberApplication::preflight_http(
           read,
           RowCheck(index, checks_target=slot.checks_target),
         ) {
-        Ok(None) => ()
+        Ok(true) => ()
         result => return result
       }
     }
   }
-  Ok(None)
+  Ok(true)
 }
 
 ///|
-/// Check one ready member's entire unattempted suffix. The caller visits
-/// every such member before entering the first new write of the Set.
 async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   self : Self,
   continuation : NativeLocalEffectResumeOriginal,
@@ -1153,51 +1179,30 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   first : Int32,
   rows : Array[NativeRegisteredEffectRow],
   selected : NativeRegisteredMemberApplication[Cause],
-  untouched~ : Bool,
-) -> Result[
-  RegisteredEffectTerminalObservation?,
-  NativeLocalSavedEffectAnswerIssue,
-] noraise {
+) -> Result[Bool, NativeLocalSavedEffectAnswerIssue] noraise {
   let physical = match selected.physical {
     RegisteredHttp(physical) => physical
     RegisteredStore(installation, _) =>
-      return match
-        continuation.with_approved_effect_read(
+      return continuation
+        .with_approved_effect_read(
           () => {
             Ok(
               installation.current_in_original_read(operation.receiver.capture),
             )
           },
           controlled=operation,
-        ) {
-        Ok(true) => Ok(None)
-        Ok(false) =>
-          self.finish_registered_preflight_refusal(
-            continuation, operation, rows, untouched,
-          )
-        Err(issue) => Err(SavedEffectAnswerResume(issue))
-      }
+        )
+        .map_err(issue => SavedEffectAnswerResume(issue))
   }
   selected.preflight_http(rows, first, async fn(
     ordinal,
-    _,
+    row,
     check,
     occurrence,
   ) noraise {
     self.check_registered_effect(
-      continuation,
-      policy,
-      operation,
-      ledger,
-      run_id,
-      member_index,
-      selected.offset,
-      ordinal,
-      rows,
-      check,
-      physical,
-      occurrence,
-      untouched~,
+      continuation, policy, operation, ledger, run_id, member_index, ordinal, row,
+      check, physical, occurrence,
     )
   })
 }
@@ -1271,24 +1276,23 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           )
         Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
-      for pair in frontier.ready {
-        let (member_index, first) = pair
-        match
+      match
+        registered.preflight_ready(frontier, async fn(
+          member_index,
+          first,
+          selected,
+        ) noraise {
           self.check_registered_unsent(
-            continuation,
-            policy,
-            operation,
-            ledger,
-            run_id,
-            member_index,
-            first,
-            rows,
-            registered.members[member_index],
-            untouched~,
-          ) {
-          Ok(None) => ()
-          result => return result
-        }
+            continuation, policy, operation, ledger, run_id, member_index, first,
+            rows, selected,
+          )
+        }) {
+        Ok(RegisteredPreflightReady(_)) => ()
+        Ok(RegisteredPreflightRefused) =>
+          return self.finish_registered_preflight_refusal(
+            continuation, operation, rows, untouched,
+          )
+        Err(issue) => return Err(issue)
       }
     }
     for member_index, selected in registered.members {
