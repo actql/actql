@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync, realpathSync, writeSync} from 'node:fs';
+import {readFileSync, realpathSync, writeFileSync, writeSync} from 'node:fs';
 import {Session} from 'node:inspector';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -46,16 +46,14 @@ if (capturing || process.argv.includes('--validate-only')) {
     const attached = [];
     const key = 'actql.test.listing256.closed-guards';
     const names = new Set(points.map(point => point.name));
-    const normalize = value => typeof value === 'bigint' ? BigInt.asIntN(64, value).toString() : value;
-    const scalar = value => value === undefined || value === null || typeof value === 'boolean' ||
-      Number.isSafeInteger(value) || typeof value === 'string' && /^-?[0-9]{1,20}$/u.test(value);
+    const tag = value => value === undefined || Number.isSafeInteger(value) &&
+      value >= 0 && value <= 65535;
     Object.defineProperty(globalThis, Symbol.for(key), {
       value(name, fact) {
-        const numbers = Array.isArray(fact) && fact.length <= 20 ? fact.map(normalize) : null;
-        if (observations.length < 24 && names.has(name) &&
-          !observations.some(item => item.name === name) &&
-          (typeof fact === 'boolean' || numbers?.every(scalar))) {
-          observations.push({name, fact: numbers ?? fact});
+        if (!names.has(name) || observations.some(item => item.name === name)) return;
+        const width = name === 'model-result-join' ? 18 : 6;
+        if (fact === true || Array.isArray(fact) && fact.length === width && fact.every(tag)) {
+          observations.push({name, fact});
         }
       },
     });
@@ -81,7 +79,12 @@ if (capturing || process.argv.includes('--validate-only')) {
       });
     });
     process.once('exit', status => {
-      if (status !== 0) writeSync(2, `LISTING256_GUARDS ${JSON.stringify({attached, observations})}\n`);
+      if (status !== 0) {
+        const wire = JSON.stringify({attached, observations}) + '\n';
+        // Preserve the bounded child observations before the parent parser runs.
+        writeFileSync(join(root, 'evidence', 'closed-tags.json'), wire, {flag: 'wx'});
+        writeSync(2, `LISTING256_GUARDS ${wire}`);
+      }
       session.disconnect();
     });
     await new Promise((resolve, reject) => session.post('Debugger.enable', error => error ? reject(error) : resolve()));

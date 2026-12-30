@@ -3841,7 +3841,7 @@ jobs:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() &&
       !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux &&
       (!inputs.diagnostic_job || (inputs.diagnostic_job == 'listing256-packed' && !cancelled() && github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/diagnostics/w-327-ab6-close-01' && !inputs.native_macos && !inputs.diagnostic_test_pattern)) }}
+       github.ref == 'refs/heads/diagnostics/w-327-ab6-close-02' && !inputs.native_macos && !inputs.diagnostic_test_pattern)) }}
     needs: [select-targets, preflight, lint, core, host, host-connectors, client, native-cli-installed, native-cli-linux-local, native-cli-linux-local-installed, native-cli-linux-local-mock, native, spec, proof-checks, pipeline-differential, native-macos, python-wheels, python-native-linux,
       native-separated-network, workers, connector-addition, duckdb-node, focused-tests, main-performance, health-quick, client-readme-packed, client-direct-model]
     runs-on: ubuntu-24.04
