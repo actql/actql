@@ -5578,6 +5578,9 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   if (rowLimit) {
     const cliStopped = await cliStatus();
     assertStopped(cliStopped);
+    if (!store) {
+      assert.equal(cliStopped.terminal_error?.message, 'Compute exceeded its row execution limit');
+    }
     assert.deepEqual(cliStopped.terminal_error, sdkSaved.problem);
     assert.deepEqual(sdkSaved, JSON.parse(sdkStarted.stdout));
   } else {
