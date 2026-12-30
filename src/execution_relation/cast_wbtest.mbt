@@ -23,7 +23,7 @@ test "CAST finite numbers uses the strict grammar and normalizes negative zero" 
   for source in [" 1", "1 ", "01", "+1", "0x10", "NaN", "1e999", "-0x"] {
     assert_true(
       run_expr(cast_test_expression("{\"literal\":\"" + source + "\"}", target))
-      is Err({ kind: Scalar(InvalidOperand), .. }),
+      is Err({ kind: ScalarValueRejected, .. }),
     )
   }
 }
@@ -36,7 +36,7 @@ test "CAST boolean and timestamp reuse strict admitted scalar contracts" {
     )
     is Ok(Boolean(true)),
   )
-  for source in ["TRUE", " true", "1"] {
+  for source in ["bad", "TRUE", " true", "1"] {
     assert_true(
       run_expr(
         cast_test_expression(
@@ -44,7 +44,7 @@ test "CAST boolean and timestamp reuse strict admitted scalar contracts" {
           "{\"type\":\"boolean\"}",
         ),
       )
-      is Err(_),
+      is Err({ kind: ScalarValueRejected, .. }),
     )
   }
   assert_true(

@@ -2122,6 +2122,7 @@ fn local_file_evaluation_kind_failure_message(
     MissingValue =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-evaluation-missing-value"
     Scalar(original) => local_file_scalar_failure_message(original)
+    ScalarValueRejected => local_file_scalar_failure_message(InvalidOperand)
     LogicalEntry(_) =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-evaluation-logical-entry-unclassified"
     LogicalValue(_) =>

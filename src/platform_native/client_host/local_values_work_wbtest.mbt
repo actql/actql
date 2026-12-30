@@ -143,6 +143,65 @@ test "Native Local Values preserves the original demanded arithmetic failure" {
 }
 
 ///|
+test "definitive scalar value refusals retain the started Values Run" {
+  for (name, sql) in [
+    ("cast", "SELECT CAST('bad' AS BOOLEAN) AS flag"),
+    ("negative-offset", "SELECT [1][OFFSET(-1)] AS flag"),
+    ("fractional-safe-offset", "SELECT [1][SAFE_OFFSET(0.5)] AS flag"),
+  ] {
+    let database = epoch_test_database("values-scalar-domain-" + name)
+    defer database.close_checked().unwrap()
+    initialize_native_client_run_journal(database).unwrap()
+    let journal = open_native_client_run_journal(database, 8).unwrap()
+    let environment = preparation_environment_original().unwrap()
+    let context = @frontend.bind_query_context(
+      [],
+      @environment.cid(@checked.checking_environment_wire(environment)),
+    ).unwrap()
+    let lowered = @frontend.lower(sql, Sql, Some(context)).unwrap()
+    let prepared = @host.prepare_parsed_effect_free_client_program(
+      lowered.program.unwrap(),
+      environment,
+      None,
+      @host.client_standard_program_preparation_limits(),
+    ).unwrap()
+    let (request, _, compiled, definition) = journal_test_prepared_run(
+      prepared, "values-scalar-domain-request-" + name, "values-scalar-domain-run-" + name,
+    )
+    journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+    |> ignore
+    let assets = @host.client_local_product_assets()
+    let failure = open_native_client_local_values_work(
+      journal,
+      request,
+      prepared,
+      compiled,
+      definition,
+      native_values_work_test_installed_contracts(),
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      16,
+      1000,
+      () => true,
+    ).unwrap_err()
+    guard failure.failed_start is Some(start) else {
+      fail("The scalar value refusal must retain the original Start")
+    }
+    assert_eq(
+      start.definition_cid,
+      @publication.publication_contract_identity(definition),
+    )
+    assert_eq(
+      original_values_terminal_failure(failure.issue).diagnostic(),
+      (None, Some("evaluation.invalid_operand")),
+    )
+    assert_true(failure.close())
+    assert_false(journal.claim_physical_start(request, true).unwrap())
+  }
+}
+
+///|
 test "Values terminal retains the common Graph rejection and leaves InputSet unclassified" {
   let duplicate_node : NativeClientValuesWorkIssue = Execution(
     Driver(Configuration(@connector.GraphDuplicateNodeKey)),

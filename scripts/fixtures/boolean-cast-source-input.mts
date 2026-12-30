@@ -43,4 +43,5 @@ export const booleanCastRefusals: FixtureRefusal[] = [
     parameterDeclarations: {p: {type: 'boolean'}}, parameters: {p: 'true'}},
 ];
 export const booleanCastExecutionFailures = [{name: 'boolean-cast-invalid-string', format: 'sql',
-  text: "SELECT CAST('bad' AS BOOLEAN) AS flag", resultNames: ['answer'], sourceReadSessionCount: 0}];
+  text: "SELECT CAST('bad' AS BOOLEAN) AS flag", resultNames: ['answer'], sourceReadSessionCount: 0,
+  terminal: {code: 'ACTQL_E_UNPUBLISHED_RUN', cause: 'evaluation.invalid_operand'}}];
