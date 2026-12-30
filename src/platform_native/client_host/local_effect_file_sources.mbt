@@ -1526,6 +1526,21 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
 }
 
 ///|
+fn NativeLocalFileEffectSources::retain_restored_effect_sources(
+  self : Self,
+  captured : @strategy.CapturedEffectRunDAG,
+) -> Bool {
+  let dag = @strategy.captured_effect_run_dag(captured)
+  self.restored_queries.all(query => {
+    let retain = match query.original {
+      Whole(_) => @local.retain_accounted_client_source_capture_input
+      Query(_) => @local.retain_accounted_client_source_capture_task
+    }
+    retain(query.capture, dag, query.task) is Ok(_)
+  })
+}
+
+///|
 /// Lend the original physical input sequence to the checked Effect DAG.
 fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
   self : Self,

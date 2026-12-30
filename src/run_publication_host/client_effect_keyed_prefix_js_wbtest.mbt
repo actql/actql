@@ -934,6 +934,11 @@ async test "split keyed Effect borrows two original managed Whole listings" {
 }
 
 ///|
+async test "split keyed Effect uses the restored first listing and the live second listing in plan order" {
+  check_split_whole_keyed_predecessors(SameDAG, restore_first=true)
+}
+
+///|
 async test "split keyed Effect reports missing output without its managed predecessor borrow" {
   check_split_whole_keyed_predecessors(NoBorrow)
 }
@@ -953,6 +958,7 @@ priv enum SplitKeyedPredecessorBorrow {
 ///|
 async fn check_split_whole_keyed_predecessors(
   selection : SplitKeyedPredecessorBorrow,
+  restore_first~ : Bool = false,
 ) -> Unit {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     split=true,
@@ -1025,6 +1031,7 @@ async fn check_split_whole_keyed_predecessors(
   let captures = []
   let captured_inputs = []
   let runs = []
+  let mut receiving = None
   let page : @row_host.RowPageLimits = {
     max_bytes: 20000,
     max_nodes: 1000,
@@ -1116,6 +1123,44 @@ async fn check_split_whole_keyed_predecessors(
       }
     }
     let capture = @row_host.capture_row_run(run).unwrap()
+    if restore_first && stage == 0 {
+      let read = @row_host.row_capture_original_read(capture).unwrap()
+      let exported = @row_host.export_row_input_original_read(input, read).unwrap()
+      let (schema, rows_cid, rows) = @row_host.row_original_capture_export_facts(
+        exported,
+      )
+      @row_host.close_accounted_row_run(run).unwrap()
+      assert_false(@execution.supplied_relation_read_available(read))
+      let reservation = @resources.reserve_attempt(
+        ledger,
+        0L,
+        20000L,
+        20000L,
+        quantities=@resources.quantity_neutral_amounts(ledger),
+      ).unwrap()
+      let holding = @resources.retain_allocation(ledger, reservation, 20000L).unwrap()
+      let live = Ref(true)
+      let (restored, source) = @row_host.restore_row_input_capture(
+        input,
+        schema,
+        rows_cid,
+        rows,
+        () => live.val && @resources.holding_available(ledger, holding),
+        reference_issuer=issuer,
+      ).unwrap()
+      @resources.settle_reservation(ledger, reservation).unwrap()
+      let captured = @row_host.restored_row_capture_input(
+        input, restored, source, ledger, reservation, holding, live,
+      ).unwrap()
+      assert_true(
+        @row_host.row_captured_input_original_read(captured) is Some(_),
+      )
+      originals.push(original)
+      captures.push(source)
+      captured_inputs.push(captured)
+      receiving = Some((restored, holding, live))
+      continue
+    }
     let source = @row_host.row_capture_source(capture).unwrap()
     assert_true(
       @query.captured_source_matches_input_acquisition(source, original),
@@ -1342,6 +1387,14 @@ async fn check_split_whole_keyed_predecessors(
   assert_true(@local_query_time.close_retained_effect_task_scope(scope))
   for run in runs {
     @row_host.close_accounted_row_run(run).unwrap()
+  }
+  if receiving is Some((restored, holding, live)) {
+    live.val = false
+    assert_true(
+      @row_host.row_captured_input_original_read(captured_inputs[0]) is None,
+    )
+    assert_true(@row_host.close_restored_row_original_input(restored, 64))
+    @resources.release_allocation(ledger, holding).unwrap()
   }
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),

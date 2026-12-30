@@ -538,6 +538,9 @@ test "Whole restoration preserves configured 128 rows and revokes only its recei
   ).unwrap()
   let source = accounted_client_source_capture_source(restored).unwrap()
   let read = accounted_client_source_original_read(restored).unwrap()
+  let input = accounted_client_source_capture_input(restored).unwrap()
+  let original = @row_source_host.row_captured_input_original_read(input).unwrap()
+  assert_true(@execution.supplied_relation_read_same_binding(original, read))
   assert_eq(@query.captured_source_row_count(source), Some(128))
   assert_eq(@execution.supplied_relation_read_row_count(read), 128)
   assert_eq(
@@ -547,6 +550,8 @@ test "Whole restoration preserves configured 128 rows and revokes only its recei
   current.val = false
   assert_true(accounted_client_source_capture_source(restored) is None)
   assert_true(accounted_client_source_original_read(restored) is None)
+  assert_true(@row_source_host.row_captured_input_original_read(input) is None)
+  assert_false(@execution.supplied_relation_read_available(original))
   assert_false(@query.captured_source_available(source))
   assert_false(@execution.supplied_relation_read_available(read))
   assert_true(

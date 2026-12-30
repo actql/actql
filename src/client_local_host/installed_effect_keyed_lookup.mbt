@@ -73,7 +73,7 @@ pub fn start_installed_effect_keyed_capture_input(
   definition : @publication.PublicationContract,
   keyed_plan : @publication_host.ClientEffectKeyedPlanGraph,
   keyed : @publication_host.ClientKeyedAcquisition,
-  captures : Array[@row_source_host.RowSourceCapture],
+  captures : Array[@row_source_host.RowCapturedInput],
   max_entries : Int32,
   max_name_bytes : Int32,
   max_bytes : Int32,
@@ -106,7 +106,11 @@ pub fn start_installed_effect_keyed_capture_input(
     @resources.preparation_body_borrow_value(holder) is Some(body) &&
     physical_equal(body, plan) &&
     captures.length() == plan.whole_sources.length() &&
-    plan.direct_occurrences is Some(direct) else {
+    plan.direct_occurrences is Some(direct) &&
+    @row_source_host.borrow_row_captured_input_originals(
+      captures, ledger, max_entries,
+    )
+    is Some(loan) else {
     return Err(ForeignOriginal)
   }
   let mut left_rows = left.bind(value => {
@@ -115,10 +119,13 @@ pub fn start_installed_effect_keyed_capture_input(
   if left is Some(_) && left_rows is None {
     return Err(ForeignOriginal)
   }
-  for index, capture in captures {
+  for index in 0..<captures.length() {
+    guard @row_source_host.row_captured_inputs_source_at(loan, index)
+      is Some(source) else {
+      return Err(ForeignOriginal)
+    }
     if plan.whole_sources[index] is Some((_, capacity)) {
       guard left is Some(_) &&
-        @row_source_host.row_capture_source(capture) is Ok(source) &&
         @query.captured_source_matches_input_acquisition(
           source,
           capacity.original,
@@ -126,9 +133,7 @@ pub fn start_installed_effect_keyed_capture_input(
         return Err(ForeignOriginal)
       }
     } else {
-      guard @row_source_host.row_capture_original_borrowed_requirement(
-          capture, ledger,
-        )
+      guard @row_source_host.row_captured_input_requirement_at(loan, index)
         is Some(requirement) &&
         prepared_installed_effect_managed_query_requirement(plan, index)
         is Ok(original_requirement) &&
@@ -142,7 +147,6 @@ pub fn start_installed_effect_keyed_capture_input(
       @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((_, _, 0)) {
       guard left_rows is None &&
-        @row_source_host.row_capture_source(capture) is Ok(source) &&
         @query.captured_source_row_count(source) is Some(count) &&
         count >= 0 else {
         return Err(ForeignOriginal)
@@ -253,13 +257,6 @@ pub fn start_installed_effect_keyed_capture_input(
       Int32::min(max_work, 1000000),
     ).map_err(_ => ForeignOriginal)
   }
-  let inputs = []
-  for capture in captures {
-    guard @row_source_host.row_capture_input(capture) is Some(input) else {
-      return Err(ForeignOriginal)
-    }
-    inputs.push(input)
-  }
   guard @publication_host.client_keyed_acquisition_coordinates(keyed)
     is Some((_, task, _)) &&
     task >= 0 &&
@@ -268,7 +265,7 @@ pub fn start_installed_effect_keyed_capture_input(
   }
   @publication_host.start_client_effect_keyed_capture_lookup_input(
     original,
-    inputs,
+    captures,
     max_entries,
     max_name_bytes,
     max_bytes,

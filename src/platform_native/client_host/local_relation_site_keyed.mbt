@@ -300,7 +300,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       plan,
       self.compiled,
       publisher,
-      captures,
+      captures.map(@rows.row_capture_original_read),
       sources,
       lookup,
       ledger,
@@ -374,7 +374,7 @@ async fn drive_site_keyed_input(
   plan : NativeLocalSiteKeyedPlan,
   compiled : @host.ClientCompiledRun,
   publisher : NativeLocalPublisherBinding,
-  captures : Array[@rows.RowSourceCapture],
+  reads : Array[@execution.SuppliedRelationRead?],
   sources : Array[@execution_query.CapturedInputSource],
   lookup : @host.ClientKeyedLookupInput,
   ledger : @resources.Ledger,
@@ -389,7 +389,6 @@ async fn drive_site_keyed_input(
   // The physical Read and its caller own authority for a new response and
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
-  let reads = captures.map(@rows.row_capture_original_read)
   let inside_run = keyed_run_window(publisher.definition)
   while true {
     match

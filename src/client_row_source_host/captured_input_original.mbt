@@ -171,6 +171,21 @@ pub fn row_captured_input_live_capture(
 }
 
 ///|
+/// Lend the actual read retained by this capture to a keyed locator.
+pub fn row_captured_input_original_read(
+  value : RowCapturedInput,
+) -> @execution.SuppliedRelationRead? {
+  match value.original {
+    Live(capture) => row_capture_original_read(capture)
+    Restored(_, original, _, _, _, _, _) =>
+      row_captured_input_source(value).bind(_ => {
+        restored_row_original_read(original)
+      })
+    BorrowedQuery(_, _, _, _, _, _) => None
+  }
+}
+
+///|
 pub fn row_captured_input_source_original(
   value : RowCapturedInput,
 ) -> @sourcequery.SourceAcquisition? {
