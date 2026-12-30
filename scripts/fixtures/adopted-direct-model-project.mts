@@ -25,9 +25,10 @@ const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
-  fixture?: {modelItems: 1 | 2; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
+  fixture?: {modelItems: number; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
     dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
     additionalResultNames?: readonly string[];
+    engineCsvRows?: number;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
@@ -67,9 +68,11 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const eightRows = selection === '--eight-row-source';
   const fixture = modelProgram?.fixture;
   const declareResources = selection !== '--omit-resource-classifications' && !fixture?.omitResourceClassifications;
+  const fixtureRows = fixture?.engineCsvRows;
+  const configuredRowLimit = fixtureRows === undefined ? 32 : fixtureRows + 1;
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
-    runtimeWire, maxRows: 32,
-    maxArtifactRows: 32, additionalResultNames: ['answer', ...(fixture?.additionalResultNames ?? [])],
+    runtimeWire, maxRows: configuredRowLimit,
+    maxArtifactRows: configuredRowLimit, additionalResultNames: ['answer', ...(fixture?.additionalResultNames ?? [])],
     resultPayloadBytes: fixture?.resultPayloadBytes});
   const directory = join(project, 'source');
   await mkdir(directory, {mode: 0o700});
@@ -115,7 +118,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   }
   environment.model_task_contracts = [configured.task];
   Object.assign(environment.host_policy_profile.capacity, {
-    max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000,
+    max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256,
+    max_model_total_duration_ms: 6000 * (fixtureRows ?? 1),
   });
   delete environment.evidence_bundle_cid;
   environment.evidence_bundle_cid = cid(environment);
@@ -136,6 +140,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       outcome: fixture?.terminalParity === 'activation' ? 'deny' : 'delegate'});
   if (caseId === 'direct-project-https' || fixture?.terminalParity !== undefined) {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
+  }
+  if (fixtureRows !== undefined) {
+    account.entries.push(permit('engine-acceptance-https-submit', 'https-source-query', ['write']));
   }
   if (caseId === 'direct-project-https') {
     account.entries.push(permit('direct-metadata-read', 'run', ['read'], connection, directModelMetadataPeer));
@@ -222,10 +229,13 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     await writeFile(join(project, 'data/events.csv'), 'id,name\n1,A\n', {mode: 0o600});
     if (sources === 'csv' || sources === 'csv-file-store') {
       account.entries.push(permit('ph1-file-table', 'events', ['read'], 'local'));
-      const rows = Array.from({length: eightRows ? 8 : 256}, (_, i) =>
-        [i + 1, i === 0 ? 'first' : 'other-' + i + (eightRows ? 'x'.repeat(244) : '')].join(','));
+      const rows = fixtureRows === undefined
+        ? Array.from({length: eightRows ? 8 : 256}, (_, i) =>
+          [i + 1, i === 0 ? 'first' : 'other-' + i + (eightRows ? 'x'.repeat(244) : '')].join(','))
+        : Array.from({length: fixtureRows + 1}, (_, i) =>
+          (i + 1) + ',' + (i === fixtureRows ? 'excluded' : 'engine-row-' + (i + 1)));
       const csv = ['id,name', ...rows, ''].join('\n');
-      if (eightRows) assert.equal(Buffer.byteLength(csv), 1794);
+      if (eightRows && fixtureRows === undefined) assert.equal(Buffer.byteLength(csv), 1794);
       await writeFile(join(project, 'data/events.csv'), csv);
       if (fixture?.secondTable) {
         await writeFile(join(project, 'data/labels.csv'), 'id,name\n1,first\n2,other\n', {mode: 0o600, flag: 'wx'});
