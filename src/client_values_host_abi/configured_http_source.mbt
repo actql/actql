@@ -20,9 +20,17 @@ pub type JsInstalledSourceKeyPair
 extern "js" fn js_source_key_pair(
   private_key_environment : String,
   passphrase_environment : String,
-  lifetime_seconds : Double,
-  unsigned : (Bytes, Double, Double, Int32) -> Bytes?,
-) -> JsInstalledSourceKeyPair = "(privateKeyEnvironment, passphraseEnvironment, lifetimeSeconds, unsigned) => ({privateKeyEnvironment, passphraseEnvironment: passphraseEnvironment || undefined, lifetimeSeconds, unsigned})"
+  issue : (Bytes, Double, Double, Int32, (Bytes) -> Bytes) -> JsInstalledSourceCredentialResolution?,
+) -> JsInstalledSourceKeyPair = "(privateKeyEnvironment, passphraseEnvironment, issue) => ({privateKeyEnvironment, passphraseEnvironment: passphraseEnvironment || undefined, issue})"
+
+///|
+extern "js" fn js_key_pair_issued(
+  bytes : Bytes,
+  expiry : Double,
+) -> JsInstalledSourceCredentialResolution = "(bytes, expiresAt) => ({kind:'acquired', bytes, expiresAt})"
+
+///|
+extern "js" fn js_key_pair_expired() -> JsInstalledSourceCredentialResolution = "() => { throw new TypeError('SourceCredentialExpired') }"
 
 ///|
 extern "js" fn js_no_source_key_pair() -> JsInstalledSourceKeyPair = "() => undefined"
@@ -37,14 +45,21 @@ fn js_installed_source_key_pair(
       js_source_key_pair(
         plan.private_key_environment,
         plan.passphrase_environment.unwrap_or(""),
-        plan.lifetime_seconds.to_double(),
-        (digest, issued, expires, maximum) => {
-          (plan.unsigned)(
-            digest,
-            issued.to_int64(),
-            expires.to_int64(),
-            maximum,
-          )
+        (digest, now, deadline, maximum, sign) => {
+          guard now.is_finite() && deadline.is_finite() else { return None }
+          match
+            plan.issue(
+              now.to_int64(),
+              maximum,
+              () => Some(digest),
+              unsigned => Some(sign(unsigned)),
+              deadline=Some(deadline.to_int64()),
+            ) {
+            Ok((token, expiry)) =>
+              Some(js_key_pair_issued(token, expiry.to_double()))
+            Err(KeyPairUnavailable) => None
+            Err(KeyPairDeadline) => Some(js_key_pair_expired())
+          }
         },
       )
   }

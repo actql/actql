@@ -217,30 +217,19 @@ fn local_http_key_pair_credential(
     }
   }
   defer @http.clear_native_http_credential(passphrase)
-  let now = @env.now().reinterpret_as_int64()
-  let issued = now / 1000L
-  guard now >= 0L &&
-    plan.lifetime_seconds > 0L &&
-    plan.lifetime_seconds <= 9223372036854775L - issued else {
-    return Err(DeadlineExpired)
+  match
+    plan.issue(
+      @env.now().reinterpret_as_int64(),
+      maximum,
+      () => crypto.rs256_spki_sha256(pem, passphrase, maximum).to_option(),
+      unsigned => {
+        crypto.sign_rs256(pem, passphrase, unsigned, maximum).to_option()
+      },
+    ) {
+    Ok((token, expiry)) => Ok((token, Some(expiry)))
+    Err(KeyPairDeadline) => Err(DeadlineExpired)
+    Err(KeyPairUnavailable) => Err(CredentialUnavailable)
   }
-  let expires = issued + plan.lifetime_seconds
-  guard crypto.rs256_spki_sha256(pem, passphrase, maximum) is Ok(fingerprint) &&
-    (plan.unsigned)(fingerprint, issued, expires, maximum) is Some(unsigned) &&
-    crypto.sign_rs256(pem, passphrase, unsigned, maximum) is Ok(signature) else {
-    return Err(CredentialUnavailable)
-  }
-  let encoded = @base64.encode(
-    signature.exact_view(),
-    url_safe=true,
-    padding=false,
-  )
-  guard unsigned.length() < maximum &&
-    encoded.length() <= maximum - unsigned.length() - 1 else {
-    return Err(CredentialUnavailable)
-  }
-  let token = unsigned + @utf8.encode("." + encoded)
-  Ok((token, Some(expires * 1000L)))
 }
 
 ///|

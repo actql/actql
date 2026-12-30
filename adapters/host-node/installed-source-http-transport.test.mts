@@ -298,16 +298,17 @@ test('the Source physical port signs only with the selected RSA material', async
   const resolved: string[] = [];
   let issuedExpiry = 0;
   const selected = {
-    lifetimeSeconds: 30,
     privateKeyEnvironment: 'TEST_PRIVATE_KEY',
     passphraseEnvironment: 'TEST_PASSPHRASE',
-    unsigned(fingerprint: Uint8Array, issued: number, expiration: number, limit: number) {
+    issue(fingerprint: Uint8Array, now: number, deadline: number, limit: number,
+      sign: (bytes: Uint8Array) => Uint8Array) {
       assert.deepEqual(Buffer.from(fingerprint), createHash('sha256').update(
         publicKey.export({format: 'der', type: 'spki'})).digest());
-      assert.equal(expiration - issued, 30);
+      assert.equal(deadline, expires);
       assert.equal(limit, 4096);
-      issuedExpiry = expiration * 1000;
-      return unsigned;
+      issuedExpiry = now + 30_000;
+      const signature = Buffer.from(sign(unsigned)).toString('base64url');
+      return {kind: 'acquired' as const, bytes: Buffer.concat([unsigned, Buffer.from('.' + signature)]), expiresAt: issuedExpiry};
     },
   };
   const physical = bindInstalledSourceHttp(files, ({materialEnvironment}: {materialEnvironment: string}) => {

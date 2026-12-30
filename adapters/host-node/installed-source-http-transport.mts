@@ -90,8 +90,8 @@ type PreparedSourceTransport = Pick<
   Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'>;
 
 type SourceKeyPair = Readonly<{privateKeyEnvironment: string; passphraseEnvironment?: string;
-  lifetimeSeconds: number;
-  unsigned(fingerprint: Uint8Array, issued: number, expires: number, maximum: number): Uint8Array | undefined}>;
+  issue(fingerprint: Uint8Array, now: number, deadline: number, maximum: number,
+    sign: (bytes: Uint8Array) => Uint8Array): Readonly<{kind: 'acquired'; bytes: Uint8Array; expiresAt: number}> | undefined}>;
 
 type SourceCredentialResolution = Readonly<{kind: 'acquired'; bytes: Uint8Array; expiresAt?: number} |
   {kind: 'refused'; issue: Error; close: () => Promise<boolean>}>;
@@ -144,8 +144,6 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
           }
           const now = Date.now();
           if (now >= expiresAt) throw new TypeError('SourceCredentialExpired');
-          const issued = Math.floor(now / 1000);
-          const expires = issued + keyPair.lifetimeSeconds;
           const privateKey = createPrivateKey({key: pem, format: 'pem',
             ...(passphrase === undefined ? {} : {passphrase})});
           if (privateKey.asymmetricKeyType !== 'rsa' || (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
@@ -153,19 +151,11 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
           }
           const spki = createPublicKey(privateKey).export({type: 'spki', format: 'der'});
           const fingerprint = createHash('sha256').update(spki).digest();
-          const unsigned = keyPair.unsigned(fingerprint, issued, expires, maxSecretBytes);
-          if (unsigned === undefined || unsigned.length >= maxSecretBytes) {
-            throw new TypeError('SourceCredentialUnavailable');
-          }
-          const signature = sign('RSA-SHA256', unsigned,
-            {key: privateKey, padding: cryptoConstants.RSA_PKCS1_PADDING}).toString('base64url');
-          if (unsigned.length + 1 + signature.length > maxSecretBytes) {
-            throw new TypeError('SourceCredentialUnavailable');
-          }
-          const keyExpiry = Math.min(expiresAt, expires * 1000);
-          if (Date.now() >= keyExpiry) throw new TypeError('SourceCredentialExpired');
-          return {kind: 'acquired', bytes: Buffer.concat([unsigned, Buffer.from('.' + signature, 'ascii')]),
-            expiresAt: keyExpiry};
+          const credential = keyPair.issue(fingerprint, now, expiresAt, maxSecretBytes,
+            unsigned => sign('RSA-SHA256', unsigned, {key: privateKey, padding: cryptoConstants.RSA_PKCS1_PADDING}));
+          if (credential === undefined) throw new TypeError('SourceCredentialUnavailable');
+          if (Date.now() >= credential.expiresAt) throw new TypeError('SourceCredentialExpired');
+          return credential;
         } finally {
           pem.fill(0);
           passphrase?.fill(0);

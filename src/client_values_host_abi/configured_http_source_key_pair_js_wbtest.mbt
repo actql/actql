@@ -8,11 +8,12 @@ extern "js" fn installed_http_js_key_pair_shape(
   plan : JsInstalledSourceKeyPair,
   expected_password : String,
 ) -> Bool =
-  #| (plan, expected) => plan.privateKeyEnvironment === 'TEST_KEY' &&
-  #|   (plan.passphraseEnvironment ?? '') === expected &&
-  #|   plan.lifetimeSeconds === 60 &&
-  #|   plan.unsigned(new Uint8Array([1]), 10, 70, 2)?.[0] === 42 &&
-  #|   plan.unsigned(new Uint8Array([1]), 10, 70, 0) === undefined
+  #| (plan, expected) => {
+  #|   const issue = limit => plan.issue(new Uint8Array([1]),10000,80000,limit,body => new Uint8Array([body[0]]));
+  #|   const result = issue(4);
+  #|   return plan.privateKeyEnvironment === 'TEST_KEY' && (plan.passphraseEnvironment ?? '') === expected &&
+  #|     result?.expiresAt === 70000 && result.bytes[0] === 42 && issue(3) === undefined;
+  #| }
 
 ///|
 test "the HTTP Source key pair port receives a native JS value or undefined" {
@@ -24,7 +25,7 @@ test "the HTTP Source key pair port receives a native JS value or undefined" {
     passphrase_environment: None,
     lifetime_seconds: 60L,
     unsigned: (digest, issued, expires, bound) => {
-      if digest == b"\x01" && issued == 10L && expires == 70L && bound == 2 {
+      if digest == b"\x01" && issued == 10L && expires == 70L && bound > 0 {
         Some(b"*")
       } else {
         None

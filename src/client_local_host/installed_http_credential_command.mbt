@@ -101,6 +101,58 @@ pub(all) struct InstalledHttpSourceKeyPair {
 }
 
 ///|
+pub(all) enum InstalledKeyPairIssue {
+  KeyPairDeadline
+  KeyPairUnavailable
+}
+
+///|
+/// The registered issuer owns both timestamps and the exact signed bytes.
+/// Private material stays in the original physical signing closure.
+pub fn InstalledHttpSourceKeyPair::issue(
+  self : Self,
+  now : Int64,
+  maximum : Int32,
+  fingerprint : () -> Bytes?,
+  sign : (Bytes) -> Bytes?,
+  deadline~ : Int64? = None,
+) -> Result[(Bytes, Int64), InstalledKeyPairIssue] {
+  let issued = now / 1000L
+  guard now >= 0L &&
+    self.lifetime_seconds > 0L &&
+    self.lifetime_seconds <= 9223372036854775L - issued &&
+    !(deadline is Some(limit) && now >= limit) else {
+    return Err(KeyPairDeadline)
+  }
+  let expires = issued + self.lifetime_seconds
+  guard maximum > 0 &&
+    fingerprint() is Some(digest) &&
+    (self.unsigned)(digest, issued, expires, maximum) is Some(unsigned) &&
+    unsigned.length() < maximum &&
+    sign(unsigned) is Some(signature) else {
+    return Err(KeyPairUnavailable)
+  }
+  let encoded = @base64.encode(
+    signature.exact_view(),
+    url_safe=true,
+    padding=false,
+  )
+  guard encoded.length() <= maximum - unsigned.length() - 1 else {
+    return Err(KeyPairUnavailable)
+  }
+  let expiry = expires * 1000L
+  Ok(
+    (
+      unsigned + @utf8.encode("." + encoded),
+      match deadline {
+        None => expiry
+        Some(limit) => Int64::min(limit, expiry)
+      },
+    ),
+  )
+}
+
+///|
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?

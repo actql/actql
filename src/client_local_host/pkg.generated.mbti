@@ -3324,6 +3324,7 @@ pub(all) struct InstalledHttpSourceKeyPair {
   lifetime_seconds : Int64
   unsigned : (Bytes, Int64, Int64, Int32) -> Bytes?
 }
+pub fn InstalledHttpSourceKeyPair::issue(Self, Int64, Int32, () -> Bytes?, (Bytes) -> Bytes?, deadline? : Int64?) -> Result[(Bytes, Int64), InstalledKeyPairIssue]
 
 pub(all) enum InstalledHttpSourceMetadataAuthorization {
   NoMetadataAuthorization
@@ -3539,6 +3540,11 @@ pub struct InstalledJsonSourceReaderPolicy {
   declaration_bytes : Int32
   declaration_nodes : Int32
   secret_bytes : Int32
+}
+
+pub(all) enum InstalledKeyPairIssue {
+  KeyPairDeadline
+  KeyPairUnavailable
 }
 
 pub struct InstalledLocalFileStoreRecipeCapacity {
