@@ -2,7 +2,7 @@
 /// The Work owns the live driver. The session only hands one checked command
 /// to that Work while the original Run Read is on loan.
 struct NativeLocalDebugSession {
-  wake : @async.Semaphore
+  mut deadline : @async.Timer?
   changed : @async.Semaphore
   mut next_input : NativeDebugTask?
   mut parked : @host.ClientJournalDebugObservation?
@@ -15,7 +15,7 @@ struct NativeLocalDebugSession {
 ///|
 pub fn NativeLocalDebugSession::new() -> NativeLocalDebugSession {
   {
-    wake: @async.Semaphore::Semaphore(1, initial_value=0),
+    deadline: None,
     changed: @async.Semaphore::Semaphore(1, initial_value=0),
     parked: None,
     next_input: None,
@@ -30,8 +30,8 @@ pub fn NativeLocalDebugSession::new() -> NativeLocalDebugSession {
 pub fn NativeLocalDebugSession::stop(self : Self) -> Unit {
   if !self.stopped {
     self.stopped = true
-    if self.parked is Some(_) && self.requested is None {
-      self.wake.release()
+    if self.deadline is Some(timer) {
+      timer.cancel()
     }
   }
 }
@@ -74,6 +74,7 @@ pub fn NativeLocalDebugSession::offer(
     !self.finished &&
     self.requested is None &&
     self.parked is Some(parked) &&
+    self.deadline is Some(timer) &&
     @host.client_request_identity_relation(original.request, parked.run.request) ==
     @host.SameRequest &&
     debug_step_command(command) is Some(_) &&
@@ -81,7 +82,7 @@ pub fn NativeLocalDebugSession::offer(
     return false
   }
   self.requested = Some(command)
-  self.wake.release()
+  timer.cancel()
   true
 }
 
@@ -237,8 +238,8 @@ async fn NativeLocalDebugSession::wait_for_command(
   }
   self.next_input = Some(driver)
   self.parked = Some(observed)
-  self.changed.release()
   defer {
+    self.deadline = None
     self.next_input = None
     self.parked = None
     self.requested = None
@@ -248,10 +249,17 @@ async fn NativeLocalDebugSession::wait_for_command(
     guard now < expires else { return None }
     // Timer delays are signed Int32. Longer deadlines keep their original expiry.
     let delay = Int64::min(expires - now, 2147483647L)
-    try
-      @async.with_timeout_opt(delay.to_int(), () => self.wake.acquire())
-      |> ignore
-    catch {
+    let timer = @async.Timer::Timer(delay.to_int())
+    // Notify once per park. Enter Timer::wait in this turn, so the observer
+    // cannot resume before the deadline is armed by a later child task.
+    let first = self.deadline is None
+    self.deadline = Some(timer)
+    if first {
+      self.changed.release()
+    }
+    defer timer.cancel()
+    timer.wait() catch {
+      @async.TimerCancelled => ()
       _ => return None
     }
   }
