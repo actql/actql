@@ -152,29 +152,31 @@ pub fn ClientProjectPreparedLocalFileCatalog::issue(
 ///|
 /// Attach the physical response codec to the originally issued View, after
 /// funding the descriptor in the Read that installed the local collection.
-pub fn ClientProjectLocalFileCatalog::bind_content_profile(
+pub fn[E] ClientProjectLocalFileCatalog::bind_content_profile(
   self : Self,
   reserve : (
     @execution.PreparationRepresentationUnits,
     @execution.PreparationRepresentationUnits,
-  ) -> Bool,
-) -> ClientProjectLocalFileCatalog? {
+  ) -> Result[Unit, E],
+  invalid : E,
+) -> Result[ClientProjectLocalFileCatalog, E] {
   let declaration = self.declaration
   guard declaration.views.iter().find_first(view => view.resource == "contents")
     is Some(view) else {
-    return Some(self)
+    return Ok(self)
   }
   guard @row_host.installed_row_read_profile_construction_inventory(
       declaration,
       view.source_ref,
     )
-    is Some((peak, retained)) &&
-    reserve(peak, retained) &&
-    @row_host.bind_installed_row_read_profile(declaration, view.source_ref)
-    is Ok(bound) else {
-    return None
+    is Some((peak, retained)) else {
+    return Err(invalid)
   }
-  Some({ ..self, declaration: bound, })
+  reserve(peak, retained).bind(_ => {
+    @row_host.bind_installed_row_read_profile(declaration, view.source_ref)
+    .map_err(_ => invalid)
+    .map(bound => { ..self, declaration: bound, })
+  })
 }
 
 ///|

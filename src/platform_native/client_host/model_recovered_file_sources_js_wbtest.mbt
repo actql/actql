@@ -391,14 +391,24 @@ test "Project contents lends the admitted listing and response profile only to i
   let mut retained = 0L
   let mut physical = None
   let bytes = @execution.preparation_representation_cost
+  fn reserve(fits : Bool) -> Result[Unit, NativeLocalFilePreparationIssue] {
+    if fits {
+      Ok(())
+    } else {
+      Err(Authority(Journal(CapacityExceeded)))
+    }
+  }
   assert_true(
-    original.bind_content_profile((peak, held) => {
-      requested = bytes(peak).unwrap()
-      retained = bytes(held).unwrap()
-      physical = native_read_construction_placement(peak)
-      false
-    })
-    is None,
+    original.bind_content_profile(
+      (peak, held) => {
+        requested = bytes(peak).unwrap()
+        retained = bytes(held).unwrap()
+        physical = native_read_construction_placement(peak)
+        reserve(false)
+      },
+      Environment,
+    )
+    is Err(Authority(Journal(CapacityExceeded))),
   )
   assert_true(requested > retained && retained > 0L)
   let placement = physical.unwrap()
@@ -407,17 +417,19 @@ test "Project contents lends the admitted listing and response profile only to i
   } else {
     assert_eq(placement, 0L)
   }
+  let short = (peak, _) => reserve(bytes(peak).unwrap() <= requested - 1L)
+  let exact = (peak, held) => {
+    reserve(bytes(peak) == Some(requested) && bytes(held) == Some(retained))
+  }
   assert_true(
-    original.bind_content_profile((peak, _) => {
-      bytes(peak).unwrap() <= requested - 1L
-    })
-    is None,
+    original.bind_content_profile(short, Environment)
+    is Err(Authority(Journal(CapacityExceeded))),
   )
-  let catalog = original
-    .bind_content_profile((peak, held) => {
-      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
-    })
-    .unwrap()
+  let catalog = original.bind_content_profile(exact, Environment).unwrap()
+  assert_true(
+    catalog.bind_content_profile((_, _) => reserve(true), Environment)
+    is Err(Environment),
+  )
   // The Catalog owns the CSV Views. Binding the contents codec only
   // decodes the same contents wire, even with sibling tables installed.
   let with_csv = @host.admit_client_project_connections(
@@ -437,22 +449,12 @@ test "Project contents lends the admitted listing and response profile only to i
     original.declaration.views.length() + 2,
   )
   assert_true(
-    with_csv.bind_content_profile((peak, _) => {
-      bytes(peak).unwrap() <= requested - 1L
-    })
-    is None,
+    with_csv.bind_content_profile(short, Environment)
+    is Err(Authority(Journal(CapacityExceeded))),
   )
-  let bound = with_csv
-    .bind_content_profile((peak, held) => {
-      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
-    })
-    .unwrap()
+  let bound = with_csv.bind_content_profile(exact, Environment).unwrap()
   assert_eq(bound.declaration.catalog_cid, with_csv.declaration.catalog_cid)
-  let other = issue()
-    .bind_content_profile((peak, held) => {
-      bytes(peak) == Some(requested) && bytes(held) == Some(retained)
-    })
-    .unwrap()
+  let other = issue().bind_content_profile(exact, Environment).unwrap()
   let declaration = catalog.declaration
   let listing = declaration.views
     .iter()

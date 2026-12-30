@@ -8,12 +8,22 @@ pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(
   execution : Int64,
   retain_output~ : Bool = true,
 ) -> Bool {
+  self.reserve_saved_result_read_metadata(retained, execution, retain_output~)
+  is Ok(_)
+}
+
+///|
+fn NativeLocalJournalCapture::reserve_saved_result_read_metadata(
+  self : Self,
+  retained : Int64,
+  execution : Int64,
+  retain_output~ : Bool = true,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((_, queries) => {
     queries
     .fund_read_metadata(retained, execution, retain_output~)
     .map_err(issue => Journal(issue))
   })
-  is Ok(_)
 }
 
 ///|

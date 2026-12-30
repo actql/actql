@@ -249,7 +249,6 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     })
     is Ok(@authorization.Allow(_))
   })
-  let fund = units => journal.fund_project_read_construction(units, true)
   let (connections, selected) = match
     journal.read_project_connections_in_original_read() {
     Ok(Some(value)) => value
@@ -262,7 +261,6 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
       visible(connection, "files") && current()
     }) {
     Ok(catalogs) => catalogs
-    Err(Authority(_)) => return Err(Environment)
     Err(issue) => return Err(issue)
   }
   if catalogs.is_empty() {
@@ -284,29 +282,51 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     Err(issue) => return Err(issue)
   }
   guard store_targets.is_empty() || current() else { return Err(Environment) }
-  @host.prepare_funded_client_project_local_file_check(
+  journal
+  .prepare_project_catalog_check(
     environment,
-    catalogs.map(binding => binding.catalog),
+    catalogs,
     account,
     principal,
-    fund,
-    _ => ConfigurationLimit,
-    lookup_policy=Some(project_file_lookup_policy()),
-    prepare_working=Some((units, placement) => {
-      journal.fund_project_read_construction(
-        units,
-        false,
-        placement=Some(placement),
-      )
-    }),
     store_targets~,
     visible=(connection, resource) => {
       (resource == "files" || resource == "contents") &&
       visible(connection, resource)
     },
   )
-  .map_err(_ => Environment)
   .map(check => Some({ check, catalogs, current, }))
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_project_catalog_check(
+  journal : Self,
+  environment : @checked.CheckEnvironment,
+  catalogs : Array[NativeLocalProjectListingCatalog],
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  visible~ : (String, String) -> Bool,
+  store_targets~ : Array[@host.ClientProjectLocalFileStoreTarget],
+) -> Result[@host.ClientProjectLocalFileCheck, NativeLocalFilePreparationIssue] {
+  @host.prepare_funded_client_project_local_file_check(
+    environment,
+    catalogs.map(binding => binding.catalog),
+    account,
+    principal,
+    units => {
+      journal
+      .fund_project_read_construction(units, true)
+      .map_err(issue => NativeLocalFilePreparationIssue::Authority(issue))
+    },
+    _ => Environment,
+    lookup_policy=Some(project_file_lookup_policy()),
+    prepare_working=Some((units, placement) => {
+      journal
+      .fund_project_read_construction(units, false, placement=Some(placement))
+      .map_err(issue => Authority(issue))
+    }),
+    visible~,
+    store_targets~,
+  )
 }
 
 ///|
@@ -359,19 +379,34 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
       )
       is Some(root) &&
       entry.catalog_specification_capacity(root, project_file_listing_limits)
-      is Ok(specification) &&
-      journal.fund_saved_result_read_metadata(specification, specification) &&
-      entry.prepare_catalog_specification(root, project_file_listing_limits)
-      is Ok(specification) &&
-      specification.construction_capacity() is Ok(capacity) &&
-      journal.fund_saved_result_read_metadata(capacity, capacity) &&
-      specification.issue() is Ok(original) &&
-      original.bind_content_profile((peak, retained) => {
-        journal.fund_project_read_construction(peak, false) is Ok(_) &&
-        journal.fund_project_read_construction(retained, true) is Ok(_)
-      })
-      is Some(catalog) else {
+      is Ok(cost) else {
       return Err(Environment)
+    }
+    if journal.reserve_saved_result_read_metadata(cost, cost) is Err(issue) {
+      return Err(Authority(issue))
+    }
+    guard entry.prepare_catalog_specification(root, project_file_listing_limits)
+      is Ok(specification) &&
+      specification.construction_capacity() is Ok(capacity) else {
+      return Err(Environment)
+    }
+    if journal.reserve_saved_result_read_metadata(capacity, capacity)
+      is Err(issue) {
+      return Err(Authority(issue))
+    }
+    guard specification.issue() is Ok(original) else { return Err(Environment) }
+    let catalog = match
+      original.bind_content_profile(
+        (peak, retained) => {
+          journal
+          .fund_project_read_construction(peak, false)
+          .bind(_ => journal.fund_project_read_construction(retained, true))
+          .map_err(issue => NativeLocalFilePreparationIssue::Authority(issue))
+        },
+        Environment,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     catalogs.push({ catalog, content_version: entry.content_version, })
   }
@@ -452,7 +487,6 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
       },
     ) {
     Ok(catalogs) => catalogs
-    Err(Authority(_)) => return Err(Environment)
     Err(issue) => return Err(issue)
   }
   if catalogs.is_empty() {
@@ -498,25 +532,15 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  @host.prepare_funded_client_project_local_file_check(
+  journal
+  .prepare_project_catalog_check(
     environment,
-    catalogs.map(binding => binding.catalog),
+    catalogs,
     account,
     principal,
-    units => journal.fund_project_read_construction(units, true),
-    _ => ConfigurationLimit,
-    lookup_policy=Some(project_file_lookup_policy()),
-    prepare_working=Some((units, placement) => {
-      journal.fund_project_read_construction(
-        units,
-        false,
-        placement=Some(placement),
-      )
-    }),
     visible~,
     store_targets~,
   )
-  .map_err(_ => Environment)
   .map(check => Some({ check, catalogs, account, standard_account, }))
 }
 
