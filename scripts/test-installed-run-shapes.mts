@@ -476,7 +476,7 @@ async function runCase(entry: 'cli' | 'sdk', testCase: Case, report: Report) {
 }
 
 assert.equal(matrix.cases.length, 27);
-assert.equal(matrix.modelImports.length, 10);
+assert.equal(matrix.modelImports.length, 12);
 const allCases = [...matrix.cases, ...matrix.modelImports];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
 const cases = selection === '--additional-model-imports' ? matrix.modelImports : matrix.cases;
