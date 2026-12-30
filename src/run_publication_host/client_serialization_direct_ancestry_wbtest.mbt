@@ -166,7 +166,7 @@ test "terminal serialization distinguishes two Whole inputs in one original task
 }
 
 ///|
-test "terminal serialization keeps its Whole Source when only UNPIVOT labels add unknown provenance" {
+test "terminal serialization publishes fixed labels but refuses unproved output values" {
   let document =
     #|{"version":"actql/0.1","id":"whole-unpivot-content","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let with_other_unknown = document.replace(
@@ -194,10 +194,7 @@ test "terminal serialization keeps its Whole Source when only UNPIVOT labels add
     let coverage = client_serialization_direct_source_coverage(
       owner, task, 0, policy, 10000,
     )
-    assert_eq(coverage is Some(_), only_labels)
-    if !only_labels {
-      continue
-    }
+    assert_true(coverage is Some(_))
     let planned = issue_prepared_client_acquired_serialization_plan_graph(
       owner,
       task,
@@ -210,6 +207,10 @@ test "terminal serialization keeps its Whole Source when only UNPIVOT labels add
       100000,
       100,
     )
+    if !only_labels {
+      assert_true(planned is Err(UnsupportedGraph))
+      continue
+    }
     let component = match planned {
       Ok(component) => component
       Err(UnsupportedGraph) =>

@@ -178,8 +178,26 @@ test "Effect serialization retains both original Query captures in graph order" 
     .replace(old=before, new=introduced)
     .replace(old="right.amount", new="right.derived_amount"),
   )
-  assert_true(
-    compile(different) is Err(Serialization(Generation(UnsupportedGraph))),
+  let component = compile(different).unwrap().compiled.serialization.unwrap()
+  let graph = component.owner.graph
+  let unit = @strategy.graph_task_unit_index(graph, component.task).unwrap()
+  let policy = @checked.prepare_serialization_output_source_policy(
+    @strategy.graph_program(graph),
+    unit,
+    component.step,
+    10000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_true(@checked.publication_policy_has_unknown_values(policy))
+  assert_eq(
+    @checked.publication_policy_classification(policy),
+    @environment.Unknown,
+  )
+  assert_eq(
+    @publication.captured_effect_dependency_body_cid(component.policy),
+    policy.cid,
   )
 }
 

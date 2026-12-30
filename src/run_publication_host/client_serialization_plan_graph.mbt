@@ -29,6 +29,7 @@ pub struct ClientSerializationPlanGraph {
 priv struct ClientSerializationDirectSources {
   occurrences : ClientDirectAcquisitionOccurrences
   upstream : Array[(Int32, @pipeline.Target)]
+  unknown_source : Bool
 }
 
 ///|
@@ -441,6 +442,14 @@ fn issue_acquired_client_serialization_plan_graph(
     ) {
     return Err(UnsupportedGraph)
   }
+  // A component only lends its original Content and policy to its checked
+  // consumer. Publishing Result roots also requires the output value proof.
+  if include_results &&
+    direct_sources is Some(sources) &&
+    @checked.publication_policy_has_unknown_values(selected) &&
+    !sources.unknown_source {
+    return Err(UnsupportedGraph)
+  }
   let bodies = match
     checked_client_source_policy_bodies(
       @strategy.graph_program(owner.graph),
@@ -733,9 +742,6 @@ fn client_serialization_direct_source_coverage(
   }
   // Acquisition coverage selects the checked originals. The caller retains
   // the checked policy, including unknown classification and its identity.
-  if @checked.publication_policy_has_unknown_values(policy) && !unknown_source {
-    return None
-  }
   let mut earlier_stage = false
   for index in 0..<count {
     guard client_direct_acquisition_occurrence_at(occurrences, index)
@@ -762,7 +768,7 @@ fn client_serialization_direct_source_coverage(
   } else {
     []
   }
-  Some({ occurrences, upstream, })
+  Some({ occurrences, upstream, unknown_source, })
 }
 
 ///|
