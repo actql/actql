@@ -76,7 +76,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
-    selection === '--pure-project-mock-infer' ||
+    selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' ||
@@ -3724,6 +3724,119 @@ async function checkPureProjectMockInfer() {
   if (failures.length) throw new AggregateError(failures, 'Installed Pure Project Mock INFER');
 }
 
+const readOnlyEffectClient = String.raw`
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {connect} from '@actql/node';
+const [project, installation, profile, program, journal, handoff, phase, key, certificate] = process.argv.slice(1);
+process.chdir(project);
+const statement = await readFile(program, 'utf8');
+let physicalStarts = 0;
+const observe = event => { if (event === 'physical_start_reserved') physicalStarts++; };
+let client, listener, host;
+try {
+  if (profile === 'https') {
+    const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+    const principal = 'numeric-operator';
+    const account = await readFile(join(project, 'source/account.json'));
+    host = await openInstalledRemoteHttpHost({directory: installation,
+      authenticate: authorization => authorization === 'Bearer read-only-effect' ? principal : undefined,
+      authorization: {principal, connection: 'cli', realization: 'source-free-values',
+        currentAccount: subject => subject === principal ? account : undefined, observe}});
+    listener = createServer({key: await readFile(key), cert: await readFile(certificate)}, host.handler);
+    await new Promise((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(0, '127.0.0.1', resolve);
+    });
+    client = await connect({mode: 'remote', durability: 'durable', token: 'read-only-effect',
+      endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
+  } else {
+    client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      ...(profile === 'mock' ? {profile} : {}), installation: {directory: installation, authorization: {observe}}});
+  }
+  const saved = phase === 'cold' ? JSON.parse(await readFile(handoff, 'utf8')) : {};
+  const refused = {};
+  for (const api of ['startSource', 'aql']) {
+    const submissionRef = phase === 'cold' ? saved[api].submissionRef :
+      client.newSubmission({nonce: 'read-only-effect-' + profile + '-' + api});
+    const problem = {code: 'ACTQL_E_READ_ONLY_EFFECT', classification: 'operation_failed'};
+    if (phase === 'cold') assert.deepEqual(await client.lookupSubmission(submissionRef), saved[api]);
+    const operation = api === 'startSource'
+      ? client.startSource(statement, {format: 'aql', readOnly: true, submissionRef})
+      : client.aql(statement, undefined, {submissionRef}).all();
+    await assert.rejects(operation, error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.equal(error.outcome.kind, 'not_accepted');
+      assert.deepEqual(error.outcome.problem, problem);
+      assert.deepEqual(error.outcome.submissionRef, submissionRef);
+      assert.equal(error.outcome.admission, undefined);
+      refused[api] = error.outcome;
+      return true;
+    });
+    assert.deepEqual(await client.lookupSubmission(submissionRef), refused[api]);
+  }
+  if (phase === 'cold') assert.deepEqual(refused, saved);
+  else await writeFile(handoff, JSON.stringify(refused), {flag: 'wx'});
+  assert.equal(physicalStarts, 0);
+  const db = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const count = db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace IN (" +
+      "'client_runs', 'client_checkpoint_id_index', 'client_effect_ledger_entries', " +
+      "'client_model_call_originals', 'client_model_call_settlements', 'client_effect_row_receipt')").get();
+    assert.equal(count.n, 0);
+  } finally { db.close(); }
+  console.log(JSON.stringify({physicalStarts, approvals: 0, modelCalls: 0, writes: 0, refused}));
+} finally {
+  try {
+    await client?.close();
+  } finally {
+    try {
+      if (listener?.listening) {
+        listener.closeAllConnections();
+        await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
+      }
+    } finally { await host?.close(); }
+  }
+}
+`;
+
+async function checkReadOnlyEffect(project: string, installation: string, profile: 'mock' | 'ordinary' | 'https',
+  program: string, name: string, env: NodeJS.ProcessEnv, tls: string[] = []) {
+  const journal = join(installation, localSqliteFormat.storeLocation.stateDirectory,
+    localSqliteFormat.storeLocation.journalDatabaseFile);
+  const handoff = join(project, 'read-only-effect-' + name + '-refusals.json');
+  const run = (phase: 'initial' | 'cold') => child(['--input-type=module', '-e',
+    readOnlyEffectClient, project, installation, profile, program, journal, handoff, phase, ...tls],
+    consumer, env, 'read-only-effect-' + name + '-' + phase);
+  const initial = run('initial'), cold = run('cold');
+  assert.notEqual(initial.pid, cold.pid);
+  report.push({case: 'read-only-effect', profile: name, initialPid: initial.pid, coldPid: cold.pid,
+    ...JSON.parse(cold.stdout)});
+}
+
+async function checkReadOnlyMockEffect(name: 'mock' | 'adopted-mock') {
+  const project = join(scratch.path, 'read-only-effect-' + name);
+  const home = join(scratch.path, 'home-read-only-effect-' + name);
+  await mkdir(home, {mode: 0o700});
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  child([cli, 'init', '--template', 'deal-review-mock', project],
+    scratch.path, env, 'read-only-effect-init-' + name);
+  const data = join(project, 'mock/data.json'), original = await readFile(data);
+  const installation = join(project, '.actql');
+  if (name === 'adopted-mock') {
+    child([cli, ...projectInitialAdoptionArguments({
+      configuration: join(project, 'actql.config.json'), stateDirectory: installation,
+    })], project, env, 'read-only-effect-adopt-mock');
+  }
+  await checkReadOnlyEffect(project, installation, 'mock', join(project, 'deal-review.aql'), name, env);
+  assert.deepEqual(await readFile(data), original);
+}
+
 async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
   const fixture = nativeOrderedMockModelDeleteFixture(modelCount);
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -5245,14 +5358,15 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
-type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store' | 'csv-int64';
+type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk' | 'values-store' | 'csv-int64' | 'read-only-effect';
 
 async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   refusalCases: ModelPreparationRefusalCase[] = []) {
   const largeFileOnly = cases === 'cli' || cases === 'sdk';
-  const valuesStoreOnly = cases === 'values-store';
   const csvInt64Only = cases === 'csv-int64';
-  const scenario = 'direct-project';
+  const readOnlyEffect = cases === 'read-only-effect';
+  const valuesStoreOnly = cases === 'values-store' || readOnlyEffect;
+  const scenario = readOnlyEffect ? 'direct-project-https' : 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
   const root = join(scratch.path, refusalCases.length ? 'project-model-preparation-refusal'
@@ -5290,6 +5404,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       return;
     }
     for (const entry of ['cli', 'sdk'] as const) {
+      if (readOnlyEffect && entry !== 'sdk') continue;
       if (largeFileOnly && entry !== cases) continue;
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
@@ -5408,6 +5523,14 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         await writeFile(program, valuesStore ? valuesModelStoreProgram : format !== 'json'
           ? statement + (store ? save : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram));
+        if (readOnlyEffect) {
+          await checkReadOnlyEffect(project, project, 'ordinary', program, 'ordinary', env);
+          await checkReadOnlyEffect(project, project, 'https', program, 'https', env, [key, certificate]);
+          assert.deepEqual(await readdir(join(project, 'destination')), []);
+          assert.equal(modelSends, before);
+          assert.equal(restGets, 0);
+          continue;
+        }
         const lookupOriginals = () => {
           const db = new DatabaseSync(journal, {readOnly: true});
           try {
@@ -6190,6 +6313,13 @@ try {
     await checkOrderedFileModelReplyLoss(modelContext);
   } else if (selection === '--pure-project-mock-infer') {
     await checkPureProjectMockInfer();
+  } else if (selection === '--read-only-effect') {
+    const failures: unknown[] = [];
+    for (const check of [() => checkReadOnlyMockEffect('mock'), () => checkReadOnlyMockEffect('adopted-mock'),
+      () => checkProjectModelApproval('read-only-effect')]) {
+      try { await check(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed read-only Effect checks failed');
   } else if (selection === '--ordered-mock-model-effect') {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {
