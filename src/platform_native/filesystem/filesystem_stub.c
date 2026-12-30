@@ -907,8 +907,10 @@ static int actql_package_namespace_walk_prefix(
 ) {
   if (length == 0 || length > 4096 || root->custody_path[0] != '/' ||
       (length > 1 && root->custody_path[length - 1] == '/')) return -1;
-  char *text = strndup(root->custody_path, length);
+  char *text = malloc(length + 1);
   if (text == NULL) return -1;
+  memcpy(text, root->custody_path, length);
+  text[length] = '\0';
   // Validate the whole selected original path before acquiring any descriptor.
   for (char *part = text + 1; *part != '\0';) {
     char *end = strchr(part, '/');
