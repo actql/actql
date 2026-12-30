@@ -141,7 +141,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     is Some(profile) else {
     refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
   }
-  let files = selected_files.unwrap_or([])
   let restored = self.acquisition.restored_queries
   let inputs = if restored.is_empty() {
     self.acquisition.captured_inputs
@@ -470,14 +469,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   if !restored.is_empty() {
     guard work.claimed_model_resume() is Some(claim) &&
       self.acquisition.recovery is Some((origins, inputs)) &&
-      origins.content_declaration(content_ref, cid) is Some(declaration) &&
-      @rows.row_declaration_view(declaration, content_ref) is Some(content) &&
-      @rows.row_declaration_file_read_profile(declaration, content_ref)
-      is Some(original_profile) &&
+      origins.content_origin(content_ref, cid) is Some(original) &&
+      @rows.row_declaration_view(original.declaration, content_ref)
+      is Some(content) &&
       @publication.publication_contract_json(profile) ==
-      @publication.publication_contract_json(original_profile) else {
+      @publication.publication_contract_json(original.profile) &&
+      original.physical_source() is Some(physical) else {
       refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
     }
+    let declaration = original.declaration
     let current = () => {
       self.read_lifetime.is_live() && (ports.execution_current)()
     }
@@ -509,7 +509,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       let facts = @rows.row_input_acquisition_facts(acquisition)
       guard @rows.row_declaration_view(declaration, facts.source_ref)
         is Some(listing) &&
-        listing.view_cid == facts.source_contract_cid &&
+        original.matches_listing(facts.source_ref, facts.source_contract_cid) &&
         origins.reference_issuer(declaration, capacity, first.request, current)
         is Some(resource) else {
         refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
@@ -534,9 +534,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     guard issuer is Some((resource, check)) else {
       refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
     }
-    item.physical = @rows.row_declaration_file_read_physical_source(
-      declaration, original_profile,
-    )
+    item.physical = Some(physical)
     self.restore_model_content(
       journal, run, work, claim, offset, lookup, store, installation, resource, source_completed_at,
       ports,
@@ -544,17 +542,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     check()
     return
   }
-  for file in files {
-    let declaration = file._retained_original._retained_declaration
-    if @rows.row_declaration_view(declaration, content_ref) is Some(view) &&
-      view.view_cid == cid &&
-      @rows.row_declaration_file_read_physical_source(declaration, profile)
-      is Some(original) {
-      guard item.physical is None else {
-        refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
-      }
-      item.physical = Some(original)
+  let origins : NativeLocalListingOrigins = {
+    project: None,
+    declared: selected_files,
+  }
+  let selected = origins.content_origin(content_ref, cid)
+  if selected is Some(original) {
+    guard item.physical is None &&
+      physical_equal(original.profile, profile) &&
+      original.physical_source() is Some(physical) else {
+      refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
     }
+    item.physical = Some(physical)
   }
   let site_plan = if self.acquisition.registered_site
     is Some({ site: Some(sites), .. }) {
@@ -671,25 +670,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       if site_plan is Some(_) {
         return (request, None)
       }
-      let mut selected = None
-      for file in files {
-        for pair in file._retained_listings {
-          let binding = pair.1
-          if binding.content.source_ref == content_ref &&
-            binding.content.view_cid == cid &&
-            (file._retained_resolve_identity)(binding, reference) is Some(_) {
-            guard selected is None else {
-              refuse_model_effect_content(
-                "LocalOriginalContentResourceUnavailable",
-              )
-            }
-            selected = Some((file, binding))
-          }
-        }
-      }
-      let (file, binding) = selected.unwrap_or_else(() => {
+      guard selected is Some({ declared: Some((file, binding)), .. }) &&
+        (file._retained_resolve_identity)(binding, reference) is Some(_) else {
         refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
-      })
+      }
       (request, Some((file, binding)))
     })
     if selected_file is Some((file, binding)) {

@@ -476,6 +476,75 @@ test "Project contents lends the admitted listing and response profile only to i
     declared: None,
   }
   assert_true(
-    ambiguous.content_declaration(content.source_ref, content.view_cid) is None,
+    ambiguous.content_origin(content.source_ref, content.view_cid) is None,
+  )
+}
+
+///|
+test "declared listing lends its rebound Model profile and physical evidence without opening the file" {
+  // The installed mock template supplies listing and content in the same declaration.
+  let entry =
+    #|{"views":[{"resource":"files","resource_kind":"file","data_classification":"internal","schema":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false},"name":{"type":"string","nullable":false},"path":{"type":"string","nullable":true},"media_type":{"type":"string","nullable":true},"size_bytes":{"type":"number","nullable":true},"modified_at":{"type":"timestamp","nullable":true}},"request_schema":{"type":"object","nullable":false,"additional_properties":false,"fields":{"paths":{"type":"array","nullable":true,"items":{"type":"string","nullable":false}},"glob":{"type":"string","nullable":true}}},"acquisition":{"kind":"scan","authority":"read_metadata"}},{"resource":"contents","resource_kind":"file","data_classification":"internal","schema":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false},"content":{"type":"content_ref","media_type":"text/plain","nullable":false}},"request_schema":{"type":"object","nullable":false,"additional_properties":false,"fields":{"resource":{"type":"resource_ref","resource_kind":"file","nullable":false},"version":{"type":"string","nullable":false}}},"acquisition":{"kind":"fetch","authority":"read_content","correlation":{"request_fields":["resource","version"],"response_fields":["resource","version"],"identity":["resource","version"],"cardinality":"one"}}}],"query_aliases":[{"name":"records.files","resource":"files","request":{"paths":null,"glob":null}},{"name":"records.contents","resource":"contents"}],"data":[{"resource":"files","items_path":["records","files","rows"],"key_path":["records","files","key"],"primary_identity":"id","schema":{"id":{"type":"string","nullable":false},"name":{"type":"string","nullable":false},"version":{"type":"string","nullable":false},"media_type":{"type":"string","nullable":false},"content_utf8":{"type":"string","nullable":false}}}],"file_bindings":[{"listing_resource":"files","content_resource":"contents","data_resource":"files","identity_field":"id","name_field":"name","version_field":"version","media_type_field":"media_type","content_utf8_field":"content_utf8"}]}
+  let source = prepare_local_project_file_declaration(
+    "records",
+    "local-file",
+    "{\"connections\":{\"records\":" + entry + "}}",
+    entry,
+    "/fixture/records.json",
+  ).unwrap()
+  let file = local_project_mock_file_source(source, "sha256:" + "a".repeat(64)).unwrap()
+  let (_, binding) = file._retained_listings[0]
+  let listing = binding.listing
+  let content = binding.content
+  let origins : NativeLocalListingOrigins = {
+    project: None,
+    declared: Some([file]),
+  }
+  let matches = effect_lookup_selection(origins).unwrap()
+  assert_true(
+    matches(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
+  )
+  assert_false(
+    matches(
+      listing.source_ref,
+      content.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
+  )
+  assert_false(
+    matches(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      listing.view_cid,
+    ),
+  )
+  let original = origins
+    .content_origin(content.source_ref, content.view_cid)
+    .unwrap()
+  assert_true(
+    physical_equal(original.declaration, source._retained_declaration),
+  )
+  assert_true(
+    physical_equal(original.profile, binding._retained_read_profile.contract()),
+  )
+  assert_eq(
+    original.physical_source().unwrap(),
+    binding._retained_read_profile.physical_source_body().unwrap(),
+  )
+  let duplicate = { ..origins, declared: Some([file, file]), }
+  assert_false(
+    effect_lookup_selection(duplicate).unwrap()(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
   )
 }

@@ -657,30 +657,79 @@ fn native_effect_has_no_source_acquisitions(
 }
 
 ///|
-fn NativeLocalListingOrigins::content_declaration(
+// Keep the original listing and response descriptor together. Project installs
+// its profile on the declaration. A declared File retains the final rebound
+// profile on the listing binding, not on the catalog's logical views.
+priv struct NativeModelContentOrigin {
+  declaration : @rows.RowDeclaration
+  profile : @publication.PublicationContract
+  declared : (LocalProjectMockFileSource, LocalProjectMockFileBinding)?
+}
+
+///|
+fn NativeModelContentOrigin::matches_listing(
   self : Self,
   reference : String,
   cid : String,
-) -> @rows.RowDeclaration? {
-  let mut selected = None
-  let consider = (declaration : @rows.RowDeclaration) => {
-    if @rows.row_declaration_view(declaration, reference) is Some(view) &&
-      view.view_cid == cid &&
-      @rows.row_declaration_file_read_profile(declaration, reference) is Some(_) {
-      guard selected is None else { return false }
-      selected = Some(declaration)
-    }
-    true
+) -> Bool {
+  guard @rows.row_declaration_view(self.declaration, reference) is Some(view) &&
+    view.view_cid == cid else {
+    return false
   }
+  match self.declared {
+    None => view.resource == "files"
+    Some((_, binding)) => physical_equal(binding.listing, view)
+  }
+}
+
+///|
+fn NativeModelContentOrigin::physical_source(self : Self) -> (String, String)? {
+  match self.declared {
+    None =>
+      @rows.row_declaration_file_read_physical_source(
+        self.declaration,
+        self.profile,
+      )
+    Some((_, binding)) => binding._retained_read_profile.physical_source_body()
+  }
+}
+
+///|
+fn NativeLocalListingOrigins::content_origin(
+  self : Self,
+  reference : String,
+  cid : String,
+) -> NativeModelContentOrigin? {
+  let mut selected = None
   if self.project is Some(project) {
     for binding in project.catalogs {
-      guard consider(binding.catalog.declaration) else { return None }
+      let declaration = binding.catalog.declaration
+      if @rows.row_declaration_view(declaration, reference) is Some(view) &&
+        view.view_cid == cid &&
+        @rows.row_declaration_file_read_profile(declaration, reference)
+        is Some(profile) {
+        guard selected is None else { return None }
+        selected = Some({ declaration, profile, declared: None, })
+      }
     }
   }
   if self.declared is Some(files) {
     for file in files {
-      guard consider(file._retained_original._retained_declaration) else {
-        return None
+      let declaration = file._retained_original._retained_declaration
+      guard @rows.row_declaration_view(declaration, reference) is Some(view) &&
+        view.view_cid == cid else {
+        continue
+      }
+      for pair in file._retained_listings {
+        let binding = pair.1
+        if physical_equal(binding.content, view) {
+          guard selected is None else { return None }
+          selected = Some({
+            declaration,
+            profile: binding._retained_read_profile.contract(),
+            declared: Some((file, binding)),
+          })
+        }
       }
     }
   }
@@ -692,28 +741,8 @@ fn effect_lookup_selection(
   origins : NativeLocalListingOrigins,
 ) -> @host.ClientModelLookupSelection? {
   Some((left, l, right, r) => {
-    guard origins.content_declaration(right, r) is Some(declaration) &&
-      @rows.row_declaration_view(declaration, left) is Some(view) &&
-      view.view_cid == l else {
-      return false
-    }
-    if origins.declared is Some(files) {
-      for file in files {
-        if physical_equal(
-            file._retained_original._retained_declaration,
-            declaration,
-          ) {
-          return file._retained_listings.any(pair => {
-            let binding = pair.1
-            binding.listing.source_ref == left &&
-            binding.listing.view_cid == l &&
-            binding.content.source_ref == right &&
-            binding.content.view_cid == r
-          })
-        }
-      }
-    }
-    view.resource == "files"
+    origins.content_origin(right, r) is Some(original) &&
+    original.matches_listing(left, l)
   })
 }
 
@@ -755,12 +784,10 @@ pub fn native_local_effect_keyed_model_profile(
     is Some((source_ref, view_cid)) else {
     return Ok(None)
   }
-  guard listings.content_declaration(source_ref, view_cid) is Some(declaration) &&
-    @rows.row_declaration_file_read_profile(declaration, source_ref)
-    is Some(profile) else {
+  guard listings.content_origin(source_ref, view_cid) is Some(original) else {
     return Err(Unsupported)
   }
-  Ok(Some(profile))
+  Ok(Some(original.profile))
 }
 
 ///|
