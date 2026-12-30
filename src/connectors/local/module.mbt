@@ -409,125 +409,6 @@ pub fn local_module_metered_output_start_capacity(
 }
 
 ///|
-/// An installed terminal Model may separately quote its output constructor
-/// when it commits typed rows through the active Task's metered workspace.
-/// The managed dispatcher alone selects this quote. It binds the initial
-/// capacity to the actual selected provider, prefix and whole occurrence.
-pub fn local_module_metered_model_start_capacity(
-  installed : LocalComputeModule,
-  slot : Int32,
-  sequence : @execution.GeneratedSequence,
-  input : @execution.FixedRelationRead?,
-) -> @execution.ExecutionCapacity? {
-  guard local_module_managed_provider(installed, slot, sequence)
-    is Some(provider) &&
-    provider.infer_relation_prefix
-    is Some(Metered(prefix, boundary, input_limits, measurement, start)) &&
-    boundary > 0 &&
-    @execution.generated_sequence_step_count(sequence) == boundary + 1 &&
-    @execution.generated_sequence_step_count(prefix) == boundary &&
-    physical_equal(
-      @execution.generated_sequence_owner(prefix),
-      @execution.generated_sequence_owner(sequence),
-    ) &&
-    @execution.generated_sequence_step_at(sequence, boundary)
-    is Some(@lower.InferBoundary(actual)) &&
-    actual == boundary &&
-    local_module_capacity_for_sequence(installed, slot, sequence) is Some(full) &&
-    start.retained_bytes < full.retained_bytes &&
-    measurement.max_nodes >= installed.measurement.max_nodes &&
-    measurement.max_bytes >= installed.measurement.max_bytes &&
-    start.execution_bytes <= full.execution_bytes else {
-    return None
-  }
-  for index in 0..<boundary {
-    if @execution.generated_sequence_step_index_at(sequence, index) !=
-      Some(index) ||
-      @execution.generated_sequence_step_index_at(prefix, index) != Some(index) {
-      return None
-    }
-  }
-  let selected = if input is Some(read) &&
-    local_metered_model_unique_capacity(prefix, read, input_limits, measurement)
-    is Some(measured) &&
-    measured.retained_bytes <= start.retained_bytes &&
-    measured.execution_bytes <= start.execution_bytes {
-    measured
-  } else {
-    start
-  }
-  let custody = metered_model_output_workspace_bytes
-  guard @execution.execution_capacity(custody, custody) is Some(held) else {
-    return None
-  }
-  @execution.add_execution_capacity(selected, held)
-}
-
-///|
-// The started workspace was already held. Charge the new marker and Ref,
-// the Host pair, its provider/start carriers, and live phase references under
-// the existing representation policy before the Task is started.
-let metered_model_output_workspace_bytes : Int64 = @execution.preparation_representation_cost({
-    record_headers: 6L,
-    reference_slots: 12L,
-    scalar_words: 4L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  },
-).unwrap()
-
-///|
-// UNIQUE forwards every checked value in its only received input. The
-// admitted capture or completion receipt already measures that value
-// forest. Keep the key/index, recheck and frame allowances intact.
-fn local_metered_model_unique_capacity(
-  prefix : @execution.GeneratedSequence,
-  read : @execution.FixedRelationRead,
-  limits : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-) -> @execution.ExecutionCapacity? {
-  let owner = @execution.generated_sequence_owner(prefix)
-  guard @execution.generated_sequence_step_count(prefix) == 1 &&
-    @execution.generated_sequence_step_index_at(prefix, 0) == Some(0) &&
-    @execution.generated_sequence_step_at(prefix, 0)
-    is Some(@lower.RowStep(kernel)) &&
-    @lower.kernel_body(kernel) is @lower.AssertUnique(_) &&
-    @schema.all_fields_required(@lower.kernel_input_schema(kernel)) &&
-    @lower.node_at(@lower.bound_preparation(owner), 0) is Some(node) &&
-    @schema.all_fields_required(@lower.node_output_schema(node)) &&
-    @execution.fixed_relation_read_matches_operation_input(read, owner, 0, 0) &&
-    @execution.fixed_relation_read_value_usage(read) is Some(actual) &&
-    @execution.select_generated_sequence_step(prefix, 0) is Some(selected) else {
-    return None
-  }
-  let output = limits.rows.output_values
-  let quote = {
-    ..limits,
-    rows: {
-      ..limits.rows,
-      output_values: {
-        ..output,
-        max_nodes: Int32::min(output.max_nodes, actual.nodes),
-        max_text_bytes: Int32::min(output.max_text_bytes, actual.text_bytes),
-      },
-    },
-  }
-  guard @execution.generated_bounded_sequence_capacity(
-      selected, quote, measurement,
-    )
-    is Some(capacity) &&
-    @execution.checked_preparation_add_product(
-      capacity.execution_bytes,
-      capacity.retained_bytes,
-      1L,
-    )
-    is Some(execution) else {
-    return None
-  }
-  @execution.execution_capacity(capacity.retained_bytes, execution)
-}
-
-///|
 /// Use the same checked input occurrence for startup and prepaid geometry.
 /// Counts are pricing evidence only. They never replace execution limits.
 fn local_received_rows(
@@ -890,10 +771,12 @@ fn local_module_relation_obligation_segment(
   for provider in installed.managed_providers {
     if managed_provider_accepts(provider, sequence) {
       guard provider.infer_relation_prefix
-        is Some(
-          Prepaid(prefix, boundary, input_execution, input_measurement)
-          | Metered(prefix, boundary, input_execution, input_measurement, _),
-        ) &&
+        is Some({
+          prefix,
+          boundary,
+          execution: input_execution,
+          measurement: input_measurement,
+        }) &&
         boundary > 0 &&
         step < boundary &&
         physical_equal(

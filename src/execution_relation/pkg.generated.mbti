@@ -51,8 +51,6 @@ pub fn admitted_output_cell(AdmittedOutputRows, Int32, Int32) -> @value_admissio
 
 pub fn admitted_output_charge_control_work(AdmittedOutput, Int32) -> Bool
 
-pub fn admitted_output_measurement_workspace(FixedInputGuardMeasureLimits) -> Int64?
-
 pub fn admitted_output_owner(AdmittedOutputRows) -> @lowering_relation.BoundPrepared
 
 pub fn admitted_output_preparation_rows(AdmittedOutputPreparation) -> AdmittedOutputRows?
@@ -1018,8 +1016,6 @@ pub fn identify_relation_schema(@relation_schema.Schema, RelationSchemaIdentityL
 pub fn infer_completed_producer_input(@lowering_relation.BoundPrepared, Int32, ProducerRead) -> CompletedOutput?
 
 pub fn infer_completion_matches_rows(CompletionPreparation, PreparedInferRows) -> Bool
-
-pub fn infer_outcome_workspace_original(InferOutcomePort) -> OutputWorkspaceOriginal?
 
 pub fn infer_rows_preparation_logical_usage(InferRowsPreparation) -> (Int64, Int64, Int64)
 

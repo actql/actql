@@ -13,7 +13,6 @@ import {
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
   "actql/actql/physical_resources",
-  "actql/actql/physical_strategy_host",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "actql/actql/sha256",
@@ -337,8 +336,6 @@ pub fn observe_original_model_usage_action(ModelUsageAction, ModelUsageObservati
 
 pub fn original_completed_model_matches_parent(ModelExecution, @physical_resources.Ledger) -> Bool
 
-pub fn original_fresh_model_start_construction_capacity() -> @execution_relation.ExecutionCapacity?
-
 pub fn original_model_mock_declaration(ModelMockInstallation) -> Result[@check_environment.NormalizedPublicModelTask, ModelMockInstallationIssue]
 
 pub fn original_model_mock_installation_construction_extent() -> @decode_shape.CollectionConstructionExtent
@@ -563,7 +560,7 @@ pub fn start_model_http_chat_preflight(AdmittedStructuredModelProvider, ModelReq
 
 pub fn start_model_http_chat_request_projection(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int32) -> Result[ModelHttpChatProjection, ChatProjectionIssue]
 
-pub fn start_model_output_preparation(ModelExecution, @execution_relation.CompletionPreparation, Int32, @execution_relation.ValueLimits, Int32, Int32, working? : @execution_relation.GeneratedSequence?, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> Result[ModelOutputPreparation, ModelExecutionIssue]
+pub fn start_model_output_preparation(ModelExecution, @execution_relation.CompletionPreparation, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[ModelOutputPreparation, ModelExecutionIssue]
 
 pub fn start_native_decision_projection(AdmittedModelProvider, ModelRequest, Int32, Int32, Int32, Int32, Int32) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue]
 

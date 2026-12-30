@@ -1,33 +1,4 @@
 ///|
-fn[T] grow_local_finalization_workspace(
-  setup : LocalManagedDispatchConfiguration[T],
-  execution : @strategy.TaskExecution,
-  working : Int64,
-  transport : Int64,
-  imported : Int64,
-  metadata : Int64,
-) -> Result[Unit, LocalDispatchIssue] {
-  // These extents coexist. No allocation or workspace credit for the sum.
-  guard @execution.checked_preparation_add_product(
-      setup.capacity.scratch_bytes,
-      working,
-      1L,
-    )
-    is Some(base) &&
-    @execution.checked_preparation_add_product(base, transport, 1L)
-    is Some(with_transport) &&
-    @execution.checked_preparation_add_product(with_transport, imported, 1L)
-    is Some(with_imports) &&
-    @execution.checked_preparation_add_product(with_imports, metadata, 1L)
-    is Some(total) else {
-    return Err(Configuration(InvalidLimits))
-  }
-  @strategy.grow_task_execution_workspace(setup.run, execution, total).map_err(issue => {
-    Execution(Physical(issue))
-  })
-}
-
-///|
 // A synchronous callback can reenter cancellation. Its stack roots still
 // belong to this execution until the callback returns.
 fn[A] with_managed_scratch_use(
@@ -83,7 +54,6 @@ fn[T] install_local_managed_input_read(
 priv enum ManagedOutputFunding {
   Prepaid
   MeteredRows(Int32)
-  MeteredModel
 }
 
 ///|
@@ -980,32 +950,15 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     sequence, relation_inputs,
   )
   let slot = local_task_slot(installed, task)
-  let original_input = match relation_inputs {
-    [OrdinaryRelationInput(read)] =>
-      Some(@execution.fixed_completed_relation_read(read))
-    [SuppliedRelationInput(read)] =>
-      Some(@execution.fixed_supplied_relation_read(read))
-    _ => None
-  }
   let (metered_start, original_funding) = match
-    @local.local_module_metered_model_start_capacity(
+    @local.local_module_managed_start_capacity(
       installed.implementation,
       slot,
       sequence,
-      original_input,
+      inputs=completion_inputs,
     ) {
-    Some(capacity) => (Some(capacity), MeteredModel)
-    None =>
-      match
-        @local.local_module_managed_start_capacity(
-          installed.implementation,
-          slot,
-          sequence,
-          inputs=completion_inputs,
-        ) {
-        Some((capacity, slots)) => (Some(capacity), MeteredRows(slots))
-        None => (None, Prepaid)
-      }
+    Some((capacity, slots)) => (Some(capacity), MeteredRows(slots))
+    None => (None, Prepaid)
   }
   let metered_retention = metered_start is Some(start) &&
     @local.local_module_capacity_for_sequence(
@@ -2550,37 +2503,25 @@ pub fn[T] start_local_managed_dispatch(
             } else {
               None
             }
-            let attached = match setup.output_funding {
-              MeteredModel =>
-                @strategy.bind_task_execution_output_workspace(
-                  setup.run,
-                  execution,
-                  constrained,
-                  setup.execution,
-                  reserve_working,
-                  retained,
-                ).map(pair => (pair.0, Some(pair.1)))
-              Prepaid | MeteredRows(_) =>
-                @execution.bind_generated_workspace_growth(
-                  constrained,
-                  setup.execution,
-                  @resources.ledger_admission_limits(
-                    @strategy.captured_dag_ledger(setup.run),
-                  ).execution_bytes,
-                  reserve_working,
-                  meter_retained_outputs=!(setup.output_funding is Prepaid),
-                  prepaid_operation_slots=match setup.output_funding {
-                    MeteredRows(slots) => Some(slots)
-                    Prepaid | MeteredModel => None
-                  },
-                  reserve_retained=retained,
-                  track_output_origin=true,
-                ).map(sequence => (sequence, None))
-            }
-            let (constrained, task_workspace) = match attached {
-              Ok((value, original)) => {
-                working_sequence.val = Some(value)
-                (value, original)
+            let constrained = match
+              @execution.bind_generated_workspace_growth(
+                constrained,
+                setup.execution,
+                @resources.ledger_admission_limits(
+                  @strategy.captured_dag_ledger(setup.run),
+                ).execution_bytes,
+                reserve_working,
+                meter_retained_outputs=!(setup.output_funding is Prepaid),
+                prepaid_operation_slots=match setup.output_funding {
+                  MeteredRows(slots) => Some(slots)
+                  Prepaid => None
+                },
+                reserve_retained=retained,
+                track_output_origin=true,
+              ) {
+              Ok(sequence) => {
+                working_sequence.val = Some(sequence)
+                sequence
               }
               Err(issue) => return Err(Configuration(Execution(issue)))
             }
@@ -2604,7 +2545,6 @@ pub fn[T] start_local_managed_dispatch(
                 @connector.managed_fixed_compute_request_capacity(request).max_value_bytes,
                 setup.execution,
                 numeric~,
-                task_workspace~,
               ) {
               Ok(value) => value
               Err(issue) => {
@@ -2881,36 +2821,6 @@ pub fn[T] start_local_managed_dispatch(
         available() else {
         return Err(Configuration(InvalidLimits))
       }
-      // The exact terminal Model has already supplied its typed original.
-      // Its Local result measurement first needs workspace here. Input
-      // measurement and the Model's own validation have separate quotes.
-      if setup.output_funding is MeteredModel {
-        guard @execution.admitted_output_measurement_workspace(
-            setup.measurement,
-          )
-          is Some(measurement) else {
-          return Err(Configuration(InvalidLimits))
-        }
-        if measurement > metadata_extra.val {
-          match
-            grow_local_finalization_workspace(
-              setup,
-              execution,
-              working_extra.val,
-              transport_extra.val,
-              import_extra.val,
-              measurement,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-          metadata_extra.val = measurement
-          if !live.val || disposed.val || !available() {
-            return Err(Execution(Stopped))
-          }
-        }
-      }
-
       let values = match
         @execution.prepare_managed_output_values(
           @connector.managed_fixed_compute_request_owner(request),
@@ -3008,8 +2918,7 @@ pub fn[T] start_local_managed_dispatch(
               values, output, row,
             ) {
             Ok(_) => ()
-            Err(@execution.Admission(@execution.InvalidCheckedRow)) if !(setup.output_funding
-              is MeteredModel) =>
+            Err(@execution.Admission(@execution.InvalidCheckedRow)) =>
               match
                 @execution.append_completed_projection_managed_wire(
                   values,

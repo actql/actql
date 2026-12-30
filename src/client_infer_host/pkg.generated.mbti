@@ -150,7 +150,7 @@ pub fn issued_slot_capture(Execution, Int32) -> Result[@run_publication.RunEvide
 
 pub fn keyed_root_capacity(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, Limits) -> @execution_relation.ExecutionCapacity?
 
-pub fn local_component(Execution, (Issue) -> @connector_sdk.FixedComputeIssue, retain_completed? : (Execution) -> Bool, allow_cleanup? : (Execution) -> Bool, host_await_io? : Bool, original_step? : ((Execution) -> Result[Unit, @connector_sdk.FixedComputeIssue], (Execution, Bool) -> Result[Unit, @connector_sdk.FixedComputeIssue])?, output_workspace? : @execution_relation.GeneratedSequence?, fund_original_phases? : Bool, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> Result[@local.ManagedProviderExecution, Issue]
+pub fn local_component(Execution, (Issue) -> @connector_sdk.FixedComputeIssue, retain_completed? : (Execution) -> Bool, allow_cleanup? : (Execution) -> Bool, host_await_io? : Bool, original_step? : ((Execution) -> Result[Unit, @connector_sdk.FixedComputeIssue], (Execution, Bool) -> Result[Unit, @connector_sdk.FixedComputeIssue])?) -> Result[@local.ManagedProviderExecution, Issue]
 
 pub fn local_model_observation_projection_capacity(@run_publication_host.ClientInferCallScope, @execution_relation.CompletedRelationExportReceipt, ObservationIssuance, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 

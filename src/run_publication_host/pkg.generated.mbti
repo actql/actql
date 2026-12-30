@@ -2572,7 +2572,7 @@ pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publicat
 
 pub fn complete_client_serialization_output(ClientSerializationInput, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[@execution_relation.CompletedOutput, ClientSerializationOutputIssue]
 
-pub fn complete_original_whole_model_outcome(ClientWholeModelOutcomeRecorder, @execution_relation.InferOutcomePort, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> @execution_relation.CompletedOutput?
+pub fn complete_original_whole_model_outcome(ClientWholeModelOutcomeRecorder, @execution_relation.InferOutcomePort) -> @execution_relation.CompletedOutput?
 
 pub fn complete_unpublished_effect_checkpoint(ClientCheckpointJournalRecord, String, Array[String]) -> Result[ClientCheckpointJournalRecord, ClientEffectResolutionOriginalIssue]
 

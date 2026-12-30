@@ -231,7 +231,7 @@ pub fn composed_local_provider(
       return None
     }
     Some((_, _) => {
-      composed_local_provider_with_workspace(
+      composed_local_provider_for_occurrence(
         occurrence,
         limits,
         open,
@@ -258,8 +258,7 @@ pub fn composed_local_provider(
     is Some(provider) {
     return provider
   }
-  @local.managed_provider_with_task_workspace(_ => false, _ => None, (
-    _,
+  @local.managed_provider_with_inputs(_ => false, _ => None, (
     _,
     _,
     _,
@@ -269,9 +268,8 @@ pub fn composed_local_provider(
 }
 
 ///|
-/// Select the same managed provider with its checked output workspace. The
-/// ordinary fixed provider above still uses this exact lifecycle owner.
-fn composed_local_provider_with_workspace(
+/// Bind the Model provider to the original checked task occurrence.
+fn composed_local_provider_for_occurrence(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
   open : (@relation.GeneratedSequence, Array[@local.ManagedProviderInput]) -> Result[
@@ -293,7 +291,7 @@ fn composed_local_provider_with_workspace(
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
-  let provider = @local.managed_provider_with_task_workspace(
+  let provider = @local.managed_provider_with_inputs(
     sequence => {
       composed_local_sequence_matches(occurrence, sequence, boundary_only)
     },
@@ -304,7 +302,7 @@ fn composed_local_provider_with_workspace(
         None
       }
     },
-    (sequence, inputs, max_rows, max_value_bytes, _, _) => {
+    (sequence, inputs, max_rows, max_value_bytes, _) => {
       if !composed_local_sequence_matches(occurrence, sequence, boundary_only) ||
         max_rows < limits.output_rows ||
         max_value_bytes < 0 ||

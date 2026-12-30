@@ -86,8 +86,6 @@ pub fn bind_checked_effect_run_dag(@physical_strategy.CheckedEffectComputationDA
 
 pub fn bind_operational_profile_template(String, PolicyRequest) -> Result[String, SearchIssue]
 
-pub fn bind_task_execution_output_workspace(CapturedDAG, TaskExecution, @execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, (Int64) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue], ((Int64, Int64) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue])?) -> Result[(@execution_relation.GeneratedSequence, TaskOutputWorkspace), @execution_relation.SequenceRunIssue]
-
 pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedAnyResultBorrow, RunIssue]
 
 pub fn borrow_captured_carrier_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
@@ -1274,8 +1272,6 @@ pub fn task_numeric_observation_step(@physical_strategy.TaskNumericObservation) 
 
 pub fn task_offer_matches(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, TaskOffer) -> Bool
 
-pub fn task_output_workspace_resource(TaskOutputWorkspace, @execution_relation.OutputWorkspaceOriginal) -> @physical_resources.StartedTaskWorkspace?
-
 pub fn validate_strategy_policy_request(StrategyChoiceSet, PolicyRequest, Int64) -> Result[Unit, SearchIssue]
 
 pub fn visit_captured_paused_next_sample_inputs(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, (Int32, @physical_strategy.DataEdge, Int32, Int32, Int32) -> Unit) -> Result[Unit, CapturedPausedDependencyIssue]
@@ -2022,8 +2018,6 @@ type TaskExecution
 type TaskNumericExecution
 
 type TaskOffer
-
-type TaskOutputWorkspace
 
 type TaskRetainedAllocation
 

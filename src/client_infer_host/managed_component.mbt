@@ -21,9 +21,6 @@ pub fn local_component(
     (Execution) -> Result[Unit, @connector.FixedComputeIssue],
     (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
   )? = None,
-  output_workspace~ : @relation.GeneratedSequence? = None,
-  fund_original_phases~ : Bool = false,
-  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> Result[@local.ManagedProviderExecution, Issue] {
   if active.reclaimed ||
     active.cancelled ||
@@ -33,33 +30,7 @@ pub fn local_component(
     !(active.local_component_binding is Unbound) {
     return Err(InvalidAdvance)
   }
-  if output_workspace is Some(sequence) &&
-    (
-      !host_await_io ||
-      !@relation.generated_output_workspace_matches(
-        sequence,
-        @publication_host.client_infer_occurrence_preparation(active.occurrence),
-        @pipeline.Step(active.step),
-      )
-    ) {
-    return Err(InvalidAdvance)
-  }
-  if task_workspace is Some(workspace) {
-    guard output_workspace is Some(sequence) &&
-      @relation.generated_output_workspace_original(sequence) is Some(original) &&
-      @strategy.task_output_workspace_resource(workspace, original) is Some(_) else {
-      return Err(InvalidAdvance)
-    }
-  }
-  if fund_original_phases &&
-    !(output_workspace is Some(_) &&
-    active.identity_body is Some(_) &&
-    has_original_run_model_owner(active)) {
-    return Err(InvalidAdvance)
-  }
-  active.local_component_binding = if output_workspace is Some(sequence) {
-    WithLocalOutputWorkspace(sequence, fund_original_phases, task_workspace)
-  } else if host_await_io {
+  active.local_component_binding = if host_await_io {
     WithHostIo
   } else {
     Synchronous
@@ -109,8 +80,7 @@ pub fn local_component(
           Continue(_) => Ok(@local.managed_provider_continue(delta, delta))
           // Only the installed Host that owns the physical wake can wait.
           AwaitIo(_) =>
-            if active.local_component_binding
-              is (WithHostIo | WithLocalOutputWorkspace(_, _, _)) {
+            if active.local_component_binding is WithHostIo {
               Ok(@local.managed_provider_await_io(delta, delta))
             } else {
               Err(project_issue(InvalidAdvance))
@@ -165,18 +135,5 @@ fn completed_original_component_scratch_retained(active : Execution) -> Bool {
   guard !(active.local_component_binding is Unbound) && active.output_uses > 0 else {
     return false
   }
-  if !(active.local_component_binding is WithLocalOutputWorkspace(_, _, _)) {
-    return original_infer_publication_owner_current(active)
-  }
-  execution_stopped(active) &&
-  !active.cancelled &&
-  !active.reclaimed &&
-  active.completed is Some(_) &&
-  active.rows is Some(_) &&
-  active.model is Some(_) &&
-  active.call_scope is Some(_) &&
-  active.original_preparation
-  is Some({ startup: Some(_), read: Claimed(_), .. }) &&
-  active.run_binding is Some(_) &&
-  active.plan is Some(_)
+  original_infer_publication_owner_current(active)
 }

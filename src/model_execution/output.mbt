@@ -5,7 +5,6 @@ struct ModelOutputPreparation {
   execution : ModelExecution
   materialization : @relation.AdmittedOutputPreparation
   port : @relation.InferOutcomePort
-  task_workspace : @strategy.TaskOutputWorkspace?
   mut completed : @relation.CompletedOutput?
   mut reclaimed : Bool
 }
@@ -57,8 +56,6 @@ pub fn start_model_output_preparation(
   values : @relation.ValueLimits,
   max_step_work : Int32,
   max_workspace_slots : Int32,
-  working~ : @relation.GeneratedSequence? = None,
-  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> Result[ModelOutputPreparation, ModelExecutionIssue] {
   let state = execution.state
   if check_model_original_resources_mutable(state) is Err(issue) {
@@ -94,7 +91,6 @@ pub fn start_model_output_preparation(
       max_step_work,
       max_workspace_slots,
       (row, column) => model_output_cell(state, schema, row, column),
-      working~,
     ) {
     Ok(value) => value
     Err(_) => return Err(OutputValue)
@@ -135,7 +131,6 @@ pub fn start_model_output_preparation(
     execution,
     materialization,
     port,
-    task_workspace,
     completed: None,
     reclaimed: false,
   })
@@ -177,7 +172,6 @@ pub fn complete_model_output(
       @publication_host.complete_original_whole_model_outcome(
         original,
         value.port,
-        task_workspace=value.task_workspace,
       )
     None => @relation.complete_infer_outcome_port(value.port).to_option()
   }
