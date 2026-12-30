@@ -10,7 +10,6 @@ const modules = Object.freeze([
   'connectors/duckdb/host_node/host_node.js',
   'client_values_host_abi/client_values_host_abi.js',
   'physical_strategy_example/physical_strategy_example.js',
-  'physical_task_manifest_example/physical_task_manifest_example.js',
 ]);
 
 export function nativeRetainedProbeArtifact(checkout: string) {

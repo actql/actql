@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "pretest": "node ../../../../scripts/build-sdk-package.mjs --prepare-core-js && node ../../../../scripts/connector-node-bundles.mjs && node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/conformance client_values_host_abi physical_task_manifest_example benchmark_obligations && node ../../../../scripts/build-node-directory-native.mjs",
+    "pretest": "node ../../../../scripts/build-sdk-package.mjs --prepare-core-js && node ../../../../scripts/connector-node-bundles.mjs && node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/conformance client_values_host_abi benchmark_obligations && node ../../../../scripts/build-node-directory-native.mjs",
     "build:host": "node ../../../../scripts/stage-node-runtime.mjs connectors/duckdb/host_node client_values_host_abi",
     "test": "node --test test/*.test.mjs"
   },

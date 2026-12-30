@@ -74,9 +74,7 @@ same parameter conversion and native settlement path is used; an import failure
 does not retry as single-row SQL. All inputs still finish semantic admission
 before the Compute query starts. There is no task fusion or intermediate guard
 elision. Single-row import remains the implementation when the admitted envelope
-does not permit batching. The data-profile example reserves up to 128 rows of
-parameters in its pre-selection physical capacity, without changing its logical
-row, cell, intermediate-result, cumulative transfer or timeout ceilings.
+does not permit batching.
 
 Transfer counts the actual batched parameter frames and INSERT result frames;
 it is not artificially charged as one transfer per logical row. Imported row/cell

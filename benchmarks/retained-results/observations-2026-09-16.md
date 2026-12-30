@@ -65,14 +65,15 @@ must preserve failure cleanup responsibility, bounded buffering, exact physical
 types, cancellation and actual transfer accounting. The probe is not evidence
 that those contracts are already implemented for Appender.
 
-Run the diagnostic (requires the connector's pinned SDK):
+The historical checkout ran the following command with the connector's pinned SDK.
 
 ```sh
 node adapters/connectors/duckdb/node/bench/import-probe.mjs
 ```
 
-`ACTQL_IMPORT_PROBE_ROWS` and `ACTQL_IMPORT_PROBE_ROUNDS` select bounded diagnostic
-sizes only. They do not alter the registered experiment or its workload limits.
+`ACTQL_IMPORT_PROBE_ROWS` and `ACTQL_IMPORT_PROBE_ROUNDS` selected bounded
+diagnostic sizes. The import probes were retired for v0.0.3. The registered
+experiment retains its workload limits.
 
 ## Still unproven
 

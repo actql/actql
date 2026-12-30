@@ -179,25 +179,14 @@ decision. Neither is silently adopted here; failed cases and thresholds stay
 unchanged. This audit is not a performance pass and does not implement the
 equivalent-obligations comparator.
 
-To diagnose the unchanged baseline's capacity before attempting timings, first
-independently extract and release-build `experiment.baselineRevision` with the
-pinned toolchain and DuckDB dependency, then run:
+The archived baseline probe ran against an independently built
+`experiment.baselineRevision`. It verified successful final identities and
+preserved the temporary directory when cleanup was unconfirmed. Its default
+example limits could not run the matrix. The diagnostic source remains in
+revision `a9776b6e19`. Use the feasibility audit above for the current source tree.
 
-```sh
-ACTQL_RETAINED_BASELINE_ROOT=/path/to/verified-baseline node adapters/connectors/duckdb/node/bench/baseline-retained-probe.mjs
-```
-
-The probe executes all registered cases (or one exact `ACTQL_RETAINED_CASE`) and
-reports every incomplete case with nonzero exit status. It never raises baseline
-caps, rewrites its source, omits rejected cases, or treats its output as a timing
-sample. It verifies successful final identities and attempts explicit cleanup;
-unconfirmed cleanup preserves the temporary directory and reports it. The path
-alone does not attest revision/build provenance: the caller must verify that
-separately. The unchanged baseline is currently unable to run this matrix through
-its default example limits; see observations before interpreting its exit code.
-
-`ACTQL_BASELINE_PROFILE=received-row-envelope` instead assembles the same old
-public APIs and supplies only a larger transport received-row allowance. This
+The archived probe's `ACTQL_BASELINE_PROFILE=received-row-envelope` assembled the
+same old public APIs with a larger transport received-row allowance. This
 separate diagnostic includes metadata rows, full validation and projected output
 in that allowance; all other old limits remain fixed. It does not patch archived
 source or replace the baseline algorithm. It is intentionally not the final
