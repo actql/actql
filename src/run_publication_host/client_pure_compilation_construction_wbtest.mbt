@@ -75,6 +75,27 @@ test "complete pure compilation construction covers direct ordered and repeated-
         @canonical.object_field(actual, name).unwrap(),
       )
     }
+    let nodes = @canonical.object_field(actual, "nodes").unwrap()
+    guard nodes is @canonical.Array(nodes) else {
+      fail("The original Plan must contain its Task Fragments")
+    }
+    for task in 0..<measured.fragments.length() {
+      let fragment = measured.fragments[task]
+      let originals = @canonical.array_values(nodes).filter(value => {
+        @canonical.object_field(value, "node_id")
+        is Some(@canonical.String(name)) &&
+        name == fragment.node_id
+      })
+      guard originals is [original] else {
+        fail("The measured Fragment must name one original Plan node")
+      }
+      assert_compilation_shape_covers(fragment.fragment_geometry, original)
+      if @strategy.graph_task_selected_step(value.graph, task) is None &&
+        @strategy.graph_task_prefix_end(value.graph, task) is None {
+        let pipeline = @canonical.object_field(original, "pipeline").unwrap()
+        assert_compilation_shape_covers(fragment.pipeline_geometry, pipeline)
+      }
+    }
     let manifest = parse_plan_identity_value(
       plan.fact_manifest_wire,
       1000000,

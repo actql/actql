@@ -871,7 +871,7 @@ pub fn measure_prepared_client_task_pipeline_input(
   }
   measure_client_task_pipeline_input(
     input, max_wire_bytes, max_nodes, max_depth,
-  )
+  ).map(value => value.usage)
 }
 
 ///|
@@ -881,9 +881,11 @@ fn measure_client_task_pipeline_input(
   max_nodes : Int32,
   max_depth : Int32,
   source_selection~ : Array[Int32]? = None,
-) -> Result[(Int32, Int32, Int32), ClientTaskPipelineIssue] {
+) -> Result[ClientMeasuredCompilationGeometry, ClientTaskPipelineIssue] {
   try {
-    let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
+    let writer = @encode.construction_measuring_writer(
+      max_wire_bytes, max_nodes, max_depth,
+    )
     emit_client_task_pipeline_input_body(
       input,
       max_wire_bytes,
@@ -892,7 +894,7 @@ fn measure_client_task_pipeline_input(
       writer,
       source_selection~,
     )
-    Ok(@encode.finish_measurement_usage(writer))
+    Ok(finish_client_compilation_measurement(writer))
   } catch {
     _ => Err(Encoding)
   }
@@ -921,7 +923,7 @@ pub fn measure_prepared_client_task_pipeline_construction(
   }
   measure_client_task_pipeline_construction(
     input, max_wire_bytes, max_nodes, max_depth,
-  )
+  ).map(pair => (pair.0.usage, pair.1.usage))
 }
 
 ///|
@@ -934,7 +936,7 @@ fn measure_client_task_pipeline_construction(
   max_depth : Int32,
   source_selection~ : Array[Int32]? = None,
 ) -> Result[
-  ((Int32, Int32, Int32), (Int32, Int32, Int32)),
+  (ClientMeasuredCompilationGeometry, ClientMeasuredCompilationGeometry),
   ClientTaskPipelineIssue,
 ] {
   let initial = match
@@ -1041,7 +1043,15 @@ fn measure_client_task_pipeline_construction(
         writer,
         source_selection~,
       ) {
-      Ok(_) => Ok((initial, @encode.finish_measurement_usage(writer)))
+      Ok(_) =>
+        Ok(
+          (
+            initial,
+            unknown_client_compilation_geometry(
+              @encode.finish_measurement_usage(writer),
+            ),
+          ),
+        )
       Err(issue) => Err(issue)
     }
   } catch {

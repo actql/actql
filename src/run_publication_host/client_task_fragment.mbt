@@ -363,12 +363,17 @@ fn measure_client_task_fragment_construction(
     let room = max_wire_bytes.to_int64() -
       header.0.to_int64() +
       empty_pipeline.0.to_int64()
-    let pipeline_upper = (
-      Int64::min(room, pipeline.0.to_int64()).to_int(),
-      pipeline.1,
-      pipeline.2,
+    let pipeline_upper = if pipeline.usage.0.to_int64() <= room {
+      pipeline
+    } else {
+      // Clipping a successful wire's upper bound gives no structural census.
+      unknown_client_compilation_geometry(
+        (room.to_int(), pipeline.usage.1, pipeline.usage.2),
+      )
+    }
+    let writer = @encode.construction_measuring_writer(
+      max_wire_bytes, max_nodes, max_depth,
     )
-    let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
     match
       emit_client_task_fragment_body(
         owner,
@@ -378,7 +383,7 @@ fn measure_client_task_fragment_construction(
         pipeline_upper,
         (),
         (),
-        emit_client_task_pipeline_measurement,
+        (value, writer) => emit_client_compilation_measurement(writer, value),
         measure_client_fragment_cid,
         client_task_input_contract_measurement,
         max_wire_bytes,
@@ -387,20 +392,24 @@ fn measure_client_task_fragment_construction(
         writer,
         source_selection~,
       ) {
-      Ok(_) =>
+      Ok(_) => {
+        let fragment = finish_client_compilation_measurement(writer)
         Ok({
-          pipeline_geometry: None,
-          fragment_geometry: None,
+          // A full-range pipeline has the original shape through canonical
+          // ordering. The projected path still carries its conservative bound.
+          pipeline_geometry: pipeline.shape,
+          fragment_geometry: fragment.shape,
           output_contract_geometry: None,
-          initial_pipeline: initial,
-          pipeline,
-          fragment: @encode.finish_measurement_usage(writer),
+          initial_pipeline: initial.usage,
+          pipeline: pipeline.usage,
+          fragment: fragment.usage,
           input_contracts,
           output_contract,
           output_carrier: client_task_carrier_sort(output_carrier),
           node_id,
           output_port,
         })
+      }
       Err(issue) => Err(issue)
     }
   } catch {
