@@ -1366,7 +1366,14 @@ fn native_business_journal_loan_case(
       is Err(OriginalResourceScopePending),
     )
     assert_eq(calls.val, 0)
-    assert_true(operation.receiver.run_stop_after_return is Some(_))
+    let original_stop = operation.receiver.run_stop_after_return.unwrap()
+    assert_false(operation.defer_file_model_terminal(Err(CustodyLost)))
+    assert_true(
+      physical_equal(
+        operation.receiver.run_stop_after_return.unwrap(),
+        original_stop,
+      ),
+    )
     arena.leave_domain_retained_execution(execution).unwrap()
     operation.finish_pending_run_stop(None).unwrap()
     operation.finish_pending_run_stop(None).unwrap()
