@@ -857,15 +857,23 @@ test "returned Model work distinguishes settled calls and untouched slots from u
     slots: [Settled(saved), Untouched],
   }
   let entered = [(scope, Some((0, saved.cid)))]
-  assert_true(untouched.is_final_for_returned_work(scope, []))
-  assert_true(settled.is_final_for_returned_work(scope, entered))
-  assert_true(settled.is_final_for_returned_work(scope, [(scope, None)]))
-  assert_false(untouched.is_final_for_returned_work(scope, entered))
+  assert_true(untouched.is_final_for_returned_work(scope, [], None))
+  assert_true(settled.is_final_for_returned_work(scope, entered, None))
+  assert_true(settled.is_final_for_returned_work(scope, [(scope, None)], None))
+  assert_false(untouched.is_final_for_returned_work(scope, entered, None))
   assert_false(
-    settled.is_final_for_returned_work(scope, [(scope, Some((0, "foreign")))]),
+    settled.is_final_for_returned_work(
+      scope,
+      [(scope, Some((0, "foreign")))],
+      None,
+    ),
   )
   assert_false(
-    settled.is_final_for_returned_work(scope, [(scope, Some((1, saved.cid)))]),
+    settled.is_final_for_returned_work(
+      scope,
+      [(scope, Some((1, saved.cid)))],
+      None,
+    ),
   )
   let pending : NativeModelRecoveryInventory = {
     inventory: pending_census,
@@ -879,7 +887,16 @@ test "returned Model work distinguishes settled calls and untouched slots from u
     ..settled,
     slots: [Untouched, Settled(saved)],
   }
-  assert_false(pending.is_final_for_returned_work(scope, entered))
-  assert_false(no_ordinal.is_final_for_returned_work(scope, entered))
-  assert_false(wrong_order.is_final_for_returned_work(scope, entered))
+  assert_true(
+    pending.is_final_for_returned_work(scope, entered, Some((0, saved.cid))),
+  )
+  assert_false(
+    pending.is_final_for_returned_work(scope, entered, Some((0, "foreign"))),
+  )
+  assert_false(
+    pending.is_final_for_returned_work(scope, entered, Some((1, saved.cid))),
+  )
+  assert_false(pending.is_final_for_returned_work(scope, entered, None))
+  assert_false(no_ordinal.is_final_for_returned_work(scope, entered, None))
+  assert_false(wrong_order.is_final_for_returned_work(scope, entered, None))
 }

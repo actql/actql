@@ -342,6 +342,7 @@ fn NativeRegisteredMemberTarget::direct_delivery(
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
+  awaiting_failure : Bool
   evaluation_issuer : NativeClientMockModelWork?
 }
 
@@ -409,7 +410,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     } else {
       None
     }
-    { accepted, failure: None, evaluation_issuer, }
+    { accepted, failure: None, awaiting_failure: false, evaluation_issuer, }
   } catch {
     failure => {
       guard started is Some((accepted, start, operation, store)) &&
@@ -429,27 +430,16 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         registered,
         failure,
       )
-      // Reuse the accepted submission's authorized lookup for a confirmed
-      // refusal. Preserve the original diagnostic for unconfirmed failures.
-      let pending = if failure
-        is NativeLocalDirectFileEffectIssue::Execution(issue) &&
-        (
-          confirmed_model_dispatch_refusal(issue, saved) is Some(_) ||
-          (
-            original_source_compute_refusal(
-              LocalExecution(issue),
-              first_model_start=Some(work_start),
-            )
-            is Some(_) &&
-            saved is Some(state) &&
-            state.is_unpublished_terminal()
-          )
-        ) {
-        None
-      } else {
-        Some(failure)
+      {
+        accepted,
+        failure: if saved is Some(state) && state.is_unpublished_terminal() {
+          None
+        } else {
+          Some(failure)
+        },
+        awaiting_failure: saved is None,
+        evaluation_issuer: None,
       }
-      { accepted, failure: pending, evaluation_issuer: None, }
     }
   }
 }
@@ -1186,6 +1176,9 @@ pub fn native_model_resume_observation(
   returned : NativeStoppedRun?,
 ) -> (String, Bool)? {
   match (returned, reply) {
+    (Some(ReturnedFailure(saved) as stopped), _) if stopped.returned_failure()
+      is Some(_) => Some((saved.wire(), false))
+    (Some(ReturnedFailure(_)), _) => None
     (Some(RetainedRun(_, state)), _) =>
       Some((state.state_wire(), state.original_manifest() is Some(_)))
     (Some(WaitingRun(wire)), _) => Some((wire, true))

@@ -517,29 +517,37 @@ async fn InstalledLocalSubmission::run_file_effect(
       is Some(admitted) else {
       return Err(PublicationUnavailable)
     }
-    guard origin is SubmittedEffect(submitted, _) else {
-      return installed_local_ready_outcome(
-        journal,
-        admitted,
-        reference,
-        input.intent(),
-        installation.namespace_id,
-        scope,
-      ).map(reply => reply.stringify())
+    let reply = match origin {
+      SubmittedEffect(submitted, _) => {
+        if outcome.evaluation_issuer is Some(issuer) {
+          self.model.evaluation_published = true
+          self.model.publish_evaluation(issuer=Some(issuer))
+        }
+        installed_local_ready_reply(
+          journal,
+          admitted,
+          submitted,
+          input.intent(),
+          installation.namespace_id,
+          scope,
+          "recorded",
+        )
+      }
+      ResumedTargetRead(_) =>
+        installed_local_ready_outcome(
+          journal,
+          admitted,
+          reference,
+          input.intent(),
+          installation.namespace_id,
+          scope,
+        ).map(reply => reply.stringify())
     }
-    if outcome.evaluation_issuer is Some(issuer) {
-      self.model.evaluation_published = true
-      self.model.publish_evaluation(issuer=Some(issuer))
+    if outcome.awaiting_failure && outcome.failure is Some(issue) {
+      self.model.submitted_capacity_reply = Some(reply)
+      return Err(project_issue(issue))
     }
-    installed_local_ready_reply(
-      journal,
-      admitted,
-      submitted,
-      input.intent(),
-      installation.namespace_id,
-      scope,
-      "recorded",
-    )
+    reply
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }

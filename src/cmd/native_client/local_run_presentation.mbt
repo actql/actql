@@ -11,6 +11,7 @@ priv enum LocalRunReply {
   HeldRequest
   RunRenderedHuman
   RunJson
+  AwaitingFailure(String)
   RunDeliveryJson(LocalResultDeliveryReply, String)
 }
 
@@ -179,6 +180,17 @@ async fn LocalCommandPreparationOriginal::present_command(
       presentation
     },
     (capture, presentation) => {
+      if self.run_reply is Some(AwaitingFailure(message)) {
+        self.run_reply = None
+        let stopped = Ref(None)
+        command_preparation_result(
+          self.close_business_children(
+            Some(run => stopped.val = run.returned_failure()),
+          ),
+        )
+        guard stopped.val is Some(saved) else { stop(message) }
+        return local_saved_run_reply(saved)
+      }
       match presentation {
         PresentedCommand(body) => body
         PresentSavedFiles(files) =>
@@ -241,7 +253,7 @@ async fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     child,
     selection,
   )
-  if self.run_reply is Some(HeldRequest) ||
+  if self.run_reply is Some(HeldRequest | AwaitingFailure(_)) ||
     command_run_completion.val is FailedRun(_) ||
     !local_run_presentation_requested(child) {
     return PresentedCommand(original)
@@ -491,7 +503,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     child,
     selection,
   )
-  if json || self.run_reply is Some(HeldRequest) {
+  if json || self.run_reply is Some(HeldRequest | AwaitingFailure(_)) {
     result
   } else {
     result.map_response(wire => self.prepare_human_run_reply(settings, wire))

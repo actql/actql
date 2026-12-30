@@ -2738,10 +2738,17 @@ async fn run_installed_local_submission(
       journal.notify_original_read_return()
       return reply
     }
-    let cleanup = submission.close_after_physical_children()
+    let stopped = Ref(None)
+    let cleanup = submission.close_after_physical_children(observe_published_stop=run => {
+      stopped.val = run.returned_failure()
+    })
     if cleanup is Ok(_) {
       original.forget_submission(submission)
-      if submission.model.submitted_capacity_reply is Some(confirmed) {
+      if submission.model.submitted_capacity_reply is Some(confirmed) &&
+        (
+          submission.model.acknowledged_capacity_failure ||
+          stopped.val is Some(_)
+        ) {
         return confirmed.map_err(issue => Submission(issue))
       }
     } else {

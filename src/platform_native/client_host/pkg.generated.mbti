@@ -2723,6 +2723,7 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
+  awaiting_failure : Bool
   evaluation_issuer : NativeClientMockModelWork?
 }
 
@@ -5739,8 +5740,9 @@ pub struct NativeStaticModelSettings {
 pub enum NativeStoppedRun {
   RetainedRun(String, @run_publication_host.ClientRunStateOriginal)
   WaitingRun(String)
+  ReturnedFailure(NativeClientSavedRunState)
 }
-pub fn NativeStoppedRun::confirmed_unpublished(Self) -> Bool
+pub fn NativeStoppedRun::returned_failure(Self) -> NativeClientSavedRunState?
 
 pub(all) enum NativeTerminalContentIssue {
   TerminalContentCurrent

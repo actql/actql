@@ -285,11 +285,18 @@ fn read_native_model_recovery_slot(
 }
 
 ///|
+priv enum NativeReturnedUnsentModelAttempt {
+  BeforeEntry(Int32, String)
+  AfterEntry(Int32, String)
+}
+
+///|
 /// Model attempt custody selected before the original local children return.
 /// The current writer still checks their saved census and physical return.
 priv struct NativeReturnedWorkModelScopes {
   scopes : Array[@publication.BoundModelInvocationScope]
   entered : Array[(String, (Int32, String)?)]
+  unsent : Map[String, NativeReturnedUnsentModelAttempt]
 }
 
 ///|
@@ -300,6 +307,7 @@ fn capture_returned_work_model_scopes(
 ) -> NativeReturnedWorkModelScopes? {
   let scopes = []
   let entered = []
+  let unsent = Map([])
   match start {
     ResumedModelValuesStart(resumed) => {
       let (scope, preceding) = match resumed.owner {
@@ -316,12 +324,13 @@ fn capture_returned_work_model_scopes(
     FirstValuesStart(_) | ResumedTargetReadValuesStart(_) => ()
   }
   for work in works {
+    let refused = work.closed_http_dispatch_refusal()
     guard publisher.authority.capture is Some(capture) &&
       physical_equal(work.capture, capture) &&
       physical_equal(work.definition, publisher.definition) &&
       @host.client_request_identity_relation(work.request, publisher.request)
       is @host.SameRequest &&
-      !work.entry_recording &&
+      (!work.entry_recording || refused is Some(_)) &&
       work.entry_issue is None &&
       !(work.active is Some(active) && @infer.unknown_calls(active)) else {
       return None
@@ -337,17 +346,28 @@ fn capture_returned_work_model_scopes(
         if work.has_new_model_entry {
           entered.push((cid, work.entry_attempt))
         }
+        if refused is Some(_) {
+          let proof = match
+            (work.entry_refusal, work.entry, work.entry_attempt) {
+            (Some(RawDenied(attempt)), Some(entry), None) =>
+              BeforeEntry(entry.slot, attempt)
+            (None, _, Some((slot, attempt))) => AfterEntry(slot, attempt)
+            _ => return None
+          }
+          guard !unsent.contains(cid) else { return None }
+          unsent[cid] = proof
+        }
       }
       None => if !work.has_no_new_dispatch() { return None }
     }
   }
-  Some({ scopes, entered, })
+  Some({ scopes, entered, unsent, })
 }
 
 ///|
 /// The same writer checks the complete ordinal/capacity census. Re-read the
-/// originals behind the settled indices; a header, pending Entry, missing
-/// settlement, or unaccounted capacity cannot establish physical completion.
+/// originals behind the settled indices. A pending Entry needs the same
+/// Work's unentered-transport proof; unaccounted capacity stays unresolved.
 fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
   self : Self,
   work : NativeReturnedWorkModelScopes,
@@ -392,7 +412,34 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard original.is_final_for_returned_work(cid, work.entered) else {
+    let pending = match work.unsent.get(cid) {
+      Some(BeforeEntry(slot, attempt)) => {
+        match
+          require_absent_model_attempt(operations.reads, cid, attempt, slot~) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+        None
+      }
+      Some(AfterEntry(slot, attempt)) => {
+        match
+          confirm_unsettled_file_model_entry(
+            run,
+            scope,
+            slot,
+            attempt,
+            self.max_snapshot_bytes,
+            operations.reads,
+            resumed_scope=Some(scope),
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+        Some((slot, attempt))
+      }
+      None => None
+    }
+    guard original.is_final_for_returned_work(cid, work.entered, pending) else {
       return Err(CustodyLost)
     }
     match
@@ -401,7 +448,7 @@ fn NativeLocalJournalCapture::confirm_returned_work_model_scopes(
         publisher.store_binding,
         cid,
         original.inventory.entered_slots,
-        None,
+        pending,
         self.max_snapshot_bytes,
         operations.reads,
       ) {
@@ -417,9 +464,14 @@ fn NativeModelRecoveryInventory::is_final_for_returned_work(
   self : Self,
   scope : String,
   entered : Array[(String, (Int32, String)?)],
+  pending : (Int32, String)?,
 ) -> Bool {
   let count = self.inventory.entered_slots
-  guard !self.inventory.unresolved &&
+  guard self.inventory.unresolved == (pending is Some(_)) &&
+    (
+      pending is None ||
+      (pending is Some((index, _)) && index >= 0 && index < count)
+    ) &&
     count >= 0 &&
     count <= self.slots.length() &&
     self.inventory.slots == self.slots.length() else {
@@ -427,7 +479,15 @@ fn NativeModelRecoveryInventory::is_final_for_returned_work(
   }
   for index, slot in self.slots {
     if index < count {
-      guard slot is Settled({ has_ordinal: true, .. }) else { return false }
+      match (slot, pending) {
+        (
+          Pending({ has_ordinal: true, cid: attempt, }),
+          Some((index_pending, expected)),
+        ) if index == index_pending && attempt == expected => ()
+        (Settled({ has_ordinal: true, .. }), _) if pending.map(pair => pair.0) !=
+          Some(index) => ()
+        _ => return false
+      }
     } else if !(slot is Untouched) {
       return false
     }
@@ -441,8 +501,10 @@ fn NativeModelRecoveryInventory::is_final_for_returned_work(
       Some((slot, expected)) =>
         slot >= 0 &&
         slot < count &&
-        self.slots[slot] is Settled(attempt) &&
-        attempt.cid == expected
+        (
+          (self.slots[slot] is Settled(attempt) && attempt.cid == expected) ||
+          pending == Some((slot, expected))
+        )
     })
   })
 }

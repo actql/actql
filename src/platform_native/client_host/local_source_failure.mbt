@@ -962,10 +962,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
   observe : ((NativeClientSavedRunState) -> Unit)?,
   credentials : Array[@credential_resource.NativeReturnedSourceReadGrant],
 ) -> Bool {
-  guard operation.receiver.run_stop_after_return is None &&
-    @publication.run_definition_run_id(publisher.definition) is Ok(run_id) else {
-    return false
-  }
+  guard operation.receiver.run_stop_after_return is None else { return false }
   let (values, source, effect, original, detail) = match reason {
     ValuesRefusal(issue) => (Some(issue), None, None, None, None)
     SourceRefusal(issue) => (None, Some(issue), None, None, None)
@@ -1007,11 +1004,7 @@ fn NativeLocalJournalCapture::defer_returned_model_work_failure(
       if observe is Some(present) {
         present(state)
       }
-      if state.original is Some(original) {
-        Some(RetainedRun(run_id, original))
-      } else {
-        None
-      }
+      Some(ReturnedFailure(state))
     })
   })
   true
@@ -1663,9 +1656,7 @@ fn file_effect_terminal_failure(
         | Review(Journal(PublicationObservation(Database(CapacityExceeded)))),
       ),
     ) => Some(ReviewStoreCapacityExceeded)
-    // A read diagnostic must not make a previously ineligible resume terminal.
-    NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) if !(start
-      is ResumedModelValuesStart(_)) =>
+    NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) =>
       registered_acquisition_refusal(cause).map(issue => SourceRefused(issue))
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))

@@ -109,7 +109,14 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     issue => return project_file_effect_failure(issue, project)
   }
   if outcome.failure is Some(issue) {
-    project(issue)
+    if outcome.awaiting_failure {
+      project(issue) catch {
+        ClientStop(message) =>
+          self.original.run_reply = Some(AwaitingFailure(message))
+      }
+    } else {
+      project(issue)
+    }
   }
 }
 

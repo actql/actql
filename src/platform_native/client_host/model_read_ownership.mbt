@@ -367,12 +367,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     (None, Some(start)) if refused is None => FirstValuesStart(start)
     _ => return Ok(NoModelInputRefusal)
   }
-  let dispatch_refusal = match failure.issue {
-    Execution(ModelDispatchRefused(refusal)) =>
-      Some(ModelDispatchFailure(refusal))
-    _ => None
-  }
-  if refused is None && dispatch_refusal is None {
+  if refused is None {
     // Only an entered execution/export selects this cleanup. A suspension,
     // stale fence, or unacknowledged Journal operation is not its failure.
     match failure.issue {
@@ -430,36 +425,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     }
     return Ok(NoModelInputRefusal)
   }
-  if !stopped && dispatch_refusal is Some(_) {
-    // The transport was never invoked. If its local children still need to
-    // return, use the existing deferred terminal write after cleanup.
-    let capture = operation.receiver.capture
-    operation.receiver.run_stop_after_return = Some(() => {
-      capture
-      .with_original_read(_ => {
-        capture
-        .retain_original_work_failure_in_original_read(
-          start,
-          publisher,
-          reference,
-          @host.client_compiled_run_result_names(self.compiled),
-          observed_at(),
-          values_failure=dispatch_refusal,
-          returned_models=None,
-          returned_source_credentials=[],
-        )
-        .map(_ => None)
-      })
-      .bind(result => result)
-    })
-    return Ok(DeferredModelInputRefusal)
-  }
-  let failure_message = if stopped &&
-    failure.issue is Execution(ModelActivationRefused) {
-    Some("The Host refused Model activation")
-  } else {
-    None
-  }
+  guard refused is Some(original) else { return Ok(NoModelInputRefusal) }
   operation.observe_original_model_status(
     capture => {
       capture
@@ -470,12 +436,8 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
         execution_unknown=!stopped,
-        model_settlement_refusal=refused,
-        failure_message~,
-        values_failure=match refused {
-          Some(original) => original.values_failure()
-          None => dispatch_refusal
-        },
+        model_settlement_refusal=Some(original),
+        values_failure=original.values_failure(),
         returned_models=None,
         returned_source_credentials=[],
       )

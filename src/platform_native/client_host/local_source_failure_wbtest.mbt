@@ -1387,3 +1387,32 @@ test "Model evidence refusal cannot establish a returned stop from a lost owner"
     returned_model_observation_refusal(Model(Model(Ledger(ExecutionLimit)))),
   )
 }
+
+///|
+test "initial and resumed replies use only the returned original failed Run" {
+  let stored = check_saved_work_diagnostic(
+    "returned-effect-failure-reply",
+    Some(
+      ("ACTQL_E_EXECUTION_LIMIT", "The Source exceeded its original row limit"),
+    ),
+  )
+  let acknowledged = NativeStoppedRun::ReturnedFailure(stored)
+  assert_true(
+    acknowledged.returned_failure() is Some(original) &&
+    original.wire() == stored.wire(),
+  )
+  assert_eq(
+    native_model_resume_observation(None, Some(acknowledged)),
+    Some((stored.wire(), false)),
+  )
+  let observation = stored.owner_observation().unwrap()
+  let pending = NativeStoppedRun::ReturnedFailure({
+    ..stored,
+    owner_observation: Some({ ..observation, physical_stop_confirmed: false, }),
+  })
+  assert_true(pending.returned_failure() is None)
+  assert_eq(native_model_resume_observation(None, Some(pending)), None)
+  assert_true(
+    NativeStoppedRun::WaitingRun(stored.wire()).returned_failure() is None,
+  )
+}

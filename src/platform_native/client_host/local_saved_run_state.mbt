@@ -261,14 +261,23 @@ fn NativeClientRunJournal::retain_observed_run_state(
 pub enum NativeStoppedRun {
   RetainedRun(String, @host.ClientRunStateOriginal)
   WaitingRun(String)
+  ReturnedFailure(NativeClientSavedRunState)
 }
 
 ///|
-/// The returned original is a terminal observation with no publication.
-pub fn NativeStoppedRun::confirmed_unpublished(self : Self) -> Bool {
-  self is RetainedRun(_, original) &&
-  original.is_unpublished_terminal() &&
-  !original.needs_physical_reconciliation()
+/// A reply can borrow the original failed Run only after physical return
+/// and the acknowledged terminal Write. The caller keeps its prior reply
+/// when those facts are unavailable.
+pub fn NativeStoppedRun::returned_failure(
+  self : Self,
+) -> NativeClientSavedRunState? {
+  match self {
+    ReturnedFailure(saved) if saved.is_unpublished_terminal() &&
+      saved.owner_observation()
+      is Some({ status: Failed, physical_stop_confirmed: true, .. }) =>
+      Some(saved)
+    _ => None
+  }
 }
 
 ///|

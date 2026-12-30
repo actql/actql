@@ -358,7 +358,7 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
       if refusal.values_failure() is Some(_) && retain_capacity is Some(retain) {
         retain(ObservedCapacityFailure(state))
       }
-      None
+      Some(ReturnedFailure(state))
     })
   })
   true

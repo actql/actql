@@ -176,7 +176,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       let wire = match reply {
         Ok(original) => original
         Err(message) => {
-          guard stopped.val is Some(run) && run.confirmed_unpublished() else {
+          guard stopped.val.bind(run => run.returned_failure()) is Some(_) else {
             stop(message)
           }
           None
