@@ -937,7 +937,7 @@ pub(all) struct LocalProjectMockRowBinding {
 }
 
 pub(all) struct LocalProjectMockSourceDeclaration {
-  installation : NativeLocalSourceInstallation?
+  mut installation : NativeLocalSourceInstallation?
   _retained_provider_namespace : String
   _retained_connection : String
   _retained_entry : @json.Json
@@ -3395,6 +3395,7 @@ pub fn NativeLocalJournalCapture::bind_original_cancellation_publication(Self, S
 pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(Self, NativeLocalPackagedRuntime, String, String, String, String, String, capacity_policy? : @json.Json?, https_authority? : NativeLocalPolicyAuthority?, admitted_environment? : @program_check.CheckEnvironment?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_pending_checkpoint_read_in_original_read(Self, NativeLocalPackagedRuntime, (String, Bytes)?) -> Result[(NativeLocalPolicyAuthority, @client_local_host.ClientLocalRunInstallationData), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientOriginalRunSelection, @publication_store.Store?, String, String, Double, (Int64, Int64) -> Bool, file_configuration? : String?, https_authority? : NativeLocalPolicyAuthority?, https_download? : Int64?, describe? : Bool) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
+pub fn NativeLocalJournalCapture::bind_reused_file_source_in_original_read(Self, NativeLocalDeclaredFileSourceOriginal, (@run_publication_host.ClientProjectConnections, @run_publication_host.ClientProjectCatalog, String), NativeLocalDeclaredFileSources) -> Bool
 pub fn NativeLocalJournalCapture::bind_run_policy_profile_for_submission_in_original_read(Self, String, String, String, String, String) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(Self, String, String, String, String, String, https_authority? : NativeLocalPolicyAuthority?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(Self, String, (String, () -> Bytes?)?, retain_review? : (NativeCancelledCheckpoint, @client_local_host.ClientLocalRunInstallationData) -> Unit) -> Result[String?, NativeLocalAdoptionIssue]

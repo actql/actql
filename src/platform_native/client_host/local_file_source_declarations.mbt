@@ -2,7 +2,7 @@
 // Original declaration DATA only. The actual Source owner must separately
 // open the retained payload locator under its checked Request/current scope.
 pub(all) struct LocalProjectMockSourceDeclaration {
-  installation : NativeLocalSourceInstallation?
+  mut installation : NativeLocalSourceInstallation?
   _retained_provider_namespace : String
   _retained_connection : String
   _retained_entry : Json

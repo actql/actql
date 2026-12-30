@@ -23,6 +23,87 @@ fn conformance_declared_records(
 
 ///|
 #cfg(target="js")
+test "reused File declaration keeps its original reader and adopted Model binding" {
+  let (path, _, _) = funded_adoption_settings_fixture(
+    environment_bytes=2,
+    inventory_bytes=256,
+  )
+  let seed = conformance_declared_records(path, "local-file")
+  let installation = model_conformance_file_installation(
+    seed,
+    "declared.json",
+    "fixture",
+    path + "/records.json",
+  )
+  let original = installation.declared_file().unwrap()
+  let (connections, catalog, data) = original.material
+  let root = open_private_host_test_root(path~)
+  local_adoption_write(root, original.name, original.body).unwrap() |> ignore
+  root.close().unwrap()
+  let adopted : NativeLocalInstalledSources = {
+    originals: [installation],
+    row_read_bindings: None,
+  }
+  let declarations = []
+  prepare_native_local_mock_project_sources(
+    connections, catalog, data, declarations,
+  ).unwrap()
+  let files = native_local_project_file_sources(declarations, None)
+  let declaration = declarations[0]
+  let view = declaration._retained_declaration.views[0]
+  let select = () => {
+    NativeLocalFileRun::new()
+    .input_catalog(Some(files), None, Some(adopted))
+    .resolve(view.source_ref, view.view_cid)
+  }
+  with_funded_adoption_settings(
+    path,
+    adopted,
+    true,
+    (journal, issue) => {
+      assert_true(issue is None)
+      let (before, locator, changed, after_refusal, admitted, selection) = journal
+        .with_original_read(_ => {
+          let before = select()
+          let locator = journal.bind_reused_file_source_in_original_read(
+            original,
+            (connections, catalog, data + "-foreign"),
+            files,
+          )
+          let changed = journal.bind_reused_file_source_in_original_read(
+            { ..original, body: b"{}", },
+            original.material,
+            files,
+          )
+          let after_refusal = select()
+          let admitted = journal.bind_reused_file_source_in_original_read(
+            original,
+            original.material,
+            files,
+          )
+          (before, locator, changed, after_refusal, admitted, select())
+        })
+        .unwrap()
+      assert_true(before is Some({ position: MissingOriginal, .. }))
+      assert_false(locator)
+      assert_false(changed)
+      assert_true(after_refusal is Some({ position: MissingOriginal, .. }))
+      assert_true(admitted)
+      guard selection is Some({ position: Selected(0, selected), .. }) else {
+        fail("expected the adopted configuration at the original position")
+      }
+      assert_eq(
+        selected.original_configuration(),
+        (original.name, original.body),
+      )
+      assert_true(physical_equal(files.declarations[0], declaration))
+    },
+    additional_names=[original.name],
+  )
+}
+
+///|
+#cfg(target="js")
 async fn check_declared_acquisition(provider : String) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name=provider + "-conformance",

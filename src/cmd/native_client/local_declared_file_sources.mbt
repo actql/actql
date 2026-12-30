@@ -25,14 +25,15 @@ fn LocalCommandPreparationOriginal::prepare_declared_file_sources(
       is Some(original) else {
       stop("LocalDeclaredFileSourceOriginalUnavailable")
     }
-    let (connections, catalog, data_file) = original.material
-    // The adopted configuration retains the same declaration used by the
-    // Project's Effect work. Reuse its existing owner for this invocation.
-    guard original.name == configuration.configuration_name &&
-      project._retained_connections.original_wire() ==
-      connections.original_wire() &&
-      project._retained_catalog.original_wire() == catalog.original_wire() &&
-      project._retained_data_file == data_file else {
+    guard capture.bind_reused_file_source_in_original_read(
+      original,
+      (
+        project._retained_connections,
+        project._retained_catalog,
+        project._retained_data_file,
+      ),
+      project.borrowed_declarations(),
+    ) else {
       stop("LocalDeclaredFileSourceOriginalUnavailable")
     }
     return

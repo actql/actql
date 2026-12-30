@@ -88,6 +88,53 @@ pub fn NativeLocalJournalCapture::declared_file_source_current(
 }
 
 ///|
+/// Bind the adopted File document to the existing Project declarations. The
+/// same declarations continue to own any listing and writer already borrowed.
+pub fn NativeLocalJournalCapture::bind_reused_file_source_in_original_read(
+  self : Self,
+  original : NativeLocalDeclaredFileSourceOriginal,
+  project : (@host.ClientProjectConnections, @host.ClientProjectCatalog, String),
+  sources : NativeLocalDeclaredFileSources,
+) -> Bool {
+  guard self.declared_file_source_current(original) else { return false }
+  let (connections, catalog, data_file) = original.material
+  let (project_connections, project_catalog, project_data_file) = project
+  guard connections.original_wire() == project_connections.original_wire() &&
+    catalog.original_wire() == project_catalog.original_wire() &&
+    data_file == project_data_file &&
+    sources.declarations.length() == catalog.count() else {
+    return false
+  }
+  NativeLocalSourceInstallation::from_file(original).bind_file_declarations(
+    sources.declarations[:],
+  )
+}
+
+///|
+fn NativeLocalSourceInstallation::bind_file_declarations(
+  self : Self,
+  declarations : ArrayView[LocalProjectMockSourceDeclaration],
+) -> Bool {
+  guard declarations
+    .iter()
+    .all(source => {
+      match source.installation {
+        None => true
+        Some(current) =>
+          current.original_configuration() == self.original_configuration()
+      }
+    }) else {
+    return false
+  }
+  for source in declarations {
+    if source.installation is None {
+      source.installation = Some(self)
+    }
+  }
+  true
+}
+
+///|
 // Construct the locators in the retained, selected original Read.
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(
   self : Self,
@@ -167,8 +214,12 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
             }
           }),
         )
-        let source = { ..source, installation: Some(installation), }
         declarations.push(source)
+        guard installation.bind_file_declarations(
+          declarations[declarations.length() - 1:],
+        ) else {
+          raise FilePreparationStop(OriginalUnavailable)
+        }
         if effect_runtime is Some(runtime) &&
           effect_runtime_cid is None &&
           !source._retained_writes.is_empty() {
