@@ -742,6 +742,8 @@ pub fn encode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) 
 
 pub fn existing_delivery_attempt_action_code(ExistingDeliveryAttemptAction) -> Int32
 
+pub fn extend_model_source_observation_interval((String, String)?, ModelSourceObservation) -> (String, String)
+
 pub fn feed_durable_result_row_frames(DurableResultRowFrames, Bytes) -> Result[Array[String], DurableResultRowFrameIssue]
 
 pub fn[T] feed_durable_result_row_frames_into(DurableResultRowFrames, Bytes, () -> T, (T, String) -> Unit) -> Result[T, DurableResultRowFrameIssue]

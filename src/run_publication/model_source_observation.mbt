@@ -66,18 +66,34 @@ pub fn model_source_observation_matches_input(
 pub fn model_source_observation_interval(
   values : Array[ModelSourceObservation],
 ) -> (String, String)? {
-  guard values.get(0) is Some(first) else { return None }
-  let mut started = first.started_at
-  let mut completed = first.completed_at
+  let mut interval = None
   for value in values {
-    if value.started_at < started {
-      started = value.started_at
-    }
-    if value.completed_at > completed {
-      completed = value.completed_at
-    }
+    interval = Some(extend_model_source_observation_interval(interval, value))
   }
-  Some((started, completed))
+  interval
+}
+
+///|
+/// Enclose another admitted Source without collecting a second inventory.
+pub fn extend_model_source_observation_interval(
+  interval : (String, String)?,
+  value : ModelSourceObservation,
+) -> (String, String) {
+  guard interval is Some((started, completed)) else {
+    return (value.started_at, value.completed_at)
+  }
+  (
+    if value.started_at < started {
+      value.started_at
+    } else {
+      started
+    },
+    if value.completed_at > completed {
+      value.completed_at
+    } else {
+      completed
+    },
+  )
 }
 
 ///|

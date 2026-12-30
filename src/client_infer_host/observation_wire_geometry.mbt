@@ -154,23 +154,8 @@ fn original_observation_sources(
         Some(value) => value
         None => scope.sources[index]
       }
-      let (_, started, completed) = @publication.model_source_observation_fields(
-        source,
-      )
-      let (earliest, latest) = interval.unwrap_or((started, completed))
       interval = Some(
-        (
-          if started < earliest {
-            started
-          } else {
-            earliest
-          },
-          if completed > latest {
-            completed
-          } else {
-            latest
-          },
-        ),
+        @publication.extend_model_source_observation_interval(interval, source),
       )
     }
   }
