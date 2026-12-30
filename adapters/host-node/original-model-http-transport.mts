@@ -1,7 +1,8 @@
-import {effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline, registeredSdkCredentialWirePositionValid,
-  registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
-import {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement}
-  from '@actql/client-wire/_internal/registered-sdk-credential-transport';
+import {effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline,
+  registeredSdkCredentialWirePositionValid} from '@actql/client-wire';
+import {registeredSdkCredentialHeaderPosition, registeredSdkCredentialReplacement,
+  modelHttpRequestLimitsFit, modelHttpRequestBoundedTotal, registeredSdkFactoryRouteMatches,
+  registeredSdkRequestMatches} from '@actql/client-wire/_internal/registered-sdk-credential-transport';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
@@ -9,7 +10,8 @@ import type {LookupFunction, Socket} from 'node:net';
 import {types} from 'node:util';
 import {fixedInferResponseLimits} from '../host-common/model-response-reader.mjs';
 
-export {registeredSdkRequestHeaderCountValid};
+export {modelHttpRequestLimitsFit, modelHttpRequestBoundedTotal, registeredSdkRequestMatches,
+  registeredSdkFactoryRouteMatches};
 
 type RequestLimits = Readonly<{maxBytes: number; maxHeaderBytes: number; maxHeaders: number}>;
 type ResponseLimits = Parameters<typeof fixedInferResponseLimits>[0];
@@ -296,8 +298,8 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
     snapshotRegisteredCredential(registeredCredential, endpoint, url.protocol);
   const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits ?? {};
   const checkedEffect = installedEffectTarget?.checkedEffect;
-  if (![maxBytes, maxHeaderBytes].every(positive) ||
-      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders) ||
+  if (typeof maxBytes !== 'number' || typeof maxHeaderBytes !== 'number' || typeof maxHeaders !== 'number' ||
+      !modelHttpRequestLimitsFit(maxBytes, maxHeaderBytes, maxHeaders) ||
       (checkedEffect !== undefined && (maxBytes !== Math.max(1, checkedEffect.maximum) ||
         registeredCredential !== undefined))) {
     throw issue('UndiciOriginalRequestLimitsUnavailable');
@@ -346,11 +348,11 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   const bodyless = original.method === 'GET' || original.method === 'DELETE';
   const exactBody = bodyless ? requestBody === undefined :
     typeof requestBody === 'string' && (original.checkedEffectBody === undefined
-      ? Buffer.byteLength(requestBody) <= original.maxBytes
+      ? modelHttpRequestBoundedTotal(original.maxBytes, 0, Buffer.byteLength(requestBody)) >= 0
       : requestBody === original.checkedEffectBody);
   if (input !== original.endpoint || init?.method !== original.method || !exactBody ||
       init.redirect !== 'error' || !(init.signal instanceof AbortSignal) ||
-      !Array.isArray(init.headers) || init.headers.length > original.maxHeaders ||
+      !Array.isArray(init.headers) || modelHttpRequestBoundedTotal(original.maxHeaders, 0, init.headers.length) < 0 ||
       !sameResponseLimits(limits, original.limits)) {
     throw issue('UndiciOriginalRequestMismatch');
   }
@@ -362,8 +364,9 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     if (!Array.isArray(pair) || pair.length !== 2 || pair.some(value => typeof value !== 'string')) {
       throw issue('UndiciOriginalRequestMismatch');
     }
-    headerBytes += Buffer.byteLength(pair[0]) + Buffer.byteLength(pair[1]);
-    if (headerBytes > original.maxHeaderBytes) throw issue('UndiciOriginalRequestMismatch');
+    headerBytes = modelHttpRequestBoundedTotal(original.maxHeaderBytes, headerBytes,
+      Buffer.byteLength(pair[0]) + Buffer.byteLength(pair[1]));
+    if (headerBytes < 0) throw issue('UndiciOriginalRequestMismatch');
     if (credential !== undefined) {
       credentialIndex = registeredSdkCredentialHeaderPosition(credentialIndex, headers.length + 1,
         credential.header, credential.marker, pair[0], pair[1]);

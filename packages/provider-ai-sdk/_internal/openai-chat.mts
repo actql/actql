@@ -1,5 +1,5 @@
 import {createOpenAI} from '@ai-sdk/openai';
-import {isDeepStrictEqual} from 'node:util';
+import {verifyOriginalSdkFactoryRoute, verifyOriginalSdkRequest} from './local-model-http-transport.mjs';
 import type {RegisteredRequestOptions, RegisteredRequestRoute} from './intercepted-request.mjs';
 
 export const sdkProvider = 'openai.chat';
@@ -10,7 +10,7 @@ export const credentialBinding = Object.freeze({reference: 'OPENAI_API_KEY', hea
 
 export function createLanguageModel(factory: typeof createOpenAI, modelId: string,
   fetch: typeof globalThis.fetch, route: RegisteredRequestRoute) {
-  if (factory !== createOpenAI || route.endpoint !== credentialBinding.endpoint || route.apiMode !== 'chat_completions') {
+  if (factory !== createOpenAI || !verifyOriginalSdkFactoryRoute(sdkProvider, modelId, route)) {
     throw new TypeError('InvalidRegisteredOpenAIChat');
   }
   // Only the original transport binds the environment credential, after
@@ -20,15 +20,7 @@ export function createLanguageModel(factory: typeof createOpenAI, modelId: strin
 
 export function verifyRequest(body: string, options: RegisteredRequestOptions, route: RegisteredRequestRoute,
   providerOptions: Readonly<{openai: {store?: boolean}}>) {
-  // This adapter selects the native Chat request format. Common still checks
-  // the original Plan, Entry and response independently of this comparison.
-  const {prompt, responseFormat, temperature, topP, maxOutputTokens, seed} = options;
-  return isDeepStrictEqual(JSON.parse(body), {model: route.modelId, temperature, top_p: topP,
-    max_tokens: maxOutputTokens, ...(seed === undefined ? {} : {seed}),
-    ...(providerOptions.openai.store === undefined ? {} : {store: providerOptions.openai.store}),
-    messages: [prompt[0], {role: 'user', content: prompt[1].content[0].text}],
-    response_format: {type: 'json_schema', json_schema: {name: responseFormat.name,
-      schema: responseFormat.schema, strict: true}}});
+  return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
 
 export function readReportedUsage(body: unknown) {

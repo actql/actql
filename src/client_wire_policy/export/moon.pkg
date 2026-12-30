@@ -8,4 +8,5 @@ import {
   "actql/actql/client_wire_policy" @policy,
   "actql/actql/connector_io" @http,
   "actql/actql/check_environment" @environment,
+  "actql/actql/connectors_builtin/registered_model_wire" @registered_wire,
 }

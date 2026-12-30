@@ -1,24 +1,18 @@
 import {createOpenAI} from '@ai-sdk/openai';
-import {isDeepStrictEqual} from 'node:util';
+import {verifyOriginalSdkFactoryRoute, verifyOriginalSdkRequest} from './local-model-http-transport.mjs';
 import type {RegisteredRequestOptions, RegisteredRequestRoute} from './intercepted-request.mjs';
 
 export const sdkProvider = 'openai.responses';
 export const optionNamespace = 'openai';
 export const optionSchema = Object.freeze({store: Object.freeze([false]), strictJsonSchema: Object.freeze([true])});
 const endpoint = 'https://api.openai.com/v1/responses';
-const supportedModel = 'gpt-4.1-mini';
 
 export const credentialBinding = Object.freeze({reference: 'OPENAI_API_KEY', header: 'authorization',
   endpoint, prefix: 'Bearer ', placeholder: 'actql-unbound-openai-credential'});
 
-function matchesRoute(modelId: string, route: RegisteredRequestRoute) {
-  return modelId === supportedModel && route.modelId === modelId &&
-    route.apiMode === 'responses' && route.endpoint === endpoint;
-}
-
 export function createLanguageModel(factory: typeof createOpenAI, modelId: string,
   fetch: typeof globalThis.fetch, route: RegisteredRequestRoute) {
-  if (factory !== createOpenAI || !matchesRoute(modelId, route)) {
+  if (factory !== createOpenAI || !verifyOriginalSdkFactoryRoute(sdkProvider, modelId, route)) {
     throw new TypeError('InvalidRegisteredOpenAIResponses');
   }
   return factory({baseURL: 'https://api.openai.com/v1', apiKey: credentialBinding.placeholder, fetch}).responses(modelId);
@@ -26,16 +20,7 @@ export function createLanguageModel(factory: typeof createOpenAI, modelId: strin
 
 export function verifyRequest(wire: string, options: RegisteredRequestOptions, route: RegisteredRequestRoute,
   providerOptions: Readonly<{openai?: {store?: boolean; strictJsonSchema?: boolean}}>) {
-  const {prompt, responseFormat, temperature, topP, maxOutputTokens, seed} = options;
-  if (!matchesRoute(route.modelId, route) || seed !== undefined || providerOptions.openai?.store !== false) return false;
-  // The same Common projection gives the SDK and this verifier the original
-  // system/user text, strict output schema and bounded generation parameters.
-  return isDeepStrictEqual(JSON.parse(wire), {model: route.modelId,
-    input: [prompt[0], {role: 'user', content: [{type: 'input_text', text: prompt[1].content[0].text}]}],
-    ...(temperature === undefined ? {} : {temperature}),
-    ...(topP === undefined ? {} : {top_p: topP}),
-    ...(maxOutputTokens === undefined ? {} : {max_output_tokens: maxOutputTokens}), store: false,
-    text: {format: {type: 'json_schema', strict: true, name: responseFormat.name, schema: responseFormat.schema}}});
+  return verifyOriginalSdkRequest(sdkProvider, wire, options, route, providerOptions);
 }
 
 export function readReportedUsage(body: unknown) {

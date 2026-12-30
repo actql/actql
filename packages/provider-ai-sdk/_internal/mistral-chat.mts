@@ -1,5 +1,5 @@
 import {createMistral, type MistralProviderSettings} from '@ai-sdk/mistral';
-import {isDeepStrictEqual} from 'node:util';
+import {verifyOriginalSdkFactoryRoute, verifyOriginalSdkRequest} from './local-model-http-transport.mjs';
 
 type Route = Readonly<{modelId: string; apiMode: string; endpoint: string}>;
 type Model = ReturnType<ReturnType<typeof createMistral>['chat']>;
@@ -18,15 +18,9 @@ export const credentialBinding = Object.freeze({
   placeholder: 'actql-unbound-mistral-key',
 });
 
-function selectedRoute(route: Route): boolean {
-  return route.endpoint === credentialBinding.endpoint &&
-    route.apiMode === 'chat_completions' &&
-    route.modelId === supportedModel;
-}
-
 export function createLanguageModel(factory: typeof createMistral, modelId: string,
   fetch: NonNullable<MistralProviderSettings['fetch']>, route: Route): Model {
-  if (factory !== createMistral || !selectedRoute(route) || modelId !== route.modelId) {
+  if (factory !== createMistral || !verifyOriginalSdkFactoryRoute(sdkProvider, modelId, route)) {
     throw new TypeError('InvalidRegisteredMistralChat');
   }
   return factory({baseURL, apiKey: credentialBinding.placeholder, fetch}).chat(modelId);
@@ -34,27 +28,7 @@ export function createLanguageModel(factory: typeof createMistral, modelId: stri
 
 export function verifyRequest(wire: string, options: CallOptions, route: Route,
   providerOptions: CallOptions['providerOptions']): boolean {
-  const {prompt, responseFormat, maxOutputTokens, temperature, topP, seed} = options;
-  const [system, user] = prompt;
-  if (!selectedRoute(route) || prompt.length !== 2 || system?.role !== 'system' ||
-      user?.role !== 'user' || user.content.length !== 1 || user.content[0].type !== 'text' ||
-      typeof maxOutputTokens !== 'number' || typeof temperature !== 'number' ||
-      typeof topP !== 'number' || responseFormat?.type !== 'json' ||
-      responseFormat.schema === undefined || typeof responseFormat.name !== 'string' ||
-      responseFormat.description !== undefined ||
-      !isDeepStrictEqual(providerOptions, {mistral: {strictJsonSchema: true}})) {
-    return false;
-  }
-  return isDeepStrictEqual(JSON.parse(wire), {
-    model: route.modelId, max_tokens: maxOutputTokens, temperature, top_p: topP,
-    ...(seed === undefined ? {} : {random_seed: seed}),
-    messages: [
-      {role: 'system', content: system.content},
-      {role: 'user', content: [{type: 'text', text: user.content[0].text}]},
-    ],
-    response_format: {type: 'json_schema',
-      json_schema: {schema: responseFormat.schema, strict: true, name: responseFormat.name}},
-  });
+  return verifyOriginalSdkRequest(sdkProvider, wire, options, route, providerOptions);
 }
 
 export function readReportedUsage(body: unknown): {inputTokens?: bigint; outputTokens?: bigint} | undefined {

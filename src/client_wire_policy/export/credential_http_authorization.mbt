@@ -38,6 +38,26 @@ pub fn registered_sdk_request_header_count_valid(count : Double) -> Bool {
 }
 
 ///|
+#export_name("modelHttpRequestLimitsFit")
+pub fn model_http_request_limits_fit(
+  body_bytes : Double,
+  header_bytes : Double,
+  header_count : Double,
+) -> Bool {
+  @http.model_http_request_limits_fit(body_bytes, header_bytes, header_count)
+}
+
+///|
+#export_name("modelHttpRequestBoundedTotal")
+pub fn model_http_request_bounded_total(
+  limit : Double,
+  previous : Double,
+  incoming : Double,
+) -> Double {
+  @http.model_http_request_bounded_total(limit, previous, incoming)
+}
+
+///|
 #export_name("registeredSdkCredentialWirePositionValid")
 pub fn registered_sdk_credential_wire_position_valid(
   header : String,

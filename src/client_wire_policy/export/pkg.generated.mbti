@@ -4,6 +4,7 @@ package "actql/actql/client_wire_policy/export"
 import {
   "actql/actql/client_wire_policy",
   "actql/actql/connector_io",
+  "actql/actql/connectors/llm/wire/sdk_request",
 }
 
 // Values
@@ -73,6 +74,10 @@ pub fn model_http_chat_accepts_completion(WireValue) -> Bool
 
 pub fn model_http_credential_environment_valid(String) -> Bool
 
+pub fn model_http_request_bounded_total(Double, Double, Double) -> Double
+
+pub fn model_http_request_limits_fit(Double, Double, Double) -> Bool
+
 pub fn node_startup_file_platform(String, String) -> WireValue
 
 pub fn node_startup_state_root(Bool, String, (String) -> String, (String) -> String) -> WireValue
@@ -113,7 +118,11 @@ pub fn registered_sdk_credential_replacement(String, Double, String, String, Dou
 
 pub fn registered_sdk_credential_wire_position_valid(String, String, String, Double) -> Bool
 
+pub fn registered_sdk_factory_route_matches(String, String, @sdk_request.SdkRequestValue) -> Bool
+
 pub fn registered_sdk_request_header_count_valid(Double) -> Bool
+
+pub fn registered_sdk_request_matches(String, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, (@sdk_request.SdkRequestValue) -> Bool, (@sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue) -> Bool) -> Bool
 
 pub fn same_control_operation_ref(WireValue, WireValue) -> Bool
 

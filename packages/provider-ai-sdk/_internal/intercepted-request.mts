@@ -76,8 +76,6 @@ interface PreparationState {
 interface UnreadResponse {body?: null | {cancel(): unknown}}
 
 const preparations = new WeakMap<object, PreparationState>();
-const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 &&
-  (value as number) <= 2_147_483_647;
 const issue = (code: string) => Object.assign(new TypeError(code), {code});
 const record = (handle: unknown): PreparationState => {
   const value = preparations.get(handle as object);
@@ -165,12 +163,15 @@ export function interceptSdkRequest({runSdk, endpoint, maxRequestBytes,
     signal?: AbortSignal; notify: () => unknown; verifyRequest?: (body: string) => unknown;
   }) {
   if (typeof runSdk !== 'function' || typeof endpoint !== 'string' ||
-      !positive(maxRequestBytes) || !positive(maxHeaderBytes) ||
+      typeof maxRequestBytes !== 'number' || typeof maxHeaderBytes !== 'number' ||
       typeof maxHeaders !== 'number' ||
       typeof notify !== 'function' ||
       (signal !== undefined && !(signal instanceof AbortSignal)) ||
-      (verifyRequest !== undefined && typeof verifyRequest !== 'function') ||
-      !originalLocalModelHttpTransport().registeredSdkRequestHeaderCountValid(maxHeaders)) {
+      (verifyRequest !== undefined && typeof verifyRequest !== 'function')) {
+    throw issue('InvalidSdkPreparation');
+  }
+  const {modelHttpRequestLimitsFit, modelHttpRequestBoundedTotal} = originalLocalModelHttpTransport();
+  if (!modelHttpRequestLimitsFit(maxRequestBytes, maxHeaderBytes, maxHeaders)) {
     throw issue('InvalidSdkPreparation');
   }
   const url = new URL(endpoint);
@@ -205,20 +206,23 @@ export function interceptSdkRequest({runSdk, endpoint, maxRequestBytes,
     // streaming body, custom dispatcher or a getter-controlled object.
     if (typeof input !== 'string' || input !== endpoint ||
         init?.method !== 'POST' || typeof init.body !== 'string' ||
-        init.body.length > maxRequestBytes ||
-        Buffer.byteLength(init.body) > maxRequestBytes ||
+        modelHttpRequestBoundedTotal(maxRequestBytes, 0, init.body.length) < 0 ||
         init.redirect !== undefined && init.redirect !== 'error') {
       return reject('SdkRequestBindingRefused');
     }
+    const requestBytes = modelHttpRequestBoundedTotal(maxRequestBytes, 0, Buffer.byteLength(init.body));
+    if (requestBytes < 0) return reject('SdkRequestBindingRefused');
     let headers: [string, string][];
     try { headers = [...new Headers(init.headers)]; }
     catch { return reject('SdkRequestHeadersRefused'); }
     let bytes = 0;
     for (const [name, value] of headers) {
-      bytes += Buffer.byteLength(name) + Buffer.byteLength(value);
-      if (bytes > maxHeaderBytes) return reject('SdkRequestHeadersRefused');
+      bytes = modelHttpRequestBoundedTotal(maxHeaderBytes, bytes, Buffer.byteLength(name) + Buffer.byteLength(value));
+      if (bytes < 0) return reject('SdkRequestHeadersRefused');
     }
-    if (headers.length > maxHeaders) return reject('SdkRequestHeadersRefused');
+    if (modelHttpRequestBoundedTotal(maxHeaders, 0, headers.length) < 0) {
+      return reject('SdkRequestHeadersRefused');
+    }
     // Installed verification is preparation before Entry admission, never a
     // callback between the final one-shot consume and transport start.
     if (verifyRequest !== undefined) {
@@ -230,7 +234,7 @@ export function interceptSdkRequest({runSdk, endpoint, maxRequestBytes,
     // record and are never part of a poll result, log or public preimage.
     state.request = {url: input, method: 'POST', body: init.body,
       headers: Object.freeze(headers.map(pair => Object.freeze(pair))),
-      requestBytes: Buffer.byteLength(init.body), headerBytes: bytes};
+      requestBytes, headerBytes: bytes};
     const waiting = new Promise<Response>((resolve, rejectResponse) => {
       state.responseResolve = resolve;
       state.responseReject = rejectResponse;

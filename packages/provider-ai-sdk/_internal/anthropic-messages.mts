@@ -1,5 +1,5 @@
 import {createAnthropic} from '@ai-sdk/anthropic';
-import {isDeepStrictEqual} from 'node:util';
+import {verifyOriginalSdkFactoryRoute, verifyOriginalSdkRequest} from './local-model-http-transport.mjs';
 import type {RegisteredRequestOptions, RegisteredRequestRoute, SdkLanguageModel} from './intercepted-request.mjs';
 
 export const sdkProvider = 'anthropic.messages';
@@ -10,8 +10,7 @@ export const credentialBinding = Object.freeze({reference: 'ANTHROPIC_API_KEY', 
 
 export function createLanguageModel(factory: typeof createAnthropic, modelId: string,
   fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): SdkLanguageModel {
-  if (factory !== createAnthropic || route.endpoint !== credentialBinding.endpoint ||
-      route.apiMode !== 'messages' || modelId !== 'claude-sonnet-4-6') {
+  if (factory !== createAnthropic || !verifyOriginalSdkFactoryRoute(sdkProvider, modelId, route)) {
     throw new TypeError('InvalidRegisteredAnthropicMessages');
   }
   return factory({apiKey: credentialBinding.placeholder, fetch})(modelId);
@@ -19,17 +18,7 @@ export function createLanguageModel(factory: typeof createAnthropic, modelId: st
 
 export function verifyRequest(body: string, options: RegisteredRequestOptions, route: RegisteredRequestRoute,
   providerOptions: Readonly<{anthropic: {structuredOutputMode: string}}>) {
-  const {prompt, responseFormat, temperature, topP, maxOutputTokens, seed} = options;
-  // This admitted Messages configuration sends temperature. The SDK drops
-  // topP in that mode, so admit only the neutral value and refuse a seed.
-  if (topP !== 1 || seed !== undefined ||
-      providerOptions.anthropic.structuredOutputMode !== 'outputFormat') return false;
-  return isDeepStrictEqual(JSON.parse(body), {
-    model: route.modelId, max_tokens: maxOutputTokens, temperature,
-    system: [{type: 'text', text: prompt[0].content}],
-    messages: [prompt[1]],
-    output_config: {format: {type: 'json_schema', schema: responseFormat.schema}},
-  });
+  return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
 
 export function readReportedUsage(body: unknown) {

@@ -19,6 +19,40 @@ pub fn registered_sdk_request_header_count_valid(count : Double) -> Bool {
 }
 
 ///|
+/// The original HTTP request uses the same installation limits before the
+/// SDK captures it and again when the physical backend binds it.
+pub fn model_http_request_limits_fit(
+  body_bytes : Double,
+  header_bytes : Double,
+  header_count : Double,
+) -> Bool {
+  model_http_request_limit(body_bytes) &&
+  model_http_request_limit(header_bytes) &&
+  registered_sdk_request_header_count_valid(header_count)
+}
+
+///|
+fn model_http_request_limit(value : Double) -> Bool {
+  value > 0.0 && value <= 2147483647.0 && value == value.floor()
+}
+
+///|
+/// Count wire bytes or header fields measured by the adapter. A negative result
+/// refuses the same request before it can enter the physical transport.
+pub fn model_http_request_bounded_total(
+  limit : Double,
+  previous : Double,
+  incoming : Double,
+) -> Double {
+  let total = previous + incoming
+  if total <= limit {
+    total
+  } else {
+    -1.0
+  }
+}
+
+///|
 /// Validate the name of a Model HTTP installation's environment reference.
 /// The reference is configuration data. Its value is read at the physical port.
 pub fn valid_model_http_credential_environment(name : String) -> Bool {

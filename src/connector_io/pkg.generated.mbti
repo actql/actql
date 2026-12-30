@@ -86,6 +86,10 @@ pub fn http_status_succeeded(Int32) -> Bool
 
 pub fn http_transfer_sizes_are_complete(Int32, Int64, Int64, Int64) -> Bool
 
+pub fn model_http_request_bounded_total(Double, Double, Double) -> Double
+
+pub fn model_http_request_limits_fit(Double, Double, Double) -> Bool
+
 pub async fn[Cause] observe_http_body(async (Int32) -> Result[Bytes?, Cause] noraise, Int32, Int32, Int32, fixed_chunks? : Bool, capture_interrupted? : Bool) -> HttpBodyObservation[Cause] noraise
 
 pub fn observed_http_unsigned_decimal(String) -> Int64?

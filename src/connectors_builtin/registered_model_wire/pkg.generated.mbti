@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin/registered_model_wire"
+
+import {
+  "actql/actql/connectors/llm/wire/sdk_request",
+}
+
+// Values
+pub fn registered_sdk_factory_route_matches(String, String, @sdk_request.SdkRequestValue) -> Bool
+
+pub fn registered_sdk_request_matches(String, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue, (@sdk_request.SdkRequestValue) -> Bool, (@sdk_request.SdkRequestValue, @sdk_request.SdkRequestValue) -> Bool) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @sdk_request {type SdkRequestValue}
+
+// Traits

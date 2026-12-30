@@ -1,8 +1,7 @@
 import {createGoogle} from '@ai-sdk/google';
-import {isDeepStrictEqual} from 'node:util';
+import {verifyOriginalSdkFactoryRoute, verifyOriginalSdkRequest} from './local-model-http-transport.mjs';
 import type {RegisteredRequestOptions, RegisteredRequestRoute, SdkLanguageModel} from './intercepted-request.mjs';
 
-const supportedModel = 'gemini-2.5-flash';
 export const sdkProvider = 'google.generative-ai';
 export const optionNamespace = 'google';
 export const optionSchema = Object.freeze({structuredOutputs: Object.freeze([true])});
@@ -12,23 +11,15 @@ export const credentialBinding = Object.freeze({reference: 'GOOGLE_GENERATIVE_AI
 
 export function createLanguageModel(factory: typeof createGoogle, modelId: string,
   fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): SdkLanguageModel {
-  if (factory !== createGoogle || route.endpoint !== credentialBinding.endpoint ||
-      route.apiMode !== 'generate_content' || modelId !== supportedModel) {
+  if (factory !== createGoogle || !verifyOriginalSdkFactoryRoute(sdkProvider, modelId, route)) {
     throw new TypeError('InvalidRegisteredGoogleGenerateContent');
   }
   return factory({apiKey: credentialBinding.placeholder, fetch})(modelId);
 }
 
-export function verifyRequest(body: string, options: RegisteredRequestOptions, _route: RegisteredRequestRoute,
+export function verifyRequest(body: string, options: RegisteredRequestOptions, route: RegisteredRequestRoute,
   providerOptions: Readonly<{google: {structuredOutputs: boolean}}>) {
-  const {prompt, responseFormat, temperature, topP, maxOutputTokens, seed} = options;
-  if (seed !== undefined || providerOptions.google.structuredOutputs !== true) return false;
-  return isDeepStrictEqual(JSON.parse(body), {
-    generationConfig: {maxOutputTokens, temperature, topP, responseMimeType: 'application/json',
-      responseJsonSchema: responseFormat.schema},
-    contents: [{role: 'user', parts: [{text: prompt[1].content[0].text}]}],
-    systemInstruction: {parts: [{text: prompt[0].content}]},
-  });
+  return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
 
 function reportedCount(value: unknown) {

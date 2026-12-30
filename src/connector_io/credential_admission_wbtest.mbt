@@ -477,3 +477,16 @@ test "registered SDK credential positions retain distinct authorization and exac
     )
   }
 }
+
+///|
+test "the original HTTP request shares exact body and header capacity" {
+  assert_true(model_http_request_limits_fit(2147483647.0, 4096.0, 64.0))
+  assert_false(model_http_request_limits_fit(2147483648.0, 4096.0, 64.0))
+  assert_false(model_http_request_limits_fit(1.0, 0.0, 64.0))
+  assert_false(model_http_request_limits_fit(1.0, 4096.0, 65.0))
+  assert_eq(model_http_request_bounded_total(8.0, 0.0, 0.0), 0.0)
+  assert_eq(model_http_request_bounded_total(8.0, 5.0, 3.0), 8.0)
+  assert_eq(model_http_request_bounded_total(8.0, 5.0, 4.0), -1.0)
+  assert_eq(model_http_request_bounded_total(64.0, 0.0, 64.0), 64.0)
+  assert_eq(model_http_request_bounded_total(64.0, 0.0, 65.0), -1.0)
+}
