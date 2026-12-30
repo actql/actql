@@ -1293,6 +1293,44 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
 }
 
 ///|
+pub enum NativeLocalPurePreparationIssue[Failure] {
+  InputsRefused(NativeLocalInstalledPureInputsIssue)
+  ModelPreparationFailed(Failure, NativeLocalInstalledPureInputs?)
+}
+
+///|
+/// An original Model occurrence can establish a terminal preparation refusal
+/// without a physical Source reader. If it cannot, keep the original input
+/// refusal. No provider can run until a complete input selection is admitted.
+pub fn[Model, Failure] prepare_native_local_pure_submission(
+  selected : Result[
+    NativeLocalInstalledPureInputs,
+    NativeLocalInstalledPureInputsIssue,
+  ],
+  prepare_model : (
+    NativeLocalModelRoute,
+    Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue],
+  ) -> Result[Model, Failure] raise?,
+) -> Result[
+  (NativeLocalInstalledPureInputs, Model?),
+  NativeLocalPurePreparationIssue[Failure],
+] raise? {
+  match selected {
+    Ok(Model(route, source) as inputs) =>
+      prepare_model(route, Ok(source))
+      .map(model => (inputs, Some(model)))
+      .map_err(issue => ModelPreparationFailed(issue, Some(inputs)))
+    Ok(inputs) => Ok((inputs, None))
+    Err(ModelSourceUnavailable(route) as issue) =>
+      match prepare_model(route, Err(issue)) {
+        Ok(_) => Err(InputsRefused(issue))
+        Err(failure) => Err(ModelPreparationFailed(failure, None))
+      }
+    Err(issue) => Err(InputsRefused(issue))
+  }
+}
+
+///|
 priv enum NativeLocalPureInput[Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
   File(

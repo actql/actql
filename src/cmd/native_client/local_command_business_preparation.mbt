@@ -257,15 +257,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     registered_available=false,
     mock_available=false,
   )
-  let model_compilation = match (settings.model_http_installations, submitted) {
-    (Some(installation), Computation(prepared)) if model_route
-      is Some(OperatorRoute) =>
-      self.prepare_model_compilation(capture, prepared, installation, runtime)
-    _ => Ok(None)
-  }
-  let (inputs, input_refusal) = match (model_compilation, submitted) {
-    (Err(_), _) => (None, None)
-    (Ok(model), Computation(prepared)) => {
+  let (inputs, input_refusal, model_compilation) = match submitted {
+    Computation(prepared) => {
       guard normalization is Some(_) else {
         stop("LocalOriginalNormalizationNotInstalled")
       }
@@ -278,33 +271,41 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         })
         .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
       let declarations = self.business_file_declarations()
-      if model is Some(original) && !physical_equal(original.program, prepared) {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      let (selected, refusal) = self.with_business_request(capture, () => {
-        match
-          capture.select_original_submission_inputs(
-            prepared,
-            source_selection,
-            declarations,
-            normalization,
-            runtime.installed_contracts,
-            runtime.assets,
-            supplied,
-            model_route~,
-            use_supplied_runtime_budget=true,
-            source_free_max_work=run_installation.source_free.bind(values => {
-              values.max_work
-            }),
-            site=http_ports,
-            project=self.file,
-          ) {
-          Ok(value) => (Some(value), None)
-          Err(InitialRefusal(_, refusal)) if resumed_input is None =>
-            (None, Some(refusal))
-          Err(issue) => self.stop_original_pure_inputs(issue)
-        }
+      let inputs = self.with_business_request(capture, () => {
+        capture.select_original_submission_inputs(
+          prepared,
+          source_selection,
+          declarations,
+          normalization,
+          runtime.installed_contracts,
+          runtime.assets,
+          supplied,
+          model_route~,
+          use_supplied_runtime_budget=true,
+          source_free_max_work=run_installation.source_free.bind(values => {
+            values.max_work
+          }),
+          site=http_ports,
+          project=self.file,
+        )
       })
+      let (selected, refusal, model) = match
+        @local_host.prepare_native_local_pure_submission(inputs, (route, _) => {
+          guard route is OperatorRoute &&
+            settings.model_http_installations is Some(installation) else {
+            stop("LocalOriginalModelUnavailable")
+          }
+          self.prepare_model_compilation(
+            capture, prepared, installation, runtime,
+          )
+        }) {
+        Ok((selected, model)) =>
+          (Some(selected), None, Ok(model.bind(value => value)))
+        Err(InputsRefused(InitialRefusal(_, refusal))) if resumed_input is None =>
+          (None, Some(refusal), Ok(None))
+        Err(InputsRefused(issue)) => self.stop_original_pure_inputs(issue)
+        Err(ModelPreparationFailed(issue, _)) => (None, None, Err(issue))
+      }
       if selected is Some(Values(requirements)) {
         command_preparation_result(
           self.require_business_program(
@@ -317,9 +318,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         )
         |> ignore
       }
-      (selected, refusal)
+      (selected, refusal, model)
     }
-    (_, EffectComputation(_)) => (None, None)
+    EffectComputation(_) => (None, None, Ok(None))
   }
   let (requirements, file_source, resident_source) = match inputs {
     Some(Values(requirements)) => (Some(requirements), None, None)

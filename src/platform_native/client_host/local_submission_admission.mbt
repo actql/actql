@@ -435,7 +435,7 @@ fn native_local_query_input_problem(
 ///|
 /// Preserve a confirmed authored refusal on the original Submission.
 /// No Source or Run has been acquired at this point.
-pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
+fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
   self : NativeClientSubmittedPreparationIssue,
   environment : NativeLocalAdoptedRequestEnvironment,
   checked_input_visible~ : () -> Bool = () => false,
@@ -617,6 +617,85 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       }
     _ => None
   }
+}
+
+///|
+pub(all) struct NativeLocalPreparationProblemEvidence {
+  checked_input_visible : (Bool) -> Bool
+  structural_report : (@local.ClientRequestStructuralRefusal) -> Json?
+  authored_report : (@local.ClientRequestTerminalIssue, String, Bool) -> Json?
+  original_file_input_visible : (@local.ClientRequestTerminalIssue, String) -> Bool
+  current_order_visible : () -> Bool
+  current_source_aliases_visible : () -> Bool
+}
+
+///|
+/// Select the saved problem and the first reply from the rejected original.
+/// Reports used to prove Source visibility never become public diagnostics.
+/// The returned projection must run after the caller restores the same Read.
+pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
+  self : Self,
+  environment : NativeLocalAdoptedRequestEnvironment,
+  evidence : NativeLocalPreparationProblemEvidence,
+) -> (() -> ((String, String), Json?))? {
+  if self is Request(CheckOutcome(Rejected(_))) &&
+    (evidence.checked_input_visible)(true) {
+    return Some(() => {
+      let problem = if (evidence.current_order_visible)() {
+        (
+          @host.client_authored_query_refusal_code(
+            "ClientProgramOrderUnresolved",
+          ),
+          "operation_failed",
+        )
+      } else {
+        ("ClientProgramRejected", "operation_failed")
+      }
+      (problem, None)
+    })
+  }
+  guard self.problem_from_checked_input(environment, checked_input_visible=() => {
+      (evidence.checked_input_visible)(false)
+    })
+    is Some((code, _) as problem) else {
+    return None
+  }
+  if self is StructuralRefusal(structure) &&
+    code == @host.client_authored_program_structure_problem {
+    let report = (evidence.structural_report)(structure)
+    return Some(() => (problem, report))
+  }
+  guard self is Request(terminal) &&
+    code != @host.client_authored_program_structure_problem &&
+    !(@host.client_submission_problem_evidence(code) is NoneRequired) else {
+    return Some(() => (problem, None))
+  }
+  if environment.source is None {
+    let report = (evidence.authored_report)(terminal, code, true)
+    return Some(() => (problem, report))
+  }
+  if code == "ClientProgramInvalidInput" &&
+    (evidence.original_file_input_visible)(terminal, code) {
+    return Some(() => {
+      ((@host.client_authored_query_input_problem, "invalid_input"), None)
+    })
+  }
+  if environment.source.bind(source => source.resident()) is Some(_) &&
+    @host.client_submission_problem_after_source_visibility(problem)
+    is Some(disclosed) &&
+    (evidence.authored_report)(terminal, code, false) is Some(_) {
+    return Some(() => {
+      (
+        if (evidence.current_source_aliases_visible)() {
+          disclosed
+        } else {
+          problem
+        },
+        None,
+      )
+    })
+  }
+  Some(() => (problem, None))
 }
 
 ///|

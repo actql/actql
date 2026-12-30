@@ -246,7 +246,7 @@ async fn InstalledLocalSubmission::run_file_effect(
           problem,
           unclaimed=None,
         )
-      Err(_) => return Err(UnsupportedProfile)
+      Err(issue) => return Err(EffectCompilation(issue))
     }
     let mock = route is Some(MockRoute)
     let models = if route is None {
@@ -318,14 +318,14 @@ async fn InstalledLocalSubmission::run_file_effect(
           problem,
           unclaimed=None,
         )
-      Err(_) => return Err(UnsupportedProfile)
+      Err(issue) => return Err(EffectCompilation(issue))
     }
     let query_contracts = if registered_inputs is Some(_) ||
       source_inputs.is_empty() {
       None
     } else {
       require_installed_local_submission(
-        runtime.query_contract_assets().map_err(_ => Environment),
+        runtime.query_contract_assets().map_err(issue => OriginalRuntime(issue)),
       )
     }
     let (work, managed) = require_installed_local_submission(
@@ -526,15 +526,7 @@ async fn InstalledLocalSubmission::run_file_effect(
 fn installed_local_file_effect_model_plan_issue(
   issue : @installed_host.NativeLocalFileEffectModelPlanIssue,
 ) -> InstalledLocalSubmissionIssue {
-  match issue {
-    Configuration(cause)
-    | Selection(ModelHttpInstallation(cause) | ModelHttpBinding(cause)) =>
-      ModelWork(Transport(cause))
-    Graph(cause) => Compilation(cause)
-    Bounds => PublicationUnavailable
-    Unsupported | Selection(ModelHttpOccurrence | ModelHttpSelection) =>
-      UnsupportedProfile
-  }
+  EffectModelPlan(issue)
 }
 
 ///|

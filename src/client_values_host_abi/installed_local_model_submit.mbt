@@ -26,7 +26,10 @@ fn InstalledLocalSubmission::prepare_original_model_request(
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
   self.model.evaluation = owner.evaluation
   let query_contracts = if readers is Some(_) {
-    runtime.query_contract_assets().to_option().bind(value => value)
+    match runtime.query_contract_assets() {
+      Ok(original) => original
+      Err(issue) => return Err(OriginalRuntime(issue))
+    }
   } else {
     None
   }
@@ -76,13 +79,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
       body,
       prepared,
       original => self.body = original,
-    ).map_err(issue => {
-      match issue {
-        @installed_host.ModelPlanBodyReturn(issue) => RequestBody(issue)
-        @installed_host.ModelPlanRequest(issue) => Request(issue)
-        @installed_host.ModelPlanUnavailable => UnsupportedProfile
-      }
-    })
+    ).map_err(issue => ModelPlanBorrow(issue))
   })
   selected.bind(occurrences => {
     let limits = @host.client_local_model_task_limits()
@@ -159,13 +156,7 @@ fn InstalledLocalSubmission::prepare_original_model_plan(
           }
         })
       },
-      issue => {
-        match issue {
-          @installed_host.GraphPlan(cause) => Compilation(cause)
-          @installed_host.GraphBounds(cause) => ModelWork(Model(cause))
-          @installed_host.GraphCapacity => PublicationUnavailable
-        }
-      },
+      issue => ModelGraph(issue),
       issue => ModelWork(Transport(issue)),
       issue => Compilation(issue),
     )

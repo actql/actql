@@ -97,6 +97,15 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Compilation(@client.ClientRequestProgramPlanIssue)
   UnsupportedProfile
   PureInputs(@installed_host.NativeLocalInstalledPureInputsIssue)
+  OriginalRuntime(@installed_host.NativeLocalPackagedRuntimeIssue)
+  EffectCompilation(@installed_host.NativeLocalEffectCompilationIssue)
+  EffectModelPlan(@installed_host.NativeLocalFileEffectModelPlanIssue)
+  ModelPlanBorrow(@installed_host.NativeLocalModelPlanBorrowIssue)
+  ModelGraph(@installed_host.NativeModelRequestGraphIssue)
+  ModelSourceRead(@installed_host.NativeLocalAdoptionIssue)
+  ModelSourceReaderMissing
+  ComputationCompilation(@installed_host.NativeLocalComputationCompilationIssue)
+  ComputationAdmission(@installed_host.NativeLocalComputationRequestIssue)
   Journal(@installed_host.NativeLocalAdoptionIssue)
   DebugControl(@host.ClientCombinedDebugResumeIssue)
   Reference(@installed_host.NativeClientRunJournalIssue)
@@ -584,12 +593,10 @@ async fn InstalledLocalSubmission::prepare(
   (
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation?,
-    @installed_host.NativeLocalInstalledPureInputs?,
-    @installed_host.NativeLocalInstalledPureInputsIssue?,
-    (
-      @client.ClientLocalRequirementsIssue,
-      @client.ClientLocalInitialRequirementsRefusal,
-    )?,
+    Result[
+      @installed_host.NativeLocalInstalledPureInputs,
+      @installed_host.NativeLocalInstalledPureInputsIssue,
+    ]?,
   ),
   InstalledLocalSubmissionIssue,
 ] noraise {
@@ -672,41 +679,34 @@ async fn InstalledLocalSubmission::prepare(
         self.scope.leave().map_err(issue => RequestScope(issue)),
       )
       self.entered = false
-      return Ok((prepared, None, None, None, None))
+      return Ok((prepared, None, None))
     }
     guard @installed_host.native_client_submitted_preparation(prepared)
       is Computation(program) &&
       authoring is Some((normalization, authoring)) else {
       return Err(UnsupportedProfile)
     }
-    let (selected, unavailable_model_inputs, problem) = match
-      journal.select_original_submission_inputs(
-        program,
-        source,
-        file_sources,
-        Some(normalization),
-        contracts,
-        assets,
-        installation.request_limits,
-        model_route=owner.selected_pure_model_route(journal),
-        use_supplied_runtime_budget=true,
-        source_free_max_work=installation.source_free.bind(values => {
-          values.max_work
-        }),
-        site~,
-        project=self.file,
-      ) {
-      Ok(value) => (Some(value), None, None)
-      Err(ModelSourceUnavailable(_) as issue) => (None, Some(issue), None)
-      Err(InitialRefusal(issue, refusal)) =>
-        (None, None, Some((issue, refusal)))
-      Err(issue) => return Err(PureInputs(issue))
-    }
+    let selected = journal.select_original_submission_inputs(
+      program,
+      source,
+      file_sources,
+      Some(normalization),
+      contracts,
+      assets,
+      installation.request_limits,
+      model_route=owner.selected_pure_model_route(journal),
+      use_supplied_runtime_budget=true,
+      source_free_max_work=installation.source_free.bind(values => {
+        values.max_work
+      }),
+      site~,
+      project=self.file,
+    )
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
     )
     self.entered = false
-    Ok((prepared, Some(authoring), selected, unavailable_model_inputs, problem))
+    Ok((prepared, Some(authoring), Some(selected)))
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -731,15 +731,7 @@ fn InstalledLocalSubmission::compile_computation_request(
       self.body,
       body => self.body = body,
       terminal_policy~,
-    ).map_err(issue => {
-      match issue {
-        TerminalResultPolicyRequired => PublicationUnavailable
-        TerminalCompilation(cause) =>
-          installed_local_terminal_request_issue(cause)
-        ValuesCompilation(Limits(cause) | Plan(cause)) => Compilation(cause)
-        ValuesCompilation(Run(cause)) => Managed(cause)
-      }
-    })
+    ).map_err(issue => ComputationCompilation(issue))
   })
 }
 
@@ -1210,18 +1202,7 @@ fn installed_local_computation_request_issue(
   if issue.submission_refusal() is Some(problem) {
     return AdoptionRefusal(problem)
   }
-  match issue {
-    ComputationTerminalRequest(cause) =>
-      installed_local_terminal_request_issue(cause)
-    ComputationCaptureRequest(BodyReturn(cause)) => RequestBody(cause)
-    ComputationCaptureRequest(Run(cause)) => Managed(cause)
-    ComputationValuesRequest(
-      Limits(cause)
-      | Plan(@client.Preparation(_) as cause),
-    ) => Compilation(cause)
-    ComputationValuesRequest(Plan(_)) => PublicationUnavailable
-    ComputationValuesRequest(Run(cause)) => Managed(cause)
-  }
+  ComputationAdmission(issue)
 }
 
 ///|
@@ -1242,15 +1223,16 @@ async fn InstalledLocalSubmission::run_computation(
   submitted : InstalledLocalSubmissionReference,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   authoring : @host.ClientAuthoringContextPreparation?,
-  selected : @installed_host.NativeLocalInstalledPureInputs?,
+  inputs : Result[
+    @installed_host.NativeLocalInstalledPureInputs,
+    @installed_host.NativeLocalInstalledPureInputsIssue,
+  ]?,
   environment : @checked.CheckEnvironment,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings]?,
-  unavailable_model_inputs : @installed_host.NativeLocalInstalledPureInputsIssue?,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
   scope : String,
   now : Double,
-  input_refusal~ : @client.ClientLocalInitialRequirementsRefusal? = None,
   approved_preparation~ : @installed_host.NativeLocalApprovedPreparation? = None,
   adopted_sources~ : @installed_host.NativeLocalInstalledSources? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
@@ -1260,34 +1242,83 @@ async fn InstalledLocalSubmission::run_computation(
   }
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
-  let preparation_refusal = if unavailable_model_inputs
-    is Some(ModelSourceUnavailable(route) as original_issue) {
+  let cooperative_read = registration => {
+    @engine.installed_engine_read(physical.engine, registration)
+  }
+  let (selected, model, preparation_refusal, model_failure) = if inputs
+    is Some(inputs) {
     guard @installed_host.native_client_submitted_preparation(preparation)
       is Computation(prepared) else {
       return Err(Configuration)
     }
-    // A checked Model occurrence can establish a refusal before a physical
-    // Source is selected. Retain the Source issue if Model preparation succeeds.
-    match
-      self.prepare_original_model_plan(
-        journal,
-        runtime,
-        owner,
-        configured.unwrap_or([][:]),
-        route,
-        input,
-        prepared,
-        runtime_assets.1,
-      ) {
-      Err(ModelWork(Transport(cause))) if cause.preparation_refusal_problem()
-        is Some(problem) => Some(@installed_host.PreparedInput(policy, problem))
-      Err(issue) => return Err(issue)
-      Ok(_) => return Err(PureInputs(original_issue))
+    let prepared = @installed_host.prepare_native_local_pure_submission(
+      inputs,
+      (route, candidate) => {
+        guard candidate is Ok(source) else {
+          return self
+            .prepare_original_model_plan(
+              journal,
+              runtime,
+              owner,
+              configured.unwrap_or([][:]),
+              route,
+              input,
+              prepared,
+              runtime_assets.1,
+            )
+            .map(_ => None)
+        }
+        self.file
+        .model_request_readers(
+          source,
+          adopted_sources,
+          journal,
+          cooperative=Some(cooperative_read),
+        )
+        .map_err(issue => ModelSourceRead(issue))
+        .bind(readers => {
+          if source is Some(_) && readers is None {
+            return Err(ModelSourceReaderMissing)
+          }
+          self
+          .prepare_original_model_request(
+            journal,
+            runtime,
+            owner,
+            configured.unwrap_or([][:]),
+            route,
+            environment,
+            input,
+            prepared,
+            runtime_assets.1,
+            source,
+            readers,
+          )
+          .map(value => Some(value))
+        })
+      },
+    )
+    match prepared {
+      Ok((selected, model)) =>
+        (Some(selected), model.bind(value => value), None, None)
+      Err(InputsRefused(InitialRefusal(_, refusal))) =>
+        (
+          None,
+          None,
+          Some(@installed_host.InitialInput(policy, refusal.problem())),
+          None,
+        )
+      Err(InputsRefused(issue)) => return Err(PureInputs(issue))
+      Err(ModelPreparationFailed(ModelWork(Transport(cause)), _)) if approved_preparation
+        is None &&
+        cause.preparation_refusal_problem() is Some(problem) =>
+        (None, None, Some(@installed_host.PreparedInput(policy, problem)), None)
+      Err(ModelPreparationFailed(issue, Some(inputs))) =>
+        (Some(inputs), None, None, Some(issue))
+      Err(ModelPreparationFailed(issue, None)) => return Err(issue)
     }
   } else {
-    input_refusal.map(refusal => {
-      @installed_host.InitialInput(policy, refusal.problem())
-    })
+    (None, None, None, None)
   }
   try {
     let outcome = journal.begin_prepared_local_submission(
@@ -1398,6 +1429,9 @@ async fn InstalledLocalSubmission::run_computation(
         return Err(Journal(issue))
       Err(Recovery(issue)) => return Err(issue)
     }
+    if model_failure is Some(issue) {
+      return Err(issue)
+    }
     let reference = @installed_host.native_client_submitted_intent_reference(
       original,
     )
@@ -1451,54 +1485,6 @@ async fn InstalledLocalSubmission::run_computation(
           None => Err(PublicationUnavailable)
         }
       })
-    }
-    let cooperative_read = registration => {
-      @engine.installed_engine_read(physical.engine, registration)
-    }
-    let model = if selected is Some(Model(route, source)) {
-      guard self.file.model_request_readers(
-          source,
-          adopted_sources,
-          journal,
-          cooperative=Some(cooperative_read),
-        )
-        is Ok(readers) &&
-        (source is None || readers is Some(_)) else {
-        return Err(Environment)
-      }
-      match
-        self.prepare_original_model_request(
-          journal,
-          runtime,
-          owner,
-          configured.unwrap_or([][:]),
-          route,
-          environment,
-          input,
-          prepared,
-          runtime_assets.1,
-          source,
-          readers,
-        ) {
-        Ok(value) => Some(value)
-        Err(ModelWork(Transport(cause)) as issue) => {
-          guard cause.preparation_refusal_problem() is Some(problem) else {
-            return Err(issue)
-          }
-          return installed_local_record_preparation_refusal(
-            journal,
-            policy,
-            original,
-            submitted,
-            scope,
-            problem,
-            unclaimed=None,
-          )
-        }
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      None
     }
     let file_input = fn(
       normalization : @host.ClientLocalNormalization,
@@ -2533,45 +2519,23 @@ async fn run_installed_local_submission(
             None
           }
         }
-        let checked_order_visible = prepared
-          is Err(Preparation(Request(CheckOutcome(Rejected(_))))) &&
-          submission.parent is Some(parent) &&
-          checked_site_visibility() is Some(visible) &&
-          @client.original_checked_input_visible(
-            parent,
-            Some(visible),
-            structured_order=true,
-          )
-        let refusal = match (checked_order_visible, prepared) {
-          (false, Err(Preparation(issue))) =>
-            issue.confirmed_problem(context, checked_input_visible=() => {
-              guard submission.parent is Some(parent) else { return false }
-              @client.original_checked_input_visible(
-                parent,
-                checked_site_visibility(),
-              )
-            })
-          _ => None
-        }
-        // Authored diagnostics use the same visibility as ordinary Check.
-        let (refusal, refusal_report) = if prepared
-          is Err(Preparation(StructuralRefusal(structure))) &&
-          refusal is Some((code, _)) &&
-          code == @host.client_authored_program_structure_problem {
-          (
-            refusal,
-            original.structural_submit_refusal_report(
-              submission, input, scope, environment, publication_wire, structure,
-            ),
-          )
-        } else if prepared is Err(Preparation(Request(terminal))) &&
-          refusal is Some((code, _)) &&
-          code != @host.client_authored_program_structure_problem &&
-          !(@host.client_submission_problem_evidence(code) is NoneRequired) {
-          match context.source {
-            None =>
-              (
-                refusal,
+        let confirmed = match prepared {
+          Err(Preparation(issue)) =>
+            issue.confirmed_problem(context, {
+              checked_input_visible: structured => {
+                guard submission.parent is Some(parent) else { return false }
+                @client.original_checked_input_visible(
+                  parent,
+                  checked_site_visibility(),
+                  structured_order=structured,
+                )
+              },
+              structural_report: structure => {
+                original.structural_submit_refusal_report(
+                  submission, input, scope, environment, publication_wire, structure,
+                )
+              },
+              authored_report: (terminal, code, for_reply) => {
                 original.authored_submit_refusal_report(
                   submission,
                   input,
@@ -2580,24 +2544,12 @@ async fn run_installed_local_submission(
                   publication_wire,
                   terminal,
                   code,
-                  for_reply=true,
-                ),
-              )
-            Some(source) if source.resident() is Some(_) &&
-              refusal.bind(
-                @host.client_submission_problem_after_source_visibility,
-              )
-              is Some(_) =>
-              (
-                refusal,
-                original.authored_submit_refusal_report(
-                  submission, input, scope, environment, publication_wire, terminal,
-                  code,
-                ),
-              )
-            Some(source) if source.declared_file() is Some(_) &&
-              code == "ClientProgramInvalidInput" => {
-              let visible = submission.parent is Some(owner) &&
+                  for_reply~,
+                )
+              },
+              original_file_input_visible: (terminal, code) => {
+                submission.parent is Some(owner) &&
+                submission.file.declared_sources() is Some(_) &&
                 @client.reserve_request_native_static_observation(
                   owner, input, publication_wire, 0L,
                 )
@@ -2611,70 +2563,32 @@ async fn run_installed_local_submission(
                   code,
                 )
                 is Some(_)
-              // The durable reply carries the input category. Do not give its
-              // first delivery a report that lookup cannot read back.
-              (
-                if visible {
-                  Some(
-                    (@host.client_authored_query_input_problem, "invalid_input"),
-                  )
-                } else {
-                  refusal
-                },
-                None,
-              )
-            }
-            _ => (refusal, None)
-          }
-        } else {
-          (refusal, None)
+              },
+              current_order_visible: () => {
+                policy.site_diagnostic_visibility_current(journal, scope)
+              },
+              current_source_aliases_visible: () => {
+                guard context.source is Some(source) else { return false }
+                let visible = policy.source_diagnostic_visibility(journal)
+                source.catalog_aliases_visible(reference => {
+                  visible(connection, reference)
+                })
+              },
+            })
+          _ => None
         }
-        if prepared is Err(_) || prepared is Ok((_, _, _, _, Some(_))) {
+        if prepared is Err(_) ||
+          prepared is Ok((_, _, Some(Err(InitialRefusal(_, _))))) {
           require_installed_local_submission(submission.close_request())
         }
         let resumed = journal
           .resume_original_read_after_preparation()
           .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        if resumed is Ok(_) && checked_order_visible {
-          let problem = if policy.site_diagnostic_visibility_current(
-              journal, scope,
-            ) {
-            (
-              @host.client_authored_query_refusal_code(
-                "ClientProgramOrderUnresolved",
-              ),
-              "operation_failed",
-            )
-          } else {
-            ("ClientProgramRejected", "operation_failed")
-          }
-          return record_preparation_refusal(problem, None)
+        if resumed is Ok(_) && confirmed is Some(project) {
+          let (problem, report) = project()
+          return record_preparation_refusal(problem, report)
         }
-        if resumed is Ok(_) && refusal is Some(problem) {
-          let (problem, refusal_report) = if context.source is Some(source) &&
-            source.resident() is Some(_) &&
-            @host.client_submission_problem_after_source_visibility(problem)
-            is Some(disclosed_problem) {
-            let visible = policy.source_diagnostic_visibility(journal)
-            let disclosed = refusal_report is Some(_) &&
-              source.catalog_aliases_visible(reference => {
-                visible(connection, reference)
-              })
-            // Lookup can reproduce the admitted category without reopening the
-            // Catalog. The diagnostic from the complete publication stays private.
-            (if disclosed { disclosed_problem } else { problem }, None)
-          } else {
-            (problem, refusal_report)
-          }
-          return record_preparation_refusal(problem, refusal_report)
-        }
-        let (
-          preparation,
-          authoring,
-          selected,
-          unavailable_model_inputs,
-          input_problem,
-        ) = require_installed_local_submission(
+        let (preparation, authoring, inputs) = require_installed_local_submission(
           prepared.bind(value => resumed.map(_ => value)),
         )
         match
@@ -2691,15 +2605,13 @@ async fn run_installed_local_submission(
             submitted,
             preparation,
             authoring,
-            selected,
+            inputs,
             environment,
             configured,
-            unavailable_model_inputs,
             physical,
             yield_turn,
             scope,
             now,
-            input_refusal=input_problem.map(pair => pair.1),
             adopted_sources=context.source,
           ) {
           Err(Journal(Journal(RequestCancelled))) =>
@@ -2963,23 +2875,6 @@ fn InstalledLocalSubmission::retain_publication_stage(
     CommitObserved(SaveCancellationCleanupPending | SaveRefused(_)) =>
       self.terminal_save = Unpublished
     _ => ()
-  }
-}
-
-///|
-fn installed_local_terminal_request_issue(
-  issue : @installed_host.NativeLocalTerminalRequestIssue,
-) -> InstalledLocalSubmissionIssue {
-  match issue {
-    TerminalRequestLimits(original)
-    | TerminalRequestGraph(original)
-    | TerminalRequestCompilation(original) => Compilation(original)
-    TerminalRequestBody(original) | TerminalRequestComplete(original) =>
-      Request(original)
-    TerminalRequestBodyReturn(original) => RequestBody(original)
-    TerminalRequestRun(original) => Managed(original)
-    TerminalRequestOriginal | TerminalRequestCeiling | TerminalRequestPlan =>
-      PublicationUnavailable
   }
 }
 

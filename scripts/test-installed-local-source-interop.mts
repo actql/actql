@@ -79,7 +79,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || selection === '--lookup-model-egress' || selection === '--joined-https-model-lease' ||
+    selection === '--project-model-approval' || selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal' || selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
@@ -4945,12 +4945,12 @@ async function runPhase() {
 try {await runPhase();} finally {await client.close();}
 `;
 
-const lookupModelEgressSdk = String.raw`
+const installedModelPreparationRefusalSdk = String.raw`
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [project, program, receipt, phase] = process.argv.slice(1);
+const [project, program, receipt, phase, expectedPhase] = process.argv.slice(1);
 process.chdir(project);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
@@ -4964,23 +4964,28 @@ try {
     const submissionRef = client.newSubmission({nonce: 'lookup-model-egress-sdk'});
     const source = await readFile(program, 'utf8');
     await assert.rejects(client.startSource(source, {format: 'aql', submissionRef}), error => {
-      assert.equal(error.code, 'SubmissionPreparationFailed');
-      const outcome = error.outcome;
-      assert.equal(outcome.kind, 'preparation_failed');
-      assert.deepEqual(outcome.problem, expected);
-      assert.deepEqual(outcome.submissionRef, submissionRef);
-      assert.equal(outcome.admission, undefined);
+      if (expectedPhase === 'preparing') {
+        assert.equal(error.code, 'SubmissionUnknown');
+        assert.equal(error.cause?.code, 'ClientHostFailure');
+      } else {
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        const outcome = error.outcome;
+        assert.equal(outcome.kind, expectedPhase);
+        assert.deepEqual(outcome.problem, expected);
+        assert.deepEqual(outcome.submissionRef, submissionRef);
+        assert.equal(outcome.admission, undefined);
+      }
       return true;
     });
     await writeFile(receipt, JSON.stringify(submissionRef), {flag: 'wx'});
   } else {
     const reference = JSON.parse(await readFile(receipt, 'utf8'));
     const outcome = await client.lookupSubmission(reference);
-    assert.equal(outcome.kind, 'preparation_failed');
-    assert.deepEqual(outcome.problem, expected);
+    assert.equal(outcome.kind, expectedPhase);
+    assert.deepEqual(outcome.problem, expectedPhase === 'preparation_failed' ? expected : undefined);
     assert.deepEqual(outcome.submissionRef, reference);
     assert.equal(outcome.admission, undefined);
-    console.log(JSON.stringify(outcome.problem));
+    console.log(JSON.stringify({phase: outcome.kind, problem: outcome.problem}));
   }
   assert.equal(physicalStarts, 0);
 } finally {
@@ -4988,18 +4993,26 @@ try {
 }
 `;
 
-async function checkLookupModelEgress(root: string, endpoint: string, certificate: string, installer: string) {
-  const project = join(root, 'lookup-model-egress');
-  const home = join(root, 'home-lookup-model-egress');
+type ModelPreparationRefusalCase = 'lookup-model-egress' | 'model-store-graph-refusal';
+
+async function checkInstalledModelPreparationRefusal(root: string, endpoint: string, certificate: string,
+  installer: string, scenario: ModelPreparationRefusalCase) {
+  const project = join(root, scenario);
+  const home = join(root, 'home-' + scenario);
+  const egress = scenario === 'lookup-model-egress';
+  const expectedPhase = egress ? 'preparation_failed' : 'preparing';
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
   await writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1'}), {flag: 'wx'});
+  const runtime = await realpath(join(localNode, '_build/local-runtime'));
+  const nativeCli = join(platformPackage, 'bin/actql-native-client');
   const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
-    ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
+    ACTQL_TEST_NATIVE_LOCAL_CLI: nativeCli};
+  const nativeEnv = {...env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
   await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, 'direct-project', certificate,
-    'lookup-file-store', platformPackage], {cwd: consumer, env, timeout: 30000});
-  const program = join(project, 'lookup.aql');
-  await writeFile(program, [
+    egress ? 'lookup-file-store' : 'csv-file-store', runtime], {cwd: consumer, env, timeout: 30000});
+  const program = join(project, 'original.aql');
+  await writeFile(program, (egress ? [
     'SELECT f.path AS id, f.path AS text, c.content AS original, f.path AS tag',
     'FROM LIST_FILES(local) AS f',
     'JOIN local.contents AS c USING (resource, version)',
@@ -5007,37 +5020,47 @@ async function checkLookupModelEgress(root: string, endpoint: string, certificat
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id, tag, original) AS assessment',
     '|> SELECT id, tag, original, assessment.outcome AS outcome, assessment.value AS value',
     '|> RESULT answer;',
-  ].join('\n'));
-  const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
+  ] : [
+    "SELECT 'key-a' AS id, 'alpha' AS text",
+    '|> ASSERT UNIQUE BY (id)',
+    '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
+    '|> SELECT assessment.outcome AS outcome',
+    "|> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)",
+    '|> RESULT answer',
+    '|> EFFECT STORE destination.files SET (path = name, content = content)',
+  ]).join('\n'));
+  const native = (...args: string[]) => execFileAsync(nativeCli, ['--mode', 'local', '--config-root',
     join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
-  {cwd: project, env, timeout: 30000});
-  const issued = await native('new-submission', '--request-id', 'lookup-model-egress-cli');
+  {cwd: project, env: nativeEnv, timeout: 30000});
+  const issued = await native('new-submission', '--request-id', scenario + '-cli');
   await writeFile(join(project, 'cli-submission.json'), issued.stdout, {flag: 'wx'});
   const selector = ['--submission-ref-file', 'cli-submission.json'];
   const cliStart = native('run', '--format', 'aql', '--program-file', basename(program), '--json',
-    ...selector, '--operation-attempt-id', 'lookup-model-egress-cli');
+    ...selector, '--operation-attempt-id', scenario + '-cli');
   await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
     assert.equal(error.code, 1);
     assert.equal(error.stdout, '');
-    assert.match(error.stderr, /ACTQL_E_EGRESS_PROVENANCE_UNKNOWN/u);
+    assert.match(error.stderr, egress ? /ACTQL_E_EGRESS_PROVENANCE_UNKNOWN/u : /LocalOriginalModelGraphUnavailable/u);
     return true;
   });
   const cliCold = native('lookup-submission', ...selector);
   const cliSaved = JSON.parse((await cliCold).stdout);
   assert(cliStart.child.pid && cliCold.child.pid && cliStart.child.pid !== cliCold.child.pid);
-  assert.equal(cliSaved.phase, 'preparation_failed');
+  assert.equal(cliSaved.phase, expectedPhase);
   assert.deepEqual(cliSaved.submissionRef, JSON.parse(issued.stdout));
   assert.equal(cliSaved.ref, undefined);
 
   const sdkReceipt = join(project, 'sdk-submission.json');
   const sdk = (phase: 'submit' | 'cold') => execFileAsync(process.execPath, ['--input-type=module', '-e',
-    lookupModelEgressSdk, project, program, sdkReceipt, phase], {cwd: consumer, env, timeout: 30000});
+    installedModelPreparationRefusalSdk, project, program, sdkReceipt, phase, expectedPhase], {cwd: consumer, env, timeout: 30000});
   const sdkStart = sdk('submit');
   await sdkStart;
   const sdkCold = sdk('cold');
-  const sdkProblem = JSON.parse((await sdkCold).stdout);
+  const sdkSaved = JSON.parse((await sdkCold).stdout);
   assert(sdkStart.child.pid && sdkCold.child.pid && sdkStart.child.pid !== sdkCold.child.pid);
-  assert.deepEqual(cliSaved.problem, sdkProblem);
+  assert.equal(cliSaved.phase, sdkSaved.phase);
+  assert.deepEqual(cliSaved.problem, sdkSaved.problem);
+  assert.deepEqual(await readdir(join(project, 'destination')), []);
 
   const database = new DatabaseSync(join(project, localSqliteFormat.storeLocation.stateDirectory,
     localSqliteFormat.storeLocation.journalDatabaseFile), {readOnly: true});
@@ -5046,11 +5069,11 @@ async function checkLookupModelEgress(root: string, endpoint: string, certificat
   } finally {
     database.close();
   }
-  return {lookupModelEgress: sdkProblem, savedPhase: cliSaved.phase, runs: 0,
+  return {scenario, problem: sdkSaved.problem, savedPhase: cliSaved.phase, runs: 0,
     cliColdPid: cliCold.child.pid, sdkColdPid: sdkCold.child.pid};
 }
 
-async function checkProjectModelApproval(lookupEgressOnly = false) {
+async function checkProjectModelApproval(refusalCase?: ModelPreparationRefusalCase) {
   const scenario = 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
@@ -5079,8 +5102,8 @@ async function checkProjectModelApproval(lookupEgressOnly = false) {
   await listening;
   try {
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
-    if (lookupEgressOnly) {
-      report.push(await checkLookupModelEgress(root, endpoint, certificate, installer));
+    if (refusalCase) {
+      report.push(await checkInstalledModelPreparationRefusal(root, endpoint, certificate, installer, refusalCase));
       assert.deepEqual({modelSends, restGets}, {modelSends: 0, restGets: 0});
       assert.ifError(failure);
       return;
@@ -5981,8 +6004,8 @@ try {
     await checkJoinedHttpsSecondLease(modelContext);
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
-  } else if (selection === '--lookup-model-egress') {
-    await checkProjectModelApproval(true);
+  } else if (selection === '--lookup-model-egress' || selection === '--model-store-graph-refusal') {
+    await checkProjectModelApproval(selection === '--lookup-model-egress' ? 'lookup-model-egress' : 'model-store-graph-refusal');
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {

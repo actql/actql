@@ -2182,6 +2182,15 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Compilation(@client_local_host.ClientRequestProgramPlanIssue)
   UnsupportedProfile
   PureInputs(@client_host.NativeLocalInstalledPureInputsIssue)
+  OriginalRuntime(@client_host.NativeLocalPackagedRuntimeIssue)
+  EffectCompilation(@client_host.NativeLocalEffectCompilationIssue)
+  EffectModelPlan(@client_host.NativeLocalFileEffectModelPlanIssue)
+  ModelPlanBorrow(@client_host.NativeLocalModelPlanBorrowIssue)
+  ModelGraph(@client_host.NativeModelRequestGraphIssue)
+  ModelSourceRead(@client_host.NativeLocalAdoptionIssue)
+  ModelSourceReaderMissing
+  ComputationCompilation(@client_host.NativeLocalComputationCompilationIssue)
+  ComputationAdmission(@client_host.NativeLocalComputationRequestIssue)
   Journal(@client_host.NativeLocalAdoptionIssue)
   DebugControl(@run_publication_host.ClientCombinedDebugResumeIssue)
   Reference(@client_host.NativeClientRunJournalIssue)

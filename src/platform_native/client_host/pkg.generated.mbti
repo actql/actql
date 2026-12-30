@@ -606,6 +606,8 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
 
 pub fn prepare_native_local_project_http_configuration(@run_publication_host.ClientProjectConnections, Int32, String, (Int64, Int64) -> Bool, definition? : String?, transform? : ((String) -> String?)?, restoring? : Bool) -> Result[NativeLocalProjectHttpConfiguration, NativeLocalProjectHttpConfigurationIssue]
 
+pub fn[Model, Failure] prepare_native_local_pure_submission(Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue], (NativeLocalModelRoute, Result[NativeLocalModelSource?, NativeLocalInstalledPureInputsIssue]) -> Result[Model, Failure] raise?) -> Result[(NativeLocalInstalledPureInputs, Model?), NativeLocalPurePreparationIssue[Failure]] raise?
+
 pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], durability? : @run_publication_host.ClientJournalDurability, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool, runtime? : NativeLocalPackagedRuntime?) -> NativeLocalRetainedProductOpening
 
 pub fn prepare_native_local_values_submission_identity(@run_publication_host.PreparedClientProgram, String, NativeClientSubmissionReference) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
@@ -1553,7 +1555,7 @@ pub(all) enum NativeClientSubmittedPreparationIssue {
   RequestAuthoring(@client_local_host.ClientRequestAuthoringIssue)
   RequestBranchUnavailable
 }
-pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(Self, NativeLocalAdoptedRequestEnvironment, checked_input_visible? : () -> Bool) -> (String, String)?
+pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(Self, NativeLocalAdoptedRequestEnvironment, NativeLocalPreparationProblemEvidence) -> (() -> ((String, String), @json.Json?))?
 
 pub enum NativeClientSubmittedRequestBody {
   Program(@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram])
@@ -3873,6 +3875,15 @@ pub(all) enum NativeLocalPreparationIssue {
   Journal(NativeClientRunJournalIssue)
 }
 
+pub(all) struct NativeLocalPreparationProblemEvidence {
+  checked_input_visible : (Bool) -> Bool
+  structural_report : (@client_local_host.ClientRequestStructuralRefusal) -> @json.Json?
+  authored_report : (@client_local_host.ClientRequestTerminalIssue, String, Bool) -> @json.Json?
+  original_file_input_visible : (@client_local_host.ClientRequestTerminalIssue, String) -> Bool
+  current_order_visible : () -> Bool
+  current_source_aliases_visible : () -> Bool
+}
+
 pub(all) enum NativeLocalPreparationRawReadIssue {
   UnavailableOriginalGrant
   UnavailableOriginalTarget
@@ -3995,6 +4006,11 @@ pub(all) enum NativeLocalPublisherBindingIssue {
   SelectionMismatch
   AuthorizationDenied
   OriginalOperation(NativeLocalPublisherBindingIssue?, NativeLocalStoreOperationIssue)
+}
+
+pub enum NativeLocalPurePreparationIssue[Failure] {
+  InputsRefused(NativeLocalInstalledPureInputsIssue)
+  ModelPreparationFailed(Failure, NativeLocalInstalledPureInputs?)
 }
 
 pub(all) struct NativeLocalPureRunInputs[Failure] {
