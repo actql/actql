@@ -248,6 +248,9 @@ fn decode_envelope(
   }
   let preparation : ProgramPreparationState = {
     operations: 0,
+    input_slots: 0,
+    serializations: 0,
+    model_steps: 0,
     effect_members: 0,
     results: 0,
     external_inputs: 0,
@@ -341,6 +344,7 @@ fn decode_envelope(
       Err(issue) => raise Abort(Decode(issue))
     }
     preparation.operations += original_step_views.length()
+    preparation.input_slots += input_names.length()
     preparation.external_inputs += input_names.length() - imports.length()
     if !prefix {
       for step in original_step_views {
@@ -420,6 +424,9 @@ fn decode_envelope(
     source_usage,
     preparation: {
       operations: preparation.operations,
+      input_slots: preparation.input_slots,
+      serializations: preparation.serializations,
+      model_steps: preparation.model_steps,
       effect_members: preparation.effect_members,
       results: preparation.results + exports.length(),
       external_inputs: preparation.external_inputs,

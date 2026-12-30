@@ -52,10 +52,10 @@ test "generic Program container owner preserves the independent one-stage vector
     Some({
       record_headers: 32L,
       reference_slots: 146L,
-      scalar_words: 47L,
+      scalar_words: 50L,
       shallow_record_headers: 7L,
       shallow_reference_slots: 28L,
-      shallow_scalar_words: 4L,
+      shallow_scalar_words: 7L,
     }),
   )
   for
@@ -102,10 +102,10 @@ test "generic Program construction covers multiple imports and public Results be
     Some({
       record_headers: 83L,
       reference_slots: 350L,
-      scalar_words: 119L,
+      scalar_words: 122L,
       shallow_record_headers: 22L,
       shallow_reference_slots: 69L,
-      shallow_scalar_words: 12L,
+      shallow_scalar_words: 15L,
     }),
   )
   assert_true(
@@ -142,5 +142,6 @@ test "generic Program constructor linear count limits stay representable" {
   let result = program_container_construction_extent(extent).unwrap()
   assert_eq(result.record_headers, 68719476708L)
   assert_eq(result.reference_slots, 294205259660L)
-  assert_eq(result.scalar_words, 96636764119L)
+  // The source census contributes three words for the whole Program.
+  assert_eq(result.scalar_words, 96636764119L + 3L)
 }

@@ -50,3 +50,80 @@ fn closed_values_sort_scratch_layout(
     owned_wire_bytes: 0L,
   })
 }
+
+///|
+/// The checked source census is available before constructing the new backing.
+/// Split and retained task graphs borrow the same index. Only their reference
+/// to it is charged separately. The walk's temporary maps never escape it.
+fn serialization_topology_capacity(
+  program : @syntax.ProgramPreparationData,
+  stages : Int32,
+  graph_work : Int32,
+) -> (Int64, Int64)? {
+  let stages = stages.to_int64()
+  let serializers = program.serializations.to_int64()
+  let models = program.model_steps.to_int64()
+  // Each occupied producer slot costs work in the existing walk. Counting all
+  // possible original pairs up to that same work also bounds partial graphs.
+  let producers = Int64::min(
+    serializers * models,
+    Int64::max(0L, graph_work.to_int64()),
+  )
+  let growing_arrays = Int64::min(stages, serializers) +
+    Int64::min(serializers, producers)
+  let arrays = stages + serializers
+  // Prepared owns one scalar Array per Stage. The shared DAG index holds one
+  // key and one producer Array per serializer. The coordinates own two words.
+  guard @shape.reference_array_retained_extent(
+      arrays,
+      8L * growing_arrays + 2L * (serializers + producers),
+    )
+    is Some(array) &&
+    @shape.map_retained_extent(1L, 8L + 4L * serializers, serializers)
+    is Some(index) &&
+    @shape.add_collection_construction_extents(array, index) is Some(held) &&
+    @execution.preparation_representation_cost({
+      record_headers: held.record_headers + serializers + producers,
+      reference_slots: held.reference_slots + stages + 1L,
+      scalar_words: held.scalar_words + 2L * (serializers + producers),
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) else {
+    return None
+  }
+  // Each walk visits original Step and Input coordinates at most once per
+  // map entry. Different serializers use these two scratch maps in series.
+  let scratch_maps = if serializers == 0L { 0L } else { 2L }
+  let scratch_keys = if serializers == 0L {
+    0L
+  } else {
+    program.operations.to_int64() + program.input_slots.to_int64()
+  }
+  guard @shape.collection_construction_extent({
+      // Key/value tuples, plus the walk closure, seed pair, seed array and
+      // transient lookup/return alternatives at one synchronous boundary.
+      records: serializers + producers + scratch_keys + 8L * scratch_maps,
+      record_references: stages + 2L + 10L * scratch_maps,
+      record_words: 2L * (serializers + producers + scratch_keys) +
+      8L * scratch_maps,
+      reference_arrays: serializers,
+      reference_items: producers,
+      scalar_arrays: stages,
+      scalar_items: serializers,
+      maps: 1L + scratch_maps,
+      map_entries: serializers + scratch_keys,
+    })
+    is Some(peak) &&
+    @execution.preparation_representation_cost({
+      record_headers: peak.record_headers,
+      reference_slots: peak.reference_slots,
+      scalar_words: peak.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(construction) else {
+    return None
+  }
+  Some((retained, construction))
+}

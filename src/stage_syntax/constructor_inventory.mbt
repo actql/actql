@@ -448,7 +448,8 @@ fn constructor_container_extent(
   guard @shape.collection_construction_extent({
       records: h,
       record_references: r,
-      record_words: retained.shallow_scalar_words,
+      // ProgramPreparationState holds the same three new counters until return.
+      record_words: retained.shallow_scalar_words + 3L,
       reference_arrays: inventory.array_owners,
       reference_items: inventory.array_items,
       scalar_arrays: 0L,

@@ -21,7 +21,7 @@ test('Closed Values layout names the exact original literal and lowering owner f
   // per-node preparation owner is introduced by this retained field.
   assert.deepEqual(await fields('decode_core/types.mbt', 'Cursor'), ['tree','index','usage','preparation']);
   assert.deepEqual(await fields('lowering_relation/prepare.mbt', 'Prepared'),
-    ['owner','nodes','input_ids','input_schemas','input_carriers','usage']);
+    ['owner','nodes','serialization_steps','input_ids','input_schemas','input_carriers','usage']);
   assert.deepEqual(await fields('lowering_relation/prepare.mbt', 'PreparedNode'),
     ['id','projection_id','order_id','aggregation_id','nest_expansion','vector_expansion',
       'payload','inputs','input_targets','output_schema','output_carrier','source']);
@@ -39,7 +39,7 @@ test('Closed Values checker and DAG layout refuses silent owner-field drift', as
       'numeric_slots','analytic_numeric_slots','pivot_numeric_slots','model_tasks']);
   assert.deepEqual(await fields('physical_strategy/graph.mbt', 'CheckedDAG'),
     ['program','source_free_root','captured_prefix','original_tasks','original_task_count','owners',
-      'stage_tasks','targets','input_counts','selected_steps','prefix_ends','data','supplied_slots',
+      'stage_tasks','serialization_models','targets','input_counts','selected_steps','prefix_ends','data','supplied_slots',
       'control','operations','numeric','results']);
   assert.deepEqual(await fields('pipeline_typing/types.mbt', 'CheckedPipeline'),
     ['input_orders','produced_inputs','logical_orders','serialization_completions','lag_orders',

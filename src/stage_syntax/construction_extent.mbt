@@ -252,7 +252,8 @@ fn program_container_construction_extent_fields(
   // indexed source, field-name Strings nor semantic evidence is copied.
   let headers = 1L + 5L * stages + predecessors + 2L * imports + exports
   let refs = 5L + 20L * stages + 2L * predecessors + 4L * imports + 3L * exports
-  let words = 4L * stages + imports
+  // Three additional words on the retained ProgramPreparationData census.
+  let words = 3L + 4L * stages + imports
   guard @shape.reference_array_retained_extent(arrays, array_capacity)
     is Some(array) &&
     @shape.map_retained_extent(maps, map_capacity, names) is Some(map) &&

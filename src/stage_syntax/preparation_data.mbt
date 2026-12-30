@@ -4,6 +4,9 @@
 #derive(Eq, Debug)
 pub(all) struct ProgramPreparationData {
   operations : Int32
+  input_slots : Int32
+  serializations : Int32
+  model_steps : Int32
   effect_members : Int32
   results : Int32
   external_inputs : Int32
@@ -17,6 +20,9 @@ pub(all) struct ProgramPreparationData {
 ///|
 priv struct ProgramPreparationState {
   mut operations : Int32
+  mut input_slots : Int32
+  mut serializations : Int32
+  mut model_steps : Int32
   mut effect_members : Int32
   mut results : Int32
   mut external_inputs : Int32
@@ -77,6 +83,11 @@ fn preparation_step(
     if key == "values" {
       preparation_schema(value, state)
       continue
+    }
+    if key == "serialize" {
+      state.serializations += 1
+    } else if key == "infer" {
+      state.model_steps += 1
     }
     // Literal Values and their annotations cannot introduce expression parser
     // nodes. Keep every other operand conservative, including unknown syntax;

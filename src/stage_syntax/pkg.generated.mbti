@@ -339,6 +339,9 @@ pub(all) enum ProgramJsonInputIssue {
 #derive(Eq, @debug.Debug)
 pub(all) struct ProgramPreparationData {
   operations : Int32
+  input_slots : Int32
+  serializations : Int32
+  model_steps : Int32
   effect_members : Int32
   results : Int32
   external_inputs : Int32

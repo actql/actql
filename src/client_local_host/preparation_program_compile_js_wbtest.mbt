@@ -34,7 +34,12 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
       ).unwrap()
       let data = program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
         32L
-      let expected = (r + data + debug_bytes, e + data + debug_bytes)
+      // Empty topology: retained Array (2H/1R/2W), Map (2H/10R/6W)
+      // and 2R. Construction uses the same collection growth recipes and 3R.
+      let expected = (
+        r + data + debug_bytes + 232L,
+        e + data + debug_bytes + 616L,
+      )
       let limits = @publication_host.client_standard_program_preparation_limits()
       let policy = @resources.ledger_limits(parent.ledger)
       let blocker = @resources.reserve_capacity(
@@ -209,7 +214,8 @@ test "explicit Debug returned topology work survives declined grow until actual 
     32L +
     2144L +
     9928L +
-    80L * q
+    80L * q +
+    232L
   let policy = @resources.ledger_limits(parent.ledger)
   let blocker = @resources.reserve_capacity(
     parent.ledger,
@@ -337,7 +343,8 @@ test "same Effect compiler backs bounded typed selections before constructor at 
         before.0 -
         data -
         sequence_demand_scalar_delta_bytes -
-        279L
+        279L -
+        232L
       } else {
         0L
       },
@@ -348,7 +355,8 @@ test "same Effect compiler backs bounded typed selections before constructor at 
         before.1 -
         data -
         sequence_demand_scalar_delta_bytes -
-        279L
+        279L -
+        616L
       },
     ).unwrap()
     let result = Ok(
@@ -374,8 +382,8 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       quote,
       Some(
         (
-          before.0 + data + sequence_demand_scalar_delta_bytes + 280L,
-          before.1 + data + sequence_demand_scalar_delta_bytes + 280L,
+          before.0 + data + sequence_demand_scalar_delta_bytes + 280L + 232L,
+          before.1 + data + sequence_demand_scalar_delta_bytes + 280L + 616L,
         ),
       ),
     )
@@ -651,6 +659,7 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
     sequence_demand_scalar_delta_bytes +
     280L +
+    232L +
     @publication_host.client_debug_graph_quotation_control_bytes() +
     bytes
   let budget = @resources.ledger_limits(parent.ledger)
@@ -797,4 +806,90 @@ test "Normal Effect keeps its fused original when Debug has not been selected" {
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
   clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
+test "original Model and Content topology is funded before constructing the checked DAG" {
+  let (environment, _) = effect_model_plan_source()
+  let limits = @publication_host.client_standard_program_preparation_limits()
+  for retention in [true, false] {
+    for short in [true, false] {
+      let (parent, owner, _, input) = registration_parent_fixture(
+        text=request_model_terminal_content_document,
+        environment=Some(environment),
+      )
+      guard finish_program_check_preparation(owner) is @checked.Checked(checked) else {
+        fail("original Model and Content check")
+      }
+      let original = @syntax.program_preparation_data(
+        @checked.checked_source_program(checked),
+      )
+      assert_eq(
+        (
+          original.operations,
+          original.input_slots,
+          original.serializations,
+          original.model_steps,
+        ),
+        (4, 0, 1, 1),
+      )
+      let (r, e) = @resources.preparation_capacity_working_extents(
+        owner.capacity,
+        input,
+      ).unwrap()
+      let base = program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
+        sequence_demand_scalar_delta_bytes
+      // Two retained arrays, one shared Map, two coordinate tuples and holder
+      // slots total 11H/43R/19W. The construction adds growth and the temporary
+      // Step/Input maps, including their keys, to the same compiler phase.
+      let required = (r + base + 672L, e + base + 3696L)
+      let policy = @resources.ledger_limits(parent.ledger)
+      let shortage = if short { 1L } else { 0L }
+      let blocker = @resources.reserve_capacity(
+        parent.ledger,
+        if retention {
+          policy.retained_bytes - required.0 + shortage
+        } else {
+          0L
+        },
+        if retention {
+          0L
+        } else {
+          policy.execution_bytes - required.1 + shortage
+        },
+      ).unwrap()
+      let outcome = Ok(compile_program_check_preparation(owner, limits)) catch {
+        issue => Err(issue)
+      }
+      assert_eq(owner.compilation_quote, Some(required))
+      if short {
+        assert_true(
+          if retention {
+            outcome is Err(Capacity(Resource(RetentionLimit)))
+          } else {
+            outcome is Err(Capacity(Resource(ExecutionLimit)))
+          },
+        )
+        assert_eq(owner._observed_program_compile_calls, 0L)
+      } else {
+        let prepared = outcome.unwrap()
+        let model = @publication_host.prepared_client_composed_infer_occurrence(
+          prepared,
+        ).unwrap()
+        let content = @publication_host.prepared_client_serialization_occurrences(
+          prepared,
+        )
+        assert_eq(content.length(), 1)
+        assert_eq(
+          @publication_host.client_terminal_model_content_coordinates(model),
+          Some(content[0]),
+        )
+        assert_eq(owner._observed_program_compile_calls, 1L)
+      }
+      @resources.settle_capacity(parent.ledger, blocker).unwrap()
+      clear_program_check_preparation(owner)
+      abort_request_preparation_after_cleanup(parent).unwrap()
+      assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+    }
+  }
 }

@@ -223,8 +223,10 @@ fn[I, P] reserve_program_compilation_quote(
     // The same checked occurrence inventory bounds retained selection records.
     // Their seven Strings are borrowed; price records, the array and its holder
     // before the Effect constructor, without another wire or text allocation.
+    let program = @checked.checked_source_program(checked)
+    let original = @syntax.program_preparation_data(program)
     let occurrences = if owner.effect_candidate is Some(_) {
-      @syntax.program_preparation_data(@checked.checked_source_program(checked)).effect_members
+      original.effect_members
     } else {
       0
     }
@@ -238,8 +240,16 @@ fn[I, P] reserve_program_compilation_quote(
       Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
-    guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
-      @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
+    guard serialization_topology_capacity(
+        original,
+        @syntax.stage_count(program),
+        limits.max_graph_work,
+      )
+      is Some((retained, construction)) &&
+      @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
+      @execution.checked_preparation_add_product(r, retained, 1L) is Some(r) &&
+      @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) &&
+      @execution.checked_preparation_add_product(e, construction, 1L) is Some(e) else {
       raise Overflow
     }
     owner.compilation_limits = Some(limits)

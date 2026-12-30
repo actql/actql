@@ -645,8 +645,11 @@ fn serialization_input_model_producers(
   graph : CheckedDAG,
   stage : Int32,
   step : Int32,
-) -> Array[(Int32, Int32)] {
-  graph.serialization_models.get((stage, step)).unwrap_or([])
+) -> ArrayView[(Int32, Int32)] {
+  match graph.serialization_models.get((stage, step)) {
+    Some(models) => models[:]
+    None => []
+  }
 }
 
 ///|
@@ -661,7 +664,7 @@ pub fn graph_serialization_original_models(
     graph_stage_operation_task(graph, stage, step) == Some(task) else {
     return []
   }
-  serialization_input_model_producers(graph, stage, step)[:]
+  serialization_input_model_producers(graph, stage, step)
 }
 
 ///|

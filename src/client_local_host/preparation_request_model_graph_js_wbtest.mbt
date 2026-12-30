@@ -739,9 +739,11 @@ fn request_serialized_model_fixture(
 }
 
 ///|
+let request_model_terminal_content_document =
+  #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":1,"text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+
+///|
 test "source-free Model and terminal Content admit the same Request and reject missing custody" {
-  let document =
-    #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":1,"text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
   let ports : ClientTerminalModelContentPorts = {
     physical: {
       cancel: () => true,
@@ -753,7 +755,7 @@ test "source-free Model and terminal Content admit the same Request and reject m
   for terminal_content in [None, Some(ports)] {
     let f = request_serialized_model_fixture(
       serialized=false,
-      authored=Some(document),
+      authored=Some(request_model_terminal_content_document),
       model_content_policy_wire=Some(request_graph_policy_wire),
     )
     assert_true(terminal_model_content_component(f.compilation) is Some(_))

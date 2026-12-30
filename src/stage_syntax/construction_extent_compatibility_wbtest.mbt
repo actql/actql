@@ -52,10 +52,10 @@ test "public narrow Program extent and explicit wide observer share original geo
     Some({
       record_headers: 32L,
       reference_slots: 146L,
-      scalar_words: 47L,
+      scalar_words: 50L,
       shallow_record_headers: 7L,
       shallow_reference_slots: 28L,
-      shallow_scalar_words: 4L,
+      shallow_scalar_words: 7L,
     }),
   )
   assert_true(
