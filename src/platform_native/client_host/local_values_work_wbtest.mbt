@@ -169,19 +169,33 @@ test "Values terminal retains the common Graph rejection and leaves InputSet unc
 
 ///|
 test "a Model refusal before send has a Run diagnostic without provider output" {
-  for
-    (refusal, expected) in [
-      (@local.CredentialUnavailable, "ACTQL_E_CREDENTIAL_UNAVAILABLE"),
-      (@local.AuthorizationRefused, "ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED"),
-      (
-        @local.PreparationUnavailable,
-        "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE",
-      ),
-    ] {
+  let cases : Array[(NativeClientValuesWorkIssue, String, String)] = [
+    (
+      Execution(ModelActivationRefused),
+      "ACTQL_E_UNPUBLISHED_RUN",
+      "The Host refused Model activation",
+    ),
+    (
+      Execution(ModelDispatchRefused(@local.CredentialUnavailable)),
+      "ACTQL_E_CREDENTIAL_UNAVAILABLE",
+      "The configured Model credential is unavailable",
+    ),
+    (
+      Execution(ModelDispatchRefused(@local.AuthorizationRefused)),
+      "ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED",
+      "The Host refused Model dispatch",
+    ),
+    (
+      Execution(ModelDispatchRefused(@local.PreparationUnavailable)),
+      "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE",
+      "The Model transport could not be prepared",
+    ),
+  ]
+  for (issue, expected, message) in cases {
     let (failure_code, failure_message) = original_values_terminal_failure(
-      Execution(ModelDispatchRefused(refusal)),
+      issue,
     ).diagnostic()
-    assert_eq(failure_code, Some(expected))
+    assert_eq(failure_message, Some(message))
     let run_id = "sha256:" + "a".repeat(64)
     let wire = @publication.issue_effect_free_unpublished_run_state_wire(
       run_id,
@@ -199,6 +213,7 @@ test "a Model refusal before send has a Run diagnostic without provider output" 
     assert_true(wire.contains("\"status\":\"failed\""))
     assert_true(wire.contains("\"result_available\":false"))
     assert_true(wire.contains("\"code\":\"" + expected + "\""))
+    assert_true(wire.contains("\"message\":\"" + message + "\""))
     let observation = @publication.prepare_run_state_observation(
       wire,
       run_id,
