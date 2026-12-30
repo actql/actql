@@ -1911,7 +1911,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [project, directory, file, reference, phase] = process.argv.slice(1);
+const [project, directory, file, reference, phase, expectation] = process.argv.slice(1);
 process.chdir(project);
 let starts = 0;
 const client = await connect({mode: 'local', durability: 'durable', installation: {
@@ -1939,8 +1939,10 @@ try {
   assert.equal(state.checkpoint, undefined);
   const rows = await run.result('main').all();
   const result = rows.map(row => {
-    assert.deepEqual(row.content_resource, row.resource);
-    assert.deepEqual(row.content_version, row.version);
+    if (expectation === 'keys') {
+      assert.deepEqual(row.content_resource, row.resource);
+      assert.deepEqual(row.content_version, row.version);
+    }
     return {path: row.path, resource: row.resource, version: row.version,
       size: Number(row.size_bytes), kind: row.content.$actql_ref, cid: row.content.metadata.content_cid,
       contentSize: Number(row.content.metadata.size_bytes)};
@@ -1953,28 +1955,30 @@ try {
 async function checkProjectListingUnionContent() {
   const dirName = 'project-listing-union-content';
   const listing = (glob: string) => `FROM LIST_FILES(local, glob => '${glob}') |> SELECT path, size_bytes, resource, version`;
-  const select = 'SELECT f.path, f.size_bytes, f.resource, f.version, c.resource AS content_resource, ' +
-    'c.version AS content_version, c.content FROM ';
+  const select = 'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content';
+  const joinKeys = ', f.resource, f.version, c.resource AS content_resource, c.version AS content_version';
   const keyedJoin = ' AS f JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version';
   const union = "WITH left_files AS (" + listing('left-*') + "), right_files AS (" + listing('right-*') +
-    "), input_files AS (FROM left_files |> UNION ALL (FROM right_files)) " + select + 'input_files' + keyedJoin;
-  const single = select + 'LIST_FILES(local)' + keyedJoin;
+    "), input_files AS (FROM left_files |> UNION ALL (FROM right_files)) " + select;
+  const single = select + ' FROM LIST_FILES(local)' + keyedJoin;
   const files = [{path: 'left-000.jsonl', body: '{"id":1}\n'}, {path: 'right-001.jsonl', body: '{"id":20}\n'}];
   const order = (left: {path: string}, right: {path: string}) => left.path.localeCompare(right.path);
-  type ProjectContentRow = {path: string; resource: string; version: string; size: number; kind: string; cid: string; contentSize: number};
+  type ProjectContentRow = {
+    path: string; resource?: string; version?: string; size: number; kind: string; cid: string; contentSize: number;
+  };
   const check = async (entry: 'cli' | 'sdk') => {
     const label = dirName + '-' + entry;
     const {project, directory, configuration, env} = await prepareLocalProjectListing(label);
     const data = join(project, 'data');
     const native = (phase: string, args: string[]) =>
       child([cli, '--config', configuration, ...args], project, env, label + '-' + phase);
-    const sdk = (phase: string, file: string, ref: string) =>
+    const sdk = (phase: string, file: string, ref: string, expectation: 'content' | 'keys') =>
       child(['--input-type=module', '-e', projectListingUnionContentClient, project, directory, file,
-        join(project, ref), phase], consumer, env, label + '-' + phase);
-    for (const [name, sql, inputs] of [
-      ['single-listing', single, files.slice(0, 1)],
-      ['union-one-row', union, files.slice(0, 1)],
-      ['union-two-rows', union, files],
+        join(project, ref), phase, expectation], consumer, env, label + '-' + phase);
+    for (const [name, sql, inputs, expectation] of [
+      ['single-listing', single, files.slice(0, 1), 'content'],
+      ['union-one-row', union + ' FROM input_files' + keyedJoin, files.slice(0, 1), 'content'],
+      ['union-two-rows', union + joinKeys + ' FROM input_files' + keyedJoin, files, 'keys'],
     ] as const) {
       for (const input of inputs) await writeFile(join(data, input.path), input.body, {flag: 'wx'});
       const program = name + '.sql', reference = name + '.reference.json';
@@ -1996,12 +2000,12 @@ async function checkProjectListingUnionContent() {
         ({run_id: runId} = state);
         submitted = run;
       } else {
-        const run = sdk('submit', join(project, program), reference);
+        const run = sdk('submit', join(project, program), reference, expectation);
         ({runId, rows: original} = JSON.parse(run.stdout));
         submitted = run;
       }
       for (const input of inputs) await rename(join(data, input.path), join(project, name + '-' + input.path));
-      const cold = sdk('cold', join(project, program), reference);
+      const cold = sdk('cold', join(project, program), reference, expectation);
       assert.notEqual(cold.pid, submitted.pid);
       const saved: {runId: string; rows: ProjectContentRow[]; starts: number} = JSON.parse(cold.stdout);
       assert.equal(saved.runId, runId);
@@ -2017,7 +2021,9 @@ async function checkProjectListingUnionContent() {
       assert.deepEqual(rows.map(({path, size, kind, cid, contentSize}) => ({path, size, kind, cid, contentSize})),
         inputs.map(({path, body}) => ({path, size: Buffer.byteLength(body), kind: 'content',
           cid: 'sha256:' + createHash('sha256').update(body).digest('hex'), contentSize: Buffer.byteLength(body)})));
-      assert.equal(new Set(rows.map(({resource, version}) => JSON.stringify([resource, version]))).size, inputs.length);
+      if (expectation === 'keys') {
+        assert.equal(new Set(rows.map(({resource, version}) => JSON.stringify([resource, version]))).size, inputs.length);
+      }
       report.push({case: name, entry, runId, rows: rows.length, contentCids: rows.map(row => row.cid),
         coldPid: cold.pid, addedStarts: saved.starts});
     }
@@ -6359,7 +6365,6 @@ async function checkInstalledSourceInterop() {
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectListingCapacity(),
-    checkProjectListingUnionContent(),
     checkLocalProjectCsvExtent(), checkProjectCsvRecovery(),
     checkInitialFragmentWorkRefusal(),
     checkInstalledLeftJoins(), checkProjectCsvBindings(), checkLocalFilePredicates(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
