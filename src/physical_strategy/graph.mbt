@@ -37,6 +37,7 @@ struct CheckedDAG {
   original_task_count : Int32
   owners : Array[@lower.BoundPrepared]
   stage_tasks : Array[Array[Int32]]
+  serialization_models : Map[(Int32, Int32), Array[(Int32, Int32)]]
   targets : Array[@pipeline.Target?]
   input_counts : Array[Int32]
   selected_steps : Array[Int32?]
@@ -899,6 +900,7 @@ fn prepare_checked_logical_dag_owned(
     original_task_count: count,
     owners: owners.copy(),
     stage_tasks: Array::makei(count, stage => [stage]),
+    serialization_models: Map([]),
     targets: Array::makei(count, task => {
       if task < captured_prefix {
         None
@@ -920,7 +922,11 @@ fn prepare_checked_logical_dag_owned(
     numeric,
     results,
   }
-  Ok((logical, work))
+  let remaining = Ref(work)
+  record_serialization_models(logical, remaining) catch {
+    CarrierWorkStop => return Err(WorkLimit)
+  }
+  Ok((logical, remaining.val))
 }
 
 ///|

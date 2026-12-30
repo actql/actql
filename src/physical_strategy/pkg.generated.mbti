@@ -107,6 +107,8 @@ pub fn graph_result_occurrence(CheckedDAG, Int32) -> @execution_relation.Managed
 
 pub fn graph_result_task(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_serialization_original_models(CheckedDAG, Int32, Int32) -> ArrayView[(Int32, Int32)]
+
 pub fn graph_stage_operation_task(CheckedDAG, Int32, Int32) -> Int32?
 
 pub fn graph_stage_target_task(CheckedDAG, Int32, @pipeline_typing.Target) -> Int32?

@@ -75,6 +75,17 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
     #||> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)
     #||> RESULT answer
     #||> EFFECT STORE destination.files SET (path = name, content = content)
+  let serial_text =
+    #|SELECT 'key-a' AS id, 'first' AS text
+    #||> ASSERT UNIQUE BY (id)
+    #||> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment
+    #||> SELECT id, assessment.outcome AS text
+    #||> ASSERT UNIQUE BY (id)
+    #||> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment
+    #||> SELECT assessment.outcome AS outcome
+    #||> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)
+    #||> RESULT answer
+    #||> EFFECT STORE destination.files SET (path = name, content = content)
   let limits = client_standard_effect_computation_limits()
   let bounds = limits.program.checking.compilation
   let restore_limits : ClientValuesRunMaterialsLimits = {
@@ -121,6 +132,7 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       (postposed, @source_frontend.Json, 0),
       (original_two_unit, @source_frontend.Json, 0),
       (text, @source_frontend.Text, 0),
+      (serial_text, @source_frontend.Text, 1),
       (store_then_audit, @source_frontend.Json, 0),
       (audit_then_store, @source_frontend.Json, 1),
       (

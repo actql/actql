@@ -430,11 +430,9 @@ fn select_infer_relation_suffix(
     }
   }
   if content is Some(step) {
-    let serialization = @lower.node_at(prepared, step).unwrap()
-    let producers = serialization_input_model_producers(
-      graph, stage, serialization, work,
-    )
-    if !producers.contains((stage, infer)) {
+    if !serialization_input_model_producers(graph, stage, step).contains(
+        (stage, infer),
+      ) {
       return None
     }
   }
@@ -627,48 +625,104 @@ fn keyed_source_result_prefix_end(
 }
 
 ///|
-/// Follow the encoder's checked inputs to their Model producers. A Model
-/// beside the input, or upstream of a different Result port, is not a producer.
+fn record_serialization_models(
+  graph : CheckedDAG,
+  work : Ref[Int32],
+) -> Unit raise CarrierWorkStop {
+  for stage, bound in graph.owners {
+    let prepared = @lower.bound_preparation(bound)
+    for step in @lower.prepared_serialization_steps(prepared) {
+      carrier_work(work)
+      graph.serialization_models[(stage, step)] = walk_serialization_input_models(
+        graph, stage, step, work,
+      )
+    }
+  }
+}
+
+///|
 fn serialization_input_model_producers(
   graph : CheckedDAG,
   stage : Int32,
-  serialization : @lower.PreparedNode,
-  work : Ref[Int32],
-) -> Array[(Int32, Int32)] raise CarrierWorkStop {
-  guard @lower.node_input_target(serialization, 0) is Some(input) else {
+  step : Int32,
+) -> Array[(Int32, Int32)] {
+  graph.serialization_models.get((stage, step)).unwrap_or([])
+}
+
+///|
+/// The model coordinates come from the original checked relation and its
+/// Result ports. Physical task splitting does not change that inventory.
+pub fn graph_serialization_original_models(
+  graph : CheckedDAG,
+  task : Int32,
+  step : Int32,
+) -> ArrayView[(Int32, Int32)] {
+  guard graph_task_unit_index(graph, task) is Some(stage) &&
+    graph_stage_operation_task(graph, stage, step) == Some(task) else {
     return []
   }
-  let pending = [(stage, input)]
-  let visited : Map[(Int32, Int32), Bool] = Map([])
+  serialization_input_model_producers(graph, stage, step)[:]
+}
+
+///|
+/// Walk each checked relation and named Result port in reverse topological
+/// order. An INFER is a completion boundary when no other needed INFER
+/// depends on it. This choice precedes physical task splitting. The
+/// encoder still reads its exact checked relation, including every input
+/// needed to compute that relation.
+fn walk_serialization_input_models(
+  graph : CheckedDAG,
+  stage : Int32,
+  serialization : Int32,
+  work : Ref[Int32],
+) -> Array[(Int32, Int32)] raise CarrierWorkStop {
+  let steps : Map[(Int32, Int32), Bool] = Map([((stage, serialization), false)])
+  let inputs : Map[(Int32, Int32), Bool] = Map([])
   let producers = []
-  while pending.pop() is Some((owner, target)) {
+  let mark = (owner, target, through_model) => {
+    let (needed, index) = match target {
+      @pipeline.Step(index) => (steps, index)
+      @pipeline.Input(index) => (inputs, index)
+    }
+    let coordinate = (owner, index)
+    needed[coordinate] = through_model ||
+      needed.get(coordinate).unwrap_or(false)
+  }
+  for owner = stage; owner >= 0; owner = owner - 1 {
     carrier_work(work)
-    match target {
-      @pipeline.Input(index) =>
-        if original_data_edge(graph, owner, index, work) is Some(edge) {
-          carrier_work(work)
-          pending.push((edge.producer, edge.target))
+    let prepared = @lower.bound_preparation(graph.owners[owner])
+    let last = if owner == stage {
+      serialization
+    } else {
+      @lower.node_count(prepared) - 1
+    }
+    for step = last; step >= 0; step = step - 1 {
+      carrier_work(work)
+      guard steps.get((owner, step)) is Some(has_model_successor) else {
+        continue
+      }
+      guard @lower.node_at(prepared, step) is Some(node) else { return [] }
+      let is_model = @lower.payload(node) is @lower.Infer(_)
+      if is_model && !has_model_successor {
+        carrier_work(work)
+        producers.push((owner, step))
+      }
+      for index in 0..<@lower.node_input_count(node) {
+        carrier_work(work)
+        guard @lower.node_input_target(node, index) is Some(parent) else {
+          return []
         }
-      @pipeline.Step(step) => {
-        let coordinate = (owner, step)
-        if visited.contains(coordinate) {
-          continue
-        }
-        visited[coordinate] = true
-        let prepared = @lower.bound_preparation(graph.owners[owner])
-        guard @lower.node_at(prepared, step) is Some(node) else { return [] }
-        if @lower.payload(node) is @lower.Infer(_) {
-          carrier_work(work)
-          producers.push(coordinate)
-          continue
-        }
-        for index in 0..<@lower.node_input_count(node) {
-          carrier_work(work)
-          guard @lower.node_input_target(node, index) is Some(parent) else {
-            return []
-          }
-          pending.push((owner, parent))
-        }
+        mark(owner, parent, has_model_successor || is_model)
+      }
+    }
+    for index in 0..<graph.input_counts[owner] {
+      carrier_work(work)
+      guard inputs.get((owner, index)) is Some(has_model_successor) else {
+        continue
+      }
+      if original_data_edge(graph, owner, index, work) is Some(edge) {
+        carrier_work(work)
+        mark(edge.producer, edge.target, has_model_successor)
       }
     }
   }
@@ -756,7 +810,7 @@ fn carrier_segment_prefix_end(
             return Some(end)
           }
           if graph.data.is_empty() ||
-            !serialization_input_model_producers(graph, stage, node, work).any(producer => {
+            !serialization_input_model_producers(graph, stage, step).any(producer => {
               producer.0 != stage
             }) {
             return None
@@ -1592,6 +1646,7 @@ fn expand_internal_carrier_tasks_with_work(
     original_task_count: owners.length(),
     owners,
     stage_tasks,
+    serialization_models: graph.serialization_models,
     targets,
     input_counts,
     selected_steps,

@@ -4,6 +4,7 @@
 struct Prepared {
   owner : @pipeline.CheckedPipeline
   nodes : Array[PreparedNode]
+  serialization_steps : Array[Int32]
   input_ids : Array[String]
   input_schemas : Array[@schema.Schema?]
   input_carriers : Array[@carrier.Carrier]
@@ -376,6 +377,7 @@ pub fn prepare(
     return Err({ kind: BudgetExceeded, source: root, })
   }
   let nodes : Array[PreparedNode] = []
+  let serialization_steps = []
   let input_ids : Array[String] = []
   let input_schemas : Array[@schema.Schema?] = []
   let input_carriers : Array[@carrier.Carrier] = []
@@ -833,6 +835,9 @@ pub fn prepare(
       input_targets.push(occurrence.target)
     }
     used[id] = true
+    if payload is Serialize(_) {
+      serialization_steps.push(i)
+    }
     nodes.push({
       id,
       projection_id,
@@ -851,6 +856,7 @@ pub fn prepare(
   Ok({
     owner: checked,
     nodes,
+    serialization_steps,
     input_ids,
     input_schemas,
     input_carriers,

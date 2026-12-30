@@ -1,4 +1,10 @@
 ///|
+/// The serializer coordinates already seen by the bounded lowering pass.
+pub fn prepared_serialization_steps(value : Prepared) -> ArrayView[Int32] {
+  value.serialization_steps[:]
+}
+
+///|
 /// A view of one exact checked content barrier and its bound invocation.
 /// This is not a completed input, Store lease, issuance authority or dispatch.
 struct PreparedSerialization {

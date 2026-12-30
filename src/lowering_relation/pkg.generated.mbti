@@ -940,6 +940,8 @@ pub fn prepared_local_row_inventory(Prepared, Int32) -> (Int32, Bool, Int32, Arr
 
 pub fn prepared_sequence_preparation_demand(Prepared, Int32) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue]
 
+pub fn prepared_serialization_steps(Prepared) -> ArrayView[Int32]
+
 pub fn projection_field_at(PreparedProjection, Int32) -> @relation_typing.ProjectionField?
 
 pub fn projection_field_count(PreparedProjection) -> Int32

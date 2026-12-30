@@ -552,16 +552,12 @@ fn checked_client_content_producer(
     [(task, step)] => (task, step)
     _ => return UnsupportedContent
   }
-  guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
-    @lower.payload(content) is @lower.Serialize(_) &&
-    @lower.node_input_target(content, 0) is Some(input) else {
-    return UnsupportedContent
+  let expected = match
+    @strategy_view.graph_serialization_original_models(graph, task, step) {
+    [] => None
+    [(stage, step)] => Some((stage, step))
+    _ => return UnsupportedContent
   }
-  let prefix = client_serialization_prefix_input(
-    @lower.bound_preparation(owner),
-    input,
-  )
   let mut selected = RelationContent
   let mut slot = 0
   guard visit_checked_client_infer_occurrences(graph, (
@@ -570,24 +566,22 @@ fn checked_client_content_producer(
     infer_step,
     preparation,
   ) => {
-    if checked_client_content_reads_model(
+    if model_task != task &&
+      expected == Some((stage, infer_step)) &&
+      client_task_output_step(
         graph,
-        (task, step),
-        owner,
-        input,
-        prefix,
-        (model_task, stage, infer_step),
-        preparation,
-      ) {
-      selected = match selected {
-        ModelContentOutput(_) | UnsupportedContent => UnsupportedContent
-        _ =>
-          ModelContentOutput({
-            slot,
-            model: (model_task, stage, infer_step),
-            content: (task, step),
-          })
-      }
+        model_task,
+        @lower.node_count(@lower.bound_preparation(preparation)),
+      )
+      is Some(output) &&
+      output >= infer_step &&
+      @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
+      Some(model_task) {
+      selected = ModelContentOutput({
+        slot,
+        model: (model_task, stage, infer_step),
+        content: (task, step),
+      })
     } else if selected is RelationContent &&
       checked_client_infer_input_content_coordinates(
         graph, model_task, stage, infer_step, preparation,
@@ -600,139 +594,6 @@ fn checked_client_content_producer(
     return UnsupportedContent
   }
   selected
-}
-
-///|
-fn checked_client_content_reads_model(
-  graph : @strategy.CheckedDAG,
-  coordinates : (Int32, Int32),
-  owner : @lower.BoundPrepared,
-  input : @pipeline.Target,
-  prefix : Int32?,
-  model : (Int32, Int32, Int32),
-  preparation : @lower.BoundPrepared,
-) -> Bool {
-  let (model_task, stage, infer_step) = model
-  guard client_task_output_step(
-      graph,
-      model_task,
-      @lower.node_count(@lower.bound_preparation(preparation)),
-    )
-    is Some(output) &&
-    output >= infer_step &&
-    @strategy.graph_stage_target_task(graph, stage, @pipeline.Step(output)) ==
-    Some(model_task) else {
-    return false
-  }
-  let (task, step) = coordinates
-  let mut matched_input = false
-  for index in 0..<@strategy.graph_data_count(graph) {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return false
-    }
-    if @strategy.data_edge_consumer(edge) != task {
-      continue
-    }
-    let matched = match @strategy.data_edge_operation_input(edge) {
-      Some(point) =>
-        point == (step, 0) &&
-        input == @pipeline.Step(output) &&
-        physical_equal(owner, preparation)
-      None =>
-        prefix == Some(@strategy.data_edge_input(edge)) &&
-        @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_))
-    }
-    if matched {
-      guard !matched_input &&
-        @strategy.data_edge_producer(edge) == model_task &&
-        @strategy.data_edge_target(edge) == @pipeline.Step(output) else {
-        return false
-      }
-      matched_input = true
-    }
-  }
-  matched_input ||
-  client_selected_serialization_uses_model(
-    graph, task, step, model_task, output,
-  )
-}
-
-///|
-/// Selected tasks are emitted in consumer order. Follow the original input
-/// ports backwards from the serializer, including both sides of a JOIN.
-/// A fused task or a different output target cannot supply such a proof.
-fn client_selected_serialization_uses_model(
-  graph : @strategy.CheckedDAG,
-  content_task : Int32,
-  content_step : Int32,
-  model_task : Int32,
-  model_step : Int32,
-) -> Bool {
-  guard model_task < content_task &&
-    @strategy.graph_task_selected_step(graph, content_task) ==
-    Some(content_step) else {
-    return false
-  }
-  let needed = FixedArray::make(content_task + 1, false)
-  needed[content_task] = true
-  let mut last_consumer = @strategy.graph_task_count(graph)
-  for index = @strategy.graph_data_count(graph) - 1
-      index >= 0
-      index = index - 1 {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if edge.consumer > last_consumer ||
-      edge.producer < 0 ||
-      edge.producer >= edge.consumer {
-      return false
-    }
-    last_consumer = edge.consumer
-    if edge.consumer > content_task || !needed[edge.consumer] {
-      continue
-    }
-    guard @strategy.graph_task_selected_step(graph, edge.consumer) is Some(step) &&
-      edge.operation_input == Some((step, edge.input)) &&
-      @strategy.graph_task_target(graph, edge.producer) == Some(edge.target) else {
-      continue
-    }
-    if edge.consumer == content_task && edge.input != 0 {
-      continue
-    }
-    if edge.producer == model_task && edge.target == @pipeline.Step(model_step) {
-      return true
-    }
-    if @strategy.graph_task_owner(graph, edge.producer) is Some(owner) &&
-      @strategy.graph_task_selected_step(graph, edge.producer)
-      is Some(producer_step) &&
-      @lower.node_at(@lower.bound_preparation(owner), producer_step)
-      is Some(node) &&
-      !(@lower.payload(node) is @lower.Infer(_)) {
-      needed[edge.producer] = true
-    }
-  }
-  false
-}
-
-///|
-// A checked single-input prefix may reach a named Result port in another
-// Unit. Walk its actual logical input with strictly decreasing step indices.
-fn client_serialization_prefix_input(
-  preparation : @lower.Prepared,
-  selected : @pipeline.Target,
-) -> Int32? {
-  for target = selected {
-    match target {
-      @pipeline.Input(port) => return Some(port)
-      @pipeline.Step(step) => {
-        guard @lower.node_at(preparation, step) is Some(node) &&
-          @lower.node_input_count(node) == 1 &&
-          @lower.node_input_target(node, 0) is Some(previous) &&
-          !(previous is @pipeline.Step(prior) && prior >= step) else {
-          return None
-        }
-        continue previous
-      }
-    }
-  }
 }
 
 ///|

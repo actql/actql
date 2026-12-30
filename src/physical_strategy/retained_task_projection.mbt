@@ -102,6 +102,7 @@ fn prepare_retained_task_projection_owned(
     selected_steps: selected.map(index => original.selected_steps[index]),
     prefix_ends: selected.map(index => original.prefix_ends[index]),
     data: data.map(edge => { ..edge, consumer: task, }),
+    serialization_models: original.serialization_models,
     supplied_slots: [],
     control,
     operations: selected.map(index => original.operations[index]),
