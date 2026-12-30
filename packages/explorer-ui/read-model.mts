@@ -6,7 +6,6 @@ import type {WirePlanView,WireEffectfulStaticPlanView,WireExplanationFacts,
 type StaticPlan = WirePlanView|WireEffectfulStaticPlanView;
 type Step = WirePlanView['logical_map']['steps'][number];
 type Port = Step['ports'][number];
-type StepKey = Step['key'];
 type LocaleOptions = Parameters<typeof Public.planStoryModel>[1];
 type ExplanationPresentation = Parameters<typeof Public.staticExplanationReadModel>[1];
 type StageInput = NonNullable<Public.PlanStoryModel['stageInputs'][number]['locator']>;
@@ -152,22 +151,11 @@ function planStory(view: StaticPlan, model: Public.PlanReadModel, locale: NonNul
 
 // These finite presentation bounds do not change the Core expression language.
 const explanationLimits = Object.freeze({nodes: 1024, depth: 64, characters: 65536});
-const sameKey = (a:StepKey, b:StepKey) => a.self_cid === b.self_cid &&
-  a.compiled_plan_cid === b.compiled_plan_cid && a.stage_ordinal === b.stage_ordinal &&
-  a.occurrence.kind === b.occurrence.kind &&
-  (a.occurrence.kind === 'operation'
-    ? a.occurrence.operation_ordinal === (b.occurrence as Extract<StepKey['occurrence'],{kind:'operation'}>).operation_ordinal
-    : a.occurrence.input_port_ordinal === (b.occurrence as Extract<StepKey['occurrence'],{kind:'input_output'}>).input_port_ordinal);
 function explanationLine(lines: readonly string[], index: number): string {
   const line = lines[index];
   if (line === undefined) refuse('ExplorerInvalidExplanation');
   return line;
 }
-
-const sameIds = (ids:readonly string[], ports:readonly Port[], role:'input'|'output') => {
-  const original = ports.filter(port => port.role === role);
-  return ids.length === original.length && ids.every((id, index) => id === original[index]?.port_id);
-};
 
 // Consume SDK-admitted facts and original Plan DATA only. Shape/CID equality
 // here protects presentation correspondence; it cannot replace Host current
@@ -179,7 +167,6 @@ export function explanationStoryModel(view: StaticPlan, facts: WireExplanationFa
   if (!validWireExplanationFactsShape(facts) || !validExplanationPlanBinding(view, facts)) {
     refuse('ExplorerInvalidExplanation');
   }
-  checkExplanationOccurrences(story, facts);
   const {lines, presentation} = renderExplanation(render, facts, locale, facts, []);
   return attachExplanationFacts({...story, narrative: presentation}, facts, index => explanationLine(lines.steps, index));
 }
@@ -201,16 +188,6 @@ function checkExplanationFactLimits(facts: WireExplanationFacts) {
     }
     const collection = (meaning as MeaningCollections)?.schema?.fields ?? (meaning as MeaningCollections)?.fields ?? (meaning as MeaningCollections)?.keys ?? [];
     if (!Array.isArray(collection) || (fields += collection.length) > graphViewLimits.ports) refuse('ExplorerExplanationLimit');
-  }
-}
-
-function checkExplanationOccurrences(story: Public.PlanStoryModel, facts: WireExplanationFacts) {
-  if (facts.steps.length !== story.occurrences.length) refuse('ExplorerInvalidExplanation');
-  for (const [index, occurrence] of story.occurrences.entries()) {
-    const fact = facts.steps[index];
-    if (fact === undefined || fact.step_id !== occurrence.stepId || fact.operator !== occurrence.operator ||
-        !sameKey(fact.key, occurrence.key) || !sameIds(fact.input_ports, occurrence.ports, 'input') ||
-        !sameIds(fact.output_ports, occurrence.ports, 'output')) refuse('ExplorerInvalidExplanation');
   }
 }
 
@@ -368,7 +345,6 @@ function explanationContextReadModel(view: WireStaticExplanationView, locale: No
   const plan = planReadModel(view.plan), original = planStory(view.plan, plan, locale);
   checkExplanationFactLimits(view.facts);
   if (!validStaticExplanationBinding(view)) refuse('ExplorerInvalidExplanation');
-  checkExplanationOccurrences(original, view.facts);
   checkedContext(original, view.context, saved);
   const {lines, presentation} = renderExplanation(render, view, locale, view.facts, view.context.items);
   const scope = saved && view.context.items.some(item => item.kind === 'effect_set')

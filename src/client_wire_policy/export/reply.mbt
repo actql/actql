@@ -44,8 +44,71 @@ pub fn wire_result_description(value : WireValue, expected : WireValue) -> Bool 
 }
 
 ///|
+fn explanation_step_key_matches(original : WireValue, fact : WireValue) -> Bool {
+  let key = wire_field(original, "key")
+  let facts_key = wire_field(fact, "key")
+  let occurrence = wire_field(key, "occurrence")
+  let facts_occurrence = wire_field(facts_key, "occurrence")
+  response_same(key, facts_key, "self_cid") &&
+  response_same(key, facts_key, "compiled_plan_cid") &&
+  response_same(key, facts_key, "stage_ordinal") &&
+  response_same(occurrence, facts_occurrence, "kind") &&
+  if wire_string(wire_field(occurrence, "kind")) == "operation" {
+    response_same(occurrence, facts_occurrence, "operation_ordinal")
+  } else {
+    response_same(occurrence, facts_occurrence, "input_port_ordinal")
+  }
+}
+
+///|
+fn explanation_step_ports_match(original : WireValue, fact : WireValue) -> Bool {
+  let input_ids = wire_array(wire_field(fact, "input_ports"))
+  let output_ids = wire_array(wire_field(fact, "output_ports"))
+  let mut input = 0
+  let mut output = 0
+  for port in wire_array(wire_field(original, "ports")) {
+    let id = wire_field(port, "port_id")
+    if wire_string(wire_field(port, "role")) == "input" {
+      if input >= input_ids.length() || !wire_equal(id, input_ids[input]) {
+        return false
+      }
+      input += 1
+    } else {
+      if output >= output_ids.length() || !wire_equal(id, output_ids[output]) {
+        return false
+      }
+      output += 1
+    }
+  }
+  input == input_ids.length() && output == output_ids.length()
+}
+
+///|
+fn explanation_steps_match(logical : WireValue, facts : WireValue) -> Bool {
+  let original = wire_array(wire_field(logical, "steps"))
+  let explained = wire_array(wire_field(facts, "steps"))
+  if original.length() != explained.length() {
+    return false
+  }
+  for i in 0..<original.length() {
+    let step = original[i]
+    let fact = explained[i]
+    if !response_same(step, fact, "step_id") ||
+      !response_same(step, fact, "operator") ||
+      !explanation_step_key_matches(step, fact) ||
+      !explanation_step_ports_match(step, fact) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 #export_name("wireExplanationPlanBinding")
-pub fn wire_explanation_plan_binding(plan : WireValue, facts : WireValue) -> Bool {
+pub fn wire_explanation_plan_binding(
+  plan : WireValue,
+  facts : WireValue,
+) -> Bool {
   let effectful = wire_string(wire_field(plan, "version")) ==
     "actql-effectful-static-plan-view/0.1"
   let component = if effectful {
@@ -58,6 +121,7 @@ pub fn wire_explanation_plan_binding(plan : WireValue, facts : WireValue) -> Boo
   response_same(facts, logical, "program_definition_cid") &&
   response_same(facts, component, "compiled_plan_cid") &&
   response_matches(facts, "logical_map_cid", logical, "self_cid") &&
+  explanation_steps_match(logical, facts) &&
   (
     !effectful ||
     (
@@ -79,7 +143,8 @@ pub fn wire_explanation_binding(view : WireValue) -> Bool {
   response_same(binding, facts, "logical_map_cid") &&
   response_same(binding, facts, "parameter_values_cid") &&
   (
-    wire_string(wire_field(plan, "version")) != "actql-effectful-static-plan-view/0.1" ||
+    wire_string(wire_field(plan, "version")) !=
+    "actql-effectful-static-plan-view/0.1" ||
     response_same(binding, plan, "check_environment_cid")
   )
 }
