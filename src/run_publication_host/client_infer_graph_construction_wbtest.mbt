@@ -303,7 +303,7 @@ fn assert_terminal_model_content_input_evidence(
         model.owner.graph,
         content.task,
         barrier,
-      ),
+      ).map(producer => producer.1),
     ).unwrap(),
     content.step,
   )
@@ -455,7 +455,7 @@ fn assert_terminal_model_content_edge(
       occurrence.owner.graph,
       1,
       barrier,
-    ),
+    ).map(producer => producer.1),
   ).unwrap()
   assert_true(@lower.sequence_matches_serialization_sort(order, barrier))
   for index in 0..<=model_step {

@@ -353,7 +353,7 @@ fn prepare_managed_client_serialization_prefix(
     @publication_host.client_serialization_relation_producer(
       graph, task, barrier,
     ) {
-    Some(producer) => CheckedRelationPredecessor(producer)
+    Some((_, step)) => CheckedRelationPredecessor(step)
     None => CheckedRelationPrefix
   }
   prepare_bound_client_serialization_prefix(

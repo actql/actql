@@ -463,6 +463,10 @@ test "only the first Model borrows its original Content with zero one or two acq
       prepared,
     )
     assert_eq(serialized.length(), 1)
+    if captures == 2 {
+      let (task, step) = serialized[0]
+      assert_true(task != step)
+    }
     assert_eq(
       @publication_host.client_infer_input_content_coordinates(models[0]),
       serialized.get(0),

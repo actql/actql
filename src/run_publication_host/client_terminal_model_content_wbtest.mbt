@@ -50,7 +50,8 @@ fn assert_terminal_model_content_original(
     content.task,
     content.barrier,
   )
-  assert_eq(producer, Some(content.step - 1))
+  let (_, producer_step) = producer.unwrap()
+  assert_eq(producer_step, content.step - 1)
   assert_true(
     client_serialization_relation_producer(
       owner.graph,
@@ -62,7 +63,7 @@ fn assert_terminal_model_content_original(
   @lower.prepare_serialization_input_sequence(
     content.barrier,
     bounds.sequence,
-    producer~,
+    producer=Some(producer_step),
   ).unwrap()
   |> ignore
   assert_true(client_serialization_model_component_matches(compiled, second))

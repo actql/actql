@@ -708,8 +708,8 @@ pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_r
     ) {
     guard client_selected_model_sequence_matches(occurrence, sequence) &&
       @publication_host.client_infer_relation_producer(occurrence)
-      is Some(producer) &&
-      @execution.select_generated_sequence_step(sequence, producer)
+      is Some((_, producer_step)) &&
+      @execution.select_generated_sequence_step(sequence, producer_step)
       is Some(input_sequence) else {
       return Err(UnsupportedProgram)
     }

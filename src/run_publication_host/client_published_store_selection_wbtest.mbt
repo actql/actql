@@ -289,21 +289,26 @@ test "source-free published STORE selects the same checked Model to Content edge
     max_work=10000,
   ).unwrap()
   let producer = client_serialization_relation_producer(graph, task, barrier)
-  assert_eq(producer, client_infer_occurrence_output_step(occurrence))
-  assert_true(producer is Some(_))
+  let (producer_task, producer_step) = producer.unwrap()
+  let (_, stage, model_step) = client_infer_occurrence_coordinates(occurrence)
+  assert_eq(
+    Some(producer_step),
+    client_infer_occurrence_output_step(occurrence),
+  )
+  assert_eq(
+    Some(producer_task),
+    @strategy.graph_stage_operation_task(graph, stage, producer_step),
+  )
   assert_true(
     client_serialization_relation_producer(graph, task - 1, barrier) is None,
   )
   let sequence = @lower.prepare_serialization_input_sequence(
     barrier,
     run_materials_limits().sequence,
-    producer~,
+    producer=Some(producer_step),
   ).unwrap()
   assert_true(@lower.sequence_matches_serialization_sort(sequence, barrier))
-  let (model_task, _, model_step) = client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  assert_true(model_task != task)
+  assert_true(producer_task != task)
   assert_true(
     @lower.sequence_step(sequence, model_step)
     is Some(@lower.CompletedProducerBoundary(_)),

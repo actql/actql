@@ -323,7 +323,10 @@ pub fn issue_prepared_client_serialization_prefix_fragment(
         serialization_input=Some(
           (
             barrier,
-            client_serialization_relation_producer(owner.graph, task, barrier),
+            client_serialization_relation_producer(owner.graph, task, barrier).map(producer => {
+                producer.1
+              },
+            ),
           ),
         ),
       ) {

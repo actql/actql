@@ -813,6 +813,14 @@ test "source-free Model and terminal Content admit the same Request and reject m
 ///|
 test "one acquired serialized Model retains its original Query module and prefix before same Request Scope" {
   let f = request_serialized_model_fixture(single_capture=true)
+  let (content_task, content_step) = @publication_host.client_infer_input_content_coordinates(
+    f.occurrence,
+  ).unwrap()
+  assert_true(content_task != content_step)
+  assert_eq(
+    (content_task, content_step),
+    (f.graph.serialization.unwrap().task, f.graph.serialization.unwrap().step),
+  )
   assert_eq(@publication_host.prepared_client_acquisition_count(f.prepared), 1)
   assert_eq(
     @strategy.graph_captured_prefix(
@@ -1010,6 +1018,18 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
   let document = if nonadjacent {
     original
     .replace(
+      old="\"stages\":[",
+      new=(
+        #|"stages":[{"id":"earlier","inputs":{},"steps":[{"values":{"schema":{"prior":{"type":"number","nullable":false}},"rows":[{"prior":1}]},"as":"prior"}],"results":{"prior":{"from":"prior","fields":["prior"]}}},
+      ),
+    )
+    .replace(
+      old="\"results\":{\"answer\":{\"from\":{\"stage\":\"main\"",
+      new=(
+        #|"results":{"earlier":{"from":{"stage":"earlier","result":"prior"}},"answer":{"from":{"stage":"main"
+      ),
+    )
+    .replace(
       old="{\"from\":\"keyed\",\"infer\"",
       new="{\"from\":\"labels\",\"select\":[\"id\",\"label\"],\"as\":\"projected_labels\"},{\"from\":\"keyed\",\"infer\"",
     )
@@ -1022,19 +1042,21 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
     authored=Some(document),
   )
   let model_step = if nonadjacent { 4 } else { 3 }
+  let stage = if nonadjacent { 1 } else { 0 }
+  let model_task = model_step + stage
   assert_eq(
     @publication_host.client_infer_occurrence_coordinates(f.occurrence),
-    (model_step, 0, model_step),
+    (model_task, stage, model_step),
   )
   let checked = @publication_host.prepared_client_graph(f.prepared)
   let producers = []
   for index in 0..<@strategy.graph_data_count(checked) {
     let edge = @strategy.graph_data_at(checked, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == model_step + 1 {
+    if @strategy.data_edge_consumer(edge) == model_task + 1 {
       producers.push(@strategy.data_edge_producer(edge))
     }
   }
-  assert_eq(producers, [model_step, if nonadjacent { 3 } else { 1 }])
+  assert_eq(producers, [model_task, if nonadjacent { 4 } else { 1 }])
   let selected = prepare_request_model_source_free_module(
     f.parent,
     f.input,
@@ -1061,8 +1083,11 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
   let model_owner = @execution.generated_sequence_owner(sequence)
   // Export the real completed Assert, under the same owner and step that
   // backed the Model checkpoint. The selected Model may not rerun this prefix.
-  let producer = @publication_host.client_infer_relation_producer(f.occurrence).unwrap()
-  assert_eq(producer, 2)
+  let (producer_task, producer_step) = @publication_host.client_infer_relation_producer(
+    f.occurrence,
+  ).unwrap()
+  assert_eq(producer_step, 2)
+  assert_eq(producer_task, producer_step + stage)
   let (execution, measurement, mapping) = original_composed_keyed_test_limits()
   let run_producer = (task, inputs) => {
     let sequences = prepare_client_local_sequences_owned(
@@ -1099,9 +1124,9 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
     }
     (child, completed.unwrap())
   }
-  let (seed, seed_output) = run_producer(0, [])
+  let (seed, seed_output) = run_producer(stage, [])
   let input = @execution.bind_completed_operation_input(
-    model_owner, producer, 0, model_owner, seed_output,
+    model_owner, producer_step, 0, model_owner, seed_output,
   ).unwrap()
   let read = @execution.prepare_producer_read(
     model_owner,
@@ -1109,7 +1134,7 @@ fn assert_join_selected_model_input(nonadjacent : Bool) -> Unit raise {
     execution.rows.operation_entries,
     measurement.max_bytes,
   ).unwrap()
-  let (assertion, completed) = run_producer(producer, [
+  let (assertion, completed) = run_producer(producer_task, [
     @local.managed_provider_relation_input(read),
   ])
   let retained = export_client_infer_retained_input(completed, "original-input").unwrap()
@@ -4145,12 +4170,15 @@ test "Pure and Effect Content borrow the same checked Model relation port" {
         )
       }
       seen = Some(barrier)
+      let (producer_task, producer_step) = @publication_host.client_serialization_relation_producer(
+        graph, task, barrier,
+      ).unwrap()
       assert_eq(
-        @publication_host.client_serialization_relation_producer(
-          graph, task, barrier,
-        ),
-        Some(1),
+        Some(producer_task),
+        @strategy.graph_stage_operation_task(graph, 1, producer_step),
       )
+      assert_eq(producer_step, 1)
+      assert_true(producer_task != producer_step)
       let prefix = match owner {
         Pure(_) =>
           prepare_managed_client_serialization_prefix(

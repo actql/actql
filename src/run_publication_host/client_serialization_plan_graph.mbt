@@ -695,7 +695,7 @@ pub fn client_serialization_relation_producer(
   graph : @strategy.CheckedDAG,
   task : Int32,
   barrier : @lower.PreparedSerialization,
-) -> Int32? {
+) -> (Int32, Int32)? {
   client_selected_relation_producer(
     graph,
     task,
@@ -709,7 +709,7 @@ pub fn client_serialization_relation_producer(
 /// A selected Model readmits the completion of its original Relation input.
 pub fn client_infer_relation_producer(
   occurrence : ClientInferOccurrence,
-) -> Int32? {
+) -> (Int32, Int32)? {
   guard client_infer_original_input_target(occurrence) is Some(target) else {
     return None
   }
@@ -744,7 +744,7 @@ pub fn client_infer_input_content_coordinates(
       (
         original == task ||
         client_selected_relation_producer(graph, task, owner, step, target) ==
-        Some(original)
+        Some((original, producer))
       ) else {
       return None
     }
@@ -768,7 +768,7 @@ fn client_selected_relation_producer(
   owner : @lower.BoundPrepared,
   step : Int32,
   target : @pipeline.Target,
-) -> Int32? {
+) -> (Int32, Int32)? {
   guard target is @pipeline.Step(terminal) &&
     @strategy.graph_task_selected_step(graph, task) == Some(step) &&
     @strategy.graph_task_owner(graph, task) is Some(receiver) &&
@@ -785,7 +785,7 @@ fn client_selected_relation_producer(
         physical_equal(producer, owner) else {
         return None
       }
-      original = Some(terminal)
+      original = Some((edge.producer, terminal))
     }
   }
   original
