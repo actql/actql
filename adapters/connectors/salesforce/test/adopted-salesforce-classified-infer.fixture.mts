@@ -408,7 +408,7 @@ if (process.argv[2] === '--cold') {
         }));
         assert.equal(state.status, 'failed');
         assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
-        assert.equal(state.terminal_error?.message, 'The current Account refused Model activation');
+        assert.equal(state.terminal_error?.message, 'The Host refused Model activation');
         assert.equal(state.control?.physical_stop, 'confirmed');
         assert.equal(state.result_available, false);
       } finally {
