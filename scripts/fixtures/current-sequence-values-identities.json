@@ -378,7 +378,7 @@
           "input_contracts": {},
           "kind": "aoa_fragment",
           "logical_cid": "sha256:5e502ceb8e7f0833fd2491ac223453d9204e99a3c29642cad6d782cee9ff7723",
-          "node_id": "values_0",
+          "node_id": "task_0",
           "output_contracts": {
             "values_0": "sha256:999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c"
           },
@@ -590,37 +590,37 @@
         {
           "name": "answer",
           "ref": {
-            "node_id": "values_0",
+            "node_id": "task_0",
             "port": "values_0"
           },
           "role": "requested_result"
         }
       ],
       "source_state_requirements": [],
-      "executable_plan_cid": "sha256:976b5ca5f449bf581442f574301c2665e5f3267185676d7f657d2e1f97d96715"
+      "executable_plan_cid": "sha256:82bc007548a7f78ed5c18a2f0a2513e20b407c595cf020569c6ba93d89b02d48"
     },
     "compiled": {
       "version": "actql-compiled-plan/0.1",
       "aoa_contract_cid": "sha256:e18127ed4aa31d226bc9723f254dde57b645005eea0b1503bc99126783487335",
       "aoa_ir_version": "aoa-pipeline:0.1",
-      "aoa_logical_cid": "sha256:5e502ceb8e7f0833fd2491ac223453d9204e99a3c29642cad6d782cee9ff7723",
+      "aoa_logical_cid": "sha256:7c9e46e10dc709027b21e29440a8972e09572a19f894fcb3f52c787ee95459e9",
       "compiler_version": "actql-moonbit-0.0.1",
-      "executable_plan_cid": "sha256:976b5ca5f449bf581442f574301c2665e5f3267185676d7f657d2e1f97d96715",
+      "executable_plan_cid": "sha256:82bc007548a7f78ed5c18a2f0a2513e20b407c595cf020569c6ba93d89b02d48",
       "program_definition_cid": "sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103",
       "program_semantics_cid": "sha256:b3e541a4c4c011de7c10b1d3a89cb526d5ee7f656e9704fa287a8754e8755661",
-      "compiled_plan_cid": "sha256:35b68a325005acea758930ff5bbd95c057588deed2f1b157631038a1a33305b1"
+      "compiled_plan_cid": "sha256:6505997c4c6a5ca0a0e39dd7a84b42ae6ec5e397630daa766879ad3a078aeec3"
     },
     "run": {
       "version": "actql-run-definition/0.1",
       "authorization_context_cid": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "compiled_plan_cid": "sha256:35b68a325005acea758930ff5bbd95c057588deed2f1b157631038a1a33305b1",
+      "compiled_plan_cid": "sha256:6505997c4c6a5ca0a0e39dd7a84b42ae6ec5e397630daa766879ad3a078aeec3",
       "created_at": "2026-09-30T00:00:00.000Z",
       "input_artifact_set_cid": "sha256:ca6f3f743acfb4611a89a9e85d33ba472bc0aad7acb37ac3821aedc1229d58df",
       "invocation_template_cid": "sha256:d3e68e5ad2727704dc1f922ca8378a6d9b429fbfa76d5340e54f96723eef8681",
       "run_id": "cloud-run-1",
       "scope_id": "cloud-scope",
       "valid_until": "2099-01-01T00:00:00.000Z",
-      "run_definition_cid": "sha256:23bdc92bbce72e2b52062a6159ca28c2854e66afff6b496a795a466bb585afda"
+      "run_definition_cid": "sha256:6f91bfb95394bef401eccaa273902758c9af1e3b1d3b41e9baf5afc7fed9613d"
     }
   }
 }

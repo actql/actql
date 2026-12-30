@@ -60,7 +60,7 @@ const limit = (measure: Measure, candidates: {witness_cid: string; role: string}
   enforcement: 'engine_atomic', subject_ref: `unit:${unit}#/results/rows/${measure}`,
   unit: measure}, 'resolved_limit_cid');
 function vector(grammar: string, aoa: string, dependencies: ValuesDependencies, barrierCid: string,
-  identity: ValuesIdentity) {
+  identity: ValuesIdentity, nodeId: 'task_0' | 'values_0') {
   const {programCid, semanticsCid} = identity;
   const {unit,proof,resultPlan} = dependencies;
   const upper = seal({version: 'actql-bound-witness/0.1', dependencies: [proof],
@@ -83,6 +83,8 @@ function vector(grammar: string, aoa: string, dependencies: ValuesDependencies, 
     grammar_manifest_cid: grammar, invocation_bindings_cid: bindings,
     parameter_values_cid: parameterValues, program_definition_cid: programCid,
     required_profile_contracts: [], source_evidence: 'unbound'}, 'bound_invocation_template_cid');
+  const pipeline = {output: 'values_0', sources: {}, steps: [{id: 'values_0', in: [],
+    op: 'REL.values', params: {rows, schema}}], version: 'aoa-pipeline/0.1'};
   const executable = seal({version: 'actql-executable-plan/0.1',
     bound_witnesses: [upper, rowCeiling, byteCeiling], data_edges: [],
     execution_material: {aoa_contract_cid: aoa, barrier_contract_manifest_cid: barrierCid,
@@ -93,16 +95,16 @@ function vector(grammar: string, aoa: string, dependencies: ValuesDependencies, 
       program_definition_cid: programCid, result_plan_logical_cids: {
         answer: resultPlan}},
     limit_bindings: limitBindings, nodes: [{input_contracts: {}, kind: 'aoa_fragment',
-      logical_cid: logical, node_id: 'values_0', output_contracts: {
+      logical_cid: cid(pipeline), node_id: nodeId, output_contracts: {
         values_0: pin('999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c')},
-      pipeline: {output: 'values_0', sources: {}, steps: [{id: 'values_0', in: [],
-        op: 'REL.values', params: {rows, schema}}], version: 'aoa-pipeline/0.1'}}],
+      pipeline}],
     plan_fact_manifest_cid: factManifest, plan_facts: facts, required_profiles: [],
     resolved_limits: limits, root_refs: [{name: 'answer',
-      ref: {node_id: 'values_0', port: 'values_0'}, role: 'requested_result'}],
+      ref: {node_id: nodeId, port: 'values_0'}, role: 'requested_result'}],
     source_state_requirements: []}, 'executable_plan_cid');
+  const {data_edges, nodes, root_refs} = executable;
   const compiled = seal({version: 'actql-compiled-plan/0.1', aoa_contract_cid: aoa,
-    aoa_ir_version: 'aoa-pipeline:0.1', aoa_logical_cid: logical,
+    aoa_ir_version: 'aoa-pipeline:0.1', aoa_logical_cid: nodeId === 'values_0' ? cid(pipeline) : cid({data_edges, nodes, root_refs}),
     compiler_version: 'actql-moonbit-0.0.1', executable_plan_cid: executable.executable_plan_cid,
     program_definition_cid: programCid, program_semantics_cid: semanticsCid}, 'compiled_plan_cid');
   const run = seal({version: 'actql-run-definition/0.1',
@@ -114,10 +116,15 @@ function vector(grammar: string, aoa: string, dependencies: ValuesDependencies, 
   return {template, executable, compiled, run};
 }
 
-test('current contract inputs independently determine the Values Run and consuming fixtures', () => {
+function contractInputs() {
   const grammar = JSON.parse(readFileSync('spec/manifests/actql-grammar-0.1.json', 'utf8'));
   const aoa = JSON.parse(readFileSync('spec/contracts/actql-aoa.json', 'utf8'));
   const barrier = JSON.parse(readFileSync('spec/manifests/actql-barrier-contracts-0.1.json', 'utf8'));
+  return {grammar, aoa, barrier};
+}
+
+test('current contract inputs independently determine the Values Run and consuming fixtures', () => {
+  const {grammar, aoa, barrier} = contractInputs();
   const dependencies = valuesDependencyOracle();
   const identity = valuesProgramOracle();
   assert.equal(dependencies.unit, "sha256:cb5edb648542f9592745aa0ad1d9dfb3df478bda09c112653dfc217697d24a7f");
@@ -130,7 +137,7 @@ test('current contract inputs independently determine the Values Run and consumi
     program_definition_cid: identity.programCid};
   assert.equal(cid(requestIntent), "sha256:483a33621a89dde02c6622c6dd941672cc4acd60de393abb30baa76cf34ead2d");
   const current = vector(grammar.grammar_manifest_cid, cid(aoa), dependencies,
-    barrier.barrier_contract_manifest_cid, identity);
+    barrier.barrier_contract_manifest_cid, identity, 'task_0');
   // Canonical witness order follows the new CIDs, not role-based order.
   const candidates = current.executable.resolved_limits[0].candidates;
   assert.deepEqual(candidates.map(candidate => candidate.role),
@@ -140,14 +147,20 @@ test('current contract inputs independently determine the Values Run and consumi
   assert.deepEqual(current.executable.limit_bindings, valuesPublicationOracle().bindings);
   assert.equal(current.template.bound_invocation_template_cid,
     "sha256:d3e68e5ad2727704dc1f922ca8378a6d9b429fbfa76d5340e54f96723eef8681");
+  assert.equal(current.executable.nodes[0].logical_cid, logical);
   assert.equal(current.executable.executable_plan_cid,
-    "sha256:976b5ca5f449bf581442f574301c2665e5f3267185676d7f657d2e1f97d96715");
+    'sha256:82bc007548a7f78ed5c18a2f0a2513e20b407c595cf020569c6ba93d89b02d48');
+  assert.equal(current.compiled.aoa_logical_cid,
+    'sha256:7c9e46e10dc709027b21e29440a8972e09572a19f894fcb3f52c787ee95459e9');
   assert.equal(current.compiled.compiled_plan_cid,
-    "sha256:35b68a325005acea758930ff5bbd95c057588deed2f1b157631038a1a33305b1");
+    'sha256:6505997c4c6a5ca0a0e39dd7a84b42ae6ec5e397630daa766879ad3a078aeec3');
   assert.equal(current.run.run_definition_cid,
-    "sha256:23bdc92bbce72e2b52062a6159ca28c2854e66afff6b496a795a466bb585afda");
+    'sha256:6f91bfb95394bef401eccaa273902758c9af1e3b1d3b41e9baf5afc7fed9613d');
+  const fixture = JSON.parse(readFileSync('scripts/fixtures/current-sequence-values-identities.json', 'utf8'));
+  assert.deepEqual(fixture.run_preimages, current);
   const runSource = readFileSync('src/run_publication_host/client_values_run_materials_wbtest.mbt', 'utf8');
-  assert.ok(runSource.includes(current.run.run_definition_cid));
+  const issued = runSource.match(/assert_eq\(\s*issued_cid,\s*"(sha256:[a-f0-9]{64})",\s*\)/u);
+  assert.equal(issued?.[1], current.run.run_definition_cid, 'missing or stale Task Run identity');
   const consumingProgram = runSource.match(
     /prepared_client_identity\(issuer_prepared\)\.program_definition_cid,\s*"(sha256:[a-f0-9]{64})",/u);
   assert.ok(consumingProgram, 'missing fixed Values Program identity expectation');
@@ -166,4 +179,20 @@ test('current contract inputs independently determine the Values Run and consumi
     /client_request_intent_cid\(request\),\s*"(sha256:[a-f0-9]{64})",/u);
   assert.ok(consumingIntent, 'missing fixed Values request-intent expectation');
   assert.equal(consumingIntent[1], cid(requestIntent), 'stale consuming Values request-intent expectation');
+});
+
+test('the retired fragment-only Run is rejected for the same Values materials', () => {
+  const {grammar, aoa, barrier} = contractInputs();
+  const old = vector(grammar.grammar_manifest_cid, cid(aoa), valuesDependencyOracle(),
+    barrier.barrier_contract_manifest_cid, valuesProgramOracle(), 'values_0');
+  assert.equal(old.executable.executable_plan_cid,
+    'sha256:976b5ca5f449bf581442f574301c2665e5f3267185676d7f657d2e1f97d96715');
+  assert.equal(old.compiled.compiled_plan_cid,
+    'sha256:35b68a325005acea758930ff5bbd95c057588deed2f1b157631038a1a33305b1');
+  assert.equal(old.run.run_definition_cid,
+    'sha256:23bdc92bbce72e2b52062a6159ca28c2854e66afff6b496a795a466bb585afda');
+  const runSource = readFileSync('src/run_publication_host/client_values_run_materials_wbtest.mbt', 'utf8');
+  const rejected = runSource.match(
+    /assert_true\(\s*admit\(\s*run_materials_json\(fields\),\s*"(sha256:[a-f0-9]{64})",\s*\)\s*is Err\(RunMismatch\),\s*\)/u);
+  assert.equal(rejected?.[1], old.run.run_definition_cid, 'missing fragment-only Run rejection');
 });

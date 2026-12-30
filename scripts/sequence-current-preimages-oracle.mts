@@ -16,7 +16,6 @@ const environment=material.check_environment_cid;
 const bindings=material.invocation_bindings_cid;
 const parameterValues=material.parameter_values_cid;
 const program=material.program;
-const logical=fixed.run_preimages.compiled.aoa_logical_cid;
 const {rows,schema}=fixed.run_preimages.executable.nodes[0].pipeline.steps[0].params;
 const policy=fixed.run_preimages.executable.bound_witnesses.find(w=>w.role==='host_ceiling')!.source.policy_cid;
 const ceiling=(measure: string)=>seal({version:'actql-bound-witness/0.1',dependencies:[policy],derivation:{op:'source'},law_id:`actql.host.artifact-${measure}`,role:'host_ceiling',source:{field:`max_artifact_${measure}`,kind:'host_policy',policy_cid:policy},unit:measure,value:1000},'witness_cid');
@@ -48,6 +47,8 @@ function vector(grammar: string, aoa: string, dependencies: ReturnType<typeof va
     grammar_manifest_cid: grammar, invocation_bindings_cid: bindings,
     parameter_values_cid: parameterValues, program_definition_cid: programCid,
     required_profile_contracts: [], source_evidence: 'unbound'}, 'bound_invocation_template_cid');
+  const pipeline = {output: 'values_0', sources: {}, steps: [{id: 'values_0', in: [],
+    op: 'REL.values', params: {rows, schema}}], version: 'aoa-pipeline/0.1'};
   const executable = seal({version: 'actql-executable-plan/0.1',
     bound_witnesses: [upper, rowCeiling, byteCeiling], data_edges: [],
     execution_material: {aoa_contract_cid: aoa, barrier_contract_manifest_cid: barrierCid,
@@ -58,16 +59,16 @@ function vector(grammar: string, aoa: string, dependencies: ReturnType<typeof va
       program_definition_cid: programCid, result_plan_logical_cids: {
         answer: resultPlan}},
     limit_bindings: limitBindings, nodes: [{input_contracts: {}, kind: 'aoa_fragment',
-      logical_cid: logical, node_id: 'values_0', output_contracts: {
+      logical_cid: cid(pipeline), node_id: 'task_0', output_contracts: {
         values_0: pin('999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c')},
-      pipeline: {output: 'values_0', sources: {}, steps: [{id: 'values_0', in: [],
-        op: 'REL.values', params: {rows, schema}}], version: 'aoa-pipeline/0.1'}}],
+      pipeline}],
     plan_fact_manifest_cid: factManifest, plan_facts: facts, required_profiles: [],
     resolved_limits: limits, root_refs: [{name: 'answer',
-      ref: {node_id: 'values_0', port: 'values_0'}, role: 'requested_result'}],
+      ref: {node_id: 'task_0', port: 'values_0'}, role: 'requested_result'}],
     source_state_requirements: []}, 'executable_plan_cid');
+  const {data_edges, nodes, root_refs} = executable;
   const compiled = seal({version: 'actql-compiled-plan/0.1', aoa_contract_cid: aoa,
-    aoa_ir_version: 'aoa-pipeline:0.1', aoa_logical_cid: logical,
+    aoa_ir_version: 'aoa-pipeline:0.1', aoa_logical_cid: cid({data_edges, nodes, root_refs}),
     compiler_version: 'actql-moonbit-0.0.1', executable_plan_cid: executable.executable_plan_cid,
     program_definition_cid: programCid, program_semantics_cid: semanticsCid}, 'compiled_plan_cid');
   const run = seal({version: 'actql-run-definition/0.1',
