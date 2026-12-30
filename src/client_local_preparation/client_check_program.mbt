@@ -487,6 +487,7 @@ fn check_program_findings(
         @checked.diagnostic_cause(diagnostic) is Source(UnsupportedEffects(_)) {
         match
           @host.prepare_parsed_client_effect_computation(
+            Unsubmitted,
             program,
             environment,
             supplied,

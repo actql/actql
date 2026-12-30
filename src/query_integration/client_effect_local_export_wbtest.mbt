@@ -106,6 +106,7 @@ test "private Table and Result Effect ports compile through one checked Plan own
       empty~,
     )
     let owner = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -322,6 +323,7 @@ fn local_effect_execute_managed_values(
 test "shared local Artifact issuer rejects foreign Result export ownership" {
   let (document, environment, limits) = local_effect_export_fixture()
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -689,6 +691,7 @@ test "shared local Artifact issuer rejects foreign Result export ownership" {
     is Err(@publication_host.ForeignExport),
   )
   let foreign = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

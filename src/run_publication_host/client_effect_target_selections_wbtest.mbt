@@ -75,6 +75,7 @@ fn target_selection_fixture(
     None
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -411,6 +412,7 @@ test "initial selection refuses an equal CID replacement environment owner" {
   ).unwrap()
   assert_true(
     prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

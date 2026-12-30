@@ -20,6 +20,7 @@ pub(all) enum NativeClientPreparationIssue {
 /// Select the Effect owner from the parsed Program before checking; never
 /// retry a rejected Effect-free preparation through a different checker.
 pub fn prepare_native_client_program(
+  submission : @host.ClientEffectSubmission,
   document : String,
   format : @frontend.Format,
   environment : @checked.CheckEnvironment,
@@ -52,7 +53,7 @@ pub fn prepare_native_client_program(
   if @syntax.stages(parsed).any(stage => !@syntax.effect_names(stage).is_empty()) {
     match
       @host.prepare_parsed_client_effect_computation(
-        parsed, environment, supplied, evidence, limits,
+        submission, parsed, environment, supplied, evidence, limits,
       ) {
       Ok(value) => Ok(EffectComputation(value))
       Err(issue) => Err(EffectComputation(issue))

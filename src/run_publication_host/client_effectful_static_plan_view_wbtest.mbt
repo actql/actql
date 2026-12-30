@@ -330,6 +330,7 @@ test "Effectful static envelope shares one declaration work allowance across bot
     new="\"effects\":{\"save\":" + body + ",\"save2\":" + body + "}",
   )
   let original = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -53,6 +53,7 @@ fn source_effect_keyed_fixture() -> (
     #|{"version":"actql/0.1","id":"source-keyed-effect","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"files","filter":"id <> ''","as":"filtered"},{"select":["id","text","mime","version"],"as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"capture","result":"out"}}}}
   let prepared = match
     prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

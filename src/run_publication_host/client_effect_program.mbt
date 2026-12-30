@@ -22,6 +22,27 @@ pub(all) enum ClientEffectComputationIssue {
   Stage(ClientStageOwnerIssue)
   Graph(@strategy.GraphIssue)
   TargetSelection(ClientEffectUpdateTargetIssue)
+  ReadOnlyEffect
+}
+
+///|
+/// The original intent used to check the Effect inventory. Only a retained
+/// submission carries its intent forward for material and replay custody.
+pub(all) enum ClientEffectSubmission {
+  Unsubmitted
+  BorrowedSubmission(ClientSubmittedIntent)
+  RetainedSubmission(ClientSubmittedIntent)
+}
+
+///|
+pub fn ClientEffectSubmission::same_original(self : Self, other : Self) -> Bool {
+  match (self, other) {
+    (Unsubmitted, Unsubmitted) => true
+    (BorrowedSubmission(left), BorrowedSubmission(right))
+    | (RetainedSubmission(left), RetainedSubmission(right)) =>
+      physical_equal(left, right)
+    _ => false
+  }
 }
 
 ///|
@@ -106,6 +127,7 @@ pub fn prepared_client_effect_task_sequence_limits(
 
 ///|
 pub fn prepare_client_effect_computation(
+  submission : ClientEffectSubmission,
   document : String,
   format : @syntax.Format,
   environment : @checked.CheckEnvironment,
@@ -127,6 +149,7 @@ pub fn prepare_client_effect_computation(
     Err(issue) => return Err(Syntax(issue))
   }
   prepare_parsed_client_effect_computation(
+    submission,
     parsed,
     environment,
     supplied,
@@ -145,6 +168,7 @@ pub fn prepare_client_effect_computation(
 /// handoff. Static closure, Mapping admission and graph preparation remain
 /// the same Effect owner as document-based preparation.
 pub fn prepare_parsed_client_effect_computation(
+  submission : ClientEffectSubmission,
   parsed : @syntax.Program,
   environment : @checked.CheckEnvironment,
   supplied : @decode.Cursor?,
@@ -202,7 +226,7 @@ pub fn prepare_parsed_client_effect_computation(
     }
   }
   prepare_checked_client_effect_computation_owned(
-    computation, limits, update_targets, store_targets, command_targets,
+    submission, computation, limits, update_targets, store_targets, command_targets,
   )
 }
 
@@ -211,6 +235,7 @@ pub fn prepare_parsed_client_effect_computation(
 /// target selection, lowering and graph construction keep their original
 /// owners and limits; there is no parser, checker or identity-based upgrade.
 pub fn prepare_checked_client_effect_computation(
+  submission : ClientEffectSubmission,
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
   update_targets~ : @update_targets.UpdateTargetPublication? = None,
@@ -225,21 +250,21 @@ pub fn prepare_checked_client_effect_computation(
     return Err(TargetSelection(ForeignEnvironment))
   }
   prepare_checked_client_effect_computation_owned(
-    computation, limits, update_targets, store_targets, command_targets,
+    submission, computation, limits, update_targets, store_targets, command_targets,
   )
 }
 
 ///|
 /// Completed original lowering Usage only, not complete binding/Graph work.
-/// The retained Program checker may supply the exact intent it read for
-/// this computation, after selecting that Program and its Parameters.
+/// Check the exact submitted intent against the completed Effect inventory.
+/// The structured Program checker can also retain that original for replay.
 pub fn observe_prepare_checked_client_effect_computation(
+  submission : ClientEffectSubmission,
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
   update_targets~ : @update_targets.UpdateTargetPublication? = None,
   store_targets~ : @update_targets.StoreTargetPublication? = None,
   command_targets~ : @update_targets.CommandTargetPublication? = None,
-  submitted_program~ : ClientSubmittedIntent? = None,
   debug_graph_work~ : Int32? = None,
 ) -> (
   Result[PreparedClientEffectComputation, ClientEffectComputationIssue],
@@ -254,13 +279,13 @@ pub fn observe_prepare_checked_client_effect_computation(
   }
   let work = Ref(0L)
   let result = prepare_checked_client_effect_computation_owned(
+    submission,
     computation,
     limits,
     update_targets,
     store_targets,
     command_targets,
     lowering_work_out=Some(work),
-    source_intent=submitted_program,
     debug_graph_work~,
   )
   (result, work.val)
@@ -268,13 +293,13 @@ pub fn observe_prepare_checked_client_effect_computation(
 
 ///|
 fn prepare_checked_client_effect_computation_owned(
+  submission : ClientEffectSubmission,
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
   update_targets : @update_targets.UpdateTargetPublication?,
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
   lowering_work_out~ : Ref[Int64]? = None,
-  source_intent~ : ClientSubmittedIntent? = None,
   debug_graph_work~ : Int32? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let mappings = match
@@ -296,6 +321,7 @@ fn prepare_checked_client_effect_computation_owned(
     Err(issue) => return Err(Static(issue))
   }
   compile_static_client_effect_computation(
+    submission,
     candidate,
     @checked.effect_program_static_environment(candidate),
     limits.program,
@@ -304,7 +330,6 @@ fn prepare_checked_client_effect_computation_owned(
     store_targets,
     command_targets,
     lowering_work_out~,
-    source_intent~,
     debug_graph_work~,
   )
 }
@@ -316,6 +341,7 @@ fn prepare_checked_client_effect_computation_owned(
 /// The original supplied values and Environment remain with the candidate;
 /// this preparation grants neither Run admission nor Preview/apply authority.
 pub fn prepare_static_client_effect_computation(
+  submission : ClientEffectSubmission,
   candidate : @checked.EffectProgramStaticCandidate,
   limits : ClientProgramPreparationLimits,
   max_mapping_work : Int32,
@@ -332,8 +358,8 @@ pub fn prepare_static_client_effect_computation(
     return Err(TargetSelection(ForeignEnvironment))
   }
   compile_static_client_effect_computation(
-    candidate, environment, limits, max_mapping_work, update_targets, store_targets,
-    command_targets,
+    submission, candidate, environment, limits, max_mapping_work, update_targets,
+    store_targets, command_targets,
   )
 }
 
@@ -341,6 +367,7 @@ pub fn prepare_static_client_effect_computation(
 // Both entries consume the same static owner. Each entry checks its original
 // command-target Environment once, at its own pre-construction boundary.
 fn compile_static_client_effect_computation(
+  submission : ClientEffectSubmission,
   candidate : @checked.EffectProgramStaticCandidate,
   environment : @environment.WireEnvironment,
   limits : ClientProgramPreparationLimits,
@@ -349,7 +376,6 @@ fn compile_static_client_effect_computation(
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
   lowering_work_out~ : Ref[Int64]? = None,
-  source_intent~ : ClientSubmittedIntent? = None,
   debug_graph_work~ : Int32? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let target_selections = match
@@ -398,7 +424,12 @@ fn compile_static_client_effect_computation(
   let (parsed, supplied) = @checked.effect_program_static_original_input(
     candidate,
   )
-  Ok({
+  let (intent, source_intent) = match submission {
+    Unsubmitted => (None, None)
+    BorrowedSubmission(intent) => (Some(intent), None)
+    RetainedSubmission(intent) => (Some(intent), Some(intent))
+  }
+  let prepared : PreparedClientEffectComputation = {
     target_selections,
     command_targets,
     normalization: None,
@@ -411,7 +442,12 @@ fn compile_static_client_effect_computation(
     sequence_preparation_demand,
     graph,
     check_environment_cid: @environment.cid(environment),
-  })
+  }
+  if intent is Some(intent) &&
+    !client_submitted_intent_effect_compatible(intent, prepared) {
+    return Err(ReadOnlyEffect)
+  }
+  Ok(prepared)
 }
 
 ///|

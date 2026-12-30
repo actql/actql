@@ -22,6 +22,7 @@ fn explain_fixture(
     model_tasks=@checked.checking_environment_model_tasks(environment),
   ).unwrap()
   @local_host.prepare_native_client_program(
+    Unsubmitted,
     document,
     format,
     environment,
@@ -197,6 +198,7 @@ fn explain_update_fixture() -> @local_host.NativeClientPreparation {
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   @local_host.prepare_native_client_program(
+    Unsubmitted,
     explain_update_document,
     Json,
     environment,

@@ -85,6 +85,7 @@ test "Effect document preparation forwards the original Catalog and retains the 
     max_depth: 100,
   })
   let original = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -93,6 +94,7 @@ test "Effect document preparation forwards the original Catalog and retains the 
     limits,
   ).unwrap()
   let reused = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -116,6 +118,7 @@ test "Effect document preparation forwards the original Catalog and retains the 
   )
   assert_true(
     prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       foreign,

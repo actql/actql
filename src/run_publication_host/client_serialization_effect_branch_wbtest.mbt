@@ -12,6 +12,7 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
   let document =
     #|{"version":"actql/0.1","id":"content-branch","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}},{"id":"save","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"derive":{"filename":{"literal":"out.jsonl"}},"as":"destinations"},{"select":["id","amount"],"as":"payload"},{"assert_rows":{"unique_by":["id"]}},{"serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"from":"attachment","join":{"with":"destinations","kind":"inner","on":[{"left":"name","right":"filename"}],"max_output_rows":2,"select":{"name":"left.name","id":"right.id"}},"as":"joined"},{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"save","result":"out"}}}}
   let effect = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     client_composed_effect_test_environment(base),

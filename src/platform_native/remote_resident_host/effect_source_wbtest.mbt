@@ -7,6 +7,7 @@ fn resident_effect_source_prepared() -> @host.PreparedClientEffectComputation {
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   @host.prepare_client_effect_computation(
+    Unsubmitted,
     resident_effect_source_document,
     Json,
     environment,

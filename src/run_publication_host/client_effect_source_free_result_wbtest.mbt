@@ -64,6 +64,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     #|  "effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}}}
     #|}],"results":{"published":{"from":{"stage":"classify","result":"rows"}}}}
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

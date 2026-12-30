@@ -159,6 +159,7 @@ fn captured_infer_result_fixture() -> (
       new="\"from\":{\"result\":\"write_rows\"}",
     )
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -19,6 +19,7 @@ fn effect_mixed_three_fixture() -> (
   ).unwrap()
   let prepared = match
     prepare_client_effect_computation(
+      Unsubmitted,
       mixed_three_effect_document,
       Json,
       environment,

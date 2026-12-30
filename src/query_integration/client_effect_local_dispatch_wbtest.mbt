@@ -13,6 +13,7 @@ fn local_effect_dispatch_fixture(
 ) raise {
   let (document, environment, limits) = local_effect_export_fixture(empty~)
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -68,6 +68,7 @@ test "acquisition dispatch binds the Source of each original checked task" {
 test "Direct occurrence selection preserves Effect ownership without granting Pure identity" {
   let (_, _, limits) = client_composed_effect_base_fixture()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     bound_effect_source_document,
     Json,
     source_input_program_environment(),
@@ -99,6 +100,7 @@ test "Direct occurrence selection preserves Effect ownership without granting Pu
     ),
   )
   let foreign = prepare_client_effect_computation(
+    Unsubmitted,
     bound_effect_source_document,
     Json,
     source_input_program_environment(),

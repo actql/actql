@@ -181,6 +181,7 @@ test "Source request original Effect constructor retains intent before same body
     client_source_computation_matches(source, equal_intent, input.environment),
   )
   let unbound = prepare_checked_client_effect_computation(
+    Unsubmitted,
     candidate,
     client_standard_effect_computation_limits(),
     update_targets=lowered.update_targets,
@@ -256,23 +257,38 @@ test "Source request original trace refuses copied input foreign query Environme
 }
 
 ///|
-test "Source request original trace keeps readOnly refusal and does not retry a failed lowering" {
+test "Source request refuses the completed Effect inventory of its readOnly original" {
   let (input, publication) = source_original_input_fixture(
     "SELECT 1 AS id, 2 AS value |> RESULT out |> EFFECT UPDATE crm.Account ID id SET (Name = value)",
     read_only=true,
   )
   let query = observe_client_source_input_query(input).unwrap().0.unwrap()
+  let (lowered, catalog, _) = lower_client_source_input_query(
+    input,
+    publication,
+    input.environment,
+    query,
+  ).unwrap()
+  let limits = client_standard_effect_computation_limits()
+  let candidate = @checked.prepare_effect_computation_candidate(
+    lowered.program.unwrap(),
+    input.environment,
+    input.supplied,
+    [],
+    limits.program.checking,
+    limits.max_members,
+    limits.max_header_work,
+    source_catalog=Some(catalog),
+  ).unwrap()
   assert_true(
-    lower_client_source_input_query(
+    observe_prepare_checked_client_source_effect_computation(
       input,
-      publication,
-      input.environment,
-      query,
-    )
-    is Err(ReadOnly),
+      candidate,
+      limits,
+      update_targets=lowered.update_targets,
+    ).unwrap().0
+    is Err(ReadOnlyEffect),
   )
-  assert_true(input.lowering_started)
-  assert_true(input.lowered is None)
   assert_true(input.prepared is None)
   assert_true(
     lower_client_source_input_query(

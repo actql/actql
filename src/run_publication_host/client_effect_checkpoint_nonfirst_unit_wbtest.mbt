@@ -10,6 +10,7 @@ fn checkpoint_nonfirst_unit_fixture() -> (
     #|{"version":"actql/0.1","id":"signing-second-unit","stages":[{"id":"producer","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["value"]}}},{"id":"apply","inputs":{"input":{"result":{"stage":"producer","result":"rows"}}},"steps":[{"filter":"value >= 1","as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
   let (_, environment, effect_limits) = client_composed_effect_base_fixture()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

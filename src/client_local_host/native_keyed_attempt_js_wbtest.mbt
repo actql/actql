@@ -69,7 +69,10 @@ test "Native content caller retains the exact keyed Request tuple without anothe
         },
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -100,7 +103,10 @@ test "Native keyed caller spends its original attempt before bytes and retains t
         ),
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -150,7 +156,10 @@ test "Native keyed caller reentrant start retirement retains the actual unfinish
         },
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -184,7 +193,10 @@ test "Native keyed managed caller uses one predispatch original plan through Mod
         ),
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -216,7 +228,10 @@ test "Native keyed transport keeps the checked implementation on its original ma
         ),
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -249,7 +264,10 @@ test "Native keyed activation retains the original first attempt and refuses dup
         ),
       )
       finish_effect_program_check_preparation(child) |> ignore
-      let prepared = compile_effect_program_check_preparation(child)
+      let prepared = compile_effect_program_check_preparation(
+        child,
+        EffectProgram(Unsubmitted),
+      )
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),

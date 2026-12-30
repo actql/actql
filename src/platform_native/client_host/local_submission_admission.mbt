@@ -440,6 +440,7 @@ fn NativeClientSubmittedPreparationIssue::problem_from_checked_input(
   checked_input_visible~ : () -> Bool = () => false,
 ) -> (String, String)? {
   match self {
+    ReadOnlyEffect => Some(("ACTQL_E_READ_ONLY_EFFECT", "operation_failed"))
     Request(Preparation(ProgramJson(Syntax(issue))))
     | StructuralRefusal({ issue: Preparation(ProgramJson(Syntax(issue))), .. }) if @checked.diagnostic_category(
         @checked.program_input_diagnostic(issue),

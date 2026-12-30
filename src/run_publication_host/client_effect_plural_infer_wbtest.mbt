@@ -46,6 +46,7 @@ fn plural_effect_infer_fixture(
     document
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

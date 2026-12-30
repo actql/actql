@@ -34,6 +34,7 @@ fn effect_consumer_context_fixture(
     base.admission.operations,
   ).unwrap()
   let prepared = @host.prepare_client_effect_computation(
+    Unsubmitted,
     consumer_context_document,
     Json,
     environment,

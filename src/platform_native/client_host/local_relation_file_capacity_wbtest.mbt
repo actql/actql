@@ -161,6 +161,7 @@ test "Whole prepared refusal diagnostic stays in the SAME Read constructor quote
     declaration, selection, limits,
   ).unwrap()
   guard prepare_native_client_program(
+      Unsubmitted,
       preparation_values_document(),
       Json,
       preparation_environment(),

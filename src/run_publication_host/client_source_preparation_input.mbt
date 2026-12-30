@@ -243,9 +243,6 @@ pub fn lower_client_source_input_query(
       guard output.0.program is Some(parsed) else { return Err(Input) }
       for stage in @syntax.stages(parsed) {
         if !@syntax.effect_names(stage).is_empty() {
-          if client_submitted_intent_requests_read_only(input.intent) {
-            return Err(ReadOnly)
-          }
           if output.0.command_selection is Some(_) ||
             output.0.keyed_effect_kind is Some(Upsert | Delete) ||
             output.0.insert_effect {
@@ -321,13 +318,6 @@ pub fn observe_prepare_checked_client_source_effect_computation(
     !same_client_source_optional(lowered.command_targets, command_targets) {
     return Err(Input)
   }
-  if client_submitted_intent_requests_read_only(input.intent) {
-    for stage in @syntax.stages(lowered.program.unwrap()) {
-      if !@syntax.effect_names(stage).is_empty() {
-        return Err(ReadOnly)
-      }
-    }
-  }
   // Preserve the original command-target Environment check before lowering.
   if command_targets is Some(publication) &&
     !physical_equal(
@@ -338,13 +328,13 @@ pub fn observe_prepare_checked_client_source_effect_computation(
   }
   let work = Ref(0L)
   let result = prepare_checked_client_effect_computation_owned(
+    RetainedSubmission(input.intent),
     computation,
     limits,
     update_targets,
     store_targets,
     command_targets,
     lowering_work_out=Some(work),
-    source_intent=Some(input.intent),
     debug_graph_work~,
   )
   Ok((result, work.val))
@@ -369,7 +359,7 @@ pub fn retain_compiled_client_source_input(
         @checked.checking_environment_cid(input.environment) {
         return Err(Input)
       }
-    Effect(prepared) => {
+    Effect(prepared) =>
       if !physical_equal(prepared.source, parsed) ||
         prepared.check_environment_cid !=
         @checked.checking_environment_cid(input.environment) ||
@@ -377,10 +367,6 @@ pub fn retain_compiled_client_source_input(
         physical_equal(intent, input.intent)) {
         return Err(Input)
       }
-      if !client_submitted_intent_effect_compatible(input.intent, prepared) {
-        return Err(ReadOnly)
-      }
-    }
   }
   if input.prepared is Some(retained) {
     let same = match (retained.preparation, preparation) {

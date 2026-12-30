@@ -193,6 +193,7 @@ fn effect_model_plan_inputs() -> (
 ) raise {
   let (environment, document) = effect_model_plan_source()
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -370,6 +371,7 @@ test "Effect Model publication adds same-parent byte demand without changing Mod
 test "plural Effect Model demand preserves each original publication byte window" {
   let (environment, document) = effect_model_plan_source(plural=true)
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -711,6 +713,7 @@ fn effect_models_plan_for_prepared(
 test "plural Effect demand retains complete original members and funds one shared bootstrap" {
   let (environment, document) = effect_model_plan_source(plural=true)
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

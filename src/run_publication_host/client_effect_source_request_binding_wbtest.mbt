@@ -29,6 +29,7 @@ fn bound_effect_source_fixture(
     ).unwrap()
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     if canonical_request {
       canonical_source_request_test_document(bound_effect_source_document)
     } else {

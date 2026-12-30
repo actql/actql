@@ -7,6 +7,7 @@ test "ordinary Store Manifest requires a declared Result that no Effect consumes
   let document =
     #|{"version":"actql/0.1","id":"ctas-retained-input","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"original"}],"results":{"before_write":{"from":"original","fields":["value"]},"written":{"from":"original","fields":["value"]}},"effects":{"save":{"store":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"written"}}}}}],"results":{"before_write":{"from":{"stage":"main","result":"before_write"}}}}
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -120,13 +120,30 @@ pub fn[I] finish_request_computation_preparation(
     // Compilation retains the original Effect plan. The installed Host admits
     // its execution profile before starting the Run.
     if child.phase != CompilationComplete {
+      let original_input : ClientEffectCheckInput = match
+        request_source_input_original(owner) {
+        Some(source) => EffectSource(source)
+        None => {
+          if owner.source_input is Some(_) {
+            raise Preparation(ForeignOriginal)
+          }
+          EffectProgram(
+            match owner.submitted_intent {
+              None => Unsubmitted
+              Some(intent) if child.submitted_program.intent() is Some(_) =>
+                RetainedSubmission(intent)
+              Some(intent) => BorrowedSubmission(intent)
+            },
+          )
+        }
+      }
       ignore(
         compile_effect_program_check_preparation(
           child,
+          original_input,
           update_targets~,
           store_targets~,
           command_targets~,
-          source_input=request_source_input_original(owner),
           execution_profile~,
         ),
       ) catch {

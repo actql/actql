@@ -393,6 +393,7 @@ fn single_keyed_effect_original_fixture(
   )
   let prepared = match
     prepare_client_effect_computation(
+      Unsubmitted,
       Json::object(fields).stringify(),
       Json,
       environment,

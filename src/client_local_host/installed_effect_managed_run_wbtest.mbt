@@ -36,6 +36,7 @@ fn installed_effect_managed_fixture(
     document
   }
   @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

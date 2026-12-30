@@ -26,6 +26,7 @@ fn effect_static_computation_fixture(
     limits
   }
   let original = prepare_client_effect_computation(
+    Unsubmitted,
     document.unwrap_or(base),
     Json,
     environment,

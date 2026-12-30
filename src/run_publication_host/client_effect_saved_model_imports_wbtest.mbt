@@ -191,6 +191,7 @@ test "saved Model imported Source join rejects another actual capture with equal
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

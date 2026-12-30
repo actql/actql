@@ -17,6 +17,7 @@ fn effect_projection_fixture() -> ClientRemoteEffectTaskProgress {
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     precheckpoint_original_program,
     Json,
     environment,

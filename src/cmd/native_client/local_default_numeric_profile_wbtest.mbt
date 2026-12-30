@@ -24,6 +24,7 @@ test "Native default Number SUM and AVG reach actual checked lowering" {
       aggregate +
       "(n) AS total FROM x"
     let prepared = @local_host.prepare_native_client_program(
+      Unsubmitted,
       document,
       Sql,
       environment,

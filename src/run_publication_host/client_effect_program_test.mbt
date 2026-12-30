@@ -131,6 +131,7 @@ test "private intermediate Effect input retains its exact task without a public 
   // tasks; retaining the private port must not bypass the selected task budget.
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       @syntax.Json,
       environment,
@@ -142,6 +143,7 @@ test "private intermediate Effect input retains its exact task without a public 
   )
   let limits = { ..limits, program: { ..limits.program, max_tasks: 3, }, }
   let outcome = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     @syntax.Json,
     environment,
@@ -207,6 +209,7 @@ test "original submitted read-only restriction rejects the same complete Effect 
   ).unwrap()
   for source in [document, document.replace(old="[{\"value\":1}]", new="[]")] {
     let prepared = @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       source,
       @syntax.Json,
       environment,
@@ -244,6 +247,7 @@ test "Effect-only compilation retains checked tasks without a public Result root
       new="\"results\":{}",
     )
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -268,6 +272,7 @@ test "Effect-only compilation retains checked tasks without a public Result root
   // Binding errors still fail before producing a checked execution graph.
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document.replace(
         old="mapping:crm.account.v1",
         new="mapping:crm.absent.v1",
@@ -289,6 +294,7 @@ test "Effect serialization task enumeration and boundary retain the original che
     #|{"version":"actql/0.1","id":"effect-generation-boundary","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"selected"},{"serialize":{"format":"jsonl","fields":["value"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"},{"derive":{"value":"row_count"}},{"select":["value"],"as":"statistics"}],"results":{"out":{"from":"statistics","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
   let prepared = match
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -324,6 +330,7 @@ test "Effect serialization task enumeration and boundary retain the original che
   assert_true(@lower.sequence_step(sequence, 2) is Some(@lower.RowStep(_)))
   let (plain, environment, limits) = client_effect_fixture()
   let plain = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     plain,
     Json,
     environment,
@@ -343,6 +350,7 @@ test "Effect serialization task enumeration and boundary retain the original che
 test "Effect compilation shares the checked Values Fragment issuer" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -401,6 +409,7 @@ test "Effect compilation shares the checked Values Fragment issuer" {
     @run_publication_host.client_values_fragment_wire(fragment),
   )
   let changed = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document.replace(old="\"value\":1", new="\"value\":2"),
     Json,
     environment,
@@ -450,6 +459,7 @@ test "standard Client preparation retains source-free Effect closure" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = match
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -496,6 +506,7 @@ test "standard Client preparation retains source-free Effect closure" {
   )
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -507,6 +518,7 @@ test "standard Client preparation retains source-free Effect closure" {
   )
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document.replace(
         old="mapping:crm.account.v1",
         new="mapping:crm.foreign.v1",
@@ -530,6 +542,7 @@ test "parsed frontend Program retains the original Effect owner and closure chec
     format=Json,
   ).unwrap()
   let prepared = @run_publication_host.prepare_parsed_client_effect_computation(
+    Unsubmitted,
     parsed,
     environment,
     None,
@@ -568,6 +581,7 @@ test "parsed frontend Program retains the original Effect owner and closure chec
   )
   assert_true(
     @run_publication_host.prepare_parsed_client_effect_computation(
+      Unsubmitted,
       parsed,
       environment,
       None,
@@ -583,6 +597,7 @@ test "parsed frontend Program retains the original Effect owner and closure chec
   ).unwrap()
   assert_true(
     @run_publication_host.prepare_parsed_client_effect_computation(
+      Unsubmitted,
       foreign,
       environment,
       None,
@@ -597,6 +612,7 @@ test "parsed frontend Program retains the original Effect owner and closure chec
 test "checked source-free Effect owner issues its local Invocation" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -641,6 +657,7 @@ test "checked source-free Effect owner issues its local Invocation" {
     ),
   )
   let foreign = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -672,6 +689,7 @@ test "checked source-free Effect owner issues its local Invocation" {
 test "checked owner issues Unit-local Result Definition only for its Result" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -727,6 +745,7 @@ test "checked owner issues Unit-local Result Definition only for its Result" {
     is Err(MissingUnit),
   )
   let foreign = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -757,6 +776,7 @@ test "same Result name in another checked Unit has another local definition" {
   let document =
     #|{"version":"actql/0.1","id":"two-unit-effect","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}}},{"id":"other","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":2}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -790,6 +810,7 @@ test "same Result name in another checked Unit has another local definition" {
 test "checked Effect member resolution retains the exact Stage and Mapping" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -830,6 +851,7 @@ test "checked Effect member resolution retains the exact Stage and Mapping" {
 test "Effectful Client request uses the common checked intent and scope" {
   let (document, environment, limits) = client_effect_fixture()
   let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -895,6 +917,7 @@ test "Effectful Client request uses the common checked intent and scope" {
     effect_scope,
   )
   let other_program = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document.replace(old="client-effect", new="another-effect"),
     Json,
     environment,
@@ -927,6 +950,7 @@ test "Effectful Client request uses the common checked intent and scope" {
 test "Effectful compiler issues owner-bound Plan and Template" {
   let (document, environment, limits) = client_effect_fixture()
   let owner = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -1041,6 +1065,7 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     ),
   )
   let changed = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document.replace(old="\"save\":", new="\"other\":"),
     Json,
     environment,
@@ -1097,6 +1122,7 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     ),
   )
   let equal_owner = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -1164,6 +1190,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
   }
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -1175,6 +1202,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
   )
   assert_true(
     @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -1186,6 +1214,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
   )
   for input in [document, downstream_document] {
     let prepared = @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       input,
       Json,
       environment,
@@ -1389,6 +1418,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
     )
     let equal_program = @run_publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       input,
       Json,
       environment,

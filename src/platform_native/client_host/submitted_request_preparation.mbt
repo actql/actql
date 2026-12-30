@@ -181,6 +181,8 @@ pub fn[I] finish_native_client_authored_request_input(
   let kind = @local.finish_request_checked_computation(
     owner, input, environment, publication,
   ) catch {
+    Preparation(ProgramCheck(EffectCompilation(ReadOnlyEffect))) =>
+      return Err(ReadOnlyEffect)
     issue => return Err(Request(issue))
   }
   // Common already compiled and continued to the selected body capacity.

@@ -440,10 +440,10 @@ fn[T] same_effect_publication(left : T?, right : T?) -> Bool {
 /// body. Declined grows retain all original publication selections and limits.
 pub fn[I, P] compile_effect_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
+  original_input : ClientEffectCheckInput,
   update_targets~ : @update_targets.UpdateTargetPublication? = None,
   store_targets~ : @update_targets.StoreTargetPublication? = None,
   command_targets~ : @update_targets.CommandTargetPublication? = None,
-  source_input~ : @publication_host.ClientSourceInput? = None,
   execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
 ) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
@@ -459,18 +459,26 @@ pub fn[I, P] compile_effect_program_check_preparation(
     owner.check_data is Some(data) else {
     raise WrongPhase
   }
-  if owner.effect_targets is Some((update, store, command, source, profile)) {
+  match (owner.submitted_program.intent(), original_input) {
+    (Some(original), EffectProgram(RetainedSubmission(intent))) if physical_equal(
+        original, intent,
+      ) => ()
+    (None, EffectProgram(Unsubmitted | BorrowedSubmission(_)) | EffectSource(_)) =>
+      ()
+    _ => raise ChangedInputs
+  }
+  if owner.effect_targets is Some((update, store, command, selected, profile)) {
     if !same_effect_publication(update, update_targets) ||
       !same_effect_publication(store, store_targets) ||
       !same_effect_publication(command, command_targets) ||
-      !same_effect_publication(source, source_input) ||
+      !selected.same_original(original_input) ||
       profile != execution_profile {
       raise ChangedInputs
     }
   } else {
     owner.effect_targets = Some(
       (
-        update_targets, store_targets, command_targets, source_input, execution_profile,
+        update_targets, store_targets, command_targets, original_input, execution_profile,
       ),
     )
   }
@@ -480,7 +488,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
   }
   let prepared = compile_effect_program_check_preparation_owned(
     owner, input, candidate, data, limits, update_targets, store_targets, command_targets,
-    source_input, execution_profile,
+    original_input, execution_profile,
   )
   owner.busy = false
   prepared
@@ -496,7 +504,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
   update_targets : @update_targets.UpdateTargetPublication?,
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
-  source_input : @publication_host.ClientSourceInput?,
+  original_input : ClientEffectCheckInput,
   execution_profile : @publication_host.ClientExecutionProfile,
 ) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   let checked = @checked.effect_computation_checked_program(candidate)
@@ -515,8 +523,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
         update_targets,
         store_targets,
         command_targets,
-        source_input,
-        submitted_program=owner.submitted_program.intent(),
+        original_input,
         debug_graph_work=Some(remaining),
       ),
     ) catch {
@@ -543,13 +550,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
     )
     let compiled = Ok(
       observe_effect_program_compilation(
-        candidate,
-        limits,
-        update_targets,
-        store_targets,
-        command_targets,
-        source_input,
-        submitted_program=owner.submitted_program.intent(),
+        candidate, limits, update_targets, store_targets, command_targets, original_input,
       ),
     ) catch {
       issue => Err(issue)
@@ -617,8 +618,7 @@ fn observe_effect_program_compilation(
   update_targets : @update_targets.UpdateTargetPublication?,
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
-  source_input : @publication_host.ClientSourceInput?,
-  submitted_program~ : @publication_host.ClientSubmittedIntent? = None,
+  original_input : ClientEffectCheckInput,
   debug_graph_work~ : Int32? = None,
 ) -> (
   Result[
@@ -627,18 +627,18 @@ fn observe_effect_program_compilation(
   ],
   Int64,
 ) raise ClientProgramCheckPreparationIssue {
-  match source_input {
-    None =>
+  match original_input {
+    EffectProgram(submission) =>
       @publication_host.observe_prepare_checked_client_effect_computation(
+        submission,
         candidate,
         limits,
         update_targets~,
         store_targets~,
         command_targets~,
-        submitted_program~,
         debug_graph_work~,
       )
-    Some(source) =>
+    EffectSource(source) =>
       match
         @publication_host.observe_prepare_checked_client_source_effect_computation(
           source,

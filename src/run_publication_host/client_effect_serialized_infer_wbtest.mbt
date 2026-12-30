@@ -29,6 +29,7 @@ fn client_effect_serialized_infer_fixture(
   }
   match
     prepare_client_effect_computation(
+      Unsubmitted,
       document.replace(
         old="\"steps\":[{\"derive\":{\"value\":{\"literal\":1}}",
         new="\"steps\":[{\"select\":[\"name\"]},{\"derive\":{\"value\":{\"literal\":1}}",
@@ -329,6 +330,7 @@ test "Effect compilation and restoration keep the checked Model output leading t
   let document =
     #|{"version":"actql/0.1","id":"original-model-content-effect","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}},{"id":"classify","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"select":["id","outcome"]},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"select":["name"],"as":"named"}],"results":{"rows":{"from":"named","fields":["name"]}}},{"id":"apply","inputs":{"classified":{"result":{"stage":"classify","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     client_composed_effect_test_environment(base),

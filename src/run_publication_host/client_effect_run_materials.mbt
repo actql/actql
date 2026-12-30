@@ -162,6 +162,7 @@ pub fn issue_client_effect_run_materials(
   }
   let checked = match
     prepare_client_effect_computation(
+      Unsubmitted,
       program,
       Json,
       environment,
@@ -287,6 +288,7 @@ pub fn admit_client_effect_run_materials(
     None =>
       match
         prepare_client_effect_computation(
+          Unsubmitted,
           body.program,
           Json,
           body.environment,

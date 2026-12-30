@@ -6,6 +6,7 @@ fn checkpoint_binding_fixture() -> (
 ) {
   let (document, environment, effect_limits) = client_composed_effect_base_fixture()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

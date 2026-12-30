@@ -25,6 +25,7 @@ test "Effect preparation retains the exact original Command publication" {
   let equal_namespace = command_preparation_publication(environment, limits)
   assert_false(physical_equal(publication, equal_namespace))
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -59,6 +60,7 @@ test "parsed Effect preparation preserves source and rejects an equal-CID foreig
   ).unwrap()
   let original = command_preparation_publication(environment, limits)
   let prepared = prepare_parsed_client_effect_computation(
+    Unsubmitted,
     parsed,
     environment,
     None,
@@ -78,6 +80,7 @@ test "parsed Effect preparation preserves source and rejects an equal-CID foreig
   let foreign = command_preparation_publication(foreign_environment, limits)
   assert_true(
     prepare_parsed_client_effect_computation(
+      Unsubmitted,
       parsed,
       environment,
       None,
@@ -101,6 +104,7 @@ test "retained static Effect compilation preserves original Command environment 
   )
   let original = command_preparation_publication(environment, limits)
   let prepared = prepare_static_client_effect_computation(
+    Unsubmitted,
     candidate,
     limits.program,
     limits.max_mapping_work,
@@ -119,6 +123,7 @@ test "retained static Effect compilation preserves original Command environment 
   )
   assert_true(
     prepare_static_client_effect_computation(
+      Unsubmitted,
       candidate,
       { ..limits.program, max_tasks: 0, },
       limits.max_mapping_work,
@@ -129,6 +134,7 @@ test "retained static Effect compilation preserves original Command environment 
   let (parsed, _) = @checked.effect_program_static_original_input(candidate)
   assert_true(
     prepare_parsed_client_effect_computation(
+      Unsubmitted,
       parsed,
       environment,
       None,
@@ -144,6 +150,7 @@ test "retained static Effect compilation preserves original Command environment 
 test "absent Command publication preserves original static identities" {
   let (document, environment, limits) = local_update_normalization_fixture()
   let original = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -156,6 +163,7 @@ test "absent Command publication preserves original static identities" {
   )
   let publication = command_preparation_publication(environment, limits)
   let retained = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

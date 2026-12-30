@@ -3114,7 +3114,7 @@ pub fn observe_client_submitted_intent(ClientSubmittedIntent, (ClientSubmittedIn
 
 pub fn[E] observe_client_submitted_request_cancellation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
-pub fn observe_prepare_checked_client_effect_computation(@program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, submitted_program? : ClientSubmittedIntent?, debug_graph_work? : Int32?) -> (Result[PreparedClientEffectComputation, ClientEffectComputationIssue], Int64)
+pub fn observe_prepare_checked_client_effect_computation(ClientEffectSubmission, @program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, debug_graph_work? : Int32?) -> (Result[PreparedClientEffectComputation, ClientEffectComputationIssue], Int64)
 
 pub fn observe_prepare_checked_client_source_effect_computation(ClientSourceInput, @program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, debug_graph_work? : Int32?) -> Result[(Result[PreparedClientEffectComputation, ClientEffectComputationIssue], Int64), ClientSourcePreparationIssue]
 
@@ -3168,7 +3168,7 @@ pub fn[T] prepare_captured_client_submitted_intent(T, @source_value.JsonDataRead
 
 pub fn prepare_captured_result_publication_export(@physical_strategy_host.CapturedDAG, Int32, PublicationOutputExportLimits, converted_output? : @execution_relation.CompletedOutput, max_pins? : Int32) -> Result[PublicationOutputExport, PublicationOutputExportIssue]
 
-pub fn prepare_checked_client_effect_computation(@program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
+pub fn prepare_checked_client_effect_computation(ClientEffectSubmission, @program_check.EffectComputationCandidate, ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
 
 pub fn prepare_checked_effect_free_client_program(@program_check.CheckedProgram, @lowering_relation.Limits, max_parameters~ : Int32, max_parameter_name_bytes~ : Int32, max_tasks~ : Int32, max_graph_work~ : Int32, values_max_rows? : Int32?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
@@ -3212,7 +3212,7 @@ pub fn prepare_client_effect_captured_run(ClientEffectRunMaterials, @physical_st
 
 pub fn prepare_client_effect_combined_source_unit(ClientEffectDirectSourcesPublication, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue]
 
-pub fn prepare_client_effect_computation(String, @stage_syntax.Format, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_catalog? : @program_check.PreparedSourceCatalog?, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
+pub fn prepare_client_effect_computation(ClientEffectSubmission, String, @stage_syntax.Format, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_catalog? : @program_check.PreparedSourceCatalog?, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
 
 pub fn prepare_client_effect_direct_sources_publication(PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed? : (ClientEffectKeyedOriginal, ClientKeyedLookupInput)?) -> Result[ClientEffectDirectSourcesPublication, @run_publication.RunEvidenceValueIssue]
 
@@ -3514,7 +3514,7 @@ pub fn prepare_model_activation_decision(@run_publication.BoundModelInvocationSc
 
 pub fn prepare_model_waiting_authorization(@run_publication.BoundModelInvocationScope, @execution_authorization.AdmittedAccountConfiguration, Array[@checkpoint_runtime.ReviewerAuthority]) -> Result[ClientEffectCheckpointAuthorization, ClientEffectResolutionOriginalIssue]
 
-pub fn prepare_parsed_client_effect_computation(@stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_catalog? : @program_check.PreparedSourceCatalog?, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
+pub fn prepare_parsed_client_effect_computation(ClientEffectSubmission, @stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], ClientEffectComputationLimits, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, source_catalog? : @program_check.PreparedSourceCatalog?, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
 
 pub fn prepare_parsed_effect_free_client_program(@stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, ClientProgramPreparationLimits, source_catalog? : @program_check.PreparedSourceCatalog?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
@@ -3532,7 +3532,7 @@ pub fn prepare_result_publication_export(@execution_relation.CompletedOutput, @e
 
 pub fn prepare_source_free_client_request_identity(PreparedClientProgram, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
-pub fn prepare_static_client_effect_computation(@program_check.EffectProgramStaticCandidate, ClientProgramPreparationLimits, Int32, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
+pub fn prepare_static_client_effect_computation(ClientEffectSubmission, @program_check.EffectProgramStaticCandidate, ClientProgramPreparationLimits, Int32, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
 
 pub fn prepare_submission_epoch(String, String, Double, Double) -> Result[@logical_request_scope.SubmissionEpoch, @logical_request_scope.SubmissionIdentityIssue]
 
@@ -5116,6 +5116,7 @@ pub(all) enum ClientEffectComputationIssue {
   Stage(ClientStageOwnerIssue)
   Graph(@physical_strategy.GraphIssue)
   TargetSelection(ClientEffectUpdateTargetIssue)
+  ReadOnlyEffect
 }
 
 pub(all) struct ClientEffectComputationLimits {
@@ -5648,6 +5649,13 @@ pub(all) struct ClientEffectStaticMemberDeclaration {
   input : ClientEffectStaticInputDeclaration
   failure_policy : String
 }
+
+pub(all) enum ClientEffectSubmission {
+  Unsubmitted
+  BorrowedSubmission(ClientSubmittedIntent)
+  RetainedSubmission(ClientSubmittedIntent)
+}
+pub fn ClientEffectSubmission::same_original(Self, Self) -> Bool
 
 pub struct ClientEffectTargetInstallationData {
   // private fields

@@ -610,6 +610,7 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
   ).unwrap()
   let prepare = () => {
     @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -749,6 +750,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
   finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(
     child,
+    EffectProgram(Unsubmitted),
     execution_profile=Debug,
   )
   let request = @publication_host.prepare_client_effect_request_identity(
@@ -1785,6 +1787,7 @@ fn effect_parent_temporal_inputs() -> (
   let document =
     #|{"version":"actql/0.1","id":"planned-effect-query-time","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"},{"from":"seed","derive":{"stamp":"current_timestamp()"},"as":"clock"}],"results":{"rows":{"from":"clock","fields":["id","stamp"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"id","set":{"Name":{"field":"id"}}}}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -2822,6 +2825,7 @@ test "managed row ceiling above a provider batch remains the same finite parent 
     .replace(old="ROWS", new=rows)
     .replace_all(old="EFFECT", new=effect)
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

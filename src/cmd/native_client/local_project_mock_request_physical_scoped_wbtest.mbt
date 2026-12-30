@@ -300,6 +300,7 @@ fn native_mock_readme_phase_issue(
         Candidate(_) => "Candidate"
         RequestValuePolicies(_) => "RequestValuePolicies"
         RequestValuePolicyConstruction => "RequestValuePolicyConstruction"
+        ReadOnlyEffect => "ReadOnlyEffect"
         Mapping(_) => "Mapping"
         Static(_) => "Static"
         Stage(_) => "Stage"

@@ -61,6 +61,7 @@ test "Selected static explain retains the adopted Environment and refuses a clos
     model_tasks=@checked.checking_environment_model_tasks(context.environment),
   ).unwrap()
   let prepared = @local_host.prepare_native_client_program(
+    Unsubmitted,
     "SELECT 1 AS n",
     Sql,
     context.environment,

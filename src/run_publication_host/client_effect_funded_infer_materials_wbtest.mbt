@@ -120,6 +120,7 @@ test "funded source-free policy admission keeps the same complete policy and ref
     new="\"as\":\"seed\"},{\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"value\"],\"name\":\"out.jsonl\",\"preserve_order\":true,\"bounds\":{\"max_rows\":2,\"max_bytes\":128}},\"as\":\"attachment\"},{\"derive\":{\"value\":{\"literal\":1}},\"as\":\"selected\"}],",
   )
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

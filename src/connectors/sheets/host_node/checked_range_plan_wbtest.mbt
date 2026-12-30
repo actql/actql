@@ -162,6 +162,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   )
   let prepare = source => {
     @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       source,
       Json,
       environment,
@@ -565,6 +566,7 @@ test "authored clear Program quotes original empty input Command and installed S
   )
   let prepare = source => {
     @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       source,
       Json,
       environment,

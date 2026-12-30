@@ -35,6 +35,7 @@ fn selected_infer_original_fixture() -> (
   // alias. Join the same original rows after their existing uniqueness check;
   // do not replace the Model/UPDATE fixture or add another producer edge.
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

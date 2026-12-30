@@ -253,6 +253,7 @@ pub fn admit_client_effect_prepared_original(
   }
   let checked = match
     prepare_client_effect_computation(
+      Unsubmitted,
       program,
       Json,
       environment,

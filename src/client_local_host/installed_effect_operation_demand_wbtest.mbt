@@ -470,6 +470,7 @@ fn effect_operation_source_plan_fixture(
     None =>
       match
         @publication_host.prepare_client_effect_computation(
+          Unsubmitted,
           document,
           Json,
           environment,
@@ -496,6 +497,7 @@ fn effect_operation_source_plan_fixture(
           fail("fixture Source Effect RequestValuePolicies")
         Err(RequestValuePolicyConstruction) =>
           fail("fixture Source Effect RequestValuePolicyConstruction")
+        Err(ReadOnlyEffect) => fail("fixture Source Effect ReadOnlyEffect")
       }
   }
   let request = @publication_host.prepare_client_effect_request_identity(
@@ -1082,6 +1084,7 @@ test "operation demand follows checked zero or three rows and both ordered Effec
       rows +
       "},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"id\"]}},\"effects\":{\"first\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"rows\"},\"id\":\"id\",\"set\":{\"Name\":{\"field\":\"id\"}}}},\"second\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"rows\"},\"id\":\"id\",\"set\":{\"Name\":{\"field\":\"id\"}}}}}}],\"results\":{\"rows\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}"
     let prepared = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -1293,6 +1296,7 @@ test "Effect Compute keeps the same checked four-row leaf demand before operatio
       label +
       ",\"flag\":false}]},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"id\",\"label\",\"flag\"]}},\"effects\":{\"save\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"rows\"},\"id\":\"id\",\"set\":{\"Name\":{\"field\":\"id\"}}}}}}],\"results\":{\"rows\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}"
     let prepared = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

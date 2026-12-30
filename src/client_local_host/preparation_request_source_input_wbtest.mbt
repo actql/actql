@@ -712,3 +712,49 @@ test "completed checks disclose an omitted view only through the same selected C
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
+
+///|
+test "text Query submission checks the original readOnly intent against compiled Effects" {
+  let (environment, _, selected) = funded_request_source_environment()
+  let statement = "SELECT 1 AS id, 2 AS value |> RESULT out |> EFFECT UPDATE crm.Account ID id SET (Name = value)"
+  for read_only in [true, false] {
+    let value : Map[String, Json] = {
+      "kind": "aql",
+      "input": { "format": "sql", "text": statement },
+      "parameters": Json::null(),
+    }
+    if read_only {
+      value["readOnly"] = Json::boolean(true)
+    }
+    let wire = Json::object(value).stringify()
+    let (_, access, initial, parent, input) = funded_request_source_parent(wire)
+    check_request_owned_submitted_intent(
+      parent,
+      input,
+      environment,
+      selected,
+      public_primary=true,
+    ).unwrap()
+    |> ignore
+    assert_true(parent.source_input is None && parent.query_syntax is Some(_))
+    let finished = Ok(
+      finish_request_checked_computation(parent, input, environment, selected),
+    ) catch {
+      issue => Err(issue)
+    }
+    if read_only {
+      assert_true(
+        finished
+        is Err(
+          Preparation(
+            ProgramCheck(EffectCompilation(@publication_host.ReadOnlyEffect)),
+          ),
+        ),
+      )
+      assert_true(parent.compiled_effect is None)
+    } else {
+      assert_true(finished is Ok(Effect))
+    }
+    close_funded_request_source(access, initial, parent, input)
+  }
+}

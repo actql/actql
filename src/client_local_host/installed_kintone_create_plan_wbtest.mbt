@@ -93,6 +93,7 @@ fn installed_kintone_create_fixture() -> (
   let document =
     #|{"version":"actql/0.1","id":"installed-kintone-create","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"originalSubject":{"type":"string","nullable":false}},"rows":[{"originalSubject":"requested 東京"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["originalSubject"]}},"effects":{"createOne":{"create":{"target":"connector://kintone/inquiries","mapping":"mapping:fixture/create","from":{"result":"rows"}}}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document.replace(old="mapping:fixture/create", new=mapping.mapping_ref),
     Json,
     environment,

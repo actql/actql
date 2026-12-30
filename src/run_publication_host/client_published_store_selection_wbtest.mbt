@@ -125,6 +125,7 @@ fn published_selection_prepare(
     document
   }
   prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -298,6 +299,7 @@ test "valid mixed UPDATE and published STORE keep ordered separate original occu
         Candidate(_) => "candidate"
         RequestValuePolicies(_) => "request_value_policies"
         RequestValuePolicyConstruction => "request_value_policy_construction"
+        ReadOnlyEffect => "read_only_effect"
         Mapping(_) => "mapping"
         Static(_) => "static"
         Stage(_) => "stage"

@@ -45,7 +45,10 @@ fn installed_effect_content_model_fixture(
     initial_limits=Some(initial),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  let prepared = compile_effect_program_check_preparation(child)
+  let prepared = compile_effect_program_check_preparation(
+    child,
+    EffectProgram(Unsubmitted),
+  )
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),

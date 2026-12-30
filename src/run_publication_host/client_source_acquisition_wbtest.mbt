@@ -214,6 +214,7 @@ test "original Effect Source input remains bound to its same checked Program" {
   )
   assert_true(document != bound_effect_source_document)
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     source_input_program_environment(),

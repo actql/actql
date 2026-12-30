@@ -926,6 +926,7 @@ test "Effect Plan keeps the registered Query and its downstream Model on one Req
     #|{"id":"acquire","inputs":{"records":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},
     #|{"id":"classify","inputs":{"records":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]},"as":"items"},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"assess"}}},"as":"assessment"},{"join":{"with":"items","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"right.id"}},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"id","set":{"Name":{"field":"id"}}}}}}],"results":{"rows":{"from":{"stage":"classify","result":"rows"}}}}
   let checked = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

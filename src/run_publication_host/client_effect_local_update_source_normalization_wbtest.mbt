@@ -21,6 +21,7 @@ fn local_update_source_normalization_fixture(
     program: client_standard_program_preparation_limits(),
   }
   prepare_client_effect_computation(
+    Unsubmitted,
     if explicit_view {
       document
     } else {

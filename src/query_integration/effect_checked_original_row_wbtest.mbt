@@ -60,6 +60,7 @@ fn checked_original_update_prepared() -> @publication_host.PreparedClientEffectC
   let program =
     #|{"version":"actql/0.1","id":"original-checked-update","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"value":{"type":"number","nullable":false}},"rows":[{"id":"one","value":7},{"id":"two","value":9}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value","id"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"},"id":"id","set":{"Name":{"field":"value"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
   @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     program,
     Json,
     environment,
@@ -349,6 +350,7 @@ test "captured Mapping funds original changes and selector before their writers"
 test "source-free CREATE funds exact proposal bytes and refuses a cancelled proposal" {
   let (document, environment, computation_limits) = local_effect_export_fixture()
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

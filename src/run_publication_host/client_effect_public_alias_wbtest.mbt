@@ -13,6 +13,7 @@ test "public Result aliases select their own local definition even when one task
       new="\"results\":{\"published\":{\"from\":{\"stage\":\"source\",\"result\":\"out\"}},\"second\":{\"from\":{\"stage\":\"source\",\"result\":\"other\"}}}",
     )
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -351,7 +351,12 @@ test "same Effect compiler backs bounded typed selections before constructor at 
         279L
       },
     ).unwrap()
-    let result = Ok(compile_effect_program_check_preparation(owner)) catch {
+    let result = Ok(
+      compile_effect_program_check_preparation(
+        owner,
+        EffectProgram(Unsubmitted),
+      ),
+    ) catch {
       issue => Err(issue)
     }
     assert_true(
@@ -376,7 +381,12 @@ test "same Effect compiler backs bounded typed selections before constructor at 
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_true(
-      (Ok(compile_effect_program_check_preparation(owner)) catch {
+      (Ok(
+        compile_effect_program_check_preparation(
+          owner,
+          EffectProgram(Unsubmitted),
+        ),
+      ) catch {
         issue => Err(issue)
       })
       is Ok(_),
@@ -607,7 +617,19 @@ test "same Request compiler retains original default Parameter binding and Unico
 
 ///|
 test "Effect Debug refuses a one-short selected graph grow before compiling and retries the same quote" {
-  let (parent, owner, input, _) = request_effect_fixture()
+  let (parent, owner, input, _) = request_effect_fixture(debug=true)
+  let intent = request_submitted_intent_original(parent, input).unwrap()
+  let copied_intent = @publication_host.prepare_client_submitted_intent(
+    @publication_host.client_submitted_intent_wire(intent),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_submitted_intent_cid(copied_intent),
+    @publication_host.client_submitted_intent_cid(intent),
+  )
+  let original_input = EffectProgram(BorrowedSubmission(intent))
   finish_effect_program_check_preparation(owner) |> ignore
   let candidate = owner.effect_candidate.unwrap()
   let checked = @checked.effect_computation_checked_program(candidate)
@@ -639,7 +661,11 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
   ).unwrap()
   assert_true(
     (Ok(
-      compile_effect_program_check_preparation(owner, execution_profile=Debug),
+      compile_effect_program_check_preparation(
+        owner,
+        original_input,
+        execution_profile=Debug,
+      ),
     ) catch {
       issue => Err(issue)
     })
@@ -659,14 +685,28 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     is Err(WrongPhase),
   )
   assert_true(
-    (Ok(compile_effect_program_check_preparation(owner)) catch {
+    (Ok(compile_effect_program_check_preparation(owner, original_input)) catch {
       issue => Err(issue)
     })
     is Err(ChangedInputs),
   )
+  assert_true(
+    (Ok(
+      compile_effect_program_check_preparation(
+        owner,
+        EffectProgram(BorrowedSubmission(copied_intent)),
+        execution_profile=Debug,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
+    is Err(ChangedInputs),
+  )
+  assert_eq(owner.compilation_quote, Some(quote))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   let compiled = compile_effect_program_check_preparation(
     owner,
+    original_input,
     execution_profile=Debug,
   ) catch {
     EffectCompilation(Graph(issue)) =>
@@ -696,6 +736,7 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   finish_effect_program_check_preparation(owner) |> ignore
   let prepared = compile_effect_program_check_preparation(
     owner,
+    EffectProgram(Unsubmitted),
     execution_profile=Debug,
   ) catch {
     EffectCompilation(Graph(issue)) =>
@@ -741,7 +782,10 @@ test "Effect Debug remaps the private write input and keeps the public Result on
 test "Normal Effect keeps its fused original when Debug has not been selected" {
   let (parent, owner, _, _) = request_effect_fixture()
   finish_effect_program_check_preparation(owner) |> ignore
-  let prepared = compile_effect_program_check_preparation(owner)
+  let prepared = compile_effect_program_check_preparation(
+    owner,
+    EffectProgram(Unsubmitted),
+  )
   let checked = @publication_host.prepared_client_effect_computation_graph(
     prepared,
   )

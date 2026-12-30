@@ -40,6 +40,7 @@ fn verify_captured_private_table_input(
   }
   let prepared = match
     @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

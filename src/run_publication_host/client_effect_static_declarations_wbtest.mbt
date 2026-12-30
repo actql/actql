@@ -57,6 +57,7 @@ test "static Effect set preserves both original members and one total work allow
     new="\"effects\":{\"save\":" + body + ",\"save2\":" + body + "}",
   )
   let original = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

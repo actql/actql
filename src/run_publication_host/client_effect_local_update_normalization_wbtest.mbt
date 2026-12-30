@@ -128,6 +128,7 @@ fn local_update_normalization_fixture(
 test "original mapped update has a distinct completion-free normalization proof" {
   let (document, environment, limits) = local_update_normalization_fixture()
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -186,6 +187,7 @@ test "scalar-key UPSERT selects and restores its own checked completion-free nor
     scalar_upsert=true,
   )
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -219,6 +221,7 @@ fn prepared_local_update_normalization_fixture(
 ) -> PreparedClientEffectComputation {
   let (_, environment, limits) = local_update_normalization_fixture()
   prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -263,11 +266,19 @@ fn ordered_update_normalization_fixture(
   } else {
     document
   }
-  prepare_client_effect_computation(document, Json, environment, None, [], {
-    ..limits,
-    max_members: 3,
-    effects: { ..limits.effects, max_members: 3, },
-  }).unwrap()
+  prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    {
+      ..limits,
+      max_members: 3,
+      effects: { ..limits.effects, max_members: 3, },
+    },
+  ).unwrap()
 }
 
 ///|
@@ -508,6 +519,7 @@ test "missing original selector or changes fields are rejected by the existing s
     assert_true(document != base)
     assert_true(
       prepare_client_effect_computation(
+        Unsubmitted,
         document,
         Json,
         environment,

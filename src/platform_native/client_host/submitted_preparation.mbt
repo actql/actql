@@ -158,6 +158,7 @@ pub fn prepare_native_client_submitted_program(
   }
   let preparation = match
     prepare_native_client_program(
+      BorrowedSubmission(intent),
       document,
       format,
       environment,
@@ -169,13 +170,8 @@ pub fn prepare_native_client_submitted_program(
       table_writes~,
     ) {
     Ok(value) => value
+    Err(EffectComputation(ReadOnlyEffect)) => return Err(ReadOnlyEffect)
     Err(issue) => return Err(Preparation(issue))
-  }
-  // The original intent and this exact prepared Effect inventory share the
-  // Common compatibility decision. Preparation failures retain their priority.
-  if preparation is EffectComputation(prepared) &&
-    !@host.client_submitted_intent_effect_compatible(intent, prepared) {
-    return Err(ReadOnlyEffect)
   }
   Ok({
     intent_cid: @host.client_submitted_intent_cid(intent),

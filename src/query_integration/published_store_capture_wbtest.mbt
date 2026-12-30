@@ -65,6 +65,7 @@ fn published_store_capture_with_completion(
       )
   }
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

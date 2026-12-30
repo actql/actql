@@ -26,6 +26,7 @@ fn preparation_values_document() -> String {
 test "Native Local ingress keeps the ordinary Program owner and named Result" {
   let environment = preparation_environment()
   guard prepare_native_client_program(
+      Unsubmitted,
       preparation_values_document(),
       Json,
       environment,
@@ -56,6 +57,7 @@ test "Native Local SQL uses the existing frontend and common checker" {
     @checked.checking_environment_cid(environment),
   ).unwrap()
   guard prepare_native_client_program(
+      Unsubmitted,
       "SELECT 1 AS id",
       Sql,
       environment,
@@ -70,6 +72,7 @@ test "Native Local SQL uses the existing frontend and common checker" {
   assert_eq(@host.prepared_client_result_count(prepared), 1)
   assert_true(
     prepare_native_client_program(
+      Unsubmitted,
       "SELECT missing AS id",
       Sql,
       environment,
@@ -86,6 +89,7 @@ test "Native Local SQL uses the existing frontend and common checker" {
 test "Native Local ingress cannot fall back from text to a JSON Program" {
   assert_true(
     prepare_native_client_program(
+      Unsubmitted,
       preparation_values_document(),
       Text,
       preparation_environment(),
@@ -106,6 +110,7 @@ test "Native Local Effect inventory selects its existing owner before checking" 
   )
   assert_true(
     prepare_native_client_program(
+      Unsubmitted,
       document,
       Json,
       preparation_environment(),
@@ -125,6 +130,7 @@ test "Native Local preserves caller strings and supplied-value distinctions" {
     .replace(old="{\"id\":1}", new="{\"id\":\"e\\u0301\\r\\n\"}")
     .replace(old="{\"id\":2}", new="{\"id\":\"é\\n\"}")
   guard prepare_native_client_program(
+      Unsubmitted,
       document,
       Json,
       preparation_environment(),

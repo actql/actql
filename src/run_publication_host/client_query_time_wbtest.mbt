@@ -146,6 +146,7 @@ fn client_query_time_source_fixture() -> (
   )
   assert_true(document != bound_effect_source_document)
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

@@ -4,6 +4,7 @@ test "source-free Relation producer compiles through the original terminal Effec
   let document =
     #|{"version":"actql/0.1","id":"source-free-composition","stages":[{"id":"producer","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}}},{"id":"effect","inputs":{"rows":{"result":{"stage":"producer","result":"out"}}},"steps":[{"select":["value"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"effect","result":"out"}}}}
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

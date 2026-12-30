@@ -4,6 +4,7 @@ fn normalization_fixture(
 ) -> PreparedClientEffectComputation {
   let (base, environment, limits) = client_composed_effect_base_fixture()
   prepare_client_effect_computation(
+    Unsubmitted,
     if document == "" {
       base
     } else {
@@ -153,6 +154,7 @@ fn normalization_source_fixture(
     program: client_standard_program_preparation_limits(),
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     if explicit_view {
       document
     } else {
@@ -177,6 +179,8 @@ fn normalization_source_fixture(
     Err(Graph(_)) => println("normalization Source fixture: Graph")
     Err(TargetSelection(_)) =>
       println("normalization Source fixture: TargetSelection")
+    Err(ReadOnlyEffect) =>
+      println("normalization Source fixture: ReadOnlyEffect")
     Ok(_) => ()
   }
   prepared.unwrap()

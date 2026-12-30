@@ -72,6 +72,7 @@ test "selected short COMMAND Source reaches the actual Host with the same origin
       )
       assert_true(physical_equal(lowered.command_targets.unwrap(), publication))
       let prepared_result = @publication_host.prepare_parsed_client_effect_computation(
+        Unsubmitted,
         parsed,
         environment,
         None,
@@ -100,6 +101,7 @@ test "selected short COMMAND Source reaches the actual Host with the same origin
       // The ordinary structured entrance receives the same retained namespace,
       // without resolving the authoring alias against a new/current Catalog.
       let structured = @publication_host.prepare_client_effect_computation(
+        Unsubmitted,
         lowered.document,
         lowered.format,
         environment,
@@ -142,6 +144,7 @@ test "selected short COMMAND refuses the equal-CID foreign publication at the ac
   assert_false(physical_equal(original, foreign))
   assert_true(
     @publication_host.prepare_parsed_client_effect_computation(
+      Unsubmitted,
       lowered.program.unwrap(),
       environment,
       None,
@@ -163,6 +166,7 @@ test "selected short COMMAND declaration-only fixture still refuses the missing 
   )
   assert_true(
     @publication_host.prepare_parsed_client_effect_computation(
+      Unsubmitted,
       lowered.program.unwrap(),
       environment,
       None,

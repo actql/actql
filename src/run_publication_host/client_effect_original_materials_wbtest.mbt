@@ -31,6 +31,7 @@ fn original_effect_materials_fixture(
     base
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -148,6 +149,7 @@ test "retained static Effect compilation preserves original supplied input witho
     },
   }
   let prepared = prepare_static_client_effect_computation(
+    Unsubmitted,
     candidate,
     compilation_limits,
     limits.max_mapping_work,
@@ -183,6 +185,7 @@ test "retained static Effect compilation keeps actual task and graph bounds" {
   )
   assert_true(
     prepare_static_client_effect_computation(
+      Unsubmitted,
       candidate,
       { ..limits.program, max_tasks: 0, },
       limits.max_mapping_work,
@@ -191,6 +194,7 @@ test "retained static Effect compilation keeps actual task and graph bounds" {
   )
   assert_true(
     prepare_static_client_effect_computation(
+      Unsubmitted,
       candidate,
       { ..limits.program, max_graph_work: 0, },
       limits.max_mapping_work,
@@ -577,9 +581,9 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
     effect_limits.max_header_work,
   ).unwrap()
   let (prepared, _) = observe_prepare_checked_client_effect_computation(
+    RetainedSubmission(intent),
     candidate,
     effect_limits,
-    submitted_program=Some(intent),
   )
   let prepared = prepared.unwrap()
   let limits = run_materials_limits()
@@ -713,6 +717,7 @@ test "installed Effect measurement and issuance honor both original compiler pro
       artifacts: { bytes, nodes: 15000, depth: 80, },
     }
     let owner = prepare_static_client_effect_computation(
+      Unsubmitted,
       candidate,
       { ..program, checking: { ..checker, compilation: compiler, }, },
       limits.max_mapping_work,

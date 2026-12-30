@@ -25,6 +25,7 @@ fn effect_serialization_prefix_fixture(
   )
   match
     @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

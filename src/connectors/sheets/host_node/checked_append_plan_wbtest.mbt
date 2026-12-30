@@ -67,6 +67,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
     mapping.mapping_ref +
     "\",\"from\":{\"result\":\"rows\"}}}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"write\",\"result\":\"rows\"}}}}"
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     program,
     Json,
     environment,

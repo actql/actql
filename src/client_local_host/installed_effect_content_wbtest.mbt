@@ -43,6 +43,7 @@ fn installed_effect_content_fixture(
     document.replace(old="\"from\":\"attachment\"", new="\"from\":\"altered\"")
   }
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

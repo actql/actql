@@ -132,6 +132,7 @@ fn common_update_normalization_fixture(
     new="\"as\":\"original\"},{\"assert_rows\":{\"unique_by\":[\"id\"]},\"as\":\"selected\"}]",
   )
   prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -240,17 +241,26 @@ fn ordered_mapped_create_fixture(
     old="\"save\":" + first,
     new="\"first\":" + first + ",\"last\":" + last,
   )
-  prepare_client_effect_computation(program, Json, environment, None, [], {
-    ..limits,
-    max_members: 2,
-    effects: { ..limits.effects, max_members: 2, },
-  }).unwrap()
+  prepare_client_effect_computation(
+    Unsubmitted,
+    program,
+    Json,
+    environment,
+    None,
+    [],
+    {
+      ..limits,
+      max_members: 2,
+      effects: { ..limits.effects, max_members: 2, },
+    },
+  ).unwrap()
 }
 
 ///|
 test "a single common mapped CREATE restores only its original catalog" {
   let (program, environment, limits) = client_composed_effect_base_fixture()
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     program.replace(
       old="\"as\":\"selected\"}]",
       new="\"as\":\"original\"},{\"assert_rows\":{\"unique_by\":[\"value\"]},\"as\":\"selected\"}]",

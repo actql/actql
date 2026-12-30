@@ -676,6 +676,7 @@ test "standard capture extent resolves same checked zero and three rows before i
       rows +
       "},\"as\":\"seed\"}],\"results\":{\"rows\":{\"from\":\"seed\",\"fields\":[\"id\"]}},\"effects\":{\"save\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"rows\"},\"id\":\"id\",\"set\":{\"Name\":{\"field\":\"id\"}}}}}}],\"results\":{\"rows\":{\"from\":{\"stage\":\"main\",\"result\":\"rows\"}}}}"
     let prepared = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

@@ -26,6 +26,7 @@ test "mixed installed Effect capacities retain both original requirements and re
     },
   }
   let prepared = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
     mixed_installed_program,
     Json,
     @program_check.checking_environment(

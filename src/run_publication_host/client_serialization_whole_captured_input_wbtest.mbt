@@ -30,6 +30,7 @@ fn serialization_whole_effect_run() -> (
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   let owner = prepare_client_effect_computation(
+    Unsubmitted,
     serialization_whole_capture_document(true),
     Json,
     client_composed_effect_test_environment(base),

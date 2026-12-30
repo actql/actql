@@ -2,6 +2,7 @@
 test "Effect run materials preserve original evidence and reject replaced identity" {
   let (document, environment, effect_limits) = client_composed_effect_base_fixture()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -245,6 +246,7 @@ test "acquired Effect run materials retain the original two-task graph" {
   let limits = run_materials_limits()
   let manifests = run_materials_manifests()
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
@@ -312,6 +314,7 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
     new="\"rows\":[" + rows.join(",") + "]",
   )
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

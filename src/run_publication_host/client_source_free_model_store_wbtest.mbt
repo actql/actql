@@ -107,6 +107,7 @@ test "checked source-free JSON and AQL use the same Model Content STORE compiler
         ).unwrap()
     }
     let original = prepare_parsed_client_effect_computation(
+      Unsubmitted,
       parsed,
       check.environment,
       None,

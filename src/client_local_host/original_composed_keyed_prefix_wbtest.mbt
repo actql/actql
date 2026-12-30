@@ -36,7 +36,10 @@ fn original_keyed_effect_request_parent(
     ),
   )
   finish_effect_program_check_preparation(child) |> ignore
-  let prepared = compile_effect_program_check_preparation(child)
+  let prepared = compile_effect_program_check_preparation(
+    child,
+    EffectProgram(Unsubmitted),
+  )
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -402,6 +405,7 @@ fn original_composed_keyed_consumer(
     None =>
       match
         @publication_host.prepare_client_effect_computation(
+          Unsubmitted,
           document,
           Json,
           environment,
@@ -506,6 +510,7 @@ fn original_composed_keyed_consumer(
     let limits = @publication_host.client_standard_effect_computation_limits()
     assert_true(
       @publication_host.prepare_client_effect_computation(
+        Unsubmitted,
         document,
         Json,
         environment,
@@ -537,6 +542,7 @@ fn original_composed_keyed_consumer(
     )
     assert_true(
       @publication_host.prepare_client_effect_computation(
+        Unsubmitted,
         Json::object(fields).stringify(),
         Json,
         environment,
@@ -4181,6 +4187,7 @@ fn original_composed_keyed_consumer(
       3,
     )
     let foreign = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,

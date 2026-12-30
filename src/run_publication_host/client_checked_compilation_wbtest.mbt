@@ -156,6 +156,7 @@ test "retained check still applies original lowering binding and graph bounds" {
 test "retained Effect check cannot enter the pure compilation continuation" {
   let (document, environment, limits) = local_update_normalization_fixture()
   let effect = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

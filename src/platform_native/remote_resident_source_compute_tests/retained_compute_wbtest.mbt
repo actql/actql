@@ -257,6 +257,7 @@ fn retained_compute_effect_materials(
     println("native-effect-provider: preparing checked Program")
   }
   let prepared = @host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

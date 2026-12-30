@@ -149,6 +149,7 @@ test "static UPDATE check retains the original Mapping literal type refusal" {
   ).unwrap()
   let parsed = lowered.program.unwrap()
   guard @host.prepare_parsed_client_effect_computation(
+      Unsubmitted,
       parsed,
       environment,
       None,

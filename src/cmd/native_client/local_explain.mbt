@@ -120,6 +120,7 @@ fn local_explain_for_environment(
   }
   let prepared = match
     @local_host.prepare_native_client_program(
+      Unsubmitted,
       local_input_text_file(input_root, required(child, "program-file"), 65536L),
       format,
       environment,

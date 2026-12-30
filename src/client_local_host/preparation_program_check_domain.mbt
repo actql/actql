@@ -153,6 +153,23 @@ fn CheckedSubmission::intent(
 }
 
 ///|
+/// Either the original Source owns the intent, or the checked Program
+/// explicitly carries its submission and retention disposition.
+pub(all) enum ClientEffectCheckInput {
+  EffectProgram(@publication_host.ClientEffectSubmission)
+  EffectSource(@publication_host.ClientSourceInput)
+}
+
+///|
+fn ClientEffectCheckInput::same_original(self : Self, other : Self) -> Bool {
+  match (self, other) {
+    (EffectProgram(left), EffectProgram(right)) => left.same_original(right)
+    (EffectSource(left), EffectSource(right)) => physical_equal(left, right)
+    _ => false
+  }
+}
+
+///|
 /// Later constructor DATA on the existing original capacity. Source/index/Program
 /// backing and the caller's immutable input association remain outside this
 /// record; its own packet neither creates nor closes a Resource owner.
@@ -200,7 +217,7 @@ struct ClientProgramCheckPreparation[I, P] {
     @update_targets.UpdateTargetPublication?,
     @update_targets.StoreTargetPublication?,
     @update_targets.CommandTargetPublication?,
-    @publication_host.ClientSourceInput?,
+    ClientEffectCheckInput,
     @publication_host.ClientExecutionProfile,
   )?
   mut compilation_known_work : Int64

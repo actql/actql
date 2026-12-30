@@ -46,6 +46,7 @@ fn native_completion_free_effect_fixture(
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   let prepared = @host.prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,

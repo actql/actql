@@ -380,6 +380,7 @@ fn combined_source_unit_completed_fixture(
     document
   }
   let prepared = prepare_client_effect_computation(
+    Unsubmitted,
     if canonical_request {
       canonical_source_request_test_document(document)
     } else {

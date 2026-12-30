@@ -22,6 +22,7 @@ fn command_diagnostic_fixture(
     None => None
   }
   @local_host.prepare_native_client_program(
+    Unsubmitted,
     "SELECT @id AS id",
     @frontend.Sql,
     environment,

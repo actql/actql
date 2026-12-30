@@ -153,9 +153,6 @@ pub fn prepare_client_source_computation(
     guard lowered.program is Some(parsed) else { return Err(Input) }
     for stage in @syntax.stages(parsed) {
       if !@syntax.effect_names(stage).is_empty() {
-        if client_submitted_intent_requests_read_only(intent) {
-          return Err(ReadOnly)
-        }
         // These forms still require the original installed target capture port.
         // Static publication alone cannot supply that physical correspondence.
         if lowered.command_selection is Some(_) ||
@@ -165,6 +162,7 @@ pub fn prepare_client_source_computation(
         }
         let prepared = source_result(
           prepare_parsed_client_effect_computation(
+            RetainedSubmission(intent),
             parsed,
             environment,
             supplied,
@@ -174,9 +172,13 @@ pub fn prepare_client_source_computation(
             store_targets=lowered.store_targets,
             command_targets=lowered.command_targets,
             source_catalog=catalog,
-          ).map_err(issue => ClientSourcePreparationIssue::Effect(issue)),
+          ).map_err(issue => {
+            match issue {
+              ReadOnlyEffect => ClientSourcePreparationIssue::ReadOnly
+              other => ClientSourcePreparationIssue::Effect(other)
+            }
+          }),
         )
-        let prepared = { ..prepared, source_intent: Some(intent), }
         source_result(
           check_client_source_array_profile(
             @checked.effect_program_static_checked_computation(

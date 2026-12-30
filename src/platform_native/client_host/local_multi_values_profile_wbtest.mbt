@@ -101,6 +101,7 @@ test "installed CREATE policy accepts both original Values tasks only for one se
   ).unwrap()
   let checked = document => {
     @host.prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       native_client_effect_fixture_environment(),

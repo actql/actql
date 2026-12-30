@@ -294,9 +294,6 @@ pub fn[I] check_request_owned_submitted_intent(
       physical_equal(original, intent) else {
       return Err(Preparation(ForeignOriginal))
     }
-    if @publication_host.client_submitted_intent_requests_read_only(original) {
-      return Err(Preparation(SourceInput(Source(ReadOnly))))
-    }
     child.submitted_program = Submitted(original)
   }
   Ok(program_limits)

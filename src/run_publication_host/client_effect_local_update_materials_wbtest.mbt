@@ -16,6 +16,7 @@ fn original_local_update_materials_fixture(
     common_update_normalization_fixture()
   } else {
     prepare_client_effect_computation(
+      Unsubmitted,
       document,
       Json,
       environment,
@@ -326,6 +327,7 @@ test "an update journal cannot bind an unprofiled Template or a foreign original
   )
   let (document, environment, limits) = local_update_normalization_fixture()
   let equal_document_owner = prepare_client_effect_computation(
+    Unsubmitted,
     document,
     Json,
     environment,
