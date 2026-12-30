@@ -859,6 +859,8 @@ pub fn publication_policy_group_at(PublicationSourcePolicy, Int32) -> Publicatio
 
 pub fn publication_policy_group_count(PublicationSourcePolicy) -> Int32
 
+pub fn publication_policy_has_unknown_values(PublicationSourcePolicy) -> Bool
+
 pub fn publication_policy_import_at(PublicationSourcePolicy, Int32) -> PublicationPolicyImport?
 
 pub fn publication_policy_import_count(PublicationSourcePolicy) -> Int32
@@ -882,8 +884,6 @@ pub fn publication_policy_model_step_count(PublicationSourcePolicy) -> Int32
 pub fn publication_policy_nest_at(PublicationSourcePolicy, Int32) -> PublicationPolicyNest?
 
 pub fn publication_policy_nest_count(PublicationSourcePolicy) -> Int32
-
-pub fn publication_policy_only_unpivot_labels_unknown(PublicationSourcePolicy) -> Bool
 
 pub fn publication_policy_pivot_at(PublicationSourcePolicy, Int32) -> PublicationPolicyPivot?
 

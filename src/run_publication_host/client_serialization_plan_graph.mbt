@@ -716,6 +716,7 @@ fn client_serialization_direct_source_coverage(
     return None
   }
   let inputs : Map[(Int32, Int32), @checked.SourceExecution] = Map([])
+  let mut unknown_source = false
   for index in 0..<count {
     guard @checked.publication_policy_source_at(policy, index) is Some(check) &&
       @checked.source_execution_kind(check) is @checked.CarrierResponse else {
@@ -723,15 +724,18 @@ fn client_serialization_direct_source_coverage(
     }
     let subject = @checked.source_execution_subject(check)
     guard subject.request is @acquisition.Direct(_, _) &&
-      subject.direct_policy is Some(_) &&
+      subject.direct_policy is Some(source_policy) &&
       !inputs.contains((subject.stage, subject.input)) else {
       return None
     }
     inputs.set((subject.stage, subject.input), check)
+    unknown_source = unknown_source || source_policy.unknown_provenance
   }
   // Acquisition coverage selects the checked originals. The caller retains
   // the checked policy, including unknown classification and its identity.
-  let mut whole = true
+  if @checked.publication_policy_has_unknown_values(policy) && !unknown_source {
+    return None
+  }
   let mut earlier_stage = false
   for index in 0..<count {
     guard client_direct_acquisition_occurrence_at(occurrences, index)
@@ -740,7 +744,6 @@ fn client_serialization_direct_source_coverage(
       physical_equal(original, occurrences.checks[index]) else {
       return None
     }
-    whole = whole && occurrences.bindings[index] is SupplyPort(_, _)
     earlier_stage = earlier_stage || stage != unit
   }
   if !client_serialization_direct_import_closure(policy, remaining) {
@@ -748,7 +751,7 @@ fn client_serialization_direct_source_coverage(
   }
   // The retained Whole-input prefix executor can borrow this direct port
   // mapping. The ordinary graph executor binds its own checked edges.
-  let upstream = if whole && earlier_stage {
+  let upstream = if earlier_stage {
     client_serialization_direct_source_imports(
       owner,
       task,

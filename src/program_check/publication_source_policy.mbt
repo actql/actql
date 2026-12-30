@@ -8,7 +8,7 @@ pub struct PublicationSourcePolicy {
   target : @pipeline.Target
   unknown_provenance : Bool
   imported_publication : PublicationExecution?
-  priv only_unpivot_labels_unknown : Bool
+  priv unknown_values : Bool
   priv predicates : Array[PublicationPolicyPredicate]
   priv slices : Array[PublicationPolicySlice]
   priv sources : Array[SourceExecution]
@@ -227,12 +227,12 @@ pub fn publication_policy_unpivot_at(
 }
 
 ///|
-/// The checked body adds unknown provenance only through its authored UNPIVOT
-/// labels. Each Source request still carries its original policy.
-pub fn publication_policy_only_unpivot_labels_unknown(
+/// Unproved value provenance beyond checked predicates and field labels.
+/// The effective policy still accounts for all of those contributions.
+pub fn publication_policy_has_unknown_values(
   value : PublicationSourcePolicy,
 ) -> Bool {
-  value.only_unpivot_labels_unknown
+  value.unknown_values
 }
 
 ///|
@@ -880,7 +880,8 @@ fn prepare_target_source_policy(
     }
   }
   let mut unknown = false
-  let mut unknown_unpivot_labels = false
+  let mut unknown_predicates_or_labels = false
+  let mut imported_unknown = false
   let mut local_import = false
   while pending.pop() is Some(target) {
     identity_charge(budget, 1)
@@ -1018,7 +1019,7 @@ fn prepare_target_source_policy(
                 }
                 unpivots.push({ step: index, operation, })
                 // These fixed field-reference labels become output values.
-                unknown_unpivot_labels = unknown_unpivot_labels ||
+                unknown_predicates_or_labels = unknown_predicates_or_labels ||
                   publication_authored_value_unknown(model_egress, true)
               }
               Lag => {
@@ -1202,7 +1203,8 @@ fn prepare_target_source_policy(
                     budget,
                     model_egress~,
                   )
-                  unknown = unknown || missing
+                  unknown_predicates_or_labels = unknown_predicates_or_labels ||
+                    missing
                   predicates.push({
                     step: index,
                     expression,
@@ -1651,7 +1653,8 @@ fn prepare_target_source_policy(
               }
               guard parent is Some(parent) else { return None }
               imports.push({ input: index, publication: output, })
-              unknown = unknown || parent.unknown_provenance
+              imported_unknown = imported_unknown || parent.unknown_provenance
+              unknown = unknown || parent.unknown_values
               for check in parent.sources {
                 retain_policy_source(check, source_ids, sources, budget)
               }
@@ -1708,7 +1711,7 @@ fn prepare_target_source_policy(
   }
   let effective = prepare_effective_policy(
     occurrences,
-    unknown || unknown_unpivot_labels,
+    unknown || unknown_predicates_or_labels || imported_unknown,
     budget,
     model_egress~,
   )
@@ -1737,7 +1740,7 @@ fn prepare_target_source_policy(
     cid,
     target: original,
     unknown_provenance: effective.unknown_provenance,
-    only_unpivot_labels_unknown: unknown_unpivot_labels && !unknown,
+    unknown_values: unknown,
     predicates,
     slices,
     sources,

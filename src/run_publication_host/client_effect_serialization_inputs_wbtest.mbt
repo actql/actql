@@ -104,9 +104,9 @@ test "Effect serialization retains both original Query captures in graph order" 
     #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"main","result":"rows"}}},"steps":[{"select":["name"]},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
     #|],"results":{"published":{"from":{"stage":"apply","result":"out"}}}}
   let original = prepare_effect_serialization_inputs_for_test(program)
-  let compile = () => {
+  let compile = owner => {
     issue_prepared_client_effect_compilation(
-      original,
+      owner,
       run_materials_manifests(),
       run_materials_limits().sequence,
       1000000,
@@ -115,10 +115,10 @@ test "Effect serialization retains both original Query captures in graph order" 
       100000,
       100,
       source_free_policy=None,
-    ).unwrap()
+    )
   }
-  let initial = compile()
-  let restored = compile()
+  let initial = compile(original).unwrap()
+  let restored = compile(original).unwrap()
   let selected = select_client_effect_direct_acquisition_occurrences(
     original, 10000,
   ).unwrap()
@@ -140,6 +140,7 @@ test "Effect serialization retains both original Query captures in graph order" 
       100000,
       100,
     ).unwrap()
+    assert_false(@checked.publication_policy_has_unknown_values(policy))
     assert_true(policy.unknown_provenance)
     assert_eq(
       @checked.publication_policy_classification(policy),
@@ -167,6 +168,18 @@ test "Effect serialization retains both original Query captures in graph order" 
   assert_eq(
     client_task_executable_plan_wire(initial.compiled.plan),
     client_task_executable_plan_wire(restored.compiled.plan),
+  )
+  let introduced =
+    #|{"id":"right","inputs":{"remote":{"connector":"crm/right","resource":"r"}},"steps":[{"as":"selected","filter":"id >= 0"},{"as":"rows","derive":{"derived_amount":{"literal":9}}}],"results":{"rows":{"from":"rows","fields":["id","derived_amount"]}}},
+  let before =
+    #|{"id":"right","inputs":{"remote":{"connector":"crm/right","resource":"r"}},"steps":[{"as":"selected","filter":"id >= 0"},{"as":"rows","select":["id","amount"]}],"results":{"rows":{"from":"rows","fields":["id","amount"]}}},
+  let different = prepare_effect_serialization_inputs_for_test(
+    program
+    .replace(old=before, new=introduced)
+    .replace(old="right.amount", new="right.derived_amount"),
+  )
+  assert_true(
+    compile(different) is Err(Serialization(Generation(UnsupportedGraph))),
   )
 }
 

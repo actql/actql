@@ -87,7 +87,6 @@ test "serialization's original source selection distinguishes a captured port an
         CaptureTask(0),
         SupplyPort(1, 0),
       ])
-      assert_true(coverage.upstream.is_empty())
       continue
     }
     assert_eq(
@@ -189,8 +188,8 @@ test "terminal serialization keeps its Whole Source when only UNPIVOT labels add
     )
     assert_true(policy.unknown_provenance)
     assert_eq(
-      @checked.publication_policy_only_unpivot_labels_unknown(policy),
-      only_labels,
+      @checked.publication_policy_has_unknown_values(policy),
+      !only_labels,
     )
     let coverage = client_serialization_direct_source_coverage(
       owner, task, 0, policy, 10000,
