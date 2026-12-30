@@ -1071,11 +1071,23 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
       }
       confirmed.map(pair => {
         let (saved, receipt) = pair
-        if model is Some(_) && publisher.operation is Some(owner) {
+        if model is Some(model) && publisher.operation is Some(owner) {
+          let source_checkpoint = model.resumption.bind(resumption => {
+            resumption.owner
+            .checkpoint_claim()
+            .bind(claim => {
+              if claim.source_captures().is_empty() {
+                None
+              } else {
+                Some(claim.selected.checkpoint_cid)
+              }
+            })
+          })
           owner.receiver.model_values_stop = Some({
             reference,
             observed: receipt,
             after_store_return: terminal_content is Some(_),
+            source_checkpoint,
           })
         }
         saved

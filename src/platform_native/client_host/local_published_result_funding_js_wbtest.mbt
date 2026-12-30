@@ -294,6 +294,18 @@ async fn with_published_values_for_read_test(
     wire == state.state_wire() &&
     wire.contains("\"physical_stop\":\"confirmed\""),
   )
+  let foreign_retirement = operation.with_returned_business_stop_read(() => {
+    capture
+    .with_original_read(_ => {
+      capture.retire_published_model_sources_in_original_read(
+        reference,
+        receipt,
+        "sha256:" + "f".repeat(64),
+      )
+    })
+    .bind(result => result)
+  })
+  assert_true(foreign_retirement is Err(Journal(CustodyLost)))
   // The one-byte refusal fences its Read, so keep it after the stop write.
   verify(capture, opened_store.val.unwrap(), operation, policy, reference)
 }

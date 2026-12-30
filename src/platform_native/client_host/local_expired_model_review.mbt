@@ -411,6 +411,84 @@ fn retire_proven_model_sources(
 }
 
 ///|
+/// Retire the completed Model's transient inputs while its original Store
+/// is still lent to cleanup. The Result and stop have already been saved.
+fn NativeLocalJournalCapture::retire_published_model_sources_in_original_read(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  observed : NativeLocalObservedRunState,
+  checkpoint_cid : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .retain_effect_journal_route_controls()
+  .bind(_ => {
+    self.with_borrowed_journal_in_original_read(
+      () => Err(OriginalResourceScopePending),
+      (host, material, operations, borrowed) => {
+        guard physical_equal(host, observed.host) else {
+          return Err(Journal(ForeignRun))
+        }
+        let store = observed.publisher.store
+        let write = borrowed.rows
+        let reads = Some(operations.reads)
+        let current = () => {
+          observed.publication_current_after_return(host, material)
+        }
+        host.journal
+        .transaction_with_reads(
+          () => {
+            guard current() else { return Err(AuthorizationDenied) }
+            let (submission, run) = match
+              host.journal.saved_run_state_locked(
+                reference,
+                observed.request,
+                reads~,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            guard run.publication_binding ==
+              Some(observed.publisher.store_binding) &&
+              !run.cancellation_requested() &&
+              run.checkpoint is Some(checkpoint) &&
+              checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+              submission.restored_state_original is Some(saved) &&
+              saved.original.original_manifest() is Some(manifest) &&
+              @publication.publication_contract_identity(manifest) ==
+              @publication.publication_contract_identity(
+                observed.original_manifest(),
+              ) &&
+              checkpoint.completed_model_source_retirement(saved, run.revision)
+              is Some(source) else {
+              return Err(CustodyLost)
+            }
+            match
+              @publication_store.model_waiting_source_holdings_present(
+                write.read_access(),
+                checkpoint_cid,
+              ) {
+              Ok(false) => return Ok(())
+              Ok(true) => ()
+              Err(issue) => return Err(PublicationObservation(issue))
+            }
+            native_content_evidence_key(host, operations.reads)
+            .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+            .bind(key => {
+              retire_proven_model_sources(
+                self, store, write, source, key, current,
+              )
+            })
+            .bind(_ => if current() { Ok(()) } else { Err(AuthorizationDenied) })
+          },
+          reads~,
+        )
+        .map_err(issue => Journal(issue))
+      },
+    )
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::retire_cancelled_model_sources_in_original_read(
   self : Self,
   store : @publication_store.Store,

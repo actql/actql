@@ -224,10 +224,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     None =>
       match access.claim() {
         Err(issue) => return refuse(OriginalOperation(issue))
-        Ok(value) => {
-          value.observe_managed_work_cleanup(managed, definition)
-          FirstValuesStart(value)
-        }
+        Ok(value) => FirstValuesStart(value)
       }
     Some((recovery, namespace_id)) => {
       guard decision_store is Some(store) else { return refuse(Configuration) }
@@ -247,6 +244,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     }
   }
+  start.observe_managed_work_cleanup(managed, definition)
   let returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ] = []

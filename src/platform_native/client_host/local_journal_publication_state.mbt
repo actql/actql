@@ -136,6 +136,7 @@ priv struct NativePublishedModelStop {
   reference : NativeClientSubmissionReference
   observed : NativeLocalObservedRunState
   after_store_return : Bool
+  source_checkpoint : String?
 }
 
 ///|
@@ -152,11 +153,28 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   }
   let capture = self.receiver.capture
   let retain = () => {
-    capture.retain_published_run_stop_in_original_read(
-      stop.reference,
-      stop.observed,
-      [],
-    )
+    capture
+    .retain_published_run_stop_in_original_read(stop.reference, stop.observed, [])
+    .bind(stopped => {
+      self.receiver.model_values_stop = None
+      if observe is Some(present) {
+        present(stopped)
+      }
+      guard !after_store_return && stop.source_checkpoint is Some(checkpoint) else {
+        return Ok(())
+      }
+      // A refused reclamation keeps the saved stop and the original durable
+      // holdings available to the existing maintenance Read.
+      capture
+      .with_original_read(_ => {
+        capture.retire_published_model_sources_in_original_read(
+          stop.reference,
+          stop.observed,
+          checkpoint,
+        )
+      })
+      .bind(result => result)
+    })
   }
   let retained = if after_store_return {
     self.return_business_journal_route().bind(_ => retain())
@@ -164,18 +182,11 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     self.with_returned_business_stop_read(retain)
   }
   match retained {
-    Ok(stopped) => {
-      self.receiver.model_values_stop = None
-      if observe is Some(present) {
-        present(stopped)
-      }
-      Ok(())
-    }
     Err(Journal(AuthorizationDenied)) => {
       self.receiver.model_values_stop = None
       Ok(())
     }
-    Err(issue) => Err(issue)
+    Ok(_) | Err(_) => retained
   }
 }
 
@@ -245,18 +256,8 @@ fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
         return Err(Journal(ForeignRun))
       }
       let journal = host.journal
-      let request = observed.request
-      let publisher = {
-        ..observed.publisher.authority,
-        material: Some(material),
-      }
-      let read = { ..observed.read_authority, material: Some(material), }
       let current = () => {
-        publisher.current_for(journal, request) &&
-        (
-          read.purpose is WriteConfiguredHttps(_, _, _) ||
-          read.current_for(journal, request)
-        )
+        observed.publication_current_after_return(host, material)
       }
       journal
       .retain_published_run_stop(
@@ -266,4 +267,19 @@ fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
     })
   })
   .bind(value => value)
+}
+
+///|
+fn NativeLocalObservedRunState::publication_current_after_return(
+  self : Self,
+  host : NativeLocalHostConnection,
+  material : NativeLocalAdoptionMaterial,
+) -> Bool {
+  let publisher = { ..self.publisher.authority, material: Some(material), }
+  let read = { ..self.read_authority, material: Some(material), }
+  publisher.current_for(host.journal, self.request) &&
+  (
+    read.purpose is WriteConfiguredHttps(_, _, _) ||
+    read.current_for(host.journal, self.request)
+  )
 }

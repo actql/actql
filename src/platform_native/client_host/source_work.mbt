@@ -215,15 +215,15 @@ fn native_source_work_authorization(
 }
 
 ///|
-fn NativeClientWorkFirstStart::observe_managed_work_cleanup(
+fn NativeValuesWorkStart::observe_managed_work_cleanup(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
   definition : @publication.PublicationContract,
 ) -> Unit {
-  if self.journal.cleanup_observer is Some(observe) &&
+  if self.journal().cleanup_observer is Some(observe) &&
     @publication.run_definition_namespace(definition) is Some(namespace_id) {
-    let scope = @host.client_request_authority_scope_cid(self.request)
-    let definition_cid = self.definition_cid
+    let scope = @host.client_request_authority_scope_cid(self.request())
+    let definition_cid = @publication.publication_contract_identity(definition)
     @local.observe_installed_managed_run_retirement(managed, ledger => {
       observe(namespace_id, scope, definition_cid, ledger)
     })
