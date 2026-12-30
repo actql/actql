@@ -126,7 +126,7 @@ fn issue_client_run_materials_input(
   parameters_wire : String?,
   infer_input~ : (String, String)? = None,
   infer_inputs_wire~ : String? = None,
-  source_free_policy_input~ : (String, String)? = None,
+  source_free_policy_input~ : (String, String)?,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid == prepared_client_check_environment_cid(prepared) &&
@@ -194,7 +194,7 @@ fn encode_client_run_materials_body(
   infer_input~ : (String, String)? = None,
   infer_inputs_wire~ : String? = None,
   infer_native_read_profile~ : String? = None,
-  source_free_policy_input~ : (String, String)? = None,
+  source_free_policy_input~ : (String, String)?,
   before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   if (infer_input is Some(_) && infer_inputs_wire is Some(_)) ||

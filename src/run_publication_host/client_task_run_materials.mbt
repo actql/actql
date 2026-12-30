@@ -19,6 +19,7 @@ pub struct ClientTaskRunMaterialsRetainedInput {
   program : String
   environment_wire : String
   parameters_wire : String?
+  source_free_policy : @publication.CapturedEffectDependencyBody?
 }
 
 ///|
@@ -85,7 +86,14 @@ pub fn issue_client_task_run_materials(
     Err(issue) => return Err(Binding(issue))
   }
   issue_client_run_materials_input(
-    prepared, admission, definition, environment, environment_wire, program, parameters_wire,
+    prepared,
+    admission,
+    definition,
+    environment,
+    environment_wire,
+    program,
+    parameters_wire,
+    source_free_policy_input=None,
   ).map_err(issue => Input(issue))
 }
 
@@ -178,6 +186,7 @@ pub fn issue_original_client_captured_task_run_materials(
       parameters,
       normalization_wire~,
       before_body=Some(before_body),
+      source_free_policy_input=None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Input(issue))
@@ -353,6 +362,7 @@ fn admit_client_task_run_materials_compilation(
           program: input.program,
           environment_wire: input.environment_wire,
           parameters_wire: input.parameters_wire,
+          source_free_policy: input.source_free_policy,
         },
       })
     Err(issue) => Err(Binding(issue))
@@ -379,13 +389,7 @@ pub fn client_task_run_materials_compiled_original(
       materials.admission,
     ),
     admission: materials.admission,
-    source_free_result_policy: materials.compilation.serialization.bind(content => {
-      if @strategy.graph_source_free_inputs_complete(materials.prepared.graph) {
-        Some(content.policy)
-      } else {
-        None
-      }
-    }),
+    source_free_result_policy: materials.retained_input.source_free_policy,
     definition_binding: None,
   }
   check_client_compiled_run_definition(value, materials.run_definition).map(fn(

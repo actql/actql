@@ -98,6 +98,7 @@ fn recorded_source_cleanup_fixture(
     multi_source_environment,
     retained_input_program,
     None,
+    source_free_policy_input=None,
   ).unwrap()
   let facts = @planning.query_source_evidence_fact_values(
     prepared_client_source_evidence_facts(prepared, 0, 0).unwrap(),

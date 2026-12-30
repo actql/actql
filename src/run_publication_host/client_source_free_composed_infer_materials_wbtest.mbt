@@ -66,6 +66,7 @@ fn source_free_composed_infer_materials_fixture() -> (
         @encode.finish(writer),
       ),
     ),
+    source_free_policy_input=None,
   ).unwrap()
   (compiled, definition, environment, wire)
 }

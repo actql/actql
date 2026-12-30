@@ -9826,6 +9826,7 @@ pub struct ClientTaskRunMaterialsRetainedInput {
   program : String
   environment_wire : String
   parameters_wire : String?
+  source_free_policy : @run_publication.CapturedEffectDependencyBody?
 }
 
 pub(all) enum ClientTaskSequenceIssue {

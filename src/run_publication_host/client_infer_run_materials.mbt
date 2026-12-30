@@ -439,6 +439,7 @@ fn issue_plural_client_infer_run_materials(
     program,
     parameters_wire,
     infer_inputs_wire=Some(inventory),
+    source_free_policy_input=None,
   ).map_err(issue => Input(issue))
 }
 

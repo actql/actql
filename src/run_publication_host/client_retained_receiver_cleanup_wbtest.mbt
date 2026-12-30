@@ -123,6 +123,7 @@ test "recorded graph receiver cleanup admits original materials and preserves th
     multi_source_environment,
     retained_input_program,
     None,
+    source_free_policy_input=None,
   ).unwrap()
   let source = @planning.query_source_evidence_fact_values(
     prepared_client_source_evidence_facts(materials.prepared, 0, 0).unwrap(),
