@@ -256,15 +256,17 @@ pub fn Store::require_first_delivery_evidence_reservation(
   let usage = match
     store_read.publication_read_evidence_scope_usage(
       scope,
-      self.max_objects,
+      self.capacity_bytes,
       self.capacity_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
   match store_read.read_capacity(namespace_name, scope) {
-    Ok(charge) if @run_host.client_read_evidence_charge_matches(
-        { reserved_objects: usage.0, reserved_bytes: usage.1, },
+    Ok(charge) if usage.0 > 0L &&
+      usage.0 <= usage.1 &&
+      @run_host.client_read_evidence_charge_matches(
+        { reserved_objects: 0L, reserved_bytes: usage.1, },
         {
           reserved_objects: charge.reserved_objects,
           reserved_bytes: charge.reserved_bytes,

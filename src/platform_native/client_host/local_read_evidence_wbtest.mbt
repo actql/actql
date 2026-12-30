@@ -172,7 +172,7 @@ test "Native read originals are durable idempotent per attempt and preserve Run 
     usage.reserved_bytes,
     size(first.egress_admission_cid) + size(second.egress_admission_cid),
   )
-  assert_eq(usage.reserved_objects, 2L)
+  assert_eq(usage.reserved_objects, 0L)
   guard host.run_journal().unwrap().lookup(original, true)
     is Ok(Retained(before)) else {
     fail("Run missing")
@@ -254,7 +254,7 @@ test "Native read originals refuse missing rewritten custody or lost reservation
           "client_local_read_evidence",
           @host.client_request_scope_cid(original),
           host.database.read(table, key).unwrap().body.length().to_int64(),
-          1L,
+          0L,
         )
         .unwrap(),
       )
@@ -374,7 +374,8 @@ test "Native finite read evidence capacity refuses new attempts without changing
   let before_repeat = host.database
     .capacity_usage("client_local_read_evidence")
     .unwrap()
-  assert_eq(before_repeat.reserved_objects, accepted.to_int64())
+  assert_eq(before_repeat.reserved_objects, 0L)
+  assert_true(before_repeat.reserved_bytes > 0L)
   let repeat = binding.retain_read_admission(original, facts, policy).unwrap()
   assert_eq(repeat.egress_admission_cid, first.egress_admission_cid)
   assert_eq(
@@ -472,7 +473,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
   )
   assert_eq(
     host.database.capacity_usage("client_local_read_evidence").unwrap().reserved_objects,
-    1L,
+    0L,
   )
   assert_eq(
     host.database.read("client_local_read_custody", "issued").unwrap().body,
@@ -509,7 +510,7 @@ test "Routed read evidence preserves reservation CAS rollback and complete custo
       .unwrap().body
       .length()
       .to_int64(),
-      1L,
+      0L,
     ),
   )
   let packet = host.database

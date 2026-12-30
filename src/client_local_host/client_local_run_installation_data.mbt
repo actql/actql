@@ -371,12 +371,14 @@ pub fn admit_client_local_standard_saved_store(
   let (_, _, _, _, _, result_payload_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
     sdk_read,
   )
+  let capacity_bytes = Int64::max(8388608L, result_payload_bytes)
   Ok({
     namespace_id: "local",
     store_name: @publication_host.client_local_publication_results_directory(),
     store_authority_cid,
-    store_capacity_bytes: Int64::max(8388608L, result_payload_bytes),
-    store_objects: 1024L,
+    store_capacity_bytes: capacity_bytes,
+    // Without an explicit count, every nonempty object is already byte-bounded.
+    store_objects: capacity_bytes,
     store_record_bytes: 1048576L,
     result_payload_bytes,
     retention,

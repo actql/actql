@@ -12,6 +12,7 @@ import {isDeepStrictEqual, promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import type {Execution, ResultDescription, RunReference} from '../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFixture, retainedTextValuesProgram,
   retainedValuesProgram, retainedValuesResultNames}
@@ -1412,3 +1413,115 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
   } finally {armed = false; continueSource.resolve();}
 });
 }
+
+function verifyReadCharges(directory: string, reads: number, payloads: number) {
+  const db = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const measured = db.prepare("SELECT count(*) AS n, sum(length(body)) AS bytes FROM actql_records WHERE namespace='client_local_read_evidence'").get()!;
+    assert.equal(measured.n, reads);
+    assert(Number(measured.bytes) > 0);
+    const charge = db.prepare("SELECT sum(reserved_bytes) AS bytes, sum(reserved_objects) AS objects FROM actql_capacity WHERE namespace='client_local_read_evidence'").get()!;
+    assert.equal(charge.bytes, measured.bytes);
+    assert.equal(charge.objects, 0);
+    assert.equal(db.prepare("SELECT sum(reserved_objects) AS n FROM actql_capacity WHERE namespace='publication_payload'").get()!.n, payloads);
+  } finally {db.close();}
+}
+
+for (const mode of ['local', 'remote'] as const) {
+  test(`${mode}: reading past eight deliveries leaves room for another Run`, async t => {
+    const fixture = await openCombinedControl(t, mode);
+    const {client, directory, endpoint} = fixture;
+    const run = await client.start(program);
+    const state = await run.wait();
+    assert.equal(state.status, 'succeeded');
+    const rows = [{id: 1}, {id: 2}];
+    const result = run.result('answer');
+    const prefix = result.rows();
+    for await (const row of prefix) {
+      assert.deepEqual(row, rows[0]);
+      break;
+    }
+    assert.equal(prefix.state(), 'prefix');
+    const attempt = await result.deliveryAttempt(prefix.attemptId);
+    assert.equal(attempt.kind, 'found');
+    assert.deepEqual(await result.deliveryAttempt(prefix.attemptId), attempt);
+    for (let index = 0; index < 8; index++) assert.deepEqual(await result.all(), rows);
+    verifyReadCharges(directory, 9, 1);
+    await client.close();
+    const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import {connect} from ${JSON.stringify(new URL('../../packages/sdk/index.mjs', import.meta.url).href)};
+      import {connectLocal} from ${JSON.stringify(new URL('./fixtures/combined-control-host.mjs', import.meta.url).href)};
+      const [directory, endpoint, original, program] = process.argv.slice(1);
+      const client = endpoint
+        ? await connect({mode: 'remote', endpoint, token: 'combined-control'})
+        : await connectLocal({mode: 'local', owner: 'local', installation: {directory}});
+      try {
+        const ref = JSON.parse(original);
+        const run = await client.attach(ref);
+        assert.deepEqual(run.ref, ref);
+        const rows = await run.result('answer').all();
+        const next = await client.start(JSON.parse(program));
+        assert.notDeepEqual(next.ref, ref);
+        assert.equal((await next.wait()).status, 'succeeded');
+        assert.deepEqual(await next.result('answer').all(), rows);
+        console.log(JSON.stringify({pid: process.pid, runId: (await run.status()).run_id, rows}));
+      } finally {await client.close();}
+    `, directory, endpoint ?? '', JSON.stringify(run.ref), JSON.stringify(program)], {
+      timeout: 30_000, env: endpoint ? {...process.env, NODE_EXTRA_CA_CERTS: join(directory, '../ca.crt')} : process.env,
+    });
+    const cold = JSON.parse(stdout);
+    assert.notEqual(cold.pid, process.pid);
+    assert.equal(cold.runId, state.run_id);
+    assert.deepEqual(cold.rows, rows);
+    verifyReadCharges(directory, 11, 2);
+    fixture.passed();
+  });
+}
+
+test('Native CLI: reading past eight deliveries leaves room for another Run', async t => {
+  const scratch = await controlScratch(t);
+  const directory = join(scratch.path, 'host');
+  const cwd = join(directory, 'source');
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  await adoptValuesHost(directory, {resultNames: ['answer']});
+  const runtime = await nativeLocalAdoptionRuntimeForTest();
+  const native = (...args: string[]) => execFileAsync(cli,
+    ['--mode', 'local', '--config-root', cwd, '--config-file', 'config.json', ...args],
+    {cwd, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 30_000});
+  await writeFile(join(cwd, 'values.json'), JSON.stringify(program), {flag: 'wx'});
+  async function submit(nonce: string) {
+    const original = await native('new-submission', '--request-id', nonce);
+    const file = nonce + '.json';
+    await writeFile(join(cwd, file), original.stdout, {flag: 'wx'});
+    const run = native('run', '--program-file', 'values.json', '--format', 'aql-json', '--json',
+      '--submission-ref-file', file, '--request-id', nonce, '--operation-attempt-id', nonce);
+    const state = JSON.parse((await run).stdout);
+    assert.equal(state.status, 'succeeded');
+    const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', file)).stdout);
+    assert.equal(lookup.phase, 'ready');
+    assert.deepEqual(lookup.submissionRef, JSON.parse(original.stdout));
+    await writeFile(join(cwd, nonce + '-ref.json'), JSON.stringify(lookup.ref), {flag: 'wx'});
+    return {pid: run.child.pid, id: lookup.ref.runDefinitionCid, file, ref: nonce + '-ref.json'};
+  }
+  const first = await submit('read-evidence-original');
+  const args = ['--submission-ref-file', first.file, '--ref-file', first.ref,
+    '--result-name', 'answer', '--purpose', 'inspection'];
+  const lookup = async () => JSON.parse((await native('delivery-attempt', ...args, '--attempt-id', 'read-0')).stdout);
+  for (let index = 0; index < 10; index++) {
+    const read = native('read', ...args, '--format', 'jsonl', '--attempt-id', 'read-' + index,
+      '--max-output-bytes', '65536');
+    assert.notEqual(read.child.pid, first.pid);
+    assert.deepEqual((await read).stdout.trim().split('\n').map(line => JSON.parse(line)), [{id: 1}, {id: 2}]);
+  }
+  const delivery = await lookup();
+  assert.equal(delivery.record.state, 'succeeded');
+  assert.equal(delivery.attempt.run_definition_cid, first.id);
+  assert.deepEqual(await lookup(), delivery);
+  verifyReadCharges(directory, 10, 1);
+  const next = await submit('read-evidence-next');
+  assert.notEqual(next.id, first.id);
+  verifyReadCharges(directory, 10, 2);
+  scratch.passed();
+});

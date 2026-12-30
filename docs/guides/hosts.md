@@ -84,8 +84,10 @@ Host manages.
 - Keep it out of version control (add `.actql/` to `.gitignore`).
 - Keep it while you still need its Runs and Results: `status`, `result` and
   `attach` read from it, and a Run resumes from it after a restart.
-- Retention is a Host setting. Runs and their evidence are kept for the
-  configured period; nothing is kept forever by default.
+- Retention settings govern when Results can be read. Local does not
+  automatically delete published Results or their read evidence after expiry.
+  Each new delivery retains evidence that consumes Store bytes without
+  using a Result object slot.
 
 A local state directory has one owning Host at a time. Native and macOS Node
 hold process locks until the owning Journal and Store acknowledge close.

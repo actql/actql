@@ -420,7 +420,7 @@ pub fn Database::apply_read_evidence_charge(
   }
   // Native SQLite requires an absent key for a larger reservation.
   // Release the measured charge and reserve the total in the caller's Write.
-  if previous.reserved_objects > 0L {
+  if previous.reserved_bytes > 0L {
     match
       self.release_capacity_in_transaction(
         key.namespace_name,

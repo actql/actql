@@ -478,9 +478,14 @@ fn NativeLocalHostConnection::validate_read_evidence(
 fn local_read_evidence_issuance_count(
   body : Bytes,
   revision : Int64,
-  max_records : Int32,
 ) -> Result[Int32, NativeClientRunJournalIssue] {
-  local_journal_related_issuance_count(body, revision, max_records)
+  // A single Run may have many deliveries. Only the counter representation
+  // limits issuance here. The Store funds the packet inside the same Write.
+  guard @host.client_journal_issuance_count(body, 2147483647) is Ok(count) &&
+    revision == count.to_int64() else {
+    return Err(CustodyLost)
+  }
+  Ok(count)
 }
 
 ///|
@@ -523,11 +528,7 @@ fn NativeLocalHostConnection::read_evidence_custody(
     return Err(CustodyLost)
   }
   let count = match
-    local_read_evidence_issuance_count(
-      issued.body,
-      issued.revision,
-      self.journal.max_records,
-    ) {
+    local_read_evidence_issuance_count(issued.body, issued.revision) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -580,7 +581,7 @@ fn NativeLocalHostConnection::read_evidence_custody(
       )
       is Ok(charge) &&
       @host.client_read_evidence_charge_matches(
-        { reserved_bytes: used.1, reserved_objects: used.0.to_int64(), },
+        { reserved_bytes: used.1, reserved_objects: 0L, },
         {
           reserved_bytes: charge.reserved_bytes,
           reserved_objects: charge.reserved_objects,
@@ -738,11 +739,13 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         read_client_journal_evidence_usage(
           self.host.database,
           request_wire,
-          maximum.reserved_objects,
+          maximum.reserved_bytes,
           maximum.reserved_bytes,
           operations,
         ) {
-        Ok((rows, bytes)) if rows <= count.to_int64() =>
+        Ok((rows, bytes)) if rows <= count.to_int64() &&
+          rows <= bytes &&
+          (rows == 0L) == (bytes == 0L) =>
           @host.ClientJournalPhysicalInventory::{ rows, body_bytes: bytes, }
         Ok(_) => return Err(CustodyLost)
         Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
@@ -783,7 +786,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
             )
             is Ok(charge) &&
             @host.client_read_evidence_charge_matches(
-              { reserved_objects: used.rows, reserved_bytes: used.body_bytes, },
+              { reserved_objects: 0L, reserved_bytes: used.body_bytes, },
               {
                 reserved_objects: charge.reserved_objects,
                 reserved_bytes: charge.reserved_bytes,
@@ -794,10 +797,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         }
         Ok(_) => return Err(CustodyLost)
         Err(@sqlite.NotFound) => {
-          guard local_journal_related_append_available(
-              count,
-              self.host.journal.max_records,
-            ) &&
+          guard count < 2147483647 &&
             @host.prepare_client_publication_read_evidence_reservation(
               scope,
               maximum,
@@ -928,9 +928,7 @@ fn NativeLocalHostConnection::read_evidence_issuance(
     Err(@sqlite.NotFound) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))
   }
-  local_read_evidence_issuance_count(
-    issued.body,
-    issued.revision,
-    original.journal.max_records,
-  ).map(count => (count, issued.revision))
+  local_read_evidence_issuance_count(issued.body, issued.revision).map(count => {
+    (count, issued.revision)
+  })
 }

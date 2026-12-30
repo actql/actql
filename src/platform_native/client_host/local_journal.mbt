@@ -566,7 +566,7 @@ fn valid_local_journal_options(
 const NATIVE_LOCAL_RELATED_ORIGINALS_PER_RUN : Int64 = 64L
 
 ///|
-// Read/grant history permits at most 64 entries per selected Run. The policy
+// Grant history permits at most 64 entries per selected Run. The policy
 // product is Int64; the actual stored counter remains the existing Int wire.
 fn local_journal_related_issuance_count(
   body : Bytes,

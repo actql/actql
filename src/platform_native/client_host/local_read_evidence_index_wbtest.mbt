@@ -98,7 +98,7 @@ test "authorized bounded evidence migration preserves prior originals and permit
       "client_local_read_evidence",
       @host.client_request_scope_cid(original),
       (packet.length() + second_packet.length()).to_int64(),
-      2L,
+      0L,
       capacity.reserved_bytes,
       capacity.reserved_objects,
     )
@@ -162,7 +162,7 @@ test "authorized bounded evidence migration preserves prior originals and permit
   let measured = host.database
     .capacity_usage("client_local_read_evidence")
     .unwrap()
-  assert_eq(measured.reserved_objects, 3L)
+  assert_eq(measured.reserved_objects, 0L)
   assert_eq(
     measured.reserved_bytes,
     (packet.length() + second_packet.length() + third.body.length()).to_int64(),

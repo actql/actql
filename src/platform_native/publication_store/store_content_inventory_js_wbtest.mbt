@@ -253,7 +253,7 @@ test "measured delivery evidence shares Store capacity and rolls back a one byte
       captured_recovery_cid("original-store"),
       initialize=true,
       payload_bytes=bytes * 2L + 1L - shortage,
-      max_objects=3L,
+      max_objects=1L,
       store => {
         let db = store.database
         let maximum = store.read_evidence_capacity()
@@ -308,7 +308,7 @@ test "measured delivery evidence shares Store capacity and rolls back a one byte
         let held = store.capacity_usage().unwrap()
         assert_eq(
           (held.reserved_bytes, held.reserved_objects),
-          (bytes + 1L, 2L),
+          (bytes + 1L, 1L),
         )
         store
         .with_read(read => {
@@ -327,7 +327,7 @@ test "measured delivery evidence shares Store capacity and rolls back a one byte
           let exact = store.capacity_usage().unwrap()
           assert_eq(
             (exact.reserved_bytes, exact.reserved_objects),
-            (bytes * 2L + 1L, 3L),
+            (bytes * 2L + 1L, 1L),
           )
         }
         assert_false(

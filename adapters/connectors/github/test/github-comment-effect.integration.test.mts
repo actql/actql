@@ -2193,13 +2193,35 @@ for (const [name, rows, bodies] of [
     });
 }
 
+function fileResultCapacityProgram() {
+  const fixture = nativeJoinedFileInput();
+  const program = JSON.stringify({version: 'actql/0.1', id: 'file-result-store-capacity', stages: [fixture.source],
+    results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+  return {program, expected: [{id: 'I_7', ...fixture.expectedInput}]};
+}
+
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`the declared File Result reads both originals with funded evidence over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {adoptedTransport, fileInput: 'rows'});
+    const {program, expected} = fileResultCapacityProgram();
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    try {
+      const client = await host.as('owner-token');
+      for (const nonce of ['file-result-capacity-first', 'file-result-capacity-second']) {
+        const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce})});
+        assert.equal((await execution.wait({until: 'terminal', signal: AbortSignal.timeout(60_000)})).status, 'succeeded');
+        assert.deepEqual(await execution.result('answer').all(), expected);
+      }
+    } finally {await host.close();}
+    assert.deepEqual(commentSends(setup.api), []);
+  });
+}
+
 for (const entrance of ['local', 'https', 'native'] as const) {
   test(`a declared File feeds a Result whose Store capacity refusal keeps the original Run over ${entrance}`, async t => {
     const adoptedTransport = entrance === 'https' ? 'https' : 'local';
     const setup = await installation(t, {adoptedTransport, fileInput: 'rows', resultStoreBytes: {total: 300, perResult: 160}});
-    const fixture = nativeJoinedFileInput();
-    const program = JSON.stringify({version: 'actql/0.1', id: 'file-result-store-capacity', stages: [fixture.source],
-      results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+    const {program} = fileResultCapacityProgram();
     const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
     const client = await host.as('owner-token');
     const signal = AbortSignal.timeout(60_000);
@@ -2207,7 +2229,8 @@ for (const entrance of ['local', 'https', 'native'] as const) {
     for (const nonce of ['file-result-capacity-first', 'file-result-capacity-second']) {
       const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce}), signal});
       assert.equal((await execution.wait({until: 'terminal', signal})).status, 'succeeded');
-      assert.deepEqual(await execution.result('answer').all(), [{id: 'I_7', ...fixture.expectedInput}]);
+      // Even the first 130-byte payload leaves too little space for its read packet.
+      await assert.rejects(execution.result('answer').all(), {code: 'ResultReadFailed', rowsYielded: 0});
       successful.push(execution.ref);
     }
     const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
@@ -2221,6 +2244,9 @@ for (const entrance of ['local', 'https', 'native'] as const) {
           FROM actql_records`).get();
         const capacity = db.prepare(`SELECT sum(reserved_objects) AS objects, sum(reserved_bytes) AS bytes
           FROM actql_capacity WHERE namespace = 'publication_payload'`).get();
+        for (const table of ['actql_records', 'actql_capacity']) {
+          assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE namespace = 'client_local_read_evidence'`).get()!.n, 0);
+        }
         return {...counts, ...capacity};
       } finally {db.close();}
     }

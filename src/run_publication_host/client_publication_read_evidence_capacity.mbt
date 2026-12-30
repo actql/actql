@@ -16,9 +16,9 @@ pub fn client_read_evidence_charge_matches(
   used : ClientJournalPhysicalCapacity,
   charge : ClientJournalPhysicalCapacity,
 ) -> Bool {
-  used.reserved_objects > 0L &&
-  used.reserved_bytes >= used.reserved_objects &&
-  charge.reserved_objects == used.reserved_objects &&
+  used.reserved_bytes > 0L &&
+  used.reserved_objects == 0L &&
+  charge.reserved_objects == 0L &&
   charge.reserved_bytes == used.reserved_bytes
 }
 
@@ -39,8 +39,10 @@ pub fn[E] prepare_client_publication_read_evidence_reservation(
     body_bytes > CLIENT_READ_EVIDENCE_PACKET_BYTES.to_int64() {
     return Ok(None)
   }
+  // Every packet is nonempty. Bound inventory by available bytes, not by
+  // the number of Results the operator permits the Store to retain.
   observe_usage(request_scope, {
-    rows: maximum.reserved_objects,
+    rows: maximum.reserved_bytes,
     body_bytes: maximum.reserved_bytes,
   }).map(used => {
     if (used.rows == 0L) != (used.body_bytes == 0L) ||
@@ -48,7 +50,7 @@ pub fn[E] prepare_client_publication_read_evidence_reservation(
       !@journal_capacity.journal_reservation_fits(
         (used.rows, used.body_bytes),
         (1L, body_bytes),
-        (maximum.reserved_objects, maximum.reserved_bytes),
+        (maximum.reserved_bytes, maximum.reserved_bytes),
       ) {
       None
     } else {
@@ -57,11 +59,8 @@ pub fn[E] prepare_client_publication_read_evidence_reservation(
           namespace_name: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
           key: request_scope,
         },
-        previous: {
-          reserved_bytes: used.body_bytes,
-          reserved_objects: used.rows,
-        },
-        amount: { reserved_bytes: body_bytes, reserved_objects: 1L, },
+        previous: { reserved_bytes: used.body_bytes, reserved_objects: 0L, },
+        amount: { reserved_bytes: body_bytes, reserved_objects: 0L, },
         maximum,
       })
     }

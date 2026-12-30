@@ -1,8 +1,8 @@
 ///|
-test "read evidence accounts for one actual row and bytes per logical request" {
+test "read evidence charges actual bytes without consuming retained Result slots" {
   let capacity : ClientJournalPhysicalCapacity = {
     reserved_bytes: 709200L,
-    reserved_objects: 200L,
+    reserved_objects: 1L,
   }
   fn plan(
     rows : Int64,
@@ -23,10 +23,11 @@ test "read evidence accounts for one actual row and bytes per logical request" {
   let fit = plan(199L, 705654L, 3546L).unwrap()
   assert_eq(
     (fit.amount.reserved_bytes, fit.amount.reserved_objects),
-    (3546L, 1L),
+    (3546L, 0L),
   )
   assert_true(plan(199L, 705654L, 3547L) is None)
-  assert_true(plan(200L, 705654L, 1L) is None)
+  assert_true(plan(1025L, 705654L, 1L) is Some(_))
+  assert_true(plan(200L, 199L, 1L) is None)
   assert_true(plan(0L, 0L, 65536L) is Some(_))
   assert_true(plan(0L, 0L, 0L) is None)
   assert_true(plan(-1L, 0L, 1L) is None)
@@ -47,7 +48,7 @@ test "first evidence reservation preserves exact scope inventory and profile bou
       1L,
       (name, limit) => {
         if name != scope ||
-          limit.rows != maximum.reserved_objects ||
+          limit.rows != maximum.reserved_bytes ||
           limit.body_bytes != maximum.reserved_bytes {
           return Err("wrong scope")
         }

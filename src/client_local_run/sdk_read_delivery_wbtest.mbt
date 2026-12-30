@@ -387,7 +387,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
     limit : @host.ClientJournalPhysicalInventory,
   ) -> Result[@host.ClientJournalPhysicalInventory, String] {
     if scope != first.request_scope ||
-      limit.rows != capacity.reserved_objects ||
+      limit.rows != capacity.reserved_bytes ||
       limit.body_bytes != capacity.reserved_bytes {
       return Err("wrong original scope query")
     }
@@ -401,7 +401,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   assert_eq(reservation.key.key, first.request_scope)
   assert_eq(
     (reservation.amount.reserved_bytes, reservation.amount.reserved_objects),
-    (first.evidence.body.length().to_int64(), 1L),
+    (first.evidence.body.length().to_int64(), 0L),
   )
   assert_eq(
     (reservation.maximum.reserved_bytes, reservation.maximum.reserved_objects),
