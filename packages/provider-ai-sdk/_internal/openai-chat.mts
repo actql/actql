@@ -22,23 +22,3 @@ export function verifyRequest(body: string, options: RegisteredRequestOptions, r
   providerOptions: Readonly<{openai: {store?: boolean}}>) {
   return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
-
-export function readReportedUsage(body: unknown) {
-  const reported = (body as {usage?: {prompt_tokens?: unknown; completion_tokens?: unknown}} | undefined)?.usage;
-  if (reported === null || typeof reported !== 'object') return undefined;
-  const tokenCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? BigInt(value as number) : undefined;
-  return {inputTokens: tokenCount(reported.prompt_tokens), outputTokens: tokenCount(reported.completion_tokens)};
-}
-
-export function readReportedResponse(body: unknown) {
-  if (body === null || typeof body !== 'object') return undefined;
-  const reported = body as {
-    choices?: {message?: {refusal?: unknown}; finish_reason?: unknown}[];
-    model?: unknown; id?: unknown; system_fingerprint?: unknown;
-  };
-  const choice = Array.isArray(reported.choices) && reported.choices.length === 1 ? reported.choices[0] : undefined;
-  const refusal = choice?.message?.refusal;
-  return {model: reported.model, requestId: reported.id, finishReason: choice?.finish_reason,
-    metadataName: 'system_fingerprint', metadataValue: reported.system_fingerprint,
-    outcome: typeof refusal === 'string' && refusal.length > 0 ? 'refusal' : undefined};
-}

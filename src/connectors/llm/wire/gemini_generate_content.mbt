@@ -74,11 +74,22 @@ fn gemini_token_total(
   match response_field(usage, supplement) {
     None => response_tokens(usage, base)
     Some(_) =>
-      match (response_tokens(usage, base), response_tokens(usage, supplement)) {
-        (Ok(Some(count)), Ok(Some(extra))) => Ok(Some(count + extra))
-        (Ok(None), Ok(Some(_))) => Ok(None)
-        _ => Err(())
-      }
+      combine_gemini_reported_tokens(
+        response_tokens(usage, base),
+        response_tokens(usage, supplement),
+      )
+  }
+}
+
+///|
+fn combine_gemini_reported_tokens(
+  base : Result[Int64?, Unit],
+  supplement : Result[Int64?, Unit],
+) -> Result[Int64?, Unit] {
+  match (base, supplement) {
+    (Ok(Some(count)), Ok(Some(extra))) => Ok(Some(count + extra))
+    (Ok(None), Ok(Some(_))) => Ok(None)
+    _ => Err(())
   }
 }
 

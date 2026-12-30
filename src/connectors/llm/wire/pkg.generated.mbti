@@ -34,6 +34,8 @@ pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredRes
 
 pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
 
+pub fn[T] project_registered_sdk_report(String, T, RegisteredSdkReportReader[T]) -> RegisteredSdkReportedResponse
+
 pub let registered_sdk_decision_questions : DecisionQuestionCodec
 
 pub fn registered_sdk_response_codec_id(String) -> String
@@ -121,6 +123,29 @@ type ProviderHttpHeaders
 pub fn ProviderHttpHeaders::credential_name(Self) -> String
 pub fn ProviderHttpHeaders::credential_prefix(Self) -> String
 pub fn ProviderHttpHeaders::provider_header(Self) -> (String, String)?
+
+pub(all) struct RegisteredSdkReportReader[T] {
+  field : (T, String) -> T
+  single : (T) -> T?
+  text : (T) -> String?
+  tokens : (T) -> Int64?
+  absent : (T) -> Bool
+  nullish : (T) -> Bool
+  object : (T) -> Bool
+}
+
+pub(all) struct RegisteredSdkReportedResponse {
+  text : String?
+  finish : String
+  input_tokens : Int64?
+  output_tokens : Int64?
+  model : String?
+  request_id : String?
+  reason : String?
+  complete : Bool
+  metadata_name : String?
+  metadata_value : String?
+}
 
 pub(all) struct ReportedTokenUsage {
   input_tokens : Int64?

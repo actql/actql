@@ -14,6 +14,155 @@ fn response_fixture(wire : String) -> @decode.Cursor {
 }
 
 ///|
+fn sdk_report_fixture(
+  provider : String,
+  raw : String,
+) -> RegisteredSdkReportedResponse raise {
+  let decoded = @json.parse(
+    "{\"content\":[{\"type\":\"text\",\"text\":\"{}\"}]," +
+    "\"finishReason\":{\"unified\":\"stop\"},\"response\":{\"body\":" +
+    raw +
+    "}}",
+  )
+  project_registered_sdk_report(provider, Some(decoded), {
+    field: (value, key) => {
+      if value is Some(Object(fields)) {
+        fields.get(key)
+      } else {
+        None
+      }
+    },
+    single: value => {
+      if value is Some(Array([item])) {
+        Some(Some(item))
+      } else {
+        None
+      }
+    },
+    text: value => if value is Some(String(text)) { Some(text) } else { None },
+    tokens: value => {
+      if value is Some(Number(number, ..)) {
+        Some(number.to_int64())
+      } else {
+        None
+      }
+    },
+    absent: value => value is None,
+    nullish: value => value is None || value is Some(Null),
+    object: value => value is Some(Object(_)),
+  })
+}
+
+///|
+test "registered SDK splits reported token zero, absence, and provider supplemental counts" {
+  let messages = sdk_report_fixture(
+    "anthropic.messages",
+    (
+      #| {"model":"fixture","id":"response","stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":4}}
+    ),
+  )
+  assert_eq(messages.text, Some("{}"))
+  assert_eq(messages.input_tokens, Some(0L))
+  assert_eq(messages.output_tokens, Some(4L))
+  assert_eq(messages.reason, Some("end_turn"))
+  assert_eq(sdk_report_fixture("anthropic.messages", "{}").input_tokens, None)
+  let content = sdk_report_fixture(
+    "google.generative-ai",
+    (
+      #| {"usageMetadata":{"promptTokenCount":0,"candidatesTokenCount":4,"thoughtsTokenCount":2}}
+    ),
+  )
+  assert_eq(content.input_tokens, Some(0L))
+  assert_eq(content.output_tokens, Some(6L))
+  let missing_base = sdk_report_fixture(
+    "google.generative-ai",
+    (
+      #| {"usageMetadata":{"thoughtsTokenCount":2}}
+    ),
+  )
+  assert_eq(missing_base.input_tokens, None)
+  assert_eq(missing_base.output_tokens, None)
+}
+
+///|
+test "registered Responses preserves the complete, incomplete and refused Raw envelope" {
+  let valid =
+    #| {"id":"response","model":"fixture","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}],"usage":{"input_tokens":3,"output_tokens":4}}
+  let report = sdk_report_fixture("openai.responses", valid)
+  assert_eq(report.finish, "stop")
+  assert_true(report.complete)
+  assert_eq(report.text, Some("{}"))
+  assert_eq(report.input_tokens, Some(3L))
+  assert_eq(report.output_tokens, Some(4L))
+  for
+    (reason, finish) in [
+      ("max_output_tokens", "length"),
+      ("content_filter", "content-filter"),
+    ] {
+    let report = sdk_report_fixture(
+      "openai.responses",
+      "{\"id\":\"response\",\"model\":\"fixture\",\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"" +
+      reason +
+      "\"},\"usage\":{\"input_tokens\":0}}",
+    )
+    assert_eq(report.model, Some("fixture"))
+    assert_eq(report.request_id, Some("response"))
+    assert_eq(report.reason, Some(reason))
+    assert_eq(report.finish, finish)
+    assert_eq(report.text, None)
+    assert_eq(report.input_tokens, Some(0L))
+    assert_eq(report.output_tokens, None)
+    assert_false(report.complete)
+  }
+  let refusal =
+    #| {"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"fixture"}]}]}
+  assert_eq(sdk_report_fixture("openai.responses", refusal).finish, "refusal")
+  for
+    raw in [
+      "{}",
+      (
+        #| {"status":"in_progress","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}]}
+      ),
+      (
+        #| {"status":"completed","output":[{},{}]}
+      ),
+      (
+        #| {"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":false}]}]}
+      ),
+    ] {
+    let report = sdk_report_fixture("openai.responses", raw)
+    assert_eq(report.finish, "other")
+    assert_eq(report.input_tokens, None)
+    assert_eq(report.output_tokens, None)
+    assert_false(report.complete)
+  }
+}
+
+///|
+test "registered Chat providers retain Raw refusal and observed metadata" {
+  let report = sdk_report_fixture(
+    "openai.chat",
+    (
+      #| {"choices":[{"finish_reason":"stop","message":{"refusal":"fixture"}}],"system_fingerprint":"observed"}
+    ),
+  )
+  assert_eq(report.finish, "refusal")
+  assert_eq(report.reason, Some("stop"))
+  assert_eq(report.metadata_name, Some("system_fingerprint"))
+  assert_eq(report.metadata_value, Some("observed"))
+  assert_false(report.complete)
+  let report = sdk_report_fixture(
+    "mistral.chat",
+    (
+      #| {"choices":[{"finish_reason":"content_filter"}]}
+    ),
+  )
+  assert_eq(report.finish, "refusal")
+  assert_eq(report.reason, Some("content_filter"))
+  assert_false(report.complete)
+}
+
+///|
 test "Messages preserves refusal, cutoff and actual usage separately from text" {
   let complete = project_anthropic_messages_response(
     response_fixture(

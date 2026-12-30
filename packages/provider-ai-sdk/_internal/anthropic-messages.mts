@@ -20,19 +20,3 @@ export function verifyRequest(body: string, options: RegisteredRequestOptions, r
   providerOptions: Readonly<{anthropic: {structuredOutputMode: string}}>) {
   return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
-
-export function readReportedUsage(body: unknown) {
-  const usage = (body as {usage?: {input_tokens?: unknown; output_tokens?: unknown}} | undefined)?.usage;
-  if (usage === null || typeof usage !== 'object') return undefined;
-  const tokenCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? BigInt(value as number) : undefined;
-  return {inputTokens: tokenCount(usage.input_tokens), outputTokens: tokenCount(usage.output_tokens)};
-}
-
-export function readReportedResponse(body: unknown) {
-  if (body === null || typeof body !== 'object') return undefined;
-  const reported = body as {
-    model?: unknown; id?: unknown; stop_reason?: unknown;
-  };
-  return {model: reported.model, requestId: reported.id, finishReason: reported.stop_reason,
-    outcome: reported.stop_reason === 'refusal' ? 'refusal' : undefined};
-}

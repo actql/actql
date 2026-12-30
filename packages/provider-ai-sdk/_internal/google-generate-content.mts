@@ -21,33 +21,3 @@ export function verifyRequest(body: string, options: RegisteredRequestOptions, r
   providerOptions: Readonly<{google: {structuredOutputs: boolean}}>) {
   return verifyOriginalSdkRequest(sdkProvider, body, options, route, providerOptions);
 }
-
-function reportedCount(value: unknown) {
-  return Number.isSafeInteger(value) && (value as number) >= 0 ? BigInt(value as number) : undefined;
-}
-
-function reportedTotal(base: unknown, supplemental: unknown) {
-  const count = reportedCount(base);
-  const extra = supplemental === undefined ? 0n : reportedCount(supplemental);
-  return count === undefined || extra === undefined ? undefined : count + extra;
-}
-
-export function readReportedUsage(body: unknown) {
-  const usage = (body as {usageMetadata?: {promptTokenCount?: unknown; toolUsePromptTokenCount?: unknown;
-    candidatesTokenCount?: unknown; thoughtsTokenCount?: unknown}} | undefined)?.usageMetadata;
-  if (usage === null || typeof usage !== 'object') return undefined;
-  return {inputTokens: reportedTotal(usage.promptTokenCount, usage.toolUsePromptTokenCount),
-    outputTokens: reportedTotal(usage.candidatesTokenCount, usage.thoughtsTokenCount)};
-}
-
-export function readReportedResponse(body: unknown) {
-  if (body === null || typeof body !== 'object') return undefined;
-  const reported = body as {
-    candidates?: {finishReason?: unknown}[]; promptFeedback?: {blockReason?: unknown};
-    modelVersion?: unknown; responseId?: unknown;
-  };
-  const finish = Array.isArray(reported.candidates) && reported.candidates.length === 1
-    ? reported.candidates[0]?.finishReason : undefined;
-  const blocked = reported.promptFeedback?.blockReason;
-  return {model: reported.modelVersion, requestId: reported.responseId, finishReason: finish ?? blocked};
-}

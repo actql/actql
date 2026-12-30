@@ -9,7 +9,7 @@ export type VerifiedSdk = VerifiedImageGroup & Readonly<{
 }>;
 export type VerifiedRoute = VerifiedSdk['routes'][number];
 type SdkAdapter = Readonly<{createLanguageModel?: unknown; verifyRequest?: unknown; sdkProvider?: unknown;
-  readReportedUsage?: unknown; readReportedResponse?: unknown; optionNamespace?: unknown;
+  optionNamespace?: unknown;
   optionSchema?: unknown; credentialBinding?: unknown}>;
 export type Credentials = Readonly<{transport: object; profile: object}>;
 
@@ -87,8 +87,8 @@ function verifiedRouteData(source: VerifiedRoute, adapter: SdkAdapter, sdkProvid
   return {providerOptions: Object.freeze({[namespace as string]: Object.freeze(snapshot)}), credential};
 }
 
-// The retained package image owns the SDK factory, codec and exact option
-// snapshot. Selection and credentials are supplied by the consuming Host.
+// The retained package image owns the SDK factory, request verification and
+// exact option snapshot. Selection and credentials belong to the consuming Host.
 export function readVerifiedRegisteredSdkProvider(
   sdkImageCustody: SdkInstallation['sdkImageCustody'] | undefined, original: VerifiedSdk,
   providerId: string, validate: RegisteredSdkValidation, checkPreparation: () => void, checkOriginal: () => void,
@@ -99,12 +99,10 @@ export function readVerifiedRegisteredSdkProvider(
   const adapter = selected.adapter as SdkAdapter;
   sdkImageCustody!.assertCurrent();
   const factory = sdk[original.sdk.exportName];
-  const {createLanguageModel, verifyRequest, sdkProvider, readReportedUsage, readReportedResponse} = adapter;
+  const {createLanguageModel, verifyRequest, sdkProvider} = adapter;
   if (!Object.hasOwn(sdk, original.sdk.exportName) || typeof factory !== 'function' ||
       typeof createLanguageModel !== 'function' || typeof verifyRequest !== 'function' ||
-      typeof sdkProvider !== 'string' ||
-      readReportedUsage !== undefined && typeof readReportedUsage !== 'function' ||
-      readReportedResponse !== undefined && typeof readReportedResponse !== 'function') {
+      typeof sdkProvider !== 'string') {
     fail(invalidSdkInstallation);
   }
   const selection = packageCustody.readRegisteredSdkRouteSelection(original);
@@ -114,7 +112,6 @@ export function readVerifiedRegisteredSdkProvider(
     const route = Object.freeze({providerId, selector, modelId, apiMode, endpoint});
     const {providerOptions, credential} = verifiedRouteData(source, adapter, sdkProvider as string, validate);
     return Object.freeze({route, structuredCapability: source.structuredCapability, providerOptions, sdkProvider,
-      readReportedUsage, readReportedResponse,
       ...(credential === undefined ? {} : {credential}),
       sdkPackage: original.sdk.packageName,
       sdkVersion: original.sdk.version, sdkArtifactCid: original.sdk.cid,

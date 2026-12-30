@@ -449,6 +449,8 @@ pub fn project_native_decision_answers(NativeDecisionRequest, AdmittedModelProvi
 
 pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), ModelExecutionIssue]
 
+pub fn[T] project_registered_sdk_report(String, T, @wire.RegisteredSdkReportReader[T]) -> (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)
+
 pub fn project_saved_sdk_response(@check_environment.ModelResponseProfile, (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)) -> ModelSavedStructuredDecoded
 
 pub fn read_model_call_entry_wire_fields(@decode_core.Cursor) -> Result[ModelCallEntryWireOriginal, ModelCallEntryJournalIssue]

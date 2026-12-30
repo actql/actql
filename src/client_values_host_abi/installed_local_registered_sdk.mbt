@@ -147,19 +147,20 @@ extern "js" fn InstalledRegisteredSdkAttempt::confirm_saved(
 ) -> @js_async.Promise[Unit] = "(port, receipt, bytes) => port.confirmSaved(receipt, bytes)"
 
 ///|
-extern "js" fn InstalledRegisteredSdkAttempt::read_decoded(
+extern "js" fn InstalledRegisteredSdkAttempt::take_decoded(
   self : Self,
   receipt : @model.ModelSavedRawReceipt,
   bytes : Bytes,
-) -> @model.ModelSavedSdkReport? =
-  #| (port, receipt, bytes) => {
-  #|   const report = port.readDecoded(receipt, bytes);
-  #|   if (report === undefined) return undefined;
-  #|   return {_0: report.text, _1: report.finish, _2: report.inputTokens,
-  #|     _3: report.outputTokens, _4: report.model, _5: report.requestId,
-  #|     _6: report.finishReason, _7: report.complete, _8: report.metadataName,
-  #|     _9: report.metadataValue};
-  #| }
+) -> InstalledSdkReportedWire = "(port, receipt, bytes) => port.readDecoded(receipt, bytes)"
+
+///|
+fn InstalledRegisteredSdkAttempt::read_decoded(
+  self : Self,
+  receipt : @model.ModelSavedRawReceipt,
+  bytes : Bytes,
+) -> @model.ModelSavedSdkReport? {
+  read_installed_sdk_report(self.take_decoded(receipt, bytes))
+}
 
 ///|
 extern "js" fn InstalledRegisteredSdkAttempt::cancel(self : Self) -> Unit = "port => port.cancel()"

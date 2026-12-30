@@ -28,6 +28,7 @@ import {prepareSharedRegisteredSdkCall} from './_internal/shared-registered-call
 
 type RegisteredOptions = LanguageModelV4CallOptions & RegisteredRequestOptions;
 type DecodedSdk = Awaited<ReturnType<LanguageModelV4['doGenerate']>>;
+
 const schema: JSONSchema7 = {type: 'object', properties: {assessment: {type: 'string'}},
   required: ['assessment'], additionalProperties: false};
 const text = 'Original e\u0301\r\n =literal';
@@ -157,8 +158,7 @@ for (const [outcome, name] of [
       registered: {route, sdkProvider: chat.sdkProvider, providerOptions,
         createLanguageModel: fetch => chat.createLanguageModel(createOpenAI, route.modelId, fetch, route),
         verifyRequest: (body, options) => chat.verifyRequest(body, options as RegisteredOptions, route, providerOptions),
-        credential: {transport: chat.credentialBinding},
-        readReportedUsage: chat.readReportedUsage, readReportedResponse: chat.readReportedResponse},
+        credential: {transport: chat.credentialBinding}},
       instructions: 'Return the assessment.', inputWire: text, schemaWire: JSON.stringify(schema),
       generation,
       request: {maxBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16},
@@ -242,8 +242,10 @@ for (const [outcome, name] of [
     assert.throws(() => call.readDecoded(Object.freeze({}), bytes), foreign);
     assert.throws(() => call.readDecoded(saved, bytes.slice()), foreign);
     const report = call.readDecoded(saved, bytes);
-    assert.deepEqual([report?.text, report?.inputTokens, report?.outputTokens],
-      ['{"assessment":"ok"}', 3n, 4n]);
+    assert.equal(report?.provider, chat.sdkProvider);
+    const decoded = report?.decoded as DecodedSdk;
+    assert.equal((decoded.content[0] as {text: string}).text, '{"assessment":"ok"}');
+    assert.deepEqual(decoded.response?.body, JSON.parse(responseWire));
     assert.throws(() => call.readDecoded(saved, bytes), {code: 'SdkDecodedResultUnavailable'});
     if (reply.stopPending) await untilReleased(reply.stopPending);
     await untilReleased(call.cleanup);
@@ -296,8 +298,7 @@ test('registered Anthropic preserves the selected Messages body and refuses non-
       await eventually(() => pollSdkDecode(handle), 'ready');
       const decoded = takeSavedSdkDecodedResult(handle, receipt, bytes) as DecodedSdk;
       assert.equal((decoded.content[0] as {text: string}).text, '{"assessment":"ok"}');
-      assert.deepEqual(anthropic.readReportedUsage(reply), {inputTokens: 0n, outputTokens: 4n});
-      assert.equal(anthropic.readReportedUsage({}), undefined);
+      assert.deepEqual(decoded.response?.body, reply);
     } finally {await release(handle);}
   }
 });
@@ -336,9 +337,7 @@ test('registered Google preserves the selected GenerateContent body and reported
     await eventually(() => pollSdkDecode(handle), 'ready');
     const decoded = takeSavedSdkDecodedResult(handle, receipt, bytes) as DecodedSdk;
     assert.equal((decoded.content[0] as {text: string}).text, '{"assessment":"ok"}');
-    assert.deepEqual(google.readReportedUsage(reply), {inputTokens: 0n, outputTokens: 6n});
-    assert.deepEqual(google.readReportedUsage({usageMetadata: {thoughtsTokenCount: 2}}),
-      {inputTokens: undefined, outputTokens: undefined});
+    assert.deepEqual(decoded.response?.body, reply);
   } finally {await release(handle);}
 });
 
@@ -421,24 +420,12 @@ test('a selected registered V4 factory serializes and decodes Responses through 
   }], usage: {input_tokens: 3, output_tokens: 4, total_tokens: 7}};
   const {receipt, bytes} = await confirmResponse(handle, JSON.stringify(raw));
   await eventually(() => pollSdkDecode(handle), 'ready');
-  assert.deepEqual((takeSavedSdkDecodedResult(handle, receipt, bytes) as DecodedSdk).content, [
+  const decoded = takeSavedSdkDecodedResult(handle, receipt, bytes) as DecodedSdk;
+  assert.deepEqual(decoded.content, [
     {type: 'text', text: '{"assessment":"ok"}',
       providerMetadata: {openai: {itemId: 'fixture-message'}}},
   ]);
-  assert.deepEqual(responses.readReportedUsage(raw), {inputTokens: 3n, outputTokens: 4n});
-  assert.equal(responses.readReportedResponse(raw)?.outcome, 'stop');
-  assert.equal(responses.readReportedResponse({...raw, status: 'in_progress'})?.outcome, 'other');
-  assert.equal(responses.readReportedResponse({...raw, output: [raw.output[0], raw.output[0]]})?.outcome, 'other');
-  assert.deepEqual(responses.readReportedUsage({usage: {input_tokens: 0}}), {inputTokens: 0n, outputTokens: undefined});
-  assert.equal(responses.readReportedUsage({}), undefined);
-  for (const [reason, outcome] of [['max_output_tokens', 'length'], ['content_filter', 'content-filter']]) {
-    assert.deepEqual(responses.readReportedResponse({...raw, status: 'incomplete', incomplete_details: {reason}}),
-      {model: responsesModel, requestId: raw.id, finishReason: reason, outcome});
-  }
-  assert.equal(responses.readReportedResponse({...raw, output: [{type: 'message', role: 'assistant',
-    content: [{type: 'refusal', refusal: 'Fixture refusal'}]}]})?.outcome, 'refusal');
-  assert.equal(responses.readReportedResponse({...raw, output: [{type: 'message', role: 'assistant',
-    content: [{type: 'refusal', refusal: false}]}]})?.outcome, 'other');
+  assert.deepEqual(decoded.response?.body, raw);
 });
 
 test('the selected Responses adapter requires no provider storage or continuation', () => {

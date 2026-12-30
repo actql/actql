@@ -37,19 +37,3 @@ export function verifyRequest(wire: string, options: RegisteredRequestOptions, r
     ...(providerOptions.openai.store === undefined ? {} : {store: providerOptions.openai.store}),
   });
 }
-
-export function readReportedUsage(body: Readonly<{usage?: Readonly<{
-  prompt_tokens?: unknown; completion_tokens?: unknown;
-}>}> | null | undefined) {
-  const tokenCount = (value: unknown) =>
-    Number.isSafeInteger(value) && (value as number) >= 0 ? BigInt(value as number) : undefined;
-  if (body?.usage === null || typeof body?.usage !== 'object') return undefined;
-  return {inputTokens: tokenCount(body.usage.prompt_tokens),
-    outputTokens: tokenCount(body.usage.completion_tokens)};
-}
-
-export function readReportedResponse(body: Readonly<{model?: unknown; id?: unknown;
-  choices?: readonly Readonly<{finish_reason?: unknown}>[]}> | null | undefined) {
-  if (!Array.isArray(body?.choices) || body.choices.length !== 1) return undefined;
-  return {model: body.model, requestId: body.id, finishReason: body.choices[0].finish_reason};
-}

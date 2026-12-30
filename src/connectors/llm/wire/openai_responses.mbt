@@ -87,17 +87,32 @@ fn project_openai_responses_envelope(
 }
 
 ///|
-// This structured-output route admits one assistant answer. A second output,
-// a tool call or a partial message cannot supply the original Task's value.
+/// Both decoders locate the same assistant part. Each already owns its field
+/// representation and applies its existing completion decision to that part.
+fn[T] openai_responses_part(
+  root : T,
+  field : (T, String) -> T?,
+  single : (T) -> T?,
+  text : (T, String) -> String?,
+) -> (T, T)? {
+  guard field(root, "output").bind(single) is Some(message) &&
+    text(message, "type") == Some("message") &&
+    text(message, "role") == Some("assistant") &&
+    field(message, "content").bind(single) is Some(part) else {
+    return None
+  }
+  Some((message, part))
+}
+
+///|
 fn openai_responses_message(root : @decode.Cursor) -> StructuredResult {
-  guard response_field(root, "output") is Some(output) &&
-    @decode.array_length(output) == Some(1) &&
-    @decode.element_at(output, 0) is Some(message) &&
-    response_text(message, "type") == Some("message") &&
-    response_text(message, "role") == Some("assistant") &&
-    response_field(message, "content") is Some(content) &&
-    @decode.array_length(content) == Some(1) &&
-    @decode.element_at(content, 0) is Some(part) else {
+  guard openai_responses_part(root, response_field, value => {
+      if @decode.array_length(value) == Some(1) {
+        @decode.element_at(value, 0)
+      } else {
+        None
+      }
+    }, response_text) is Some((message, part)) else {
     return InvalidResponse
   }
   if response_field(message, "status") is Some(status) &&

@@ -5,9 +5,8 @@ import {
   bindSdkTransportCredential, cancelSdkPreparation, cleanupSdkPreparation,
   confirmSavedSdkTransportResponse, pollSdkDecode, pollSdkPreparation, pollSdkTransport,
   prepareRegisteredSdkLanguageModel, prepareSdkTransport, progressSdkOriginalIoCleanup,
-  projectSdkCallOptions, readSavedSdkReportedResponse, sdkOriginalIoObservationAvailable,
+  projectSdkCallOptions, takeSavedSdkDecodedResult, sdkOriginalIoObservationAvailable,
   sdkPreparedRequest, sdkTransportRawObservation, startSdkTransport,
-  type ReportedResponse, type ReportedUsage,
 } from './intercepted-request.mjs';
 
 type Preparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
@@ -24,8 +23,6 @@ interface PhysicalRoute {
   verifyRequest(body: string, options: Preparation['options']): unknown;
   providerOptions: Preparation['options']['providerOptions'];
   credential: Readonly<{transport: object}>;
-  readReportedUsage?: ReportedUsage;
-  readReportedResponse?: ReportedResponse;
 }
 
 // Common supplies the nominal selected route, Task projection and current
@@ -137,8 +134,7 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
     },
     readDecoded(receipt: unknown, bytes: Uint8Array) {
       if (pollSdkDecode(handle).kind !== 'ready') return undefined;
-      return readSavedSdkReportedResponse(handle, receipt, bytes,
-        registered.readReportedUsage, registered.readReportedResponse);
+      return {provider: registered.sdkProvider, decoded: takeSavedSdkDecodedResult(handle, receipt, bytes)};
     },
     retireUnentered,
     cancel() {
