@@ -60,6 +60,7 @@ import {writeSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline,
@@ -208,6 +209,7 @@ try {
           assert.equal(signatures, 1);
           if (entry === 'https') {
             const before = await run.status();
+            const beforeSigning = signatures;
             try {
               await assert.rejects(run.approve(checkpointId, {signal: signal(), signer: {...signer, sign(bytes) {
                 const signature = signer.sign(bytes);
@@ -215,7 +217,8 @@ try {
                 return signature;
               }}}), {code: 'CheckpointAnswerDenied'});
             } finally {accountAvailable = true;}
-            assert.equal(signatures, 2);
+            // Approval signs its evidence and then its resolution.
+            assert.equal(signatures - beforeSigning, 2);
             assert.deepEqual(await run.status(), before);
             revoked = 'CheckpointAnswerDenied';
           }
@@ -223,13 +226,24 @@ try {
           await waiting(cancelled);
           assert.equal((await cancelled.cancel({signal: signal()})).kind, 'accepted');
           const cancelledState = await cancelled.wait({until: 'terminal', signal: signal()});
-          for (const stopped of [rejectedState, cancelledState]) {
-            assert.equal(stopped.status, 'cancelled');
-            assert.equal(stopped.control?.physical_stop, 'confirmed');
-            assert.equal(stopped.result_available, false);
-          }
+          // A terminal reply can precede the physical stop receipt. Keep the
+          // existing child deadline while reading the same originals.
+          const stopSignal = signal();
+          const stopped = await Promise.all([[rejected, rejectedState], [cancelled, cancelledState]].map(async ([original, first]) => {
+            let state = first;
+            assert.equal(state.status, 'cancelled');
+            while (state.control?.physical_stop === 'unknown') {
+              await delay(10, undefined, {signal: stopSignal});
+              state = await original.status({signal: stopSignal});
+            }
+            assert.equal(state.status, 'cancelled');
+            assert.equal(state.control?.physical_stop, 'confirmed');
+            assert.equal(state.result_available, false);
+            assert.equal(state.run_id, first.run_id);
+            return {ref: original.ref, state};
+          }));
           assert.equal((await run.status()).status, 'waiting_checkpoint');
-          value = {stopped: [{ref: rejected.ref, state: rejectedState}, {ref: cancelled.ref, state: cancelledState}], revoked};
+          value = {stopped, revoked};
         } else {
           let resolution;
           if (phase === 'named-approve') {
@@ -433,7 +447,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     }};
   const nativeArgs = [cli, '--mode', 'local', '--config-root', join(project, 'source'),
     '--config-file', 'config.json', '--input-root', project];
-  const input = ['--format', document.format, '--program-file', document.file, '--json'];
+  const programInput = ['--format', document.format, '--program-file', document.file];
+  const input = [...programInput, '--json'];
   const selection = ['--submission-ref-file', prior];
   const profile = adoptedDirectModelProfile('direct-project');
   let peerError: unknown;
@@ -638,7 +653,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       await writeFile(join(project, 'naming-parameters.json'), '{}\n', {flag: 'wx'});
       cliNamedArgs = [...selection, '--params', 'naming-parameters.json', '--operation-attempt-id', 'installed-shape',
         '--request-id', 'installed-shape', '--request-name', 'installed-shape', ...(testCase.store ? ['--stop-before', 'commit'] : [])];
-      const explanation = await native('explain-before-run', 'explain', ...input,
+      const explanation = await native('explain-before-run', 'explain', ...programInput,
         '--params', 'naming-parameters.json', '--explanation-json');
       assert.equal(explanation.plan.provider_io, 0);
       const help = await child('command-help', [...nativeArgs, '--help'], project);
