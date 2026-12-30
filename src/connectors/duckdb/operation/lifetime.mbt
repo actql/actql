@@ -93,7 +93,6 @@ pub fn SessionProgress::transaction_committed(self : SessionProgress) -> Unit {
 /// The driver executes each physical operation and reports its acknowledgement.
 /// It keeps the same handle after an unconfirmed close.
 pub(all) struct SessionReturnOperations {
-  close_appender : () -> Bool
   close_statement : () -> Bool
   rollback : async () -> Bool noraise
   close_connection : () -> Bool
@@ -113,12 +112,11 @@ pub async fn SessionProgress::return_owned(
   defer {
     self.returning = false
   }
-  let appender_closed = (operations.close_appender)()
   let statement_closed = (operations.close_statement)()
   if self.transaction_open && (operations.rollback)() {
     self.transaction_open = false
   }
-  if appender_closed && statement_closed && (operations.close_connection)() {
+  if statement_closed && (operations.close_connection)() {
     // A confirmed connection close also ends a transaction whose rollback failed.
     self.transaction_open = false
     (operations.close_database)()

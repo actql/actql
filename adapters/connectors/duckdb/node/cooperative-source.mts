@@ -15,7 +15,7 @@ type PhysicalCommand = (statement: PhysicalStatement, fields: (wire: string) => 
 function readCooperativeSourceCommand(session: SourceSession, statement: PhysicalStatement,
   fields: (fields: SourceFields) => unknown, chunk: (frame: SourceChunk) => unknown) {
   return session.command(statement.sql, statement.parameters.map(parameter => JSON.parse(parameter)),
-    chunk, false, 'ordinary', fields);
+    chunk, false, fields);
 }
 
 export function bindCooperativeDuckDBRead(limits: SourceLimits, signal?: AbortSignal) {

@@ -123,10 +123,6 @@ extern "js" fn session_policy(
 priv type NodeSessionReturnOperations
 
 ///|
-extern "js" fn return_appender(port : NodeSessionReturnOperations) -> Bool =
-  #|port => port.closeAppender()
-
-///|
 extern "js" fn return_statement(port : NodeSessionReturnOperations) -> Bool =
   #|port => port.closeStatement()
 
@@ -176,7 +172,6 @@ pub fn duckdb_operation_session_policy(
     port => {
       @js_async.Promise::from_async(() => {
         progress.return_owned({
-          close_appender: () => return_appender(port),
           close_statement: () => return_statement(port),
           rollback: () => {
             @publication_js.observe_js_operation(() => return_rollback(port))
@@ -188,33 +183,6 @@ pub fn duckdb_operation_session_policy(
         })
       })
     },
-  )
-}
-
-///|
-extern "js" fn batch_policy(
-  before_row : (Double) -> Bool,
-  staged : (Double) -> Unit,
-  rows : () -> Double,
-  flushed : () -> Unit,
-) -> DuckDBOperationPolicy =
-  #|(beforeRow, staged, rows, flushed) => Object.freeze({beforeRow, staged, rows, flushed})
-
-///|
-#export_name("duckdbOperationAppendBatch")
-pub fn duckdb_operation_append_batch(
-  rows : Double,
-  bytes : Double,
-) -> DuckDBOperationPolicy {
-  let batch = @operation.AppendBatch::new(
-    rows.to_int64(),
-    optional_bound(bytes),
-  )
-  batch_policy(
-    bytes => batch.needs_flush(bytes.to_int64()),
-    bytes => batch.staged(bytes.to_int64()),
-    () => batch.rows().to_double(),
-    () => batch.flushed(),
   )
 }
 
@@ -231,47 +199,6 @@ extern "js" fn wait_policy(
 pub fn duckdb_operation_cancellation_wait() -> DuckDBOperationPolicy {
   let wait = @operation.CancellationWait::new()
   wait_policy(() => wait.arm(), () => wait.settle(), () => wait.pending())
-}
-
-///|
-extern "js" fn append_policy(
-  available : () -> Bool,
-  begin : () -> Unit,
-  end : () -> Unit,
-  invalidate : () -> Unit,
-) -> DuckDBOperationPolicy =
-  #|(available, begin, end, invalidate) => Object.freeze({available, begin, end, invalidate})
-
-///|
-#export_name("duckdbOperationAppendPolicy")
-pub fn duckdb_operation_append_policy() -> DuckDBOperationPolicy {
-  let owner = @operation.AppendProgress::new()
-  append_policy(
-    () => owner.available(),
-    () => owner.begin(),
-    () => owner.end(),
-    () => owner.invalidate(),
-  )
-}
-
-///|
-#export_name("duckdbOperationFlushThen")
-pub fn duckdb_operation_flush_then(
-  flush : () -> Unit,
-  finish : () -> Unit,
-) -> Unit {
-  // A rejected synchronous physical operation throws through this boundary.
-  let result : Result[Unit, Unit] = @operation.flush_then(
-    () => {
-      flush()
-      Ok(())
-    },
-    () => {
-      finish()
-      Ok(())
-    },
-  )
-  result |> ignore
 }
 
 ///|

@@ -44,7 +44,7 @@ export function bindCooperativeDuckDBCompute(limits: SourceLimits, signal?: Abor
         async (statement, insert, fields, chunk) => {
           await session.command(statement.sql, statement.parameters.map(parameter => JSON.parse(parameter)), frame => {
             if (!chunk(frame.rowCount, JSON.stringify(frame.columns))) throw new DuckDBTransportError('ReceiptRefused');
-          }, insert, 'ordinary', received => {
+          }, insert, received => {
             if (!fields(sourceFieldsFrame(received))) throw new DuckDBTransportError('ReceiptRefused');
           });
           return true;

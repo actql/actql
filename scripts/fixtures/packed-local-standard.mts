@@ -18,7 +18,7 @@ for (const resolver of [require, local]) {
 const physicalLoads: string[] = [];
 const hook = registerHooks({resolve(specifier, context, next) {
   if (specifier.includes('@duckdb/') ||
-      /duckdb\/node\/(?:host|session|physical-values|physical-appender|bounded-vector)\.mjs$/u.test(specifier)) {
+      /duckdb\/node\/(?:host|session|physical-values|bounded-vector)\.mjs$/u.test(specifier)) {
     physicalLoads.push(specifier);
   }
   if (specifier === '@duckdb/node-api') throw Object.assign(

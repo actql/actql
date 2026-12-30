@@ -61,37 +61,6 @@ pub fn BindingOrder::complete(self : BindingOrder) -> Bool {
 }
 
 ///|
-pub struct AppendProgress {
-  priv mut live : Bool
-  priv mut pending : Bool
-}
-
-///|
-pub fn AppendProgress::new() -> AppendProgress {
-  { live: true, pending: false, }
-}
-
-///|
-pub fn AppendProgress::available(self : AppendProgress) -> Bool {
-  self.live && !self.pending
-}
-
-///|
-pub fn AppendProgress::begin(self : AppendProgress) -> Unit {
-  self.pending = true
-}
-
-///|
-pub fn AppendProgress::end(self : AppendProgress) -> Unit {
-  self.pending = false
-}
-
-///|
-pub fn AppendProgress::invalidate(self : AppendProgress) -> Unit {
-  self.live = false
-}
-
-///|
 /// The dependent operation may run only after the original staged input has
 /// been written. A partial failure is returned to the owning transaction.
 pub fn[Issue] flush_then(

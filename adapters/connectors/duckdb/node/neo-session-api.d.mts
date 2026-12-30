@@ -6,7 +6,6 @@ export declare const StatementType: {
   readonly CREATE: number;
   readonly INSERT: number;
   readonly DROP: number;
-  readonly COPY: number;
 };
 export type StatementType = number;
 
@@ -30,7 +29,6 @@ export interface DuckDBConnection {
     getRowObjects(): Record<string, DuckDBValue>[];
   }>;
   prepare(sql: string): Promise<DuckDBPreparedStatement>;
-  createAppender(table: string, schema?: string | null, catalog?: string | null): Promise<DuckDBAppender>;
   extractStatements(sql: string): Promise<DuckDBExtractedStatements>;
 }
 
@@ -39,39 +37,6 @@ export declare const DuckDBExtractedStatements: Readonly<{prototype: DuckDBExtra
 export interface DuckDBExtractedStatements {
   readonly count: number;
   prepare(index: number): Promise<DuckDBPreparedStatement>;
-}
-
-export declare const DuckDBAppender: Readonly<{prototype: DuckDBAppender}>;
-
-export interface DuckDBAppender {
-  closeSync(): void;
-  flushSync(): void;
-  readonly columnCount: number;
-  columnType(index: number): DuckDBType;
-  appendDataChunk(chunk: DuckDBDataChunk): void;
-  endRow(): void;
-  appendBoolean(value: boolean): void;
-  appendVarchar(value: string): void;
-  appendFloat(value: number): void;
-  appendDouble(value: number): void;
-  appendTinyInt(value: number): void;
-  appendSmallInt(value: number): void;
-  appendInteger(value: number): void;
-  appendBigInt(value: bigint): void;
-  appendHugeInt(value: bigint): void;
-  appendUTinyInt(value: number): void;
-  appendUSmallInt(value: number): void;
-  appendUInteger(value: number): void;
-  appendUBigInt(value: bigint): void;
-  appendUHugeInt(value: bigint): void;
-  appendDate(value: DuckDBDateValue): void;
-  appendDecimal(value: DuckDBDecimalValue): void;
-  appendTimestamp(value: {readonly micros: bigint}): void;
-  appendTimestampTZ(value: {readonly micros: bigint}): void;
-  appendTimestampSeconds(value: {readonly seconds: bigint}): void;
-  appendTimestampMilliseconds(value: {readonly millis: bigint}): void;
-  appendTimestampNanoseconds(value: {readonly nanos: bigint}): void;
-  appendNull(): void;
 }
 
 export declare const DuckDBPreparedStatement: Readonly<{prototype: DuckDBPreparedStatement}>;

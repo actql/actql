@@ -57,10 +57,6 @@ async test "session return waits for owned handles and does not repeat a confirm
   let steps = []
   let mut statement_closed = false
   let operations : @operation.SessionReturnOperations = {
-    close_appender: () => {
-      steps.push("appender")
-      true
-    },
     close_statement: () => {
       steps.push("statement")
       statement_closed
@@ -77,13 +73,11 @@ async test "session return waits for owned handles and does not repeat a confirm
     observe_settlement: () => steps.push("observe"),
   }
   assert_true(session.return_owned(operations))
-  assert_eq(steps, ["appender", "statement", "rollback", "observe"])
+  assert_eq(steps, ["statement", "rollback", "observe"])
   steps.clear()
   statement_closed = true
   assert_true(session.return_owned(operations))
-  assert_eq(steps, [
-    "appender", "statement", "connection", "database", "observe",
-  ])
+  assert_eq(steps, ["statement", "connection", "database", "observe"])
 }
 
 ///|

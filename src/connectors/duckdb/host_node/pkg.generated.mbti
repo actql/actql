@@ -206,15 +206,9 @@ pub fn compute_strategy_retention_capacity(@driver.StrategyComputeHostConfigurat
 
 pub fn compute_strategy_scratch_capacity(@driver.StrategyComputeHostConfiguration, Bool) -> Int64 raise NodeHostFailure
 
-pub fn duckdb_operation_append_batch(Double, Double) -> DuckDBOperationPolicy
-
-pub fn duckdb_operation_append_policy() -> DuckDBOperationPolicy
-
 pub fn duckdb_operation_cancellation_wait() -> DuckDBOperationPolicy
 
 pub fn duckdb_operation_fetch(Bool, Double) -> String
-
-pub fn duckdb_operation_flush_then(() -> Unit, () -> Unit) -> Unit
 
 pub fn duckdb_operation_frame_refusal(Double, Double, Double) -> String
 

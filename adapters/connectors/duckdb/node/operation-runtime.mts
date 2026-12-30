@@ -20,19 +20,12 @@ type SessionPolicy = Readonly<{
   transactionStarted(): void;
   transactionCommitted(): void;
   returnOwned(operations: Readonly<{
-    closeAppender(): boolean;
     closeStatement(): boolean;
     rollback(): Promise<boolean>;
     closeConnection(): boolean;
     closeDatabase(): void;
     observeSettlement(): void;
   }>): Promise<boolean>;
-}>;
-type BatchPolicy = Readonly<{
-  beforeRow(bytes: number): boolean;
-  staged(bytes: number): void;
-  rows(): number;
-  flushed(): void;
 }>;
 type Runtime = Readonly<{
   duckdbOperationReadPolicy(maxColumns: number, maxRows: number, maxCells: number,
@@ -42,14 +35,6 @@ type Runtime = Readonly<{
   duckdbOperationFrameRefusal(rowLimit: number, singleRow: number, remaining: number): string;
   duckdbOperationFetch(available: boolean, rows: number): 'empty' | 'end' | 'rows' | 'failed';
   duckdbOperationSessionPolicy(cancelled: boolean): SessionPolicy;
-  duckdbOperationAppendBatch(rows: number, bytes: number): BatchPolicy;
-  duckdbOperationAppendPolicy(): Readonly<{
-    available(): boolean;
-    begin(): void;
-    end(): void;
-    invalidate(): void;
-  }>;
-  duckdbOperationFlushThen(flush: () => void, finish: () => void): void;
   duckdbOperationCancellationWait(): Readonly<{
     arm(): boolean;
     settle(): void;
@@ -66,8 +51,5 @@ export const {
   duckdbOperationFrameRowLimit,
   duckdbOperationFrameRefusal,
   duckdbOperationSessionPolicy,
-  duckdbOperationAppendBatch,
-  duckdbOperationAppendPolicy,
-  duckdbOperationFlushThen,
   duckdbOperationCancellationWait,
 } = operationRuntime;

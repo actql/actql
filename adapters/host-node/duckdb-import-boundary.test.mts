@@ -20,7 +20,7 @@ test('ordinary Local imports and DuckDB configuration load no physical runtime',
     registerHooks({resolve(specifier, context, next) {
       const resolved = next(specifier, context);
       assert.equal(resolved.url.includes('node_modules/@duckdb/'), false);
-      for (const name of ['host', 'session', 'physical-instance', 'physical-values', 'physical-appender', 'bounded-vector']) {
+      for (const name of ['host', 'session', 'physical-instance', 'physical-values', 'bounded-vector']) {
         assert.equal(resolved.url.endsWith('/duckdb/node/' + name + '.mjs'), false);
       }
       return resolved;

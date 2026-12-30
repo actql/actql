@@ -75,27 +75,6 @@ test('native file grants permit exact files while external access remains disabl
       return rows(session, query, parameter(allowed));
     }, undefined, undefined, [allowed]);
     assert.deepEqual(result.value, [['3ff0000000000000'], ['4000000000000000']]);
-    const direct = await withComputeDatabase(limits, async session => {
-      await session.createFileView(
-        "CREATE TEMP VIEW admitted AS SELECT id FROM read_json(?, columns={id: 'DOUBLE'}, format='array')",
-        allowed,
-        discard,
-      );
-      return rows(session, 'SELECT id FROM admitted ORDER BY id');
-    }, undefined, undefined, [allowed]);
-    assert.deepEqual(direct.value, [
-      ['3ff0000000000000'],
-      ['4000000000000000'],
-    ]);
-    await assert.rejects(withComputeDatabase(limits, session =>
-      session.createFileView(
-        "CREATE TEMP VIEW denied AS SELECT id FROM read_json(?, columns={id: 'DOUBLE'}, format='array')",
-        denied,
-        discard,
-      ), undefined, undefined, [allowed]), hasCode('InvalidFileView'));
-    await assert.rejects(withComputeDatabase(limits, session =>
-      session.createFileView('SELECT * FROM read_json(?)', allowed, discard),
-    undefined, undefined, [allowed]), hasCode('InvalidFileView'));
     await assert.rejects(withComputeDatabase(limits, session => rows(session, query, parameter(denied)),
       undefined, undefined, [allowed]), /Permission Error/);
     await assert.rejects(withComputeDatabase(limits, session => rows(session, query, parameter(allowed))),
@@ -203,7 +182,7 @@ test('a receiver failure releases its unfinished streaming result before rollbac
       'SELECT i FROM range(5000) t(i)', [], chunk => {
         delivered += chunk.rowCount;
         rejectResult();
-      }, undefined, undefined, beforeFirstChunk ? rejectResult : undefined,
+      }, undefined, beforeFirstChunk ? rejectResult : undefined,
     ), undefined, accounting), error => error === receiverFailure);
     if (beforeFirstChunk) assert.equal(delivered, 0);
     else assert(delivered > 0 && delivered < 5000);
@@ -215,9 +194,16 @@ test('refusing or cancelling the first row of a DuckDB output file returns the o
   const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-output-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const path = join(await realpath(directory), 'output.parquet');
-  const output = (await withComputeDatabase(limits, session => session.copyParquet(
-    "SELECT * FROM (VALUES (1, '雪'), (2, NULL), (3, '雪')) t(position, label)", [], path,
-  ), undefined, undefined, [path])).value;
+  const fixture = await DuckDBInstance.create(':memory:');
+  try {
+    const connection = await fixture.connect();
+    try {
+      await connection.run(`COPY (SELECT * FROM (VALUES (1, '雪'), (2, NULL), (3, '雪')) t(position, label))
+        TO '${path.replaceAll("'", "''")}' (FORMAT PARQUET)`);
+    } finally { connection.closeSync(); }
+  } finally { fixture.closeSync(); }
+  const {dev: device, ino: inode, size: bytes} = await stat(path);
+  const output = {device, inode, bytes};
   const query = 'SELECT label FROM read_parquet(?) ORDER BY position';
   const parameter = [{type: {id: 'VARCHAR'}, value: path}];
   assert.deepEqual((await withComputeDatabase(limits, session => rows(session, query, parameter),
@@ -774,7 +760,7 @@ test('optional native metadata receiver observes an empty cursor after its actua
   let charged = 0;
   const result = await withComputeDatabase(limits, async session => {
     await session.command('SELECT 1::INTEGER AS id LIMIT 0', [], () => assert.fail('No row batch'),
-      false, 'ordinary', fields => {
+      false, fields => {
         assert(charged > 0);
         assert.deepEqual(fields, [{name: 'id', type: {id: 'INTEGER'}}]);
         events.push('metadata');
@@ -784,6 +770,6 @@ test('optional native metadata receiver observes an empty cursor after its actua
   assert.equal(charged, result.usage.transportBytes);
   assert.deepEqual(events, ['started', 'metadata', 'stopped']);
   await assert.rejects(withComputeDatabase(limits, session => session.command(
-    'SELECT 1::INTEGER AS id LIMIT 0', [], discard, false, 'ordinary', () => {throw new Error('MetadataRefused');})),
+    'SELECT 1::INTEGER AS id LIMIT 0', [], discard, false, () => {throw new Error('MetadataRefused');})),
   /MetadataRefused/);
 });

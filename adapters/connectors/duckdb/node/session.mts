@@ -1,16 +1,15 @@
 // Host-private native transport. SQL must come from the trusted MoonBit adapter;
 // this is not a Program SQL API, semantic verifier or completion issuer.
-import { realpath, stat, lstat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { type DuckDBInstance, StatementType } from '@duckdb/node-api';
-import type {DuckDBConnection, DuckDBAppender, DuckDBPreparedStatement} from '@duckdb/node-api';
+import type {DuckDBConnection, DuckDBPreparedStatement} from '@duckdb/node-api';
 import { bindPhysicalValue, exportPhysicalValue, physicalJsonScalarBytes, physicalType } from './physical-values.mjs';
 import type {PhysicalField as Field, PhysicalParameter, PhysicalScalar, PhysicalType} from './physical-values.mjs';
-import {createPhysicalAppender} from './physical-appender.mjs';
 import { DuckDBTransportError, validateLimits } from './configuration.mjs';
 import {boundedTransport, maxNativeVectorRows} from './transport-bounds.mjs';
 import {duckdbOperationReadPolicy, duckdbOperationFetch, duckdbOperationSessionPolicy,
-  duckdbOperationAppendPolicy, duckdbOperationFlushThen, duckdbOperationCancellationWait,
+  duckdbOperationCancellationWait,
   duckdbOperationFrameRows, duckdbOperationFrameRowLimit, duckdbOperationFrameRefusal} from './operation-runtime.mjs';
 import {assertBoundedVectorRuntime, boundedVectorItem, boundedVectorItemFits} from './bounded-vector.mjs';
 import {createInstance} from './physical-instance.mjs';
@@ -39,27 +38,16 @@ type Frame = Readonly<{fields: readonly Field[]; rowCount: number; columns: read
 type Consume = (chunk: Frame) => unknown;
 type ReceiveMetadata = (fields: readonly Field[]) => unknown;
 type Command = (sql: string, parameters: readonly PhysicalParameter[], consume: Consume,
-  reuseInsert?: boolean, statementMode?: 'ordinary' | 'copy-parquet',
+  reuseInsert?: boolean,
   receiveMetadata?: ReceiveMetadata) => Promise<readonly Field[]>;
-type ResidentAppender = Readonly<{
-  scalarColumnCount: number | undefined;
-  appendScalarRows(rows: readonly unknown[], names: readonly string[]): void;
-  append(parameters: readonly PhysicalParameter[]): void;
-  flush(): void;
-  finish(): void;
-}>;
 type Usage = Readonly<{
   rows: number; cells: number; transportBytes: number; statements: number; preparations: number; chunks: number;
-  appendedRows: number; commandMilliseconds: number; prepareMilliseconds: number;
+  commandMilliseconds: number; prepareMilliseconds: number;
   receiveCallbackMilliseconds: number; cleanupMilliseconds: number;
 }>;
 type Session = Readonly<{
   command: Command;
   insert(sql: string, parameters: readonly PhysicalParameter[], consume: Consume): Promise<readonly Field[]>;
-  openResidentAppender(table: string, columns: number): Promise<ResidentAppender>;
-  createFileView(sql: string, inputPath: string, consume: Consume): Promise<readonly Field[]>;
-  copyParquet(selectSql: string, parameters: readonly PhysicalParameter[], outputPath: string):
-    Promise<Readonly<{device: number; inode: number; bytes: number}>>;
   usage(): Usage;
 }>;
 type TransactionBoundary = () => Promise<boolean>;
@@ -162,15 +150,8 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
   // At most one prepared INSERT, owned by this exact session. It replaces, not
   // supplements, the ordinary per-command statement allocation.
   let cachedInsert: {sql: string; prepared: DuckDBPreparedStatement} | undefined;
-  let activeAppender: DuckDBAppender | undefined;
-  let appenderFailure: unknown;
-  let appenderFailed = false;
   const cleanupErrors: unknown[] = [];
   const inFlight = new Set<Promise<unknown>>();
-  const recordAppenderFailure = (error: unknown) => {
-    if (!appenderFailed) appenderFailure = error;
-    appenderFailed = true;
-  };
   const recordCommandFailure = (error: unknown) => {
     if (!commandFailed) commandFailure = error;
     commandFailed = true;
@@ -187,7 +168,6 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
     return promise;
   };
   const usage = { statements: 0, preparations: 0, chunks: 0,
-    appendedRows: 0,
     commandMilliseconds: 0, prepareMilliseconds: 0, receiveCallbackMilliseconds: 0, cleanupMilliseconds: 0 };
   const destroyCachedInsert = () => {
     cachedInsert?.prepared.destroySync();
@@ -200,111 +180,8 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
   signal?.addEventListener('abort', onAbort, { once: true });
   const chargeBytes = (bytes: number) =>
     requireOperation(budget.charge(bytes, value => accounting?.chargeTransfer(value)));
-  const startResidentAppender = async (table: string, columns: number): Promise<ResidentAppender> => {
-    assertLive();
-    if (lifecycle.commandPending() || readonly || !shared || activeAppender ||
-        typeof table !== 'string' || !/^resident_(0|[1-9][0-9]{0,9})$/.test(table) ||
-        !Number.isSafeInteger(columns) || columns < 1 || columns > limits.maxColumns) {
-      throw new DuckDBTransportError('InvalidResidentAppender');
-    }
-    lifecycle.begin();
-    try {
-      lifecycle.pending(true);
-      activeAppender = await connection!.createAppender(table, 'main');
-      lifecycle.pending(false);
-      assertLive();
-      const physical = createPhysicalAppender(activeAppender, columns, {
-        rows: Math.min(limits.maxChunkRows ?? 64, 64),
-        bytes: Math.min(limits.maxChunkBytes ?? limits.maxTransportBytes, 1024 * 1024),
-      });
-      const owner = duckdbOperationAppendPolicy();
-      const ensure = () => {
-        assertLive();
-        if (!owner.available()) throw new DuckDBTransportError('AppenderUnavailable');
-      };
-      const chargeRow = (bytes: number) => {
-        if (bytes > (limits.maxChunkBytes ?? limits.maxTransportBytes)) {
-          throw new DuckDBTransportError('ChunkBytes');
-        }
-        chargeBytes(bytes);
-      };
-      return Object.freeze({
-        scalarColumnCount: physical.scalarColumnCount,
-        appendScalarRows(rows, names) {
-          try {
-            ensure();
-            lifecycle.pending(true);
-            try {
-              physical.appendScalarRows(rows, names, assertLive, chargeRow, () => usage.appendedRows++);
-            } finally { lifecycle.pending(false); }
-          } catch (error) {
-            owner.invalidate();
-            recordAppenderFailure(error);
-            throw error;
-          }
-        },
-        append(parameters) {
-          try {
-            ensure();
-            if (!Array.isArray(parameters) || parameters.length !== columns) {
-              throw new DuckDBTransportError('ImportColumns');
-            }
-            lifecycle.pending(true);
-            try {
-              // Stage every typed value before charging or writing a native row.
-              // The same bounded pass measures the physical transport charge.
-              physical.append(parameters, chargeRow);
-            }
-            finally { lifecycle.pending(false); }
-            usage.appendedRows++;
-          } catch (error) {
-            owner.invalidate();
-            recordAppenderFailure(error);
-            throw error;
-          }
-        },
-        flush() {
-          try {
-            ensure();
-            lifecycle.pending(true);
-            try {
-              duckdbOperationFlushThen(physical.flush, () => activeAppender!.flushSync());
-            }
-            finally { lifecycle.pending(false); }
-          } catch (error) {
-            owner.invalidate();
-            recordAppenderFailure(error);
-            throw error;
-          }
-        },
-        finish() {
-          try {
-            ensure();
-            lifecycle.pending(true);
-            try {
-              duckdbOperationFlushThen(physical.flush, () => activeAppender!.closeSync());
-              activeAppender = undefined;
-              owner.invalidate();
-              lifecycle.end();
-            } finally { lifecycle.pending(false); }
-          } catch (error) {
-            owner.invalidate();
-            recordAppenderFailure(error);
-            throw error;
-          }
-        },
-      });
-    } catch (error) {
-      recordAppenderFailure(error);
-      lifecycle.end();
-      lifecycle.pending(false);
-      throw error;
-    }
-  };
-  const openResidentAppender = (...args: Parameters<typeof startResidentAppender>) =>
-    trackFlight(startResidentAppender(...args), recordAppenderFailure);
   const runCommand: Command = async (sql, parameters, consume, reuseInsert = false,
-    statementMode = 'ordinary', receiveMetadata) => {
+    receiveMetadata) => {
     assertLive();
     if (lifecycle.commandPending()) throw new DuckDBTransportError('ConcurrentCommand');
     if (receiveMetadata !== undefined && typeof receiveMetadata !== 'function') throw new DuckDBTransportError('InvalidMetadataReceiver');
@@ -367,9 +244,7 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
       if (reuseInsert && (readonly || prepared.statementType !== StatementType.INSERT)) {
         throw new DuckDBTransportError('StatementKind');
       }
-      const allowed = statementMode === 'copy-parquet'
-        ? [StatementType.COPY]
-        : readonly ? [StatementType.SELECT]
+      const allowed = readonly ? [StatementType.SELECT]
         : [StatementType.SELECT, StatementType.CREATE, StatementType.INSERT,
           ...(shared ? [StatementType.DROP] : [])];
       if (!allowed.includes(prepared.statementType)) throw new DuckDBTransportError('StatementKind');
@@ -497,47 +372,12 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
     // forgets to await a command. Such an attempt must never return success.
     return trackFlight(promise, recordCommandFailure);
   };
-  const createFileView = (sql: string, inputPath: string, consume: Consume) => {
-    if (typeof sql !== 'string' || typeof inputPath !== 'string' ||
-        typeof consume !== 'function' || !inputFiles.includes(inputPath) ||
-        !sql.startsWith('CREATE TEMP VIEW ') ||
-        sql.indexOf('?') < 0 || sql.indexOf('?') !== sql.lastIndexOf('?')) {
-      throw new DuckDBTransportError('InvalidFileView');
-    }
-    // DuckDB does not allow prepared parameters in CREATE VIEW. Only this
-    // installed Host operation may substitute one exact session-authorized
-    // path into an adapter-compiled template. General external access remains
-    // disabled and the resulting complete SQL is checked by runCommand.
-    const quoted = `'${inputPath.replaceAll("'", "''")}'`;
-    const pathBytes = Buffer.byteLength(JSON.stringify({
-      type: {id: 'VARCHAR'}, value: inputPath,
-    }), 'utf8');
-    chargeBytes(pathBytes);
-    return command(sql.replace('?', quoted), [], consume);
-  };
-  const runCopyParquet = async (selectSql: string, parameters: readonly PhysicalParameter[], outputPath: string) => {
-    if (typeof selectSql !== 'string' || !inputFiles.includes(outputPath)) {
-      throw new DuckDBTransportError('UnauthorizedOutputPath');
-    }
-    const quoted = `'${outputPath.replaceAll("'", "''")}'`;
-    await command(`COPY (${selectSql}) TO ${quoted} (FORMAT PARQUET)`,
-      parameters, () => {}, false, 'copy-parquet');
-    assertLive();
-    const state = await lstat(outputPath);
-    if (!state.isFile() || !Number.isSafeInteger(state.dev) ||
-        !Number.isSafeInteger(state.ino) || !Number.isSafeInteger(state.size) ||
-        state.size < 0) throw new DuckDBTransportError('InvalidNativeOutput');
-    return Object.freeze({device: state.dev, inode: state.ino,
-      bytes: state.size});
-  };
-  const copyParquet = (...args: Parameters<typeof runCopyParquet>) =>
-    trackFlight(runCopyParquet(...args), recordCommandFailure);
   let result!: Awaited<Value>;
   let failure: unknown;
   let failed = false;
   let rollbackFailure: unknown;
   const cleanupStatus = () => Object.freeze({
-    pending: activeAppender !== undefined || cachedInsert !== undefined ||
+    pending: cachedInsert !== undefined ||
       connection !== undefined || instance !== undefined,
     errors: Object.freeze([...cleanupErrors]),
   });
@@ -550,11 +390,10 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
       };
       let status: CleanupStatus | undefined;
       const returned = await lifecycle.returnOwned({
-        closeAppender: () => {
+        closeStatement: () => {
           cleanupStarted = performance.now();
-          return close(() => { activeAppender?.closeSync(); activeAppender = undefined; });
+          return close(destroyCachedInsert);
         },
-        closeStatement: () => close(destroyCachedInsert),
         async rollback() {
           try { await connection!.run('ROLLBACK'); return true; }
           catch (error) {
@@ -613,12 +452,6 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
     const session: Session = Object.freeze({
       command,
       insert: (sql, parameters, consume) => command(sql, parameters, consume, true),
-      openResidentAppender,
-      createFileView,
-      // Installed Host operation only. The output path must be one of the exact
-      // paths admitted when this private session was created; callers cannot
-      // choose a format, option, glob or arbitrary destination.
-      copyParquet,
       usage: () => Object.freeze({ ...budget.usage(), ...usage }),
     });
     if (typeof body === 'function') {
@@ -630,8 +463,6 @@ export async function usingSession<Value>(path: string, readonly: boolean, suppl
     assertLive();
     if (inFlight.size !== 0) throw new DuckDBTransportError('UnawaitedCommand');
     if (commandFailed) throw commandFailure;
-    if (appenderFailed) throw appenderFailure;
-    if (activeAppender) throw new DuckDBTransportError('UnclosedAppender');
     if (shared) {
       // The trusted body must finish provisional-output validation before
       // returning. Only successful transactions may publish resident tables.

@@ -24,15 +24,6 @@ pub fn AppendBatch::new(Int64, Int64?) -> Self
 pub fn AppendBatch::rows(Self) -> Int64
 pub fn AppendBatch::staged(Self, Int64) -> Unit
 
-pub struct AppendProgress {
-  // private fields
-}
-pub fn AppendProgress::available(Self) -> Bool
-pub fn AppendProgress::begin(Self) -> Unit
-pub fn AppendProgress::end(Self) -> Unit
-pub fn AppendProgress::invalidate(Self) -> Unit
-pub fn AppendProgress::new() -> Self
-
 pub struct BindingOrder {
   // private fields
 }
@@ -110,7 +101,6 @@ pub fn SessionProgress::transaction_committed(Self) -> Unit
 pub fn SessionProgress::transaction_started(Self) -> Unit
 
 pub(all) struct SessionReturnOperations {
-  close_appender : () -> Bool
   close_statement : () -> Bool
   rollback : async () -> Bool noraise
   close_connection : () -> Bool
