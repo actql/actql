@@ -1543,6 +1543,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     observation_owner,
     result_producer,
     acquisition_root,
+    models,
     unit_observation,
     installation.retention,
     record_bytes,

@@ -5,6 +5,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
   self : Self,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   unit : Int32,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -119,7 +120,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     )
     let artifact = self
       .issue_model_effect_unit_artifact(
-        held, work, exported, definition, receipt, funding,
+        held, work, models, exported, definition, receipt, funding,
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_proposal(report)

@@ -6,6 +6,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   work : NativeClientMockModelWork,
   producer : NativeClientMockModelWork,
   acquisition_root : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   unit_observation : @infer.LocalModelUnitObservation,
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
@@ -440,7 +441,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         if producer_unit != effect_unit {
           self.import_completed_model_results(
-            held, work, producer, effect_unit, max_capture_bytes, report,
+            held, work, producer, models, effect_unit, max_capture_bytes, report,
           )
         }
       }
@@ -591,7 +592,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       )
       let artifact = self
         .issue_model_effect_unit_artifact(
-          held, work, exported, definition, receipt, funding,
+          held, work, models, exported, definition, receipt, funding,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
         .require_native_local_effect_proposal(report)
@@ -685,6 +686,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       self.complete_model_effect_manifest(
         held,
         work,
+        models,
         effect_unit,
         max_capture_bytes,
         report,

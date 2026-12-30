@@ -6,6 +6,7 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
   self : Self,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   unit : Int32,
   max_capture_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -16,7 +17,7 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
   let wire = self.first._retained_models[0]._retained_limits.identity.wire
   let start = held.unit_results.length()
   self.prepare_model_effect_unit_results(
-    held, work, unit, max_capture_bytes, report,
+    held, work, models, unit, max_capture_bytes, report,
   )
   let manifest_funding = {
     let construction = held.construction.unwrap()
@@ -111,6 +112,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
   producer : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   consumer : Int32,
   max_capture_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
@@ -161,6 +163,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
       self.complete_model_effect_manifest(
         held,
         work,
+        models,
         observed_unit,
         max_capture_bytes,
         report,
@@ -245,12 +248,43 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
 }
 
 ///|
-// Both the proposal and the other public Results must use the Invocation
-// belonging to their Unit. Only the producer may attest a Model suffix.
+// Match the complete Unit in the original compiler order. Other Units do
+// not lend their Work or delay publication of this one.
+fn original_model_artifact_members_current(
+  unit : @infer.LocalModelUnitObservation,
+  owner : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
+) -> Bool {
+  let stage = owner.graph.occurrence.stage
+  let mut index = 0
+  let mut selected = false
+  for work in models {
+    if work.graph.occurrence.stage != stage {
+      continue
+    }
+    guard !work.closing &&
+      !work.closed &&
+      work.active is Some(active) &&
+      work.local_observation is Some(actual) &&
+      unit.members.get(index) is Some(original) &&
+      physical_equal(actual, original) &&
+      physical_equal(active, actual.held.owner) else {
+      return false
+    }
+    index += 1
+    selected = selected || physical_equal(work, owner)
+  }
+  selected && index == unit.members.length()
+}
+
+///|
+// Both Result constructors borrow the exact same Native Model Works. Lock
+// every member before funding can enter original Resource current callbacks.
 fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
   self : Self,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
+  models : Array[NativeClientMockModelWork],
   exported : @strategy.CapturedEffectLocalResultExport,
   definition : @host.ClientEffectLocalResultDefinition,
   receipt : @execution.CompletedRelationExportReceipt,
@@ -263,26 +297,76 @@ fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
     held.materials is Some(materials) else {
     return Err(ForeignOwner)
   }
-  guard held.model_result_import is Some((_, imported)) else {
-    return @infer.issue_original_local_model_unit_effect_artifact(
-      unit,
-      acquired,
-      materials,
+  let current = () => {
+    original_model_artifact_members_current(unit, work, models) &&
+    @strategy.captured_effect_local_result_export_retained(
       held.inputs,
       exported,
-      definition,
-      receipt,
-      16384,
-      1024,
-      20,
-      funding,
     )
   }
-  guard held.publication_context is Some((observation, invocation, retention)) &&
-    !work.closing &&
-    !work.closed &&
-    !work.advancing &&
-    work.local_observation is Some(model) else {
+  let stage = work.graph.occurrence.stage
+  guard current() &&
+    models.all(original_work => {
+      original_work.graph.occurrence.stage != stage || !original_work.advancing
+    }) else {
+    return Err(ForeignOwner)
+  }
+  for original_work in models {
+    if original_work.graph.occurrence.stage == stage {
+      original_work.advancing = true
+    }
+  }
+  defer (for original_work in models {
+    if original_work.graph.occurrence.stage == stage {
+      original_work.advancing = false
+    }
+  })
+  let funding : @host.ClientEffectModelArtifactFunding? = funding.map(fund => {
+    reserve_measurement: count => {
+      current() && (fund.reserve_measurement)(count) && current()
+    },
+    reserve_bodies: bodies => {
+      current() && (fund.reserve_bodies)(bodies) && current()
+    },
+  })
+  let result = match held.model_result_import {
+    None =>
+      @infer.issue_original_local_model_unit_effect_artifact(
+        unit,
+        acquired,
+        materials,
+        held.inputs,
+        exported,
+        definition,
+        receipt,
+        16384,
+        1024,
+        20,
+        funding,
+      )
+    Some((_, imported)) =>
+      self.issue_imported_model_effect_unit_artifact(
+        held, imported, exported, definition, receipt, funding,
+      )
+  }
+  guard current() else { return Err(ForeignOwner) }
+  result
+}
+
+///|
+fn NativeLocalFileEffectWork::issue_imported_model_effect_unit_artifact(
+  self : Self,
+  held : NativeLocalEffectProposals,
+  imported : @host.ClientEffectImportedEvidence,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  definition : @host.ClientEffectLocalResultDefinition,
+  receipt : @execution.CompletedRelationExportReceipt,
+  funding : @host.ClientEffectModelArtifactFunding?,
+) -> Result[
+  @host.ClientEffectLocalResultArtifact,
+  @host.ClientEffectLocalResultArtifactIssue,
+] {
+  guard held.publication_context is Some((observation, invocation, retention)) else {
     return Err(ForeignOwner)
   }
   let prepared = self._retained_prepared
@@ -335,17 +419,6 @@ fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
     if !(fund.reserve_bodies)(bodies) {
       return Err(Evidence(IssuanceEncoding))
     }
-  }
-  guard !work.closing &&
-    !work.closed &&
-    !work.advancing &&
-    work.local_observation is Some(current) &&
-    physical_equal(current, model) &&
-    @strategy.captured_effect_local_result_export_retained(
-      held.inputs,
-      exported,
-    ) else {
-    return Err(ForeignOwner)
   }
   @host.issue_imported_client_effect_local_result_artifact(
     prepared,
