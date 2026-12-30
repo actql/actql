@@ -281,7 +281,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
   if commit_route is ApplyWithCurrentAccount(account_cid) {
     if self.resumed_model is Some((saved, continuation)) {
       guard self.source_start is None &&
-        registered is Some(_) &&
         self.checked_model_effect_acquisitions(run) is Ok(occurrences) &&
         physical_equal(continuation.works, models) &&
         continuation.claimed().claimed_model_resume() is Some(claim) else {
