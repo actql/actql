@@ -1507,7 +1507,7 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
   const additional = cases.slice(additionalBoundary);
-  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 3]);
+  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 5]);
   assert.deepEqual(selected(cases, interop!), interopCases);
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary, additionalBoundary));
   assert.deepEqual(selected(cases, acceptance!), additional);
@@ -1522,8 +1522,11 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     ['scripts/test-installed-local-source-interop.mjs', consumer, platform, revision, duckdb, '--project-listing-union-content'],
     ['scripts/test-native-cli-source-free-install.mjs', '--wide-result-capacity', consumer, platform, revision,
       join(shell.root, 'phase2-source-wide-result-capacity')],
+    ['scripts/test-installed-run-shapes.mjs', consumer, platform, revision],
   ];
-  for (const [index, step] of additional.entries()) {
+  const acceptanceCommands = additional.filter(step => step.run !== undefined);
+  assert.equal(acceptanceCommands.length, acceptanceArgv.length);
+  for (const [index, step] of acceptanceCommands.entries()) {
     assert(evaluate(step.if!, {...previousFailure, matrix: {scope: acceptance}}));
     assert(!step['continue-on-error']);
     const argv = acceptanceArgv[index]!;
@@ -1532,6 +1535,14 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
       [['git', 'rev-parse', 'HEAD'], ['node', ...argv]]);
     assert.equal(observed.status, 7, observed.stderr);
   }
+  const shapeMatrix = acceptanceCommands[3]!;
+  const shapeReport = additional[4]!;
+  assert.equal(shapeMatrix.id, 'installed-run-shapes');
+  assert.equal(shapeMatrix.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
+  assert.equal(shapeReport.with?.name, 'phase2-installed-run-shapes-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  assert.equal(shapeReport.with?.path, `${shapeMatrix.env.TMPDIR}/actql-installed-run-shapes-*/report.json`);
+  assert.equal(shapeReport.with?.['if-no-files-found'], 'error');
+  assert(evaluate(shapeReport.if!, {...previousFailure, matrix: {scope: acceptance}}));
   assert.equal(additional[1]!.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);

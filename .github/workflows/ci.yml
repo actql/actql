@@ -1732,6 +1732,25 @@ jobs:
           node scripts/test-native-cli-source-free-install.mjs --wide-result-capacity "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$RUNNER_TEMP/phase2-source-wide-result-capacity"
+      - name: Exercise 24 Run shapes through each installed CLI and SDK
+        id: installed-run-shapes
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        env:
+          TMPDIR: ${{ runner.temp }}/installed-run-shapes
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/installed-run-shapes"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-run-shapes.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)"
+      - name: Retain installed Run shape results
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-installed-run-shapes-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-run-shapes/actql-installed-run-shapes-*/report.json
+          if-no-files-found: error
+          retention-days: 7
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
