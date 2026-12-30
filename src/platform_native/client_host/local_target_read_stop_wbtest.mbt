@@ -243,6 +243,7 @@ test "the original Target Read records Source failure, review capacity or expire
         journal,
         operations.reads,
         submission,
+        TerminalWorkStart(ResumedTargetReadValuesStart(live)),
         Some(effect),
       )
       .unwrap()
@@ -252,20 +253,12 @@ test "the original Target Read records Source failure, review capacity or expire
           journal,
           operations.reads,
           submission,
+          TerminalWorkStart(ResumedTargetReadValuesStart(live)),
           Some(foreign),
         )
         is Err(CustodyLost),
       )
-      assert_true(
-        original.confirm_model_terminal_materials(
-          journal,
-          operations.reads,
-          submission,
-          Some(effect),
-          initial=false,
-        )
-        is Err(CustodyLost),
-      )
+      assert_false(original.has_model_effect_stop_checkpoint())
       NativeLocalFileEffectTerminalFailure::ReviewStoreCapacityExceeded
     } else {
       NativeLocalFileEffectTerminalFailure::SourceRefused(HttpStatus(503))

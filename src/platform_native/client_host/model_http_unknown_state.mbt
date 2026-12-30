@@ -58,6 +58,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
             at,
             now.to_double(),
             physical_stop_confirmed,
+            StandaloneHttpStop,
             effect=None,
             returned_source_credentials=[],
           )
@@ -1033,6 +1034,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   observed_at : String,
   now : Double,
   physical_stop_confirmed : Bool,
+  owner : NativeTerminalEffectOwner,
   effect~ : NativeLocalEffectCompilation?,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -1138,12 +1140,12 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             return Err(CustodyLost)
           }
           match
-            run.confirm_model_terminal_materials(
+            run.confirm_terminal_effect_materials(
               journal,
               operations.reads,
               original,
+              owner,
               effect,
-              initial=false,
             ) {
             Ok(_) => ()
             Err(issue) => return Err(issue)

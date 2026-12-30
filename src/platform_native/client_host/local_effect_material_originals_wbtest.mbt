@@ -856,62 +856,78 @@ test "Model capacity refusal checks the same original materials at first start a
   defer database.close_checked().unwrap()
   journal.operation_active = false
   journal.invalidate_operation_record()
-  claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
-  |> ignore
+  let pure_start = claim_native_client_retained_work_first_start(
+    journal,
+    request,
+    () => true,
+  ).unwrap()
+  let effect_start : NativeClientWorkFirstStart = {
+    journal: target.journal,
+    request: target.request,
+    definition_cid: @publication.publication_contract_identity(
+      target.definition,
+    ),
+    observed_revision: target.before.revision,
+    target_reads: None,
+    origin: ObservedModelTerminal,
+  }
   let pure = journal.retained(request).unwrap().unwrap()
   for
-    (owner, submission_ref, record, material, foreign) in [
-      (journal, reference, pure, None, Some(effect)),
-      (target.journal, target.reference, target.before, Some(effect), None),
+    (start, submission_ref, record, material, foreign) in [
+      (pure_start, reference, pure, None, Some(effect)),
+      (effect_start, target.reference, target.before, Some(effect), None),
     ] {
+    let owner = start.journal
     let original = owner.retained_submission(submission_ref).unwrap().unwrap()
     let reads = standalone_journal_access(owner.database).reads
+    let evidence = TerminalWorkStart(FirstValuesStart(start))
+    record
+    .confirm_terminal_effect_materials(
+      owner, reads, original, evidence, material,
+    )
+    .unwrap()
+    assert_true(
+      record.confirm_terminal_effect_materials(
+        owner, reads, original, evidence, foreign,
+      )
+      is Err(CustodyLost),
+    )
+    let unstarted = { ..record, physical_start_claimed: false, }
+    assert_true(
+      unstarted.confirm_terminal_effect_materials(
+        owner, reads, original, evidence, material,
+      )
+      is Err(CustodyLost),
+    )
     let waiting = model_waiting_test_record(owner.database, record.definition)
-    for initial in [true, false] {
-      let run = if initial {
-        record
-      } else {
-        { ..record, checkpoint: Some(waiting), }
-      }
-      run
-      .confirm_model_terminal_materials(
+    let resumed = { ..record, checkpoint: Some(waiting), }
+    assert_true(resumed.has_model_effect_stop_checkpoint())
+    let unresolved = {
+      ..resumed,
+      checkpoint: Some({ ..waiting, unknown_effects: ["unresolved"], }),
+    }
+    assert_false(unresolved.has_model_effect_stop_checkpoint())
+    if material is None {
+      resumed
+      .confirm_terminal_effect_materials(
         owner,
         reads,
         original,
-        material,
-        initial~,
+        StandaloneHttpStop,
+        None,
       )
       .unwrap()
+    } else {
       assert_true(
-        run.confirm_model_terminal_materials(
+        resumed.confirm_terminal_effect_materials(
           owner,
           reads,
           original,
-          foreign,
-          initial~,
+          StandaloneHttpStop,
+          material,
         )
         is Err(CustodyLost),
       )
-      if material is Some(_) {
-        let wrong = if initial {
-          { ..run, physical_start_claimed: false, }
-        } else {
-          {
-            ..run,
-            checkpoint: Some({ ..waiting, unknown_effects: ["unresolved"], }),
-          }
-        }
-        assert_true(
-          wrong.confirm_model_terminal_materials(
-            owner,
-            reads,
-            original,
-            material,
-            initial~,
-          )
-          is Err(CustodyLost),
-        )
-      }
     }
   }
 }

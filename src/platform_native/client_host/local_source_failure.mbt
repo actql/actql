@@ -1206,23 +1206,6 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   run.checkpoint is None else {
                   return Err(CustodyLost)
                 }
-                match (run.effect_material_originals, stopped_effect) {
-                  (None, None) => ()
-                  (Some(wire), Some(effect)) =>
-                    match
-                      confirm_stopped_file_effect_materials(
-                        journal.database,
-                        operations.reads,
-                        wire,
-                        effect,
-                        original,
-                        run,
-                      ) {
-                      Ok(_) => ()
-                      Err(issue) => return Err(issue)
-                    }
-                  _ => return Err(CustodyLost)
-                }
                 let already_stopped = original.restored_state_original
                   is Some({ control: Some((_, true)), .. })
                 if run.cancellation_head is Some(head) {
@@ -1252,21 +1235,21 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   Ok(_) => ()
                   Err(issue) => return Err(issue)
                 }
-                match
-                  run.confirm_model_terminal_materials(
-                    journal,
-                    operations.reads,
-                    original,
-                    stopped_effect,
-                    initial=false,
-                  ) {
-                  Ok(_) => ()
-                  Err(issue) => return Err(issue)
-                }
                 supersede_producer_stop = true
                 Some(claim.original.input.scope)
               }
               ResumedTargetReadValuesStart(_) => return Err(CustodyLost)
+            }
+            match
+              run.confirm_terminal_effect_materials(
+                journal,
+                operations.reads,
+                original,
+                TerminalWorkStart(start),
+                stopped_effect,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
             }
             if run.cancellation_head is Some(_) {
               match
@@ -1369,25 +1352,17 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             if returned_models is Some(_) ||
               model_settlement_refusal is Some(_) ||
               start is ResumedModelValuesStart(_) {
-              // The same terminal CAS below proves a returned ReadAccess
-              // claim. Its Effect packet is not evidence of a Model checkpoint.
-              let confirmed = if stopped_target is Some(_) {
+              if run.cancellation_requested() {
+                return Err(CustodyLost)
+              }
+              match
                 run.confirm_terminal_effect_materials(
                   journal,
                   operations.reads,
                   original,
+                  TerminalWorkStart(start),
                   stopped_effect,
-                )
-              } else {
-                run.confirm_model_terminal_materials(
-                  journal,
-                  operations.reads,
-                  original,
-                  stopped_effect,
-                  initial=start is FirstValuesStart(_),
-                )
-              }
-              match confirmed {
+                ) {
                 Ok(_) => ()
                 Err(issue) => return Err(issue)
               }
@@ -1534,44 +1509,47 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
 }
 
 ///|
-// A resumed Model cannot attest a stop on behalf of an Effect dispatch.
-fn NativeClientRunRecord::confirm_model_terminal_materials(
-  self : Self,
-  journal : NativeClientRunJournal,
-  reads : NativeClientJournalReadAccess,
-  original : NativeClientSubmittedIntentRecord,
-  effect : NativeLocalEffectCompilation?,
-  initial~ : Bool,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if initial {
-    guard self.dispatch_reserved &&
-      self.physical_start_claimed &&
-      !self.cancellation_requested() &&
-      self.checkpoint is None else {
-      return Err(CustodyLost)
-    }
-  }
-  if !initial && self.effect_material_originals is Some(_) {
-    guard self.checkpoint is Some(checkpoint) &&
-      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-      checkpoint.effect_ledger.is_empty() &&
-      checkpoint.unknown_effects.is_empty() else {
-      return Err(CustodyLost)
-    }
-  }
-  self.confirm_terminal_effect_materials(journal, reads, original, effect)
+priv enum NativeTerminalEffectOwner {
+  TerminalWorkStart(NativeValuesWorkStart)
+  StandaloneHttpStop
 }
 
 ///|
-/// Both returned Target Read and Model stops must match the accepted packet.
-/// Their respective claims are proved by the owning terminal Write.
+fn NativeClientRunRecord::has_model_effect_stop_checkpoint(self : Self) -> Bool {
+  self.checkpoint is Some(checkpoint) &&
+  checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+  checkpoint.effect_ledger.is_empty() &&
+  checkpoint.unknown_effects.is_empty()
+}
+
+///|
+/// The original start determines the owner's proof. The terminal CAS still
+/// checks the exact claim, current authority and producer-stop revision.
 fn NativeClientRunRecord::confirm_terminal_effect_materials(
   self : Self,
   journal : NativeClientRunJournal,
   reads : NativeClientJournalReadAccess,
   original : NativeClientSubmittedIntentRecord,
+  owner : NativeTerminalEffectOwner,
   effect : NativeLocalEffectCompilation?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  let owns_materials = match owner {
+    StandaloneHttpStop =>
+      self.effect_material_originals is None && effect is None
+    TerminalWorkStart(FirstValuesStart(_)) =>
+      self.dispatch_reserved &&
+      self.physical_start_claimed &&
+      self.checkpoint is None
+    TerminalWorkStart(ResumedModelValuesStart(_)) =>
+      self.effect_material_originals is None ||
+      self.has_model_effect_stop_checkpoint()
+    TerminalWorkStart(ResumedTargetReadValuesStart(target)) =>
+      physical_equal(target.journal, journal) &&
+      target.owner is ReturnedTargetRead(_) &&
+      self.checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess
+  }
+  guard owns_materials else { return Err(CustodyLost) }
   match (self.effect_material_originals, effect) {
     (None, None) => Ok(())
     (Some(wire), Some(effect)) =>
@@ -2000,6 +1978,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         stopped_at,
         now.to_double(),
         true,
+        TerminalWorkStart(start),
         effect=Some(self.first),
         returned_source_credentials=self.acquisition.returned_source_credentials,
       )
