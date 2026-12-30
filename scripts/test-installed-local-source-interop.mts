@@ -5946,11 +5946,12 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
           assert.equal(modelExplain.value.plan.provider_io, 0);
           if (store || valuesResult) {
-            const map = modelExplain.value.plan.computation.plan_view.logical_map;
+            const {plan, facts} = modelExplain.value;
+            assert.equal(plan.version, store ? 'actql-effectful-static-plan-view/0.1' : 'actql-plan-view/0.1');
+            const map = (store ? plan.computation.plan_view : plan).logical_map;
             const serialization = map.steps.filter((step: {operator: string | null}) => step.operator === 'serialize');
             assert.equal(serialization.length, 1);
             const [step] = serialization;
-            const facts = modelExplain.value.facts;
             const fact = facts.steps.find((candidate: {step_id: string}) => candidate.step_id === step.step_id);
             const portIds = (role: string) => step.ports
               .filter((port: {role: string}) => port.role === role).map((port: {port_id: string}) => port.port_id);
