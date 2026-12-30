@@ -123,6 +123,20 @@ test "checked source-free JSON and AQL retain the original Model Content policy 
       (text, @source_frontend.Text, 0),
       (store_then_audit, @source_frontend.Json, 0),
       (audit_then_store, @source_frontend.Json, 1),
+      (
+        same_unit_model_content_test_document(
+          "model-task:first.v1", 0, store_member,
+        ),
+        @source_frontend.Json,
+        0,
+      ),
+      (
+        same_unit_model_content_test_document(
+          "model-task:first.v1", 1, store_member,
+        ),
+        @source_frontend.Json,
+        1,
+      ),
     ] {
     let lowered = @source_frontend.lower(
       document,

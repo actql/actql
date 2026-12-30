@@ -227,6 +227,87 @@ test "terminal Content binds the checked producer independently of Model declara
 }
 
 ///|
+fn same_unit_model_content_test_document(
+  model_task : String,
+  expected_slot : Int32,
+  effect : String,
+) -> String {
+  let start =
+    #|{"version":"actql/0.1","id":"same-unit-independent-model-content","stages":[{"id":"shared","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"},{"from":"items","assert_rows":{"unique_by":["id"]},"as":"keyed"},
+  let producer =
+    #|{"from":"keyed","infer":{"contract":"$model-task","key":"id","input":{"text":{"literal":"first"}}},"as":"first"}
+  let audit =
+    #|{"from":"keyed","infer":{"contract":"$model-task","key":"id","input":{"text":{"literal":"second"}}},"as":"second"}
+  let download =
+    #|],"results":{"rows":{"from":"first","fields":["outcome"]},"note":{"from":"second","fields":["outcome"]}}},{"id":"download","inputs":{"original":{"result":{"stage":"shared","result":"rows"}}},"steps":[{"from":"original","select":["outcome"],"as":"projected"},{"from":"projected","serialize":{"format":"jsonl","fields":["outcome"],"name":"one.jsonl","order_by":[{"field":"outcome","dir":"asc","nulls":"last"}],"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
+  let end =
+    #|}],"results":{"answer":{"from":{"stage":"download","result":"answer"}},"note":{"from":{"stage":"shared","result":"note"}}}}
+  let models = if expected_slot == 0 {
+    producer + "," + audit
+  } else {
+    audit + "," + producer
+  }
+  (start + models + download + effect + end).replace_all(
+    old="$model-task",
+    new=model_task,
+  )
+}
+
+///|
+test "terminal Content retains the original Model slot within a shared Unit" {
+  for expected_slot in [0, 1] {
+    let authored = same_unit_model_content_test_document(
+      "model-task:risk-score.v1", expected_slot, "",
+    )
+    let prepared = client_composed_infer_test_program(authored=Some(authored))
+    let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+    assert_eq(occurrences.length(), 2)
+    let (producer_task, producer_unit, producer_step) = client_infer_occurrence_coordinates(
+      occurrences[expected_slot],
+    )
+    let (other_task, other_unit, other_step) = client_infer_occurrence_coordinates(
+      occurrences[1 - expected_slot],
+    )
+    assert_eq(producer_unit, other_unit)
+    assert_true(producer_task != other_task && producer_step != other_step)
+    let (content_task, _) = client_terminal_model_content_coordinates(
+      occurrences[expected_slot],
+    ).unwrap()
+    let content_unit = @strategy.graph_task_unit_index(
+      prepared.graph,
+      content_task,
+    ).unwrap()
+    assert_true(content_unit != producer_unit)
+    let edges = prepared.graph.data_iter()
+    assert_true(
+      edges.any(edge => {
+        edge.producer == producer_task &&
+        @strategy.graph_task_unit_index(prepared.graph, edge.consumer) ==
+        Some(content_unit)
+      }),
+    )
+    assert_false(
+      prepared.graph
+      .data_iter()
+      .any(edge => {
+        edge.producer == other_task &&
+        @strategy.graph_task_unit_index(prepared.graph, edge.consumer) ==
+        Some(content_unit)
+      }),
+    )
+    assert_true(
+      client_terminal_model_content_coordinates(occurrences[1 - expected_slot])
+      is None,
+    )
+    assert_terminal_model_content_original(
+      prepared,
+      Some(serialization_plan_test_policy()),
+      expected_slot,
+    )
+  }
+}
+
+///|
 test "ordinary serialization has no Model producer when an independent Model is present" {
   let authored =
     #|{"version":"actql/0.1","id":"ordinary-content-and-model","stages":[{"id":"download","inputs":{},"steps":[{"values":{"schema":{"a":{"type":"string","nullable":false}},"rows":[{"a":"ordinary"}]},"as":"items"},{"serialize":{"format":"jsonl","fields":["a"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":512}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}},{"id":"audit","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"b"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"second"}}},"as":"classified"}],"results":{"note":{"from":"classified","fields":["outcome"]}}}],"results":{"answer":{"from":{"stage":"download","result":"answer"}},"note":{"from":{"stage":"audit","result":"note"}}}}
