@@ -658,7 +658,20 @@ test "File Work primary keeps the actual closed reserve cause across cleanup" {
           ),
         ),
       ),
-      "LocalOriginalSourceWorkUnavailable:compute-driver-capacity-retention",
+      "ACTQL_E_EXECUTION_LIMIT: Run ended before publication: cause=resource.retention_limit.",
+    ),
+    (
+      LocalExecution(
+        Driver(
+          ExecutionCapacityRefusal(
+            @initial_resources.RetentionLimit,
+            31L,
+            30L,
+            100L,
+          ),
+        ),
+      ),
+      "ACTQL_E_EXECUTION_LIMIT: Budget exceeded: phase=local_managed_advance; dimension=retained_bytes; requested_delta=31; remaining=30; policy=100; unit=logical_bytes; setting=native.run.request_memory.retained_bytes. Logical quota, not process RSS.",
     ),
     (
       LocalExecution(
@@ -697,6 +710,10 @@ test "File Work primary keeps the actual closed reserve cause across cleanup" {
     assert_false(message.contains("SYNTHETIC_PRIVATE_SOURCE"))
     assert_false(message.contains("987654321"))
     assert_eq(local_file_open_failure_message(original), message)
+    assert_eq(
+      command_preparation_cleanup_cause(CommandBusinessEffectStart(original)),
+      message,
+    )
   }
   let evaluation_cases : Array[(@execution.EvalIssueKind, String)] = [
     (
