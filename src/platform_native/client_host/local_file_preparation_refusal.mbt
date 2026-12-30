@@ -109,8 +109,9 @@ fn source_program_plan_refusal(
       native_local_source_installation_problem(cause)
     Construction(TaskGraph(UnsupportedGraph))
     | ModelGraph(UnsupportedProgram | Serialization(UnsupportedGraph))
-    | TaskCompilation(Graph(UnsupportedGraph | ContractMismatch)) =>
-      unsupported_source_plan()
+    | TaskCompilation(Graph(UnsupportedGraph)) => unsupported_source_plan()
+    TaskCompilation(Graph(ContractMismatch)) =>
+      Some(("ACTQL_E_PREPARATION_FAILED", "operation_failed"))
     _ => None
   }
 }
