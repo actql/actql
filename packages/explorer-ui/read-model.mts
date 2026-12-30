@@ -14,7 +14,8 @@ interface PlanInputFields {logical_map?:WirePlanView['logical_map']}
 interface MeaningCollections {schema?:{fields?:readonly unknown[]};fields?:readonly unknown[];keys?:readonly unknown[]}
 
 import {validWireEffectfulStaticPlanViewShape, validRunRef, validWirePlanViewShape, validWireRunPlanViewShape, validWireExplanationFactsShape} from '@actql/client-wire';
-import {validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireStaticExplanationViewShape, validWireRunSampleShape, withinResultDescriptionLimits} from '@actql/client-wire';
+import {validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireStaticExplanationViewShape, validRunSampleReference, validRunReferenceView,
+  validExplanationPlanBinding, validStaticExplanationBinding, withinResultDescriptionLimits} from '@actql/client-wire';
 
 import {ExplorerReadError, graphViewLimits} from './presentation-limits.mjs';
 export {ExplorerReadError, graphViewLimits} from './presentation-limits.mjs';
@@ -174,12 +175,16 @@ const sameIds = (ids:readonly string[], ports:readonly Port[], role:'input'|'out
 export function explanationStoryModel(view: StaticPlan, facts: WireExplanationFacts,
   {locale = 'en', render}: Parameters<typeof Public.explanationStoryModel>[2]): Public.ExplanationStoryModel {
   const story = planStoryModel(view, {locale});
-  checkExplanationFacts(story, facts);
+  checkExplanationFactLimits(facts);
+  if (!validWireExplanationFactsShape(facts) || !validExplanationPlanBinding(view, facts)) {
+    refuse('ExplorerInvalidExplanation');
+  }
+  checkExplanationOccurrences(story, facts);
   const {lines, presentation} = renderExplanation(render, facts, locale, facts, []);
   return attachExplanationFacts({...story, narrative: presentation}, facts, index => explanationLine(lines.steps, index));
 }
 
-function checkExplanationFacts(story: Public.PlanStoryModel, facts: WireExplanationFacts) {
+function checkExplanationFactLimits(facts: WireExplanationFacts) {
   if (!Array.isArray(facts?.steps) || facts.steps.length > graphViewLimits.steps) refuse('ExplorerExplanationLimit');
   if (!withinResultDescriptionLimits(facts, projectionLimits)) refuse('ExplorerExplanationLimit');
   let nodes = 0, edges = 0, fields = 0;
@@ -197,14 +202,10 @@ function checkExplanationFacts(story: Public.PlanStoryModel, facts: WireExplanat
     const collection = (meaning as MeaningCollections)?.schema?.fields ?? (meaning as MeaningCollections)?.fields ?? (meaning as MeaningCollections)?.keys ?? [];
     if (!Array.isArray(collection) || (fields += collection.length) > graphViewLimits.ports) refuse('ExplorerExplanationLimit');
   }
-  if (!validWireExplanationFactsShape(facts) ||
-      facts.compiled_plan_cid !== story.compiledPlanCid ||
-      facts.program_definition_cid !== story.programDefinitionCid ||
-      facts.logical_map_cid !== story.logicalMapCid ||
-      facts.steps.length !== story.occurrences.length ||
-      (story.declaredEffects !== undefined && facts.parameter_values_cid !== story.declaredEffects.parameterValuesCid)) {
-    refuse('ExplorerInvalidExplanation');
-  }
+}
+
+function checkExplanationOccurrences(story: Public.PlanStoryModel, facts: WireExplanationFacts) {
+  if (facts.steps.length !== story.occurrences.length) refuse('ExplorerInvalidExplanation');
   for (const [index, occurrence] of story.occurrences.entries()) {
     const fact = facts.steps[index];
     if (fact === undefined || fact.step_id !== occurrence.stepId || fact.operator !== occurrence.operator ||
@@ -232,13 +233,8 @@ function sameDeclaration(actual: unknown, expected: unknown): boolean {
     Object.hasOwn(expected, name) && sameDeclaration((actual as Record<string, unknown>)[name], (expected as Record<string, unknown>)[name]));
 }
 
-function checkedContext(story: Public.PlanStoryModel, facts: WireExplanationFacts,
-  context: WireExplanationContext, saved: boolean) {
-  const binding = context.binding;
+function checkedContext(story: Public.PlanStoryModel, context: WireExplanationContext, saved: boolean) {
   const effects = story.declaredEffects;
-  if (binding.compiled_plan_cid !== story.compiledPlanCid || binding.logical_map_cid !== story.logicalMapCid ||
-      binding.program_definition_cid !== story.programDefinitionCid || binding.parameter_values_cid !== facts.parameter_values_cid ||
-      effects !== undefined && binding.check_environment_cid !== effects.checkEnvironmentCid) refuse('ExplorerInvalidExplanation');
   const locator = ({stage_ordinal, input_port_ordinal}: StageInput) => `${stage_ordinal}:${input_port_ordinal}`;
   const inputs = new Map<string, {step_id: string; port_id: string}[]>();
   for (const {locator: original, stepId, inputPortId} of story.stageInputs) {
@@ -370,8 +366,10 @@ function renderExplanation<Input>(render: (wire: Input, locale: 'en' | 'ja') => 
 function explanationContextReadModel(view: WireStaticExplanationView, locale: NonNullable<ExplanationPresentation['locale']>,
   render: ExplanationPresentation['render'], saved: boolean): Public.StaticExplanationReadModel {
   const plan = planReadModel(view.plan), original = planStory(view.plan, plan, locale);
-  checkExplanationFacts(original, view.facts);
-  checkedContext(original, view.facts, view.context, saved);
+  checkExplanationFactLimits(view.facts);
+  if (!validStaticExplanationBinding(view)) refuse('ExplorerInvalidExplanation');
+  checkExplanationOccurrences(original, view.facts);
+  checkedContext(original, view.context, saved);
   const {lines, presentation} = renderExplanation(render, view, locale, view.facts, view.context.items);
   const scope = saved && view.context.items.some(item => item.kind === 'effect_set')
     ? 'computation_component' : original.scope;
@@ -468,10 +466,7 @@ async function originalRunPlanOnExecution(run:Execution, original:RunReference, 
     if (typeof run.plan !== 'function') refuse('ExplorerCapabilityUnavailable');
     return run.plan(projectionLimits);
   });
-  if (!validWireRunPlanViewShape(view) ||
-      view.run_ref.namespaceId !== original.namespaceId ||
-      view.run_ref.authorityScopeCid !== original.authorityScopeCid ||
-      view.run_ref.runDefinitionCid !== original.runDefinitionCid) {
+  if (!validRunReferenceView(view, original, validWireRunPlanViewShape)) {
     refuse('ExplorerInvalidRunPlan');
   }
   ticket.assertCurrent();
@@ -500,10 +495,7 @@ async function originalRunExplanationOnExecution(run:Execution, original:RunRefe
   if (typeof explain !== 'function') refuse('ExplorerCapabilityUnavailable');
   const view:unknown = await currentRead(ticket, () => Reflect.apply(explain, run, [projectionLimits]));
   if (!withinResultDescriptionLimits(view, projectionLimits) ||
-      !validWireRunExplanationViewShape(view) ||
-      view.run_ref.namespaceId !== original.namespaceId ||
-      view.run_ref.authorityScopeCid !== original.authorityScopeCid ||
-      view.run_ref.runDefinitionCid !== original.runDefinitionCid) refuse('ExplorerInvalidExplanation');
+      !validRunReferenceView(view, original, validWireRunExplanationViewShape)) refuse('ExplorerInvalidExplanation');
   ticket.assertCurrent();
   return freeze(view);
 }
@@ -545,10 +537,7 @@ export async function readExistingRunContext(client: Pick<Client, 'attach'>, ref
     return run.explainContext(projectionLimits);
   });
   if (!withinResultDescriptionLimits(view, projectionLimits) ||
-      !validWireRunExplanationContextViewShape(view) ||
-      view.run_ref.namespaceId !== original.namespaceId ||
-      view.run_ref.authorityScopeCid !== original.authorityScopeCid ||
-      view.run_ref.runDefinitionCid !== original.runDefinitionCid) refuse('ExplorerInvalidExplanation');
+      !validRunReferenceView(view, original, validWireRunExplanationContextViewShape)) refuse('ExplorerInvalidExplanation');
   ticket.assertCurrent();
   if (view.explanation.state === 'not_projected') {
     return freeze({runRef: original, plan: null, explanation: view.explanation});
@@ -645,13 +634,10 @@ export function validSamplePortSelection(value: unknown): value is Public.Sample
 
 export function sampleMatchesPort(value: unknown, ref: RunReference,
   port: Public.SamplePortSelection): value is WireRunSample {
-  if (!withinResultDescriptionLimits(value, projectionLimits) || !validWireRunSampleShape(value)) return false;
+  if (!withinResultDescriptionLimits(value, projectionLimits) || !validRunSampleReference(value, ref)) return false;
   if (value.state !== 'available') return true;
   const {source, capture, data} = value;
-  return source.run_ref.namespaceId === ref.namespaceId &&
-    source.run_ref.authorityScopeCid === ref.authorityScopeCid &&
-    source.run_ref.runDefinitionCid === ref.runDefinitionCid &&
-    source.compiled_plan_cid === port.compiledPlanCid && source.logical_map_cid === port.logicalMapCid &&
+  return source.compiled_plan_cid === port.compiledPlanCid && source.logical_map_cid === port.logicalMapCid &&
     source.step_id === port.stepId && source.role === port.role && source.port_id === port.portId &&
     source.carrier_contract_cid === port.carrierContractCid &&
     source.carrier === 'relation' && data.kind === 'relation' &&

@@ -58,6 +58,20 @@ pub fn valid_run_reference_view(
 }
 
 ///|
+#export_name("validRunSampleReferenceView")
+pub fn valid_run_sample_reference_view(
+  view : WireValue,
+  expected : WireValue,
+  shape : (WireValue) -> Bool,
+) -> Bool {
+  shape(view) &&
+  (
+    wire_string(wire_field(view, "state")) != "available" ||
+    matches_run_reference(wire_field(view, "source"), expected)
+  )
+}
+
+///|
 fn matches_run_reference(view : WireValue, expected : WireValue) -> Bool {
   !wire_undefined(expected) &&
   run_reference_facts(wire_field(view, "run_ref")) ==

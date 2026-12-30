@@ -5,11 +5,12 @@ import type {WireControlCommand, WireControlOperationLookup, WireControlOperatio
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
   wireCancellationAttempt, wireCancellationLookup, wireCancellationOutcome,
-  wireResultDescription, wireExplanationBinding, wireControlLookup, wireCheckpointPage,
+  wireResultDescription, wireExplanationBinding, wireExplanationPlanBinding, wireControlLookup, wireCheckpointPage,
   wireResolveResults, wireDeliveryLookup, wireRequestCancellation,
   wireResourceListing, wireResourceInspection, wireResourcePeek, wireEpochOrder, wireSameSubmission,
   wireSubmissionRestart, wireSubmitReply, wireSubmissionOutcome, wireSubmissionLookup, wireSubmissionAttempt, wireNamedSubmissionAttempt,
-  ownerWireLimits, clientHttpViewIssue, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
+  ownerWireLimits, clientHttpViewIssue, validRunInspectView as validInspectReply, validRunSampleReferenceView,
+  validOwnerWireReply, admitClientRequest,
   clientRequestLimits, clientWorkspaceAssertion, validClientSubmissionLabel} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
   from './client-host.generated.js';
@@ -330,6 +331,16 @@ export function validClientBody<O extends Public.ClientHostOperation>(operation:
 export function validStaticExplanationBinding(view: Public.WireStaticExplanationView): boolean {
   return wireExplanationBinding(view);
 }
+
+export const validExplanationPlanBinding: typeof Public.validExplanationPlanBinding = wireExplanationPlanBinding;
+
+export const validRunReferenceView: typeof Public.validRunReferenceView =
+  <View extends {run_ref: Public.WireRunRef}>(view: unknown, expected: Public.WireRunRef,
+    shape: (value: unknown) => value is View): view is View => validInspectReply(view, expected, shape);
+
+export const validRunSampleReference: typeof Public.validRunSampleReference =
+  (view, expected): view is Public.WireRunSample => validRunSampleReferenceView(view, expected, validWireRunSampleShape);
+
 
 // Structural Host replies bind connection and request identity without
 // deciding Run admission, authorization, retry or state transitions.

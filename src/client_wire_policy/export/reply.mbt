@@ -44,11 +44,8 @@ pub fn wire_result_description(value : WireValue, expected : WireValue) -> Bool 
 }
 
 ///|
-#export_name("wireExplanationBinding")
-pub fn wire_explanation_binding(view : WireValue) -> Bool {
-  let facts = wire_field(view, "facts")
-  let binding = wire_field(wire_field(view, "context"), "binding")
-  let plan = wire_field(view, "plan")
+#export_name("wireExplanationPlanBinding")
+pub fn wire_explanation_plan_binding(plan : WireValue, facts : WireValue) -> Bool {
   let effectful = wire_string(wire_field(plan, "version")) ==
     "actql-effectful-static-plan-view/0.1"
   let component = if effectful {
@@ -57,21 +54,32 @@ pub fn wire_explanation_binding(view : WireValue) -> Bool {
     plan
   }
   let logical = wire_field(component, "logical_map")
-  guard response_same(logical, component, "compiled_plan_cid") &&
-    response_same(facts, binding, "parameter_values_cid") else {
-    return false
-  }
-  for origin in [facts, binding] {
-    guard response_same(origin, logical, "program_definition_cid") &&
-      response_same(origin, component, "compiled_plan_cid") &&
-      response_matches(origin, "logical_map_cid", logical, "self_cid") else {
-      return false
-    }
-  }
-  !effectful ||
+  response_same(logical, component, "compiled_plan_cid") &&
+  response_same(facts, logical, "program_definition_cid") &&
+  response_same(facts, component, "compiled_plan_cid") &&
+  response_matches(facts, "logical_map_cid", logical, "self_cid") &&
   (
-    response_same(logical, plan, "program_definition_cid") &&
-    response_same(facts, plan, "parameter_values_cid") &&
+    !effectful ||
+    (
+      response_same(logical, plan, "program_definition_cid") &&
+      response_same(facts, plan, "parameter_values_cid")
+    )
+  )
+}
+
+///|
+#export_name("wireExplanationBinding")
+pub fn wire_explanation_binding(view : WireValue) -> Bool {
+  let facts = wire_field(view, "facts")
+  let binding = wire_field(wire_field(view, "context"), "binding")
+  let plan = wire_field(view, "plan")
+  wire_explanation_plan_binding(plan, facts) &&
+  response_same(binding, facts, "program_definition_cid") &&
+  response_same(binding, facts, "compiled_plan_cid") &&
+  response_same(binding, facts, "logical_map_cid") &&
+  response_same(binding, facts, "parameter_values_cid") &&
+  (
+    wire_string(wire_field(plan, "version")) != "actql-effectful-static-plan-view/0.1" ||
     response_same(binding, plan, "check_environment_cid")
   )
 }

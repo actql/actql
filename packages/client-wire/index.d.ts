@@ -1,7 +1,7 @@
 import type {WireSampleSelector, WireControlCommand, WireControlOperationRef, WireControlOperationLookup}
   from './interactive-control.generated.js';
 export * from './interactive-control.generated.js';
-import type {WireRunView, WireStaticExplanationView} from './interactive-control.generated.js';
+import type {WireExplanationFacts, WireRunSample, WireRunView, WireStaticExplanationView} from './interactive-control.generated.js';
 import type {ClientHostOperation, WireAdmissionShape, WireCancellationShape,
   WireOperationAttemptRefShape, WireCancellationAttemptShape,
   WireCancellationRefShape, WireCancellationLookupShape,
@@ -42,6 +42,11 @@ export type WireExplanationNarrative = Readonly<{
   steps: readonly string[];
 }>;
 export declare function validStaticExplanationBinding(view: WireStaticExplanationView): boolean;
+export declare function validExplanationPlanBinding(plan: WireStaticExplanationView['plan'],
+  facts: WireExplanationFacts): boolean;
+export declare function validRunReferenceView<View extends {run_ref: WireRunRef}>(
+  view: unknown, expected: WireRunRef, shape: (value: unknown) => value is View): view is View;
+export declare function validRunSampleReference(view: unknown, expected: WireRunRef): view is WireRunSample;
 export declare const clientHostOperations: readonly ClientHostOperation[];
 /** Explicit submit refusal contracts, not generic public error codes. */
 

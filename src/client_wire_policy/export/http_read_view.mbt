@@ -34,14 +34,8 @@ pub fn client_http_view_issue(
       (Explanation, valid_run_reference_view(view, expected, shapes.context))
     "static-explanation" =>
       (StaticExplanation, (shapes.staticExplanation)(view))
-    "run-sample" => {
-      let valid = (shapes.sample)(view) &&
-        (
-          wire_string(wire_field(view, "state")) != "available" ||
-          matches_run_reference(wire_field(view, "source"), expected)
-        )
-      (Sample, valid)
-    }
+    "run-sample" =>
+      (Sample, valid_run_sample_reference_view(view, expected, shapes.sample))
     "lookup-control-operation" | "resume-run" => {
       let original = if operation == "resume-run" {
         (shapes.resumeRef)(wire_field(body, "command"))

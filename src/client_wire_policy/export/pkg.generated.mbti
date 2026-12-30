@@ -139,6 +139,8 @@ pub fn valid_owner_wire_request(WireValue, (WireValue) -> Bool) -> Bool
 
 pub fn valid_run_reference_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
 
+pub fn valid_run_sample_reference_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
+
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 
 pub fn wait_after_http_read_follow_up(Int32, (Int32) -> WireValue) -> WireValue
@@ -160,6 +162,8 @@ pub fn wire_delivery_lookup(WireValue, WireValue, (WireValue) -> Bool, (WireValu
 pub fn wire_epoch_order(WireValue) -> Bool
 
 pub fn wire_explanation_binding(WireValue) -> Bool
+
+pub fn wire_explanation_plan_binding(WireValue, WireValue) -> Bool
 
 pub fn wire_named_submission_attempt(SubmissionShapes, WireValue, WireValue, WireValue, WireValue, WireValue, WireValue) -> Bool
 

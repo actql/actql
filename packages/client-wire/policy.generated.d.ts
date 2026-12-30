@@ -252,6 +252,9 @@ export declare function wireControlLookup(value: unknown, expected: unknown): bo
 export declare function wireRequestCancellation(value: unknown, expected: unknown): boolean;
 
 export declare function wireExplanationBinding(view: unknown): boolean;
+export declare function wireExplanationPlanBinding(plan: unknown, facts: unknown): boolean;
+export declare function validRunSampleReferenceView(view: unknown, expected: WireRunRef,
+  shape: (value: unknown) => boolean): boolean;
 
 export declare function wireCheckpointPage(value: unknown, limit: number, id: unknown, summary: (item: unknown) => boolean): boolean;
 

@@ -3,7 +3,7 @@
 import {projectCancellationAttemptExplanation, projectCancellationExplanation,
   projectEffectUncertainty, projectOwnerObservations, projectRejectedRunObservation,
   projectUnavailableRunObservation, localizeOperation} from '../operation-presentation.mjs';
-import {captureResponse, freezeInput, structuralKey} from './data.mjs';
+import {captureResponse, freezeInput} from './data.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
 import {canonicalContentCid, selfCidMatches, planIdentityMatches, explanationFactsMatch,
@@ -13,7 +13,7 @@ import {validStaticExplanationBinding, defaultOwnerWireRequest, ownerSnapshotChe
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
   validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
-  validWireRunSampleShape, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
+  validRunReferenceView, validRunSampleReference, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
 
 import type {ClientHostOperation, WireClientAdmission, WireClientBodyByOperation, WireControlOperationRef,
   WireOwnerObservations, WireOwnerCursor} from '@actql/client-wire';
@@ -192,7 +192,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         const response = await runRequest('run-plan', input, signal);
         const view = captureResponse(await responseValue(response, maxWireBytes));
         if (new TextEncoder().encode(JSON.stringify(view)).byteLength > maxWireBytes ||
-            !validWireRunPlanViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref)) {
+            !validRunReferenceView(view, ref, validWireRunPlanViewShape)) {
           fail('InvalidClientHostRunPlanView');
         }
         if (!planIdentityMatches(view.plan_view)) fail('InvalidClientHostRunPlanView');
@@ -208,7 +208,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         // The shared structural bounds count keys, nested nodes and UTF-8 bytes;
         // they do not infer provenance, permission, execution or Sample access.
         if (!withinResultDescriptionLimits(view, input) ||
-            !validWireRunExplanationViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref)) {
+            !validRunReferenceView(view, ref, validWireRunExplanationViewShape)) {
           fail('InvalidClientHostRunExplanationView');
         }
         if (view.explanation.state === 'projected' && !explanationFactsMatch(view.explanation.facts)) {
@@ -225,7 +225,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         const response = await runRequest('run-explanation-context', input, signal);
         const view = captureResponse(await responseValue(response, maxWireBytes));
         if (!withinResultDescriptionLimits(view, input) ||
-            !validWireRunExplanationContextViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref)) {
+            !validRunReferenceView(view, ref, validWireRunExplanationContextViewShape)) {
           fail('InvalidClientHostRunExplanationView');
         }
         if (view.explanation.state === 'projected') {
@@ -244,9 +244,8 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         }
         const response = await runRequest('run-sample', input, signal);
         const view: unknown = captureResponse(await responseValue(response, maxWireBytes));
-        if (!withinResultDescriptionLimits(view, input) || !validWireRunSampleShape(view) ||
-            view.state === 'available' && (structuralKey(view.source.run_ref) !== structuralKey(ref) ||
-              view.source.role !== input.selector.role ||
+        if (!withinResultDescriptionLimits(view, input) || !validRunSampleReference(view, ref) ||
+            view.state === 'available' && (view.source.role !== input.selector.role ||
               input.selector.step.by === 'id' && view.source.step_id !== input.selector.step.step_id ||
               input.selector.input_port_id !== undefined && view.source.port_id !== input.selector.input_port_id)) {
           fail('InvalidClientHostRunSample');
