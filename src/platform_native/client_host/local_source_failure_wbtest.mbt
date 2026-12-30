@@ -481,6 +481,35 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
 }
 
 ///|
+test "Effect review records a payload creation refusal only after its release" {
+  let confirmed = file_effect_terminal_failure(
+    NativeLocalDirectFileEffectIssue::Review(
+      Persistence(Store(PayloadCreationRefused)),
+    ),
+  ).unwrap()
+  assert_eq(
+    confirmed.diagnostic(),
+    (
+      "ACTQL_E_UNPUBLISHED_RUN", "The Store refused to create the Effect review payload.",
+    ),
+  )
+  let unresolved : Array[@publication_store.NativePublicationStoreIssue] = [
+    Filesystem(GenerationMismatch),
+    Filesystem(PrivateDirectoryReadOnly),
+    CleanupPending,
+    PrivateCaptureRollback(PayloadCreationRefused, Busy),
+  ]
+  for issue in unresolved {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalDirectFileEffectIssue::Review(Persistence(Store(issue))),
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "Effect review distinguishes replacement capacity from an unconfirmed rollback" {
   let definite = file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::Review(

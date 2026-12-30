@@ -594,6 +594,7 @@ fn command_preparation_cleanup_cause(
         DeliveryAttemptUnresolved => "DeliveryAttemptUnresolved"
         OperationRouting(_, _) => "OperationRouting"
         OperationCleanup(_, _) => "OperationCleanup"
+        PayloadCreationRefused => "PayloadCreationRefused"
       }
     CommandRunObservationPending => "CommandRunObservationPending"
     CommandBusinessResult(cause) =>
@@ -834,6 +835,7 @@ fn command_preparation_cleanup_cause(
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
         AdvisoryLockHeld => "AdvisoryLockHeld"
+        PrivateDirectoryReadOnly => "PrivateDirectoryReadOnly"
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"

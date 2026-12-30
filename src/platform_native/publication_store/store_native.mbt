@@ -2665,6 +2665,9 @@ fn Store::begin_payload_in_scope(
         is Err(_) {
         return Err(CleanupPending)
       }
+      if issue is @filesystem.PrivateDirectoryReadOnly {
+        return Err(PayloadCreationRefused)
+      }
       return Err(Filesystem(issue))
     }
   }

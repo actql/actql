@@ -119,6 +119,7 @@ pub(all) enum NativeFilesystemIssue {
   Seal(String)
   Cleanup(String)
   AdvisoryLockHeld
+  PrivateDirectoryReadOnly
 }
 
 #derive(Eq, @debug.Debug)

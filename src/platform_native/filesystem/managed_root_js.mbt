@@ -125,28 +125,45 @@ fn observe_local_directory(
   path : String,
   access : LocalDirectoryAccess,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  inspect_local_directory(primitives, path).bind(info => {
+    if local_directory_access_permitted(info, primitives.effective_user, access) {
+      Ok(local_owner(info))
+    } else {
+      Err(GenerationMismatch)
+    }
+  })
+}
+
+///|
+fn inspect_local_directory(
+  primitives : LocalRootPrimitives,
+  path : String,
+) -> Result[@physical_operations.FileInformation, NativeFilesystemIssue] {
   (primitives.name_info)(path).bind(observed => {
     guard observed is Some(info) &&
       local_mode_is(info, 0o040000U) &&
       info.links > 0UL else {
       return Err(GenerationMismatch)
     }
-    let permitted = match access {
-      OrdinaryDirectory => true
-      PrivateDirectory =>
-        info.owner == primitives.effective_user &&
-        (info.mode & 0o777U) == 0o700U
-      BootstrapParent =>
-        info.owner == primitives.effective_user &&
-        (info.mode & 0o700U) == 0o700U &&
-        (info.mode & 0o022U) == 0U
-    }
-    if permitted {
-      Ok(local_owner(info))
-    } else {
-      Err(GenerationMismatch)
-    }
+    Ok(info)
   })
+}
+
+///|
+fn local_directory_access_permitted(
+  info : @physical_operations.FileInformation,
+  effective_user : UInt32,
+  access : LocalDirectoryAccess,
+) -> Bool {
+  match access {
+    OrdinaryDirectory => true
+    PrivateDirectory =>
+      info.owner == effective_user && (info.mode & 0o777U) == 0o700U
+    BootstrapParent =>
+      info.owner == effective_user &&
+      (info.mode & 0o700U) == 0o700U &&
+      (info.mode & 0o022U) == 0U
+  }
 }
 
 ///|
@@ -158,9 +175,16 @@ fn Root::observe_ownership(
     return Err(issue)
   }
   guard !self.closed else { return Err(GenerationMismatch) }
-  observe_local_directory(self.primitives, self.path, access).bind(observed => {
-    if observed == self.original {
+  inspect_local_directory(self.primitives, self.path).bind(info => {
+    let observed = local_owner(info)
+    let effective_user = self.primitives.effective_user
+    guard observed == self.original else { return Err(GenerationMismatch) }
+    if local_directory_access_permitted(info, effective_user, access) {
       Ok(observed)
+    } else if access is PrivateDirectory &&
+      info.owner == effective_user &&
+      (info.mode & 0o777U) == 0o500U {
+      Err(PrivateDirectoryReadOnly)
     } else {
       Err(GenerationMismatch)
     }

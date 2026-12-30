@@ -131,6 +131,7 @@ fn command_adoption_capture_cause(
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
         AdvisoryLockHeld => "AdvisoryLockHeld"
+        PrivateDirectoryReadOnly => "PrivateDirectoryReadOnly"
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"

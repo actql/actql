@@ -467,6 +467,7 @@ fn test_observe_fs(
     Seal(_) => emit(1315)
     Cleanup(_) => emit(1316)
     AdvisoryLockHeld => emit(1317)
+    PrivateDirectoryReadOnly => emit(1318)
   }
 }
 
