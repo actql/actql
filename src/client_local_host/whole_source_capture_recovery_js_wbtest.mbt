@@ -784,3 +784,222 @@ test "Whole restored width follows its original acquisition above one hundred an
   assert_eq(usage.live_reservations, 0)
   assert_eq(usage.held_bytes, 0L)
 }
+
+///|
+#cfg(target="js")
+test "Whole listing preserves the original 256 rows under exact receiving capacity" {
+  let count = 256
+  let bytes = 262144
+  let declaration = whole_listing_effect_declaration(
+    catalog_maximum=Some(count),
+    listing_bytes=bytes,
+  )
+  let policy = installed_row_input_policy(count, bytes, 12000, 20, count)
+  let plan = effect_operation_source_plan_fixture(
+    whole_inputs=true,
+    whole_source_count=1,
+    source_request=Some("{\"paths\":null,\"glob\":null}"),
+    source_declaration=Some(declaration),
+    whole_policy=Some(policy),
+    host_listing_items=Some(count),
+  )
+  let quote = prepared_installed_effect_managed_requirements(plan)
+  quote[4] = 536870912L
+  quote[5] = 536870912L
+  let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+    plan, quote,
+  )
+  let owner = begin_preparation_owned_installed_effect_managed_run(
+    initial,
+    input,
+    capacity,
+    plan.prepared,
+    plan.request,
+    plan,
+  ).unwrap()
+  let (read, _, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
+    owner,
+    plan.prepared,
+    plan.request,
+    declaration,
+    0,
+  ).unwrap()
+  let provider = "sha256:" + "a".repeat(64)
+  let authority = "sha256:" + "b".repeat(64)
+  let boundary = "sha256:" + "c".repeat(64)
+  let issuer = @admitted.bind_scoped_resource_reference_issuer(
+    {
+      provider_namespace: "fixture",
+      resource_kind: "file",
+      provider_identity_cid: provider,
+      authority_scope_cid: authority,
+      boundary_cid: boundary,
+    },
+    _ => true,
+  )
+  let run = start_installed_whole_source_read_rows(
+    read,
+    acquisition,
+    "saved-listing",
+    _ => true,
+    bytes.to_int64(),
+    bytes.to_int64(),
+  ).unwrap()
+  @row_source_host.begin_row_run_with_page_limits(
+    run,
+    policy.page,
+    count,
+    reference_issuer=Some(issuer),
+  ).unwrap()
+  @row_source_host.begin_row_run_listing_request(run, None, 0L).unwrap()
+  let items : Array[Json] = Array::makei(count, index => {
+    let name = "entry-" + index.to_string() + ".txt"
+    let identity = "sha256:" + @sha.hex(@utf8.encode(name))
+    {
+      "id": Json::number(index.to_double()),
+      "resource": {
+        "$actql_ref": "resource",
+        "version": "actql-resource-ref/0.1",
+        "resource_kind": "file",
+        "provider_namespace": "fixture",
+        "provider_identity_cid": Json::string(provider),
+        "authority_scope_cid": Json::string(authority),
+        "boundary_cid": Json::string(boundary),
+        "identity_cid": Json::string(identity),
+      },
+      "name": Json::string(name),
+      "path": Json::string(name),
+      "version": Json::string(identity),
+      "media_type": "text/plain",
+      "size_bytes": Json::number(if index == 0 { 1.0 } else { 0.0 }),
+      "modified_at": null,
+    }
+  })
+  let page : Json = {
+    "items": Json::array(items),
+    "request_token": null,
+    "next_token": null,
+  }
+  let body = @utf8.encode(page.stringify())
+  let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
+  @row_source_host.begin_charged_row_run_listing_page(run, charge, body, 1L).unwrap()
+  while @row_source_host.advance_row_run_listing_page(run, 256, 1L).unwrap()
+        is ListingPageContinue(_) {
+
+  }
+  @row_source_host.finish_row_run(run).unwrap()
+  @row_source_host.begin_row_capture(run).unwrap()
+  while !@row_source_host.advance_row_capture(run, 256).unwrap().0 {
+
+  }
+  let source = @row_source_host.row_capture_source(
+    @row_source_host.capture_row_run(run).unwrap(),
+  ).unwrap()
+  let binding = "saved-listing/0"
+  let (identity, schema, rows_cid, rows) = export_client_whole_source_capture(
+    source, selected, binding,
+  ).unwrap()
+  assert_eq(rows.length(), count)
+  retire_installed_source_read(read).unwrap()
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  let receiving = whole_source_capture_restoration_capacity(selected, rows).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(receiving)
+  let execution = @execution.execution_capacity_execution_bytes(receiving)
+  // The original signed LIST_FILES Run's existing prepared-body reservation.
+  let occupied_retained = 170969694L
+  let occupied_execution = 222684350L
+  assert_true(retained <= 536870912L - occupied_retained)
+  assert_true(execution <= 536870912L - occupied_execution)
+  let open = (short_retention, short_execution) => {
+    @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: 0L,
+      retained_bytes: retained + occupied_retained - short_retention,
+      execution_bytes: execution + occupied_execution - short_execution,
+    }).unwrap()
+  }
+  let current = Ref(true)
+  let receive = restored_ledger => {
+    restore_accounted_client_whole_source_capture(
+      selected,
+      binding,
+      binding,
+      identity,
+      schema,
+      rows_cid,
+      rows,
+      restored_ledger,
+      () => current.val,
+      reference_issuer=issuer,
+    )
+  }
+  for
+    (short_retention, short_execution, refusal) in [
+      (1L, 0L, @resources.RetentionLimit),
+      (0L, 1L, @resources.ExecutionLimit),
+    ] {
+    let short = open(short_retention, short_execution)
+    let original_work = @resources.reserve_capacity(
+      short, occupied_retained, occupied_execution,
+    ).unwrap()
+    let before = @resources.ledger_usage(short)
+    assert_true(receive(short) is Err(Physical(issue)) && issue == refusal)
+    let after = @resources.ledger_usage(short)
+    assert_eq(after.held_bytes, before.held_bytes)
+    assert_eq(after.live_reservations, before.live_reservations)
+    assert_eq(after.reserved_retention_bytes, occupied_retained)
+    assert_eq(after.reserved_execution_bytes, occupied_execution)
+    assert_eq(after.transferred_bytes, 0L)
+    @resources.settle_capacity(short, original_work).unwrap()
+    assert_false(
+      @resources.ledger_usage_has_pending_resources(
+        @resources.ledger_usage(short),
+      ),
+    )
+  }
+  let restored_ledger = open(0L, 0L)
+  let original_work = @resources.reserve_capacity(
+    restored_ledger, occupied_retained, occupied_execution,
+  ).unwrap()
+  let capture = match receive(restored_ledger) {
+    Ok(value) => value
+    Err(Physical(issue)) =>
+      fail("Original listing reservation: " + @debug.to_string(issue))
+    Err(Original(Admission(Value(field)))) =>
+      fail("Original listing row field: " + field)
+    Err(Original(InvalidBinding)) => fail("Original listing row binding")
+    Err(Original(Wire(_))) => fail("Original listing row wire")
+    Err(_) => fail("Original listing custody")
+  }
+  let usage = @resources.ledger_usage(restored_ledger)
+  assert_eq(usage.held_bytes, retained)
+  assert_eq(usage.reserved_retention_bytes, occupied_retained)
+  assert_eq(usage.reserved_execution_bytes, occupied_execution)
+  assert_eq(usage.transferred_bytes, 0L)
+  let restored = accounted_client_source_capture_source(capture).unwrap()
+  assert_eq(
+    export_client_whole_source_capture(restored, selected, binding).unwrap(),
+    (identity, schema, rows_cid, rows),
+  )
+  current.val = false
+  assert_true(accounted_client_source_capture_source(capture) is None)
+  while !close_accounted_client_source_capture(capture, quantum=256) {
+
+  }
+  let returned = @resources.ledger_usage(restored_ledger)
+  assert_eq(returned.held_bytes, 0L)
+  assert_eq(returned.reserved_retention_bytes, occupied_retained)
+  assert_eq(returned.reserved_execution_bytes, occupied_execution)
+  @resources.settle_capacity(restored_ledger, original_work).unwrap()
+  assert_false(
+    @resources.ledger_usage_has_pending_resources(
+      @resources.ledger_usage(restored_ledger),
+    ),
+  )
+  println(
+    "listing receiving retained=\{retained} execution=\{execution}, occupied retained=\{occupied_retained} execution=\{occupied_execution}",
+  )
+}

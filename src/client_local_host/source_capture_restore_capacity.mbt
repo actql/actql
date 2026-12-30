@@ -2,6 +2,7 @@
 // Fixed construction of the sizing reports themselves, before any represented
 // descriptor/row storage is admitted. Conservative call-expanded packet:
 // - co-held raw-parser/key and object/array admission endpoint reports;
+// - the preserving parser's byte/structure preflight cursor and scalar report;
 // - canonical normalizer, hash/text writer and append-capacity reports;
 // - retained/temporary Unit records, two/eight-item composition arrays,
 //   checked arithmetic/Some/Result carriers and the final two-scalar quote.
@@ -100,6 +101,46 @@ fn source_capture_restore_json_units(
 }
 
 ///|
+// The same preserving parser can count the borrowed row before building a
+// JSON tree. Keep the original upper bound when byte preflight refuses; the
+// authoritative decoder still owns that refusal and its precedence.
+fn source_capture_restore_row_geometry(
+  row : String,
+  units : Int32,
+  decode : @execution.RetainedRowDecodeLimits,
+) -> (Int32, Int32) {
+  let maximum_nodes = Int32::min(units, decode.max_nodes)
+  let maximum_depth = Int32::min(maximum_nodes, decode.max_depth)
+  if units == 0 {
+    return (0, 0)
+  }
+  guard @source.start_json_source_preflight(row, {
+      max_input_bytes: decode.max_bytes,
+      max_nodes: decode.max_nodes,
+      max_depth: decode.max_depth,
+    })
+    is Ok(cursor) else {
+    return (maximum_nodes, maximum_depth)
+  }
+  defer @source.cancel_json_source_preflight(cursor)
+  while true {
+    match @source.advance_json_source_preflight(cursor, 4096) {
+      Ok(JsonSourceReady(geometry, ..)) =>
+        return (
+          Int32::min(maximum_nodes, geometry.node_upper),
+          // A scalar child may occupy one more decoder level than its
+          // enclosing container. Keep the bounded level for that visit.
+          Int32::min(maximum_depth, geometry.depth_upper + 1),
+        )
+      Ok(JsonSourceContinue(..)) => ()
+      _ => return (maximum_nodes, maximum_depth)
+    }
+  } nobreak {
+    (maximum_nodes, maximum_depth)
+  }
+}
+
+///|
 fn source_capture_restoration_capacity(
   descriptor : String,
   rows : Array[String],
@@ -151,17 +192,15 @@ fn source_capture_restoration_capacity(
   let mut total_units = 0L
   let mut total_nodes = 0L
   let mut largest = 0
+  let mut largest_nodes = 0
+  let mut largest_depth = 0
   for index in 0..<count {
     let row = rows[index]
     // An oversized borrowed String is refused by the byte preflight before
     // Json allocation; its original failure still comes from that decoder.
     let units = if row.length() > decode.max_bytes { 0 } else { row.length() }
-    guard source_capture_restore_json_units(
-        units,
-        decode.max_nodes,
-        decode.max_depth,
-      )
-      is Some(value) &&
+    let (nodes, depth) = source_capture_restore_row_geometry(row, units, decode)
+    guard source_capture_restore_json_units(units, nodes, depth) is Some(value) &&
       @execution.compose_preparation_representation([retained, value])
       is Some(next) &&
       @execution.checked_preparation_add_product(
@@ -172,7 +211,7 @@ fn source_capture_restoration_capacity(
       is Some(next_units) &&
       @execution.checked_preparation_add_product(
         total_nodes,
-        Int32::min(units, decode.max_nodes).to_int64(),
+        nodes.to_int64(),
         1L,
       )
       is Some(next_nodes) else {
@@ -185,6 +224,8 @@ fn source_capture_restoration_capacity(
     total_units = next_units
     total_nodes = next_nodes
     largest = Int32::max(largest, units)
+    largest_nodes = Int32::max(largest_nodes, nodes)
+    largest_depth = Int32::max(largest_depth, depth)
   }
   let row_count = count.to_int64()
   // Original rows.copy plus receiving/verification row and presence arrays,
@@ -216,11 +257,7 @@ fn source_capture_restoration_capacity(
       Int32::max(1, descriptor_units),
     )
     is Some(descriptor_work) &&
-    source_capture_restore_json_units(
-      largest,
-      decode.max_nodes,
-      decode.max_depth,
-    )
+    source_capture_restore_json_units(largest, largest_nodes, largest_depth)
     is Some(row_work) else {
     return None
   }
@@ -254,7 +291,9 @@ fn source_capture_restoration_capacity(
     return None
   }
   let bytes = Int64::min(encoded, wire.max_bytes.to_int64()).to_int()
-  let nodes = Int64::min(total_nodes + 1L, wire.max_nodes.to_int64()).to_int()
+  // Keep the existing writer allowance: admitting the original rows and
+  // canonical emission are independent constructor obligations.
+  let nodes = Int64::min(total_units + 1L, wire.max_nodes.to_int64()).to_int()
   let depth = Int32::min(Int32::max(1, largest), decode.max_depth)
   guard @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&
     @encode.text_writer_construction_inventory(
@@ -296,8 +335,7 @@ fn source_capture_restoration_capacity(
     // One final imported Value forest, the first reader's complete forest,
     // and one in-flight decoded row use the existing Value-node slot owner.
     retained_nodes: total_nodes,
-    workspace_nodes: total_nodes +
-    Int32::min(largest, decode.max_nodes).to_int64(),
+    workspace_nodes: total_nodes + largest_nodes.to_int64(),
     retained_bytes: header,
     workspace_bytes: 0L,
   })

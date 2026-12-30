@@ -2,6 +2,7 @@
 #cfg(target="js")
 fn whole_listing_effect_declaration(
   catalog_maximum~ : Int32? = Some(3),
+  listing_bytes~ : Int32 = 8192,
 ) -> @row_source_host.RowDeclaration raise {
   let fields : Json = {
     "id": { "type": "number", "nullable": false },
@@ -61,7 +62,7 @@ fn whole_listing_effect_declaration(
       "max_examined_items": 1000000,
       "max_listing_pages": 4,
       "max_request_attempts": 4,
-      "max_listing_bytes": 8192,
+      "max_listing_bytes": Json::number(listing_bytes.to_double()),
       "max_listing_duration_ms": 100,
       "maximum_path_length": 128,
     },
