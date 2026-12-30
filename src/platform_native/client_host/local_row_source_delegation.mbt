@@ -51,14 +51,14 @@ fn NativeLocalManagedFileSources::work_source(
   owner : @local.ClientInstalledManagedRun,
 ) -> NativeLocalWorkSourceOriginal {
   match self {
-    Query(inputs) => ManagedRelationFiles(owner, inputs)
-    WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
+    Query(inputs, keyed) => ManagedRelationFiles(owner, inputs, keyed)
+    WholeSet(inputs, keyed) => ManagedWholeRelationFiles(owner, inputs, keyed)
   }
 }
 
 ///|
 fn NativeLocalManagedFileSources::borrows_all_inputs(self : Self) -> Bool {
-  self is Query(inputs) &&
+  self is Query(inputs, _) &&
   !inputs.is_empty() &&
   inputs.all(input => input.input is BorrowInput(_))
 }
@@ -112,7 +112,7 @@ fn NativeLocalSourceDecisionPlan::acquisition_original(
   tuple : @authorization.AccessTuple,
 ) -> @host.ClientSourceAcquisitionOriginal? {
   if self.held_plan is Some(plan) {
-    guard self.rows is Query(inputs) &&
+    guard self.rows is Query(inputs, _) &&
       inputs.get(index) is Some(source) &&
       source.input is BorrowInput(selected) &&
       selected.installation is Some(installation) &&
@@ -142,8 +142,8 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
   installed : NativeLocalRowReadSelection,
 ) -> @host.ClientSourceAcquisitionOriginal? {
   let input = match self {
-    Query(sources) => sources.get(index).map(source => source.input)
-    WholeSet(sources) => sources.get(index).map(source => SupplyRows(source))
+    Query(sources, _) => sources.get(index).map(source => source.input)
+    WholeSet(sources, _) => sources.get(index).map(source => SupplyRows(source))
   }
   let (declaration, facts, selection, target) = match input {
     Some(ReadRows({ declaration, acquisition, authority, .. })) => {
@@ -225,10 +225,10 @@ fn NativeClientRelationFileWorkEntry::bind_row_source_delegation(
     return false
   }
   let (rows, owner) = match access.source {
-    ManagedRelationFiles(owner, inputs) =>
-      (NativeLocalManagedFileSources::Query(inputs), owner)
-    ManagedWholeRelationFiles(owner, inputs) =>
-      (NativeLocalManagedFileSources::WholeSet(inputs), owner)
+    ManagedRelationFiles(owner, inputs, keyed) =>
+      (NativeLocalManagedFileSources::Query(inputs, keyed), owner)
+    ManagedWholeRelationFiles(owner, inputs, keyed) =>
+      (NativeLocalManagedFileSources::WholeSet(inputs, keyed), owner)
     _ => return false
   }
   let plan = rows.decision_plan(

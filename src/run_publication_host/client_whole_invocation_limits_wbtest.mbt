@@ -40,6 +40,7 @@ test "Whole invocation preserves invalid-limit precedence before Source selectio
       nodes,
       depth,
       retained_source_metadata=0L,
+      keyed=None,
     )
   }
   for

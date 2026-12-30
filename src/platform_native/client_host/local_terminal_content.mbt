@@ -986,7 +986,7 @@ fn NativeClientRelationFileWork::prepare_terminal_source_publication(
   (@native_publication.NativePreparedCapturedRunPublication, Int32),
   NativeLocalValuesExecutionPublicationIssue,
 ] {
-  guard self.access.source is ManagedWholeRelationFiles(owner, sources) &&
+  guard self.access.source is ManagedWholeRelationFiles(owner, sources, _) &&
     self.start is FirstValuesStart(start) &&
     @local.terminal_serialization_evidence_entries(owner) is Some(entries) &&
     relation_file_result_publication_control_bytes(

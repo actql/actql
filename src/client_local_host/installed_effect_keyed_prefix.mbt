@@ -28,7 +28,7 @@ pub fn start_installed_effect_keyed_prefix(
   request : @publication_host.ClientRequestIdentity,
   host : @strategy.CapturedEffectRunDAG,
   keyed : @publication_host.ClientKeyedAcquisition,
-  task_scope~ : LocalValuesTaskExecutionScope[LocalValuesExecution]? = None,
+  task_scope~ : LocalValuesTaskExecutionScope[LocalValuesExecution]?,
 ) -> Result[ClientInstalledSourceKeyedPrefix, ClientSerializationPrefixIssue] {
   if owner.source_free_opening || owner.serialization_prefix is Some(_) {
     return Err(Unavailable)

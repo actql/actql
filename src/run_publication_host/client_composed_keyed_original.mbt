@@ -315,14 +315,18 @@ pub fn select_client_effect_model_keyed_acquisition(
 }
 
 ///|
-fn checked_keyed_source_coordinates(
+fn checked_keyed_source_original(
   owner : PreparedClientProgram,
   consumer : ClientInferOccurrence?,
-) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
+  max_work : Int32,
+) -> Result[
+  (@checked.SourceExecution, @checked.KeyedExecution)?,
+  ClientKeyedAcquisitionIssue,
+] {
   let checked = @strategy.graph_program(owner.graph)
   let mut selected = None
   let count = @checked.source_execution_count(checked)
-  if count > 1000000 {
+  if count > max_work {
     return Err(WorkLimit)
   }
   for index in 0..<count {
@@ -342,10 +346,27 @@ fn checked_keyed_source_coordinates(
       if selected is Some(_) {
         return Err(AmbiguousKeyedJoin)
       }
-      selected = Some((subject.stage, subject.input, step))
+      selected = Some((check, binding))
     }
   }
   Ok(selected)
+}
+
+///|
+fn checked_keyed_source_coordinates(
+  owner : PreparedClientProgram,
+  consumer : ClientInferOccurrence?,
+) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
+  checked_keyed_source_original(
+    owner,
+    consumer,
+    client_standard_program_preparation_limits().max_graph_work,
+  ).map(value => {
+    value.map(pair => {
+      let subject = @checked.source_execution_subject(pair.0)
+      (subject.stage, subject.input, @acquisition.keyed_join_step(pair.1.join))
+    })
+  })
 }
 
 ///|

@@ -268,7 +268,13 @@ async fn installed_acquisition_rows(
     ),
     original_run=(identity, compiled, definition),
   ).unwrap()
-  assert_true(if whole { sources is WholeSet(_) } else { sources is Query(_) })
+  assert_true(
+    if whole {
+      sources is WholeSet(_, _)
+    } else {
+      sources is Query(_, _)
+    },
+  )
   let owner = @local.begin_request_capture_managed_run(parent, identity).unwrap()
   return_native_client_submitted_request_body(holder).unwrap() |> ignore
   request.leave().unwrap()

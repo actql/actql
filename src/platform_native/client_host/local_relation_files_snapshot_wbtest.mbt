@@ -192,7 +192,6 @@ fn relation_snapshot_fixture_source() -> NativeRelationFileQuerySource raise {
         file_locator: Some(("/fixture", "records.json")),
       },
       site,
-      keyed: None,
     }),
   }
 }

@@ -524,7 +524,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           FilePreparationStop(issue) =>
             return Err(RecoveredFilePreparation(issue))
         }
-        Ok((Query(sources), capacities))
+        Ok((Query(sources, None), capacities))
       },
       issue => RecoveredFileModel(RecoveredModelModule(issue)),
     )
@@ -539,7 +539,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     .map(value => {
       let (sources, whole, _, _) = value
       (
-        WholeSet(sources),
+        WholeSet(sources, None),
         @local.ClientInstalledCapturePlanSources::{ queries: [], whole, },
       )
     })
@@ -571,8 +571,8 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     match originals[index] {
       @sourceviews.WholeInputRoute(_) => {
         let port = match sources {
-          WholeSet(inputs) => inputs.get(index)
-          Query(inputs) =>
+          WholeSet(inputs, _) => inputs.get(index)
+          Query(inputs, _) =>
             match inputs.get(index) {
               Some({ input: SupplyRows(input), }) => Some(input)
               _ => None
@@ -604,7 +604,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         }
       }
       @sourceviews.QueryRoute(_) => {
-        guard sources is Query(inputs) &&
+        guard sources is Query(inputs, _) &&
           inputs.get(index) is Some(port) &&
           capacities.queries.get(query_index) is Some(capacity) else {
           return Err(RecoveredFileSelection)

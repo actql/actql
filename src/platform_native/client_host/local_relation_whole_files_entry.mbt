@@ -60,8 +60,19 @@ fn NativeLocalWorkSourceOriginal::managed_file_owner(
   self : Self,
 ) -> @local.ClientInstalledManagedRun? {
   match self {
-    ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
-      Some(owner)
+    ManagedRelationFiles(owner, _, _)
+    | ManagedWholeRelationFiles(owner, _, _) => Some(owner)
+    _ => None
+  }
+}
+
+///|
+fn NativeLocalWorkSourceOriginal::managed_keyed_source(
+  self : Self,
+) -> NativeLocalSiteKeyedPlan? {
+  match self {
+    ManagedRelationFiles(_, _, keyed)
+    | ManagedWholeRelationFiles(_, _, keyed) => keyed
     _ => None
   }
 }
@@ -73,9 +84,9 @@ fn managed_relation_file_originals_match(
   request : @host.ClientRequestIdentity,
 ) -> Bool {
   match original {
-    ManagedRelationFiles(owner, inputs) =>
+    ManagedRelationFiles(owner, inputs, _) =>
       managed_relation_file_sources_match(owner, prepared, request, inputs)
-    ManagedWholeRelationFiles(owner, inputs) =>
+    ManagedWholeRelationFiles(owner, inputs, _) =>
       managed_whole_relation_file_sources_match(
         owner, prepared, request, inputs,
       )
@@ -126,37 +137,4 @@ fn snapshot_managed_whole_relation_file_sources(
   inputs : Array[NativeRelationFileWholeSource],
 ) -> Array[NativeRelationFileWholeSource] {
   inputs.copy()
-}
-
-///|
-/// One prepared Work entry for the SAME finite complete-input inventory. Input paths
-/// are snapshotted only after its already-quoted original Read/Work frontier.
-pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_work_entry(
-  self : NativeLocalHostConnection,
-  operation : NativeLocalStoreOperation,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  managed : @local.ClientInstalledManagedRun,
-  inputs : Array[NativeRelationFileWholeSource],
-  publisher~ : NativeLocalPublisherBinding? = None,
-) -> Result[
-  NativeClientRelationFileWorkEntry,
-  NativeClientRelationFileWorkFailure,
-]? {
-  self.prepare_original_managed_file_work_entry(
-    operation,
-    principal,
-    connection,
-    request,
-    prepared,
-    compiled,
-    definition,
-    managed,
-    WholeSet(inputs),
-    publisher,
-  )
 }

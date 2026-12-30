@@ -13,26 +13,21 @@ struct NativeLocalSiteKeyedPlan {
 fn native_local_site_keyed_plan(
   prepared : @host.PreparedClientProgram,
   catalog : NativeLocalInputCatalog,
-  count : Int32,
 ) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
-  match @host.select_client_single_keyed_acquisition(prepared) {
+  match @host.select_client_installed_keyed_source(prepared) {
     Ok(None) => Ok(None)
+    Err(issue) => Err(KeyedSource(Acquisition(issue)))
     Ok(Some(acquisition)) => {
-      guard count == 1 &&
-        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) else {
-        return Err(FileWorkSourceBinding)
-      }
       guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
         is Some(facts) &&
         catalog.resolve(facts.source_ref, facts.source_contract_cid)
         is Some({ view: Some({ port: Some(site), .. }), .. }) else {
         return Err(FileWorkSourceBinding)
       }
-      select_native_local_site_keyed_plan(site, acquisition).map(plan => {
-        Some(plan)
+      select_native_local_site_keyed_plan(site, acquisition).map(value => {
+        Some(value)
       })
     }
-    Err(_) => Err(FileWorkSourceBinding)
   }
 }
 
@@ -63,29 +58,6 @@ fn select_native_local_site_keyed_plan(
     site,
     limits: profile.input_limits,
   })
-}
-
-///|
-fn native_local_deferred_site_keyed_plan(
-  prepared : @host.PreparedClientProgram,
-  sites : NativeLocalSiteInventory?,
-) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
-  match @host.select_client_deferred_keyed_source(prepared) {
-    Ok(None) => Ok(None)
-    Err(issue) => Err(KeyedSource(Acquisition(issue)))
-    Ok(Some(acquisition)) => {
-      guard sites is Some(sites) &&
-        @host.client_keyed_acquisition_source_evidence_facts(acquisition)
-        is Some(facts) &&
-        sites.checked_view(facts.source_ref, facts.source_contract_cid)
-        is Ok(Some({ port: Some(site), .. })) else {
-        return Err(FileWorkSourceBinding)
-      }
-      select_native_local_site_keyed_plan(site, acquisition).map(site => {
-        Some(site)
-      })
-    }
-  }
 }
 
 ///|

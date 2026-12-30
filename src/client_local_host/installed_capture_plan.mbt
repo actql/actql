@@ -890,7 +890,7 @@ pub fn open_installed_managed_pending_capture_host(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  keyed~ : @publication_host.ClientKeyedAcquisition? = None,
+  keyed~ : @publication_host.ClientKeyedAcquisition?,
   bind_compute~ : ClientInstalledCaptureComputeBinding? = None,
 ) -> (
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -910,27 +910,24 @@ pub fn open_installed_managed_pending_capture_host(
     request,
     bind_compute~,
     (plan, ledger) => {
-      if !plan.whole_sources.is_empty() {
-        if keyed is Some(acquisition) {
-          guard @publication_host.client_keyed_acquisition_matches_program(
-              acquisition, prepared,
-            ) &&
-            @publication_host.client_keyed_acquisition_coordinates(acquisition)
-            is Some((_, task, _)) &&
-            @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
+      if keyed is Some(acquisition) {
+        guard @publication_host.client_keyed_installed_dag_input(
+            prepared, acquisition,
+          )
+          is Some(selected) else {
+          raise Managed(ForeignOriginal)
+        }
+        if selected is @publication_host.CompletedLeftPrefix(task) {
+          guard @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
             slot.consumer == task else {
             raise Managed(ForeignOriginal)
           }
+          return @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
         }
+      }
+      if !plan.whole_sources.is_empty() {
         @strategy.open_pending_source_inputs_dag(plan.graph, ledger)
       } else {
-        if keyed is Some(acquisition) &&
-          @publication_host.client_keyed_pending_dag_input(
-            prepared, acquisition,
-          )
-          is None {
-          raise Managed(ForeignOriginal)
-        }
         @strategy.open_multi_captured_dag(
           plan.graph,
           [],

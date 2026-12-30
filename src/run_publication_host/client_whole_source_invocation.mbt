@@ -37,6 +37,7 @@ pub fn issue_client_compiled_whole_source_invocation(
     max_nodes,
     max_depth,
     retained_source_metadata~,
+    keyed=None,
   )
 }
 
@@ -61,7 +62,7 @@ pub fn issue_client_compiled_direct_sources_invocation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
-  keyed~ : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation?,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,

@@ -42,9 +42,9 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     return Err(refuse(Unavailable))
   }
   guard (match sources {
-      Query(sources) =>
+      Query(sources, _) =>
         native_relation_files_entry_read_capacity(sources, graph)
-      WholeSet(sources) =>
+      WholeSet(sources, _) =>
         native_relation_whole_files_entry_read_capacity(
           sources,
           graph,
@@ -73,8 +73,8 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     return Err(refuse(ReadCapacity))
   }
   let source_count = match sources {
-    Query(sources) => sources.length()
-    WholeSet(sources) => sources.length()
+    Query(sources, _) => sources.length()
+    WholeSet(sources, _) => sources.length()
   }
   guard native_relation_file_entries_read_raw_bytes(
       Int32::max(source_count, result_count),
@@ -94,9 +94,9 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     Err(issue) => return Err(refuse(Read(issue)))
   }
   guard (match sources {
-      Query(sources) =>
+      Query(sources, _) =>
         native_relation_files_work_control_capacity(sources, graph)
-      WholeSet(sources) =>
+      WholeSet(sources, _) =>
         native_relation_whole_files_work_control_capacity(
           sources,
           graph,
@@ -133,34 +133,18 @@ pub fn[Failure] NativeLocalHostConnection::prepare_managed_file_work_entry(
     }
     generations.push(generation)
   }
-  guard (match sources {
-      Query(sources) =>
-        self.prepare_original_managed_relation_files_work_entry(
-          operation,
-          principal,
-          connection,
-          request,
-          prepared,
-          compiled,
-          definition,
-          managed,
-          sources,
-          publisher=Some(publisher),
-        )
-      WholeSet(sources) =>
-        self.prepare_original_managed_whole_relation_files_work_entry(
-          operation,
-          principal,
-          connection,
-          request,
-          prepared,
-          compiled,
-          definition,
-          managed,
-          sources,
-          publisher=Some(publisher),
-        )
-    })
+  guard self.prepare_original_managed_file_work_entry(
+      operation,
+      principal,
+      connection,
+      request,
+      prepared,
+      compiled,
+      definition,
+      managed,
+      sources,
+      Some(publisher),
+    )
     is Some(outcome) else {
     return Err(refuse(EntryUnavailable))
   }

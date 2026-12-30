@@ -126,7 +126,7 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
       )
     }
     BorrowedCapture(original) => {
-      guard self.access.source is ManagedRelationFiles(_, sources) &&
+      guard self.access.source is ManagedRelationFiles(_, sources, _) &&
         sources.get(index) is Some({ input: BorrowInput(source), }) else {
         return Err(Configuration)
       }

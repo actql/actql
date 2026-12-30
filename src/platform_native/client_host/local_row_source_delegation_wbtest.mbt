@@ -54,33 +54,38 @@ fn row_source_policy_inputs(
       ),
       Some(provider.capacity()),
     ).unwrap()
-    return WholeSet([
-      {
-        source_ref: reference,
-        contract_cid: declaration.views[0].view_cid,
-        authority: Some(authority),
-        provider: Some(provider.capacity()),
-        read: Some(sources.read),
-        declaration: Some(declaration),
-        capacity,
-      },
-    ])
+    return WholeSet(
+      [
+        {
+          source_ref: reference,
+          contract_cid: declaration.views[0].view_cid,
+          authority: Some(authority),
+          provider: Some(provider.capacity()),
+          read: Some(sources.read),
+          declaration: Some(declaration),
+          capacity,
+        },
+      ],
+      None,
+    )
   }
   let (_, _, acquisition) = relation_snapshot_fixture_input(
     prepared, declaration,
   )
-  Query([
-    {
-      input: ReadRows({
-        source_ref: reference,
-        authority,
-        site: sources,
-        keyed: None,
-        declaration,
-        acquisition,
-      }),
-    },
-  ])
+  Query(
+    [
+      {
+        input: ReadRows({
+          source_ref: reference,
+          authority,
+          site: sources,
+          declaration,
+          acquisition,
+        }),
+      },
+    ],
+    None,
+  )
 }
 
 ///|

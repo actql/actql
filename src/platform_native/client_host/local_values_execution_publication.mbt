@@ -607,9 +607,11 @@ async fn[E] NativePurePublication::stage_acquired(
           start_fenced ||
           issue.pending_writer()
         let managed = match work.access.source {
-          ManagedRelationFiles(owner, _) if work.placed_execution => Some(owner)
-          ManagedRelationFiles(owner, _)
-          | ManagedWholeRelationFiles(owner, _) if needs_return => Some(owner)
+          ManagedRelationFiles(owner, _, _) if work.placed_execution =>
+            Some(owner)
+          ManagedRelationFiles(owner, _, _)
+          | ManagedWholeRelationFiles(owner, _, _) if needs_return =>
+            Some(owner)
           _ => None
         }
         if managed is Some(managed) {

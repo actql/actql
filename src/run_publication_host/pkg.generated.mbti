@@ -1436,6 +1436,8 @@ pub fn client_keyed_acquisition_source_evidence_facts(ClientKeyedAcquisition) ->
 
 pub fn client_keyed_direct_acquisition_coordinates(ClientKeyedAcquisition) -> (Int32, Int32, Int32)?
 
+pub fn client_keyed_installed_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> ClientKeyedDAGInput?
+
 pub fn client_keyed_left_read_rows(ClientKeyedLeftRead) -> Int32?
 
 pub fn client_keyed_lookup_acquisition(ClientKeyedLookupInput) -> ClientKeyedAcquisition
@@ -2760,7 +2762,7 @@ pub fn issue_client_captured_content(ClientCapturedContent, @value_admission.Ref
 
 pub fn issue_client_compiled_captured_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], ClientKeyedLookupObservation?, String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
-pub fn issue_client_compiled_direct_sources_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed? : ClientKeyedLookupObservation?) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
+pub fn issue_client_compiled_direct_sources_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64, keyed~ : ClientKeyedLookupObservation?) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_local_values_invocation(ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
@@ -3222,7 +3224,7 @@ pub fn prepare_client_effect_keyed_acquisition(PreparedClientEffectComputation, 
 
 pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Int32, Int32, Int32, retained_source_metadata~ : Int64, index? : Int32) -> Result[@run_publication.PublicationContract, ClientKeyedRequestIssue]
 
-pub fn prepare_client_effect_keyed_prefix_inputs(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
+pub fn prepare_client_effect_keyed_prefix_inputs(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
 pub fn prepare_client_effect_keyed_prefix_left(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 
@@ -3466,7 +3468,7 @@ pub fn prepare_client_source_delegation_original(PreparedClientProgram, ClientRe
 
 pub fn prepare_client_source_input(ClientSubmittedIntent, @program_check.CheckEnvironment, String) -> Result[ClientSourceInput, ClientSourcePreparationIssue]
 
-pub fn prepare_client_source_keyed_prefix_inputs(ClientKeyedAcquisition, @physical_strategy_host.CapturedDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
+pub fn prepare_client_source_keyed_prefix_inputs(ClientKeyedAcquisition, @physical_strategy_host.CapturedDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed~ : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
 pub fn prepare_client_static_effect_debug_graph(PreparedClientEffectComputation, Int32, Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
@@ -3944,8 +3946,6 @@ pub fn seal_client_structural_explanation_facts(ClientStructuralExplanationOrigi
 
 pub fn[E] select_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, ClientContentKeyFiles[E]) -> Result[Bytes, ClientContentKeyIssue[E]]
 
-pub fn select_client_deferred_keyed_source(PreparedClientProgram) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
-
 pub fn select_client_direct_acquisition_occurrences(PreparedClientProgram, Int32) -> Result[ClientDirectAcquisitionOccurrences, ClientDirectAcquisitionOccurrenceIssue]
 
 pub fn select_client_effect_composed_model_keyed_acquisition(PreparedClientEffectComputation, ClientInferPlanGraph) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
@@ -3955,6 +3955,8 @@ pub fn select_client_effect_direct_acquisition_occurrences(PreparedClientEffectC
 pub fn select_client_effect_model_keyed_acquisition(PreparedClientEffectComputation, ClientInferOccurrence) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
 
 pub fn select_client_effect_single_keyed_acquisition(PreparedClientEffectComputation) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
+
+pub fn select_client_installed_keyed_source(PreparedClientProgram) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue]
 
 pub fn[Record] select_client_journal_run_row(ClientJournalRunRowObservation[Record]?, String) -> ClientJournalRunRowObservation[Record]?
 
@@ -6599,6 +6601,12 @@ pub(all) enum ClientKeyedAcquisitionIssue {
   ForeignKeyedJoin
   ForeignPipeline
 }
+
+pub(all) enum ClientKeyedDAGInput {
+  CapturedLeft(Int32)
+  CompletedLeftPrefix(Int32)
+}
+pub fn ClientKeyedDAGInput::task(Self) -> Int32
 
 type ClientKeyedFileLocator
 

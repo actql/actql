@@ -6,10 +6,10 @@ pub fn NativeClientRelationFileWork::publication_limits(
   max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   match (self.plan, self.access.source) {
-    (ManagedSourceFileExecution(rows, _, _), ManagedRelationFiles(owner, _))
+    (ManagedSourceFileExecution(rows, _, _), ManagedRelationFiles(owner, _, _))
     | (
       ManagedSourceFileExecution(rows, _, _),
-      ManagedWholeRelationFiles(owner, _),
+      ManagedWholeRelationFiles(owner, _, _),
     ) =>
       @local.installed_managed_publication_limits(
         owner,
@@ -46,8 +46,8 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     return Err(OriginalRunNotCurrent)
   }
   guard (match self.access.source {
-      ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
-        Some(owner)
+      ManagedRelationFiles(owner, _, _)
+      | ManagedWholeRelationFiles(owner, _, _) => Some(owner)
       _ => None
     })
     is Some(owner) &&
@@ -205,8 +205,8 @@ fn NativeClientRelationFileWork::publication_invocation_original(
     return Err(Configuration)
   }
   let (owner, count) = match self.access.source {
-    ManagedRelationFiles(owner, sources) => (owner, sources.length())
-    ManagedWholeRelationFiles(owner, sources) => (owner, sources.length())
+    ManagedRelationFiles(owner, sources, _) => (owner, sources.length())
+    ManagedWholeRelationFiles(owner, sources, _) => (owner, sources.length())
     _ => return Err(Configuration)
   }
   guard self.source is Managed(captured_count, capture_at, _) &&
@@ -325,8 +325,8 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     Err(issue) => return Err(Work(issue))
   }
   guard (match self.access.source {
-      ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
-        Some(owner)
+      ManagedRelationFiles(owner, _, _)
+      | ManagedWholeRelationFiles(owner, _, _) => Some(owner)
       _ => None
     })
     is Some(owner) &&

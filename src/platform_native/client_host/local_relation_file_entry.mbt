@@ -111,8 +111,8 @@ fn NativeClientRelationFileWorkEntry::take_entered_ledger(
   let receiver = operation.receiver
   if !physical_equal(operation, access.base.operation) ||
     !physical_equal(host, access.base.host) ||
-    !(access.source is ManagedRelationFiles(_, _) ||
-    access.source is ManagedWholeRelationFiles(_, _)) ||
+    !(access.source is ManagedRelationFiles(_, _, _) ||
+    access.source is ManagedWholeRelationFiles(_, _, _)) ||
     !relation_file_prepared_binding_current(
       host.journal,
       access.base.request,

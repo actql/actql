@@ -17,13 +17,13 @@ fn retire_managed_relation_file_ports(
   prepared : @host.PreparedClientProgram,
 ) -> Bool {
   match access.source {
-    ManagedRelationFiles(managed, _) =>
+    ManagedRelationFiles(managed, _, _) =>
       @local.retire_installed_query_capture_ports(
         managed,
         prepared,
         access.base.request,
       )
-    ManagedWholeRelationFiles(managed, _) =>
+    ManagedWholeRelationFiles(managed, _, _) =>
       @local.retire_installed_whole_source_ports(
         managed,
         prepared,
@@ -81,8 +81,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     return entry.unavailable
   }
   let (managed, count) = match access.source {
-    ManagedRelationFiles(owner, inputs) => (owner, inputs.length())
-    ManagedWholeRelationFiles(owner, inputs) => (owner, inputs.length())
+    ManagedRelationFiles(owner, inputs, _) => (owner, inputs.length())
+    ManagedWholeRelationFiles(owner, inputs, _) => (owner, inputs.length())
     _ => return entry.unavailable
   }
   let ledger = match entry.take_entered_ledger(self, operation) {
@@ -107,7 +107,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let restored = []
   let borrowed_reads : FixedArray[@resident.ResidentOpenedSourceInput?]? = match
     access.source {
-    ManagedRelationFiles(_, inputs) if inputs.any(input => {
+    ManagedRelationFiles(_, inputs, _) if inputs.any(input => {
         input.input is BorrowInput(_)
       }) => Some(FixedArray::make(count, None))
     _ => None
@@ -140,15 +140,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     )
   }
   let request = access.base.request
-  let keyed_plan = if access.source is ManagedRelationFiles(_, sources) &&
-    sources.get(0) is Some({ input: ReadRows({ keyed: Some(plan), .. }), }) {
-    Some(plan)
-  } else {
-    match native_local_deferred_site_keyed_plan(prepared, project_file_site) {
-      Ok(value) => value
-      Err(issue) => return refuse(issue)
-    }
-  }
+  let keyed_plan = access.source.managed_keyed_source()
   let keyed = match keyed_plan {
     None => None
     Some(plan) => {
@@ -270,14 +262,15 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       )
     )
   }
-  let pure_file = model_graphs is None &&
+  let pure_file = keyed_plan is None &&
+    model_graphs is None &&
     (match access.source {
-      ManagedRelationFiles(_, inputs) =>
+      ManagedRelationFiles(_, inputs, _) =>
         inputs.all(input => {
           if input.input is SupplyRows(source) {
             return whole_file(source)
           }
-          input.input is ReadRows({ authority, site, keyed: None, .. }) &&
+          input.input is ReadRows({ authority, site, .. }) &&
           (
             authority.file_locator is Some(_) ||
             (
@@ -288,7 +281,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             )
           )
         })
-      ManagedWholeRelationFiles(_, inputs) => inputs.all(whole_file)
+      ManagedWholeRelationFiles(_, inputs, _) => inputs.all(whole_file)
       _ => false
     })
   let failed_start = (
@@ -400,7 +393,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let current = () => access.require_execution_current(first) is Ok(_)
     let index = slot.occurrence
     let observed = match access.source {
-      ManagedRelationFiles(_, inputs) =>
+      ManagedRelationFiles(_, inputs, _) =>
         match inputs[index].input {
           ReadRows(row) => (row.site.read)(requested(row.source_ref, current))
           SupplyRows(input) => {
@@ -444,7 +437,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             }
           }
         }
-      ManagedWholeRelationFiles(_, inputs) => {
+      ManagedWholeRelationFiles(_, inputs, _) => {
         let input = inputs[index]
         guard input.read is Some(read) else { return Err(@local.Fenced) }
         read(requested(input.source_ref, current))
@@ -864,7 +857,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     })
   }
   let on_first_compute_yield = if access.source
-    is ManagedWholeRelationFiles(_, _) &&
+    is ManagedWholeRelationFiles(_, _, _) &&
     native_file_compute_observation_enabled() {
     Some(observe_whole_set_compute)
   } else {

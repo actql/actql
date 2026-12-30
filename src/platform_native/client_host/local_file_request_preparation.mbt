@@ -1,7 +1,27 @@
 ///|
 pub(all) enum NativeLocalManagedFileSources {
-  Query(Array[NativeRelationFileQuerySource])
-  WholeSet(Array[NativeRelationFileWholeSource])
+  Query(Array[NativeRelationFileQuerySource], NativeLocalSiteKeyedPlan?)
+  WholeSet(Array[NativeRelationFileWholeSource], NativeLocalSiteKeyedPlan?)
+}
+
+///|
+fn NativeLocalManagedFileSources::keyed_source(
+  self : Self,
+) -> NativeLocalSiteKeyedPlan? {
+  match self {
+    Query(_, keyed) | WholeSet(_, keyed) => keyed
+  }
+}
+
+///|
+fn NativeLocalRequestSourceReaders::keyed_source(
+  self : Self,
+  prepared : @host.PreparedClientProgram,
+) -> NativeLocalSiteKeyedPlan? raise LocalFilePreparationStop {
+  match native_local_site_keyed_plan(prepared, self.catalog) {
+    Ok(value) => value
+    Err(_) => raise FilePreparationStop(Selection)
+  }
 }
 
 ///|
@@ -537,7 +557,6 @@ pub fn NativeLocalFileRun::model_request_readers(
 
 ///|
 fn installed_row_reader(
-  catalog : NativeLocalInputCatalog,
   site : NativeLocalSiteSources?,
   profile : NativeLocalSiteProfile,
   source_ref : String,
@@ -551,12 +570,8 @@ fn installed_row_reader(
     max_rows: @local.installed_query_max_rows(profile.input_limits, file_page),
     scratch_bytes: profile.execution_bytes,
     effect: None,
-    query: (prepared, count, _, requirement, protocols, _, _) => {
+    query: (_, _, _, requirement, protocols, _, _) => {
       guard site is Some(site) else { raise FilePreparationStop(Selection) }
-      let keyed = match native_local_site_keyed_plan(prepared, catalog, count) {
-        Ok(value) => value
-        Err(_) => raise FilePreparationStop(Selection)
-      }
       let declaration = profile.declaration
       let provider_capacity = native_local_file_preparation_result(
         profile.query_capacity().map_err(issue => Authority(issue)),
@@ -594,7 +609,6 @@ fn installed_row_reader(
             source_ref,
             authority: profile.source_authority(),
             site: reader,
-            keyed,
             declaration,
             acquisition,
           }),
@@ -693,13 +707,7 @@ fn NativeLocalRequestSourceReaders::select(
         raise FilePreparationStop(Selection)
       }
       let physical = if restored { None } else { port }
-      installed_row_reader(
-        self.catalog,
-        physical,
-        profile,
-        source_ref,
-        contract_cid,
-      )
+      installed_row_reader(physical, profile, source_ref, contract_cid)
     }
     None => {
       guard (self.engine)(input) is Some(reader) else {
@@ -755,7 +763,7 @@ pub fn[I] prepare_native_local_file_request_module(
     guard bodies is Some((query, evidence)) else {
       raise FilePreparationStop(MissingQueryContracts)
     }
-    let (sources, capacities, transport, executing) = native_local_file_preparation_result(
+    let ((sources, capacities, transport, executing), keyed) = native_local_file_preparation_result(
       @local.collect_request_native_query_capture_inputs(
         parent,
         input,
@@ -764,6 +772,9 @@ pub fn[I] prepare_native_local_file_request_module(
         query,
         evidence,
         protocols => {
+          let keyed = readers.keyed_source(prepared) catch {
+            FilePreparationStop(issue) => return Err(issue)
+          }
           let collected = collect_native_query_capture_inputs(
             prepared,
             readers,
@@ -775,7 +786,7 @@ pub fn[I] prepare_native_local_file_request_module(
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
-          Ok((collected, collected.1.queries))
+          Ok(((collected, keyed), collected.1.queries))
         },
         issue => FileInputs(issue),
       ),
@@ -794,7 +805,7 @@ pub fn[I] prepare_native_local_file_request_module(
       original_run=Some(original_run),
       dispatch_materials~,
     )
-    Ok(Query(sources))
+    Ok(Query(sources, keyed))
   } catch {
     FilePreparationStop(issue) => Err(issue)
   }
@@ -1180,16 +1191,19 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
-    let (sources, capacities, transport, executing) = native_capture_inputs_result(
+    let ((sources, capacities, transport, executing), keyed) = native_capture_inputs_result(
       @local.collect_request_native_capture_inputs(parent, input, prepared, () => {
         Ok(
-          native_local_whole_file_inputs(
-            prepared,
-            readers,
-            contracts,
-            direct,
-            originals,
-            whole=source => Some(source),
+          (
+            native_local_whole_file_inputs(
+              prepared,
+              readers,
+              contracts,
+              direct,
+              originals,
+              whole=source => Some(source),
+            ),
+            readers.keyed_source(prepared),
           ),
         ) catch {
           FilePreparationStop(issue) => Err(issue)
@@ -1210,7 +1224,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       original_run~,
       dispatch_materials~,
     )
-    Ok(WholeSet(sources))
+    Ok(WholeSet(sources, keyed))
   } catch {
     FilePreparationStop(issue) => Err(issue)
   }
@@ -1474,9 +1488,16 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         ) catch {
           FilePreparationStop(issue) => return Err(issue)
         }
+        let keyed = if sources.any(source => source.input is ReadRows(_)) {
+          readers.keyed_source(prepared) catch {
+            FilePreparationStop(issue) => return Err(issue)
+          }
+        } else {
+          None
+        }
         Ok(
           (
-            (Query(sources), capacities, transport, executing),
+            (Query(sources, keyed), capacities, transport, executing),
             capacities.queries,
           ),
         )
@@ -1488,7 +1509,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
       prepared, readers, contracts, occurrences, originals,
     ).map(value => {
       let (sources, whole, transport, executing) = value
-      (WholeSet(sources), { queries: [], whole, }, transport, executing)
+      (WholeSet(sources, None), { queries: [], whole, }, transport, executing)
     })
   }
   material
@@ -1586,7 +1607,7 @@ fn[I] NativeLocalFileRun::prepare_terminal_source_request(
       prepared, request, component, capacities, transport, executing, contracts,
     )
     .map(value => {
-      self.sources = Some(WholeSet(sources))
+      self.sources = Some(WholeSet(sources, None))
       value
     })
     .map_err(issue => WholeCapacity(issue))

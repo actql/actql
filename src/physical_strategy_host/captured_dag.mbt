@@ -300,8 +300,9 @@ pub fn open_pending_source_inputs_dag(
   graph : CheckedDAG,
   ledger : @resources.Ledger,
 ) -> Result[CapturedDAG, RunIssue] {
+  let deferred = @graph.graph_keyed_source_plan_input(graph)
   if graph.source_free_root_value() ||
-    graph.supplied_slots_count() == 0 ||
+    (graph.supplied_slots_count() == 0 && deferred is None) ||
     graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
@@ -312,7 +313,7 @@ pub fn open_pending_source_inputs_dag(
     [],
     pending_source_inputs=true,
     pending_acquisitions=graph.capture_count() > 0,
-    deferred_source_keyed=@graph.graph_keyed_source_plan_input(graph) is Some(_),
+    deferred_source_keyed=deferred is Some(_),
   )
 }
 

@@ -702,19 +702,6 @@ pub(all) struct ClientInstalledPendingKeyedInput {
 }
 
 ///|
-priv enum InstalledPendingKeyedLeft {
-  CapturedLeft(Int32)
-  CompletedLeftPrefix(Int32)
-}
-
-///|
-fn InstalledPendingKeyedLeft::task(self : Self) -> Int32 {
-  match self {
-    CapturedLeft(task) | CompletedLeftPrefix(task) => task
-  }
-}
-
-///|
 /// The selected task receives either its original RowRun or a borrowed
 /// input whose provider retains the original Holding through cleanup.
 pub(all) enum ClientInstalledPendingCapture {
@@ -747,7 +734,7 @@ pub fn prepare_installed_pending_source_scope(
   capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
-  keyed~ : ClientInstalledPendingKeyedInput? = None,
+  keyed~ : ClientInstalledPendingKeyedInput?,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
@@ -792,25 +779,16 @@ pub fn prepare_installed_pending_source_scope(
   let whole = !plan.whole_sources.is_empty()
   let keyed_task = match keyed {
     None => None
-    Some(input) =>
-      match
-        @publication_host.client_keyed_pending_dag_input(
+    Some(input) => {
+      guard @publication_host.client_keyed_installed_dag_input(
           prepared,
           input.acquisition,
-        ) {
-        Some(task) => Some(CapturedLeft(task))
-        None => {
-          guard @graph.graph_keyed_source_plan_input(plan.graph) is Some(slot) &&
-            @publication_host.client_keyed_acquisition_coordinates(
-              input.acquisition,
-            )
-            is Some((_, consumer, _)) &&
-            slot.consumer == consumer else {
-            return Err(failed_local_values_execution(UnsupportedGraph))
-          }
-          Some(CompletedLeftPrefix(consumer))
-        }
+        )
+        is Some(source) else {
+        return Err(failed_local_values_execution(UnsupportedGraph))
       }
+      Some(source)
+    }
   }
   let wait_supplied_inputs = if whole || keyed is Some(_) {
     Some(async fn(task, borrow_managed) noraise {
@@ -846,7 +824,7 @@ pub fn prepare_installed_pending_source_scope(
           }
           captures.push(capture)
         }
-        let left = if keyed_left is CapturedLeft(_) {
+        let left = if keyed_left is @publication_host.CapturedLeft(_) {
           guard captures is [capture] else { return Err(UnsupportedGraph) }
           @row_source_host.row_capture_source(capture)
           .map_err(_ => UnsupportedGraph)
@@ -854,8 +832,13 @@ pub fn prepare_installed_pending_source_scope(
             @publication_host.prepare_client_keyed_capture_left_read(
               input.acquisition,
               source,
-              100,
-              10000,
+              plan.capacity_plan.execution.rows.operation_entries,
+              Int32::min(
+                @publication_host.prepared_client_values_sequence_limits(
+                  prepared,
+                ).max_name_bytes,
+                plan.capacity_plan.measurement.max_bytes,
+              ),
             ).map_err(input.refuse)
           })
         } else {

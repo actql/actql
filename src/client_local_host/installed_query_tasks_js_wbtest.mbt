@@ -445,7 +445,12 @@ fn installed_query_tasks_fixture(
     capture
   }
   let (setup, _, _) = if pending {
-    open_installed_managed_pending_capture_host(owner, prepared, request)
+    open_installed_managed_pending_capture_host(
+      owner,
+      prepared,
+      request,
+      keyed=None,
+    )
   } else {
     for index in 0..<count {
       acquire(index, None) |> ignore
@@ -2558,6 +2563,7 @@ async fn check_pending_query_source_cancellation(
       }
       true
     }),
+    keyed=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     selected.push(task)
@@ -2710,6 +2716,7 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
       }
       true
     }),
+    keyed=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
     if task == 2 {
@@ -2830,6 +2837,7 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
         UnsupportedGraph
       }
     },
+    keyed=None,
   ).unwrap()
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   let result = drive_scheduled_local_task_execution(
@@ -3109,6 +3117,7 @@ async fn check_pending_query_sources(
     } else {
       None
     },
+    keyed=None,
   ).unwrap()
   assert_true(value.captures.is_empty())
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {

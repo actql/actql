@@ -17,7 +17,6 @@ priv struct NativePreparedRow {
   source_ref : String
   authority : NativeLocalSiteSourceAuthority
   site : NativeLocalSiteSources
-  keyed : NativeLocalSiteKeyedPlan?
   declaration : @rows.RowDeclaration
   acquisition : @rows.RowAcquisition
 }
@@ -466,39 +465,6 @@ fn snapshot_managed_relation_file_sources(
 }
 
 ///|
-/// One prepared Work entry for the SAME finite captured prefix. Input paths
-/// are snapshotted only after its already-quoted original Read/Work frontier.
-pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_entry(
-  self : NativeLocalHostConnection,
-  operation : NativeLocalStoreOperation,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  managed : @local.ClientInstalledManagedRun,
-  inputs : Array[NativeRelationFileQuerySource],
-  publisher~ : NativeLocalPublisherBinding? = None,
-) -> Result[
-  NativeClientRelationFileWorkEntry,
-  NativeClientRelationFileWorkFailure,
-]? {
-  self.prepare_original_managed_file_work_entry(
-    operation,
-    principal,
-    connection,
-    request,
-    prepared,
-    compiled,
-    definition,
-    managed,
-    Query(inputs),
-    publisher,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
   self : NativeLocalHostConnection,
   operation : NativeLocalStoreOperation,
@@ -520,6 +486,13 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
     ) {
     return None
   }
+  if inputs.keyed_source() is Some(original) &&
+    !@host.client_keyed_acquisition_matches_program(
+      original.acquisition,
+      prepared,
+    ) {
+    return Some(Err(relation_file_work_failure(FileWorkSourceBinding)))
+  }
   guard configured_https_work_publisher_authority(operation, request, publisher)
     is Ok(configured_https) else {
     return Some(
@@ -532,9 +505,9 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
     return None
   }
   let sources_match = match inputs {
-    Query(sources) =>
+    Query(sources, _) =>
       managed_relation_file_sources_match(managed, prepared, request, sources)
-    WholeSet(sources) =>
+    WholeSet(sources, _) =>
       managed_whole_relation_file_sources_match(
         managed, prepared, request, sources,
       )
@@ -546,7 +519,7 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
     managed, prepared, request,
   )
   let (admission, capacity) = match inputs {
-    Query(sources) => {
+    Query(sources, _) => {
       guard admission is Some(admission) &&
         @local.installed_managed_file_work_graph(
           managed, prepared, request, compiled, definition,
@@ -558,7 +531,7 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
       }
       (admission, capacity)
     }
-    WholeSet(sources) => {
+    WholeSet(sources, _) => {
       // Quote the supplied-input physical graph of the same Whole Plan.
       guard admission is Some(admission) &&
         @local.installed_managed_file_work_graph(
@@ -582,15 +555,17 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
   // Snapshot the quoted inputs before admission invokes the current callback.
   // The callback can change the caller's paths or append to its source array.
   let source = match inputs {
-    Query(sources) =>
+    Query(sources, keyed) =>
       ManagedRelationFiles(
         managed,
         snapshot_managed_relation_file_sources(sources),
+        keyed,
       )
-    WholeSet(sources) =>
+    WholeSet(sources, keyed) =>
       ManagedWholeRelationFiles(
         managed,
         snapshot_managed_whole_relation_file_sources(sources),
+        keyed,
       )
   }
   let acquired = match

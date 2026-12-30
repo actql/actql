@@ -2634,6 +2634,7 @@ fn[T] Result::native_content_lookup_stage(
     Err(issue) => {
       let label = match issue {
         @run_host.ForeignLeft => "ForeignLeft"
+        @run_host.Acquisition(_) => "Acquisition"
         @run_host.Capture(_) => "Capture"
         @run_host.Read(_) => "Read"
         @run_host.Input(_) => "Input"

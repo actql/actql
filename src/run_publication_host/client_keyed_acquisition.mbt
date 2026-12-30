@@ -83,20 +83,16 @@ pub fn select_client_single_keyed_acquisition(
 }
 
 ///|
-pub fn select_client_deferred_keyed_source(
+pub fn select_client_installed_keyed_source(
   prepared : PreparedClientProgram,
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
-  guard @strategy_view.graph_keyed_source_plan_input(prepared.graph)
-    is Some(slot) else {
-    return Ok(None)
-  }
-  select_client_source_keyed_acquisition(KeyedPure(prepared), prepared).bind(selected => {
-    guard selected is Some(keyed) &&
-      client_keyed_acquisition_coordinates(keyed) is Some((_, consumer, _)) &&
-      slot.consumer == consumer else {
-      return Err(ForeignPipeline)
+  select_client_source_keyed_acquisition(KeyedPure(prepared), prepared).bind(value => {
+    if value is Some(keyed) &&
+      client_keyed_installed_dag_input(prepared, keyed) is None {
+      Err(ForeignPipeline)
+    } else {
+      Ok(value)
     }
-    Ok(selected)
   })
 }
 
@@ -105,19 +101,18 @@ fn select_client_source_keyed_acquisition(
   owner : ClientKeyedProgramOwner,
   prepared : PreparedClientProgram,
 ) -> Result[ClientKeyedAcquisition?, ClientKeyedAcquisitionIssue] {
-  match checked_keyed_source_coordinates(prepared, None) {
-    Err(issue) => Err(issue)
-    Ok(None) => Ok(None)
-    Ok(Some((stage, input, step))) =>
-      prepare_client_keyed_acquisition_owned(
-        owner,
-        prepared,
-        stage,
-        input,
-        1000000,
-        Some(step),
-      ).map(value => Some(value))
-  }
+  // Each retained checked Source is visited at most once. Bind the selected
+  // fact directly from that original inventory instead of quoting a second pass.
+  let count = @checked.source_execution_count(
+    @strategy.graph_program(prepared.graph),
+  )
+  checked_keyed_source_original(prepared, None, count).bind(selected => {
+    guard selected is Some((check, binding)) else { return Ok(None) }
+    bind_client_keyed_acquisition_original(owner, prepared, check, binding).map(value => {
+        Some(value)
+      },
+    )
+  })
 }
 
 ///|
@@ -142,7 +137,7 @@ fn prepare_client_keyed_acquisition_owned(
     return Err(MissingRequests)
   }
   guard @acquisition.pipeline_request_at(requests, source_index)
-    is Some(@acquisition.Keyed(_, request)) else {
+    is Some(@acquisition.Keyed(_, _)) else {
     return Err(MissingKeyedJoin)
   }
   let count = @checked.source_execution_count(checked)
@@ -164,20 +159,34 @@ fn prepare_client_keyed_acquisition_owned(
           // The optional step selects an exact original operation occurrence.
           return Err(AmbiguousKeyedJoin)
         }
-        if !physical_equal(subject.owner, identity) ||
-          binding.stage != stage ||
-          @acquisition.keyed_join_input(binding.join) != source_index ||
-          !physical_equal(
-            @acquisition.keyed_join_request(binding.join),
-            request,
-          ) {
-          return Err(ForeignKeyedJoin)
-        }
         selected = Some((check, binding))
       }
     }
   }
   guard selected is Some((check, binding)) else { return Err(MissingKeyedJoin) }
+  bind_client_keyed_acquisition_original(retained, prepared, check, binding)
+}
+
+///|
+fn bind_client_keyed_acquisition_original(
+  retained : ClientKeyedProgramOwner,
+  prepared : PreparedClientProgram,
+  check : @checked.SourceExecution,
+  binding : @checked.KeyedExecution,
+) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue] {
+  let checked = @strategy.graph_program(prepared.graph)
+  let subject = @checked.source_execution_subject(check)
+  let identity = @checked.source_identity(checked)
+  guard @context.program_identity_stage_requests(identity, subject.stage)
+    is Some(requests) &&
+    @acquisition.pipeline_request_at(requests, subject.input)
+    is Some(@acquisition.Keyed(_, request)) &&
+    physical_equal(subject.owner, identity) &&
+    binding.stage == subject.stage &&
+    @acquisition.keyed_join_input(binding.join) == subject.input &&
+    physical_equal(@acquisition.keyed_join_request(binding.join), request) else {
+    return Err(ForeignKeyedJoin)
+  }
   let facts = @acquisition.keyed_rows_facts(
     @acquisition.lookup_bounds_rows(binding.bounds),
   )
@@ -189,12 +198,12 @@ fn prepare_client_keyed_acquisition_owned(
   // splitting may change task ordinals, never the original Stage/step/port.
   guard @strategy.graph_stage_operation_task(
       prepared.graph,
-      stage,
+      subject.stage,
       @acquisition.keyed_join_step(binding.join),
     )
     is Some(task) &&
     @strategy.graph_task_owner(prepared.graph, task) is Some(owner) &&
-    @checked.unit_pipeline(checked, stage) is Some(pipeline) &&
+    @checked.unit_pipeline(checked, subject.stage) is Some(pipeline) &&
     physical_equal(@lower.pipeline(@lower.bound_preparation(owner)), pipeline) else {
     return Err(ForeignPipeline)
   }

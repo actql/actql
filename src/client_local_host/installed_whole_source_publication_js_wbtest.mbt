@@ -875,7 +875,12 @@ async fn check_whole_source_publication_fixture(
     is Err(WrongPhase),
   )
   let (setup, dag, _) = if pending {
-    open_installed_managed_pending_capture_host(owner, prepared, request)
+    open_installed_managed_pending_capture_host(
+      owner,
+      prepared,
+      request,
+      keyed=None,
+    )
   } else {
     open_installed_managed_capture_host(owner, prepared, request, [captured])
   }
@@ -930,6 +935,7 @@ async fn check_whole_source_publication_fixture(
         Ok(OriginalRows(capture))
       },
       _ => MissingOutput,
+      keyed=None,
     ).unwrap()
     let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
     let (executed, _) = drive_scheduled_local_task_execution(

@@ -369,6 +369,24 @@ test "read-only listing UNION with a content key retains the original deferred c
     fail("the original content input must remain deferred")
   }
   assert_eq(slot.consumer, consumer)
+  let selected = select_client_installed_keyed_source(prepared)
+    .unwrap()
+    .unwrap()
+  assert_true(physical_equal(selected.check, acquisition.check))
+  assert_true(
+    client_keyed_installed_dag_input(prepared, selected)
+    is Some(CompletedLeftPrefix(task)) &&
+    task == consumer,
+  )
+  assert_true(
+    checked_keyed_source_original(
+      prepared,
+      None,
+      @checked.source_execution_count(@strategy.graph_program(graph)) - 1,
+    )
+    is Err(WorkLimit),
+  )
+
   let limits = client_standard_pure_compilation_limits()
   assert_true(
     prepared_client_pure_measurement_storage(prepared, limits) is Ok(_),

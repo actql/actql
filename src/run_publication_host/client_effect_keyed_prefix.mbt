@@ -55,7 +55,7 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
 ) -> Result[
   Array[(Int32, Int32, @execution.ProducerRead)],
   ClientKeyedRequestIssue,
@@ -91,7 +91,7 @@ pub fn prepare_client_source_keyed_prefix_inputs(
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
-  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead?,
 ) -> Result[
   Array[(Int32, Int32, @execution.ProducerRead)],
   ClientKeyedRequestIssue,

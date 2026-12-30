@@ -641,6 +641,7 @@ test "Query and Direct invocation retain the exact sealed Source under separate 
           nodes,
           depth,
           retained_source_metadata=retained,
+          keyed=None,
         )
       } else {
         issue_client_compiled_captured_invocation(

@@ -10,10 +10,12 @@ priv enum NativeLocalWorkSourceOriginal {
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileQuerySource],
+    NativeLocalSiteKeyedPlan?,
   )
   ManagedWholeRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileWholeSource],
+    NativeLocalSiteKeyedPlan?,
   )
 }
 
@@ -1214,12 +1216,12 @@ fn authorize_native_local_work_source(
         },
         Some(original.authority),
       )
-    ManagedRelationFiles(_, sources) =>
-      NativeLocalManagedFileSources::Query(sources).authorize(
+    ManagedRelationFiles(_, sources, keyed) =>
+      NativeLocalManagedFileSources::Query(sources, keyed).authorize(
         principal, connection, authorize,
       )
-    ManagedWholeRelationFiles(_, sources) =>
-      NativeLocalManagedFileSources::WholeSet(sources).authorize(
+    ManagedWholeRelationFiles(_, sources, keyed) =>
+      NativeLocalManagedFileSources::WholeSet(sources, keyed).authorize(
         principal, connection, authorize,
       )
   }
@@ -1244,7 +1246,7 @@ fn NativeLocalManagedFileSources::authorize(
     Some(selected)
   }
   match self {
-    Query(sources) => {
+    Query(sources, _) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         let (read_connection, resource, site_account) = match source.input {
@@ -1290,24 +1292,9 @@ fn NativeLocalManagedFileSources::authorize(
         if decision is Err(_) {
           return decision
         }
-        if source.input is ReadRows({ keyed: Some(right), .. }) {
-          let decision = authorize(
-            {
-              principal,
-              connection: right.authority.connection,
-              resource: right.resource,
-              operation: "read",
-            },
-            Some(right.authority),
-          )
-          if decision is Err(_) {
-            return decision
-          }
-        }
       }
-      Ok(())
     }
-    WholeSet(sources) => {
+    WholeSet(sources, _) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         guard whole(source) is Some((read_connection, resource, site_account)) else {
@@ -1326,7 +1313,19 @@ fn NativeLocalManagedFileSources::authorize(
           return decision
         }
       }
-      Ok(())
     }
+  }
+  if self.keyed_source() is Some(right) {
+    authorize(
+      {
+        principal,
+        connection: right.authority.connection,
+        resource: right.resource,
+        operation: "read",
+      },
+      Some(right.authority),
+    )
+  } else {
+    Ok(())
   }
 }

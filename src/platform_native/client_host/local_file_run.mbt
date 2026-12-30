@@ -127,19 +127,21 @@ fn project_sources_include(
   sources : NativeLocalManagedFileSources,
   includes : (String) -> Bool,
 ) -> Bool {
+  if sources.keyed_source() is Some(right) && includes(right.source) {
+    return true
+  }
   match sources {
-    Query(values) =>
+    Query(values, _) =>
       values.any(source => {
-        if source.input is ReadRows({ source_ref: reference, keyed, .. }) {
-          includes(reference) ||
-          keyed.map(right => includes(right.source)).unwrap_or(false)
+        if source.input is ReadRows({ source_ref: reference, .. }) {
+          includes(reference)
         } else if source.input is SupplyRows(input) {
           input.authority is Some(_) && includes(input.source_ref)
         } else {
           false
         }
       })
-    WholeSet(values) =>
+    WholeSet(values, _) =>
       values.any(source => {
         source.authority is Some(_) && includes(source.source_ref)
       })

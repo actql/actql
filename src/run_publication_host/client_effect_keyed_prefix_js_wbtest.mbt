@@ -267,7 +267,12 @@ fn check_split_keyed_effect(
     execution, measurement, sequence,
   ).unwrap()
   guard prepare_client_effect_keyed_prefix_inputs(
-      parent, host, sequence, 10000, 20000,
+      parent,
+      host,
+      sequence,
+      10000,
+      20000,
+      borrow_managed=None,
     )
     is Ok(inputs) else {
     fail("borrow original completed listing edges")

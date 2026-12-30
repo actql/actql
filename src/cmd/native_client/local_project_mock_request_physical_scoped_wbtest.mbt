@@ -2220,7 +2220,7 @@ fn native_pure_file_capture_plan(
     direct,
     [source],
   ).native_file_route_value("prepare the original Whole plan")
-  guard prepared_module is WholeSet([binding]) else {
+  guard prepared_module is WholeSet([binding], None) else {
     fail("the installed Whole plan must retain the selected File Source")
   }
   (binding.capacity, selected._retained_declaration, page_bytes, artifact)

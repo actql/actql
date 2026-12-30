@@ -1191,6 +1191,44 @@ pub fn complete_client_keyed_lookup_dag_input(
 }
 
 ///|
+pub(all) enum ClientKeyedDAGInput {
+  CapturedLeft(Int32)
+  CompletedLeftPrefix(Int32)
+}
+
+///|
+pub fn ClientKeyedDAGInput::task(self : Self) -> Int32 {
+  match self {
+    CapturedLeft(task) | CompletedLeftPrefix(task) => task
+  }
+}
+
+///|
+/// The installed Plan supplies the one checked Join port. Only a graph
+/// with a completed left computation needs the composed prefix borrow.
+pub fn client_keyed_installed_dag_input(
+  prepared : PreparedClientProgram,
+  acquisition : ClientKeyedAcquisition,
+) -> ClientKeyedDAGInput? {
+  guard client_keyed_acquisition_matches_program(acquisition, prepared) else {
+    return None
+  }
+  if client_keyed_pending_dag_input(prepared, acquisition) is Some(task) {
+    guard client_keyed_direct_acquisition_coordinates(acquisition) is Some(_) else {
+      return None
+    }
+    return Some(CapturedLeft(task))
+  }
+  guard client_keyed_acquisition_coordinates(acquisition)
+    is Some((_, consumer, _)) &&
+    @strategy_view.graph_keyed_source_plan_input(prepared.graph) is Some(slot) &&
+    consumer == slot.consumer else {
+    return None
+  }
+  Some(CompletedLeftPrefix(consumer))
+}
+
+///|
 /// The checked keyed Join has one direct prefix and one declared right input.
 pub fn client_keyed_pending_dag_input(
   prepared : PreparedClientProgram,

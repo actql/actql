@@ -49,7 +49,7 @@ fn keyed_capture_parent_fixture(
     "sha256:" + "a".repeat(64),
     "keyed-parent",
   ).unwrap()
-  let keyed = @publication_host.select_client_single_keyed_acquisition(prepared)
+  let keyed = @publication_host.select_client_installed_keyed_source(prepared)
     .unwrap()
     .unwrap()
   let (stage, source, _) = @publication_host.client_keyed_direct_acquisition_coordinates(
@@ -320,6 +320,11 @@ async test "installed task scope awaits the original keyed input before starting
     plan.prepared,
     keyed,
   ).unwrap()
+  assert_true(
+    @publication_host.client_keyed_installed_dag_input(plan.prepared, keyed)
+    is Some(@publication_host.CapturedLeft(captured)) &&
+    captured == task,
+  )
   let limits = @publication_host.client_standard_pure_compilation_limits()
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),

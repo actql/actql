@@ -62,6 +62,7 @@ pub fn issue_client_effect_direct_sources_invocation(
     max_nodes,
     max_depth,
     retained_source_metadata~,
+    keyed=None,
   )
 }
 
@@ -83,7 +84,7 @@ fn issue_client_direct_source_observation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
-  keyed~ : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation?,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -127,7 +128,7 @@ fn prepare_client_direct_source_observation(
   max_nodes : Int32,
   max_depth : Int32,
   retained_source_metadata~ : Int64,
-  keyed~ : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation?,
 ) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
   let original = match
     prepare_client_direct_source_inputs(
@@ -296,6 +297,7 @@ pub fn prepare_client_effect_direct_sources_publication(
     max_nodes,
     max_depth,
     retained_source_metadata~,
+    keyed=None,
   ).map(value => {
     owner: prepared,
     content: None,

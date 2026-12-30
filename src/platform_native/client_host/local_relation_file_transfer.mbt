@@ -79,17 +79,14 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     Err(issue) => return Err(FileWork(issue))
   }
   guard self.run is Some(run) &&
-    self.access.source is ManagedRelationFiles(owner, files) &&
+    self.access.source.managed_keyed_source() is None &&
+    self.access.source is ManagedRelationFiles(owner, files, _) &&
     execution.borrow_acquisition_for_transfer(owner)
     is Some((producer, source, capture)) &&
     @rows.row_capture_query_snapshot_ref(capture) is Some(snapshot_ref) &&
     files.get(producer)
     is Some(
-      {
-        input: ReadRows(
-          { authority: { file_locator: Some(_), .. }, keyed: None, .. },
-        ),
-      },
+      { input: ReadRows({ authority: { file_locator: Some(_), .. }, .. }), },
     ) &&
     @strategy.graph_task_original_index(
       @strategy.captured_dag_graph(run),
@@ -797,7 +794,7 @@ fn NativeClientRelationFileWork::prepare_file_producer_output(
 ] {
   guard current() &&
     self.run is Some(run) &&
-    self.access.source is ManagedRelationFiles(owner, _) &&
+    self.access.source is ManagedRelationFiles(owner, _, _) &&
     self.capture_times is Some((started, completed)) &&
     @local.installed_managed_capture_plan(
       owner,
@@ -1433,7 +1430,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   ) noraise {
     guard work.run is Some(run) &&
       physical_equal(work.access.base.host, host) &&
-      work.access.source is ManagedRelationFiles(owner, _) &&
+      work.access.source is ManagedRelationFiles(owner, _, _) &&
       work.capture_times is Some(_) &&
       publisher.authority.scope ==
       producer.movement.dispatch.coordinator_authority &&
@@ -1495,7 +1492,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   ] {
     // The observation only belongs to this Work and its original checked slot.
     guard work.run is Some(run) &&
-      work.access.source is ManagedRelationFiles(owner, _) else {
+      work.access.source is ManagedRelationFiles(owner, _, _) else {
       return Err(@local.Fenced)
     }
     match work.require_current(observe_fresh_run=true) {

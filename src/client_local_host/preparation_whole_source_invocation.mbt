@@ -147,6 +147,7 @@ pub fn issue_program_whole_sources_publication_invocation(
       max_nodes,
       max_depth,
       retained_source_metadata~,
+      keyed=None,
     ) {
     Err(issue) => return Err(PublicationInvocation(issue))
     Ok(value) => value
