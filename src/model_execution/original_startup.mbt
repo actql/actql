@@ -23,7 +23,7 @@ pub fn original_fresh_model_start_construction_capacity() -> @relation.Execution
       // Original seal/purpose, row use, Model state/progress, common
       // control/reader/session/token and the result/option carriers.
       records: 24L,
-      record_references: 96L,
+      record_references: 97L,
       record_words: 48L,
       // Six reference vectors and seven empty Map constructor inputs.
       reference_arrays: 13L,

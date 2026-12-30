@@ -881,9 +881,70 @@ fn NativeClientMockModelWork::current_step(
 }
 
 ///|
-// Mechanical emission of the existing scope contract. The existing Core sealer
-// and bind_model_scope remain the only schema/identity/Run/slot validators.
-fn native_mock_model_invocation_scope(
+// Measure and write the same closed body. The prepared set is the original
+// ordered inventory and stays current across the synchronous construction.
+fn emit_native_model_invocation_scope(
+  writer : @encode.Writer,
+  definition : @publication.PublicationContract,
+  prepared : @model.ModelPreparedCallSet,
+  input : @publication.RunEvidenceValue,
+  count : Int32,
+  provider : @publication.RunEvidenceValue,
+  boundary : @publication.ModelInvocationBoundary,
+) -> Unit raise {
+  @encode.begin_object(writer)
+  @encode.key(writer, "version")
+  @encode.string_value(writer, "actql-model-invocation-scope/0.1")
+  @encode.key(writer, "run_definition_cid")
+  @encode.string_value(
+    writer,
+    @publication.publication_contract_identity(definition),
+  )
+  @encode.key(writer, "task_index")
+  @encode.number_value(writer, boundary.task_index.to_double())
+  @encode.key(writer, "strategy_revision")
+  @encode.number_value(writer, boundary.strategy_revision.to_double())
+  @encode.key(writer, "inference_barrier_cid")
+  @encode.string_value(writer, boundary.inference_barrier_cid)
+  @encode.key(writer, "input_artifact_cid")
+  @encode.string_value(writer, @publication.run_evidence_value_identity(input))
+  @encode.key(writer, "model_call_slot_cids")
+  @encode.begin_array(writer)
+  for slot in 0..<count {
+    guard @model.prepared_model_call_at(prepared, slot) is Some(call) else {
+      raise NativeMockModelStop(ForeignOriginal)
+    }
+    @encode.string_value(writer, @publication.run_evidence_value_identity(call))
+  }
+  @encode.end_array(writer)
+  @encode.key(writer, "provider_binding_cid")
+  @encode.string_value(
+    writer,
+    @publication.run_evidence_value_identity(provider),
+  )
+  @encode.key(writer, "authorization_context")
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      ("account_id", boundary.account_id),
+      ("configuration_cid", boundary.configuration_cid),
+      ("entry_id", boundary.entry_id),
+      ("principal", boundary.principal),
+      ("connection", boundary.connection),
+      ("resource", boundary.resource),
+      ("operation", "infer"),
+      ("boundary", "activation"),
+      ("context_cid", boundary.context_cid),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.end_object(writer)
+  @encode.end_object(writer)
+}
+
+///|
+fn native_model_invocation_scope(
   definition : @publication.PublicationContract,
   prepared : @model.ModelPreparedCallSet,
   provider : @publication.RunEvidenceValue,
@@ -893,71 +954,48 @@ fn native_mock_model_invocation_scope(
     @model.prepared_model_call_count(prepared) is Some(count) else {
     return Err(ForeignOriginal)
   }
+  // Cold restoration admits this same sealed protocol document.
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
   try {
-    let writer = @encode.writer(16384, 1024, 20)
-    @encode.begin_object(writer)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-model-invocation-scope/0.1")
-    @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
-      writer,
-      @publication.publication_contract_identity(definition),
+    let measure = @encode.construction_measuring_writer(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     )
-    @encode.key(writer, "task_index")
-    @encode.number_value(writer, boundary.task_index.to_double())
-    @encode.key(writer, "strategy_revision")
-    @encode.number_value(writer, boundary.strategy_revision.to_double())
-    @encode.key(writer, "inference_barrier_cid")
-    @encode.string_value(writer, boundary.inference_barrier_cid)
-    @encode.key(writer, "input_artifact_cid")
-    @encode.string_value(
-      writer,
-      @publication.run_evidence_value_identity(input),
+    emit_native_model_invocation_scope(
+      measure, definition, prepared, input, count, provider, boundary,
     )
-    @encode.key(writer, "model_call_slot_cids")
-    @encode.begin_array(writer)
-    for slot in 0..<count {
-      guard @model.prepared_model_call_at(prepared, slot) is Some(call) else {
-        return Err(ForeignOriginal)
-      }
-      @encode.string_value(
-        writer,
-        @publication.run_evidence_value_identity(call),
+    let measured = @encode.finish_construction_measurement(measure)
+    let { bytes, nodes, depth, .. } = measured
+    // Closing the object with self_cid adds one field and a SHA-256 CID.
+    let sealed_bytes = bytes + ",\"self_cid\":\"\"".length() + 71
+    let sealed_nodes = nodes + 1
+    guard sealed_bytes <= limits.max_wire_bytes &&
+      sealed_nodes <= limits.max_nodes &&
+      native_model_invocation_scope_construction(
+        measured, sealed_bytes, count, boundary,
       )
+      is Some((retained, working)) else {
+      return Err(Encoding)
     }
-    @encode.end_array(writer)
-    @encode.key(writer, "provider_binding_cid")
-    @encode.string_value(
-      writer,
-      @publication.run_evidence_value_identity(provider),
+    match
+      @model.fund_prepared_model_invocation_scope(prepared, retained, working) {
+      Err(issue) => return Err(Model(@infer.Model(issue)))
+      Ok(_) => ()
+    }
+    let writer = @encode.writer(bytes, nodes, depth)
+    emit_native_model_invocation_scope(
+      writer, definition, prepared, input, count, provider, boundary,
     )
-    @encode.key(writer, "authorization_context")
-    @encode.begin_object(writer)
-    for
-      (key, value) in [
-        ("account_id", boundary.account_id),
-        ("configuration_cid", boundary.configuration_cid),
-        ("entry_id", boundary.entry_id),
-        ("principal", boundary.principal),
-        ("connection", boundary.connection),
-        ("resource", boundary.resource),
-        ("operation", "infer"),
-        ("boundary", "activation"),
-        ("context_cid", boundary.context_cid),
-      ] {
-      @encode.key(writer, key)
-      @encode.string_value(writer, value)
-    }
-    @encode.end_object(writer)
-    @encode.end_object(writer)
     @publication.seal_run_evidence_value(
       "model_invocation_scope",
       @encode.finish(writer),
-      16384,
-      1024,
-      20,
+      sealed_bytes,
+      sealed_nodes,
+      depth,
     ).map_err(issue => NativeClientMockModelIssue::Evidence(issue))
   } catch {
+    NativeMockModelStop(issue) => Err(issue)
     _ => Err(Encoding)
   }
 }
@@ -1119,7 +1157,7 @@ fn NativeClientMockModelWork::bind_prepared(
       provider_configuration_cid: configuration_cid,
     }
     let scope = mock_model_require(
-      native_mock_model_invocation_scope(
+      native_model_invocation_scope(
         self.definition,
         prepared,
         provider,

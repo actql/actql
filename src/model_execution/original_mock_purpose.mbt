@@ -186,6 +186,16 @@ fn check_original_mock_capacity(
     available_retained -= proof.retained
     available_execution -= proof.execution
   }
+  if state.invocation_scope_capacity is Some(scope) {
+    if scope.retained > available_retained {
+      return Err(Ledger(@resources.RetentionLimit))
+    }
+    if scope.execution > available_execution {
+      return Err(Ledger(@resources.ExecutionLimit))
+    }
+    available_retained -= scope.retained
+    available_execution -= scope.execution
+  }
   let quantities = if reserve_quantities {
     state.quantity_capacity
   } else {

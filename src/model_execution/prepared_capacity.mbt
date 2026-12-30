@@ -47,6 +47,12 @@ fn finish_prepared_model_capacity(
       Ok(_) => state.attempt_proof_capacity = None
     }
   }
+  if state.invocation_scope_capacity is Some(scope) {
+    match @resources.settle_capacity(state.ledger, scope.capacity) {
+      Err(issue) => return Err(Ledger(issue))
+      Ok(_) => state.invocation_scope_capacity = None
+    }
+  }
   if state.prepared_capacity is Some(reservation) {
     // The caller reaches here only after all original output uses and the
     // bounded physical cleanup have permitted retirement. Failure preserves

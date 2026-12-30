@@ -260,6 +260,19 @@ pub fn bind_prepared_model_scope(
     @publication.model_invocation_scope_cid(scope) {
     return Err(RequestIdentity)
   }
+  let state = value.owner.state
+  if state.invocation_scope_capacity is Some(funded) && funded.execution > 0L {
+    match
+      @resources.shrink_capacity_reservation(
+        state.ledger,
+        funded.capacity,
+        funded.retained,
+        0L,
+      ) {
+      Err(issue) => return Err(Ledger(issue))
+      Ok(_) => funded.execution = 0L
+    }
+  }
   value.scope = Some(scope)
   Ok(())
 }
@@ -578,4 +591,60 @@ pub fn retire_refused_model_raw_capture(value : ModelRawCaptureSave) -> Bool {
   }
   @bounded.request_cancel(owner.control) |> ignore
   true
+}
+
+///|
+priv struct ModelInvocationScopeCapacity {
+  capacity : @resources.CapacityReservation
+  retained : Int64
+  mut execution : Int64
+}
+
+///|
+/// Fund construction on this exact pre-Entry owner. The retained Scope and
+/// its scratch use the original Ledger, alongside its existing proof holds.
+pub fn fund_prepared_model_invocation_scope(
+  prepared : ModelPreparedCallSet,
+  retained : Int64,
+  working : Int64,
+) -> Result[Unit, ModelExecutionIssue] {
+  guard prepared_model_current(prepared) &&
+    prepared.scope is None &&
+    prepared.send_admission is BeforeFirstEntry else {
+    return Err(RequestIdentity)
+  }
+  reserve_original_model_invocation_scope(
+    prepared.owner.state,
+    retained,
+    working,
+  )
+}
+
+///|
+fn reserve_original_model_invocation_scope(
+  state : ModelState,
+  retained : Int64,
+  working : Int64,
+) -> Result[Unit, ModelExecutionIssue] {
+  guard state.invocation_scope_capacity is None &&
+    state.original_startup is Some(startup) &&
+    startup.used &&
+    physical_equal(startup.ledger, state.ledger) &&
+    state.prepared_capacity is Some(capacity) &&
+    physical_equal(capacity, startup.capacity) &&
+    retained > 0L &&
+    working >= retained else {
+    return Err(RequestIdentity)
+  }
+  check_original_mock_capacity(state, retained, working).bind(_ => {
+    @resources.reserve_capacity(state.ledger, retained, working)
+    .map_err(issue => Ledger(issue))
+    .map(capacity => {
+      state.invocation_scope_capacity = Some({
+        capacity,
+        retained,
+        execution: working,
+      })
+    })
+  })
 }

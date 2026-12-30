@@ -253,6 +253,7 @@ struct ModelState {
   mut original_startup : OriginalModelStartup?
   // Pre-send proof construction stays on this SAME Task Ledger through stop
   // and Store custody; cancellation cannot create a publication borrow.
+  mut invocation_scope_capacity : ModelInvocationScopeCapacity?
   mut attempt_proof_capacity : ModelAttemptProofCapacity?
   reservations : Map[Int32, @resources.Reservation]
   send_mask : Array[Bool]?
@@ -1237,6 +1238,7 @@ fn start_model_owned(
     ledger,
     prepared_capacity: capacity,
     original_startup,
+    invocation_scope_capacity: None,
     attempt_proof_capacity: None,
     reservations,
     send_mask: send_mask.map(mask => mask.copy()),

@@ -141,6 +141,8 @@ pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestI
 
 pub fn finish_model_content_bytes(ModelContentByteCheck) -> Result[ModelContentAdmission, ModelContentIssue]
 
+pub fn fund_prepared_model_invocation_scope(ModelPreparedCallSet, Int64, Int64) -> Result[Unit, ModelExecutionIssue]
+
 pub fn funded_stopped_model_attempt_count(ModelExecution) -> Int32?
 
 pub fn grow_original_model_publication_capacity(OriginalModelPublicationCapacity, ModelExecution, @run_publication_host.ClientInferCallScope, Int64, Int64) -> Result[Unit, ModelExecutionIssue]
