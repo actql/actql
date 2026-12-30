@@ -5,8 +5,8 @@ type EffectCaptureCustody
 pub fn Store::effect_capture_custody_construction(
   _self : Store,
   _wire : String,
-) -> PrivateEvidenceCustodyConstruction? {
-  None
+) -> Result[PrivateEvidenceCustodyConstruction, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
 }
 
 ///|

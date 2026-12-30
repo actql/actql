@@ -104,22 +104,22 @@ struct EffectCaptureCustody {
 pub fn Store::effect_capture_custody_construction(
   self : Store,
   wire : String,
-) -> PrivateEvidenceCustodyConstruction? {
-  guard !self.closed &&
-    !self.retiring &&
+) -> Result[PrivateEvidenceCustodyConstruction, NativePublicationStoreIssue] {
+  guard !self.closed && !self.retiring else { return Err(InvalidConfiguration) }
+  let layout = match
     private_evidence_custody_wire_construction(
       wire,
       self.private_record_evidence_extent(),
-    )
-    is Some(layout) else {
-    return None
+    ) {
+    Ok(layout) => layout
+    Err(issue) => return Err(issue)
   }
   if layout.envelope_bytes <= self.max_record_bytes {
-    Some(layout)
+    Ok(layout)
   } else if self.max_record_bytes >= effect_capture_parts_reference_bytes {
-    Some(effect_capture_parts_construction(layout, layout.envelope_bytes))
+    Ok(effect_capture_parts_construction(layout, layout.envelope_bytes))
   } else {
-    None
+    Err(InvalidConfiguration)
   }
 }
 
@@ -1793,7 +1793,7 @@ fn NativePublicationRead::effect_checkpoint_restore_construction(
       checkpoint.wire,
       self.private_record_evidence_extent(),
     )
-    is Some(checkpoint_layout) else {
+    is Ok(checkpoint_layout) else {
     return Err(InvalidConfiguration)
   }
   let a = continuation.retained

@@ -28,7 +28,7 @@ pub fn Store::private_evidence_custody_construction(
       wire,
       self.private_record_evidence_extent(),
     )
-    is Some(layout) &&
+    is Ok(layout) &&
     layout.envelope_bytes <= self.max_record_bytes else {
     return None
   }

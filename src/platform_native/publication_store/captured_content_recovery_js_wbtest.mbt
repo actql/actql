@@ -2165,8 +2165,11 @@ test "saved Effect Capture withholds authenticated material until the original R
     max_objects=3L,
     record_bytes=maximum.to_int64(),
     store => {
-      assert_true(store.effect_capture_custody_construction(wire) is Some(_))
-      assert_true(store.effect_capture_custody_construction(wire + " ") is None)
+      assert_true(store.effect_capture_custody_construction(wire) is Ok(_))
+      assert_true(
+        store.effect_capture_custody_construction(wire + " ")
+        is Err(Database(@sqlite.CapacityExceeded)),
+      )
       let child = prepare_private_effect_custody(
         store, holding, "effect_capture", semantic, wire, "effect_capture_custody",
         "effect-capture", "retired", crypto, key,
@@ -2401,7 +2404,10 @@ fn check_configured_private_capture_extent(
       record_bytes=maximum,
       payload_bytes=2L * record_bytes,
       store => {
-        assert_true(store.effect_capture_custody_construction(wire) is None)
+        assert_true(
+          store.effect_capture_custody_construction(wire)
+          is Err(Database(@sqlite.CapacityExceeded)),
+        )
         assert_true(prepare(store) is Err(PrivateEvidence(InvalidInput)))
         assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
         assert_true(

@@ -553,7 +553,7 @@ fn NativeLocalJournalCapture::prepare_private_store_children_construction(
 fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   self : NativeLocalJournalCapture,
   count : Int32,
-  layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction?,
+  layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction? raise NativeMockModelStop,
   additional_retained~ : Int64 = 0L,
   initial_workspace~ : Int64 = 0L,
   initial_block~ : Int64 = 0L,
@@ -588,7 +588,10 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     @resources.managed_reference_array_placement(12L + 3L * n),
   )
   for index in 0..<count {
-    guard layout_at(index) is Some(layout) &&
+    let quoted = layout_at(index) catch {
+      NativeMockModelStop(issue) => return Err(issue)
+    }
+    guard quoted is Some(layout) &&
       @execution.preparation_representation_cost(layout.retained) is Some(r) &&
       @execution.preparation_representation_cost(layout.workspace) is Some(e) &&
       @execution.checked_preparation_add_product(retained, r, 1L) is Some(next) else {

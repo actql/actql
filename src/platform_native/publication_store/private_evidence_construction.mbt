@@ -46,11 +46,16 @@ pub(all) struct PrivateEvidenceCustodyConstruction {
 fn private_evidence_custody_wire_construction(
   wire : String,
   extent : @publication.PrivateEvidenceExtent,
-) -> PrivateEvidenceCustodyConstruction? {
-  guard @scalar.admit_utf8_length(wire, extent.limit()) is Ok(bytes) else {
-    return None
+) -> Result[PrivateEvidenceCustodyConstruction, NativePublicationStoreIssue] {
+  let bytes = match @scalar.admit_utf8_length(wire, extent.limit()) {
+    Ok(bytes) => bytes
+    Err(LimitExceeded) => return Err(Database(@sqlite.CapacityExceeded))
+    Err(_) => return Err(InvalidConfiguration)
   }
-  private_evidence_custody_construction(bytes, extent)
+  guard private_evidence_custody_construction(bytes, extent) is Some(layout) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok(layout)
 }
 
 ///|

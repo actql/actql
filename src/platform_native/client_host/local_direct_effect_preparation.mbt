@@ -233,7 +233,10 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
         index => {
           match index {
             0 => Some(layout)
-            1 => store.effect_capture_custody_construction(capture_wire)
+            1 =>
+              store
+              .effect_capture_custody_construction(capture_wire)
+              .to_option()
             2 =>
               store.private_evidence_custody_construction(original.review_wire)
             _ =>
