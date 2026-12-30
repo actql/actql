@@ -60,7 +60,7 @@ test('Explorer static explanation uses one SDK read through the original authent
   const original = effectfulStaticExplanationFixture(), calls: unknown[] = [];
   const h = harness({client: {explain(input, options) {
     calls.push({input, options}); return structuredClone(original);
-  }, plan() {assert.fail('no separate Plan compilation');}, attach() {assert.fail('no Run');}}});
+  }, run() {assert.fail('no Run');}, attach() {assert.fail('no Run');}}});
   const input = {stages: []}, options = {maxNodes: 2000};
   assert.equal((await h.send('/api/read/static-explanation', {input, options})).status, 401);
   const browser = browserForGateway(h.gateway);
@@ -155,8 +155,7 @@ test('Explorer renders retained Saved Context from one attached Execution read',
     return {explainContext(options) {
       calls.push(['context', options]);
       return structuredClone(original);
-    }, explain() {assert.fail('no second Facts read');},
-    plan() {assert.fail('no second Plan read');}};
+    }, explain() {assert.fail('no second Plan or Facts read');}};
   }, explain() {assert.fail('no static explanation of current input');}}});
   t.after(() => h.gateway.close());
   assert.equal((await h.send('/api/read/run-explanation-context', {ref})).status, 401);
@@ -179,7 +178,7 @@ test('Explorer preserves authorized Saved absence and refuses a foreign original
     explanation: {state: 'not_projected'; reason: 'not_retained'}} = {version: 'actql-run-explanation-context-view/0.1', run_ref: structuredClone(ref),
     explanation: {state: 'not_projected', reason: 'not_retained'}};
   const h = harness({client: {attach() {return {explainContext: () => structuredClone(reply),
-    plan() {assert.fail('missing Context cannot trigger another read');}};}}});
+    explain() {assert.fail('missing Context cannot trigger another read');}};}}});
   t.after(() => h.gateway.close());
   const browser = browserForGateway(h.gateway);
   await browser.connect(h.gateway.issueBootstrap().bootstrap);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {gatewayLimits, startExplorerGateway} from './gateway.mjs';
 import {gatewayClient, harness, origin, ref, tick} from './gateway-test.fixture.mjs';
@@ -8,8 +9,10 @@ import {observationRef, runObservationFixture, ownerObservationFixture}
   from '../explorer-ui/run-observation.fixture.mjs';
 import {runExplanation, unprojectedRunExplanation}
   from '../../scripts/fixtures/explanation-facts-vectors.mjs';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import type {CancellationReference, Execution, RunReference} from '../sdk/index.mjs';
-import type {WireClientBodyByOperation, WireControlCommand} from '../client-wire/index.js';
+import type {WireClientBodyByOperation, WireControlCommand, WirePlanView, WireStaticExplanationView}
+  from '../client-wire/index.js';
 import {resumeControlOperationRef} from '../client-wire/index.mjs';
 import type {createExplorerBrowserSource as BrowserFactory} from './browser-source.d.ts';
 
@@ -18,6 +21,29 @@ type PresentationOptions = Parameters<Browser['runPresentation']>[1];
 type AqlSubmission = WireClientBodyByOperation['submit-intent'] &
   Pick<Extract<WireClientBodyByOperation['submit'], {kind: 'aql'}>, 'kind' | 'input'>;
 type LookupRef = WireClientBodyByOperation['lookup-submission']['submissionRef'];
+
+function gatewayStaticExplanation(plan: WirePlanView): WireStaticExplanationView {
+  const facts = {version: 'actql-explanation-facts/0.1', disclosure: 'structural',
+    program_definition_cid: plan.logical_map.program_definition_cid,
+    parameter_values_cid: `sha256:${'b'.repeat(64)}`, compiled_plan_cid: plan.compiled_plan_cid,
+    logical_map_cid: plan.logical_map.self_cid,
+    steps: plan.logical_map.steps.map(step => ({step_id: step.step_id, key: structuredClone(step.key), operator: step.operator,
+      input_ports: step.ports.filter(port => port.role === 'input').map(port => port.port_id),
+      output_ports: step.ports.filter(port => port.role === 'output').map(port => port.port_id),
+      meaning: {kind: 'not_projected', reason: 'operation_facts_not_projected'} as const})),
+  } as const;
+  return {version: 'actql-static-explanation/0.1', plan,
+    facts: {...facts, self_cid: `sha256:${createHash('sha256').update(canonicalText(facts)).digest('hex')}`},
+    context: {version: 'actql-explanation-context/0.1', disclosure: 'structural', binding: {
+      program_definition_cid: facts.program_definition_cid, parameter_values_cid: facts.parameter_values_cid,
+      compiled_plan_cid: facts.compiled_plan_cid, logical_map_cid: facts.logical_map_cid,
+      check_environment_cid: `sha256:${'c'.repeat(64)}`,
+    }, items: []}};
+}
+
+function savedGatewayPlan(run_ref: RunReference, plan_view: WirePlanView) {
+  return {...unprojectedRunExplanation, run_ref, plan_view};
+}
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
   assert(typeof input === 'string', 'Expected BrowserSource to send a URL string');
@@ -40,7 +66,7 @@ test('current observation endpoint reads only the same original Run and one Owne
     observeOwners(limits){calls.push(['owners',limits]);return ownerObservationFixture();},
     wait(){assert.fail('no execution wait');},cancel(){assert.fail('no control');},
     result(){assert.fail('no Result open');},
-  };},start(){assert.fail('no Run start');}}});
+  };},run(){assert.fail('no Run start');}}});
   assert.equal((await h.send('/api/read/observation',{ref:original})).status,401);
   const session=await h.connect();
   assert.equal((await h.read('observation',{ref:original,permission:true},session)).status,400);
@@ -254,8 +280,8 @@ test('direct Program launch uses only the existing static Plan Owner after sessi
   const view = gatewayLaunchPlanFixture();
   const h = harness({launchInput: input, client: {
     attach() {assert.fail('Program launch does not attach or start a Run');},
-    async plan(text, options) {calls.push([text, options]); return view;},
-    start() {assert.fail('no new Run');}, submit() {assert.fail('no submission');},
+    async explain(text, options) {calls.push([text, options]); return gatewayStaticExplanation(view);},
+    run() {assert.fail('no new Run');},
   }}); input.text = 'changed';
   assert.equal((await h.send('/api/read/launch', {})).status, 401);
   const session = await h.connect();
@@ -282,8 +308,8 @@ test('direct AQL launch preserves canonical and legacy format through the existi
     const calls: unknown[] = [], view = gatewayLaunchPlanFixture();
     const h = harness({launchInput: {kind: 'program', text: 'FROM rows', format}, client: {
       attach() {assert.fail('no Run attach');},
-      async plan(text, options) {calls.push([text, options]); return view;},
-      submit() {assert.fail('no submit');}, start() {assert.fail('no start');},
+      async explain(text, options) {calls.push([text, options]); return gatewayStaticExplanation(view);},
+      run() {assert.fail('no start');},
     }});
     const session = await h.connect();
     const reply = await h.read('launch', {}, session);
@@ -297,30 +323,29 @@ test('direct Run launch reads only the original saved map and never compiles a r
   const original = {...ref}, calls: unknown[] = [], view = gatewayLaunchPlanFixture();
   const h = harness({launchInput: {kind: 'run', ref: original}, client: {
     async attach(selected) {calls.push(['attach', selected]); return {
-      async plan() {calls.push(['run.plan']); return {
-        version: 'actql-run-plan-view/0.1', run_ref: {...ref}, plan_view: view};},
-    };}, plan() {assert.fail('no static replacement');}, start() {assert.fail('no new Run');},
+      async explain() {calls.push(['run.explain']); return savedGatewayPlan({...ref}, view);},
+    };}, explain() {assert.fail('no static replacement');}, run() {assert.fail('no new Run');},
   }});
   original.runDefinitionCid = `sha256:${'c'.repeat(64)}`;
   const session = await h.connect();
   const data = (await (await h.read('launch', {}, session)).json()).data;
   assert.equal(data.kind, 'run'); assert.deepEqual(data.originalPlan.runRef, ref);
   assert.equal(data.originalPlan.plan.logicalMapCid, view.logical_map.self_cid);
-  assert.deepEqual(calls, [['attach', ref], ['run.plan']]);
+  assert.deepEqual(calls, [['attach', ref], ['run.explain']]);
   const empty = harness(), emptySession = await empty.connect();
   assert.equal((await (await empty.read('launch', {}, emptySession)).json()).data, null);
   assert.deepEqual(empty.calls, []);
 });
 
 test('launch refuses invalid authoring without disclosing the file text or Host diagnostic', async () => {
-  const secret = 'private-file-fixture-not-a-program'; let plans = 0;
+  const secret = 'private-file-fixture-not-a-program'; let explanations = 0;
   const h = harness({launchInput: {kind: 'program', text: secret, format: 'program'}, client: {
-    attach() {assert.fail('no attach');}, plan() {plans++; assert.fail('invalid JSON is not admitted');},
+    attach() {assert.fail('no attach');}, explain() {explanations++; assert.fail('invalid JSON is not admitted');},
   }});
   const session = await h.connect(), reply = await h.read('launch', {}, session);
   assert.equal(reply.status, 502);
   assert.deepEqual(await reply.json(), {error: 'ExplorerReadUnavailable'});
-  assert.equal(plans, 0);
+  assert.equal(explanations, 0);
 });
 
 test('launch keeps missing and foreign original Run maps unavailable with no compiler fallback', async () => {
@@ -328,14 +353,13 @@ test('launch keeps missing and foreign original Run maps unavailable with no com
     const calls: unknown[] = [], view = gatewayLaunchPlanFixture();
     const h = harness({launchInput: {kind: 'run', ref}, client: {
       async attach(selected) {calls.push(['attach', selected]); return foreign ? {
-        async plan() {calls.push(['run.plan']); return {version: 'actql-run-plan-view/0.1',
-          run_ref: {...ref, namespaceId: 'foreign'}, plan_view: view};},
-      } : {};}, plan() {assert.fail('old maps cannot be repaired');},
+        async explain() {calls.push(['run.explain']); return savedGatewayPlan({...ref, namespaceId: 'foreign'}, view);},
+      } : {};}, explain() {assert.fail('old maps cannot be repaired');},
     }});
     const session = await h.connect(), reply = await h.read('launch', {}, session);
     assert.equal(reply.status, 409);
-    assert.deepEqual(await reply.json(), {error: foreign ? 'ExplorerInvalidRunPlan' : 'ExplorerCapabilityUnavailable'});
-    assert.deepEqual(calls, foreign ? [['attach', ref], ['run.plan']] : [['attach', ref]]);
+    assert.deepEqual(await reply.json(), {error: foreign ? 'ExplorerInvalidExplanation' : 'ExplorerCapabilityUnavailable'});
+    assert.deepEqual(calls, foreign ? [['attach', ref], ['run.explain']] : [['attach', ref]]);
   }
 });
 
@@ -398,7 +422,7 @@ test('Gateway explanation read keeps original session Origin CSRF and closed ref
     calls.push(['attach', selected]); return {explain(options) {
       calls.push(['explain', options]); return structuredClone(runExplanation);
     }};
-  }, plan() {assert.fail('no static repair');}, start() {assert.fail('no Run');}}});
+  }, explain() {assert.fail('no static repair');}, run() {assert.fail('no Run');}}});
   assert.equal((await h.send('/api/read/run-explanation', {ref: original})).status, 401);
   const session = await h.connect();
   for (const headers of [{'X-Actql-CSRF': ''}, {Origin: 'https://foreign.example'}]) {
@@ -423,8 +447,8 @@ test('Gateway explanation distinguishes authorized NotProjected from missing sup
         calls++;
         if (kind === 'denied') throw Object.assign(new Error('private Host diagnostic'), {status: 403});
         return structuredClone(unprojectedRunExplanation);
-      }, plan() {assert.fail('no legacy repair');}};
-    }}});
+      }};
+    }, explain() {assert.fail('no legacy repair');}}});
     const session = await h.connect();
     const response = await h.read('run-explanation', {ref: runExplanation.run_ref}, session);
     assert.equal(response.status, status);
@@ -930,9 +954,10 @@ test('Explorer starts Debug only from the current checked Plan for the same orig
         durability: 'durable', scopeRef: 'explorer-debug-start', capabilities: ['aql-document', 'debug-operation-boundaries'],
         submissionEpoch, limits: {maxReadWireBytes: 65536, maxRowWireBytes: 256, maxRowRetainedValueBytes: 512,
           maxRetainedValueBytes: 2048, maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
-      if (operation === 'plan') {
+      if (operation === 'static-explanation') {
         plans++;
-        return {...plan, capabilities: {...plan.capabilities, ...(admitted ? {debug_entry: true} : {})}};
+        return gatewayStaticExplanation({...plan,
+          capabilities: {...plan.capabilities, ...(admitted ? {debug_entry: true} : {})}});
       }
       assert.equal(operation, 'submit-intent');
       assert('submissionRef' in body && 'intentCid' in body && 'kind' in body && body.kind === 'aql');
@@ -979,8 +1004,7 @@ test('Explorer starts Debug only from the current checked Plan for the same orig
 test('browser original Plan and observation reads refuse a foreign Run reply', async () => {
   const h = harness({client: {async attach(original) {
     assert.deepEqual(original, ref);
-    return {plan() {return {version: 'actql-run-plan-view/0.1', run_ref: ref,
-      plan_view: gatewayLaunchPlanFixture()};}, inspect() {
+    return {explain() {return savedGatewayPlan(ref, gatewayLaunchPlanFixture());}, inspect() {
       return {...runObservationFixture(), run_ref: ref};
     }};
   }}});
