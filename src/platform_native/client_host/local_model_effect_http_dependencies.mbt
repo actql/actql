@@ -24,14 +24,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
     }) else {
     refuse_model_effect_input("LocalOriginalModelDependencyUnavailable")
   }
-  let fund = quote => {
-    @local.reserve_effect_unit_publication_capacity(
+  let funding = match
+    @local.effect_model_dependency_funding(
       run,
       self._retained_plan,
       self.first.request,
-      quote,
-    )
-    is Ok(_)
+    ) {
+    Err(issue) =>
+      raise NativeLocalFileEffectModelIssue::Work(Start(InstalledRun(issue)))
+    Ok(value) => value
   }
   let (inputs, completions) = ports.with_request(journal, () => {
     let count = pending.policy.declarations.length().to_int64()
@@ -52,10 +53,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
         },
       ])
       is Some(inventory) &&
-      @execution.preparation_representation_cost(inventory) is Some(bytes) &&
-      @execution.execution_capacity(bytes, bytes) is Some(quote) &&
-      fund(quote) else {
+      @execution.preparation_representation_cost(inventory) is Some(bytes) else {
       raise NativeLocalFileEffectModelIssue::Work(Original(ConfigurationLimit))
+    }
+    if funding.reserve(bytes, bytes) is Err(issue) {
+      raise NativeLocalFileEffectModelIssue::Work(
+        model_dependency_funding_issue(issue),
+      )
     }
     let occurrence = work.graph.occurrence
     let declared = ordinal => {
@@ -79,7 +83,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
           declared,
           @strategy.captured_effect_run_dag(captured),
           borrowed,
-          fund,
+          funding,
         ),
       ),
       models.map(model => model.effect_model_output),
@@ -98,18 +102,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   ports.with_request(journal, () => {
     require_model_effect_step(
       work.finish_model_output_dependencies_after_original_read(
-        models,
-        completions,
-        inputs,
-        fund,
-        capacity => {
-          @execution.execution_capacity(
-            0L,
-            @execution.execution_capacity_execution_bytes(capacity),
-          )
-          .map(fund)
-          .unwrap_or(false)
-        },
+        models, completions, inputs, funding,
       ),
     )
   })

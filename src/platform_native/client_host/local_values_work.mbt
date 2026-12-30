@@ -552,7 +552,7 @@ fn prepare_native_client_local_values_work(
               work.require_current() is Ok(_) &&
               publisher.current()
             },
-            capacity => work.fund_model_content(capacity),
+            capacity => work.fund_terminal_model_content(capacity),
             retain,
           )
         }),
@@ -589,10 +589,15 @@ fn prepare_native_client_local_values_work(
 }
 
 ///|
-fn NativeClientValuesWork::fund_model_content(
+fn NativeClientValuesWork::original_prepared_capacity(
   self : Self,
-  capacity : @execution.ExecutionCapacity,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
+) -> Result[
+  (
+    @resources.PreparedRunAdmission[@host.PreparedClientProgram],
+    @resources.Ledger,
+  ),
+  NativeClientSourceWorkIssue,
+] {
   let ledger = @strategy.captured_dag_ledger(self.run)
   guard self.managed is Some(owner) &&
     @local.installed_managed_preparation_admission_original(
@@ -602,6 +607,38 @@ fn NativeClientValuesWork::fund_model_content(
     )
     is Some(admission) else {
     return Err(OriginalRunNotCurrent)
+  }
+  Ok((admission, ledger))
+}
+
+///|
+fn NativeClientValuesWork::model_dependency_funding(
+  self : Self,
+) -> Result[
+  @resources.PreparationDependencyFunding[@host.PreparedClientProgram],
+  NativeClientSourceWorkIssue,
+] {
+  self
+  .original_prepared_capacity()
+  .bind(pair => {
+    let (admission, ledger) = pair
+    @resources.prepared_run_native_dependency_funding(
+      admission,
+      self.prepared,
+      ledger,
+    ).map_err(issue => InstalledRun(@local.Resource(issue)))
+  })
+}
+
+///|
+// This quote coexists with the still-live terminal generator and writer.
+fn NativeClientValuesWork::fund_terminal_model_content(
+  self : Self,
+  capacity : @execution.ExecutionCapacity,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let (admission, ledger) = match self.original_prepared_capacity() {
+    Ok(pair) => pair
+    Err(issue) => return Err(issue)
   }
   let (retained, execution) = match
     @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {

@@ -69,8 +69,7 @@ pub(all) struct NativeWholeModelResults {
     NativeWholeModelResultInputs,
     @strategy.CapturedDAG,
     @strategy.CapturedManagedRelationRead?,
-    (@execution.ExecutionCapacity) -> Bool,
-    (@execution.ExecutionCapacity) -> Bool,
+    @resources.PreparationDependencyFunding[@host.PreparedClientProgram],
   ) -> Bool
 }
 
@@ -181,14 +180,64 @@ fn retire_native_whole_model_producers(
 
 ///|
 priv struct NativeWholeModelProducerFunding {
-  retain : (@execution.ExecutionCapacity) -> Bool
-  cover : (@execution.ExecutionCapacity) -> Bool
+  work : NativeClientRelationFileWork
+  backing : @resources.PreparationDependencyFunding[@host.PreparedClientProgram]
+  failure : Ref[NativeClientSourceWorkIssue?]
 }
 
 ///|
-// Keep the first typed backing/currentness refusal for the outer File Work.
-// Retained bodies accumulate; a finished synchronous constructor contributes
-// only its retained extent to the next phase, in addition to the prior Work.
+// Keep the producer's Source/Run fence around the existing physical resize.
+fn NativeWholeModelProducerFunding::reserve(
+  self : Self,
+  retained : Int64,
+  execution : Int64,
+) -> Bool {
+  if self.failure.val is Some(_) {
+    return false
+  }
+  if self.work.require_current() is Err(issue) {
+    self.failure.val = Some(issue)
+    return false
+  }
+  if self.backing.reserve(retained, execution) is Err(issue) {
+    self.failure.val = Some(
+      match issue {
+        InvalidExtent => Configuration
+        Resource(resource) => InstalledRun(@local.Resource(Resource(resource)))
+        _ => InstalledRun(@local.Resource(Unavailable))
+      },
+    )
+    return false
+  }
+  match self.work.require_current() {
+    Ok(_) => true
+    Err(issue) => {
+      self.failure.val = Some(issue)
+      false
+    }
+  }
+}
+
+///|
+fn NativeWholeModelProducerFunding::retain(
+  self : Self,
+  capacity : @execution.ExecutionCapacity,
+) -> Bool {
+  self.reserve(
+    @execution.execution_capacity_retained_bytes(capacity),
+    @execution.execution_capacity_execution_bytes(capacity),
+  )
+}
+
+///|
+fn NativeWholeModelProducerFunding::cover(
+  self : Self,
+  capacity : @execution.ExecutionCapacity,
+) -> Bool {
+  self.reserve(0L, @execution.execution_capacity_execution_bytes(capacity))
+}
+
+///|
 fn NativeClientRelationFileWork::whole_model_producer_funding(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
@@ -204,117 +253,24 @@ fn NativeClientRelationFileWork::whole_model_producer_funding(
     return None
   }
   let ledger = @strategy.captured_dag_ledger(self.run.unwrap())
-  let (base_r, base_e) = match
-    @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
+  let backing = match
+    @resources.prepared_run_native_dependency_funding(
+      admission,
+      self.prepared,
+      ledger,
+    ) {
     Ok(value) => value
     Err(issue) => {
       failure.val = Some(InstalledRun(@local.Resource(issue)))
       return None
     }
   }
-  let controls = @execution.execution_capacity_retained_bytes(initial)
-  guard @execution.checked_preparation_add_product(base_r, controls, 1L)
-    is Some(initial_r) &&
-    @execution.checked_preparation_add_product(
-      base_e,
-      @execution.execution_capacity_execution_bytes(initial),
-      1L,
-    )
-    is Some(initial_e) else {
-    return None
+  let funding = { work: self, backing, failure, }
+  if funding.retain(initial) {
+    Some(funding)
+  } else {
+    None
   }
-  match
-    @resources.grow_prepared_run_native_work_capacity(
-      admission,
-      self.prepared,
-      ledger,
-      initial_r,
-      initial_e,
-    ) {
-    Err(issue) => {
-      failure.val = Some(InstalledRun(@local.Resource(issue)))
-      return None
-    }
-    Ok(_) => ()
-  }
-  let held = Ref(controls)
-  let retained_peak = Ref(initial_r)
-  let execution_peak = Ref(initial_e)
-  let reserve = (capacity, keep) => {
-    if failure.val is Some(_) {
-      return false
-    }
-    match self.require_current() {
-      Err(issue) => {
-        failure.val = Some(issue)
-        return false
-      }
-      Ok(_) => ()
-    }
-    guard @execution.checked_preparation_add_product(
-        held.val,
-        @execution.execution_capacity_retained_bytes(capacity),
-        1L,
-      )
-      is Some(next) &&
-      @execution.checked_preparation_add_product(base_r, next, 1L)
-      is Some(retained) &&
-      @execution.checked_preparation_add_product(base_e, held.val, 1L)
-      is Some(previous) &&
-      @execution.checked_preparation_add_product(
-        previous,
-        @execution.execution_capacity_execution_bytes(capacity),
-        1L,
-      )
-      is Some(executing) else {
-      failure.val = Some(Configuration)
-      return false
-    }
-    let retained = Int64::max(retained_peak.val, retained)
-    let executing = Int64::max(execution_peak.val, executing)
-    // The quote includes every live producer loan. Source snapshot scratch
-    // can have already secured this extent on the same prepared Work.
-    let (current_retained, current_execution) = match
-      @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
-      Ok(value) => value
-      Err(issue) => {
-        failure.val = Some(InstalledRun(@local.Resource(issue)))
-        return false
-      }
-    }
-    if retained > current_retained || executing > current_execution {
-      match
-        @resources.grow_prepared_run_native_work_capacity(
-          admission,
-          self.prepared,
-          ledger,
-          Int64::max(retained, current_retained),
-          Int64::max(executing, current_execution),
-        ) {
-        Err(issue) => {
-          failure.val = Some(InstalledRun(@local.Resource(issue)))
-          return false
-        }
-        Ok(_) => ()
-      }
-    }
-    if keep {
-      held.val = next
-    }
-    retained_peak.val = retained
-    execution_peak.val = executing
-    match self.require_current() {
-      Err(issue) => {
-        failure.val = Some(issue)
-        false
-      }
-      Ok(_) => true
-    }
-  }
-  Some({
-    retain: value => reserve(value, true),
-    cover: value => reserve(value, false),
-  })
 }
 
 ///|
@@ -406,7 +362,7 @@ fn NativeClientRelationFileWork::whole_model_outcome(
       retain_body=false,
     )
     is Some(start) &&
-    (funding.cover)(start) else {
+    funding.cover(start) else {
     return Err(FileWorkControlQuote)
   }
   let scan = match
@@ -426,7 +382,7 @@ fn NativeClientRelationFileWork::whole_model_outcome(
         scan,
       )
       is Some(frame) &&
-      (funding.cover)(frame) else {
+      funding.cover(frame) else {
       return Err(FileWorkControlQuote)
     }
     let finished = match
@@ -443,7 +399,7 @@ fn NativeClientRelationFileWork::whole_model_outcome(
           scan,
         )
         is Some(finish) &&
-        (funding.cover)(finish) else {
+        funding.cover(finish) else {
         return Err(FileWorkControlQuote)
       }
       let receipt = match
@@ -454,7 +410,7 @@ fn NativeClientRelationFileWork::whole_model_outcome(
       producer.outcome = Some(receipt)
       guard @execution.completed_relation_export_retained_capacity(receipt)
         is Some(capacity) &&
-        (funding.retain)(capacity) else {
+        funding.retain(capacity) else {
         return Err(FileWorkControlQuote)
       }
       return Ok(receipt)
@@ -525,7 +481,7 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
       65536,
       8192,
       64,
-      funding.retain,
+      capacity => funding.retain(capacity),
       fund_original,
       fund_body,
     ).map_err(issue => {
@@ -579,7 +535,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
   guard cached[unit] is None &&
     (configuration.scope)(modeled.unwrap_or(receiver)) is Some(scope) &&
     native_whole_producer_controls(count) is Some(controls) &&
-    (funding.retain)(controls) &&
+    funding.retain(controls) &&
     @strategy.pin_captured_completed_unit_results(
       self.run.unwrap(),
       unit,
@@ -608,7 +564,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
       index,
       quantum,
       max_rounds,
-      funding.retain,
+      capacity => funding.retain(capacity),
     )
     .map(value => {
       producer.results.push(value)
@@ -625,7 +581,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
       original_cid,
       workspace.val.unwrap_or(0L),
     )
-    .map(funding.retain)
+    .map(capacity => funding.retain(capacity))
     .unwrap_or(false)
   }
   let fund_sources = (length : Int32) => {
@@ -642,7 +598,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
           64,
         )
         is Some(frame) &&
-        (funding.retain)(frame) else {
+        funding.retain(frame) else {
         return false
       }
       workspace.val = Some(
@@ -911,8 +867,7 @@ fn NativeClientRelationFileWork::stage_whole_model_results(
         selected_results,
         run,
         selected.borrow_predecessors(run, task),
-        funding.retain,
-        funding.cover,
+        funding.backing,
       ) {
       return Err(native_whole_model_binding_issue(ReceiverRetain))
     }

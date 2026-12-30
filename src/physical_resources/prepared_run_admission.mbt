@@ -84,6 +84,18 @@ fn[P] prepared_run_native_body(
 }
 
 ///|
+/// Lend the existing admitted Run body for sequential dependency work.
+pub fn[P] prepared_run_native_dependency_funding(
+  value : PreparedRunAdmission[P],
+  prepared : P,
+  ledger : Ledger,
+) -> Result[PreparationDependencyFunding[P], ImportedChildLedgerIssue] {
+  prepared_run_native_body(value, prepared, ledger).map(holder => {
+    preparation_dependency_funding(holder, prepared)
+  })
+}
+
+///|
 /// Exact original running-body debit, not free space or a new allowance. This
 /// immutable Native projection observes no external current callback.
 pub fn[P] prepared_run_native_capacity(

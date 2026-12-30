@@ -1085,6 +1085,21 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
 }
 
 ///|
+/// Lend the current Effect's existing Run body from the same publication owner.
+pub fn effect_model_dependency_funding(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[
+  @resources.PreparationDependencyFunding[ClientInstalledEffectManagedPlan],
+  ClientInstalledManagedRunIssue,
+] {
+  effect_unit_publication_body(value, plan, request).map(holder => {
+    @resources.preparation_dependency_funding(holder, plan)
+  })
+}
+
+///|
 pub fn reserve_effect_unit_publication_capacity(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
@@ -1095,33 +1110,14 @@ pub fn reserve_effect_unit_publication_capacity(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (r, e) = match
-    @resources.preparation_body_borrow_reserved_extents(holder) {
-    Ok(value) => value
-    Err(issue) => return Err(Preparation(issue))
-  }
-  guard @execution.checked_preparation_add_product(
-      r,
-      @execution.execution_capacity_retained_bytes(capacity),
-      1L,
-    )
-    is Some(next_r) &&
-    @execution.checked_preparation_add_product(
-      r,
-      @execution.execution_capacity_execution_bytes(capacity),
-      1L,
-    )
-    is Some(next_e) else {
-    return Err(InsufficientCapacity)
-  }
+  let funding = @resources.preparation_dependency_funding(holder, plan)
   match
-    @resources.reserve_preparation_publication_phase(
-      holder,
-      plan,
-      next_r,
-      Int64::max(e, next_e),
+    funding.reserve(
+      @execution.execution_capacity_retained_bytes(capacity),
+      @execution.execution_capacity_execution_bytes(capacity),
     ) {
     Ok(_) => ()
+    Err(InvalidExtent) => return Err(InsufficientCapacity)
     Err(issue) => return Err(Preparation(issue))
   }
   guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&

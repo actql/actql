@@ -185,13 +185,13 @@ type NativeModelDependencyInputs = Array[NativeModelDependencyInput]
 ///|
 // Capture all real receiver ports before lending the original Journal Read.
 // Its saved settlement check does not dispatch an input borrow callback.
-fn NativeClientMockModelWork::prepare_model_dependency_inputs(
+fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
   self : Self,
   works : Array[NativeClientMockModelWork],
   declared : (Int32) -> NativeModelDependencyInput?,
   dag : @strategy.CapturedDAG,
   borrow_managed : @strategy.CapturedManagedRelationRead?,
-  fund : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[NativeModelDependencyInputs, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) else {
     return Err(Egress(ForeignOwner))
@@ -205,10 +205,12 @@ fn NativeClientMockModelWork::prepare_model_dependency_inputs(
       reference_slots: array.reference_slots + 5L * count,
       scalar_words: array.scalar_words + count,
     })
-    is Some(bytes) &&
-    @execution.execution_capacity(bytes, bytes) is Some(capacity) &&
-    fund(capacity) else {
+    is Some(bytes) else {
     return Err(Original(ConfigurationLimit))
+  }
+  match funding.reserve(bytes, bytes) {
+    Err(issue) => return Err(model_dependency_funding_issue(issue))
+    Ok(_) => ()
   }
   let inputs = Array(capacity=pending.policy.declarations.length())
   for declaration in pending.policy.declarations {
@@ -502,7 +504,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
 ///|
 /// Values and captured File Work use the same original scheduled Read to
 /// authenticate the settled producer, then return to their own funded Compute.
-fn NativeClientMockModelWork::stage_model_output_dependencies(
+fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
   self : Self,
   operation : NativeLocalStoreOperation,
   works : Array[NativeClientMockModelWork],
@@ -511,11 +513,10 @@ fn NativeClientMockModelWork::stage_model_output_dependencies(
   dag : @strategy.CapturedDAG,
   borrow : @strategy.CapturedManagedRelationRead?,
   store : @publication_store.Store?,
-  fund : (@execution.ExecutionCapacity) -> Bool,
-  cover : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self
-  .prepare_model_dependency_inputs(works, declared, dag, borrow, fund)
+  .prepare_model_dependency_inputs(works, declared, dag, borrow, funding)
   .bind(originals => {
     self
     .with_scheduled_model_original_read(
@@ -532,7 +533,7 @@ fn NativeClientMockModelWork::stage_model_output_dependencies(
     )
     .bind(_ => {
       self.finish_model_output_dependencies_after_original_read(
-        works, completions, originals, fund, cover,
+        works, completions, originals, funding,
       )
     })
   })
@@ -557,13 +558,12 @@ fn NativeClientMockModelWork::model_dependency_boundaries_current(
 /// The real retained File Sources can be observed once the original Compute
 /// has resumed. Resolve exactly the already authenticated producers and
 /// staged Readers here, before the receiving task registers or opens.
-fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
+fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
-  fund : (@execution.ExecutionCapacity) -> Bool,
-  cover : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) &&
     self.output_dependencies is Some(staged) &&
@@ -584,17 +584,21 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
       count,
       in_read=false,
     )
-    is Some((bytes, _)) &&
-    @execution.execution_capacity(bytes, bytes) is Some(quote) &&
-    fund(quote) else {
+    is Some((bytes, _)) else {
     return Err(Original(ConfigurationLimit))
+  }
+  match funding.reserve(bytes, bytes) {
+    Err(issue) => return Err(model_dependency_funding_issue(issue))
+    Ok(_) => ()
   }
   guard self.model_dependency_boundaries_current(pending) &&
     self.output_dependencies is Some(current) &&
     physical_equal(current, staged) else {
     return Err(Egress(ForeignOwner))
   }
-  let resolved = self.resolve_model_output_dependencies(pending, staged, cover)
+  let resolved = self.resolve_model_output_dependencies(
+    pending, staged, funding,
+  )
   guard resolved is Ok(egress) else { return resolved.map(_ => ()) }
   guard self.model_dependency_boundaries_current(pending) &&
     self.output_dependencies is Some(current) &&
@@ -608,11 +612,11 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
 }
 
 ///|
-fn NativeClientMockModelWork::resolve_model_output_dependencies(
+fn[P] NativeClientMockModelWork::resolve_model_output_dependencies(
   self : Self,
   pending : NativeModelPendingEgress,
   staged : NativeRetainedModelDependencies,
-  fund : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
   let members = Array(capacity=staged.ports.length())
   for port in staged.ports {
@@ -624,7 +628,7 @@ fn NativeClientMockModelWork::resolve_model_output_dependencies(
       return Err(Egress(ForeignOwner))
     }
     let (reader, proof, classification) = match
-      self.resolve_model_output_dependency(port, fund) {
+      self.resolve_model_output_dependency(port, funding) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -644,10 +648,10 @@ fn NativeClientMockModelWork::resolve_model_output_dependencies(
 }
 
 ///|
-fn NativeClientMockModelWork::resolve_model_output_dependency(
+fn[P] NativeClientMockModelWork::resolve_model_output_dependency(
   self : Self,
   port : NativeRetainedModelDependencyPort,
-  fund : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[
   (
     @infer.ModelDependencyReader,
@@ -748,7 +752,8 @@ fn NativeClientMockModelWork::resolve_model_output_dependency(
           limits.output_rows,
           limits.output_values,
           limits.identity,
-          fund,
+          funding,
+          0L,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -768,11 +773,8 @@ fn NativeClientMockModelWork::resolve_model_output_dependency(
             limits.identity.rows,
             limits.input.rows.output_values,
             limits.identity,
-            frame => {
-              @execution.add_execution_capacity(held, frame)
-              .map(fund)
-              .unwrap_or(false)
-            },
+            funding,
+            @execution.execution_capacity_execution_bytes(held),
           ) {
           Ok(value) => Some(value)
           Err(issue) => return Err(issue)
@@ -1212,25 +1214,60 @@ fn native_model_http_output_is_used(
 }
 
 ///|
+fn model_dependency_funding_issue(
+  issue : @resources.PreparationCapacityIssue,
+) -> NativeClientMockModelIssue {
+  match issue {
+    InvalidExtent => Original(ConfigurationLimit)
+    _ => Start(InstalledRun(@local.Preparation(issue)))
+  }
+}
+
+///|
+fn[P] cover_model_dependency_scan(
+  funding : @resources.PreparationDependencyFunding[P],
+  coexisting_execution : Int64,
+  capacity : @execution.ExecutionCapacity?,
+) -> Result[@execution.ExecutionCapacity, NativeClientMockModelIssue] {
+  guard capacity is Some(capacity) &&
+    @execution.checked_preparation_add_product(
+      coexisting_execution,
+      @execution.execution_capacity_execution_bytes(capacity),
+      1L,
+    )
+    is Some(execution) else {
+    return Err(Original(ConfigurationLimit))
+  }
+  funding
+  .reserve(0L, execution)
+  .map(_ => capacity)
+  .map_err(model_dependency_funding_issue)
+}
+
+///|
 // Scan the actual immutable completion with its original Model identity
 // limits. Temporary construction is covered before each scanner operation.
-fn scan_model_dependency_output(
+fn[P] scan_model_dependency_output(
   output : @execution.CompletedOutput,
   rows : Int32,
   values : @execution.ValueLimits,
   identity : @infer.IdentityLimits,
-  fund : (@execution.ExecutionCapacity) -> Bool,
+  funding : @resources.PreparationDependencyFunding[P],
+  coexisting_execution : Int64,
 ) -> Result[
   @execution.CompletedRelationExportReceipt,
   NativeClientMockModelIssue,
 ] {
-  guard @execution.completed_relation_identity_scan_start_construction_capacity(
-      output,
-      retain_body=false,
+  if cover_model_dependency_scan(
+      funding,
+      coexisting_execution,
+      @execution.completed_relation_identity_scan_start_construction_capacity(
+        output,
+        retain_body=false,
+      ),
     )
-    is Some(start) &&
-    fund(start) else {
-    return Err(Original(ConfigurationLimit))
+    is Err(issue) {
+    return Err(issue)
   }
   let scan = match
     @execution.start_completed_relation_identity_scan(
@@ -1250,12 +1287,16 @@ fn scan_model_dependency_output(
   }
   defer @execution.cancel_completed_relation_identity_scan(scan) |> ignore
   while true {
-    guard @execution.completed_relation_identity_scan_next_construction_capacity(
-        scan,
-      )
-      is Some(frame) &&
-      fund(frame) else {
-      return Err(Original(ConfigurationLimit))
+    let frame = match
+      cover_model_dependency_scan(
+        funding,
+        coexisting_execution,
+        @execution.completed_relation_identity_scan_next_construction_capacity(
+          scan,
+        ),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     match
       @execution.advance_completed_relation_identity_scan(
@@ -1268,12 +1309,15 @@ fn scan_model_dependency_output(
       Err(issue) => return Err(Model(@infer.IdentityExport(issue)))
     }
   }
-  guard @execution.completed_relation_identity_scan_next_construction_capacity(
-      scan,
+  if cover_model_dependency_scan(
+      funding,
+      coexisting_execution,
+      @execution.completed_relation_identity_scan_next_construction_capacity(
+        scan,
+      ),
     )
-    is Some(finish) &&
-    fund(finish) else {
-    return Err(Original(ConfigurationLimit))
+    is Err(issue) {
+    return Err(issue)
   }
   @execution.finish_completed_relation_identity_scan(scan).map_err(issue => {
     Model(@infer.IdentityExport(issue))

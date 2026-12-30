@@ -784,6 +784,14 @@ test "upstream Unit publication grows the same adopted Plan once and preserves c
     @resources.ledger_usage(parent.ledger).live_reservations,
     used.live_reservations,
   )
+  let funding = effect_model_dependency_funding(run, plan, request).unwrap()
+  let current = @resources.preparation_body_borrow_reserved_extents(body).unwrap()
+  funding.reserve(9L, 42L).unwrap()
+  funding.reserve(0L, 14L).unwrap()
+  assert_eq(
+    @resources.preparation_body_borrow_reserved_extents(body),
+    Ok((current.0 + 9L, Int64::max(current.1, current.0 + 42L))),
+  )
   let calls = currents.val
   let (foreign_parent, _, foreign_plan, foreign_request, foreign_construction) = request_effect_model_plan_fixture()
   assert_true(

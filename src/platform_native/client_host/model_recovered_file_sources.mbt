@@ -1050,7 +1050,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       .map(work => work.requires_model_output_dependencies())
       .unwrap_or(false)
     },
-    retain: (task, inputs, dag, borrowed, fund, cover) => {
+    retain: (task, inputs, dag, borrowed, funding) => {
       guard reads.model_index_for_task(task) is Ok(Some(index)) &&
         works.get(index) is Some(work) else {
         return false
@@ -1067,8 +1067,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           dag,
           borrowed,
           None,
-          fund,
-          cover,
+          funding,
         )
         if staged is Err(issue) {
           retain_issue(issue)

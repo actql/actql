@@ -860,32 +860,21 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
           }
           let original = original_tasks.work
           let dag = original.run
-          let mut covered = 0L
-          work.stage_model_output_dependencies(
-            operation,
-            works,
-            reads.completions(),
-            _ => None,
-            dag,
-            original_tasks.tasks.borrow_original_predecessors(dag),
-            decision_store,
-            capacity => original.fund_model_content(capacity) is Ok(_),
-            capacity => {
-              let requested = @execution.execution_capacity_execution_bytes(
-                capacity,
-              )
-              if requested <= covered {
-                return original.require_current() is Ok(_)
-              }
-              guard @execution.execution_capacity(0L, requested - covered)
-                is Some(delta) &&
-                original.fund_model_content(delta) is Ok(_) else {
-                return false
-              }
-              covered = requested
-              true
-            },
-          )
+          original
+          .model_dependency_funding()
+          .map_err(issue => NativeClientMockModelIssue::Start(issue))
+          .bind(funding => {
+            work.stage_model_output_dependencies(
+              operation,
+              works,
+              reads.completions(),
+              _ => None,
+              dag,
+              original_tasks.tasks.borrow_original_predecessors(dag),
+              decision_store,
+              funding,
+            )
+          })
         },
         after_commit=debug_start.map(driver => {
           async fn(_) noraise { driver.after_commit() }
