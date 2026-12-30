@@ -262,7 +262,8 @@ if (outcome.outcome === 'completed' && outcome.report.verdict === 'verified') {
 }
 ```
 
-`plan()` returns the plan `actql explain` prints, as data.
+Read the static plan with `(await client.explain(input, options)).plan`.
+For a saved Run, use `(await execution.explain()).plan_view`.
 
 Reading a file's content, creating one with `SERIALIZE` and collecting a
 Result are three different things; [Working with files](../authoring.md#working-with-files)

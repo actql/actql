@@ -4,8 +4,7 @@ In ten minutes you will run a Program that reads accounts from Salesforce and
 usage data from Snowflake, asks an LLM which accounts are at risk of churning,
 stops for approval, and writes the answer back to Salesforce — all against
 mock systems, so nothing real is touched and no credentials are needed. You
-will do it from the CLI first, then from TypeScript. The Python form below is
-target behavior, with its current API limitation noted separately.
+will do it from the CLI first, then from TypeScript.
 
 Install the CLI first ([Install](install.md)):
 
@@ -315,8 +314,7 @@ with nothing written.
 ## 6. The same from your application
 
 The CLI is one way to drive a Run. The Node example below uses `@actql/node`
-inside your application, with no server to run. The Python target form is
-noted separately.
+inside your application, with no server to run.
 
 Use a separate state directory for each embedded Host. The Node example uses
 `.actql-node`, while the CLI project uses `.actql`. These are independent Runs;
@@ -334,31 +332,17 @@ try {
   const execution = await client.run(source, {format: 'aql', stopBefore: 'commit'});
   const state = await execution.wait();
   console.log(state.status); // 'waiting_checkpoint'
-  await client.approve(state.checkpoint.id);
+  await execution.approve(state.checkpoint.id);
   console.log((await execution.wait()).status); // 'succeeded'
 } finally {
   await client.close();
 }
 ```
 
-Python (target example):
-
-The current installed Local entry is `actql.open(state_dir=...)`; it does not
-expose the `connect(mode=..., installation=..., profile=...)` form shown below.
-This mock approval example is therefore target behavior, not a runnable
-current Python configuration.
-
-```python
-import actql
-
-with actql.connect(mode="local", installation=".actql-python", profile="mock") as client:
-    source = open("churn-risk.aql").read()
-    execution = client.start_source(source, format="aql", stop_before="commit")
-    state = execution.wait()
-    print(state.status)  # "waiting_checkpoint"
-    client.approve(state.checkpoint.id)
-    print(execution.wait().status)  # "succeeded"
-```
+The [Python SDK](../guides/python.md) connects to an existing HTTPS Host.
+Use `client.run(source, format="aql", stop_before="commit")` on a Host
+configured for this Program. Review the specific Checkpoint before calling
+`execution.approve(checkpoint_id)`.
 
 Each example starts its own Run and Checkpoint. Local state has one owning
 Host at a time; choosing the same directory does not connect another process

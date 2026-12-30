@@ -13,7 +13,7 @@ from actql_sdk import AsyncClient
 async def execute(endpoint, token):
     async with await AsyncClient.connect(endpoint, token) as client:
         original = client.new_submission()
-        run = await client.start_source(
+        run = await client.run(
             "SELECT 1 AS n", format="sql", submission_ref=original)
         state = await run.wait()
         if state["status"] == "succeeded":
@@ -28,13 +28,13 @@ from actql_sdk import Client
 
 with Client.connect(endpoint, token) as client:
     original = client.new_submission()
-    run = client.start_source("SELECT 1 AS n", format="sql", submission_ref=original)
+    run = client.run("SELECT 1 AS n", format="sql", submission_ref=original)
     if run.wait()["status"] == "succeeded":
         rows = run.result("answer").all(max_rows=10)
 ```
 
-Call `start(program, submission_ref=original)` for a structured Program, or
-`start_source(text, format="aql-text", submission_ref=original)` for supported
+Call `run(program, submission_ref=original)` for a structured Program, or
+`run(text, format="aql-text", submission_ref=original)` for supported
 AQL. Submission parameters use the `parameters` argument. Host support and
 current authorization determine admission; submitting is not a substitute for
 non-executing `check`.

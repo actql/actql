@@ -45,7 +45,7 @@ from actql_sdk import Client
 
 with Client.connect(endpoint, token) as client:
     original = client.new_submission()
-    execution = client.start_source(
+    execution = client.run(
         "SELECT ACCOUNT_ID AS account_id, ACTIVE_USERS AS active_users, "
         "TREND AS trend FROM snowflake.usage_30d |> RESULT usage",
         format="sql", submission_ref=original,

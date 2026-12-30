@@ -762,7 +762,7 @@ returned by that operation.
 
 An earlier Host may have held a request before any Run existed. For example, its account
 configuration can delegate Run acceptance on a protected Site, and the Host
-defers the decision to a durable Checkpoint. Its original `aql()` or `start()` call
+defers the decision to a durable Checkpoint. Its original `aql()` or `run()` call
 rejected with `RequestHeld`. That is a control result, not a failure and not an
 unknown submission. The request is stored durably, so it never needs to be
 submitted again. `error.held` carries the `prepareAttemptId` and the

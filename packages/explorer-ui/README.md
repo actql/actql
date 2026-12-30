@@ -18,7 +18,7 @@ Effect declarations stay separate from the computation dependency graph;
 current permission and sealed Preview remain their original observations.
 
 `readExistingRunStory(client, ref, {locale}, ticket)` attaches the complete
-original reference and uses that Run's public `plan()` read with current
+original reference and uses that Run's public `explain()` read with current
 authorization, original-reference verification and presentation-scope fencing.
 Locale is captured before the first await. Do not compile today's Program to replace
 missing original evidence. The Story has no new CID, authority, scheduler or

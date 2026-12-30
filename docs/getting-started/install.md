@@ -4,10 +4,8 @@ ActQL lets you work with the systems you connect — a CRM, a warehouse, files,
 SaaS APIs — as if they were one database: you read and join them with SQL, and
 write back through Effects you can review before they are applied.
 
-ActQL ships as a command-line tool, a TypeScript/Node library and a Python
-library. They all run the same engine; pick the one that fits where you want
-Programs to run. This page gets each of them onto your machine and tells you
-where ActQL keeps its state.
+The CLI and TypeScript/Node package can run an embedded Host.
+The Python SDK connects to an existing HTTPS Host.
 
 ## Requirements
 
@@ -70,36 +68,30 @@ try {
 
 ## Python
 
+Install the [Python SDK](../guides/python.md) and use the endpoint and
+token supplied by the Host administrator.
+
 ```sh
-uv add actql
-# or
-pip install actql
+uv add actql-sdk
 ```
 
 ```python
-import actql
+from actql_sdk import Client
 
-with actql.open(state_dir=".actql") as db:
-    print(db.sql("SELECT 1 AS id").all())  # [{'id': 1}]
+with Client.connect(endpoint, token) as client:
+    print(client.sql("SELECT 1 AS id").all())
 ```
-
-See [Python](../guides/python.md).
 
 ## Only calling a remote Host or ActQL Cloud
 
-An application that only talks to a Host someone else runs — a remote Host
-or ActQL Cloud — does not need the engine. Install the lightweight SDK
-instead; it has the same client API, with `mode: 'remote'` and no local
-mode:
+Applications that only call a remote Host can use a lightweight SDK.
 
 ```sh
 npm install @actql/sdk      # TypeScript
 uv add actql-sdk            # Python (or pip install actql-sdk)
 ```
 
-The standard packages above also contain the remote client, so an
-application that starts local can switch to remote by changing its
-connection options. See [Local and remote Hosts](../guides/hosts.md).
+The Node package also contains the remote client. See [Local and remote Hosts](../guides/hosts.md).
 
 ## Skills for coding agents
 
