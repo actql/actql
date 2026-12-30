@@ -48,6 +48,23 @@ fn source_free_effect_result_scope_for_run(
 }
 
 ///|
+priv enum PreconsumerEffectPublicationPolicy {
+  CapturedPolicy(@publication.CapturedEffectDependencyBody)
+  AdoptedPolicy(String)
+}
+
+///|
+fn PreconsumerEffectPublicationPolicy::cid(
+  self : PreconsumerEffectPublicationPolicy,
+) -> String {
+  match self {
+    CapturedPolicy(original) =>
+      @publication.captured_effect_dependency_body_cid(original)
+    AdoptedPolicy(cid) => cid
+  }
+}
+
+///|
 fn checked_preconsumer_source_free_effect_result_policy(
   compiled : ClientCompiledRun,
   receiver : ClientInferPlanGraph,
@@ -60,7 +77,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[
-  @publication.CapturedEffectDependencyBody,
+  PreconsumerEffectPublicationPolicy,
   ClientEffectLocalResultArtifactIssue,
 ] {
   guard compiled.compilation is Effects(allowed) &&
@@ -71,8 +88,6 @@ fn checked_preconsumer_source_free_effect_result_policy(
       receiver.occurrence,
       allowed.compilation.owner,
     ) &&
-    @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
-    compiled.source_free_result_policy is Some(policy) &&
     captured_definition_cid ==
     Some(@publication.publication_contract_identity(run_definition)) &&
     check_client_compiled_run_definition(compiled, run_definition) is Ok(_) else {
@@ -80,7 +95,9 @@ fn checked_preconsumer_source_free_effect_result_policy(
   }
   let occurrence = receiver.occurrence
   let program = @strategy.graph_program(compiled.owner.graph)
-  guard unit >= 0 && occurrence.stage > unit else {
+  guard unit >= 0 &&
+    occurrence.stage > unit &&
+    client_checked_literal_unit_without_external_inputs(program, unit) else {
     return Err(ForeignDefinition)
   }
   let reachable = FixedArray::make(occurrence.stage + 1, false)
@@ -107,9 +124,24 @@ fn checked_preconsumer_source_free_effect_result_policy(
   if !reachable[unit] {
     return Err(ForeignDefinition)
   }
+  let policy = match compiled.source_free_result_policy {
+    Some(original) => CapturedPolicy(original)
+    None => {
+      guard prepared_client_effect_has_checked_sources(
+          allowed.compilation.owner,
+        ) &&
+        prepared_client_effect_publication_data_policy_cid(
+          allowed.compilation.owner,
+        )
+        is Some(cid) else {
+        return Err(ForeignRun)
+      }
+      AdoptedPolicy(cid)
+    }
+  }
   guard @publication.result_retention_policy_construction_geometry(
       retention,
-      @publication.captured_effect_dependency_body_cid(policy),
+      policy.cid(),
       max_bytes,
       max_nodes,
       max_depth,
@@ -252,16 +284,23 @@ pub fn issue_preconsumer_computed_effect_results(
   )
   let custody = AcquiredUnit(inputs)
   let (policy, retention_geometry) = match imported {
-    None =>
+    None => {
+      guard @strategy.captured_effect_local_unit_inputs_match_unit(
+        inputs,
+        owner.graph,
+        unit,
+      ) else {
+        return Err(ForeignDefinition)
+      }
       match
         checked_preconsumer_source_free_effect_result_policy(
           compiled, receiver, run_definition, captured_definition_cid, unit, names,
           retention, max_bytes, max_nodes, max_depth,
         ) {
-        Ok(original) =>
-          (@publication.captured_effect_dependency_body_cid(original), None)
+        Ok(policy) => (policy.cid(), None)
         Err(issue) => return Err(issue)
       }
+    }
     Some(original) => {
       guard captured_definition_cid ==
         Some(@publication.publication_contract_identity(run_definition)) &&

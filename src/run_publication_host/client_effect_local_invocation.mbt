@@ -92,6 +92,33 @@ fn issue_source_free_effect_unit_invocation(
 }
 
 ///|
+/// A completed literal Unit needs no acquisition evidence for its own input.
+/// The checked Unit, not the Run's total Source count, determines this.
+fn client_checked_literal_unit_without_external_inputs(
+  program : @checked.CheckedProgram,
+  unit : Int32,
+) -> Bool {
+  @checked.unit_pipeline(program, unit) is Some(pipeline) &&
+  @pipeline.input_count(pipeline) == 0 &&
+  @pipeline.starts_with_values(pipeline) &&
+  client_effect_source_unit_without_model(pipeline) &&
+  @checked.unit_result_import_count(program, unit) == Some(0) &&
+  @checked.unit_import_cid_count(program, unit) == Some(0)
+}
+
+///|
+/// Select the literal issuer with the exact retained Unit from this Run.
+pub fn client_captured_effect_unit_is_literal(
+  owner : PreparedClientEffectComputation,
+  run : @strategy.CapturedEffectRunDAG,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  unit : Int32,
+) -> Bool {
+  @strategy.captured_effect_local_unit_inputs_match_run(inputs, run) &&
+  checked_source_free_effect_unit(owner, unit, AcquiredUnit(inputs)) is Ok(_)
+}
+
+///|
 /// Check the original Unit without encoding another Invocation for each Result.
 fn checked_source_free_effect_unit(
   owner : PreparedClientEffectComputation,
@@ -103,24 +130,21 @@ fn checked_source_free_effect_unit(
   )
   guard @checked.unit_definition_cid(program, unit) is Some(unit_definition_cid) &&
     @checked.unit_used_values_cid(program, unit) is Some(used_values_cid) &&
-    @checked.unit_contracts_cid(program, unit) is Some(local_contracts_cid) &&
-    @checked.unit_pipeline(program, unit) is Some(pipeline) else {
+    @checked.unit_contracts_cid(program, unit) is Some(local_contracts_cid) else {
     return Err(MissingUnit)
   }
   let original = match custody {
     EffectInputs(inputs) =>
       @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
     AcquiredUnit(inputs) =>
-      @strategy.captured_effect_local_unit_inputs_match_computation(
+      @strategy.captured_effect_local_unit_inputs_match_unit(
         inputs,
         owner.graph,
+        unit,
       )
   }
   if !original ||
-    @pipeline.input_count(pipeline) != 0 ||
-    !@pipeline.starts_with_values(pipeline) ||
-    @checked.unit_result_import_count(program, unit) != Some(0) ||
-    @checked.unit_import_cid_count(program, unit) != Some(0) {
+    !client_checked_literal_unit_without_external_inputs(program, unit) {
     return Err(NotSourceFree)
   }
   Ok(

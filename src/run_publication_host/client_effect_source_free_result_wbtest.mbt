@@ -168,7 +168,13 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     checked_preconsumer_source_free_effect_result_policy(
       candidate, selected, definition, captured, unit, ports, bounds, 10000, 1000,
       20,
-    )
+    ).bind(policy => {
+      match policy {
+        CapturedPolicy(original) => Ok(original)
+        AdoptedPolicy(_) =>
+          fail("source-free result must borrow its original policy body")
+      }
+    })
   }
   // Absence of external Sources does not make the checked Result optional.
   let (_, missing, model) = model_local_invocation_for(

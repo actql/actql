@@ -177,9 +177,12 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
         report,
       )
       |> ignore
-    } else if held.captures.is_empty() &&
-      @host.client_compiled_run_source_free_result_policy_body(work.compiled)
-      is Some(_) {
+    } else if @host.client_captured_effect_unit_is_literal(
+        self._retained_prepared,
+        captured,
+        selected.inputs,
+        unit,
+      ) {
       self.prepare_effect_model_unit_results(
         run,
         captured,

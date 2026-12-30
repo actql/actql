@@ -638,6 +638,35 @@ pub fn client_infer_composed_whole_sources_original(
 }
 
 ///|
+fn client_infer_composed_whole_sources_match_graph(
+  value : ClientInferComposedSources,
+  run : @strategy.CapturedDAG,
+) -> Bool {
+  client_infer_composed_whole_sources_original(value, value.occurrence) &&
+  @strategy.source_inputs_dag_matches_original(
+    @strategy.captured_dag_graph(run),
+    value.occurrence.owner.graph,
+  )
+}
+
+///|
+fn client_whole_source_input_coordinates(
+  acquisition : @acquisition.SourceAcquisition,
+  graph : @strategy.CheckedDAG,
+) -> (Int32, Int32, Int32)? {
+  guard @acquisition.source_acquisition_input(acquisition)
+    is @pipeline.Input(port) else {
+    return None
+  }
+  let unit = @acquisition.declaration(
+      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
+    ).stage_index
+  @strategy.graph_stage_operation_task(graph, unit, 0).map(task => {
+    (unit, task, port)
+  })
+}
+
+///|
 /// Recheck the admitted Whole Source observations against the original reads
 /// supplied to the selected physical Run. This is provenance, separate from
 /// the installed caller's Run, Request and current-authority fence.
@@ -646,37 +675,51 @@ pub fn client_infer_composed_whole_sources_match_run(
   run : @strategy.CapturedDAG,
   after_completion~ : Bool = false,
 ) -> Bool {
-  let original = value.occurrence.owner.graph
-  if !client_infer_composed_whole_sources_original(value, value.occurrence) ||
-    !@strategy.source_inputs_dag_matches_original(
-      @strategy.captured_dag_graph(run),
-      original,
-    ) {
+  guard client_infer_composed_whole_sources_match_graph(value, run) else {
     return false
   }
-  for input in value.inputs {
-    guard input.original is Whole(acquisition) &&
-      @acquisition.source_acquisition_input(acquisition)
-      is @pipeline.Input(port) else {
-      return false
-    }
-    let unit = @acquisition.declaration(
-        @acquisition.mode_input(
-          @acquisition.source_acquisition_mode(acquisition),
-        ),
-      ).stage_index
-    guard @strategy.graph_stage_operation_task(original, unit, 0) is Some(task) &&
+  let graph = value.occurrence.owner.graph
+  value.inputs.all(input => {
+    input.original is Whole(acquisition) &&
+    client_whole_source_input_coordinates(acquisition, graph)
+    is Some((_, task, port)) &&
+    @strategy.captured_source_input_original_matches(
+      run,
+      task,
+      port,
+      input.source,
+      after_completion~,
+    )
+  })
+}
+
+///|
+// The earlier producer can attest only its own checked input ports. A Source
+// belonging to a later consumer is still checked at that consumer's boundary.
+fn client_infer_composed_whole_unit_sources_match_run(
+  value : ClientInferComposedSources,
+  run : @strategy.CapturedDAG,
+  unit : Int32,
+) -> Bool {
+  guard client_infer_composed_whole_sources_match_graph(value, run) else {
+    return false
+  }
+  let graph = value.occurrence.owner.graph
+  value.inputs.all(input => {
+    input.original is Whole(acquisition) &&
+    client_whole_source_input_coordinates(acquisition, graph)
+    is Some((source_unit, task, port)) &&
+    (
+      source_unit != unit ||
       @strategy.captured_source_input_original_matches(
         run,
         task,
         port,
         input.source,
-        after_completion~,
-      ) else {
-      return false
-    }
-  }
-  true
+        after_completion=true,
+      )
+    )
+  })
 }
 
 ///|

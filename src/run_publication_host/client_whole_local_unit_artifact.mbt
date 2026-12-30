@@ -25,10 +25,10 @@ fn client_whole_local_unit_publication_current(
   (match owner.model {
     Some(model) => (model.current)()
     None =>
-      client_infer_composed_whole_sources_match_run(
+      client_infer_composed_whole_unit_sources_match_run(
         owner.sources,
         owner.run,
-        after_completion=true,
+        owner.unit,
       )
   })
 }
@@ -235,7 +235,17 @@ pub fn prepare_client_whole_local_unit_publication(
     inputs.push(logical)
     rows.push(@query.captured_source_relation_row_count(input.identity))
   }
-  if observations.is_empty() && owner.model is None && imports.is_empty() {
+  let literal = observations.is_empty() &&
+    owner.model is None &&
+    imports.is_empty() &&
+    client_checked_literal_unit_without_external_inputs(
+      @strategy.graph_program(@strategy.captured_dag_graph(owner.run)),
+      owner.unit,
+    )
+  if observations.is_empty() &&
+    owner.model is None &&
+    imports.is_empty() &&
+    !literal {
     return Err(Invocation(MissingCapturedInput))
   }
   if !observations.is_empty() {
@@ -322,7 +332,18 @@ pub fn prepare_client_whole_local_unit_publication(
     Some(bodies)
   }
   relations.sort_by(@canonical_value.compare_utf16)
-  let scope = if scopes.length() == 1 {
+  let scope = if literal {
+    match
+      @publication.issue_empty_acquisition_scope(
+        max_bytes,
+        max_nodes,
+        max_depth,
+        before_body=Some(backed),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Relation(issue))
+    }
+  } else if scopes.length() == 1 {
     scopes[0]
   } else {
     match

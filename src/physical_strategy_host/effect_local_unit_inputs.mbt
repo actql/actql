@@ -69,6 +69,18 @@ pub fn captured_effect_local_unit_inputs_match_computation(
 }
 
 ///|
+/// The original live Result pin belongs to this checked computation and Unit.
+pub fn captured_effect_local_unit_inputs_match_unit(
+  inputs : CapturedEffectLocalUnitInputs,
+  computation : CheckedEffectComputationDAG,
+  unit : Int32,
+) -> Bool {
+  captured_effect_local_unit_inputs_match_computation(inputs, computation) &&
+  inputs.pins.live &&
+  inputs.unit == unit
+}
+
+///|
 /// The retained Unit and final input inventory must come from the SAME Run.
 /// This reads only original aliases/lifetime flags; it grants no new pin.
 pub fn captured_effect_local_unit_inputs_match_inputs(

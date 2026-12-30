@@ -1636,12 +1636,7 @@ pub fn prepare_installed_effect_model_computed_unit_artifacts(
   guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
     plan.model is Some(model) &&
     physical_equal(model.compiled, compiled) &&
-    physical_equal(model.graph, receiver) &&
-    (
-      imported is Some(_) ||
-      prepared_installed_effect_source_occurrences(plan, plan.prepared, request)
-      is Ok(None)
-    ) else {
+    physical_equal(model.graph, receiver) else {
     return Err(Run(ForeignOriginal))
   }
   let mut refusal = None

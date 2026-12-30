@@ -197,12 +197,7 @@ pub fn prepare_client_whole_local_unit_invocation(
     model: None,
     imports: imports.copy(),
   }
-  if !client_whole_local_unit_original_live(original) ||
-    !client_infer_composed_whole_sources_match_run(
-      sources,
-      run,
-      after_completion=true,
-    ) {
+  if !client_whole_local_unit_publication_current(original) {
     return Err(ForeignCapturedInput)
   }
   let observations : Array[String] = Array(capacity=count.to_int())
@@ -247,7 +242,8 @@ pub fn prepare_client_whole_local_unit_invocation(
       Err(_) => return Err(Encoding)
     }
   }
-  if observations.is_empty() {
+  if observations.is_empty() &&
+    !client_checked_literal_unit_without_external_inputs(program, unit) {
     return Err(MissingCapturedInput)
   }
   if !original.imports.is_empty() {
@@ -268,12 +264,7 @@ pub fn prepare_client_whole_local_unit_invocation(
     max_depth,
     before_body=Some((name, geometry) => {
       fund_body(name, geometry) &&
-      client_whole_local_unit_original_live(original) &&
-      client_infer_composed_whole_sources_match_run(
-        sources,
-        run,
-        after_completion=true,
-      )
+      client_whole_local_unit_publication_current(original)
     }),
   )
 }

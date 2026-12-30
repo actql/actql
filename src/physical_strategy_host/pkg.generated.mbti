@@ -290,6 +290,8 @@ pub fn captured_effect_local_unit_inputs_match_inputs(CapturedEffectLocalUnitInp
 
 pub fn captured_effect_local_unit_inputs_match_run(CapturedEffectLocalUnitInputs, CapturedEffectRunDAG) -> Bool
 
+pub fn captured_effect_local_unit_inputs_match_unit(CapturedEffectLocalUnitInputs, @physical_strategy.CheckedEffectComputationDAG, Int32) -> Bool
+
 pub fn captured_effect_local_unit_inputs_run_definition_cid(CapturedEffectLocalUnitInputs) -> String?
 
 pub fn captured_effect_local_unit_result_at(CapturedEffectLocalUnitInputs, Int32) -> CapturedEffectLocalResult?

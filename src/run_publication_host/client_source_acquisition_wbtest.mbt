@@ -91,6 +91,13 @@ test "checked JOIN Unit retains a direct Source and a prior Result at separate p
     }
     let program = @strategy.graph_program(prepared.graph)
     assert_eq(@checked.unit_count(program), 2)
+    assert_eq(
+      client_checked_literal_unit_without_external_inputs(program, 0),
+      !model_first,
+    )
+    assert_false(
+      client_checked_literal_unit_without_external_inputs(program, 1),
+    )
     let pipeline = @checked.unit_pipeline(program, 1).unwrap()
     assert_eq(@pipeline.input_count(pipeline), 2)
     guard @pipeline.lookup(pipeline, "prior") is Some(@pipeline.Input(prior)) &&
