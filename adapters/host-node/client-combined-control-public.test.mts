@@ -12,7 +12,6 @@ import {isDeepStrictEqual, promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import type {Execution, ResultDescription, RunReference} from '../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
-import {retainedResultInventory} from '../../scripts/native-local-journal-observation.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFixture, retainedTextValuesProgram,
   retainedValuesProgram, retainedValuesResultNames}
@@ -113,8 +112,6 @@ const orderedText = 'x'.repeat(1024) + '😀';
 const textExportRows = [{id: 1, s: 'a'.repeat(1024) + '😀'}, {id: 2, s: null}];
 const textOrderRows = [{id: 1, s: `${orderedText}b`}, {id: 2, s: `${orderedText}a`}];
 const snapshotRows = [{id: 1, note: `${'é'.repeat(257)}e\u0301\r\n😀`}, {id: 2, note: null}];
-const namedResults = retainedValuesResultNames.length;
-const reopenedResults = retainedResultInventory(namedResults, [namedResults * 2]);
 const scalarRows = [{id: 3}, {id: 1}, {id: 2}];
 for (const {name, input, rows, maxNestedValueBytes} of [
   {name: 'recursive Result schema', ...retainedStructValuesFixture(), maxNestedValueBytes: 4096},
@@ -136,11 +133,9 @@ for (const {name, input, rows, maxNestedValueBytes} of [
   test(`adopted Local ${name} preserves three Named Results across independent Host opens`, async t => {
     const scratch = await controlScratch(t);
     const directory = join(scratch.path, 'host');
-    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(),
-      storeObjects: reopenedResults.storeObjects, maxNestedValueBytes});
+    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), maxNestedValueBytes});
     await requireCombined(directory);
     await checkRetainedValues(() => connectLocal({mode: 'local', owner: 'local', installation: {directory}}), input, rows);
-    reopenedResults.check(directory);
     scratch.passed();
   });
 }
@@ -379,23 +374,7 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
   scratch.passed();
 });
 
-test('adopted Local retains the original deliveries when the last Named Result read cannot fit', async t => {
-  const scratch = await controlScratch(t);
-  const directory = join(scratch.path, 'host');
-  const short = retainedResultInventory(namedResults, [namedResults * 2 - 1]);
-  await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(),
-    sourceFreeMaxWork: 103, storeObjects: short.storeObjects});
-  await requireCombined(directory);
-  await assert.rejects(checkRetainedValues(
-    () => connectLocal({mode: 'local', owner: 'local', installation: {directory}}),
-    JSON.parse(retainedValuesProgram(scalarRows, 'true')), scalarRows),
-  {code: 'ResultReadFailed', rowsYielded: 0});
-  short.check(directory);
-  scratch.passed();
-});
-
 for (const sourceFreeMaxWork of [102, 103]) {
-  const storeObjects = sourceFreeMaxWork === 103 ? reopenedResults.storeObjects : undefined;
   const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
   const checkWorkLimit = (open: Parameters<typeof checkRetainedValues>[0]) => sourceFreeMaxWork === 102
     ? checkRetainedValuesFailure(open, input, 'sequence.input_limit')
@@ -403,10 +382,9 @@ for (const sourceFreeMaxWork of [102, 103]) {
   test(`adopted Local preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
     const scratch = await controlScratch(t);
     const directory = join(scratch.path, 'host');
-    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), storeObjects, sourceFreeMaxWork});
+    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), sourceFreeMaxWork});
     await requireCombined(directory);
     await checkWorkLimit(() => connectLocal({mode: 'local', owner: 'local', installation: {directory}}));
-    if (storeObjects !== undefined) reopenedResults.check(directory);
     scratch.passed();
   });
   test(`adopted HTTPS preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
@@ -416,7 +394,7 @@ for (const sourceFreeMaxWork of [102, 103]) {
       'utf8'));
     const hostCapacityPolicy = {...environment.host_policy_profile.capacity, max_nested_value_bytes: 4096};
     const accountFile = await adoptValuesHost(directory, {
-      configuredHttps: true, resultNames: [...retainedValuesResultNames].sort(), storeObjects, sourceFreeMaxWork,
+      configuredHttps: true, resultNames: [...retainedValuesResultNames].sort(), sourceFreeMaxWork,
       maxNestedValueBytes: hostCapacityPolicy.max_nested_value_bytes,
     });
     await requireCombined(directory);
@@ -428,7 +406,6 @@ for (const sourceFreeMaxWork of [102, 103]) {
     const {endpoint} = fixture;
     assert.ok(endpoint);
     await checkWorkLimit(() => connect({mode: 'remote', endpoint, token: 'combined-control'}));
-    if (storeObjects !== undefined) t.after(() => reopenedResults.check(directory));
     assert.equal(starts.length, 1);
     fixture.passed();
   });

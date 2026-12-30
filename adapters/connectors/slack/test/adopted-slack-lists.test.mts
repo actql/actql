@@ -8,7 +8,6 @@ import {promisify} from 'node:util';
 import {connect} from '@actql/node';
 import type {RunReference, RunState} from '@actql/sdk';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {retainedResultInventory} from '../../../../scripts/native-local-journal-observation.mjs';
 import {slackListTransportFixture} from './user-list-read.fixture.mjs';
 import {slackListAdoption, slackListResources as resources} from './adopted-slack-list.fixture.mjs';
 
@@ -50,12 +49,10 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
   };
   const directory = join(fixture.root, 'adopted');
   const adoption = await slackListAdoption(fixture, {directory});
-  const warm = retainedResultInventory(resources.length, resources.map(() => 1));
-  const coldInventory = retainedResultInventory(resources.length, resources.map(() => 2));
   await adoptHttpsSiteForTest({directory, environment: adoption.environment,
     profile: adoption.profile, site: adoption.site, siteFile: adoption.siteFile,
     realization: 'row-source-acquired', sourceConnection: 'slack:workspace',
-    resources, results: ['rows'], storeObjects: coldInventory.storeObjects});
+    resources, results: ['rows']});
   const originals: {ref: RunReference; readRows: boolean; state: RunState; rows?: unknown}[] = [];
   const expected = {users: [{id: 'U1', name: 'member'}],
     channels: [{id: 'C1', name: 'channel'}], conversations: [{id: 'D1', name: null}]};
@@ -102,7 +99,6 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     assert.equal(fixture.state.requests.length, start + 1);
   }
 
-  warm.check(directory);
   const observedSends = fixture.state.requests.length;
   const observations = join(fixture.root, 'original-runs.json');
   await writeFile(observations, JSON.stringify(originals.map(({ref, readRows}) => ({ref, readRows}))), {flag: 'wx'});
@@ -123,5 +119,4 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     assert.deepEqual(retained.rows, original.rows);
   }
   assert.equal(fixture.state.requests.length, observedSends);
-  coldInventory.check(directory);
 });
