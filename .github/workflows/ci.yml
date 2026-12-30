@@ -84,9 +84,9 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
-  focused-mixed-model-2058-consumer:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/k-mixed-model-2058-01' && inputs.diagnostic_job == 'focused-mixed-model-2058-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
-    name: Verify fixed 2058e mixed Model recovery through CLI and SDK
+  focused-mixed-2058-first-consumer:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/k-mixed-2058-first-01' && inputs.diagnostic_job == 'focused-mixed-2058-first-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    name: Observe the first fixed 2058e mixed Model refusal
     permissions:
       contents: read
       actions: read
@@ -99,11 +99,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Isolate the candidate test selection
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD~2)" = "$FIXED_SOURCE"
+          test "$(git rev-parse HEAD~3)" = "$FIXED_SOURCE"
           root="$RUNNER_TEMP/mixed-model-2058"
           mkdir -p "$root/official" "$root/evidence"
           cp .github/diagnostics/mixed-model-2058/* "$root/"
@@ -112,7 +112,7 @@ jobs:
             mkdir -p "$root/candidate/$(dirname "$file")"
             cp "$file" "$root/candidate/$file"
           done
-          git rev-parse HEAD HEAD~1 HEAD~2 > "$root/evidence/revisions.txt"
+          git rev-parse HEAD HEAD~1 HEAD~2 HEAD~3 > "$root/evidence/revisions.txt"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ env.FIXED_SOURCE }}
@@ -145,23 +145,28 @@ jobs:
           root="$RUNNER_TEMP/mixed-model-2058"
           npm ci
           node "$root/prepare-overlay.mjs" "$root/candidate" "$GITHUB_WORKSPACE" "$root/overlay"
-      - name: Exercise the packed CLI and SDK selections once each
+          node "$root/attach-observer.mjs" "$root/overlay/scripts/test-packed-salesforce-source.mjs"
+          mkdir -p "$root/preflight/node_modules/@actql/local-node"
+          tar -xzf "$root/fixed/actql-local-node-0.0.0-development.tgz" --strip-components=1 -C "$root/preflight/node_modules/@actql/local-node"
+          (cd "$root/preflight" && ACTQL_MIXED_PREFLIGHT=1 ACTQL_MIXED_OBSERVATIONS="$root/evidence/attachment.jsonl" node --import "$root/observe-first.mjs" --input-type=module -e '')
+      - name: Observe the packed SDK selection once
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/mixed-model-2058"
           status=0
-          bash "$root/run-fixed.sh" "$GITHUB_WORKSPACE" "$root/overlay" "$root/fixed" "$root/evidence/acceptance" || status=$?
-          for entrance in cli sdk; do
+          ACTQL_MIXED_OBSERVER="$root/observe-first.mjs" ACTQL_MIXED_OBSERVATIONS="$root/evidence/guards.jsonl" \
+            bash "$root/run-fixed.sh" "$GITHUB_WORKSPACE" "$root/overlay" "$root/fixed" "$root/evidence/acceptance" || status=$?
+          for entrance in sdk; do
             if test -s "$root/evidence/acceptance/$entrance.exit"; then
               printf '%s exit %s\n' "$entrance" "$(cat "$root/evidence/acceptance/$entrance.exit")"
             fi
           done
           exit "$status"
-      - name: Retain both original reports and the material proof
+      - name: Retain the SDK report and the material proof
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mixed-model-2058-${{ github.run_id }}-${{ github.run_attempt }}
+          name: mixed-2058-first-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/mixed-model-2058/evidence
             !${{ runner.temp }}/mixed-model-2058/evidence/acceptance/original
@@ -172,7 +177,7 @@ jobs:
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'focused-mixed-model-2058-consumer' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'focused-mixed-2058-first-consumer' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
