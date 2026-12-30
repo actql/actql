@@ -3196,7 +3196,7 @@ jobs:
                   except (urllib.error.URLError, ConnectionResetError, TimeoutError) as error:
                       http_error = isinstance(error, urllib.error.HTTPError)
                       reason = error.reason if isinstance(error, urllib.error.URLError) else error
-                      transient = error.code in (502, 503) if http_error else isinstance(reason, (ConnectionResetError, TimeoutError))
+                      transient = error.code in (502, 503, 504) if http_error else isinstance(reason, (ConnectionResetError, TimeoutError))
                       delay = attempt + 1
                       if not transient or attempt == 2 or delay >= deadline - time.monotonic():
                           error.add_note(f"Original component archive: {name} ({original['url']})")

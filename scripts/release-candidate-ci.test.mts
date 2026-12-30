@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {parse} from 'yaml';
 
@@ -119,6 +120,21 @@ test('Linux Native RC selects archive identities from the current source manifes
     ['libssl-dev.deb', crypto.package],
     ['libssl3t64.deb', crypto.license.package],
   ]);
+});
+
+test('Linux Native RC keeps the bounded original component gateway retries', () => {
+  const step = jobs['native-production'].steps.find(value =>
+    value.name === 'Retain the original official archives with exact byte and SHA256 pins');
+  const inline = step?.run?.match(/^python3 - <<'PY'\n([\s\S]+)\nPY\n?$/u);
+  assert(inline);
+  const fixture = fileURLToPath(new URL('./fixtures/native-component-archive-retry.py', import.meta.url));
+  const result = spawnSync('python3', [fixture, 'release-linux'], {
+    input: inline[1], encoding: 'utf8', timeout: 20000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Pinned component archive controls: 11\/11$/mu);
 });
 
 test('both Native RC producers consume the verified Model role from the selected source', t => {
