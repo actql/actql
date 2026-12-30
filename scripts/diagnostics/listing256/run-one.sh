@@ -5,7 +5,7 @@ root=$1
 observer=$(realpath scripts/diagnostics/listing256/observe-return.mts)
 base=40c50fd02ddc1eae5d8741450bae893296a7185d
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 && $(node -v) == v22.22.0 ]]
-[[ $(git rev-parse HEAD^) == "$base" ]]
+git merge-base --is-ancestor "$base" HEAD
 # Copy only authored fixtures and the support their original adopter imports.
 git archive "$base" adapters scripts spec portability packages/native-cli | tar -xf - -C "$root/consumer"
 cd "$root/consumer"
@@ -23,6 +23,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import ts from 'typescript';
 const root = process.argv[2];
 const verified = JSON.parse(readFileSync(join(root, 'verified.json'), 'utf8'));
 const sha = name => createHash('sha256').update(readFileSync(name)).digest('hex');
@@ -33,9 +34,15 @@ const original = readFileSync(fixture, 'utf8');
 const declaration = '      const env = {...process.env};';
 assert.equal(original.split(declaration).length, 2);
 writeFileSync(fixture, original.replace(declaration, `${declaration}\n      if (phase === 'approve') env.ACTQL_TEST_LISTING256_APPROVE = '1';`));
-for (const name of ['model-resume-public-process', 'native-source-infer-adoption']) {
-  writeFileSync(`scripts/fixtures/${name}.mjs`, `import './${name}.mts';\n`, {flag: 'wx'});
-}
+const modelChild = 'scripts/fixtures/model-resume-public-process.mts';
+// Preserve the ordinary ES2022 lowering of `await using` for this fixture on
+// Node 22. Only this authored child needs emit. The installed ABI stays fixed.
+const emitted = ts.transpileModule(readFileSync(modelChild, 'utf8'), {
+  fileName: modelChild,
+  compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, verbatimModuleSyntax: true},
+});
+writeFileSync(modelChild.replace(/\.mts$/u, '.mjs'), emitted.outputText, {flag: 'wx'});
+writeFileSync('scripts/fixtures/native-source-infer-adoption.mjs', "import './native-source-infer-adoption.mts';\n", {flag: 'wx'});
 const url = name => pathToFileURL(resolve('scripts/fixtures', name)).href;
 writeFileSync('inputs.json', JSON.stringify({scratch: resolve('scratch'), preserveArtifacts: true, runtime: {
   client: '@actql/node', httpHost: '@actql/local-node/http-host',
