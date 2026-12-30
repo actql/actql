@@ -118,3 +118,22 @@ fn native_model_invocation_scope_construction(
     (retained, working)
   })
 }
+
+///|
+let native_model_invocation_scope_limit : NativeClientMockModelIssue = Model(
+  @infer.Model(@model.Ledger(@resources.RetentionLimit)),
+)
+
+///|
+fn native_model_invocation_scope_extent(
+  body : @encode.EncodingConstructionGeometry,
+  limits : @checkpoint.WireLimits,
+) -> Result[(Int32, Int32), NativeClientMockModelIssue] {
+  // The sealed object adds one field, whose SHA-256 CID is always 71 bytes.
+  let bytes = body.bytes + ",\"self_cid\":\"\"".length() + 71
+  let nodes = body.nodes + 1
+  if bytes > limits.max_wire_bytes || nodes > limits.max_nodes {
+    return Err(native_model_invocation_scope_limit)
+  }
+  Ok((bytes, nodes))
+}

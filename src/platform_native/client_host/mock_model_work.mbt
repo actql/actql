@@ -967,12 +967,10 @@ fn native_model_invocation_scope(
     )
     let measured = @encode.finish_construction_measurement(measure)
     let { bytes, nodes, depth, .. } = measured
-    // Closing the object with self_cid adds one field and a SHA-256 CID.
-    let sealed_bytes = bytes + ",\"self_cid\":\"\"".length() + 71
-    let sealed_nodes = nodes + 1
-    guard sealed_bytes <= limits.max_wire_bytes &&
-      sealed_nodes <= limits.max_nodes &&
-      native_model_invocation_scope_construction(
+    let (sealed_bytes, sealed_nodes) = mock_model_require(
+      native_model_invocation_scope_extent(measured, limits),
+    )
+    guard native_model_invocation_scope_construction(
         measured, sealed_bytes, count, boundary,
       )
       is Some((retained, working)) else {
@@ -996,6 +994,7 @@ fn native_model_invocation_scope(
     ).map_err(issue => NativeClientMockModelIssue::Evidence(issue))
   } catch {
     NativeMockModelStop(issue) => Err(issue)
+    @encode.OutputLimit => Err(native_model_invocation_scope_limit)
     _ => Err(Encoding)
   }
 }

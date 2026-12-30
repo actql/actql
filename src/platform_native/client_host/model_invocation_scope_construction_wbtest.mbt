@@ -52,7 +52,27 @@ test "installed Model scope uses its measured checkpoint extent with 1000 ordere
   )
   @encode.emit_json(body, measure)
   let geometry = @encode.finish_construction_measurement(measure)
-  let sealed_bytes = geometry.bytes + 85
+  let (sealed_bytes, sealed_nodes) = native_model_invocation_scope_extent(
+    geometry, limits,
+  ).unwrap()
+  for
+    tight in [
+      { ..limits, max_wire_bytes: sealed_bytes - 1, },
+      { ..limits, max_nodes: sealed_nodes - 1, },
+    ] {
+    assert_true(
+      native_model_invocation_scope_extent(geometry, tight)
+      is Err(Model(@infer.Model(@model.Ledger(@resources.RetentionLimit)))),
+    )
+  }
+  assert_true(
+    native_model_invocation_scope_extent(geometry, {
+      ..limits,
+      max_wire_bytes: sealed_bytes,
+      max_nodes: sealed_nodes,
+    })
+    is Ok(_),
+  )
   let (retained, working) = native_model_invocation_scope_construction(
     geometry, sealed_bytes, count, boundary,
   ).unwrap()
