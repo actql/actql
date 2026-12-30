@@ -331,7 +331,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
       )
     })
     .unwrap()
-  assert_true(extent.header.body_bytes < full_size)
+  assert_true(extent.original.header.body_bytes < full_size)
   assert_true(quote.retained.owned_utf16_units >= wire.length().to_int64())
   assert_eq(
     extent.store
@@ -381,9 +381,12 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
   let wrong_role = {
     ..extent,
     holding: entered,
-    header: reopened.database
-    .observe_body_extent("model_evidence_custody", entered)
-    .unwrap(),
+    original: {
+      ..extent.original,
+      header: reopened.database
+      .observe_body_extent("model_evidence_custody", entered)
+      .unwrap(),
+    },
   }
   assert_true(
     wrong_role.store.with_publication_read(fn(read) {

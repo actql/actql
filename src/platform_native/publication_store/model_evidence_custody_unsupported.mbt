@@ -10,6 +10,14 @@ pub fn Store::private_evidence_custody_construction(
 }
 
 ///|
+pub fn Store::model_evidence_custody_construction(
+  _self : Store,
+  _wire : String,
+) -> PrivateEvidenceCustodyConstruction? {
+  None
+}
+
+///|
 pub fn Store::model_raw_evidence_custody_construction(
   _self : Store,
   _original : @publication.BoundModelRawResponse,

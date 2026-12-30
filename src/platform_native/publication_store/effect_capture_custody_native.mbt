@@ -53,7 +53,10 @@ fn prepare_private_effect_custody(
     Err(issue) => return Err(issue)
   }
   if envelope.length() > store.max_record_bytes {
-    guard table == "effect_capture_custody" &&
+    guard (
+        table == "effect_capture_custody" ||
+        (table == MODEL_EVIDENCE_CUSTODY && store.owns_model_evidence_files())
+      ) &&
       store.max_record_bytes >= effect_capture_parts_reference_bytes else {
       return Err(InvalidConfiguration)
     }
@@ -1151,17 +1154,19 @@ fn PrivateEffectEvidenceCustody::read(
         }
       Err(issue) => return Err(issue)
     }
-  } else if model_files &&
-    row.body.length() == @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES {
-    guard @run_host.ClientModelEvidenceFileReference::decode(
-        row.body,
-        self.reservation_bytes.to_int(),
-      )
-      is Some(reference) else {
-      return Err(StateCollision)
-    }
-    match self.store.open_private_model_file(self.holding, reference) {
-      Ok(body) => body
+  } else if model_files {
+    match
+      self.store
+      .decode_model_evidence_location(row.body, self.reservation_bytes.to_int())
+      .bind(location => {
+        self.store.open_model_evidence_envelope_at_row(
+          store_read,
+          self.holding,
+          location,
+          row.body,
+        )
+      }) {
+      Ok(value) => value
       Err(issue) => return Err(issue)
     }
   } else {

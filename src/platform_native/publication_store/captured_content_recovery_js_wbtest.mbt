@@ -712,22 +712,16 @@ test "Model evidence shares a reservation and reopens its original files" {
               read.verify_original(value.0, crypto, key)
             })
             let settled = holdings[1]
-            let header = read.rows
-              .observe_body_extent("model_evidence_custody", settled)
+            let original = store
+              .observe_model_evidence(read.rows, settled, 65536)
               .unwrap()
-            let reference = read_model_evidence_file_reference(
-              read.rows,
-              settled,
-              header,
-              65536,
-            ).unwrap()
             let wire = store.read_original_model_evidence_wire(
               read.rows,
               settled,
-              header,
-              reference,
+              original,
               "model_attempt_outcome",
               leaf_cid,
+              @publication.StoreRecord(65536),
               crypto,
               key,
             )
@@ -2765,7 +2759,6 @@ test "original Model input shares bounded parts, exact recovery and readback" {
 ///|
 #cfg(target="js")
 test "a stopped Model evidence leaf uses the same parts and lost COMMIT observation" {
-  let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("split stopped evidence Store")
   let definition = model_evidence_capacity_definition("split-stopped-model")
   let scope = captured_recovery_cid("split scope")
@@ -2784,7 +2777,6 @@ test "a stopped Model evidence leaf uses the same parts and lost COMMIT observat
   let extent = @publication.private_evidence_record_bytes(plain.length())
     .unwrap()
     .to_int64()
-  let record_limit = extent - 1L
   let pending = Ref(false)
   let lost = Ref(false)
   let key = Bytes::makei(32, i => i.to_byte())
@@ -2792,87 +2784,244 @@ test "a stopped Model evidence leaf uses the same parts and lost COMMIT observat
     @node_filesystem.node_local_crypto(),
   ).unwrap()
   defer crypto.close_checked().unwrap()
-  for initialize in [true, false] {
-    captured_recovery_store(
-      path,
-      authority,
-      initialize~,
-      pending=() => pending.val,
-      payload_bytes=extent + 72L,
-      max_objects=3L,
-      record_bytes=record_limit,
-      lose_commit_reply=Some(lost),
-      store => {
-        if initialize {
-          let write = store.database
-            .enter_store_operation(store.operation_original)
-            .unwrap()
-          pending.val = true
-          store.database.begin_immediate().unwrap()
-          store
-          .stage_stopped_model_leaf_in_journal_write(
-            write,
-            holding,
-            leaf,
-            crypto,
-            key,
-            _ => true,
-          )
-          .unwrap()
-          let row = write
-            .read_access()
-            .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, holding, 72L)
-            .unwrap()
-          let successors : @run_host.ClientJournalPhysicalWritePlan = {
-            guards: [],
-            mutations: [
-              {
-                target: {
-                  namespace_name: MODEL_EVIDENCE_CUSTODY,
-                  key: holding,
-                },
-                expected_revision: None,
-                body: row.body,
-              },
-            ],
-            exact_replacement: None,
-          }
-          lost.val = true
-          assert_true(
-            store.database.commit_journal_write()
-            is Err({ outcome: @sqlite.CommitUnknown, .. }),
-          )
-          pending.val = false
-          assert_false(lost.val)
-          assert_true(
+  for record_limit in [extent, extent - 1L] {
+    let path = writer_loan_test_directory()
+    let (total_bytes, total_objects) = if record_limit == extent {
+      (extent, 1L)
+    } else {
+      (extent + 72L, 3L)
+    }
+    for initialize in [true, false] {
+      captured_recovery_store(
+        path,
+        authority,
+        initialize~,
+        pending=() => pending.val,
+        payload_bytes=total_bytes,
+        max_objects=total_objects,
+        record_bytes=record_limit,
+        lose_commit_reply=Some(lost),
+        store => {
+          if initialize {
+            let write = store.database
+              .enter_store_operation(store.operation_original)
+              .unwrap()
+            pending.val = true
+            store.database.begin_immediate().unwrap()
             store
-            .observe_journal_plan_commit(store.database, successors)
-            .unwrap(),
-          )
-        } else {
-          let wire = store
-            .with_publication_read(read => {
-              read
-              .model_settlement_restore_construction(
-                definition,
-                scope,
-                slot,
-                attempt,
-                Outcome,
-                cid,
-              )
-              .bind(original => read.read_original_wire(original.0, crypto, key))
-            })
+            .stage_stopped_model_leaf_in_journal_write(
+              write,
+              holding,
+              leaf,
+              crypto,
+              key,
+              _ => true,
+            )
             .unwrap()
-          assert_eq(@utf8.encode(wire), plain)
-          let usage = store.capacity_usage().unwrap()
-          assert_eq(
-            (usage.reserved_bytes, usage.reserved_objects),
-            (extent + 72L, 3L),
+            let row = write
+              .read_access()
+              .read_with_body_limit(MODEL_EVIDENCE_CUSTODY, holding, 72L)
+              .unwrap()
+            let successors : @run_host.ClientJournalPhysicalWritePlan = {
+              guards: [],
+              mutations: [
+                {
+                  target: {
+                    namespace_name: MODEL_EVIDENCE_CUSTODY,
+                    key: holding,
+                  },
+                  expected_revision: None,
+                  body: row.body,
+                },
+              ],
+              exact_replacement: None,
+            }
+            lost.val = true
+            assert_true(
+              store.database.commit_journal_write()
+              is Err({ outcome: @sqlite.CommitUnknown, .. }),
+            )
+            pending.val = false
+            assert_false(lost.val)
+            assert_true(
+              store
+              .observe_journal_plan_commit(store.database, successors)
+              .unwrap(),
+            )
+          } else {
+            let wire = store
+              .with_publication_read(read => {
+                read
+                .model_settlement_restore_construction(
+                  definition,
+                  scope,
+                  slot,
+                  attempt,
+                  Outcome,
+                  cid,
+                )
+                .bind(original => {
+                  read.read_original_wire(original.0, crypto, key)
+                })
+              })
+              .unwrap()
+            assert_eq(@utf8.encode(wire), plain)
+            let usage = store.capacity_usage().unwrap()
+            assert_eq(
+              (usage.reserved_bytes, usage.reserved_objects),
+              (total_bytes, total_objects),
+            )
+          }
+          assert_true(store.close(recover_private_results=false).unwrap())
+        },
+      )
+    }
+  }
+}
+
+///|
+#cfg(target="js")
+test "ordinary Model settlements and raw responses share the original record boundary" {
+  let authority = captured_recovery_cid("ordinary Model evidence parts Store")
+  let definition = model_evidence_capacity_definition(
+    "ordinary-model-evidence-parts",
+  )
+  let scope = captured_recovery_cid("ordinary scope")
+  let slot = captured_recovery_cid("ordinary slot")
+  let attempt = captured_recovery_cid("ordinary attempt")
+  let evidence_wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let evidence = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", evidence_wire, 16384, 256, 8,
+  ).unwrap()
+  let outcome = @publication.run_evidence_value_json(evidence)
+  let outcome_cid = @publication.run_evidence_value_identity(evidence)
+  let raw = Bytes::makei(405, i => (i % 239).to_byte())
+  let raw_content = "sha256:" + @sha.hex(raw)
+  let raw_descriptor = "{\"http_status\":200}"
+  let raw_cid = captured_recovery_cid(raw_descriptor)
+  let raw_holding = captured_recovery_cid("original entered Raw holding")
+  let raw_binding = (
+    raw_cid,
+    raw_holding,
+    raw_descriptor,
+    raw_content,
+    raw.length(),
+  )
+  let raw_plain = model_raw_evidence_plaintext(
+    raw_descriptor,
+    raw_content,
+    raw.length(),
+    raw,
+  ).unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  for (entered, wire) in [(false, outcome), (true, raw_plain)] {
+    let record = @publication.private_evidence_record_bytes(
+        @utf8.encode(wire).length(),
+      )
+      .unwrap()
+      .to_int64()
+    for
+      (record_limit, total_bytes, total_objects) in [
+        (record, record, 1L),
+        (record - 1L, record + 72L, 3L),
+      ] {
+      let path = writer_loan_test_directory()
+      let prepare = (store : Store) => {
+        if entered {
+          store
+          .prepare_model_raw_payload_in_scope(raw_binding, raw, crypto, key)
+          .unwrap()
+        } else {
+          store
+          .prepare_model_evidence_custody(
+            definition, scope, slot, attempt, evidence, crypto, key,
           )
+          .unwrap().private_custody
         }
-        assert_true(store.close(recover_private_results=false).unwrap())
-      },
-    )
+      }
+      for initialize in [true, false] {
+        captured_recovery_store(
+          path,
+          authority,
+          initialize~,
+          record_bytes=record_limit,
+          payload_bytes=total_bytes,
+          max_objects=total_objects,
+          store => {
+            let child = prepare(store)
+            if initialize {
+              store
+              .with_write(write => child.persist_model_evidence_file(write))
+              .unwrap()
+            } else {
+              store
+              .with_publication_read(read => {
+                if entered {
+                  let (saved, _) = store
+                    .observe_entered_model_raw_extent(raw_binding, read.rows)
+                    .unwrap()
+                  read.verify_original(saved, crypto, key)
+                } else {
+                  let (saved, _) = read
+                    .model_settlement_restore_construction(
+                      definition,
+                      scope,
+                      slot,
+                      attempt,
+                      Outcome,
+                      outcome_cid,
+                    )
+                    .unwrap()
+                  read
+                  .read_original_wire(saved, crypto, key)
+                  .bind(wire => {
+                    if wire == outcome {
+                      Ok(())
+                    } else {
+                      Err(StateCollision)
+                    }
+                  })
+                }
+              })
+              .unwrap()
+            }
+            let usage = store.capacity_usage().unwrap()
+            assert_eq(
+              (usage.reserved_bytes, usage.reserved_objects),
+              (total_bytes, total_objects),
+            )
+            if !initialize {
+              assert_eq(
+                store
+                .with_write(write => {
+                  child.retry_model_evidence_file_cleanup(write)
+                })
+                .unwrap(),
+                Some(true),
+              )
+              assert_eq(
+                store
+                .with_write(write => {
+                  child.retry_model_evidence_file_cleanup(write)
+                })
+                .unwrap(),
+                Some(false),
+              )
+              let usage = store.capacity_usage().unwrap()
+              assert_eq(
+                (usage.reserved_bytes, usage.reserved_objects),
+                (0L, 0L),
+              )
+            }
+            assert_true(store.close().unwrap())
+          },
+        )
+      }
+    }
   }
 }

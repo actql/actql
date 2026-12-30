@@ -21,17 +21,23 @@ pub fn NativePublicationRead::read_model_captured_input(
     receipt.cid,
   )
   let extent = @publication.ModelInput
-  self.rows
-  .read_with_body_limit(
-    MODEL_EVIDENCE_CUSTODY,
-    address,
-    effect_capture_parts_reference_bytes.to_int64(),
-  )
-  .map_err(issue => Database(issue))
-  .bind(row => {
-    guard row.revision == 0L else { return Err(StateCollision) }
+  guard @publication.private_evidence_record_bytes(extent.limit(), extent~)
+    is Some(maximum) else {
+    return Err(InvalidConfiguration)
+  }
+  store
+  .observe_model_evidence(self.rows, address, maximum)
+  .bind(original => {
+    guard !(original.location is InlineModelEvidence) else {
+      return Err(StateCollision)
+    }
+    let bytes = original.envelope_bytes()
+    let workspace = 7L * bytes.to_int64() + 512L + original.parts_workspace()
+    if !fund(workspace) {
+      return Err(Database(@sqlite.CapacityExceeded))
+    }
     store
-    .read_model_evidence_envelope(self.rows, address, row.body, extent, fund)
+    .read_model_evidence_envelope(self.rows, address, original)
     .bind(envelope => {
       open_original_private_evidence(crypto, key, aad, envelope, extent).bind(plaintext => {
         if "sha256:" + @sha.hex(plaintext) == receipt.cid {
@@ -45,34 +51,129 @@ pub fn NativePublicationRead::read_model_captured_input(
 }
 
 ///|
+priv enum ModelEvidenceLocation {
+  InlineModelEvidence
+  ModelEvidenceFile(@run_host.ClientModelEvidenceFileReference)
+  ModelEvidenceParts(PrivateEvidenceRecordParts)
+}
+
+///|
+priv struct ObservedModelEvidence {
+  header : @sqlite.NativeJournalHeader
+  location : ModelEvidenceLocation
+}
+
+///|
+fn ObservedModelEvidence::envelope_bytes(self : Self) -> Int32 {
+  match self.location {
+    InlineModelEvidence => self.header.body_bytes.to_int()
+    ModelEvidenceFile(reference) => reference.bytes
+    ModelEvidenceParts(parts) => parts.reference.bytes
+  }
+}
+
+///|
+fn ObservedModelEvidence::parts_workspace(self : Self) -> Int64 {
+  match self.location {
+    ModelEvidenceParts(parts) =>
+      private_evidence_parts_workspace(parts.reference.bytes)
+    _ => 0L
+  }
+}
+
+///|
+fn Store::observe_model_evidence(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  address : String,
+  maximum : Int32,
+) -> Result[ObservedModelEvidence, NativePublicationStoreIssue] {
+  rows
+  .observe_body_extent(MODEL_EVIDENCE_CUSTODY, address)
+  .map_err(issue => Database(issue))
+  .bind(header => {
+    guard header.revision == 0L else { return Err(StateCollision) }
+    let size = header.body_bytes
+    if size == effect_capture_parts_reference_bytes.to_int64() ||
+      size == @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64() {
+      return rows
+        .read_exact_body_extent(MODEL_EVIDENCE_CUSTODY, address, header)
+        .map_err(issue => Database(issue))
+        .bind(row => {
+          self
+          .decode_model_evidence_location(row.body, maximum)
+          .map(location => { header, location, })
+        })
+    }
+    guard size <= maximum.to_int64() && size <= self.max_record_bytes.to_int64() else {
+      return Err(RecoveryRequired)
+    }
+    Ok({ header, location: InlineModelEvidence, })
+  })
+}
+
+///|
+fn Store::decode_model_evidence_location(
+  self : Store,
+  body : Bytes,
+  maximum : Int32,
+) -> Result[ModelEvidenceLocation, NativePublicationStoreIssue] {
+  match self.decode_private_evidence_parts_bounded(body, maximum) {
+    Ok(Some(parts)) => Ok(ModelEvidenceParts(parts))
+    Ok(None) if body.length() ==
+      @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES =>
+      match
+        @run_host.ClientModelEvidenceFileReference::decode(
+          body,
+          maximum.min(self.max_record_bytes),
+        ) {
+        Some(reference) => Ok(ModelEvidenceFile(reference))
+        None => Err(StateCollision)
+      }
+    Ok(None) if body.length() <= maximum.min(self.max_record_bytes) =>
+      Ok(InlineModelEvidence)
+    Ok(None) => Err(RecoveryRequired)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn Store::read_model_evidence_envelope(
   self : Store,
   rows : @sqlite.NativeStoreRead,
   address : String,
-  body : Bytes,
-  extent : @publication.PrivateEvidenceExtent,
-  fund : (Int64) -> Bool,
+  original : ObservedModelEvidence,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
-  match self.decode_private_evidence_parts(body, extent) {
-    Err(issue) => Err(issue)
-    Ok(Some(parts)) => {
-      let bytes = parts.reference.bytes
-      if !fund(
-          7L * bytes.to_int64() + 512L + private_evidence_parts_workspace(bytes),
-        ) {
-        return Err(Database(@sqlite.CapacityExceeded))
-      }
-      parts.read(rows, address)
-    }
-    Ok(None) => {
-      guard self.decode_single_model_evidence_reference(body, extent)
-        is Some(reference) else {
-        return Err(StateCollision)
-      }
-      if !fund(7L * reference.bytes.to_int64() + 512L) {
-        return Err(Database(@sqlite.CapacityExceeded))
-      }
+  rows
+  .read_exact_body_extent(MODEL_EVIDENCE_CUSTODY, address, original.header)
+  .map_err(issue => Database(issue))
+  .bind(row => {
+    self.open_model_evidence_envelope_at_row(
+      rows,
+      address,
+      original.location,
+      row.body,
+    )
+  })
+}
+
+///|
+fn Store::open_model_evidence_envelope_at_row(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  address : String,
+  location : ModelEvidenceLocation,
+  body : Bytes,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  match location {
+    InlineModelEvidence => Ok(body)
+    ModelEvidenceFile(reference) => {
+      guard body == reference.encode() else { return Err(StateCollision) }
       self.open_private_model_file(address, reference)
+    }
+    ModelEvidenceParts(parts) => {
+      guard body == parts.encode() else { return Err(StateCollision) }
+      parts.read(rows, address)
     }
   }
 }

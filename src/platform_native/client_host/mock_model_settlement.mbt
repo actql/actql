@@ -540,7 +540,7 @@ fn NativeLocalJournalCapture::prepare_private_store_children_construction(
   self
   .prepare_private_store_layouts_construction(
     count,
-    index => store.private_evidence_custody_construction(wire_at(index)),
+    index => store.model_evidence_custody_construction(wire_at(index)),
     additional_retained~,
   )
   .map(_ => ())

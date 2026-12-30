@@ -36,6 +36,39 @@ pub fn Store::private_evidence_custody_construction(
 }
 
 ///|
+/// Quote the same sealed Model wire and the additional physical part buffers.
+pub fn Store::model_evidence_custody_construction(
+  self : Store,
+  wire : String,
+) -> PrivateEvidenceCustodyConstruction? {
+  guard !self.closed &&
+    !self.retiring &&
+    private_evidence_custody_wire_construction(
+      wire,
+      self.private_record_evidence_extent(),
+    )
+    is Ok(layout) else {
+    return None
+  }
+  self.fund_model_evidence_parts_layout(layout)
+}
+
+///|
+fn Store::fund_model_evidence_parts_layout(
+  self : Store,
+  layout : PrivateEvidenceCustodyConstruction,
+) -> PrivateEvidenceCustodyConstruction? {
+  if layout.envelope_bytes <= self.max_record_bytes {
+    return Some(layout)
+  }
+  guard self.owns_model_evidence_files() &&
+    self.max_record_bytes >= effect_capture_parts_reference_bytes else {
+    return None
+  }
+  Some(effect_capture_parts_construction(layout, layout.envelope_bytes))
+}
+
+///|
 // The descriptor's canonical JSON has no literal line break. The encrypted
 // plaintext is that exact descriptor, a separator and the exact raw bytes in
 // Base64. In particular a non-UTF8 provider refusal is still stored verbatim.
@@ -77,8 +110,8 @@ pub fn Store::model_raw_evidence_custody_construction(
   guard count >= 0 &&
     plaintext <= extent.limit().to_int64() &&
     private_evidence_custody_construction(plaintext.to_int(), extent)
-    is Some(layout) &&
-    layout.envelope_bytes <= self.max_record_bytes else {
+    is Some(original_layout) &&
+    self.fund_model_evidence_parts_layout(original_layout) is Some(layout) else {
     return None
   }
   // Besides the existing private custody, this path owns its joined plaintext
@@ -190,8 +223,7 @@ struct ModelEnteredRawReadExtent {
   descriptor : String
   content : String
   count : Int32
-  header : @sqlite.NativeJournalHeader
-  reference : @run_host.ClientModelEvidenceFileReference?
+  original : ObservedModelEvidence
 }
 
 ///|
@@ -244,42 +276,18 @@ fn Store::observe_entered_model_raw_extent(
     is Some(layout) else {
     return Err(InvalidConfiguration)
   }
-  let header = match
-    store_read.observe_body_extent("model_evidence_custody", holding) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  let reference = match
-    read_model_evidence_file_reference(
-      store_read,
-      holding,
-      header,
-      self.max_record_bytes,
-    ) {
+  let original = match
+    self.observe_model_evidence(store_read, holding, layout.envelope_bytes) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let size = reference
-    .map(value => value.bytes.to_int64())
-    .unwrap_or(header.body_bytes)
-  guard header.revision == 0L &&
-    size == layout.envelope_bytes.to_int64() &&
-    size <= self.max_record_bytes.to_int64() else {
+  guard original.envelope_bytes() == layout.envelope_bytes else {
     return Err(RecoveryRequired)
   }
   let workspace = layout.workspace
   Ok(
     (
-      {
-        store: self,
-        cid,
-        holding,
-        descriptor,
-        content,
-        count,
-        header,
-        reference,
-      },
+      { store: self, cid, holding, descriptor, content, count, original, },
       {
         ..layout,
         workspace: {
@@ -290,7 +298,10 @@ fn Store::observe_entered_model_raw_extent(
           plaintext +
           encoded +
           128L,
-          owned_wire_bytes: workspace.owned_wire_bytes + count.to_int64() + 512L,
+          owned_wire_bytes: workspace.owned_wire_bytes +
+          count.to_int64() +
+          original.parts_workspace() +
+          512L,
         },
       },
     ),
@@ -313,10 +324,10 @@ pub fn NativePublicationRead::verify_original(
   .read_original_model_evidence_wire(
     read.rows,
     self.holding,
-    self.header,
-    self.reference,
+    self.original,
     "model_raw_response",
     self.cid,
+    read.store.private_record_evidence_extent(),
     crypto,
     key,
   )
@@ -457,61 +468,6 @@ fn Store::prepare_model_evidence_custody_in_scope(
 }
 
 ///|
-/// The existing file reference has a smaller fixed size than inline ciphertext.
-fn read_model_evidence_file_reference(
-  read : @sqlite.NativeStoreRead,
-  holding : String,
-  header : @sqlite.NativeJournalHeader,
-  maximum : Int32,
-) -> Result[
-  @run_host.ClientModelEvidenceFileReference?,
-  NativePublicationStoreIssue,
-] {
-  if header.body_bytes !=
-    @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64() {
-    return Ok(None)
-  }
-  let row = match
-    read.read_exact_body_extent("model_evidence_custody", holding, header) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  guard row.revision == 0L &&
-    @run_host.ClientModelEvidenceFileReference::decode(row.body, maximum)
-    is Some(reference) else {
-    return Err(StateCollision)
-  }
-  Ok(Some(reference))
-}
-
-///|
-fn Store::read_model_evidence_parts_reference(
-  self : Store,
-  read : @sqlite.NativeStoreRead,
-  holding : String,
-  header : @sqlite.NativeJournalHeader,
-  maximum : Int32,
-) -> Result[PrivateEvidenceRecordParts?, NativePublicationStoreIssue] {
-  if header.body_bytes != effect_capture_parts_reference_bytes.to_int64() {
-    return Ok(None)
-  }
-  read
-  .read_exact_body_extent(MODEL_EVIDENCE_CUSTODY, holding, header)
-  .map_err(issue => Database(issue))
-  .bind(row => {
-    guard row.revision == 0L else { return Err(StateCollision) }
-    self.decode_private_evidence_parts_bounded(row.body, maximum)
-  })
-}
-
-///|
-priv enum ModelSettlementEvidenceStorage {
-  InlineModelEvidence
-  ModelEvidenceFile(@run_host.ClientModelEvidenceFileReference)
-  ModelEvidenceParts(PrivateEvidenceRecordParts)
-}
-
-///|
 /// One selected settlement leaf retains its original observed extent.
 /// The caller owns the exact Journal locator and must fund the returned layout.
 struct ModelSettlementReadExtent {
@@ -520,8 +476,7 @@ struct ModelSettlementReadExtent {
   evidence_cid : String
   aad_role : String
   max_wire : Int32
-  header : @sqlite.NativeJournalHeader
-  storage : ModelSettlementEvidenceStorage
+  original : ObservedModelEvidence
 }
 
 ///|
@@ -581,85 +536,30 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     is Some(holding) else {
     return Err(InvalidConfiguration)
   }
-  let header = match
-    store_read.observe_body_extent("model_evidence_custody", holding) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
-  }
-  let maximum = raw_cipher_envelope_bytes(max_wire.to_int64())
-  let single_record_maximum = maximum.min(self.max_record_bytes.to_int64())
-  let parts = match
-    self.read_model_evidence_parts_reference(
-      store_read,
-      holding,
-      header,
-      maximum.to_int(),
-    ) {
+  let extent = @publication.StoreRecord(max_wire)
+  let maximum = raw_cipher_envelope_bytes(max_wire.to_int64()).to_int()
+  let original = match
+    self.observe_model_evidence(store_read, holding, maximum) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reference = match
-    read_model_evidence_file_reference(
-      store_read,
-      holding,
-      header,
-      single_record_maximum.to_int(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let size = original.envelope_bytes().to_int64()
+  guard private_evidence_envelope_construction(size, extent) is Some(layout) else {
+    return Err(RecoveryRequired)
   }
-  let (size, layout, storage) = match parts {
-    Some(parts) => {
-      let size = parts.reference.bytes.to_int64()
-      guard private_evidence_envelope_construction(
-          size,
-          @publication.EvidenceLeaf,
-        )
-        is Some(layout) else {
-        return Err(RecoveryRequired)
-      }
-      (
-        size,
-        effect_capture_parts_construction(layout, parts.reference.bytes),
-        ModelEvidenceParts(parts),
-      )
-    }
-    None => {
-      let size = reference
-        .map(value => value.bytes.to_int64())
-        .unwrap_or(header.body_bytes)
-      guard size <= single_record_maximum &&
-        private_evidence_envelope_construction(
-          size,
-          self.private_record_evidence_extent(),
-        )
-        is Some(layout) else {
-        return Err(RecoveryRequired)
-      }
-      let storage = match reference {
-        Some(reference) => ModelEvidenceFile(reference)
-        None => InlineModelEvidence
-      }
-      (size, layout, storage)
-    }
+  let workspace = {
+    ..layout.workspace,
+    owned_wire_bytes: layout.workspace.owned_wire_bytes +
+    original.parts_workspace(),
   }
-  guard header.revision == 0L else { return Err(RecoveryRequired) }
   let retained = {
     ..layout.retained,
     owned_utf16_units: layout.retained.owned_utf16_units + size,
   }
   Ok(
     (
-      {
-        store: self,
-        holding,
-        evidence_cid,
-        aad_role,
-        max_wire,
-        header,
-        storage,
-      },
-      { ..layout, retained, },
+      { store: self, holding, evidence_cid, aad_role, max_wire, original, },
+      { ..layout, retained, workspace, },
     ),
   )
 }
@@ -676,57 +576,18 @@ pub fn NativePublicationRead::read_original_wire(
   guard read.live && physical_equal(read.store, self.store) else {
     return Err(InvalidConfiguration)
   }
-  let wire = match self.storage {
-    ModelEvidenceParts(parts) => {
-      guard @publication.private_evidence_aad(self.aad_role, self.evidence_cid)
-        is Some(aad) else {
-        return Err(PrivateEvidence(InvalidInput))
-      }
-      self.store
-      .read_model_evidence_parts_reference(
-        read.rows,
-        self.holding,
-        self.header,
-        parts.reference.bytes,
-      )
-      .bind(observed => {
-        guard observed is Some(original) && original.encode() == parts.encode() else {
-          return Err(StateCollision)
-        }
-        original.read(read.rows, self.holding)
-      })
-      .bind(envelope => {
-        open_original_private_evidence(
-          crypto,
-          key,
-          aad,
-          envelope,
-          @publication.EvidenceLeaf,
-        )
-      })
-      .bind(body => {
-        let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
-        Ok(wire)
-      })
-    }
-    InlineModelEvidence | ModelEvidenceFile(_) => {
-      let reference = match self.storage {
-        ModelEvidenceFile(reference) => Some(reference)
-        _ => None
-      }
-      self.store.read_original_model_evidence_wire(
-        read.rows,
-        self.holding,
-        self.header,
-        reference,
-        self.aad_role,
-        self.evidence_cid,
-        crypto,
-        key,
-      )
-    }
-  }
-  wire.bind(wire => {
+  self.store
+  .read_original_model_evidence_wire(
+    read.rows,
+    self.holding,
+    self.original,
+    self.aad_role,
+    self.evidence_cid,
+    @publication.StoreRecord(self.max_wire),
+    crypto,
+    key,
+  )
+  .bind(wire => {
     if @scalar.admit_utf8_length(wire, self.max_wire) is Ok(_) {
       Ok(wire)
     } else {
@@ -740,28 +601,21 @@ fn Store::read_original_model_evidence_wire(
   self : Store,
   rows : @sqlite.NativeStoreRead,
   holding : String,
-  header : @sqlite.NativeJournalHeader,
-  reference : @run_host.ClientModelEvidenceFileReference?,
+  original : ObservedModelEvidence,
   role : String,
   cid : String,
+  extent : @publication.PrivateEvidenceExtent,
   crypto : @signature.Library,
   key : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
-  guard reference is Some(reference) else {
-    return self.read_private_evidence_wire_at_extent(
-      "model_evidence_custody", holding, header, role, cid, crypto, key, rows,
-    )
-  }
-  match
-    read_model_evidence_file_reference(rows, holding, header, reference.bytes) {
-    Ok(Some(observed)) if observed.bytes == reference.bytes &&
-      observed.digest == reference.digest => ()
-    Ok(_) => return Err(StateCollision)
-    Err(issue) => return Err(issue)
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
+    return Err(PrivateEvidence(InvalidInput))
   }
   self
-  .open_private_model_file(holding, reference)
-  .bind(envelope => self.open_record_evidence(crypto, key, role, cid, envelope))
+  .read_model_evidence_envelope(rows, holding, original)
+  .bind(envelope => {
+    open_original_private_evidence(crypto, key, aad, envelope, extent)
+  })
   .bind(body => {
     let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
     Ok(wire)
@@ -1007,6 +861,19 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
       }
     Err(issue) => return Err(Database(issue))
   }
+  match
+    store.decode_private_evidence_parts_bounded(
+      row.body,
+      self.reservation_bytes.to_int(),
+    ) {
+    Ok(Some(parts)) if marker is None =>
+      return self
+        .retire_model_evidence_parts(write, row, parts)
+        .map(_ => Some(true))
+    Ok(Some(_)) => return Err(StateCollision)
+    Ok(None) => ()
+    Err(issue) => return Err(issue)
+  }
   if row.body.length() != @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES &&
     marker is None {
     return Ok(None)
@@ -1029,7 +896,7 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
     }
     // Refuse an invalid charge before touching the physical original. The
     // completing transaction rereads the aggregate for concurrent siblings.
-    match self.model_evidence_capacity_after_cleanup(rows, extent) {
+    match self.model_evidence_capacity_after_cleanup(rows, extent, 1L) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -1122,8 +989,8 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
       intent.body == body else {
       return Err(StateCollision)
     }
-    let (capacity, remaining) = match
-      self.model_evidence_capacity_after_cleanup(rows, extent) {
+    let capacity = match
+      self.model_evidence_capacity_after_cleanup(rows, extent, 1L) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -1138,31 +1005,9 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
       Ok(_) => ()
       Err(issue) => return Err(Database(issue))
     }
-    match
-      write.release_capacity_in_transaction(
-        self.table,
-        "store",
-        capacity.reserved_bytes,
-        capacity.reserved_objects,
-      ) {
-      Ok(true) => ()
-      Ok(false) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
-    if remaining.reserved_objects > 0L {
-      match
-        write.reserve_capacity_in_transaction(
-          self.table,
-          "store",
-          remaining.reserved_bytes,
-          remaining.reserved_objects,
-          store.capacity_bytes,
-          store.max_objects,
-        ) {
-        Ok(true) => ()
-        Ok(false) => return Err(StateCollision)
-        Err(issue) => return Err(Database(issue))
-      }
+    match self.replace_model_evidence_reservation(write, capacity) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
     write
     .compare_exchange(
@@ -1175,6 +1020,112 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
     .map_err(issue => Database(issue))
   })
   .map(_ => Some(true))
+}
+
+///|
+/// The existing owner retires its split envelope and charge in one SQLite
+/// Write. No filesystem generation is involved or needs a pending marker.
+fn PrivateEffectEvidenceCustody::retire_model_evidence_parts(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  row : @sqlite.NativeJournalValue,
+  parts : PrivateEvidenceRecordParts,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.store
+  let rows = write.read_access()
+  store.with_payload_admission_transaction(() => {
+    guard row.revision == 0L &&
+      rows.read(self.table, self.holding) is Ok(current) &&
+      current.revision == row.revision &&
+      current.body == row.body else {
+      return Err(StateCollision)
+    }
+    require_model_evidence_not_retiring(rows, self.holding)
+    .bind(_ => {
+      let (bytes, objects) = parts.reservation()
+      self
+      .model_evidence_capacity_after_cleanup(rows, bytes, objects)
+      .bind(capacity => {
+        parts
+        .read(rows, self.holding)
+        .bind(envelope => {
+          self
+          .authenticate_private_evidence_envelope(envelope)
+          .bind(_ => {
+            parts
+            .remove(write, self.holding, envelope)
+            .bind(_ => {
+              write
+              .remove_exact_with_body_extent(
+                self.table,
+                self.holding,
+                row.revision,
+                row.body,
+                row.body.length().to_int64(),
+              )
+              .map_err(issue => Database(issue))
+            })
+          })
+        })
+        .bind(_ => self.replace_model_evidence_reservation(write, capacity))
+      })
+    })
+    .bind(_ => {
+      insert_owned_cleanup_record(
+        write,
+        store,
+        MODEL_EVIDENCE_FILE_RETIREMENT,
+        self.holding,
+        self.terminal,
+      )
+      .map_err(issue => Database(issue))
+      .bind(revision => {
+        write
+        .compare_exchange(
+          MODEL_EVIDENCE_FILE_RETIREMENT,
+          self.holding,
+          revision,
+          self.terminal,
+        )
+        .map(_ => ())
+        .map_err(issue => Database(issue))
+      })
+    })
+  })
+}
+
+///|
+fn PrivateEffectEvidenceCustody::replace_model_evidence_reservation(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  capacity : (@sqlite.NativeCapacityUsage, @sqlite.NativeCapacityUsage),
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let (original, remaining) = capacity
+  match
+    write.release_capacity_in_transaction(
+      self.table,
+      "store",
+      original.reserved_bytes,
+      original.reserved_objects,
+    ) {
+    Ok(true) => ()
+    Ok(false) => return Err(StateCollision)
+    Err(issue) => return Err(Database(issue))
+  }
+  guard remaining.reserved_objects > 0L else { return Ok(()) }
+  match
+    write.reserve_capacity_in_transaction(
+      self.table,
+      "store",
+      remaining.reserved_bytes,
+      remaining.reserved_objects,
+      self.store.capacity_bytes,
+      self.store.max_objects,
+    ) {
+    Ok(true) => Ok(())
+    Ok(false) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
 }
 
 ///|
@@ -1230,6 +1181,7 @@ fn PrivateEffectEvidenceCustody::model_evidence_capacity_after_cleanup(
   self : PrivateEffectEvidenceCustody,
   rows : @sqlite.NativeStoreRead,
   extent : Int64,
+  objects : Int64,
 ) -> Result[
   (@sqlite.NativeCapacityUsage, @sqlite.NativeCapacityUsage),
   NativePublicationStoreIssue,
@@ -1245,12 +1197,12 @@ fn PrivateEffectEvidenceCustody::model_evidence_capacity_after_cleanup(
   guard aggregate.reserved_bytes == usage.reserved_bytes &&
     aggregate.reserved_objects == usage.reserved_objects &&
     usage.reserved_bytes >= extent &&
-    usage.reserved_objects > 0L else {
+    usage.reserved_objects >= objects else {
     return Err(StateCollision)
   }
   let remaining : @sqlite.NativeCapacityUsage = {
     reserved_bytes: usage.reserved_bytes - extent,
-    reserved_objects: usage.reserved_objects - 1L,
+    reserved_objects: usage.reserved_objects - objects,
   }
   guard (remaining.reserved_objects == 0L) == (remaining.reserved_bytes == 0L) else {
     return Err(StateCollision)

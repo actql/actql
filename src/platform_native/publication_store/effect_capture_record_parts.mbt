@@ -198,66 +198,38 @@ fn PrivateEvidenceRecordParts::read(
   holding : String,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let buffer = Buffer(capacity=self.reference.bytes)
-  self
-  .visit(
-    holding,
-    (key, length) => {
-      read_publication_bounded_row(
-        read, effect_capture_parts_namespace, key, length,
-      )
-    },
-    key => read.observe_body_extent(effect_capture_parts_namespace, key),
-    body => buffer.write_bytesview(body[:]),
-  )
-  .map(_ => buffer.to_bytes())
-}
-
-///|
-/// Read the same ordered, exact parts for payload delivery and uncertainty
-/// observation. The latter consumes the digest without rebuilding a payload.
-fn PrivateEvidenceRecordParts::visit(
-  self : Self,
-  holding : String,
-  read : (String, Int64) -> Result[
-    @sqlite.NativeJournalValue,
-    @sqlite.NativeSqliteIssue,
-  ],
-  observe : (String) -> Result[
-    @sqlite.NativeJournalHeader,
-    @sqlite.NativeSqliteIssue,
-  ],
-  consume : (Bytes) -> Unit,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  let hash = @sha.hasher()
   let count = effect_capture_part_count(self.reference.bytes, self.part_bytes)
   for index in 0..<count {
-    let length = self.part_bytes.min(
-      self.reference.bytes - index * self.part_bytes,
-    )
+    let length = self.part_bytes.min(self.reference.bytes - buffer.length())
     let key = holding + ":" + index.to_string()
-    match read(key, length.to_int64()) {
-      Ok(row) if row.revision == 0L && row.body.length() == length => {
-        @sha.update(hash, row.body) catch {
-          _ => return Err(DigestMismatch)
-        }
-        consume(row.body)
-      }
-      Ok(_)
-      | Err(@sqlite.NotFound | @sqlite.BodyTooLarge | @sqlite.Collision) =>
-        return Err(StateCollision)
+    // The Store's part width may exceed the Journal's default body bound.
+    match
+      read_publication_bounded_row(
+        read,
+        effect_capture_parts_namespace,
+        key,
+        length.to_int64(),
+      ) {
+      Ok(row) if row.revision == 0L && row.body.length() == length =>
+        buffer.write_bytesview(row.body[:])
+      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
   }
-  match observe(holding + ":" + count.to_string()) {
+  match
+    read.observe_body_extent(
+      effect_capture_parts_namespace,
+      holding + ":" + count.to_string(),
+    ) {
     Err(@sqlite.NotFound) => ()
     Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(Database(issue))
   }
-  let digest = @sha.finish_hex(hash) catch { _ => return Err(DigestMismatch) }
-  if digest != self.reference.digest {
+  let envelope = buffer.to_bytes()
+  if @sha.hex(envelope) != self.reference.digest {
     return Err(DigestMismatch)
   }
-  Ok(())
+  Ok(envelope)
 }
 
 ///|

@@ -101,16 +101,8 @@ fn Store::stage_model_envelope_in_journal_write(
     is Some(extent) else {
     return Err(InvalidConfiguration)
   }
-  let split = extent > self.max_record_bytes
-  if split && self.max_record_bytes < effect_capture_parts_reference_bytes {
-    return Err(Database(@sqlite.CapacityExceeded))
-  }
   let workspace = 4L * body.length().to_int64() + 3L * extent.to_int64() + 512L
-  let part_workspace = if split {
-    private_evidence_parts_workspace(extent)
-  } else {
-    0L
-  }
+  let part_workspace = self.model_evidence_part_workspace(extent)
   if !fund(workspace + part_workspace) {
     return Err(Database(@sqlite.CapacityExceeded))
   }
@@ -119,11 +111,17 @@ fn Store::stage_model_envelope_in_journal_write(
   if kind is @publication.ModelInput && "sha256:" + @sha.hex(body) != cid {
     return Err(DigestMismatch)
   }
-  let seal = () => seal_original_private_evidence(crypto, key, aad, body, kind)
-  if split {
-    self.stage_model_evidence_parts(write, address, extent, seal)
+  self.stage_model_evidence_envelope_in_scope(write, address, extent, () => {
+    seal_original_private_evidence(crypto, key, aad, body, kind)
+  })
+}
+
+///|
+fn Store::model_evidence_part_workspace(self : Store, extent : Int32) -> Int64 {
+  if extent > self.max_record_bytes {
+    private_evidence_parts_workspace(extent)
   } else {
-    self.stage_model_evidence_envelope_in_scope(write, address, extent, seal)
+    0L
   }
 }
 
@@ -140,6 +138,9 @@ fn Store::stage_model_evidence_parts(
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
+  guard @run_host.client_model_evidence_file_name(address) is Some(_) else {
+    return Err(InvalidConfiguration)
+  }
   let rows = write.read_access()
   self
   .require_new_model_evidence(rows, address)
@@ -179,10 +180,15 @@ fn Store::stage_model_evidence_envelope_in_scope(
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
+  if extent > self.max_record_bytes {
+    guard self.max_record_bytes >= effect_capture_parts_reference_bytes else {
+      return Err(Database(@sqlite.CapacityExceeded))
+    }
+    return self.stage_model_evidence_parts(write, address, extent, envelope)
+  }
   let namespace_name = MODEL_EVIDENCE_CUSTODY
   guard @run_host.client_model_evidence_file_name(address) is Some(name) &&
-    extent > 0 &&
-    extent <= self.max_record_bytes else {
+    extent > 0 else {
     return Err(InvalidConfiguration)
   }
   let rows = write.read_access()
