@@ -216,7 +216,8 @@ fn select_client_effect_compiler(
     ) {
     return Err(Serialization(UnsupportedGraph))
   }
-  let program = match client_effect_compilation_original_view(owner, infer, infers) {
+  let program = match
+    client_effect_compilation_original_view(owner, infer, infers) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -225,17 +226,22 @@ fn select_client_effect_compiler(
     None => infers
   }
   let content = if models.is_empty() {
-    select_client_serialization_effect_output(program, source_free_policy)
-    .map_err(issue => ClientEffectCompilationIssue::Serialization(issue))
+    select_client_serialization_effect_output(program, source_free_policy).map_err(issue => {
+        ClientEffectCompilationIssue::Serialization(issue)
+      },
+    )
   } else {
-    select_client_terminal_model_content_output(program, models, source_free_policy)
-    .map_err(issue => ClientEffectCompilationIssue::Graph(issue))
+    select_client_terminal_model_content_output(
+      program, models, source_free_policy,
+    ).map_err(issue => ClientEffectCompilationIssue::Graph(issue))
   }
-  content.map(content => { owner, program, infer, infers, content })
+  content.map(content => { owner, program, infer, infers, content, })
 }
 
 ///|
-fn ClientEffectCompilerSelection::models(self : Self) -> Array[ClientInferPlanGraph] {
+fn ClientEffectCompilerSelection::models(
+  self : Self,
+) -> Array[ClientInferPlanGraph] {
   match self.infer {
     Some(model) => [model]
     None => self.infers
@@ -262,8 +268,8 @@ fn issue_client_effect_compilation_internal(
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   select_client_effect_compiler(owner, infer, infers, source_free_policy).bind(selection => {
     issue_selected_client_effect_compilation(
-      selection, manifests, sequence_limits, max_facts, max_witnesses,
-      max_wire_bytes, max_nodes, max_depth, normalization_profile,
+      selection, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
+      max_nodes, max_depth, normalization_profile,
     )
   })
 }
@@ -280,7 +286,7 @@ fn issue_selected_client_effect_compilation(
   max_depth : Int32,
   normalization_profile : ClientEffectNormalizationInventory?,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
-  let { owner, program: value, infer, infers, content } = selection
+  let { owner, program: value, infer, infers, content, } = selection
   if normalization_profile is Some(inventory) &&
     !client_effect_normalization_inventory_matches(inventory, owner) {
     return Err(Normalization(ForeignPreparation))
@@ -364,16 +370,18 @@ fn issue_selected_client_effect_compilation(
     NoCompilerContent => None
     CompilerContent(selected) =>
       if selected.model is Some(_) {
-        match issue_client_terminal_model_content_component(
-          value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-        ) {
+        match
+          issue_client_terminal_model_content_component(
+            value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+          ) {
           Ok(component) => Some(component)
           Err(issue) => return Err(Graph(issue))
         }
       } else {
-        match issue_client_serialization_effect_component(
-          value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-        ) {
+        match
+          issue_client_serialization_effect_component(
+            value, selected, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+          ) {
           Ok(component) => Some(component)
           Err(issue) => return Err(Serialization(issue))
         }

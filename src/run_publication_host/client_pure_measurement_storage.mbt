@@ -46,9 +46,8 @@ pub fn prepared_client_model_measurement_storage(
     ) {
     return Err(InvalidLimits)
   }
-  let content = match select_client_terminal_model_content_output(
-      value, components, None,
-    ) {
+  let content = match
+    select_client_terminal_model_content_output(value, components, None) {
     Ok(content) => content
     Err(issue) => return Err(TaskGraph(issue))
   }
@@ -242,7 +241,8 @@ fn client_pure_measurement_storage_owned(
     // Each distinct earlier producer requires at most one fragment. Bound
     // its work array and input occurrences before the measurement map exists.
     let references = Int64::min(prefix_references, selected.step.to_int64())
-    content_fragments = (selected.terminal - selected.step).to_int64() + references
+    content_fragments = (selected.terminal - selected.step).to_int64() +
+      references
     content_inputs = @journal_capacity.checked_nonnegative_add_scaled_value(
       suffix_ports, references, source_count,
     )
@@ -264,7 +264,9 @@ fn client_pure_measurement_storage_owned(
   // Each Result holds its six projection geometries, original Plan geometry
   // and max(direct, projected) root. Data edges and fact/witness bodies each
   // hold one three-scalar geometry; graph arrays borrow those same tuples.
-  guard @execution.checked_preparation_add_product(0L, measured_fragments, task_tuples)
+  guard @execution.checked_preparation_add_product(
+      0L, measured_fragments, task_tuples,
+    )
     is Some(tuples) &&
     @execution.checked_preparation_add_product(tuples, measured_ports, 1L)
     is Some(tuples) &&
@@ -306,7 +308,8 @@ fn client_pure_measurement_storage_owned(
     is Some(arrays) &&
     @execution.checked_preparation_add_product(arrays, profile, 1L)
     is Some(arrays) &&
-    @execution.checked_preparation_add_product(0L, measured_fragments, 2L) is Some(items) &&
+    @execution.checked_preparation_add_product(0L, measured_fragments, 2L)
+    is Some(items) &&
     @execution.checked_preparation_add_product(items, tasks, 2L) is Some(items) &&
     @execution.checked_preparation_add_product(items, component_count, 1L)
     is Some(items) &&
@@ -317,7 +320,8 @@ fn client_pure_measurement_storage_owned(
     @execution.checked_preparation_add_product(items, results, 6L)
     is Some(items) &&
     @execution.checked_preparation_add_product(items, edges, 1L) is Some(items) &&
-    @execution.checked_preparation_add_product(items, measured_ports, 1L) is Some(items) &&
+    @execution.checked_preparation_add_product(items, measured_ports, 1L)
+    is Some(items) &&
     @execution.checked_preparation_add_product(items, facts, 3L) is Some(items) &&
     @execution.checked_preparation_add_product(items, witnesses, 2L)
     is Some(items) &&
@@ -334,7 +338,9 @@ fn client_pure_measurement_storage_owned(
     is Some(records) &&
     @execution.checked_preparation_add_product(references, geometry_reports, 4L)
     is Some(references) &&
-    @execution.checked_preparation_add_product(references, measured_fragments, 3L)
+    @execution.checked_preparation_add_product(
+      references, measured_fragments, 3L,
+    )
     is Some(references) &&
     @execution.checked_preparation_add_product(words, geometry_reports, 9L)
     is Some(words) &&
@@ -352,8 +358,13 @@ fn client_pure_measurement_storage_owned(
       reference_items: items,
       scalar_arrays: 1L,
       scalar_items: results,
-      maps: if content_fragments > 0L { 2L } else { 1L },
-      map_entries: component_count + (if content_fragments > 0L { content_fragments + 2L } else { 0L }),
+      maps: if content_fragments > 0L {
+        2L
+      } else {
+        1L
+      },
+      map_entries: component_count +
+      (if content_fragments > 0L { content_fragments + 2L } else { 0L }),
     })
     is Some(collections) else {
     return None
@@ -400,7 +411,10 @@ fn client_pure_measurement_storage_owned(
       record_headers: 17L,
       reference_slots: 23L,
       scalar_words: 41L,
-      owned_utf16_units: client_serialization_node_id(selected.task, selected.step)
+      owned_utf16_units: client_serialization_node_id(
+        selected.task,
+        selected.step,
+      )
       .length()
       .to_int64(),
       owned_wire_bytes: 0L,

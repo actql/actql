@@ -473,27 +473,31 @@ pub fn admit_client_effect_run_materials(
     }
     None => {
       let selection = match
-        select_client_effect_compiler(prepared, infer, infers, source_free_policy) {
+        select_client_effect_compiler(
+          prepared, infer, infers, source_free_policy,
+        ) {
         Ok(selection) => selection
         Err(issue) => return Err(Compilation(issue))
       }
       if before_compilation is Some(prepare) {
-        match prepare({ selection, normalization: normalization_profile, sequence }) {
+        match
+          prepare({ selection, normalization: normalization_profile, sequence, }) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
       }
-      match issue_selected_client_effect_compilation(
-        selection,
-        manifests,
-        sequence,
-        limits.max_sequence_steps,
-        limits.max_sequence_work,
-        limits.max_evidence_bytes,
-        limits.max_evidence_nodes,
-        limits.max_evidence_depth,
-        normalization_profile,
-      ) {
+      match
+        issue_selected_client_effect_compilation(
+          selection,
+          manifests,
+          sequence,
+          limits.max_sequence_steps,
+          limits.max_sequence_work,
+          limits.max_evidence_bytes,
+          limits.max_evidence_nodes,
+          limits.max_evidence_depth,
+          normalization_profile,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(Compilation(issue))
       }

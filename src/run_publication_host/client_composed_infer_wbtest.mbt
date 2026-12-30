@@ -1577,7 +1577,12 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     100,
     include_results=false,
   ).unwrap()
-  let selection = select_client_effect_compiler(owner, Some(component), [], None).unwrap()
+  let selection = select_client_effect_compiler(
+    owner,
+    Some(component),
+    [],
+    None,
+  ).unwrap()
   let construction_input = {
     selection,
     normalization: None,

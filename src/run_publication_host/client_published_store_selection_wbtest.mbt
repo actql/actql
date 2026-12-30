@@ -108,7 +108,10 @@ fn published_selection_prepare(
       old="\"as\":\"selected\"}],",
       new="\"as\":\"seed\"},{\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"id\",\"value\"],\"name\":\"one.jsonl\",\"preserve_order\":true,\"bounds\":{\"max_rows\":1,\"max_bytes\":128}},\"as\":\"selected\"}],",
     )
-    .replace(old="\"fields\":[\"id\",\"value\"]}},\"effects\"", new="\"fields\":[\"name\"]}},\"effects\"")
+    .replace(
+      old="\"fields\":[\"id\",\"value\"]}},\"effects\"",
+      new="\"fields\":[\"name\"]}},\"effects\"",
+    )
     .replace(old="{\"field\":\"id\"}", new="{\"field\":\"name\"}")
     .replace(old="{\"field\":\"value\"}", new="{\"field\":\"name\"}")
   } else if model_content {
@@ -160,7 +163,10 @@ test "saved published STORE measures the original terminal Content compiler with
     max_depth: defaults.max_evidence_depth,
   }
   let selection = select_client_effect_compiler(
-    owner, None, [], Some(serialization_plan_test_policy()),
+    owner,
+    None,
+    [],
+    Some(serialization_plan_test_policy()),
   ).unwrap()
   let input : ClientEffectCompilationConstructionInput = {
     selection,
@@ -168,7 +174,9 @@ test "saved published STORE measures the original terminal Content compiler with
     sequence: defaults.sequence,
   }
   assert_true(prepared_client_effect_published_store_selected(owner))
-  assert_true(prepared_client_effect_measurement_storage(input, limits) is Ok(_))
+  assert_true(
+    prepared_client_effect_measurement_storage(input, limits) is Ok(_),
+  )
   let measured = measure_prepared_client_effect_compilation_construction(
     input, manifests, limits,
   ).unwrap()

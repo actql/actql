@@ -126,9 +126,8 @@ pub fn measure_prepared_client_model_compilation_construction(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
-  let content = match select_client_terminal_model_content_output(
-      value, components, None,
-    ) {
+  let content = match
+    select_client_terminal_model_content_output(value, components, None) {
     Ok(content) => content
     Err(issue) => return Err(TaskGraph(issue))
   }
@@ -294,12 +293,13 @@ fn measure_prepared_client_compilation_construction_owned(
   let graph_nodes : Array[ClientMeasuredCompilationGeometry] = []
   let graph_edges : Array[ClientMeasuredCompilationGeometry] = []
   let mut terminal_content = None
-  let content_inputs : Array[(String, String, String)]? =
-    if compiler_content is CompilerContent(selected) && selected.terminal > selected.step {
-      Some([])
-    } else {
-      None
-    }
+  let content_inputs : Array[(String, String, String)]? = if compiler_content
+    is CompilerContent(selected) &&
+    selected.terminal > selected.step {
+    Some([])
+  } else {
+    None
+  }
   for task in 0..<count {
     if compiler_content is CompilerContent(selected) && task == selected.task {
       let step = selected.step
@@ -346,9 +346,16 @@ fn measure_prepared_client_compilation_construction_owned(
       let output = if content_inputs is Some(external) {
         match
           measure_client_compiler_content_suffix(
-            owner, selected, barrier_output, geometry.prefix, sequence_limits,
-            { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth },
-            fragments, graph_nodes, graph_edges, external,
+            owner,
+            selected,
+            barrier_output,
+            geometry.prefix,
+            sequence_limits,
+            { max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth, },
+            fragments,
+            graph_nodes,
+            graph_edges,
+            external,
           ) {
           Ok(output) => output
           Err(issue) => return Err(TaskGraph(issue))
@@ -357,7 +364,9 @@ fn measure_prepared_client_compilation_construction_owned(
         barrier_output
       }
       outputs.push(output)
-      inputs.push(geometry.prefix.map(prefix => prefix.node_id).unwrap_or(node_id))
+      inputs.push(
+        geometry.prefix.map(prefix => prefix.node_id).unwrap_or(node_id),
+      )
       terminal_content = Some((geometry, policy))
       continue
     }
@@ -541,7 +550,11 @@ fn measure_prepared_client_compilation_construction_owned(
     }
   }
   let profiles = if components.is_empty() {
-    if terminal_content is Some(_) { [("actql-content/0.1", ())] } else { [] }
+    if terminal_content is Some(_) {
+      [("actql-content/0.1", ())]
+    } else {
+      []
+    }
   } else {
     client_multi_infer_required_profiles(
       (),
@@ -606,9 +619,13 @@ fn measure_prepared_client_compilation_construction_owned(
         content_inputs is Some(external) {
         for (name, destination, port) in external {
           if name == input_name {
-            graph_edges.push(measure_client_content_graph_edge(
-              (source_node, source_port, source_carrier), destination, port,
-            ))
+            graph_edges.push(
+              measure_client_content_graph_edge(
+                (source_node, source_port, source_carrier),
+                destination,
+                port,
+              ),
+            )
           }
         }
       }
@@ -889,7 +906,6 @@ fn emit_client_compilation_measurement(
   }
 }
 
-
 ///|
 // Account for every selected suffix fragment and its original inputs before
 // the actual Content component emits their Graph wires.
@@ -911,19 +927,31 @@ fn measure_client_compiler_content_suffix(
   producers[barrier.1] = barrier
   if prefix is Some(prefix) && prefix.output_port != barrier.1 {
     producers[prefix.output_port] = (
-      prefix.node_id, prefix.output_port, prefix.output_carrier,
+      prefix.node_id,
+      prefix.output_port,
+      prefix.output_carrier,
     )
   }
   let measure = (step, projected, node, input) => {
     measure_client_task_fragment_construction(
-      owner, @pipeline.Step(step), projected, node, input, limits.max_wire_bytes,
-      limits.max_nodes, limits.max_depth,
+      owner,
+      @pipeline.Step(step),
+      projected,
+      node,
+      input,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     ).map_err(issue => ClientTaskPlanGraphIssue::Fragment(issue))
   }
   let append = (fragment : ClientTaskFragmentConstruction) => {
     fragments.push(fragment)
-    nodes.push({ usage: fragment.fragment, shape: fragment.fragment_geometry })
-    let output = (fragment.node_id, fragment.output_port, fragment.output_carrier)
+    nodes.push({ usage: fragment.fragment, shape: fragment.fragment_geometry, })
+    let output = (
+      fragment.node_id,
+      fragment.output_port,
+      fragment.output_carrier,
+    )
     producers[fragment.output_port] = output
     output
   }
@@ -932,8 +960,13 @@ fn measure_client_compiler_content_suffix(
     guard @lower.node_at(preparation, step) is Some(node) else {
       return Err(InvalidEdge)
     }
-    let input = match prepare_client_content_suffix_fragment(
-        owner, selected.step, selected.terminal, step, sequence,
+    let input = match
+      prepare_client_content_suffix_fragment(
+        owner,
+        selected.step,
+        selected.terminal,
+        step,
+        sequence,
       ) {
       Ok(input) => input
       Err(issue) => return Err(Fragment(issue))
@@ -955,12 +988,15 @@ fn measure_client_compiler_content_suffix(
             Some(connection) => connection
             None if source < selected.step => {
               let input = match
-                prepare_client_compute_prefix_fragment(owner, source, source, sequence) {
+                prepare_client_compute_prefix_fragment(
+                  owner, source, source, sequence,
+                ) {
                 Ok(input) => input
                 Err(issue) => return Err(Fragment(issue))
               }
               let branch_id = client_content_prefix_reference_node_id(
-                selected.task, source,
+                selected.task,
+                source,
               )
               let branch = match measure(source, None, branch_id, input) {
                 Ok(fragment) => fragment
@@ -976,9 +1012,9 @@ fn measure_client_compiler_content_suffix(
             }
             None => return Err(InvalidEdge)
           }
-          try {
-            edges.push(measure_client_content_graph_edge(connection, node_id, name))
-          } catch {
+          edges.push(
+            measure_client_content_graph_edge(connection, node_id, name),
+          ) catch {
             _ => return Err(Encoding)
           }
         }
@@ -1006,7 +1042,13 @@ fn measure_client_content_graph_edge(
     2147483647, 2147483647, 2147483647,
   )
   emit_client_compilation_data_edge(
-    writer, source.2, (), source.0, source.1, destination, port,
+    writer,
+    source.2,
+    (),
+    source.0,
+    source.1,
+    destination,
+    port,
     measure_client_fragment_cid,
   )
   finish_client_compilation_measurement(writer)

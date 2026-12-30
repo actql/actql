@@ -484,7 +484,8 @@ fn issue_client_compute_prefix_fragment_for_owner(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
-  let input = match prepare_client_compute_prefix_fragment(
+  let input = match
+    prepare_client_compute_prefix_fragment(
       owner, prefix_end, output_step, sequence_limits,
     ) {
     Ok(input) => input
@@ -520,7 +521,12 @@ fn prepare_client_compute_prefix_fragment(
     return Err(MissingOutput)
   }
   prepare_client_task_pipeline_input(
-    owner, prefix_end, @lower.node_id(output), None, Some(prefix_end), true,
+    owner,
+    prefix_end,
+    @lower.node_id(output),
+    None,
+    Some(prefix_end),
+    true,
     sequence_limits,
   ).map_err(issue => Pipeline(issue))
 }
@@ -610,8 +616,13 @@ fn issue_client_serialized_compute_fragment(
   max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = @lower.serialization_owner(component.barrier)
-  let input = match prepare_client_content_suffix_fragment(
-      owner, component.step, terminal, step, sequence_limits,
+  let input = match
+    prepare_client_content_suffix_fragment(
+      owner,
+      component.step,
+      terminal,
+      step,
+      sequence_limits,
     ) {
     Ok(input) => input
     Err(issue) => return Err(issue)
@@ -664,7 +675,10 @@ fn client_content_suffix_node_id(task : Int32, step : Int32) -> String {
 }
 
 ///|
-fn client_content_prefix_reference_node_id(task : Int32, step : Int32) -> String {
+fn client_content_prefix_reference_node_id(
+  task : Int32,
+  step : Int32,
+) -> String {
   "task_" + task.to_string() + "_before_serialize_reference_" + step.to_string()
 }
 
