@@ -392,6 +392,11 @@ try {
       }
       finally { await client.close(); }
     });
+    if (carrierFault !== undefined && verifiedCarrierOverlap) {
+      const returned = carrierFault.status();
+      assert.equal(returned.present, false);
+      assert.equal(returned.reservedBytes, 0);
+    }
   } catch (failure) {
     capacityObservation?.reportFailure(directory);
     throw failure;
@@ -400,16 +405,7 @@ try {
       renameSync(modelCredential + '.withheld', modelCredential);
     }
     if (coldDatabase !== undefined) renameSync(coldDatabase + '.withheld', coldDatabase);
-    if (carrierFault !== undefined) {
-      try {
-        if (verifiedCarrierOverlap) {
-          assert.equal(carrierFault.status().present, false);
-          assert.equal(carrierFault.status().reservedBytes, 0);
-        }
-      } finally {
-        carrierFault.stop();
-      }
-    }
+    carrierFault?.stop();
   }
 } finally {
   provider?.dispose();
