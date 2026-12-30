@@ -65,18 +65,24 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
       _ => fail("original terminal prefix did not complete")
     }
   }
+  let output = completed.unwrap()
+  let geometry = terminal_test_geometry(output, demand.limits)
+  let limits = fund_terminal_serialization_input(
+    run, selected, output, geometry,
+  ).unwrap()
+  assert_eq(limits.export_limits.max_rows, 2)
   let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
   let encoder = @publication_host.start_client_serialization_encoder(
     graph.barrier,
     max_rows=demand.generation_rows,
-    max_bytes=demand.limits.generation_bytes,
-    max_value_nodes=demand.limits.generation_nodes,
-    max_value_depth=demand.limits.generation_depth,
-    max_frames=demand.limits.generation_frames,
+    max_bytes=limits.generation_bytes,
+    max_value_nodes=limits.generation_nodes,
+    max_value_depth=limits.generation_depth,
+    max_frames=limits.generation_frames,
   ).unwrap()
   let input = @publication_host.bind_client_serialization_completed_input(
     graph.barrier,
-    completed.unwrap(),
+    output,
     encoder,
   ).unwrap()
   assert_eq(@publication_host.client_serialization_input_rows(input), 2)
@@ -106,7 +112,6 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     output.content_cid,
     "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
   )
-  let limits = demand.limits
   let export_limits = limits.export_limits
   let scan = @publication_host.start_client_serialization_input_identity(
     input,
@@ -208,6 +213,21 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
       f.definition,
       generation,
       demand,
+      65536,
+      8192,
+      64,
+    )
+    is Err(ForeignOriginal),
+  )
+  let replaced_demand = { ..demand, limits, }
+  assert_true(
+    issue_program_terminal_serialization_invocation(
+      run,
+      f.request,
+      f.compiled,
+      f.definition,
+      generation,
+      replaced_demand,
       65536,
       8192,
       64,
@@ -421,31 +441,18 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
     }
     let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
     let output = completed.unwrap()
-    let cursor = @execution.start_completed_serialization_measure(
-      output,
-      demand.limits.export_limits.values,
-    ).unwrap()
-    let geometry = for _ in 0..<1000 {
-      let (result, _) = @execution.advance_completed_serialization_measure(
-        cursor, 1024,
-      )
-      if result.unwrap() is Some(geometry) {
-        break geometry
-      }
-    } nobreak {
-      fail("the completed Relation must supply its original dimensions")
-    }
-    let demand = fund_terminal_serialization_input(
+    let geometry = terminal_test_geometry(output, demand.limits)
+    let limits = fund_terminal_serialization_input(
       run, selected, output, geometry,
     ).unwrap()
-    assert_eq(demand.limits.export_limits.max_rows, count)
+    assert_eq(limits.export_limits.max_rows, count)
     let encoder = @publication_host.start_client_serialization_encoder(
       graph.barrier,
       max_rows=demand.generation_rows,
-      max_bytes=demand.limits.generation_bytes,
-      max_value_nodes=demand.limits.generation_nodes,
-      max_value_depth=demand.limits.generation_depth,
-      max_frames=demand.limits.generation_frames,
+      max_bytes=limits.generation_bytes,
+      max_value_nodes=limits.generation_nodes,
+      max_value_depth=limits.generation_depth,
+      max_frames=limits.generation_frames,
     ).unwrap()
     let input = @publication_host.bind_client_serialization_completed_input(
       graph.barrier,
@@ -453,7 +460,6 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       encoder,
     ).unwrap()
     assert_eq(@publication_host.client_serialization_input_rows(input), count)
-    let limits = demand.limits
     let scan = @publication_host.start_client_serialization_input_identity(
       input,
       limits.export_limits.values,
@@ -512,6 +518,27 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
     assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
     retire_installed_managed_run(run).unwrap()
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+  }
+}
+
+///|
+fn terminal_test_geometry(
+  output : @execution.CompletedOutput,
+  limits : ClientSerializationWorkspaceLimits,
+) -> @execution.CompletedSerializationGeometry raise {
+  let cursor = @execution.start_completed_serialization_measure(
+    output,
+    limits.export_limits.values,
+  ).unwrap()
+  for _ in 0..<1000 {
+    let (result, _) = @execution.advance_completed_serialization_measure(
+      cursor, 1024,
+    )
+    if result.unwrap() is Some(geometry) {
+      break geometry
+    }
+  } nobreak {
+    fail("the completed Relation must supply its original dimensions")
   }
 }
 
@@ -1094,7 +1121,7 @@ test "terminal serialization extends its original reservation by completed input
   let measured = fund_terminal_serialization_input(
     run, selected, output, geometry,
   ).unwrap()
-  assert_eq(measured.limits.export_limits.max_rows, 2)
+  assert_eq(measured.export_limits.max_rows, 2)
   assert_eq(
     @resources.ledger_usage(prefix.ledger).reserved_execution_bytes,
     limit,

@@ -1105,13 +1105,14 @@ pub fn terminal_serialization_run_matches(
 
 ///|
 /// Extend the still-live original prefix with its completed Serialization
-/// input. The result-frame reservation already on this prefix is retained.
+/// input. Return the measured workspace limits while keeping the original
+/// publication demand and its result-frame reservation on this prefix.
 pub fn fund_terminal_serialization_input(
   owner : ClientInstalledManagedRun,
   selected : ClientInstalledManagedSerializationPreparation,
   output : @execution.CompletedOutput,
   geometry : @execution.CompletedSerializationGeometry,
-) -> Result[ClientSerializationOutputDemand, ClientInstalledManagedRunIssue] {
+) -> Result[ClientSerializationWorkspaceLimits, ClientInstalledManagedRunIssue] {
   guard owner.content is SerializationContent(plan) &&
     physical_equal(plan, selected) &&
     owner.serialization_prefix is Some(prefix) &&
@@ -1161,7 +1162,7 @@ pub fn fund_terminal_serialization_input(
     !prefix.released else {
     return Err(ForeignOriginal)
   }
-  Ok({ ..demand, limits, })
+  Ok(limits)
 }
 
 ///|

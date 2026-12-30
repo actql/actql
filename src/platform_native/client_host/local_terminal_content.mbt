@@ -7,6 +7,7 @@ priv struct NativeTerminalContent {
   evidence : @host.ClientSerializationInputEvidence
   mut backing : @publication.GeneratedContentBacking?
   demand : @local.ClientSerializationOutputDemand
+  limits : @local.ClientSerializationWorkspaceLimits
   work_remaining : Int32
 }
 
@@ -199,7 +200,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     }
     remaining -= work
   }
-  let demand = match
+  let limits = match
     @local.fund_terminal_serialization_input(
       self.owner,
       selected,
@@ -212,7 +213,6 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
   if !self.current() {
     return Err(TerminalContentCurrent)
   }
-  let limits = demand.limits
   let encoder = match
     @host.start_client_serialization_encoder(
       graph.barrier,
@@ -226,7 +226,7 @@ fn NativeTerminalSerializationWork::generate_terminal_content(
     Err(issue) => return Err(TerminalContentEncoding(issue))
   }
   let generated = self.encode_terminal_content(
-    completed, graph, encoder, demand, selected, remaining,
+    completed, graph, encoder, demand, limits, selected, remaining,
   )
   if generated is Err(_) {
     @publication.cancel_content_byte_encoder(encoder)
@@ -241,6 +241,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
   graph : @host.ClientSerializationPlanGraph,
   encoder : @publication.ContentByteEncoder,
   demand : @local.ClientSerializationOutputDemand,
+  limits : @local.ClientSerializationWorkspaceLimits,
   plan : @local.ClientInstalledManagedSerializationPreparation,
   allowance : Int32,
 ) -> Result[NativeTerminalContent, NativeTerminalContentIssue] {
@@ -254,7 +255,6 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
     Err(issue) => return Err(TerminalContentInput(issue))
   }
   let mut remaining = allowance
-  let limits = demand.limits
   let selected = limits.export_limits
   let evidence = {
     let scan = match
@@ -303,7 +303,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
         )
       Some(original) =>
         bind_original_terminal_source_input(
-          self, graph, input, receipt, original, plan, demand,
+          self, graph, input, receipt, original, plan, limits,
         )
     }
     @execution.cancel_completed_relation_export_receipt(receipt)
@@ -356,6 +356,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
     evidence,
     backing: Some(backing),
     demand,
+    limits,
     work_remaining: remaining,
   })
 }
@@ -540,13 +541,6 @@ fn native_generated_content_binding(
 }
 
 ///|
-fn native_generated_content_reference_limits(
-  demand : @local.ClientSerializationOutputDemand,
-) -> @values.ReferenceLimits {
-  native_content_workspace_reference_limits(demand.limits)
-}
-
-///|
 fn native_content_workspace_reference_limits(
   limits : @local.ClientSerializationWorkspaceLimits,
 ) -> @values.ReferenceLimits {
@@ -603,7 +597,7 @@ fn NativeTerminalContent::persist_generation(
     self.backing is Some(backing) else {
     return Err(TerminalContentOriginal)
   }
-  let limits = native_generated_content_reference_limits(self.demand)
+  let limits = native_content_workspace_reference_limits(self.limits)
   let (candidate, holding, capacity) = match
     publisher.quote_generated_content_backing(
       work.compiled,
@@ -977,7 +971,7 @@ fn bind_original_terminal_source_input(
   receipt : @execution.CompletedRelationExportReceipt,
   original : NativeRelationFileWholeEvidence,
   selected : @local.ClientInstalledManagedSerializationPreparation,
-  demand : @local.ClientSerializationOutputDemand,
+  limits : @local.ClientSerializationWorkspaceLimits,
 ) -> Result[
   @host.ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
@@ -993,7 +987,6 @@ fn bind_original_terminal_source_input(
       @publication.RunEvidenceReferenceMismatch("content_source_owner"),
     )
   }
-  let limits = demand.limits
   let captured = @host.admit_client_serialization_whole_captured_inputs(
     work.prepared,
     graph,
