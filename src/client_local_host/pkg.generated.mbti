@@ -1558,8 +1558,6 @@ pub fn prepared_installed_managed_model_requirements(ClientInstalledManagedModel
 
 pub fn prepared_installed_managed_publication_limits(ClientInstalledManagedSourceFreePreparation, @run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.PublicationOutputExportLimits?
 
-pub fn prepared_installed_managed_source_free_requirements(ClientInstalledManagedSourceFreePreparation) -> Array[Int64]
-
 pub fn prepared_installed_managed_whole_source_capacity(ClientInstalledManagedCapturePlan, Int32) -> ClientInstalledWholeSourceCapacity?
 
 pub fn prepared_request_model_input_prefix(ClientInstalledManagedCapturePlan) -> Result[@execution_relation.GeneratedSequence, ClientInstalledManagedRunIssue]

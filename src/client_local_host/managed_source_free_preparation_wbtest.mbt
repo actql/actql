@@ -17,7 +17,7 @@ test "managed source-free preparation retains the quoted original sequences and 
     retained_output=true,
     provider_factory=_ => [],
   ).unwrap()
-  let quoted = prepared_installed_managed_source_free_requirements(original)
+  let quoted = installed_effect_requirements(original.limits)
   let legacy = installed_managed_run_requirements(
     prepared,
     [],
@@ -48,7 +48,7 @@ test "managed source-free preparation retains the quoted original sequences and 
   assert_eq(quoted[5], required_execution)
   assert_eq(quoted[1], 8L)
   quoted[0] = 0L
-  assert_eq(prepared_installed_managed_source_free_requirements(original), [
+  assert_eq(installed_effect_requirements(original.limits), [
     legacy[0],
     legacy[1],
     legacy[2],
@@ -67,7 +67,7 @@ test "managed source-free preparation retains the quoted original sequences and 
     ),
   )
   let retained = original.sequences
-  ignore(prepared_installed_managed_source_free_requirements(original))
+  ignore(installed_effect_requirements(original.limits))
   assert_true(physical_equal(original.sequences, retained))
   assert_eq(retained.length(), 8)
 }

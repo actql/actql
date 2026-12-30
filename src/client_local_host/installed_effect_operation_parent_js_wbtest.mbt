@@ -2265,7 +2265,7 @@ test "pure staged preparation retains its original dispatch and same generic ret
     provider_factory=_ => [],
   ).unwrap()
   let input = [17]
-  let quote = prepared_installed_managed_source_free_requirements(source_free)
+  let quote = installed_effect_requirements(source_free.limits)
   quote[4] += 10L
   quote[5] += 10L
   let original = effect_preparation_test_original(

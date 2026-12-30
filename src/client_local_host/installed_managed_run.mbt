@@ -531,23 +531,6 @@ fn installed_preparation_from_runtime_requirements(
 }
 
 ///|
-/// Copy only the six scalar limits. Callers cannot mutate the original
-/// generated sequences or turn this quote into an admitted Ledger.
-pub fn prepared_installed_managed_source_free_requirements(
-  value : ClientInstalledManagedSourceFreePreparation,
-) -> Array[Int64] {
-  let limits = value.limits
-  [
-    limits.planning_work.to_int64(),
-    limits.attempts.to_int64(),
-    limits.holdings.to_int64(),
-    limits.transfer_bytes,
-    limits.retained_bytes,
-    limits.execution_bytes,
-  ]
-}
-
-///|
 fn installed_source_free_preparation_matches(
   value : ClientInstalledManagedSourceFreePreparation,
   owner : ClientLocalSequenceOwner,

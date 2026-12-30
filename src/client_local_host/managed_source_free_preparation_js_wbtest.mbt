@@ -361,8 +361,8 @@ test "Pure prepared module selects its original factory before Run and never cal
     ).unwrap()
     assert_eq(prepared_calls.val, 1)
     let selected = original.configuration.unwrap()
-    let quote = prepared_installed_managed_source_free_requirements(original)
-    ignore(prepared_installed_managed_source_free_requirements(original))
+    let quote = installed_effect_requirements(original.limits)
+    ignore(installed_effect_requirements(original.limits))
     assert_eq(prepared_calls.val, 1)
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared,
@@ -496,9 +496,7 @@ test "Pure prepared failed module binding retains the only issued graph until or
   let reference = capture_parent_original(
     publication_test_loader(publication_test_url()),
     prepared,
-    FixedArray::from_array(
-      prepared_installed_managed_source_free_requirements(original),
-    ),
+    FixedArray::from_array(installed_effect_requirements(original.limits)),
   )
   let admission = @resources.prepare_node_managed_run_admission(
     reference, prepared,

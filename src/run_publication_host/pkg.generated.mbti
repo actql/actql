@@ -3586,8 +3586,6 @@ pub fn prepare_result_publication_export(@execution_relation.CompletedOutput, @e
 
 pub fn prepare_source_free_client_request_identity(PreparedClientProgram, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
-pub fn prepare_source_free_client_values_dispatch(ClientValuesRunBinding, ClientRequestIdentity, Int32, String, ClientValuesSiteSelection) -> Result[@remote_site_protocol.DispatchRequest, ClientValuesDispatchIssue]
-
 pub fn prepare_static_client_effect_computation(@program_check.EffectProgramStaticCandidate, ClientProgramPreparationLimits, Int32, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue]
 
 pub fn prepare_submission_epoch(String, String, Double, Double) -> Result[@logical_request_scope.SubmissionEpoch, @logical_request_scope.SubmissionIdentityIssue]
@@ -9931,12 +9929,6 @@ pub(all) enum ClientValuesCompilationIssue {
   Fragment(ClientValuesFragmentIssue)
   Template(@run_publication.RunEvidenceValueIssue)
   CompiledPlan(@run_publication.PublicationContractIssue)
-}
-
-pub(all) enum ClientValuesDispatchIssue {
-  ForeignRequest
-  UnsupportedSite
-  Protocol(@remote_site_protocol.DispatchIssue)
 }
 
 pub struct ClientValuesExecutablePlan {
