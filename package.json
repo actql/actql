@@ -18,7 +18,7 @@
     "check:otel-node": "npm ci --prefix packages/otel-node --ignore-scripts && node scripts/test-otel-node.mjs",
     "postcheck:distribution-client": "npm run check:provider-ai-sdk && npm run check:otel-node",
     "inventory:worktrees": "node scripts/worktree-inventory.mjs",
-    "check:retained-boundary": "node scripts/stage-node-runtime.mjs client_values_host_abi && node scripts/build-node-directory-native.mjs && node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs",
+    "check:retained-boundary": "node scripts/stage-node-runtime.mjs client_values_host_abi && node scripts/build-node-directory-native.mjs && moon test --frozen --target js -j 2 src/platform_native/retained_task_file/file_js_wbtest.mbt src/remote_coordinator_abi/retained_file_fixture_wbtest.mbt && node --test adapters/host-common/publication-contract-control.fixture.test.mjs",
     "check:publication-runtime": "node scripts/stage-node-runtime.mjs client_values_host_abi && npm run check:publication-owned-extents && npm run check:publication-owned-host",
     "check:execution-authorization-vectors": "node scripts/check-execution-authorization-vectors.mjs",
     "generate:ledger-transport-contract": "node scripts/generate-ledger-transport-contract.mjs",

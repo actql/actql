@@ -2912,7 +2912,13 @@ test('push applicability reads only exact authenticated endpoints and keeps dele
 
 test('same-environment duplicate checks retain one explicit owner without weakening platform evidence', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>};
-  assert(pkg.scripts['check:retained-boundary'].includes('adapters/store-local/files.test.mjs'));
+  const retained = jobs.host.steps.find(step => step.name === 'Test bounded retained storage and publication');
+  for (const target of ['src/platform_native/retained_task_file/file_js_wbtest.mbt',
+    'src/remote_coordinator_abi/retained_file_fixture_wbtest.mbt',
+    'adapters/host-common/publication-contract-control.fixture.test.mjs']) {
+    assert(pkg.scripts['check:retained-boundary'].includes(target));
+    assert(retained?.run?.includes(target));
+  }
   assert(pkg.scripts['check:distribution-client'].includes('scripts/owned-scratch.test.mjs'));
   assert.doesNotMatch(pkg.scripts['check:spec-after-preflight'], /(?:^|&& )node --test(?:$| &&)/u);
   const callers = jobs['client-distribution-callers'].steps;

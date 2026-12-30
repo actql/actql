@@ -971,7 +971,9 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-ai-sdk/request-preparation.test.mjs packages/provider-ai-sdk/response-transport.test.mjs packages/provider-ai-sdk/original-body-decode-boundary.test.mjs
       - name: Test bounded retained storage and publication
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
+        run: |
+          moon test --frozen --target js -j 2 src/platform_native/retained_task_file/file_js_wbtest.mbt src/remote_coordinator_abi/retained_file_fixture_wbtest.mbt
+          node --test adapters/host-common/publication-contract-control.fixture.test.mjs
       - name: Test original publication owned extents
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:publication-owned-extents
@@ -3734,7 +3736,7 @@ jobs:
         shell: bash
         run: |
           node scripts/stage-node-runtime.mjs benchmark_obligations connectors/duckdb/host_node \
-            client_values_host_abi physical_strategy_example
+            client_values_host_abi physical_strategy_example remote_coordinator_abi
           moon build src/cmd/native_retained_case_probe --target native --release --output-json \
             | tee "$RUNNER_TEMP/native-retained-build.jsonl"
           native_probe="$(node --input-type=module -e '
