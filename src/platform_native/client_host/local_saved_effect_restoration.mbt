@@ -219,6 +219,15 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Err(issue) => return Err(issue)
   }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
+  match
+    self.capture.reserve_saved_result_read_metadata(
+      0L,
+      @local.model_recovery_measurement_workspace(),
+      retain_output=false,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   guard saved_effect_restoration_capacities(
       packet.materials_wire,
       wire,
@@ -797,13 +806,8 @@ fn saved_effect_restoration_capacities(
   geometry : @decode.SubtreeConstructionGeometry,
   depth : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
-  guard @execution.checked_preparation_add_product(
-      0L,
-      material.length().to_int64(),
-      3L,
-    )
-    is Some(units) &&
-    @local.request_model_recovery_capacity(units, 1) is Some(computation) &&
+  guard @local.measure_model_recovery_capacity(1, _ => material, 1)
+    is Some(computation) &&
     @local.request_model_recovery_material_capacity(review, geometry, depth, 1)
     is Some(metadata) &&
     @execution.add_execution_capacity(computation, metadata) is Some(combined) &&

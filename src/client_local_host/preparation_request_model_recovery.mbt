@@ -1,16 +1,31 @@
 ///|
-// Saved material admission uses the existing bounded readers. The outer
-// material, nested Program/Environment, typed contracts and compiler output
-// coexist; source text and retained wire are distinct from active parse work.
-// These are existing managed execution units, not an RSS/GC guarantee.
-pub fn request_model_recovery_capacity(
-  units : Int64,
+/// Fixed workspace for the saved wire preflight. Callers fund it on the
+/// original Request or Read before lending the already-owned wire.
+pub fn model_recovery_measurement_workspace() -> Int64 {
+  request_model_material_preflight_control_bytes
+}
+
+///|
+/// Inspect the saved wire once without decoding it. Literal bytes and
+/// structural nodes feed their own inventory roles; no UTF-16 unit count
+/// stands in for a value node.
+pub fn measure_model_recovery_capacity(
+  count : Int32,
+  wire_at : (Int32) -> String,
   containers : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if units < 0L || units > 2147483647L || containers < 0 {
-    return None
+  guard count >= 0 && containers >= 0 else { return None }
+  let mut nodes = 0L
+  let mut bytes = 0L
+  for index in 0..<count {
+    guard request_model_material_source_geometry(wire_at(index))
+      is Some((wire_bytes, wire_nodes, _)) else {
+      return None
+    }
+    nodes += wire_nodes.to_int64()
+    bytes += wire_bytes.to_int64()
   }
-  request_model_recovery_layout(units, units, containers)
+  request_model_recovery_layout(nodes, bytes, containers)
 }
 
 ///|
@@ -98,20 +113,41 @@ fn[I] reserve_request_model_recovery_materials(
         Err(issue) => return Err(Capacity(issue))
         Ok(_) => ()
       }
-      let mut units = 0L
-      for index in 0..<count {
-        let wire = wire_at(index)
-        guard @execution.checked_preparation_add_product(
-            units,
-            wire.length().to_int64(),
-            3L,
-          )
-          is Some(next) else {
-          return Err(Policy)
-        }
-        units = next
+      guard @execution.checked_preparation_add_product(
+          old_r,
+          model_recovery_measurement_workspace(),
+          1L,
+        )
+        is Some(preflight_execution) else {
+        return Err(Policy)
       }
-      guard request_model_recovery_capacity(units, containers) is Some(required) &&
+      let preflight_peak = Int64::max(old_e, preflight_execution)
+      if preflight_peak > old_e {
+        match
+          @resources.reserve_working_preparation_phase(
+            owner.capacity,
+            input,
+            old_r,
+            preflight_peak,
+          ) {
+          Err(issue) => return Err(Capacity(issue))
+          Ok(_) => ()
+        }
+      }
+      let measured = measure_model_recovery_capacity(count, wire_at, containers)
+      if preflight_peak > old_e {
+        match
+          @resources.reconcile_working_preparation_phase(
+            owner.capacity,
+            input,
+            old_r,
+            old_e,
+          ) {
+          Err(issue) => return Err(Capacity(issue))
+          Ok(_) => ()
+        }
+      }
+      guard measured is Some(required) &&
         @execution.checked_preparation_add_product(
           old_r,
           @execution.execution_capacity_retained_bytes(required),

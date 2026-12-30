@@ -207,13 +207,16 @@ test "saved Model body returns only decoder workspace on its original Request" {
   let input = [181]
   let material = "{\"saved\":true}"
   let policy = "{}"
-  let units = 3L *
-    (
-      material.length().to_int64() +
-      policy.length().to_int64() +
-      @publication.publication_contract_json(definition).length().to_int64()
-    )
-  let quote = request_model_recovery_capacity(units, 4).unwrap()
+  let wires = [
+    material,
+    policy,
+    @publication.publication_contract_json(definition),
+  ]
+  let quote = measure_model_recovery_capacity(
+    wires.length(),
+    index => wires[index],
+    4,
+  ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quote)
   let execution = @execution.execution_capacity_execution_bytes(quote)
   for reject in [false, true] {
@@ -383,7 +386,7 @@ test "saved Model growth failure keeps original capacity and physical cleanup pe
       request,
       definition,
       1,
-      _ => "x".repeat(1000000),
+      _ => "[" + "0,".repeat(350000) + "0]",
       1,
     )
     is Err(Capacity(_)),
@@ -567,8 +570,6 @@ test "saved material geometry keeps long text distinct from original Value slots
   assert_eq(a.nodes, 2)
   assert_eq(b.nodes, 2)
   assert_eq(b.total_utf16 - a.total_utf16, 9999L)
-  let old_a = request_model_recovery_capacity(short.length().to_int64() * 3L, 1).unwrap()
-  let old_b = request_model_recovery_capacity(long.length().to_int64() * 3L, 1).unwrap()
   let new_a = request_model_recovery_material_capacity(
     short,
     a,
@@ -589,14 +590,6 @@ test "saved material geometry keeps long text distinct from original Value slots
     9999L * (3L * 6L * 8L + 3L * 4L * 8L),
   )
   assert_true(
-    @execution.execution_capacity_retained_bytes(new_b) <
-    @execution.execution_capacity_retained_bytes(old_b),
-  )
-  assert_true(
-    @execution.execution_capacity_retained_bytes(old_b) >
-    @execution.execution_capacity_retained_bytes(old_a),
-  )
-  assert_true(
     request_model_recovery_material_capacity(
       long,
       b,
@@ -605,7 +598,56 @@ test "saved material geometry keeps long text distinct from original Value slots
     )
     is None,
   )
-  assert_true(request_model_recovery_capacity(-1L, 1) is None)
+}
+
+///|
+test "saved recovery counts escaped UTF-8 text independently of structure" {
+  let unit = "é\\\"[{}]"
+  let body = (scale : Int32) => {
+    "{\"text\":\"" + unit.repeat(512 * scale) + "\"}"
+  }
+  let first = body(1)
+  let (bytes, nodes, depth) = request_model_material_source_geometry(first).unwrap()
+  let baseline = measure_model_recovery_capacity(1, _ => first, 1).unwrap()
+  let decoded = @execution.execution_capacity_inventory_add(
+    0L,
+    DecodedTextBytes,
+    1L,
+    6,
+  ).unwrap()
+  let byte_retention = @execution.execution_capacity_inventory_add(
+    decoded,
+    CanonicalWireBytes,
+    1L,
+    4,
+  ).unwrap()
+  let byte_workspace = @execution.execution_capacity_inventory_add(
+    0L,
+    CanonicalWireBytes,
+    1L,
+    4,
+  ).unwrap()
+  for scale in [1, 2, 4] {
+    let text = body(scale)
+    let original_bytes = @utf8.encode(text).length()
+    let delta = (original_bytes - bytes).to_int64()
+    assert_eq(
+      request_model_material_source_geometry(text),
+      Some((original_bytes, nodes, depth)),
+    )
+    let measured = measure_model_recovery_capacity(1, _ => text, 1).unwrap()
+    assert_eq(
+      @execution.execution_capacity_retained_bytes(measured),
+      @execution.execution_capacity_retained_bytes(baseline) +
+      delta * byte_retention,
+    )
+    assert_eq(
+      @execution.execution_capacity_execution_bytes(measured),
+      @execution.execution_capacity_execution_bytes(baseline) +
+      delta * (byte_retention + byte_workspace),
+    )
+  }
+  assert_true(measure_model_recovery_capacity(1, _ => "{", 1) is None)
 }
 
 ///|

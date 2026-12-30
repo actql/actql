@@ -17,7 +17,7 @@ test "Native saved restoration separates outer JSON text from compiler fallback"
   let (capacity, computation_retained) = saved_effect_restoration_capacities(
     "{}", wire, geometry, 2,
   ).unwrap()
-  let material = @local.request_model_recovery_capacity(6L, 1).unwrap()
+  let material = @local.measure_model_recovery_capacity(1, _ => "{}", 1).unwrap()
   let metadata = @local.request_model_recovery_material_capacity(
     wire, geometry, 2, 1,
   ).unwrap()
@@ -33,15 +33,6 @@ test "Native saved restoration separates outer JSON text from compiler fallback"
   )
   assert_true(
     @execution.execution_capacity_execution_bytes(capacity) < 536870912L,
-  )
-  // The replaced path treated every outer Text unit as compiler syntax. That
-  // exceeds the existing facility even though this actual JSON has two nodes.
-  let duplicated = @local.request_model_recovery_capacity(
-    (wire.length().to_int64() + 2L) * 3L,
-    2,
-  ).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(duplicated) > 536870912L,
   )
   assert_eq(geometry.nodes, 2)
 }

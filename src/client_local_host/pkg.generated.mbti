@@ -1112,6 +1112,10 @@ pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_
 
 pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn measure_model_recovery_capacity(Int32, (Int32) -> String, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn model_recovery_measurement_workspace() -> Int64
+
 pub fn model_recovery_snapshot_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physical_resources.LedgerUsage) -> Unit) -> Unit
@@ -1659,8 +1663,6 @@ pub fn[I] request_default_program_preparation_limits(ClientRequestPreparation[I]
 pub fn request_explanation_read_issue_code(@run_publication_host.ClientRetainedExplanationIssue) -> String
 
 pub fn[I] request_model_direct_occurrences(ClientRequestPreparation[I], I) -> Result[@run_publication_host.ClientDirectAcquisitionOccurrences, ClientInstalledManagedRunIssue]
-
-pub fn request_model_recovery_capacity(Int64, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn[I] request_model_recovery_direct_occurrences(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram) -> Result[@run_publication_host.ClientDirectAcquisitionOccurrences, ClientInstalledManagedRunIssue]
 

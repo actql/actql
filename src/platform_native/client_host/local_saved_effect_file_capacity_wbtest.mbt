@@ -224,12 +224,7 @@ test "saved Capture uses its full codec peak before the restored Effect peak" {
 test "saved Capture accounts for the material already alive before either constructor" {
   let single = @execution.execution_capacity(281540160L, 377989272L).unwrap()
   let single_capture = @execution.execution_capacity(4597856L, 31617676L).unwrap()
-  // The recorded 57,046 UTF-16 units price 262,867,968 B of Value slots
-  // and the original text, wire and container roles on the same recipe.
-  let material = @local.request_model_recovery_capacity(57046L * 3L, 1).unwrap()
-  let prior = @execution.execution_capacity_retained_bytes(single) -
-    @execution.execution_capacity_retained_bytes(material)
-  assert_eq(prior, 4979104L)
+  let prior = 4979104L
   let ordered = saved_effect_capture_then_restore_capacity(
     single_capture, single, prior,
   ).unwrap()
