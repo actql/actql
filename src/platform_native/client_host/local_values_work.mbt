@@ -875,7 +875,9 @@ fn original_values_terminal_failure(
       return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))
     Configuration(@connector.ModelItemLimit)
     | Execution(@strategy.Compute(@connector.ModelItemLimit)) =>
-      return ValuesCapacityExceeded("Model input exceeded its item limit")
+      return ValuesCapacityExceeded(
+        NativeLocalSourceReadFailure::ModelItemLimit.diagnostic().1,
+      )
     Configuration(@connector.Execution(@execution.Rows(_, row)))
     | Execution(
       @strategy.Compute(@connector.Execution(@execution.Rows(_, row))),

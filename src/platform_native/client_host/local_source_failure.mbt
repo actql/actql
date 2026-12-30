@@ -244,8 +244,8 @@ pub fn NativeClientSourceWorkIssue::is_restored_execution_capacity_refusal(
   match self {
     RestoredSourceCapture(issue) => restored_capture_refusal(issue) is Some(_)
     LocalExecution(_) =>
-      original_source_compute_refusal(self, first_model_start=None)
-      is Some(ComputeCapacity(_))
+      original_source_compute_refusal(self)
+      is Some(ComputeCapacity(_) | ModelItemLimit)
     _ => false
   }
 }
@@ -261,11 +261,9 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
     SiteReadFailure(issue) => Some(issue.diagnostic())
     RestoredSourceCapture(issue) =>
       restored_capture_refusal(issue).map(value => value.diagnostic())
-    LocalExecution(_) if original_source_compute_refusal(
-        self,
-        first_model_start=None,
-      )
-      is Some(ComputeCapacity(_) as capacity) => Some(capacity.diagnostic())
+    LocalExecution(_) if original_source_compute_refusal(self)
+      is Some(ComputeCapacity(_) | ModelItemLimit as capacity) =>
+      Some(capacity.diagnostic())
     Work(cause) =>
       registered_acquisition_refusal(cause).map(issue => issue.diagnostic())
     _ => self.file_read_failure().map(issue => issue.diagnostic())
@@ -1597,7 +1595,6 @@ priv enum NativeLocalFileEffectTerminalFailure {
 ///|
 fn file_effect_terminal_failure(
   issue : Error,
-  start~ : NativeValuesWorkStart,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
@@ -1606,15 +1603,13 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::Evidence(
       Content(TerminalContentWorkspaceRefusal(issue)),
     ) =>
-      original_source_compute_refusal(
-        LocalExecution(Driver(issue)),
-        first_model_start=Some(start),
-      ).map(value => SourceRefused(value))
+      original_source_compute_refusal(LocalExecution(Driver(issue))).map(value => {
+        SourceRefused(value)
+      })
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
-      original_source_compute_refusal(
-        LocalExecution(issue),
-        first_model_start=Some(start),
-      ).map(value => SourceRefused(value))
+      original_source_compute_refusal(LocalExecution(issue)).map(value => {
+        SourceRefused(value)
+      })
     NativeLocalFileEffectModelIssue::UnitInvocation(issue) =>
       model_unit_invocation_refusal(issue).map(value => SourceRefused(value))
     EffectAccountRefused => Some(AccountDenied)
@@ -1746,7 +1741,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     self._retained_direct_publication is Some(_) {
     raise failure
   }
-  let effect_failure = file_effect_terminal_failure(failure, start~)
+  let effect_failure = file_effect_terminal_failure(failure)
   // Original authorization, custody and unacknowledged Store mutations
   // remain with their existing owners.
   match failure {

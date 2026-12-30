@@ -308,6 +308,7 @@ test "saved inventory rejects omission reorder mutation and changed input" {
     @model.read_model_slot_replay(observation, records, bundle, 1, 16384)
     is Err(@model.ItemLimit),
   )
+  assert_eq(calls.val, 2)
   for supplied in [[], [records[0]], [records[0], records[1], records[0]]] {
     assert_true(
       @model.read_model_slot_replay(observation, supplied, bundle, 3, 16384)

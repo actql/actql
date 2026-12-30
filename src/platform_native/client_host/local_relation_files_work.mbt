@@ -1053,14 +1053,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = original_source_compute_refusal(
-        issue,
-        first_model_start=if model_graphs is Some(_) {
-          Some(start)
-        } else {
-          None
-        },
-      )
+      let compute_refusal = original_source_compute_refusal(issue)
       return Err(
         relation_file_work_failure(
           issue,
@@ -1143,25 +1136,18 @@ fn driver_row_limit(
 ///|
 fn original_source_compute_refusal(
   issue : NativeClientSourceWorkIssue,
-  first_model_start~ : NativeValuesWorkStart?,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
     SiteReadFailure(ModelUnitInvocation(issue)) =>
       model_unit_invocation_refusal(issue)
-    // An acknowledged first start can prove an unsent input refusal. Its
-    // terminal owner still checks for dispatch and confirms the return.
+    // The limit is a diagnostic. The original Work and Journal must
+    // separately prove which attempts entered and which children returned.
     LocalExecution(
       Driver(
         Configuration(@connector.ModelItemLimit)
         | Execution(@strategy.Compute(@connector.ModelItemLimit)),
       ),
-    ) =>
-      if first_model_start is Some(FirstValuesStart(start)) &&
-        start.first_physical_start_revision() is Some(_) {
-        Some(ModelItemLimit)
-      } else {
-        None
-      }
+    ) => Some(ModelItemLimit)
     LocalExecution(Driver(driver)) if native_local_driver_row_limit(driver) =>
       Some(ComputeRowLimit)
     LocalExecution(
