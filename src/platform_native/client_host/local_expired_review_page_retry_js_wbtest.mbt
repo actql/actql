@@ -216,6 +216,17 @@ fn seed_answered_review_for_expiry_test(
   store : @publication_store.Store,
   authority : String,
 ) -> (String, String, Int64) {
+  seed_model_review_for_expiry_test(capture, store, authority, Failed)
+}
+
+///|
+#cfg(target="js")
+fn seed_model_review_for_expiry_test(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  authority : String,
+  status : @publication.RunOutcomeStatus,
+) -> (String, String, Int64) {
   let issued_at = "1970-01-01T00:00:02.000Z"
   capture
   .with_original_read(_ => {
@@ -336,7 +347,7 @@ fn seed_answered_review_for_expiry_test(
     )
     let state = @checkpoint.issue_lifecycle_run_state(
       "answered-review",
-      Failed,
+      status,
       at,
       ["answer"],
       limits,
@@ -359,7 +370,11 @@ fn seed_answered_review_for_expiry_test(
         limits,
       ),
       resume_intent: Some({
-        state: ResumeCompleted,
+        state: if status is Resuming {
+          ResumeClaimed
+        } else {
+          ResumeCompleted
+        },
         generation: 1L,
         claimant: "model-owner",
         lease_expires_ms: 31000L,
@@ -425,34 +440,35 @@ fn seed_answered_review_for_expiry_test(
               operations,
             )
             .unwrap()
-          let control : @publication.RunControlFacts = {
-            revision: answered.revision.to_int(),
-            cancellation_requested: false,
-            physically_unstarted: false,
-            pre_dispatch_failure_confirmed: false,
-            physical_close_confirmed: true,
+          if status is Failed {
+            host.journal
+            .retain_run_state_locked(
+              submitted,
+              answered,
+              @publication.issue_confirmed_dispatch_barrier_failure_run_state_wire(
+                "answered-review",
+                at,
+                ["answer"],
+                65536,
+                8192,
+                64,
+              ).unwrap(),
+              None,
+              () => true,
+              operations~,
+              control=Some({
+                revision: answered.revision.to_int(),
+                cancellation_requested: false,
+                physically_unstarted: false,
+                pre_dispatch_failure_confirmed: false,
+                physical_close_confirmed: true,
+              }),
+              advance_stop_revision=false,
+              returned_source_credentials=[],
+            )
+            .unwrap()
+            |> ignore
           }
-          host.journal
-          .retain_run_state_locked(
-            submitted,
-            answered,
-            @publication.issue_confirmed_dispatch_barrier_failure_run_state_wire(
-              "answered-review",
-              at,
-              ["answer"],
-              65536,
-              8192,
-              64,
-            ).unwrap(),
-            None,
-            () => true,
-            operations~,
-            control=Some(control),
-            advance_stop_revision=false,
-            returned_source_credentials=[],
-          )
-          .unwrap()
-          |> ignore
           let location = @host.client_checkpoint_locator_body(
             request,
             artifact,
@@ -1062,6 +1078,118 @@ test "reconciliation only observes a saved Run and refuses a foreign namespace" 
             abort(
               "Both observations must leave the original revision unchanged",
             )
+          }
+        })
+        .unwrap()
+      })
+    },
+    crypto~,
+  )
+}
+
+///|
+#cfg(target="js")
+test "a cancelled Model claim belongs to Model reconciliation before the Effect Store is opened" {
+  let (parent, _, _) = product_staging_test_roots()
+  let store_authority = "sha256:" + "1".repeat(64)
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  defer crypto.close_checked().unwrap()
+  exercise_initial_recovery_open(
+    parent + "/sdk-installation",
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      with_expired_review_store_for_test(capture, store_authority, (store, _) => {
+        let (checkpoint, _, _) = seed_model_review_for_expiry_test(
+          capture,
+          store,
+          store_authority,
+          Resuming,
+        )
+        capture
+        .with_original_read(_ => {
+          let policy = capture
+            .bind_adopted_sdk_run_policy_in_original_read()
+            .unwrap()
+          let (principal, connection) = policy.subjects()
+          let scope = policy.scope
+          let (_, original) = capture
+            .lookup_retained_run_id_in_original_read(
+              principal, connection, "answered-review",
+            )
+            .unwrap()
+          let definition_cid = @publication.publication_contract_identity(
+            original.definition(),
+          )
+          let namespace_id = "local"
+          let (_, revision) = capture
+            .lookup_retained_sdk_run_in_original_read(
+              policy, namespace_id, scope, definition_cid,
+            )
+            .unwrap()
+          let publication = install_native_client_cancellation_publication(
+            store, namespace_id, 65536, 8192, 64,
+          ).unwrap()
+          let cancelled = capture
+            .cancel_operation_in_original_read(
+              principal,
+              connection,
+              scope,
+              original.request(),
+              namespace_id,
+              "cancel-answered-model",
+              revision.to_int(),
+              publication,
+              None,
+            )
+            .unwrap()
+          guard cancelled.action is @host.AcceptCancellation else {
+            abort("The original cancellation must be accepted")
+          }
+          let recovery : NativeLocalCancelledSaveRecovery[
+            NativeLocalAdoptionIssue,
+          ] = {
+            clock: () => "1970-01-01T00:00:32.000Z",
+            bind_publisher: (_, _) => {
+              abort("Model must not lend an Effect publisher")
+            },
+            read_error: issue => issue,
+            save_error: issue => issue,
+          }
+          let model : NativeLocalRunReconciliationPorts[String] = {
+            stopped: _ => {
+              abort("Model must not be recovered as a stopped Effect")
+            },
+            model: selected => selected.checkpoint_cid,
+            read_access: _ => abort("Model must not enter ReadAccess"),
+            effect: _ => abort("Model must not enter Effect"),
+            observe: () => abort("The original Model claim still exists"),
+          }
+          let selected = capture
+            .reconcile_original_run_in_original_read(
+              (principal, connection),
+              namespace_id,
+              scope,
+              definition_cid,
+              32000.0,
+              recovery,
+              model,
+            )
+            .unwrap()
+          guard selected == checkpoint else {
+            abort("Reconciliation must select the original Model checkpoint")
+          }
+          let (_, after) = capture
+            .lookup_retained_sdk_run_in_original_read(
+              policy, namespace_id, scope, definition_cid,
+            )
+            .unwrap()
+          guard after == revision + 1L else {
+            abort("Only acceptance may advance the original revision")
           }
         })
         .unwrap()
