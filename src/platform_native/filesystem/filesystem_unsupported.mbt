@@ -63,6 +63,22 @@ pub fn Root::private_ownership(
 
 ///|
 #cfg(not(target="js"))
+pub fn Root::private_read_ownership(
+  _self : Root,
+) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
+pub fn Root::require_current_private_read(
+  _self : Root,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+#cfg(not(target="js"))
 pub fn Root::bootstrap_parent_ownership(
   _self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {

@@ -707,7 +707,9 @@ fn NativeLocalConfigurationSelection::check_source(
   source : @filesystem.Root,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.managed is Some(managed) {
-    guard managed.root.private_ownership() is Ok(current) &&
+    // The adopted output directory may refuse new writes while the
+    // Journal still needs to record the returned Run on this same original.
+    guard managed.root.private_read_ownership() is Ok(current) &&
       current == managed.ownership else {
       return Err(CustodyLost)
     }

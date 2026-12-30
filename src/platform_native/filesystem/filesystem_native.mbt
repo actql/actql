@@ -44,6 +44,10 @@ extern "C" fn private_root_identity_ffi(root : Root) -> Bool = "actql_native_fil
 
 ///|
 #borrow(root)
+extern "C" fn private_read_root_identity_ffi(root : Root) -> Bool = "actql_native_filesystem_private_read_root_identity"
+
+///|
+#borrow(root)
 extern "C" fn bootstrap_parent_identity_ffi(root : Root) -> Bool = "actql_native_filesystem_bootstrap_parent_identity"
 
 ///|
@@ -405,6 +409,20 @@ pub fn Root::private_ownership(
   self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
   if private_root_identity_ffi(self) {
+    Ok({
+      device: root_result_device_ffi(self),
+      inode: root_result_inode_ffi(self),
+    })
+  } else {
+    Err(RootOpen(decode_diagnostic_message(root_error_ffi(self))))
+  }
+}
+
+///|
+pub fn Root::private_read_ownership(
+  self : Root,
+) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  if private_read_root_identity_ffi(self) {
     Ok({
       device: root_result_device_ffi(self),
       inode: root_result_inode_ffi(self),

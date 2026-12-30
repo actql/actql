@@ -111,8 +111,16 @@ test "directory creation confirms only an unacquired child on the same Root" {
   let fixture = directory_creation_fixture()
   let root = fixture.root
   defer root.close().unwrap()
+  let original = root.private_read_ownership().unwrap()
   for mode in [0o500, 0o555, 0o750] {
     (fixture.set_mode)(mode)
+    let read_owner = root.private_read_ownership()
+    if mode == 0o500 {
+      assert_eq(read_owner.unwrap(), original)
+      assert_true(root.private_ownership() is Err(_))
+    } else {
+      assert_true(read_owner is Err(_))
+    }
     let refused = root.create_directory("mode-refusal")
     // Restore the owned directory before checking the outcome.
     (fixture.set_mode)(0o700)
@@ -129,6 +137,7 @@ test "directory creation confirms only an unacquired child on the same Root" {
   assert_true(root.create_directory("conflict") is Err(Conflict))
   assert_eq(root.inspect_directory("conflict").unwrap(), Some(existing))
   (fixture.replace_root)()
+  assert_true(root.private_read_ownership() is Err(_))
   guard root.create_directory("foreign-root") is Err(unknown) else {
     fail("a different directory took the original Root name")
   }

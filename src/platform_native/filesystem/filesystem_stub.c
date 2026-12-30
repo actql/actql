@@ -2920,9 +2920,8 @@ int32_t actql_native_filesystem_test_reader_consumed_unknown(
   return 1;
 }
 
-// Verify the held root through its parent. A denied leaf may have no search
-// permission of its own, so do not require opening it again.
-static bool actql_directory_creation_root_current(
+// Verify the held root through its parent without reopening the held leaf.
+static bool actql_observe_owned_root_namespace(
   actql_native_filesystem_root *root, struct stat *held
 ) {
   if (root->custody_path == NULL || root->census_cleanup_unconfirmed ||
@@ -2939,6 +2938,28 @@ static bool actql_directory_creation_root_current(
     actql_private_root_owner(&named) && named.st_dev == held->st_dev &&
     named.st_ino == held->st_ino && named.st_mode == held->st_mode;
   return actql_package_namespace_close(root, parent) && same;
+}
+
+// An already adopted root can be read with owner read/search alone. This
+// observation grants neither a new Root nor permission to create a child.
+int32_t actql_native_filesystem_private_read_root_identity(
+  actql_native_filesystem_root *root
+) {
+  struct stat current;
+  if (root == NULL || !root->private_root_selected) return 0;
+  if (!actql_observe_owned_root_namespace(root, &current) ||
+      (current.st_mode & 0577) != 0500) {
+    if (root->namespace_cleanup_unconfirmed)
+      actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+        root->namespace_cleanup_error);
+    else
+      actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+        "Host root no longer permits private reading");
+    return 0;
+  }
+  root->result_device = (uint64_t)current.st_dev;
+  root->result_inode = (uint64_t)current.st_ino;
+  return 1;
 }
 
 // Only synchronous POSIX refusals that acquired no directory have a closed
@@ -2980,7 +3001,7 @@ int32_t actql_native_filesystem_create_directory(
   }
   if (root->private_root_selected) {
     struct stat current;
-    if (!actql_directory_creation_root_current(root, &current)) {
+    if (!actql_observe_owned_root_namespace(root, &current)) {
       free(name_text);
       if (!root->namespace_cleanup_unconfirmed && !root->census_cleanup_unconfirmed) {
         actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
@@ -3008,7 +3029,7 @@ int32_t actql_native_filesystem_create_directory(
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "create directory", create_error);
     int32_t refusal = actql_directory_creation_refusal(create_error);
     struct stat current;
-    if (refusal > 0 && actql_directory_creation_root_current(root, &current)) return refusal;
+    if (refusal > 0 && actql_observe_owned_root_namespace(root, &current)) return refusal;
     return -1;
   }
   root->result_directory_acquired = 1;

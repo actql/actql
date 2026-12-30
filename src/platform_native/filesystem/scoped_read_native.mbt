@@ -98,6 +98,15 @@ pub fn Root::require_current_original_read(
 }
 
 ///|
+pub fn Root::require_current_private_read(
+  self : Root,
+) -> Result[Unit, NativeFilesystemIssue] {
+  self
+  .require_current_original_read()
+  .bind(_ => self.private_read_ownership().map(_ => ()))
+}
+
+///|
 /// The entered C Read owns the acquired descriptor even if opening fails.
 fn open_entered_read_root(
   path : String,

@@ -212,6 +212,11 @@ test "published Content cleanup returns only the selected holding of equal outpu
 
 ///|
 #cfg(target="js")
+extern "js" fn set_content_store_mode(path : String, mode : Int32) -> Unit =
+  #| (path, mode) => process.getBuiltinModule('node:fs').chmodSync(path, mode)
+
+///|
+#cfg(target="js")
 test "published Content keeps its original Store available for terminal Journal cleanup" {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/sdk-installation"
@@ -345,6 +350,13 @@ test "published Content keeps its original Store available for terminal Journal 
       return_terminal_content_generation(content, true, operation=Some(route)).unwrap()
       assert_true(route.receiver.ready)
       assert_true(host.database.matches_original_store_operation(bridge))
+      let managed = host.session.settings.managed.unwrap()
+      defer set_content_store_mode(managed.path, 0o700)
+      set_content_store_mode(managed.path, 0o500)
+      assert_true(
+        managed.root.create_directory("refused-terminal-payload")
+        is Err(DirectoryCreationRefused(PermissionDenied)),
+      )
       route
       .with_returned_business_stop_read(() => {
         capture
@@ -361,6 +373,11 @@ test "published Content keeps its original Store available for terminal Journal 
         .bind(result => result)
       })
       .unwrap()
+      set_content_store_mode(managed.path, 0o700)
+      assert_eq(
+        managed.root.inspect_directory("refused-terminal-payload").unwrap(),
+        None,
+      )
       assert_true(store.close().unwrap())
       assert_true(host.database.matches_original_store_operation(bridge))
       assert_false(route.receiver.ready)

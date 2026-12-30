@@ -209,6 +209,29 @@ pub fn Root::private_ownership(
 }
 
 ///|
+pub fn Root::private_read_ownership(
+  self : Root,
+) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
+  self
+  .inspect_original_directory()
+  .bind(info => {
+    guard self.private &&
+      info.owner == self.primitives.effective_user &&
+      (info.mode & 0o577U) == 0o500U else {
+      return Err(GenerationMismatch)
+    }
+    Ok(self.original)
+  })
+}
+
+///|
+pub fn Root::require_current_private_read(
+  self : Root,
+) -> Result[Unit, NativeFilesystemIssue] {
+  self.private_read_ownership().map(_ => ())
+}
+
+///|
 pub fn Root::bootstrap_parent_ownership(
   self : Root,
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {

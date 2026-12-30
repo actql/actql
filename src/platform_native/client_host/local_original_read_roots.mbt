@@ -23,7 +23,7 @@ pub fn NativeLocalAdoptionSession::require_current_original_read_roots(
     Ok(_) => ()
   }
   if self.settings.managed is Some(managed) {
-    match managed.root.require_current_original_read() {
+    match managed.root.require_current_private_read() {
       Err(issue) => return Err(Filesystem(issue))
       Ok(_) => ()
     }
