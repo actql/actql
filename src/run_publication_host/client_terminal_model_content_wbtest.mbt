@@ -67,11 +67,61 @@ fn assert_terminal_model_content_original(
   |> ignore
   assert_true(client_serialization_model_component_matches(compiled, second))
   assert_false(client_serialization_model_component_matches(compiled, first))
+  let foreign = issue_model(occurrences[1])
+  assert_false(client_serialization_model_component_matches(compiled, foreign))
   assert_false(
-    client_serialization_model_component_matches(
-      compiled,
-      issue_model(occurrences[1]),
+    original_serialized_infer_material_supported(
+      { ..tasks, infers: [second, first], },
+      content,
     ),
+  )
+  assert_false(
+    original_serialized_infer_material_supported(
+      { ..tasks, infers: [first, foreign], },
+      content,
+    ),
+  )
+  let altered = { ..content, max_bytes: content.max_bytes - 1, }
+  assert_false(
+    original_serialized_infer_material_supported(
+      { ..tasks, serialization: Some(altered), },
+      altered,
+    ),
+  )
+  let definition = issue_client_compiled_run_definition(
+    compiled, "terminal-content-scope", "original-terminal-content", "2026-10-01T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let wire = issue_original_client_infer_run_materials(
+    compiled,
+    definition,
+    None,
+    (_, _, _, _) => true,
+  ).unwrap()
+  let restored = infer_run_materials_admit(wire, definition).unwrap()
+  let original = client_task_run_materials_compiled_original(restored).unwrap()
+  let models = client_compiled_run_infers(original)
+  let (restored_slot, restored_model, restored_content) = client_compiled_run_terminal_model_content(
+    original,
+  ).unwrap()
+  assert_eq(models.map(model => model.graph.wire), [
+    first.graph.wire,
+    second.graph.wire,
+  ])
+  assert_eq(restored_slot, slot)
+  assert_true(physical_equal(restored_model, models[1]))
+  assert_true(client_serialization_model_component_matches(original, models[1]))
+  assert_false(
+    client_serialization_model_component_matches(original, models[0]),
+  )
+  assert_eq(
+    (restored_content.task, restored_content.step),
+    (content.task, content.step),
+  )
+  assert_eq((restored_content.max_rows, restored_content.max_bytes), (1, 512))
+  assert_eq(
+    @publication.publication_contract_json(restored.run_definition),
+    @publication.publication_contract_json(definition),
   )
 }
 

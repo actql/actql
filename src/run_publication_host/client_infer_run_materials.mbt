@@ -278,19 +278,20 @@ fn original_serialized_infer_material_supported(
   component : ClientSerializationPlanGraph,
 ) -> Bool {
   guard compilation.infer is None &&
-    compilation.infers is [graph] &&
     physical_equal(component.owner, compilation.owner) &&
     prepared_client_serialization_occurrences(compilation.owner) ==
     [(component.task, component.step)] else {
     return false
   }
-  let original = match graph.serialization {
-    Some(original) if physical_equal(original, component) &&
-      prepared_client_acquisition_count(compilation.owner) == 1 => true
-    None if client_task_compilation_terminal_model_content(compilation)
-      is Some(original) &&
-      physical_equal(original, component) => true
-    _ => false
+  let original = match client_task_terminal_model_content_binding(compilation) {
+    Some((slot, _, terminal)) =>
+      slot == compilation.infers.length() - 1 &&
+      physical_equal(terminal, component)
+    None =>
+      compilation.infers is [graph] &&
+      graph.serialization is Some(prefix) &&
+      physical_equal(prefix, component) &&
+      prepared_client_acquisition_count(compilation.owner) == 1
   }
   guard original &&
     prepared_client_terminal_serialization_ceilings(compilation.owner)
