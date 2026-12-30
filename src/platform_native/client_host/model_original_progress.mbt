@@ -51,12 +51,16 @@ fn[Issue] advance_original_model_turn(
 }
 
 ///|
-fn model_item_limit_compute_issue(
+fn model_capacity_compute_issue(
   issue : @infer.Issue,
 ) -> @connector.FixedComputeIssue? {
   match issue {
     Input(@local.Mapping(@execution.ItemLimit)) | Model(@model.ItemLimit) =>
       Some(@connector.ModelItemLimit)
+    Model(@model.Ledger(@resources.RetentionLimit)) =>
+      Some(@connector.ModelRetentionLimit)
+    Model(@model.Ledger(@resources.ExecutionLimit)) =>
+      Some(@connector.ModelExecutionLimit)
     _ => None
   }
 }
@@ -83,7 +87,7 @@ pub fn native_original_managed_model_provider(
         @connector.ModelAdditionalRequestRefused
       Model(@infer.Input(@local.Local(issue))) => issue
       Model(issue) =>
-        model_item_limit_compute_issue(issue).unwrap_or(ComputeUnsupported)
+        model_capacity_compute_issue(issue).unwrap_or(ComputeUnsupported)
       _ => @connector.ComputeUnsupported
     }
   }

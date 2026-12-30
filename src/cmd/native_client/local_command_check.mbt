@@ -1868,6 +1868,10 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-serialization-byte-limit"
     ModelItemLimit =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-model-item-limit"
+    ModelRetentionLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-retention-limit"
+    ModelExecutionLimit =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-execution-limit"
     ModelAdditionalRequestRefused =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-model-additional-request-refused"
     ComputeAuthorizationDenied =>

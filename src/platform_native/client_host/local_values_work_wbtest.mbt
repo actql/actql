@@ -965,6 +965,8 @@ test "Values confirms typed JOIN, array and Model item limits while preserving u
         @execution.Rows(0, AggregateArrayItemsLimit(actual=1001L, limit=1000L)),
       ),
       @connector.ModelItemLimit,
+      @connector.ModelRetentionLimit,
+      @connector.ModelExecutionLimit,
     ] {
     for
       driver in [

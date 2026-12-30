@@ -193,12 +193,16 @@ pub fn client_local_capacity_refusal(
     ) => !(scope is Measurement)
     Configuration(
       @connector.SerializationRowLimit
-      | @connector.SerializationByteLimit,
+      | @connector.SerializationByteLimit
+      | @connector.ModelRetentionLimit
+      | @connector.ModelExecutionLimit,
     )
     | Execution(
       @strategy.Compute(
         @connector.SerializationRowLimit
-        | @connector.SerializationByteLimit,
+        | @connector.SerializationByteLimit
+        | @connector.ModelRetentionLimit
+        | @connector.ModelExecutionLimit,
       ),
     ) => true
     Configuration(

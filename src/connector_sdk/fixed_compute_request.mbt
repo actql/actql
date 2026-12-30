@@ -60,6 +60,8 @@ pub(all) enum FixedComputeIssue {
   GraphDuplicateEdgeKey
   SerializationRowLimit
   SerializationByteLimit
+  ModelRetentionLimit
+  ModelExecutionLimit
 }
 
 ///|

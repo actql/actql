@@ -560,9 +560,7 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
         work.effect_model_input = None
         open(inputs)
       },
-      issue => {
-        model_item_limit_compute_issue(issue).unwrap_or(ComputeUnsupported)
-      },
+      issue => model_capacity_compute_issue(issue).unwrap_or(ComputeUnsupported),
       OriginalRunModel(enter, leave),
       retain_completed=active => {
         model_work.get(index) is Some(work) &&

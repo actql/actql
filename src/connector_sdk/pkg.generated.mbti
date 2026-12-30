@@ -395,6 +395,8 @@ pub(all) enum FixedComputeIssue {
   GraphDuplicateEdgeKey
   SerializationRowLimit
   SerializationByteLimit
+  ModelRetentionLimit
+  ModelExecutionLimit
 }
 pub fn FixedComputeIssue::is_data_rejection(Self) -> Bool
 

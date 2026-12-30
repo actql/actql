@@ -240,9 +240,21 @@ test "File and Effect Model item limits preserve the reason without admitting an
   defer target.database.close_checked().unwrap()
   let target_resume = claim.effect_work_start().unwrap()
   assert_true(target_resume is ResumedTargetReadValuesStart(_))
-  let leaf = model_item_limit_compute_issue(@infer.Model(@model.ItemLimit)).unwrap()
+  let leaf = model_capacity_compute_issue(@infer.Model(@model.ItemLimit)).unwrap()
   assert_true(leaf is @connector.ModelItemLimit)
-  assert_true(model_item_limit_compute_issue(@infer.InvalidAdvance) is None)
+  assert_true(model_capacity_compute_issue(@infer.InvalidAdvance) is None)
+  assert_true(
+    model_capacity_compute_issue(@infer.Model(@model.Ledger(ForeignOwner)))
+    is None,
+  )
+  assert_true(
+    model_capacity_compute_issue(@infer.Model(@model.Ledger(RetentionLimit)))
+    is Some(@connector.ModelRetentionLimit),
+  )
+  assert_true(
+    model_capacity_compute_issue(@infer.Model(@model.Ledger(ExecutionLimit)))
+    is Some(@connector.ModelExecutionLimit),
+  )
   let executions : Array[@local.LocalValuesExecutionIssue] = [
     Driver(Configuration(leaf)),
     Driver(Execution(@strategy.Compute(leaf))),

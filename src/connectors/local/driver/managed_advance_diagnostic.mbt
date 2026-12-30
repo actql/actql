@@ -201,6 +201,10 @@ fn local_managed_compute_failure_diagnostic(
       ("Configuration:SerializationRowLimit", 64, "serialization.row_limit")
     @connector.SerializationByteLimit =>
       ("Configuration:SerializationByteLimit", 65, "serialization.byte_limit")
+    @connector.ModelRetentionLimit =>
+      ("Configuration:ModelRetentionLimit", 66, "model.retention_limit")
+    @connector.ModelExecutionLimit =>
+      ("Configuration:ModelExecutionLimit", 67, "model.execution_limit")
     @connector.Guard(_) => ("Configuration:Guard", 53, "compute.guard")
     @connector.ControlWorkLimit =>
       ("Configuration:ControlWorkLimit", 54, "compute.control_work_limit")
