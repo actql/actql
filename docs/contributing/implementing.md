@@ -50,9 +50,11 @@ and resource controls; it is not necessarily a separate service.
 | Surface | Core target | Host adapter |
 | --- | --- | --- |
 | TypeScript library | JS | TypeScript |
-| Python library | Wasm | Python with an embedded Wasm runtime |
 | Cloudflare Workers | JS | TypeScript using Worker APIs |
 | CLI | Native | MoonBit with environment-specific FFI where needed |
+
+The Python SDK connects to an existing Host over HTTPS. The Host runs the
+Core and manages execution.
 
 DuckDB is a physical execution engine, not the definition of ActQL
 semantics. A Host embedding a Wasm runtime must also account for native

@@ -82,8 +82,8 @@ evidence came back for each.
 
 | Shape | What it is | What differs |
 | --- | --- | --- |
-| Embedded | The Local Host inside your TypeScript or Python application, or behind the CLI | The Store lives where you configure it, by default in a directory of your application. Approvals reach a person through your own code or the CLI |
-| Remote | A Host that serves Programs over HTTPS | Your application sends Programs to it with the same SDK. Store, credentials and policy live on the server |
+| Embedded | The Local Host inside your TypeScript application, or behind the CLI | The Store lives where you configure it, by default in a directory of your application. Approvals reach a person through your own code or the CLI |
+| Remote | A Host that serves Programs over HTTPS | The TypeScript and Python SDKs can send Programs to it. Python requires an existing HTTPS Host. Store, credentials and policy live on the server |
 | ActQL Cloud | The same Core, offered as a managed Host | No Host of your own to operate; takes on work too large for a local machine |
 
 ActQL is designed so that the environment does not change what a Program
