@@ -321,7 +321,13 @@ test "failed listing retires the one attempt and preserves both physical page ch
 
 ///|
 test "synchronous Project listing return drains all reports only after original transport ACK" {
-  let count = 101
+  for count in [101, 257] {
+    check_listing_transport_return(count)
+  }
+}
+
+///|
+fn check_listing_transport_return(count : Int32) -> Unit raise {
   let acquisition = listing_report_acquisition_fixture(
     listing_bytes=1000000L,
     listing_maximum=count.to_int64(),
@@ -412,14 +418,14 @@ test "synchronous Project listing return drains all reports only after original 
   assert_eq(accepted, count)
   @row_source_host.finish_row_run(run).unwrap()
   assert_true(
-    @row_source_host.close_accounted_row_run(run, finish_listing=true)
+    @row_source_host.close_accounted_row_run(run)
     is Err(@row_source_host.Evidence(@row_source_host.UnverifiedTransport)),
   )
   let pending = @resources.ledger_usage(ledger)
   assert_true(pending.reserved_execution_bytes > 0L)
   assert_eq(pending.attempts, 1)
   stopped.val = true
-  @row_source_host.close_accounted_row_run(run, finish_listing=true).unwrap()
+  @row_source_host.close_accounted_row_run(run).unwrap()
   let settled = @resources.ledger_usage(ledger)
   assert_false(@resources.ledger_usage_has_pending_resources(settled))
   assert_eq(settled.attempts, 1)

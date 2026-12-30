@@ -1854,7 +1854,7 @@ pub fn retire_installed_query_capture_ports(ClientInstalledManagedRun, @run_publ
 
 pub fn[I, S] retire_installed_source_material(@physical_resources.PreparationCapacity[I, (S, @client_source_publication.PreparedPublishedQueryEnvironment)], I) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
-pub fn retire_installed_source_read(ClientInstalledSourceRead, finish_listing? : Bool) -> Result[Unit, ClientInstalledSourceReadIssue]
+pub fn retire_installed_source_read(ClientInstalledSourceRead) -> Result[Unit, ClientInstalledSourceReadIssue]
 
 pub fn retire_installed_whole_source_ports(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Bool
 

@@ -161,7 +161,7 @@ pub fn check_row_run_response_borrow_current(RowRunResponseBorrow) -> Result[Uni
 
 pub fn cleanup_row_capture(RowRun) -> Result[Bool, RowHostIssue]
 
-pub fn close_accounted_row_run(RowRun, finish_listing? : Bool) -> Result[Unit, RowHostIssue]
+pub fn close_accounted_row_run(RowRun) -> Result[Unit, RowHostIssue]
 
 pub fn close_restored_row_original_input(RowRestoredOriginalInput, Int32) -> Bool
 

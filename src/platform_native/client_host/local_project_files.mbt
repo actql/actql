@@ -783,7 +783,7 @@ async fn receive_project_directory(
     if !stopped.val && (physical.retry_close)() {
       stopped.val = true
     }
-    stopped.val && selected.retire(listing=true)
+    stopped.val && selected.retire()
   }
   let items : Array[Json] = []
   let mut page_bytes = 64

@@ -4863,13 +4863,7 @@ fn capture_scoped_native_file_source(
       @row_host.retire_row_run_response_workspace(borrow).unwrap()
     RetainListing => ()
   }
-  (
-    captured,
-    original,
-    () => {
-      @local_values.retire_installed_source_read(read, finish_listing=listing)
-    },
-  )
+  (captured, original, () => @local_values.retire_installed_source_read(read))
 }
 
 ///|

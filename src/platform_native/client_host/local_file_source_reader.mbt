@@ -77,9 +77,8 @@ fn NativeLocalFileRowRead::current(self : Self) -> Bool {
 }
 
 ///|
-fn NativeLocalFileRowRead::retire(self : Self, listing~ : Bool = false) -> Bool {
-  @local.retire_installed_source_read(self.read, finish_listing=listing)
-  is Ok(_)
+fn NativeLocalFileRowRead::retire(self : Self) -> Bool {
+  @local.retire_installed_source_read(self.read) is Ok(_)
 }
 
 ///|
@@ -190,9 +189,7 @@ async fn read_native_local_file_source_rows(
   let retire_response = Ref(fn() { true })
   let refusal : NativeLocalSiteReadOutcome = {
     capture: None,
-    close: () => {
-      return_file() && (retire_response.val)() && selected.retire(listing~)
-    },
+    close: () => return_file() && (retire_response.val)() && selected.retire(),
     stopped: true,
     failure: None,
   }
