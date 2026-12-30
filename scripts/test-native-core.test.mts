@@ -67,6 +67,7 @@ type CommandRecord = {
   targetIO?: string;
   contentLookups?: string;
   path?: string;
+  sqliteRoot?: string;
   targetRoot?: string;
   [key: string]: unknown;
 };
@@ -1326,6 +1327,7 @@ if (process.env.ACTQL_FIXTURE_NATIVE_COMMANDS) {
     JSON.stringify({args:process.argv.slice(2),path:process.env.PATH,
       allocator:process.env.MOONBIT_ALLOCATOR,compiler:process.env.MOON_CC,
       backend:process.env.MOONBIT_NEW_NATIVE,profile:process.env.ACTQL_FIXTURE_PROFILE ?? 'ordinary',
+      sqliteRoot:process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT,
       installedProcess:process.env.ACTQL_TEST_INSTALLED_PROCESS_ROOT,
       targetRoot:process.env.ACTQL_TEST_NATIVE_TARGET_IO_ROOT,
       fileReceiptRoot:process.env.ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT,
@@ -2154,12 +2156,14 @@ test('strict Native checkpoint producers share the full release child compilatio
   assert.deepEqual(ordinary.args, ['test', '--target', 'native',
     '--deny-warn', '--release', '--strip', '-j', '3', '--verbose', 'src/fixture-native']);
   assert.match(ordinary.path!, /\/test-c-compiler:/u);
+  assert(ordinary.sqliteRoot, 'ordinary Core must retain its own Journal fixture namespace');
   assert.deepEqual(calls.slice(0, -1).map(args => args.slice(-3)), [
     ['src/platform_native/client_host/run_checkpoint_wbtest.mbt', '--index', '0'],
     ['src/platform_native/client_host/run_effect_receipt_wbtest.mbt', '--index', '0'],
     ['src/platform_native/client_host/effect_approval_history_wbtest.mbt', '--index', '0'],
   ]);
   for (const producer of records.slice(0, -1)) {
+    assert.equal(producer.sqliteRoot, join(ordinary.sqliteRoot, 'checkpoint-references'));
     assert.equal(producer.path, ordinary.path,
       'the same selected compiler executable must populate and reuse the test cache');
     assert.equal(producer.compiler, ordinary.compiler);

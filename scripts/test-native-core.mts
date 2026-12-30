@@ -150,8 +150,8 @@ const originalSigning = requiresFixture('src/platform_native/signature')
   ? nativeOriginalSigningFixture(namespace) : {};
 const processRegion = requiresFixture('src/platform_native/host_bootstrap')
   ? nativeProcessRegionFixture(namespace) : {};
-// The submitted reference producer opens the same Native Journal and epoch
-// authority as the test. Only the later test child receives physical injection.
+// The submitted reference producer and test use the same Native Journal
+// implementation and epoch setup. Physical injection belongs to the test child.
 const journalFixtureEnvironment = {
   ACTQL_TEST_NATIVE_CRYPTO_LIBRARY:
     process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY ??
@@ -162,14 +162,21 @@ const journalFixtureEnvironment = {
     (process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0'),
   ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
 };
-const clientCheckpoint = needsClientCheckpoint
+let clientCheckpoint: Record<string, string> = {};
+if (needsClientCheckpoint) {
+  // The selected ordinary cases can run a reference producer again. Its
+  // setup must see a fresh Journal even after fixture materialization.
+  const referenceNamespace = join(namespace, 'checkpoint-references');
+  mkdirSync(referenceNamespace, {mode: 0o700});
   // Match optimization, debug and warning modes before the original producers
   // populate the cache. Changing the mode afterwards invalidates their Core
   // dependencies even when the physical test source has not changed.
-  ? nativeClientCheckpointFixture(root, {...compilerEnvironment, ...journalFixtureEnvironment},
+  clientCheckpoint = nativeClientCheckpointFixture(root, {...compilerEnvironment, ...journalFixtureEnvironment,
+    ACTQL_TEST_NATIVE_SQLITE_ROOT: referenceNamespace},
     args.lastIndexOf('--strip') > args.lastIndexOf('--no-strip'),
     args.includes('--deny-warn') || args.includes('-d'), args.includes('--release'),
-    selection?.profiles.scoped.tests.some(test => test.source === nativeClientFileResponseTestFile) ?? false) : {};
+    selection?.profiles.scoped.tests.some(test => test.source === nativeClientFileResponseTestFile) ?? false);
+}
 const fileReceiptCheckpoint = Object.fromEntries(Object.entries(clientCheckpoint)
   .filter(([key]) => key.startsWith('ACTQL_TEST_CLIENT_FILE_RECEIPT_')));
 // Only the final Native test child receives the injection environment. The
