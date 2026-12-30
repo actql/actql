@@ -392,11 +392,17 @@ fn plural_infer_run_materials_fixture() -> (
 ///|
 fn plural_infer_run_materials_entries(
   wire : String,
+  limits~ : ClientValuesRunMaterialsLimits = run_materials_limits(),
 ) -> Array[@canonical.CanonicalValue] raise {
   let body = parse_plan_identity_value(wire, 262144, 32, 2).unwrap()
   guard @canonical.object_field(body, "infer_execution_contracts_json")
     is Some(@canonical.String(inventory)) &&
-    parse_plan_identity_value(inventory, 100000, 10000, 100)
+    parse_plan_identity_value(
+      inventory,
+      limits.max_evidence_bytes,
+      limits.max_evidence_nodes,
+      limits.max_evidence_depth,
+    )
     is Some(@canonical.Array(entries)) else {
     fail("original plural Model inventory")
   }
@@ -407,8 +413,13 @@ fn plural_infer_run_materials_entries(
 fn plural_infer_run_materials_with_entries(
   wire : String,
   entries : Array[@canonical.CanonicalValue],
+  limits~ : ClientValuesRunMaterialsLimits = run_materials_limits(),
 ) -> String raise {
-  let writer = @encode.writer(100000, 10000, 100)
+  let writer = @encode.writer(
+    limits.max_evidence_bytes,
+    limits.max_evidence_nodes,
+    limits.max_evidence_depth,
+  )
   @encode.begin_array(writer)
   for entry in entries {
     @canonical.emit_value(entry, writer)
@@ -923,7 +934,12 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
   )
   let omitted = plural_infer_run_materials_with_entries(
     wire,
-    plural_infer_run_materials_entries(wire)[:128].to_owned(),
+    plural_infer_run_materials_entries(wire, limits=bounds)[:128].to_owned(),
+    limits=bounds,
+  )
+  assert_eq(
+    plural_infer_run_materials_entries(omitted, limits=bounds).length(),
+    128,
   )
   let omitted = parse_plan_identity_value(omitted, 262144, 32, 2).unwrap()
   guard @canonical.object_field(omitted, "infer_execution_contracts_json")
@@ -931,7 +947,8 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     fail("incomplete saved Model inventory")
   }
   assert_true(
-    read_plural_client_infer_run_graphs(prepared, incomplete, bounds) is Err(_),
+    read_plural_client_infer_run_graphs(prepared, incomplete, bounds)
+    is Err(Input(MaterialsEvidence("infer_execution_contracts"))),
   )
   let partition_bytes = Array::make(129, 1L)
   // The original census holds three bytes beside the 129 read partitions.
@@ -948,8 +965,14 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     let identity = @resources.begin_original_ledger_inventory(
       ledger, bootstrap, 8, 1, 0,
     ).unwrap()
+    assert_true(
+      bind_client_model_read_scopes(
+        compiled, definition, inverse, ledger, identity, partition_bytes, partition_bytes,
+      )
+      is Err(ForeignRun),
+    )
     let scopes = bind_client_model_read_scopes(
-      compiled, definition, inverse, ledger, identity, partition_bytes, partition_bytes,
+      compiled, definition, graphs, ledger, identity, partition_bytes, partition_bytes,
     ).unwrap()
     assert_eq(scopes.length(), 129)
     let last_read = prepare_client_model_read(scopes[128], 1L, 1L)
@@ -971,7 +994,7 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
           scope,
           compiled,
           definition,
-          inverse[index],
+          graphs[index],
           true,
         ).unwrap(),
         index == 128,
