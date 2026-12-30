@@ -156,15 +156,18 @@ pub fn captured_effect_result_import_matches(
 }
 
 ///|
-pub fn captured_effect_result_import_matches_local_unit(
+/// Lend the original producer only while both pins and the captured Result
+/// are current. The Artifact still has to belong to this same producer.
+pub fn captured_effect_result_import_local_unit_producer(
   value : CapturedEffectResultImport,
   consumer : CapturedEffectLocalUnitInputs,
-  producer : CapturedEffectLocalUnitInputs,
-) -> Bool {
-  value.custody is RetainedUnits(original_consumer, original_producer) &&
-  physical_equal(original_consumer, consumer) &&
-  physical_equal(original_producer, producer) &&
-  captured_effect_local_unit_inputs_match_run(consumer, producer.run) &&
-  captured_effect_local_unit_inputs_match_run(producer, consumer.run) &&
-  captured_any_result_borrow_available(value.producer.borrow)
+) -> CapturedEffectLocalUnitInputs? {
+  guard value.custody is RetainedUnits(original_consumer, producer) &&
+    physical_equal(original_consumer, consumer) &&
+    captured_effect_local_unit_inputs_match_run(consumer, producer.run) &&
+    captured_effect_local_unit_inputs_match_run(producer, consumer.run) &&
+    captured_any_result_borrow_available(value.producer.borrow) else {
+    return None
+  }
+  Some(producer)
 }

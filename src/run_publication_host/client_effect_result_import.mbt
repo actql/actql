@@ -77,25 +77,39 @@ pub fn issue_client_effect_result_import_observation(
 }
 
 ///|
-fn effect_result_import_current(
+fn check_effect_result_import_current(
   custody : ClientEffectLocalArtifactCustody,
   captured : @strategy.CapturedEffectResultImport,
   artifact : ClientEffectLocalResultArtifact,
-) -> Bool {
-  match (custody, artifact.custody) {
-    (EffectInputs(inputs), _) =>
-      @strategy.captured_effect_result_import_matches(
+) -> Result[Unit, ClientEffectResultImportIssue] {
+  match custody {
+    EffectInputs(inputs) => {
+      guard @strategy.captured_effect_result_import_matches(
         captured,
         inputs,
         @strategy.captured_effect_result_import_consumer(captured),
         @strategy.captured_effect_result_import_producer(captured),
-      ) &&
-      client_effect_local_artifact_matches_inputs(artifact, inputs)
-    (AcquiredUnit(consumer), AcquiredUnit(producer)) =>
-      @strategy.captured_effect_result_import_matches_local_unit(
-        captured, consumer, producer,
-      )
-    _ => false
+      ) else {
+        return Err(ForeignInput)
+      }
+      guard client_effect_local_artifact_matches_inputs(artifact, inputs) else {
+        return Err(ForeignArtifact)
+      }
+      Ok(())
+    }
+    AcquiredUnit(consumer) => {
+      guard @strategy.captured_effect_result_import_local_unit_producer(
+          captured, consumer,
+        )
+        is Some(original) else {
+        return Err(ForeignInput)
+      }
+      guard artifact.custody is AcquiredUnit(producer) &&
+        physical_equal(producer, original) else {
+        return Err(ForeignArtifact)
+      }
+      Ok(())
+    }
   }
 }
 
@@ -133,10 +147,14 @@ fn issue_original_effect_result_import_observation(
 ) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
   let consumer = @strategy.captured_effect_result_import_consumer(captured)
   let producer = @strategy.captured_effect_result_import_producer(captured)
-  let current = () => effect_result_import_current(custody, captured, artifact)
-  if !effect_result_import_custody_matches(custody, custody, owner) ||
-    !current() {
+  if !effect_result_import_custody_matches(custody, custody, owner) {
     return Err(ForeignInput)
+  }
+  let current = () => {
+    check_effect_result_import_current(custody, captured, artifact)
+  }
+  if current() is Err(issue) {
+    return Err(issue)
   }
   guard artifact.source is ResultSource(borrow, result_definition) else {
     return Err(ForeignArtifact)
@@ -189,7 +207,8 @@ fn issue_original_effect_result_import_observation(
       interface,
       artifact_cid,
       manifest.cid,
-      current,
+      // A lost borrow after the funding callback remains a current-input refusal.
+      () => current() is Ok(_),
       max_wire_bytes,
       max_nodes,
       max_depth,
@@ -273,7 +292,12 @@ fn issue_imported_client_effect_local_invocation_body(
     if !physical_equal(observation.owner, owner) ||
       !effect_result_import_custody_matches(observation.custody, custody, owner) ||
       @strategy.captured_effect_result_import_consumer(captured) != unit ||
-      !effect_result_import_current(custody, captured, observation.artifact) ||
+      check_effect_result_import_current(
+        custody,
+        captured,
+        observation.artifact,
+      )
+      is Err(_) ||
       !@strategy.captured_any_result_borrows_share_view(
         borrow,
         @strategy.captured_effect_local_result_borrow(producer),

@@ -338,9 +338,9 @@ pub fn captured_effect_result_import_consumer(CapturedEffectResultImport) -> Int
 
 pub fn captured_effect_result_import_interface(CapturedEffectResultImport) -> @program_check.BuiltResultInterface
 
-pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int32, CapturedEffectLocalResult) -> Bool
+pub fn captured_effect_result_import_local_unit_producer(CapturedEffectResultImport, CapturedEffectLocalUnitInputs) -> CapturedEffectLocalUnitInputs?
 
-pub fn captured_effect_result_import_matches_local_unit(CapturedEffectResultImport, CapturedEffectLocalUnitInputs, CapturedEffectLocalUnitInputs) -> Bool
+pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int32, CapturedEffectLocalResult) -> Bool
 
 pub fn captured_effect_result_import_producer(CapturedEffectResultImport) -> CapturedEffectLocalResult
 

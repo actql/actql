@@ -362,7 +362,12 @@ fn client_effect_imported_evidence_current(
   imported.observations.all(observed => {
     @strategy.captured_effect_result_import_consumer(observed.captured) ==
     imported.invocation.unit &&
-    effect_result_import_current(custody, observed.captured, observed.artifact)
+    check_effect_result_import_current(
+      custody,
+      observed.captured,
+      observed.artifact,
+    )
+    is Ok(_)
   })
 }
 
