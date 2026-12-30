@@ -1090,6 +1090,57 @@ fn settle_registered_row(
 }
 
 ///|
+/// Revalidate the original member and row checks for the entire ready suffix
+/// before its caller admits any dispatch. Each caller lends its current
+/// authority and the physical owner of the same declared check occurrence.
+async fn[Cause, Stop, Issue] NativeRegisteredMemberApplication::preflight_http(
+  self : Self[Cause],
+  rows : Array[NativeRegisteredEffectRow],
+  first : Int32,
+  check : async (
+    Int32,
+    NativeRegisteredEffectHttpRow,
+    NativeRegisteredEffectRead[Bool, Cause],
+    NativeRegisteredEffectCheckOccurrence,
+  ) -> Result[Stop?, Issue] noraise,
+  prepare_issue : (NativeLocalInitialHostAttestationIssue) -> Issue,
+) -> Result[Stop?, Issue] noraise {
+  let unavailable = () => prepare_issue(HostAttestationUnavailable)
+  guard self.physical is RegisteredHttp(physical) &&
+    rows.get(self.offset + first) is Some(RegisteredHttpRow(first_row)) else {
+    return Err(unavailable())
+  }
+  for index, member_check in physical.member_checks {
+    match check(first, first_row, member_check, MemberCheck(index)) {
+      Ok(None) => ()
+      result => return result
+    }
+  }
+  for ordinal in first..<self.count {
+    guard rows.get(self.offset + ordinal) is Some(RegisteredHttpRow(row)) else {
+      return Err(unavailable())
+    }
+    for index, slot in physical.row_checks {
+      let read = match (slot.prepare)(ordinal, row) {
+        Ok(value) => value
+        Err(issue) => return Err(prepare_issue(issue))
+      }
+      match
+        check(
+          ordinal,
+          row,
+          read,
+          RowCheck(index, checks_target=slot.checks_target),
+        ) {
+        Ok(None) => ()
+        result => return result
+      }
+    }
+  }
+  Ok(None)
+}
+
+///|
 /// Check one ready member's entire unattempted suffix. The caller visits
 /// every such member before entering the first new write of the Set.
 async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
@@ -1128,8 +1179,10 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         Err(issue) => Err(SavedEffectAnswerResume(issue))
       }
   }
-  for index, check in physical.member_checks {
-    match
+  selected.preflight_http(
+    rows,
+    first,
+    async fn(ordinal, _, check, occurrence) noraise {
       self.check_registered_effect(
         continuation,
         policy,
@@ -1138,48 +1191,16 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         run_id,
         member_index,
         selected.offset,
-        first,
+        ordinal,
         rows,
         check,
         physical,
-        MemberCheck(index),
+        occurrence,
         untouched~,
-      ) {
-      Ok(None) => ()
-      result => return result
-    }
-  }
-  for ordinal in first..<selected.count {
-    guard rows[selected.offset + ordinal] is RegisteredHttpRow(row) else {
-      return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-    }
-    for index, slot in physical.row_checks {
-      let check = match (slot.prepare)(ordinal, row) {
-        Ok(value) => value
-        Err(issue) => return Err(SavedEffectAnswerResume(issue))
-      }
-      match
-        self.check_registered_effect(
-          continuation,
-          policy,
-          operation,
-          ledger,
-          run_id,
-          member_index,
-          selected.offset,
-          ordinal,
-          rows,
-          check,
-          physical,
-          RowCheck(index, checks_target=slot.checks_target),
-          untouched~,
-        ) {
-        Ok(None) => ()
-        result => return result
-      }
-    }
-  }
-  Ok(None)
+      )
+    },
+    issue => SavedEffectAnswerResume(issue),
+  )
 }
 
 ///|

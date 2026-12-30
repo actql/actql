@@ -1053,12 +1053,19 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
 }
 
 ///|
+priv enum NativeDirectEffectApplyRefusal {
+  DirectApplyCurrent
+  DirectApplyPreflightRefused
+  DirectApplyInterrupted(NativeLocalSavedEffectAnswerIssue)
+}
+
+///|
 priv struct NativeDirectEffectPrepared {
   original : NativeLocalEffectReviewMaterials
   material : NativeFileEffectFinalMaterials
   application : NativeDirectEffectRows
   ledger : @host.ClientDirectEffectLedgerPlan
-  refusal : NativeLocalSavedEffectAnswerIssue?
+  refusal : NativeDirectEffectApplyRefusal
 }
 
 ///|
@@ -1169,7 +1176,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
     material,
     application,
     ledger: value,
-    refusal: None,
+    refusal: DirectApplyCurrent,
   })
 }
 
@@ -1211,7 +1218,11 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
 ) -> Result[NativeStoppedRun, NativeLocalAdoptionIssue] {
-  let guards = match self.ledger.unpublished_guards(received) {
+  let reason : @host.ClientDirectEffectUnpublishedReason = match self.refusal {
+    DirectApplyPreflightRefused => RefusedPreflight
+    DirectApplyCurrent | DirectApplyInterrupted(_) => ObservedOutcomes
+  }
+  let guards = match self.ledger.unpublished_guards(received, reason) {
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
   }
@@ -1421,10 +1432,51 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
       Err(NativeClientRunJournalIssue::ForeignRun)
     }
   }
+  let frontier = progress.frontier()
+  for (member_index, first) in frontier.ready {
+    guard target.members[member_index].direct_delivery() is Some(delivery) else {
+      raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    let selected = registered.members[member_index]
+    guard selected.physical is RegisteredHttp(physical) else {
+      raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    match
+      selected.preflight_http(
+        registered.rows,
+        first,
+        async fn(ordinal, row, check, occurrence) noraise {
+          self
+          .check_direct_registered_target(
+            operation,
+            policy,
+            run,
+            delivery,
+            prepared,
+            member_index,
+            ordinal,
+            physical.member_checks.length(),
+            row,
+            check,
+            occurrence,
+            record_current,
+            stop,
+            primitives,
+          )
+          .map(current => if current { None } else { Some(()) })
+        },
+        issue => DirectRowRequest(issue),
+      ) {
+      Ok(None) => ()
+      Ok(Some(_)) =>
+        return { ..prepared, refusal: DirectApplyPreflightRefused, }
+      Err(issue) => raise DirectRegisteredApplication(issue.application_issue())
+    }
+  }
   let mut ledger = prepared.ledger
   // Canonical member order is fixed by the original Preview. Only the
   // confirmed head can expose another ordinal in the same member.
-  for (member_index, first) in progress.frontier().ready {
+  for (member_index, first) in frontier.ready {
     for ordinal in first..<registered.members[member_index].count {
       if !progress.ready_at(member_index, ordinal) {
         break
@@ -1470,14 +1522,14 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
           return {
             ..prepared,
             ledger: next,
-            refusal: Some(stopped.application_issue()),
+            refusal: DirectApplyInterrupted(stopped.application_issue()),
           }
         Err(issue) =>
           raise DirectRegisteredApplication(issue.application_issue())
       }
     }
   }
-  { ..prepared, ledger, refusal: None, }
+  { ..prepared, ledger, refusal: DirectApplyCurrent, }
 }
 
 ///|
@@ -1555,8 +1607,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
     Ok(value) => value
     Err(issue) =>
       match completed.refusal {
-        Some(refused) => raise DirectRegisteredApplication(refused)
-        None => raise DirectRegisteredReceipts(issue)
+        DirectApplyInterrupted(refused) =>
+          raise DirectRegisteredApplication(refused)
+        DirectApplyCurrent | DirectApplyPreflightRefused =>
+          raise DirectRegisteredReceipts(issue)
       }
   }
   match
@@ -1655,6 +1709,120 @@ fn charge_direct_registered_exchange(
 }
 
 ///|
+/// Revalidate one original guard under the still-current first-start
+/// authority. The declared borrow is returned before the result is accepted.
+async fn NativeLocalFileEffectWork::check_direct_registered_target(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  run : @local.ClientInstalledManagedRun,
+  delivery : NativeDirectRegisteredDelivery,
+  prepared : NativeDirectEffectPrepared,
+  member_index : Int32,
+  ordinal : Int32,
+  metadata_count : Int32,
+  row : NativeRegisteredEffectHttpRow,
+  read : NativeRegisteredEffectRead[Bool, Unit],
+  occurrence : NativeRegisteredEffectCheckOccurrence,
+  observe_current : () -> Result[Unit, NativeClientRunJournalIssue],
+  stop : () -> Unit,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[Bool, NativeDirectRegisteredRowIssue] noraise {
+  guard self.source_start is Some(first) &&
+    self.preview is Some(current_preview) else {
+    return Err(DirectRowRequest(HostAttestationUnavailable))
+  }
+  let preview_cid = @publication.effect_preview_semantic_identity(
+    @strategy.captured_effect_preview_ledger_identity(current_preview.inputs),
+  )
+  let invocation = @publication.publication_contract_identity(
+    current_preview._retained_invocation,
+  )
+  let (per_row, slot, index) = match occurrence {
+    MemberCheck(index) =>
+      (
+        false,
+        registered_mutation_commit_metadata_slot(metadata_count, index),
+        index,
+      )
+    RowCheck(index, ..) => {
+      guard delivery.check_slot is Some(first_slot) else {
+        return Err(DirectRowRequest(HostAttestationUnavailable))
+      }
+      (true, first_slot + index, index)
+    }
+  }
+  let borrowed = match
+    @local.borrow_installed_effect_operation(
+      run,
+      self._retained_prepared,
+      first.request,
+      self._retained_plan,
+      member_index,
+      per_row,
+      slot,
+      if per_row {
+        ordinal
+      } else {
+        0
+      },
+      read.request.operation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(DirectRowResource(issue))
+  }
+  let cid = http_source_binding_cid([
+    "actql-effect-before-mutation/0.1",
+    invocation,
+    row.dispatch_key_cid,
+    row.request_cid,
+    if per_row {
+      index.to_string()
+    } else {
+      "member:" + index.to_string()
+    },
+  ])
+  let checked = delivery.observe_direct_effect_read(
+    operation,
+    policy,
+    first,
+    invocation,
+    cid,
+    read,
+    capture => {
+      capture.matches_direct_effect_owned_plan(first, prepared.ledger.write, original => {
+        observe_current().bind(_ => {
+          policy.allow_direct_effect_in_original_read(
+            original,
+            first.request,
+            preview_cid,
+            prepared.application.account_cid,
+            row.connection,
+            row.resource,
+          )
+        })
+      })
+    },
+    charge_direct_registered_exchange(
+      borrowed,
+      @local.installed_effect_operation_extent_transfer(read.extent),
+      read.exchange,
+    ),
+    stop,
+    primitives,
+  )
+  let returned = @async.protect_from_cancel(async fn() {
+    (delivery.transport.return_transport)()
+  }) catch {
+    _ => false
+  }
+  guard @local.retire_installed_effect_operation(borrowed, returned) is Ok(true) else {
+    return Err(DirectRowReturn)
+  }
+  checked.map_err(issue => DirectRowRequest(issue))
+}
+
+///|
 /// Lend the write occurrence already budgeted in the installed plan. The
 /// Journal issues its one send only from the freshly acknowledged dispatch.
 async fn NativeLocalFileEffectWork::drive_direct_registered_row(
@@ -1695,80 +1863,6 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   let invocation = @publication.publication_contract_identity(
     current_preview._retained_invocation,
   )
-  if delivery.check_slot is Some(first_slot) {
-    for index, check in owner.row_checks {
-      let read = match (check.prepare)(ordinal, row) {
-        Ok(read) => read
-        Err(issue) => return Err(DirectRowRequest(issue))
-      }
-      let borrowed = match
-        @local.borrow_installed_effect_operation(
-          run,
-          self._retained_prepared,
-          first.request,
-          self._retained_plan,
-          member_index,
-          true,
-          first_slot + index,
-          ordinal,
-          read.request.operation,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(DirectRowResource(issue))
-      }
-      let cid = http_source_binding_cid([
-        "actql-effect-before-mutation/0.1",
-        invocation,
-        row.dispatch_key_cid,
-        row.request_cid,
-        index.to_string(),
-      ])
-      let checked = delivery.observe_direct_effect_read(
-        operation,
-        policy,
-        first,
-        invocation,
-        cid,
-        read,
-        capture => {
-          capture.matches_direct_effect_owned_plan(first, ledger.write, original => {
-            observe_current().bind(_ => {
-              policy.allow_direct_effect_in_original_read(
-                original,
-                first.request,
-                preview_cid,
-                application.account_cid,
-                row.connection,
-                row.resource,
-              )
-            })
-          })
-        },
-        charge_direct_registered_exchange(
-          borrowed,
-          @local.installed_effect_operation_extent_transfer(read.extent),
-          read.exchange,
-        ),
-        stop,
-        primitives,
-      )
-      let returned = @async.protect_from_cancel(async fn() {
-        (delivery.transport.return_transport)()
-      }) catch {
-        _ => false
-      }
-      guard @local.retire_installed_effect_operation(borrowed, returned)
-        is Ok(true) else {
-        return Err(DirectRowReturn)
-      }
-      match checked {
-        Ok(true) => ()
-        Ok(false) =>
-          return Err(DirectRowRequest(HostAttestationJournal(CustodyLost)))
-        Err(issue) => return Err(DirectRowRequest(issue))
-      }
-    }
-  }
   let physical = match
     @local.borrow_installed_effect_operation(
       run,

@@ -51,6 +51,7 @@ import {assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectAp
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
+const immediateTargetIds = ['a00000000000001', 'a00000000000002'];
 type SourceReadObservation = ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
   sourceReadSessions?: readonly unknown[];
@@ -213,10 +214,10 @@ const server = await (async () => {
   const seen: RequestTrace[] = [];
   let modelRequests = 0;
   let stoppedResponses = 0;
-  // The current Name every target read answers; a test changes it to make
-  // a Preview stale.
+  // Change only the last approved target, after the Preview has read it.
+  // The earlier target must also remain unattempted when this guard fails.
   const target = {name: 'prior-name', loseReply: false,
-    rowsBeforePreviewRefresh: undefined as Set<string> | undefined};
+    previewChange: undefined as {targetId: string; readPreview: boolean} | undefined};
   const prefix = '/services/data/v62.0/';
   const records: Record<string, string>[] = [1, 2, 3].map(index => ({Id: `a0000000000000${index}`,
     Name: `record-${index}`, External_Key__c: `key-${index}`}));
@@ -300,8 +301,10 @@ const server = await (async () => {
     if (request.method === 'GET' && record !== undefined) {
       const id = decodeURIComponent(request.url!.slice(
         `${prefix}sobjects/${record}/`.length));
-      const changed = target.rowsBeforePreviewRefresh?.has(id);
-      target.rowsBeforePreviewRefresh?.add(id);
+      const drift = target.previewChange;
+      const matchesDrift = drift?.targetId === id;
+      const changed = matchesDrift && drift.readPreview;
+      if (matchesDrift) drift.readPreview = true;
       json({Id: id, Name: changed ? 'changed-after-preview' : target.name, External_Key__c: id});
       return;
     }
@@ -1362,6 +1365,26 @@ async function waitFor(check, onTimeout) {
   throw new Error('PackedEffectTimeout: ' + JSON.stringify(
     evidence === undefined ? resumeFailures : {resumeFailures, evidence}));
 }
+async function printImmediateTargetRefusal(submissionRef, expected) {
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'not_accepted');
+  assert.deepEqual(lookup.submissionRef, submissionRef);
+  assert.equal(lookup.problem.code, 'ClientProgramRejected');
+  assert.equal(lookup.problem.classification, 'operation_failed');
+  if (expected !== undefined) {
+    assert.deepEqual(lookup.problem, expected.problem);
+    assert.equal(lookup.intentCid, expected.intentCid);
+  }
+  const journal = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'),
+    {readOnly: true});
+  try {
+    const counts = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace IN " +
+      "('client_runs','client_effect_custody','client_effect_ledger_entries','client_effect_row_receipt','public_index')").get();
+    assert.equal(counts.count, 0);
+  } finally {journal.close();}
+  console.log(JSON.stringify({pid: process.pid, status: lookup.kind, error: lookup.problem.code,
+    intentCid: lookup.intentCid, resultAvailable: false}));
+}
 async function printImmediateEffectOutcome(execution, waitForEnd = false) {
   const state = waitForEnd ? await waitFor(async () => {
     const current = await execution.status();
@@ -1374,6 +1397,7 @@ async function printImmediateEffectOutcome(execution, waitForEnd = false) {
     status: state.status,
     error: state.terminal_error?.code,
     nextAction: state.next_action,
+    physicalStop: state.control?.physical_stop,
     resultAvailable: state.result_available,
     rows: state.status === 'succeeded' ? await execution.result('answer').all() : undefined,
     checkpoints: state.status === 'succeeded' && authorization.reviewReaders !== undefined
@@ -1442,7 +1466,7 @@ try {
       id: 'source', inputs: {},
       steps: [{values: {schema: {id: {type: 'string', nullable: false}},
         rows: step === 'application-capacity-submit' ? [{id: 'a00000000000001'}]
-          : [{id: 'a00000000000001'}, {id: 'a00000000000002'}]},
+          : ${JSON.stringify(immediateTargetIds)}.map(id => ({id}))},
         as: 'selected'}],
       results: {rows: {from: 'selected', fields: ['id']}},
       effects,
@@ -1451,40 +1475,56 @@ try {
       targetReadApproval && process.argv[3] === 'after-target-rejection'
         ? 'packed-effect-after-target-rejection' : 'packed-effect-1'});
     writeFileSync('effect-submission.json', JSON.stringify(submissionRef));
-    const execution = await client.run(JSON.stringify(program), {
-      format: 'json', submissionRef});
-    if (immediate) {
-      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-      await printImmediateEffectOutcome(execution, true);
-    } else if (denied) {
-      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-      const state = await execution.wait();
-      console.log(JSON.stringify({id: state.run_id, ref: execution.ref, pid: process.pid, status: state.status,
-        error: state.terminal_error?.code}));
-    } else if (step === 'application-capacity-submit') {
-      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-      await printEffectCapacityPreview(execution, process.argv[3]);
-    } else {
-      await waitFor(async () => {
-        const status = await execution.status();
-        const terminal = effectCheckpointTerminalData(status);
-        if (terminal !== undefined) {
-          const report = {...terminal, firstEffectFailure};
-          const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
-          try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
-          throw failure;
-        }
-        return status.status === 'waiting_checkpoint';
+    const submit = () => client.run(JSON.stringify(program), {format: 'json', submissionRef});
+    if (immediate && process.argv[3] === 'target-denied') {
+      let refusal;
+      await assert.rejects(submit(), error => {
+        assert.equal(error.code, 'SubmissionNotAccepted');
+        refusal = getSubmissionOutcome(error);
+        assert.equal(refusal?.kind, 'not_accepted');
+        return true;
       });
-      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
-      console.log('held');
+      await printImmediateTargetRefusal(submissionRef, refusal);
+    } else {
+      const execution = await submit();
+      if (immediate) {
+        writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+        await printImmediateEffectOutcome(execution, true);
+      } else if (denied) {
+        writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+        const state = await execution.wait();
+        console.log(JSON.stringify({id: state.run_id, ref: execution.ref, pid: process.pid, status: state.status,
+          error: state.terminal_error?.code}));
+      } else if (step === 'application-capacity-submit') {
+        writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+        await printEffectCapacityPreview(execution, process.argv[3]);
+      } else {
+        await waitFor(async () => {
+          const status = await execution.status();
+          const terminal = effectCheckpointTerminalData(status);
+          if (terminal !== undefined) {
+            const report = {...terminal, firstEffectFailure};
+            const failure = new Error('PackedEffectFailed: ' + JSON.stringify(report));
+            try {console.error('packed Effect capture terminal ' + JSON.stringify(report));} catch {}
+            throw failure;
+          }
+          return status.status === 'waiting_checkpoint';
+        });
+        writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+        console.log('held');
+      }
     }
   } else if (step === 'immediate-reopen') {
-    const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
-    if (process.argv[3] === 'reconcile') {
-      assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
+    if (process.argv[3] === 'target-denied') {
+      const submissionRef = JSON.parse(readFileSync('effect-submission.json', 'utf8'));
+      await printImmediateTargetRefusal(submissionRef);
+    } else {
+      const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
+      if (process.argv[3] === 'reconcile') {
+        assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
+      }
+      await printImmediateEffectOutcome(execution);
     }
-    await printImmediateEffectOutcome(execution);
   } else if (step === 'commit-refusal-reopen' || step === 'target-changed-resume') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
@@ -2616,14 +2656,22 @@ try {
     const originalAccount = JSON.parse(effectAccount);
     const originalProfile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
     const originalAuthorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+    const targetPath = '/services/data/v62.0/sobjects/Test_Record__c/';
+    const preview = [`GET ${targetPath}describe`, ...immediateTargetIds.map(id => `GET ${targetPath}${id}`)];
+    const verified = [...preview, ...preview];
+    const writes = immediateTargetIds.map(id => `PATCH ${targetPath}${id}`);
     const cases = [
-      {name: 'allow', read: 'allow', commit: 'allow', status: 'succeeded', gets: 6, patches: 2},
-      {name: 'unsigned-allow', read: 'allow', commit: 'allow', status: 'succeeded', gets: 6, patches: 2,
+      {name: 'allow', read: 'allow', commit: 'allow', status: 'succeeded', requests: [...verified, ...writes]},
+      {name: 'unsigned-allow', read: 'allow', commit: 'allow', status: 'succeeded', requests: [...verified, ...writes],
         unsigned: true},
-      {name: 'target-denied', read: 'deny', commit: 'allow', status: 'failed', gets: 0, patches: 0},
-      {name: 'commit-denied', read: 'allow', commit: 'deny', status: 'failed', gets: 6, patches: 0},
-      {name: 'preview-changed', read: 'allow', commit: 'allow', status: 'failed', gets: 6, patches: 0},
-      {name: 'lost-reply', read: 'allow', commit: 'allow', status: 'needs_reconciliation', gets: 6, patches: 1},
+      {name: 'target-denied', read: 'deny', commit: 'allow', status: 'not_accepted', requests: [],
+        error: 'ClientProgramRejected'},
+      {name: 'commit-denied', read: 'allow', commit: 'deny', status: 'failed', requests: preview,
+        error: 'ACTQL_E_ACCOUNT_DENIED'},
+      {name: 'preview-changed', read: 'allow', commit: 'allow', status: 'failed', requests: verified,
+        error: 'ACTQL_E_UNPUBLISHED_RUN'},
+      {name: 'lost-reply', read: 'allow', commit: 'allow', status: 'needs_reconciliation',
+        requests: [...verified, writes[0]]},
     ];
     function immediateAccount(read: string, commit: string) {
       return canonicalJson({...originalAccount, entries: originalAccount.entries.map(
@@ -2658,38 +2706,48 @@ try {
       const adopted = await adoptPackedEffect(environment, configuration, publication, account);
       assert.equal(server.seen.length, beforeAdoption, name + ': adoption contacts no provider');
       if (scenario.unsigned) {
-        await assert.rejects(access(join(directory, localSqliteFormat.storeLocation.stateDirectory,
-          'local-signing-key.pem')), {code: 'ENOENT'});
+        const config = JSON.parse(await readFile(join(directory, 'source', 'config.json'), 'utf8'));
+        const installed = JSON.parse(await readFile(join(directory, 'source', config.account_config), 'utf8'));
+        assert.deepEqual(config.native.local.effect_review_readers, []);
+        assert.equal(installed.entries.some((entry: {entry_id: string}) => entry.entry_id === 'reviewer-run'), false);
       }
       server.target.name = 'prior-name';
       server.target.loseReply = scenario.name === 'lost-reply';
-      server.target.rowsBeforePreviewRefresh = scenario.name === 'preview-changed' ? new Set() : undefined;
+      server.target.previewChange = scenario.name === 'preview-changed'
+        ? {targetId: immediateTargetIds[1], readPreview: false} : undefined;
       const before = server.seen.length;
-      const live = JSON.parse((await runChild('effect-run.mjs', adopted, ['immediate-submit'])).trim());
-      const methods = server.seen.slice(before).map(request => request.method);
+      const submit = scenario.read === 'deny' ? ['immediate-submit', 'target-denied'] : ['immediate-submit'];
+      const live = JSON.parse((await runChild('effect-run.mjs', adopted, submit)).trim());
+      const requests = server.seen.slice(before).map(request => `${request.method} ${request.path}`);
       console.log('packed immediate Effect ' + name + ' ' + JSON.stringify({
         status: live.status, checkpoints: live.checkpoints, error: live.error,
-        nextAction: live.nextAction, resultAvailable: live.resultAvailable,
-        gets: methods.filter(method => method === 'GET').length,
-        patches: methods.filter(method => method === 'PATCH').length,
+        nextAction: live.nextAction, resultAvailable: live.resultAvailable, physicalStop: live.physicalStop,
+        requests,
       }));
       const after = server.seen.length;
-      const reopen = scenario.name === 'lost-reply' ? ['immediate-reopen', 'reconcile'] : ['immediate-reopen'];
+      const reopen = scenario.read === 'deny' ? ['immediate-reopen', 'target-denied']
+        : scenario.name === 'lost-reply' ? ['immediate-reopen', 'reconcile'] : ['immediate-reopen'];
       const cold = JSON.parse((await runChild('effect-run.mjs', adopted, reopen)).trim());
       const coldRequests = server.seen.length - after;
       console.log('packed immediate Effect reopened ' + name + ' ' + JSON.stringify({
         status: cold.status, providerRequests: coldRequests,
       }));
       assert.equal(live.status, scenario.status, name);
-      assert.deepEqual(methods,
-        [...Array(scenario.gets).fill('GET'), ...Array(scenario.patches).fill('PATCH')], name);
+      assert.deepEqual(requests, scenario.requests, name);
       if (scenario.status === 'succeeded') {
         if (!scenario.unsigned) assert.equal(live.checkpoints, 0, name);
-        assert.deepEqual(live.rows, [{id: 'a00000000000001'}, {id: 'a00000000000002'}], name);
+        assert.equal(live.physicalStop, 'confirmed', name);
+        assert.deepEqual(live.rows, immediateTargetIds.map(id => ({id})), name);
       } else {
         assert.equal(live.resultAvailable, false, name);
-        if (scenario.status === 'failed') assert.equal(live.error, 'ACTQL_E_UNPUBLISHED_RUN', name);
-        else assert.deepEqual(live.nextAction, {kind: 'reconcile_run', reason: 'execution_unknown'}, name);
+        if (scenario.status === 'failed') {
+          assert.equal(live.physicalStop, 'confirmed', name);
+          assert.equal(live.error, scenario.error, name);
+        } else if (scenario.status === 'not_accepted') {
+          assert.equal(live.error, scenario.error, name);
+        } else {
+          assert.deepEqual(live.nextAction, {kind: 'reconcile', effects: ['save_0']}, name);
+        }
       }
       assert.notEqual(cold.pid, live.pid, name + ': cold attach opens another process');
       assert.deepEqual(cold, {...live, pid: cold.pid}, name);
@@ -2818,9 +2876,8 @@ try {
     const permission = residentSourceFixturePermission;
     const {reviewReaders: authoredReviewReaders} = JSON.parse(await readFile(
       environment.PACKED_EFFECT_AUTHORIZATION ?? join(root, 'authorization.json'), 'utf8'));
-    const initializeSigning = authoredReviewReaders !== undefined;
     const reviewReaders: string[] = authoredReviewReaders ?? [];
-    assert.deepEqual(reviewReaders, initializeSigning ? [principal] : []);
+    assert.deepEqual(reviewReaders, authoredReviewReaders === undefined ? [] : [principal]);
     if (declaredFile) {
       entries.push({...permission('read-drive-files', 'files', 'read'), connection: {any_of: ['drive']}});
     }
@@ -2843,8 +2900,8 @@ try {
     const ownerEntries = [
       ...finite.entries,
       ...entries,
-      ...(initializeSigning ? [permission('reviewer-run', 'run', 'resolve'),
-        permission('host-attestation', attestation, 'sign')] : []),
+      ...(authoredReviewReaders === undefined ? [] : [permission('reviewer-run', 'run', 'resolve')]),
+      permission('host-attestation', attestation, 'sign'),
       permission('effect-issuer', 'credential/' + issuer, 'issue'),
     ].map((entry: ReturnType<typeof permission>) => ({...entry, principal: {any_of: [principal]}}));
     if (model) {
@@ -2853,7 +2910,7 @@ try {
     }
     const targetReadHttps = environment.PACKED_TARGET_READ_COMBINED === '1' && environment.PACKED_RCE_TRANSPORT === 'https';
     if (targetReadHttps) {
-      assert(initializeSigning);
+      assert(authoredReviewReaders !== undefined);
       const reader = admissionReviewReader;
       reviewReaders.push(reader);
       ownerEntries.push({...permission('target-review-reader', 'run', 'read'),
@@ -2866,7 +2923,8 @@ try {
     config.native.local.principal = principal;
     config.native.local.effect_http_installation = effectFiles;
     config.native.local.effect_review_readers = reviewReaders;
-    if (initializeSigning) config.native.local.initial_host_signing = {principal, connection, resource: attestation};
+    // Host custody attestation and Checkpoint resolution use separate grants.
+    config.native.local.initial_host_signing = {principal, connection, resource: attestation};
     config.native.local.installation_files = [...config.native.local.installation_files,
       ...Object.values(effectFiles), 'host.json'].sort();
     if (declaredFile) {
@@ -2950,7 +3008,7 @@ try {
     const modelBefore = graph ? await readFile(modelTrace, 'utf8') : undefined;
     const adoptionReply = await adoptNativeLocalForTest({runtime: artifactDirectory, directory: effectDirectory,
       configurationDirectory: configuration, environment: {...process.env, ...adoptedEffectEnvironment},
-      initializeSigning});
+      initializeSigning: true});
     if (modelApprovalCliOnly && (modelApprovalTargets || modelFixture !== undefined)) {
       assert.equal(cliModelAdoption, undefined);
       const adopted = JSON.parse(adoptionReply);

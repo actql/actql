@@ -405,7 +405,14 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     }
   }
   for index, check in original.codec.describe {
-    guard observe(check, false, index + 2, 0, capture.binding_cid) is Verified else {
+    guard observe(
+        check,
+        false,
+        registered_mutation_metadata_slot(index),
+        0,
+        capture.binding_cid,
+      )
+      is Verified else {
       raise RejectedTarget
     }
   }

@@ -266,7 +266,13 @@ async test "Direct Effect records a possibly sent request and refuses another se
   let unattempted = prepared
     .read_receipts(preview, [[claim]], read, fund)
     .unwrap()
-  assert_true(prepared.unpublished_guards(unattempted) is Err(InvalidOriginal))
+  assert_true(
+    prepared.unpublished_guards(unattempted, ObservedOutcomes)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    prepared.unpublished_guards(unattempted, RefusedPreflight) is Ok(_),
+  )
   let sends = Ref(0)
   let dispatches = Ref(0)
   let observations = Ref(0)
@@ -304,10 +310,17 @@ async test "Direct Effect records a possibly sent request and refuses another se
     )
     is NeedsReconciliation,
   )
-  let exact = observed.unpublished_guards(receipts).unwrap()
+  let exact = observed.unpublished_guards(receipts, ObservedOutcomes).unwrap()
+  assert_true(
+    observed.unpublished_guards(receipts, RefusedPreflight)
+    is Err(InvalidOriginal),
+  )
   assert_eq(exact.guards.length(), 2)
   assert_true(direct_effect_test_commit(rows, exact) is Ok(_))
-  assert_true(prepared.unpublished_guards(receipts) is Err(InvalidOriginal))
+  assert_true(
+    prepared.unpublished_guards(receipts, ObservedOutcomes)
+    is Err(InvalidOriginal),
+  )
   assert_true(
     observed.drive_http_row(claim, journal, send, 4096)
     is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
@@ -396,7 +409,10 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
     @publication.effect_set_apply_receipt_disposition(receipts.outcomes),
     0,
   )
-  assert_true(settled.unpublished_guards(receipts) is Err(InvalidOriginal))
+  assert_true(
+    settled.unpublished_guards(receipts, ObservedOutcomes)
+    is Err(InvalidOriginal),
+  )
   assert_true(
     settled.drive_http_row(claim, journal, send, 4096)
     is Ok(@effect.Retained(_)),

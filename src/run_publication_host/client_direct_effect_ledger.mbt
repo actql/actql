@@ -914,14 +914,30 @@ pub fn ClientDirectEffectLedgerPlan::publication_guards(
 }
 
 ///|
+/// Distinguish a definite preflight refusal from an observed dispatch outcome.
+pub(all) enum ClientDirectEffectUnpublishedReason {
+  ObservedOutcomes
+  RefusedPreflight
+}
+
+///|
 /// Retain the exact original Run and ledger for an acknowledged disposition.
 pub fn ClientDirectEffectLedgerPlan::unpublished_guards(
   self : Self,
   receipts : ClientDirectEffectReceipts,
+  reason : ClientDirectEffectUnpublishedReason,
 ) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  let all_unattempted = @publication.effect_set_apply_receipt_all_unattempted(
+    receipts.outcomes,
+  )
   guard @publication.effect_set_apply_receipt_disposition(receipts.outcomes) !=
     0 &&
-    !@publication.effect_set_apply_receipt_all_unattempted(receipts.outcomes) else {
+    (match reason {
+      ObservedOutcomes => !all_unattempted
+      RefusedPreflight =>
+        all_unattempted &&
+        self.entries.all(entry => entry.state is @effect.Prepared)
+    }) else {
     return Err(InvalidOriginal)
   }
   self.receipt_guards(receipts)

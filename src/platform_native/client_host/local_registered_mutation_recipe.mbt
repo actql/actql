@@ -31,6 +31,19 @@ fn NativeEffectMutationExtents::preparation_read(
 }
 
 ///|
+fn registered_mutation_metadata_slot(index : Int32) -> Int32 {
+  2 + index
+}
+
+///|
+fn registered_mutation_commit_metadata_slot(
+  count : Int32,
+  index : Int32,
+) -> Int32 {
+  registered_mutation_metadata_slot(count + index)
+}
+
+///|
 fn NativeEffectMutationExtents::operation_demand(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
@@ -48,6 +61,9 @@ fn NativeEffectMutationExtents::operation_demand(
       return Err(Unsupported)
     }
     members.push(extent)
+  }
+  for index in 0..<codec.describe.length() {
+    members.push(members[registered_mutation_metadata_slot(index)])
   }
   let rows = [self.logical_request, self.finalized_request, self.mutation]
   // The preview and the commit each own a distinct check. The latter must
