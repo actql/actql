@@ -5047,8 +5047,9 @@ async function runPhase() {
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
     const rows = await run.result('answer').all();
+    const savedPlan = project.endsWith('-values-file-store') ? await run.plan() : undefined;
     if (phase === 'cold') assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: project.endsWith('-file-store')
+    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, savedPlan, rows: project.endsWith('-file-store')
       ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
           contentCid: row.content.metadata.content_cid})) : rows}));
   }
@@ -5422,6 +5423,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         }
         const selectionAfterOpen = csv || valuesStore ? projectSelection() : undefined;
         let submitted, approved, runId;
+        let initialPlan;
         let advancePid: number | undefined;
         const checkNext = async (pid: number, original: string, next: string) => {
           advancePid = pid;
@@ -5481,6 +5483,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
+          if (valuesStore) {
+            initialPlan = await native('explain', '--run', runId, '--json');
+            assert.equal(modelSends, before);
+            assert.deepEqual(await readdir(destination), []);
+          }
           await withdrawInput();
           let checkpoint = submitted.value.checkpoint.checkpoint_id;
           if (pair) {
@@ -5546,12 +5553,30 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         } else if (format === 'sql') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
+        let planPid: number | undefined;
+        if (valuesStore) {
+          const saved = entry === 'cli' ? await native('explain', '--run', runId, '--json') : cold;
+          planPid = saved.pid;
+          assert.notEqual(planPid, submitted.pid);
+          assert.notEqual(planPid, approved.pid);
+          const plan = entry === 'cli' ? saved.value : saved.value.savedPlan;
+          assert.equal(plan.plan_view.logical_map.steps.filter(
+            (step: {operator: string}) => step.operator === 'serialize').length, 1);
+          if (entry === 'cli') {
+            assert(initialPlan);
+            assert.notEqual(planPid, initialPlan.pid);
+            assert.deepEqual(plan.run_ref, initialPlan.value.run_ref);
+            assert.deepEqual(plan.plan_view, initialPlan.value.plan_view);
+          } else assert.deepEqual(plan.run_ref, submitted.value.ref);
+          assert.deepEqual(await stored(), committed);
+        }
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
         if (pair) assert(advancePid && ![submitted.pid, approved.pid, cold.pid].includes(advancePid));
         if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, pair ? 2 : 1);
         assert.equal(restGets, 0);
-        report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
+        report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
+          ...(planPid === undefined ? {} : {planPid})});
       }
     }
     if (largeFileOnly || valuesStoreOnly) return;
