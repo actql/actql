@@ -1236,10 +1236,17 @@ try {
       try {
         assert.throws(() => discovered.newSubmission({nonce: 'without-account'}),
           {code: 'SubmissionEpochUnavailable'});
-        const plan = (await discovered.explain('SELECT 42 AS answer', {format: 'sql'})).plan;
+        assert(provider);
+        const physicalBefore = provider.snapshot();
+        const explain = () => discovered.explain('SELECT 42 AS answer', {format: 'sql'});
+        await assert.rejects(explain, {code: 'RunObservationAccessDenied', status: 403});
+        assert.deepEqual(provider.snapshot(), physicalBefore);
+        currentAccount = account;
+        const plan = (await explain()).plan;
         assert.equal(plan.version, 'actql-plan-view/0.1');
         assert.equal(plan.provider_io, 0);
         assert.match(plan.compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.deepEqual(provider.snapshot(), physicalBefore);
         console.log(JSON.stringify(plan));
       } finally {
         await discovered.close();
@@ -1647,7 +1654,7 @@ async function checkHttpsSourceReplay() {
   const [left, right] = sourceFiles;
   const databases = {left, right};
   remote('wide-body');
-  const remotePlan = remote('narrow-body');
+  const remotePlan = remote('narrow-body', databases);
   const localPlan = child(['--input-type=module', '-e', sdkOperation, root, 'plan-values', program],
     consumer, env, 'sdk-plan-values');
   assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
