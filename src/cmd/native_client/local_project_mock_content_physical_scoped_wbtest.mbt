@@ -382,6 +382,7 @@ fn native_mock_readme_content_join(
   original : LocalProjectMockDeclarations,
   prepared : @run_host.PreparedClientEffectComputation,
   first : @local_host.NativeLocalEffectCompilation,
+  inputs : @local_host.NativeRegisteredEffectInputs,
   contracts : @local_values.ClientInstalledSequenceContracts,
   graph : @run_host.ClientInferPlanGraph,
 ) -> Unit raise {
@@ -413,7 +414,7 @@ fn native_mock_readme_content_join(
       PrepaidModel,
     )
     let selected = native_mock_effect_managed_plan(
-      first, original, contracts, provider,
+      first, inputs, original, contracts, provider,
       // Existing finite Product record ceiling; explicit component DATA only.
        1048576,
     ) catch {

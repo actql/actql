@@ -30,23 +30,9 @@ fn local_project_effect_inputs(
 }
 
 ///|
-fn local_project_effect_sources(
-  prepared : @run_host.PreparedClientEffectComputation,
-  project : LocalProjectMockDeclarations,
-) -> Array[@local_host.LocalProjectMockEffectSourceInput] raise ClientStop {
-  let assets = @run_host.client_local_product_assets()
-  let contracts = @local_values.prepare_installed_sequence_contracts(
-    assets.registry,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
-  local_project_effect_inputs(prepared, project, contracts).files()
-}
-
-///|
 fn native_mock_effect_managed_plan(
   first : @local_host.NativeLocalEffectCompilation,
+  inputs : @local_host.NativeRegisteredEffectInputs,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   provider : @local_compute.ManagedProvider,
@@ -66,6 +52,7 @@ fn native_mock_effect_managed_plan(
   }
   native_mock_effect_source_plan(
     first,
+    inputs,
     mock,
     contracts,
     limits.identity.wire,
@@ -79,6 +66,7 @@ fn native_mock_effect_managed_plan(
 ///|
 fn native_mock_effect_source_plan(
   first : @local_host.NativeLocalEffectCompilation,
+  inputs : @local_host.NativeRegisteredEffectInputs,
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
@@ -94,11 +82,6 @@ fn native_mock_effect_source_plan(
   guard mock.write_installations is Some(installations) else {
     stop("LocalOriginalEffectImplementationUnavailable")
   }
-  let inputs = local_project_effect_inputs(
-    first.materials.prepared,
-    mock,
-    contracts,
-  )
   first.prepare_file_plan(
     inputs,
     installations,
@@ -747,11 +730,14 @@ fn native_mock_readme_request_payload(
                   assert_eq(message, "LocalEffectRequestIdentityUnavailable")
                 other => raise other
               }
-              let source_inputs = if effect_source_inputs {
-                local_project_effect_sources(prepared, original)
+              let selected_inputs = if effect_source_inputs {
+                Some(local_project_effect_inputs(prepared, original, contracts))
               } else {
-                []
+                None
               }
+              let source_inputs = selected_inputs
+                .map(inputs => inputs.files())
+                .unwrap_or([])
               if effect_source_inputs {
                 if source_inputs.length() != 2 {
                   stop("LocalOriginalSourceInputCount")
@@ -1070,6 +1056,11 @@ fn native_mock_readme_request_payload(
                 stop("LocalOriginalSourceInputsChanged")
               }
               if content_join {
+                guard selected_inputs is Some(inputs) else {
+                  fail(
+                    "expected the Content Plan to borrow the compiled Source selection",
+                  )
+                }
                 @local_host.return_native_client_submitted_request_body(borrow).unwrap()
                 |> ignore
                 body_returned = true
@@ -1078,6 +1069,7 @@ fn native_mock_readme_request_payload(
                   original,
                   prepared,
                   compiled,
+                  inputs,
                   contracts,
                   infers[0],
                 )
@@ -2414,7 +2406,10 @@ test "Native issue3609 projection keeps its SAME prepared body and finite Work g
 
 ///|
 test "Native shared-file Effect joins and binds both original Source observations without a Model" {
-  native_shared_file_effect_observes_and_previews(false)
+  native_shared_file_effect_observes_and_previews(false) catch {
+    ClientStop(reason) => fail(reason)
+    issue => raise issue
+  }
 }
 
 ///|
@@ -2484,6 +2479,14 @@ fn native_shared_file_effect_observes_and_previews(
     submitted_input_cid=Some(submitted_input_cid),
   )
   assert_eq(@run_host.client_request_input_cid(request), submitted_input_cid)
+  let assets = @run_host.client_local_product_assets()
+  let contracts = @local_values.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let inputs = local_project_effect_inputs(prepared, project, contracts)
   let original = local_effect_first_compilation(
     preparation,
     "sha256:" + "a".repeat(64),
@@ -2493,29 +2496,45 @@ fn native_shared_file_effect_observes_and_previews(
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     request=Some(request),
-    source_inputs=local_project_effect_sources(prepared, project),
+    source_inputs=inputs.files(),
   )
   assert_true(original.model_compiled is None)
-  let assets = @run_host.client_local_product_assets()
-  let contracts = @local_values.prepare_installed_sequence_contracts(
-    assets.registry,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
   let file_limits = @local_host.local_project_mock_file_limits()
+  let wire : @execution.RowWireLimits = {
+    max_columns: 100,
+    max_order_work: file_limits.max_work,
+    max_bytes: file_limits.page.max_bytes,
+    max_nodes: file_limits.page.max_nodes,
+    max_depth: file_limits.page.max_depth,
+  }
+  // The same checked Views rebound to freshly quoted providers cannot replace
+  // the File selection already retained by the Effect compiler.
+  let rebound = local_project_effect_inputs(prepared, project, contracts)
+  let refused_rebinding = try {
+    original.prepare_file_plan(
+      rebound,
+      installations,
+      contracts,
+      wire,
+      file_limits.page.max_bytes,
+      [],
+      values=None,
+      provider_factory=@local_host.native_local_request_provider_factory(),
+    )
+    |> ignore
+    false
+  } catch {
+    HttpSourceUnavailable => true
+    issue => raise issue
+  }
+  assert_true(refused_rebinding)
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
     original,
+    inputs,
     project,
     contracts,
-    {
-      max_columns: 100,
-      max_order_work: file_limits.max_work,
-      max_bytes: file_limits.page.max_bytes,
-      max_nodes: file_limits.page.max_nodes,
-      max_depth: file_limits.page.max_depth,
-    },
+    wire,
     file_limits.page.max_bytes,
     capture_recipes,
     provider_factory=@local_host.native_local_request_provider_factory(),
@@ -3382,6 +3401,14 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     prepared, 1000000,
   ).unwrap()
   assert_eq(@run_host.client_direct_acquisition_occurrence_count(direct), 1)
+  let assets = @run_host.client_local_product_assets()
+  let contracts = @local_values.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let inputs = local_project_effect_inputs(prepared, project, contracts)
   let original = local_effect_first_compilation(
     preparation,
     "sha256:" + "a".repeat(64),
@@ -3390,7 +3417,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "parameterized-query-request",
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
-    source_inputs=local_project_effect_sources(prepared, project),
+    source_inputs=inputs.files(),
   )
   assert_true(
     @local_values.select_installed_effect_source_input(
@@ -3401,17 +3428,11 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     )
     is Ok(QueryRoute(_)),
   )
-  let assets = @run_host.client_local_product_assets()
-  let contracts = @local_values.prepare_installed_sequence_contracts(
-    assets.registry,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
   let limits = @local_host.local_project_mock_file_limits()
   let capture_recipes = []
   let plan = native_mock_effect_source_plan(
     original,
+    inputs,
     project,
     contracts,
     {
@@ -3960,6 +3981,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   assert_true(recipes.is_empty())
   let plan = native_mock_effect_source_plan(
     first,
+    inputs,
     project,
     contracts,
     wire,
@@ -4433,7 +4455,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  let sources = local_project_effect_sources(prepared, project)
+  let sources = local_project_effect_inputs(prepared, project, contracts).files()
   assert_eq(models.length(), 1)
   assert_eq(sources.length(), 2)
   let selected : Array[(String, String)] = []
