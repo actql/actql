@@ -716,7 +716,6 @@ fn client_serialization_direct_source_coverage(
     return None
   }
   let inputs : Map[(Int32, Int32), @checked.SourceExecution] = Map([])
-  let mut source_policy_unknown = false
   for index in 0..<count {
     guard @checked.publication_policy_source_at(policy, index) is Some(check) &&
       @checked.source_execution_kind(check) is @checked.CarrierResponse else {
@@ -724,23 +723,16 @@ fn client_serialization_direct_source_coverage(
     }
     let subject = @checked.source_execution_subject(check)
     guard subject.request is @acquisition.Direct(_, _) &&
-      subject.direct_policy is Some(direct_policy) &&
+      subject.direct_policy is Some(_) &&
       !inputs.contains((subject.stage, subject.input)) else {
       return None
     }
     inputs.set((subject.stage, subject.input), check)
-    source_policy_unknown = source_policy_unknown ||
-      direct_policy.unknown_provenance
   }
-  // An exact Direct read may permanently have unclassified request values.
-  // Preserve its original unknown policy and CID; capture coverage does not
-  // furnish a classification, declassification, or an egress grant.
-  // Authored UNPIVOT labels add no Source input to the checked prefix.
-  guard !policy.unknown_provenance ||
-    source_policy_unknown ||
-    @checked.publication_policy_only_unpivot_labels_unknown(policy) else {
-    return None
-  }
+  // Acquisition coverage selects the checked originals. The caller retains
+  // the checked policy, including unknown classification and its identity.
+  let mut whole = true
+  let mut earlier_stage = false
   for index in 0..<count {
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, input, _)) &&
@@ -748,18 +740,15 @@ fn client_serialization_direct_source_coverage(
       physical_equal(original, occurrences.checks[index]) else {
       return None
     }
+    whole = whole && occurrences.bindings[index] is SupplyPort(_, _)
+    earlier_stage = earlier_stage || stage != unit
   }
   if !client_serialization_direct_import_closure(policy, remaining) {
     return None
   }
   // The retained Whole-input prefix executor can borrow this direct port
   // mapping. The ordinary graph executor binds its own checked edges.
-  let upstream = if occurrences.bindings.all(binding => {
-      binding is SupplyPort(_, _)
-    }) &&
-    occurrences.checks.any(check => {
-      @checked.source_execution_subject(check).stage != unit
-    }) {
+  let upstream = if whole && earlier_stage {
     client_serialization_direct_source_imports(
       owner,
       task,
