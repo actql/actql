@@ -135,6 +135,17 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
       20,
     )
   }
+  // Absence of external Sources does not make the checked Result optional.
+  let (_, missing, model) = model_local_invocation_for(
+    compiled, receiver, occurrence,
+  )
+  assert_eq(client_infer_occurrence_result_import_count(occurrence), 1)
+  assert_true(
+    issue_source_free_model_client_effect_evidence(
+      compiled, missing, model, retention, 10000, 1000, 20,
+    )
+    is Err(Invocation(IncompleteResultImports)),
+  )
   let policy = borrow(compiled, receiver, available, 0, "rows", retention).unwrap()
   assert_true(physical_equal(policy, original))
   assert_eq(

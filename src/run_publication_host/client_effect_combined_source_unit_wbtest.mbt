@@ -1523,9 +1523,25 @@ fn combined_source_unit_completed_fixture(
         let original_manifest = manifest.unwrap()
         assert_eq(original_manifest.artifacts.length(), 1)
         assert_true(physical_equal(original_manifest.artifacts[0], artifact))
-        let observations = issue_scope_model_result_import_observations(
-          prepared, scope, 100000, 10000, 100,
+        let compiled = client_effect_allowed_component_run(allowed, None)
+        let observations = live_model_scope_imports(
+          compiled,
+          scope,
+          100000,
+          10000,
+          100,
+          None,
         ).unwrap()
+        let (scopes, relations) = model_scope_relations(
+          observations,
+          100000,
+          10000,
+          100,
+          None,
+        ).unwrap()
+        assert_eq(relations.length(), 1)
+        assert_eq(scopes.length(), 1)
+        assert_false(source_free_effect_result_scope_matches(scopes[0]))
         assert_eq(observations.length(), 1)
         assert_true(physical_equal(observations[0].input, imported))
         assert_eq(
@@ -1545,6 +1561,10 @@ fn combined_source_unit_completed_fixture(
           ),
         )
         assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
+        assert_true(
+          live_model_scope_imports(compiled, scope, 100000, 10000, 100, None)
+          is Err(Invocation(IncompleteResultImports)),
+        )
         assert_false(client_infer_call_scope_generation_available(scope))
         if direct_source {
           assert_true(
