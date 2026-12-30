@@ -83,7 +83,8 @@ Host manages.
 
 - Keep it out of version control (add `.actql/` to `.gitignore`).
 - Keep it while you still need its Runs and Results: `status`, `result` and
-  `attach` read from it, and a Run resumes from it after a restart.
+  `attach` read from it. Use the original reference to
+  [recover an interrupted approval](run-lifecycle.md#interruption-and-resume).
 - Retention settings govern when Results can be read. Local does not
   automatically delete published Results or their read evidence after expiry.
   Each new delivery retains evidence that consumes Store bytes without

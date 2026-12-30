@@ -224,6 +224,12 @@ if (state.status === 'needs_reconciliation') {
 }
 ```
 
+If the Host stopped after committing an approval and the original Run is
+still `resuming`, call `execution.reconcile()` before waiting. The Host can
+continue the recorded approval from an unentered continuation. An entered
+continuation with an unknown outcome is kept for reconciliation. See
+[Interruption and resume](run-lifecycle.md#interruption-and-resume).
+
 `execution.cancel()` asks a Run to stop; the state becomes `cancelled` once
 stopping is confirmed.
 

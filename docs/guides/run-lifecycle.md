@@ -12,7 +12,7 @@ A Run is always in exactly one state:
 
 ```text
 preparing → running → succeeded
-                   ↘ waiting_checkpoint → resuming → running
+                   ↘ waiting_checkpoint → resuming → next Checkpoint or outcome
                    ↘ needs_reconciliation → running | succeeded | failed
                    ↘ failed
                    ↘ cancelled
@@ -23,7 +23,7 @@ preparing → running → succeeded
 | `preparing` | Checking, planning and admission are in progress | wait |
 | `running` | Reading, computing, inferring or applying | wait |
 | `waiting_checkpoint` | A decision has to wait | `approve` or `reject` the Checkpoint |
-| `resuming` | An approval was recorded; the same Run continues | wait |
+| `resuming` | An approval was recorded for the same Run | wait while the Host is working, or reconcile after an interruption |
 | `needs_reconciliation` | The outcome of an Effect (or of the execution itself) is unknown | `reconcile` |
 | `succeeded` | Every computation and Effect the Program requires has an outcome; for an asynchronous Effect that outcome may be `accepted`, with the external system still finishing | collect Results |
 | `failed` | Finished unsuccessfully; nothing is unknown | read the reason |
@@ -101,21 +101,34 @@ so it continues from where it was instead of starting over:
 - Model answers are not requested again; the adopted answer is reused.
 - An Effect recorded as `applied` is never sent again.
 
-To continue after a restart, open the same Store and attach to the Run:
+After a restart, open the same Store or reconnect to its Host and read
+the original Run. If the Host stopped after recording an approval and
+the Run is still `resuming`, reconcile the original Run explicitly:
 
 ```sh
-actql status run_…           # the Host resumes it if it was interrupted
+actql status run_…
+actql reconcile run_…
 ```
 
-Recovery belongs to the Host: opening the Store lets it continue work it had
-in flight. `status` and `explain --run` only read; neither of them
-starts or resends an external operation.
+With a saved Run reference, use `actql reconcile --ref-file run.json`.
+The SDK uses the same operation:
 
 ```ts
 const client = await connect({mode: 'local', installation: {directory: '.actql'}});
 const execution = await client.attach(ref);      // ref saved from execution.ref
+const observed = await execution.status();
+if (observed.status === 'resuming') {
+  await execution.reconcile();
+}
 const state = await execution.wait();
 ```
+
+The Host can take over the original approval when the saved state proves
+the preceding owner never entered the continuation and the approval
+still passes current checks. An entered continuation with an unknown
+outcome remains unresolved until the Host has evidence about it.
+`status` and `wait` observe the Run. An active Host continues normally
+after recording an approval.
 
 A Run that was `waiting_checkpoint` stays there across restarts; approving it
 later continues it. If the Store, the permissions or the retention a Run

@@ -71,7 +71,9 @@ same name returns `LocalSubmissionIntentConflict`.
 Save the Run reference from `lookup-submission` or the SDK's `execution.ref`.
 Use `attach --ref-file run.json` to obtain the saved reference and its revision.
 Use `wait --ref-file run.json` to observe the Run state. With `--since <revision>`,
-`wait` requires a newer state.
+`wait` requires a newer state. After a Host interruption, use
+`reconcile --ref-file run.json` to recover a recorded approval on a Run that
+is still `resuming`. Then use `wait` to follow the original Run.
 
 ### Share one authenticated Remote Host
 

@@ -1249,6 +1249,10 @@ async function reconcileSourceApproval(execution, checkpoint) {
   assert.equal(original.state.status, 'resuming');
   assert.equal(original.claim.state, 'pending');
   assert.equal(original.claim.source_read_entered_generation, undefined);
+  const observed = await execution.status();
+  assert.equal(observed.run_id, checkpoint.subject.runId);
+  assert.equal(observed.status, 'resuming');
+  assert.deepEqual(originalSourceApproval(execution.ref, checkpoint), original);
   const recovered = await execution.reconcile();
   assert.equal(recovered.run_id, checkpoint.subject.runId);
 }
