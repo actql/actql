@@ -24,7 +24,7 @@ fn sdk_report_fixture(
     raw +
     "}}",
   )
-  project_registered_sdk_report(provider, Some(decoded), {
+  read_registered_sdk_report(provider, Some(decoded), {
     field: (value, key) => {
       if value is Some(Object(fields)) {
         fields.get(key)

@@ -21,20 +21,6 @@ pub type ModelSavedSdkReport = (
 )
 
 ///|
-pub fn[T] project_registered_sdk_report(
-  provider : String,
-  decoded : T,
-  reader : @llm_wire.RegisteredSdkReportReader[T],
-) -> ModelSavedSdkReport {
-  let report = @llm_wire.project_registered_sdk_report(provider, decoded, reader)
-  (
-    report.text, report.finish, report.input_tokens, report.output_tokens,
-    report.model, report.request_id, report.reason, Some(report.complete),
-    report.metadata_name, report.metadata_value,
-  )
-}
-
-///|
 /// Interpret provider-reported facts from the verified SDK's saved response.
 /// The Host still verifies the original receipt and output contract.
 pub fn project_saved_sdk_response(

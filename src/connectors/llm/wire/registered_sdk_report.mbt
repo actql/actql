@@ -192,7 +192,7 @@ fn[T] registered_sdk_raw_facts(provider : String, raw : T, reader : RegisteredSd
 ///|
 /// Provider facts come from Raw only. Only the SDK's normalized *finish* may
 /// serve as fallback, and the only answer comes from its single decoded text.
-pub fn[T] project_registered_sdk_report(
+pub fn[T] read_registered_sdk_report(
   provider : String,
   decoded : T,
   reader : RegisteredSdkReportReader[T],

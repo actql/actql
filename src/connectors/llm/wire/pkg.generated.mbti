@@ -34,7 +34,7 @@ pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredRes
 
 pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
 
-pub fn[T] project_registered_sdk_report(String, T, RegisteredSdkReportReader[T]) -> RegisteredSdkReportedResponse
+pub fn[T] read_registered_sdk_report(String, T, RegisteredSdkReportReader[T]) -> RegisteredSdkReportedResponse
 
 pub let registered_sdk_decision_questions : DecisionQuestionCodec
 

@@ -10,9 +10,25 @@ pub using @llm_wire {
 ///|
 using @llm_wire {
   type DecisionHttpCodec,
+  type RegisteredSdkReportReader,
   portable_model_http_by_mode,
   portable_model_http_by_codec,
+  read_registered_sdk_report,
   registered_sdk_decision_questions,
+}
+
+///|
+pub fn[T] project_registered_sdk_report(
+  provider : String,
+  decoded : T,
+  reader : RegisteredSdkReportReader[T],
+) -> ModelSavedSdkReport {
+  let report = read_registered_sdk_report(provider, decoded, reader)
+  (
+    report.text, report.finish, report.input_tokens, report.output_tokens,
+    report.model, report.request_id, report.reason, Some(report.complete),
+    report.metadata_name, report.metadata_value,
+  )
 }
 
 ///|
