@@ -55,6 +55,24 @@ function installationFailure(t: TestContext, error: unknown): never {
   throw error;
 }
 
+function listingSubmissionFailure(error: unknown) {
+  // TAP omits Error.cause. Report only the public code and the generated
+  // enum tags needed to identify this failure in the exact shipped runtime.
+  const host = error instanceof Error ? error.cause : undefined;
+  const cause: unknown = host instanceof Error ? host.cause : undefined;
+  const hostCode = host instanceof Error && 'code' in host &&
+    typeof host.code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(host.code)
+    ? host.code : undefined;
+  const tags: number[] = [];
+  let issue = cause;
+  while (tags.length < 4 && typeof issue === 'object' && issue !== null && '$tag' in issue &&
+      typeof issue.$tag === 'number' && Number.isSafeInteger(issue.$tag)) {
+    tags.push(issue.$tag);
+    issue = '_0' in issue ? issue._0 : undefined;
+  }
+  return {hostCode, tags};
+}
+
 async function fixture(t: TestContext, {token, listingRows = 3, prefix = 'test/e\u0301/',
   resources = ['contents', 'files'], maxPageItems = listingRows > 3 ? Math.ceil(listingRows / 2) : 9}: {
     token?: string; listingRows?: number; prefix?: string;
@@ -438,18 +456,19 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
       // tell preparation from a failure after the original listing began.
       const getCount = requests.length;
       const receivedBytes = bytesSent.reduce((total, size) => total + size, 0);
+      const failure = listingSubmissionFailure(error);
       const lookupSignal = AbortSignal.timeout(2000);
       try {
         const original = await client.lookupSubmission(submissionRef, {signal: lookupSignal});
         const state = original.kind === 'ready'
           ? await (await client.attach(original.admission.ref, {signal: lookupSignal})).status({signal: lookupSignal})
           : undefined;
-        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes,
+        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes, failure,
           credentialReads: value.secretCalls(), submission: original.kind,
           runStatus: state?.status, revision: state?.revision, physicalStop: state?.control?.physical_stop,
           terminalCode: state?.terminal_error?.code, lookupAdditionalGets: requests.length - getCount}));
       } catch (lookupError) {
-        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes, credentialReads: value.secretCalls(),
+        t.diagnostic(JSON.stringify({entrance, getCount, receivedBytes, failure, credentialReads: value.secretCalls(),
           submissionLookup: lookupError instanceof Error && 'code' in lookupError ? lookupError.code : 'unavailable',
           lookupAdditionalGets: requests.length - getCount}));
       }
