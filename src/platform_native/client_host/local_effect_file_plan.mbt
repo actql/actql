@@ -771,7 +771,6 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
       input,
       site.acquisition,
       contracts,
-      [site.declaration],
     ) catch {
       CapacityExceeded(_) => return Err(Plan(InsufficientCapacity))
       Installed(issue) => return Err(Plan(issue))

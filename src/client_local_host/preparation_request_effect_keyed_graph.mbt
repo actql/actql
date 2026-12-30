@@ -8,7 +8,6 @@ pub fn[I] prepare_request_effect_keyed_plan(
   input : I,
   keyed : @publication_host.ClientKeyedAcquisition,
   contracts : ClientInstalledSequenceContracts,
-  declarations : Array[@row_source_host.RowDeclaration],
 ) -> @publication_host.ClientEffectKeyedPlanGraph raise ClientRequestProgramPlanIssue {
   guard owner.phase == EffectPlanReserved &&
     owner.compiled_effect is Some(prepared) &&
@@ -24,24 +23,8 @@ pub fn[I] prepare_request_effect_keyed_plan(
     raise Preparation(ForeignOriginal)
   }
   guard @publication_host.client_keyed_acquisition_source_evidence_facts(keyed)
-    is Some(facts) else {
+    is Some(_) else {
     raise Preparation(ForeignOriginal)
-  }
-  let mut profile = None
-  for declaration in declarations {
-    if @row_source_host.row_declaration_file_read_profile(
-        declaration,
-        facts.source_ref,
-      )
-      is Some(selected) {
-      guard profile is None &&
-        @publication.file_read_profile_contract_bindings(selected)
-        is Some((original_cid, _, _)) &&
-        original_cid == facts.source_contract_cid else {
-        raise Preparation(ForeignOriginal)
-      }
-      profile = Some(selected)
-    }
   }
   owner.phase = Selecting
   let result : Result[
@@ -52,7 +35,7 @@ pub fn[I] prepare_request_effect_keyed_plan(
       guard @publication_host.prepared_client_effect_keyed_plan_measurement_storage(
           prepared,
           keyed,
-          generic=profile is None,
+          generic=true,
         )
         is Some(storage) &&
         @execution.compose_preparation_representation([
@@ -88,29 +71,16 @@ pub fn[I] prepare_request_effect_keyed_plan(
       ) catch {
         issue => return Err(issue)
       }
-      let measurement = match profile {
-        Some(profile) =>
-          @publication_host.measure_client_effect_keyed_plan_construction(
-            prepared,
-            keyed,
-            profile,
-            client_local_owner_sequence_limits(Effect(prepared)),
-            100000,
-            10000,
-            100,
-          )
-        None =>
-          // The compiler itself checks actual file-content facts and Carrier.
-          // No absent Native profile is replaced by a declaration or permission.
-          @publication_host.measure_client_effect_generic_keyed_plan_construction(
-            prepared,
-            keyed,
-            client_local_owner_sequence_limits(Effect(prepared)),
-            100000,
-            10000,
-            100,
-          )
-      }
+      // The Source-only Effect executor binds generic Source evidence before
+      // dispatch. A View's read profile remains available to its own reader.
+      let measurement = @publication_host.measure_client_effect_generic_keyed_plan_construction(
+        prepared,
+        keyed,
+        client_local_owner_sequence_limits(Effect(prepared)),
+        100000,
+        10000,
+        100,
+      )
       let measured = match measurement {
         Err(issue) => return Err(ModelGraph(issue))
         Ok(value) => value

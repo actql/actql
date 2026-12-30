@@ -1,8 +1,8 @@
 ///|
-// Actual Request check/compiler and declared-file Source profile. There is no
+// Actual Request check/compiler and installed File Source profile. There is no
 // Model node/provider or physical Source execution in this component fixture.
 fn request_source_keyed_graph_fixture(
-  generic~ : Bool = false,
+  without_profile~ : Bool = false,
   max_output_rows~ : Int32? = None,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
@@ -15,47 +15,15 @@ fn request_source_keyed_graph_fixture(
   let (unbound, wire) = original_keyed_declaration_environment(
     relation_versions=true,
   )
-  let physical = @row_source_host.generate_row_declaration(
-    "source-keyed-physical",
-    "fixture",
-    "fixture/0.1",
-    [
-      {
-        resource: "records",
-        resource_kind: "file",
-        fields: ["id", "name", "version", "mime", "text"].map(name => @row_source_host.RowField::{
-          name,
-          value_type: "string",
-          nullable: false,
-        }),
-      },
-    ],
-    {
-      max_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 32,
-      max_views: 1,
-      max_fields: 10,
-    },
-  ).unwrap()
-  let content = unbound.views.filter(view => view.resource == "contents")[0]
-  let native_declaration = @row_source_host.bind_declared_file_read_profile(
-    unbound,
-    content.source_ref,
-    physical,
-    "records",
-    {
-      identity: "id",
-      name: "name",
-      version: "version",
-      media_type: "mime",
-      content_utf8: "text",
-      path: None,
-      items_path: ["items"],
-      key_path: ["id"],
-    },
-  ).unwrap()
-  let declaration = if generic { unbound } else { native_declaration }
+  let declaration = if without_profile {
+    unbound
+  } else {
+    let content = unbound.views.filter(view => view.resource == "contents")[0]
+    @row_source_host.bind_installed_row_read_profile(
+      unbound,
+      content.source_ref,
+    ).unwrap()
+  }
   guard @json.parse(wire) is Object(fields) &&
     fields["host_policy_profile"] is Object(policy) else {
     fail("original keyed Source policy")
@@ -110,18 +78,24 @@ fn request_source_keyed_graph_fixture(
 }
 
 ///|
-test "Source-only Effect Request retains its actual measured keyed graph without a Model" {
+test "Source-only Effect Request retains the generic keyed graph with an installed row profile" {
   let (parent, input, prepared, keyed, contracts, declaration) = request_source_keyed_graph_fixture()
+  let content = declaration.views.filter(view => view.resource == "contents")[0]
+  let profile = @row_source_host.row_declaration_file_read_profile(
+    declaration,
+    content.source_ref,
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_name(profile),
+    "installed_row_source_read",
+  )
   let before = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,
   ).unwrap()
-  let graph = prepare_request_effect_keyed_plan(
-    parent,
-    input,
-    keyed,
-    contracts,
-    [declaration],
+  let graph = prepare_request_effect_keyed_plan(parent, input, keyed, contracts)
+  assert_true(
+    @publication_host.client_effect_keyed_plan_graph_is_generic(graph),
   )
   assert_true(
     @publication_host.client_effect_keyed_plan_graph_matches(
@@ -145,11 +119,7 @@ test "Source-only Effect Request retains its actual measured keyed graph without
   ).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(
-    (Ok(
-      prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
-        declaration,
-      ]),
-    ) catch {
+    (Ok(prepare_request_effect_keyed_plan(parent, input, keyed, contracts)) catch {
       issue => Err(issue)
     })
     is Err(_),
@@ -159,18 +129,14 @@ test "Source-only Effect Request retains its actual measured keyed graph without
 
 ///|
 test "Source-only Effect Request rejects a separately prepared keyed original before graph construction" {
-  let (parent, input, _, _, contracts, declaration) = request_source_keyed_graph_fixture()
+  let (parent, input, _, _, contracts, _) = request_source_keyed_graph_fixture()
   let (other, _, _, keyed, _, _) = request_source_keyed_graph_fixture()
   let before = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,
   ).unwrap()
   assert_true(
-    (Ok(
-      prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [
-        declaration,
-      ]),
-    ) catch {
+    (Ok(prepare_request_effect_keyed_plan(parent, input, keyed, contracts)) catch {
       issue => Err(issue)
     })
     is Err(Preparation(ForeignOriginal)),
@@ -190,19 +156,13 @@ test "Source-only Effect Request rejects a separately prepared keyed original be
 ///|
 test "generic Source-only Effect Request uses actual content_ref facts without a Native profile" {
   let (parent, input, prepared, keyed, contracts, _) = request_source_keyed_graph_fixture(
-    generic=true,
+    without_profile=true,
   )
   let before = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,
   ).unwrap()
-  let graph = prepare_request_effect_keyed_plan(
-    parent,
-    input,
-    keyed,
-    contracts,
-    [],
-  )
+  let graph = prepare_request_effect_keyed_plan(parent, input, keyed, contracts)
   assert_true(
     @publication_host.client_effect_keyed_plan_graph_is_generic(graph),
   )
@@ -227,7 +187,7 @@ test "generic Source-only Effect Request uses actual content_ref facts without a
   ).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(
-    (Ok(prepare_request_effect_keyed_plan(parent, input, keyed, contracts, [])) catch {
+    (Ok(prepare_request_effect_keyed_plan(parent, input, keyed, contracts)) catch {
       issue => Err(issue)
     })
     is Err(_),
@@ -286,19 +246,17 @@ test "Source-only Effect census retains the Content and closed RowRun reservatio
 ///|
 test "generic Source-only Effect Request refuses a foreign acquisition before construction" {
   let (parent, input, _, _, contracts, _) = request_source_keyed_graph_fixture(
-    generic=true,
+    without_profile=true,
   )
   let (other, _, _, foreign, _, _) = request_source_keyed_graph_fixture(
-    generic=true,
+    without_profile=true,
   )
   let before = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,
   ).unwrap()
   assert_true(
-    (Ok(
-      prepare_request_effect_keyed_plan(parent, input, foreign, contracts, []),
-    ) catch {
+    (Ok(prepare_request_effect_keyed_plan(parent, input, foreign, contracts)) catch {
       issue => Err(issue)
     })
     is Err(Preparation(ForeignOriginal)),
@@ -326,16 +284,10 @@ fn request_generic_keyed_bound_parent_fixture(
   ClientInstalledEffectManagedPlan,
 ) raise {
   let (parent, input, prepared, keyed, contracts, declaration) = request_source_keyed_graph_fixture(
-    generic=true,
+    without_profile=true,
     max_output_rows~,
   )
-  let graph = prepare_request_effect_keyed_plan(
-    parent,
-    input,
-    keyed,
-    contracts,
-    [],
-  )
+  let graph = prepare_request_effect_keyed_plan(parent, input, keyed, contracts)
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
