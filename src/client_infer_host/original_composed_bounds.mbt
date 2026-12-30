@@ -1,44 +1,29 @@
 ///|
-// The same ordinary selection used by execution. These are finite bounds DATA,
-// not numerical physical coefficients, an operational issuer or a byte loan.
+/// Intersect supplied bounds with the occurrence's admitted Host and, for a
+/// physical Plan, its original execution contract. This only narrows DATA.
 fn select_infer_execution_limits(
   occurrence : @publication_host.ClientInferOccurrence,
-  plan : @publication_host.ClientInferPlanGraph?,
-  limits : Limits,
-  source : Source,
-) -> Result[Limits, Issue] {
-  let (ceiling, request_ceiling) = match
+  physical_plan : @publication_host.ClientInferPlanGraph?,
+  model : @model.ModelExecutionLimits,
+) -> Result[@model.ModelExecutionLimits, Issue] {
+  let (item_ceiling, request_ceiling) = match
     @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
     Ok(value) => value
     Err(issue) => return Err(Capacity(issue))
   }
-  if limits.model.max_items < 0 || limits.model.max_request_bytes < 0L {
+  if model.max_items < 0 || model.max_request_bytes < 0L {
     return Err(Model(@model.InvalidLimits))
   }
-  let limits = {
-    ..limits,
-    model: {
-      ..limits.model,
-      max_items: Int64::min(ceiling, limits.model.max_items.to_int64()).to_int(),
-      max_request_bytes: Int64::min(
-        request_ceiling,
-        limits.model.max_request_bytes,
-      ),
-    },
+  let ledger = match physical_plan {
+    Some(graph) => original_model_ledger_limits(graph, model)
+    None => model.ledger
   }
-  Ok(
-    if source is Physical(_) && plan is Some(graph) {
-      {
-        ..limits,
-        model: {
-          ..limits.model,
-          ledger: original_model_ledger_limits(graph, limits.model),
-        },
-      }
-    } else {
-      limits
-    },
-  )
+  Ok({
+    ..model,
+    max_items: Int64::min(item_ceiling, model.max_items.to_int64()).to_int(),
+    max_request_bytes: Int64::min(request_ceiling, model.max_request_bytes),
+    ledger,
+  })
 }
 
 ///|
@@ -53,11 +38,6 @@ pub fn prepared_composed_bounds(
   if !@publication_host.client_infer_occurrence_matches_plan(occurrence, plan) {
     return Err(OriginalCapacity(@publication_host.ForeignInput))
   }
-  let (host_items, request_bytes) = match
-    @publication_host.client_infer_occurrence_host_ceilings(occurrence) {
-    Ok(ceiling) => ceiling
-    Err(issue) => return Err(Capacity(issue))
-  }
   let policy = @input.client_local_resource_policy()
   guard @input.client_local_materialized_row_ceiling(policy) is Some(input_rows) else {
     return Err(Model(@model.InvalidLimits))
@@ -65,31 +45,27 @@ pub fn prepared_composed_bounds(
   let contract = @publication_host.client_infer_plan_graph_execution_contract(
     plan,
   )
-  let attempts = Int64::min(
-    2147483647L,
-    @environment.model_execution_ceiling(contract, TotalAttempts),
+  // Size the default component from the checked Plan and materialization
+  // bound. The representable Ledger maxima are narrowed before use.
+  let plan_items = Int64::min(
+    input_rows.to_int64(),
+    @publication_host.client_infer_plan_graph_item_maximum(plan),
   ).to_int()
-  let items = Int64::min(
-    Int64::min(host_items, input_rows.to_int64()),
-    Int64::min(
-      @publication_host.client_infer_plan_graph_item_maximum(plan),
-      attempts.to_int64(),
-    ),
-  ).to_int()
-  let request_bytes = Int64::min(request_bytes, standard_model_request_bytes)
-  let limits = infer_execution_limits(
-    input_rows,
-    items,
-    attempts,
-    request_bytes,
-    @environment.model_execution_ceiling(contract, TotalWireBytes),
+  let defaults = infer_model_defaults(
+    plan_items, 2147483647, 9223372036854775807L,
   )
-  let component = limits.model.ledger
+  let model = match
+    select_infer_execution_limits(occurrence, Some(plan), defaults) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let items = Int32::min(model.max_items, model.ledger.attempts)
+  let component = model.ledger
   let task = @environment.model_execution_task(contract)
   guard @input.client_local_preparation_initial_limits(policy) is Some(physical) &&
     @model.durable_model_attempt_retained_bytes(
       task,
-      request_bytes + limits.model.max_response_bytes,
+      model.max_request_bytes + model.max_response_bytes,
     )
     is Some(per_item_retained) &&
     @model.durable_model_attempt_proof_retained_bytes(task)
@@ -101,14 +77,14 @@ pub fn prepared_composed_bounds(
     component.retained_bytes +
     items.to_int64() * (per_item_retained + per_item_proof),
   )
-  Ok({
-    ..limits,
-    model: {
-      ..limits.model,
-      max_work: limits.input.max_work,
-      ledger: { ..component, retained_bytes, },
-    },
-  })
+  Ok(
+    infer_execution_limits(input_rows, {
+      ..model,
+      max_items: items,
+      max_work: infer_input_work,
+      ledger: { ..component, holdings: items, retained_bytes, },
+    }),
+  )
 }
 
 ///|

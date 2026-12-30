@@ -637,11 +637,15 @@ fn start_occurrence(
     ) {
     return Err(Model(@model.RequestIdentity))
   }
-  let limits = match
-    select_infer_execution_limits(occurrence, plan, limits, source) {
+  // Saved-only replay has a Plan for identity, but no physical attempt
+  // to admit. Its retained Ledger bounds remain in force.
+  let physical_plan = if source is Physical(_) { plan } else { None }
+  let model = match
+    select_infer_execution_limits(occurrence, physical_plan, limits.model) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let limits = { ..limits, model, }
   // The same completed keyed producer has already debited this work. Retain
   // its cumulative history before constructing the remaining input, while
   // each later child/component reports only its newly performed work.
@@ -1910,22 +1914,46 @@ pub fn standard_model_attempt_transfer_bytes() -> Int64 {
 /// Small standalone preset used by execution fixtures. Installed execution
 /// derives its bounds from the checked Plan.
 pub fn standard_limits() -> Limits {
-  infer_execution_limits(100, 100, 100, standard_model_request_bytes, 13107200L)
+  infer_execution_limits(100, infer_model_defaults(100, 100, 13107200L))
 }
+
+///|
+fn infer_model_defaults(
+  items : Int32,
+  attempts : Int32,
+  transfer_bytes : Int64,
+) -> @model.ModelExecutionLimits {
+  {
+    max_items: items,
+    max_work: 10000,
+    max_request_bytes: standard_model_request_bytes,
+    max_response_bytes: standard_model_response_bytes,
+    value_limits: { max_nodes: 10000, max_depth: 64, max_text_bytes: 65536, },
+    ledger: {
+      planning_work: 10000,
+      attempts,
+      holdings: items,
+      transfer_bytes,
+      retained_bytes: 6553600L,
+      execution_bytes: 6553600L,
+    },
+  }
+}
+
+///|
+let infer_input_work : Int32 = 20000000
 
 ///|
 fn infer_execution_limits(
   input_rows : Int32,
-  items : Int32,
-  attempts : Int32,
-  request_bytes : Int64,
-  transfer_bytes : Int64,
+  model : @model.ModelExecutionLimits,
 ) -> Limits {
+  let items = model.max_items
   let values : @relation.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 500000,
     max_depth: 100,
-    max_work: 20000000,
+    max_work: infer_input_work,
   }
   let max_mapped_value_bytes = 10000L
   let retained_bytes = @input.client_local_preparation_initial_limits(
@@ -1970,21 +1998,7 @@ fn infer_execution_limits(
         max_work: values.max_work.to_int64(),
       },
     },
-    model: {
-      max_items: items,
-      max_work: 10000,
-      max_request_bytes: request_bytes,
-      max_response_bytes: standard_model_response_bytes,
-      value_limits: { max_nodes: 10000, max_depth: 64, max_text_bytes: 65536, },
-      ledger: {
-        planning_work: 10000,
-        attempts,
-        holdings: items,
-        transfer_bytes,
-        retained_bytes: 6553600L,
-        execution_bytes: 6553600L,
-      },
-    },
+    model,
     output_rows: items,
     output_values: values,
     output_work: values.max_work,

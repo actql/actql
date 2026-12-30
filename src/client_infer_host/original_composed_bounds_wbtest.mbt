@@ -44,6 +44,69 @@ test "prepared composed bounds precede Run construction with the same Host and P
 }
 
 ///|
+test "the original physical Plan reuses prepared bounds and preserves explicit lower ceilings" {
+  let prepared = fixture_prepared(
+    host_items=2,
+    environment_wire=infer_fixture_environment.replace(
+      old="\"max_model_request_bytes_per_item\":1000",
+      new="\"max_model_request_bytes_per_item\":700",
+    ),
+  )
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let graph = call_identity_plan(prepared, attempts=2, wire_bytes=65536L)
+  let prepared_limits = prepared_composed_bounds(occurrence, graph).unwrap()
+  assert_eq(prepared_limits.model.max_request_bytes, 700L)
+  assert_eq(prepared_limits.model.ledger.attempts, 2)
+  assert_eq(prepared_limits.model.ledger.transfer_bytes, 65536L)
+  let provider = @model.install_model_provider("models/fixture", _ => {
+    abort("bounds comparison must not dispatch")
+  }).unwrap()
+  let explicit_model = {
+    ..prepared_limits.model,
+    max_items: 0,
+    max_request_bytes: 500L,
+    ledger: {
+      ..prepared_limits.model.ledger,
+      attempts: 1,
+      transfer_bytes: 32768L,
+      retained_bytes: 4096L,
+      execution_bytes: 2048L,
+    },
+  }
+  for
+    supplied in [prepared_limits, { ..prepared_limits, model: explicit_model, }] {
+    let active = start(
+      prepared,
+      2,
+      infer_fixture_installed_contracts(),
+      infer_fixture_values,
+      provider,
+      @publication_host.client_infer_plan_graph_request_cid(graph),
+      supplied,
+      plan=Some(graph),
+    ).unwrap()
+    assert_eq(active.limits.model.max_items, supplied.model.max_items)
+    assert_eq(
+      active.limits.model.max_request_bytes,
+      supplied.model.max_request_bytes,
+    )
+    assert_eq(
+      active.limits.model.max_response_bytes,
+      supplied.model.max_response_bytes,
+    )
+    assert_eq(active.limits.model.max_work, supplied.model.max_work)
+    assert_eq(active.limits.model.ledger, supplied.model.ledger)
+    assert_eq(active.limits.input.rows.max_rows, supplied.input.rows.max_rows)
+    assert_eq(active.limits.mapping.max_items, supplied.mapping.max_items)
+    assert_eq(active.limits.output_rows, supplied.output_rows)
+    assert_eq(active.limits.identity.rows, supplied.identity.rows)
+    assert_true(cancel(active))
+    assert_true(fixture_finish(active) is Stopped(_))
+    assert_true(cleanup(active).unwrap())
+  }
+}
+
+///|
 test "prepared bounds and later original binding refuse foreign owners graphs and Run materials" {
   let prepared = fixture_prepared()
   let (occurrence, _) = original_composed_test_input(prepared)
