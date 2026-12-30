@@ -51,6 +51,16 @@ fn[Issue] advance_original_model_turn(
 }
 
 ///|
+fn model_item_limit_compute_issue(
+  issue : @infer.Issue,
+) -> @connector.FixedComputeIssue? {
+  match issue {
+    Model(@model.ItemLimit) => Some(@connector.ModelItemLimit)
+    _ => None
+  }
+}
+
+///|
 /// Register the managed Model component against the original Host Work.
 /// The installed owner supplies its existing slot, inputs and output holding.
 pub fn native_original_managed_model_provider(
@@ -68,10 +78,11 @@ pub fn native_original_managed_model_provider(
     retain_issue(issue)
     match issue {
       Account(@authorization.Deny(_)) => @connector.ComputeAuthorizationDenied
-      Model(@infer.Model(@model.ItemLimit)) => @connector.ModelItemLimit
       Model(@infer.Model(@model.AdditionalRequestRefused)) =>
         @connector.ModelAdditionalRequestRefused
       Model(@infer.Input(@local.Local(issue))) => issue
+      Model(issue) =>
+        model_item_limit_compute_issue(issue).unwrap_or(ComputeUnsupported)
       _ => @connector.ComputeUnsupported
     }
   }

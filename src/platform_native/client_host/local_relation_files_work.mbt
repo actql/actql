@@ -1047,15 +1047,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = match issue {
-        LocalExecution(execution) if start is FirstValuesStart(_) &&
-          model_graphs is Some(_) =>
-          match initial_file_model_item_refusal(execution) {
-            Some(_) as refusal => refusal
-            None => original_source_compute_refusal(issue)
-          }
-        _ => original_source_compute_refusal(issue)
-      }
+      let compute_refusal = original_source_compute_refusal(
+        issue,
+        first_model_start=if model_graphs is Some(_) {
+          Some(start)
+        } else {
+          None
+        },
+      )
       return Err(
         relation_file_work_failure(
           issue,
@@ -1142,25 +1141,20 @@ fn driver_row_limit(
 }
 
 ///|
-// A first Model can prove this rejection before opening any invocation.
-// The existing terminal owner still checks physical return and dispatch.
-fn initial_file_model_item_refusal(
-  issue : @local.LocalValuesExecutionIssue,
-) -> NativeLocalSourceReadFailure? {
-  match issue {
-    Driver(
-      Configuration(@connector.ModelItemLimit)
-      | Execution(@strategy.Compute(@connector.ModelItemLimit)),
-    ) => Some(ModelItemLimit)
-    _ => None
-  }
-}
-
-///|
 fn original_source_compute_refusal(
   issue : NativeClientSourceWorkIssue,
+  first_model_start~ : NativeValuesWorkStart? = None,
 ) -> NativeLocalSourceReadFailure? {
   match issue {
+    // An acknowledged first start can prove an unsent input refusal. Its
+    // terminal owner still checks for dispatch and confirms the return.
+    LocalExecution(
+      Driver(
+        Configuration(@connector.ModelItemLimit)
+        | Execution(@strategy.Compute(@connector.ModelItemLimit)),
+      ),
+    ) if first_model_start is Some(FirstValuesStart(start)) &&
+      start.first_physical_start_revision() is Some(_) => Some(ModelItemLimit)
     LocalExecution(Driver(driver)) if native_local_driver_row_limit(driver) =>
       Some(ComputeRowLimit)
     LocalExecution(

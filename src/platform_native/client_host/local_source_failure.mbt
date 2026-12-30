@@ -1501,24 +1501,17 @@ priv enum NativeLocalFileEffectTerminalFailure {
 fn file_effect_terminal_failure(
   issue : Error,
   resumed~ : Bool = false,
+  first_model_start~ : NativeValuesWorkStart? = None,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
     | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
       restored_capture_refusal(issue).map(value => SourceRefused(value))
-    NativeLocalFileEffectModelIssue::Step(
-      _,
-      Model(@infer.Model(@model.ItemLimit)),
-    ) if !resumed => Some(SourceRefused(ModelItemLimit))
     NativeLocalDirectFileEffectIssue::Execution(issue) =>
-      (if resumed {
-        original_source_compute_refusal(LocalExecution(issue))
-      } else {
-        match initial_file_model_item_refusal(issue) {
-          Some(_) as refusal => refusal
-          None => original_source_compute_refusal(LocalExecution(issue))
-        }
-      }).map(value => SourceRefused(value))
+      original_source_compute_refusal(LocalExecution(issue), first_model_start~).map(value => {
+          SourceRefused(value)
+        },
+      )
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
@@ -1651,7 +1644,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     raise failure
   }
   let resumed = start is ResumedModelValuesStart(_)
-  let effect_failure = file_effect_terminal_failure(failure, resumed~)
+  let effect_failure = file_effect_terminal_failure(
+    failure,
+    resumed~,
+    first_model_start=Some(start),
+  )
   let entered = match self.resumed_model {
     Some((_, group)) if resumed => Some(group.claimed())
     _ => None

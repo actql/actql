@@ -429,7 +429,11 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         (
           confirmed_model_dispatch_refusal(issue, saved) is Some(_) ||
           (
-            original_source_compute_refusal(LocalExecution(issue)) is Some(_) &&
+            original_source_compute_refusal(
+              LocalExecution(issue),
+              first_model_start=Some(work_start),
+            )
+            is Some(_) &&
             saved is Some(state) &&
             state.is_unpublished_terminal()
           )
@@ -549,7 +553,9 @@ fn NativeLocalEffectCompilation::prepare_effect_model_plan(
         work.effect_model_input = None
         open(inputs)
       },
-      _ => @connector.ComputeUnsupported,
+      issue => {
+        model_item_limit_compute_issue(issue).unwrap_or(ComputeUnsupported)
+      },
       host_await_io=true,
       original_step=Some(
         native_original_model_step_ports(() => model_work.get(index), _ => {

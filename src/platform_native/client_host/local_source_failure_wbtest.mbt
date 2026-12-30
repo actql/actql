@@ -199,30 +199,60 @@ test "Source execution retains an input row refusal without treating an unknown 
 
 ///|
 test "initial File Model item refusal is distinct from Compute and resumed failures" {
+  let name = "first-file-model-item-limit"
+  let (database, journal, request, _, _, _, _) = run_observation_reuse_fixture(
+    name,
+  )
+  defer database.close_checked().unwrap()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  journal
+  .bind_publication(
+    request,
+    name,
+    () => true,
+    standalone_journal_access(database),
+  )
+  .unwrap()
+  let first = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let cold = { ..first, origin: ObservedModelTerminal, }
+  let leaf = model_item_limit_compute_issue(@infer.Model(@model.ItemLimit)).unwrap()
+  assert_true(leaf is @connector.ModelItemLimit)
+  assert_true(model_item_limit_compute_issue(@infer.InvalidAdvance) is None)
   let executions : Array[@local.LocalValuesExecutionIssue] = [
-    Driver(Configuration(@connector.ModelItemLimit)),
-    Driver(Execution(@strategy.Compute(@connector.ModelItemLimit))),
+    Driver(Configuration(leaf)),
+    Driver(Execution(@strategy.Compute(leaf))),
   ]
   for execution in executions {
-    let refusal = initial_file_model_item_refusal(execution).unwrap()
+    let cause = NativeLocalDirectFileEffectIssue::Execution(execution)
+    let request_issue : NativeClientSourceWorkIssue = LocalExecution(execution)
+    let refusal = original_source_compute_refusal(
+      request_issue,
+      first_model_start=Some(FirstValuesStart(first)),
+    ).unwrap()
     assert_eq(
       refusal.diagnostic(),
       ("ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit"),
     )
-    let cause = NativeLocalDirectFileEffectIssue::Execution(execution)
     assert_true(
-      file_effect_terminal_failure(cause) is Some(SourceRefused(ModelItemLimit)),
+      file_effect_terminal_failure(
+        cause,
+        first_model_start=Some(FirstValuesStart(first)),
+      )
+      is Some(SourceRefused(ModelItemLimit)),
     )
     assert_true(file_effect_terminal_failure(cause, resumed=true) is None)
+    assert_true(
+      file_effect_terminal_failure(
+        cause,
+        first_model_start=Some(FirstValuesStart(cold)),
+      )
+      is None,
+    )
+    assert_true(original_source_compute_refusal(request_issue) is None)
   }
-  let cause = NativeLocalFileEffectModelIssue::Step(
-    "LocalOriginalModelExecutionUnavailable",
-    Model(@infer.Model(@model.ItemLimit)),
-  )
-  assert_true(
-    file_effect_terminal_failure(cause) is Some(SourceRefused(ModelItemLimit)),
-  )
-  assert_true(file_effect_terminal_failure(cause, resumed=true) is None)
 }
 
 ///|
@@ -983,6 +1013,12 @@ fn check_saved_work_diagnostic(
     fail("expected the original saved Run")
   }
   assert_eq(body.get("run_id"), Some(Json(run_id)))
+  assert_eq(body.get("status"), Some(Json("failed")))
+  assert_eq(body.get("result_available"), Some(Json(false)))
+  guard body.get("control") is Some(Object(control)) else {
+    fail("expected the original saved control")
+  }
+  assert_eq(control.get("physical_stop"), Some(Json("confirmed")))
   assert_eq(body.get("terminal_error"), Some(expected_diagnostic))
   assert_false(journal.claim_physical_start(request, true).unwrap())
   let unchanged = database.read("client_runs", key).unwrap()
@@ -1184,6 +1220,13 @@ test "Effect and Source-only Work retain the same determined input row limit" {
       source is Some(ComputeRowLimit),
       row is LogicalRows(InputRowLimit),
     )
+    if source is Some(refusal) {
+      check_saved_work_diagnostic(
+        "compute-input-row-limit",
+        Some(refusal.diagnostic()),
+      )
+      |> ignore
+    }
   }
 }
 

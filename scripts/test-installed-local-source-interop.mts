@@ -5373,7 +5373,7 @@ try {
   if (outcomeKind === 'ready') {
     const source = await readFile(program, 'utf8');
     const submissionRef = phase === 'submit'
-      ? client.newSubmission({nonce: 'csv-row-limit-sdk'})
+      ? client.newSubmission({nonce: 'csv-model-item-limit-sdk'})
       : JSON.parse(await readFile(receipt, 'utf8'));
     let run;
     if (phase === 'submit') {
@@ -5432,7 +5432,7 @@ try {
 `;
 
 type ModelPreparationRefusalCase = 'lookup-model-egress' | 'csv-model-egress' | 'csv-store-model-egress' | 'csv-model-policy-mismatch'
-  | 'csv-model-row-limit' | 'csv-store-model-row-limit' | 'csv-model-filtered' | 'csv-store-model-filtered';
+  | 'csv-model-item-limit' | 'csv-store-model-item-limit' | 'csv-model-filtered' | 'csv-store-model-filtered';
 
 const csvModelInput = 'SELECT name AS id, name AS text FROM local.events WHERE id = 1';
 const fileModelSteps = [
@@ -5512,13 +5512,14 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   const home = join(root, 'home-' + scenario);
   const lookup = scenario === 'lookup-model-egress';
   const mismatch = scenario === 'csv-model-policy-mismatch';
-  const rowLimit = scenario.endsWith('-row-limit');
+  const itemLimit = scenario.endsWith('-item-limit');
   const store = scenario.startsWith('csv-store-');
   const waitsForApproval = scenario.endsWith('-filtered');
-  const hasRun = rowLimit || waitsForApproval;
+  const hasRun = itemLimit || waitsForApproval;
   const expectedStatus = waitsForApproval ? 'waiting_checkpoint' : 'failed';
   const phase = hasRun ? 'ready' : 'preparation_failed';
-  const problem = rowLimit ? 'ACTQL_E_EXECUTION_LIMIT'
+  const itemLimitMessage = 'Model input exceeded its item limit';
+  const problem = itemLimit ? 'ACTQL_E_EXECUTION_LIMIT'
     : mismatch ? 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE' : 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
   const operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
@@ -5536,7 +5537,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
     '|> SELECT id, tag, original, assessment.outcome AS outcome, assessment.value AS value',
     '|> RESULT answer;',
   ] : [
-    rowLimit ? csvModelInput.replace('WHERE id = 1', 'WHERE id <= 2') : csvModelInput,
+    itemLimit ? csvModelInput.replace('WHERE id = 1', 'WHERE id <= 2') : csvModelInput,
     '|> ASSERT UNIQUE BY (id)',
     '|> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment',
     '|> SELECT assessment.outcome AS outcome',
@@ -5566,12 +5567,13 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   if (!waitsForApproval) {
     await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
       assert.equal(error.code, 1);
-      if (rowLimit && store) {
+      if (itemLimit && store) {
         const stopped = JSON.parse(error.stdout);
-        assert.equal(stopped.terminal_error?.code, problem);
+        assert.deepEqual(stopped.terminal_error, {code: problem, message: itemLimitMessage});
       } else {
         assert.equal(error.stdout, '');
-        assert(error.stderr.includes(problem), error.stderr);
+        const diagnostic = itemLimit ? `${problem}: ${itemLimitMessage}` : problem;
+        assert(error.stderr.includes(diagnostic), error.stderr);
       }
       return true;
     });
@@ -5620,8 +5622,8 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
   if (hasRun) {
     const cliStopped = await cliStatus();
     assertStopped(cliStopped);
-    if (rowLimit) {
-      assert.equal(cliStopped.terminal_error?.message, 'Model input exceeded its item limit');
+    if (itemLimit) {
+      assert.equal(cliStopped.terminal_error?.message, itemLimitMessage);
     }
     assert.deepEqual(cliStopped.terminal_error, sdkSaved.problem);
     assert.deepEqual(sdkSaved, JSON.parse(sdkStarted.stdout));
@@ -6652,7 +6654,7 @@ async function checkInstalledSourceInterop() {
     checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
     ...valuesResultSelections.map(entry => checkProjectModelApproval(entry)),
-    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-row-limit', 'csv-store-model-row-limit']),
+    checkProjectModelApproval('all', ['csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-item-limit', 'csv-store-model-item-limit']),
   ]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
@@ -6787,7 +6789,7 @@ try {
   } else if (selection === '--saved-result-read-geometry') {
     await checkSavedResultReadGeometry();
   } else if (selection === '--lookup-model-egress') {
-    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-row-limit', 'csv-store-model-row-limit']);
+    await checkProjectModelApproval('all', ['lookup-model-egress', 'csv-model-egress', 'csv-store-model-egress', 'csv-model-policy-mismatch', 'csv-model-filtered', 'csv-store-model-filtered', 'csv-model-item-limit', 'csv-store-model-item-limit']);
   } else if (selection === '--values-model-store') {
     await checkProjectModelApproval('values-store');
   } else if (selection === '--values-model-result') {
