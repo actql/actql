@@ -4,6 +4,7 @@ import './private-source-preparation.test.mjs';
 import {connectInProcess, type InProcessHostPort, type InProcessHostRequest} from './host-port.mjs';
 import type {ClientHostOperation} from '@actql/client-wire';
 import {ClientError} from './index.mjs';
+import {markUnadmittedLocalSubmission} from './internal/private-source-preparation.mjs';
 import {submissionEpoch, originalSubmission, readySubmissionAttempt} from './submission-fixture.mjs';
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
@@ -101,6 +102,31 @@ test('an unrecorded in-process Host error cannot establish submission nonaccepta
     {code: 'SubmissionUnknown'});
     client.close();
   });
+
+test('an installed pre-admission refusal applies only to its original Local exchange', async () => {
+  const refusal = new ClientError('SubmissionNotSent');
+  const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+    async perform(operation, request) {
+      if (operation === 'connect') return profile;
+      assert.equal(operation, 'submit-intent');
+      assert.ok('submissionRef' in request);
+      if (request.submissionRef.nonce === 'stopped-before-admission') {
+        throw markUnadmittedLocalSubmission(request, refusal);
+      }
+      throw refusal;
+    },
+  });
+  try {
+    const original = originalSubmission('stopped-before-admission');
+    await assert.rejects(client.start({version: 'actql/0.1'}, {submissionRef: original}), error =>
+      error instanceof ClientError && error.code === 'SubmissionNotSent' &&
+      error.requestId === original.nonce && error.cause === refusal);
+    await assert.rejects(client.start({version: 'actql/0.1'},
+      {submissionRef: originalSubmission('unconfirmed-after-dispatch')}), {code: 'SubmissionUnknown'});
+  } finally {
+    await client.close();
+  }
+});
 
 
 for (const count of [1, 2]) {

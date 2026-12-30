@@ -8,7 +8,8 @@ import {ClientError, fail, ownedClientFailure, requestCancellationCause} from '.
 import {captureResponse} from './data.mjs';
 import {retainCancellationExplanation} from './run-observation.mjs';
 import {submissionNotSent, submissionUnknown} from './submission-observation.mjs';
-import {captureSourcePreparation, sourcePreparationPort} from './private-source-preparation.mjs';
+import {captureSourcePreparation, isUnadmittedLocalSubmission,
+  sourcePreparationPort} from './private-source-preparation.mjs';
 
 import type {ClientHostOperation} from '@actql/client-wire';
 import type {InProcessHostPort, InProcessHostRequest} from '../host-port.mjs';
@@ -89,7 +90,7 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
       }
       catch (cause) {
         if (submission) {
-          if (!dispatchedSubmissions.has(submitContext!)) {
+          if (!dispatchedSubmissions.has(submitContext!) || isUnadmittedLocalSubmission(request, cause)) {
             throw submissionNotSent(submitContext, cause);
           }
           throw submissionUnknown(submitContext, cause);

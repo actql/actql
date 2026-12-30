@@ -7,6 +7,20 @@ export {matchesPublishedSubmissionSnapshot} from './submission-observation.mjs';
 // its receiver, original installation and every returned opaque receipt.
 export const sourcePreparationPort = Symbol('actql.privateSourcePreparation');
 
+// Only the installed in-process adapter projects an explicit Host refusal.
+// Bind that evidence to the SDK's actual request for this exchange.
+const unadmittedLocalSubmissions = new WeakMap<object, object>();
+
+export function markUnadmittedLocalSubmission<T extends Error>(request: object, failure: T): T {
+  unadmittedLocalSubmissions.set(failure, request);
+  return failure;
+}
+
+export function isUnadmittedLocalSubmission(request: object, failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null &&
+    unadmittedLocalSubmissions.get(failure) === request;
+}
+
 // Methods are captured only after the descriptor/function checks below. Their
 // opaque DATA results still require the same Host/Resource current admission.
 type PrivateMethod = (...args: unknown[]) => unknown;

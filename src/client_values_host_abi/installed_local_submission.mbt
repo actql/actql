@@ -128,6 +128,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   JournalCapacity(@host.ClientJournalEncodingIssue)
   PublicationUnavailable
   EffectComputationFailure(@installed_host.NativeLocalEffectComputationIssue)
+  AdmissionOutcomeUnknown
 }
 
 ///|
@@ -2040,6 +2041,7 @@ async fn submit_installed_local(
   source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let stopped = InstalledLocalRuntimeIssue::Submission(AdmissionStopped)
+  let mut entered = false
   guard lease.is_open() &&
     original.journal is Some(journal) &&
     original.runtime is Some(runtime) &&
@@ -2065,6 +2067,7 @@ async fn submit_installed_local(
     }
     // Cancellation stops an unadmitted waiter. An entered submission returns
     // its own Read and physical children through the existing operation ports.
+    entered = true
     @async.protect_from_cancel(() => {
       let clock = now()
       let recovery = original.with_checkpoint_maintenance(recovery => {
@@ -2120,6 +2123,7 @@ async fn submit_installed_local(
     })
   })
   admitted.wait() catch {
+    _ if entered => Err(Submission(AdmissionOutcomeUnknown))
     _ => Err(stopped)
   }
 }

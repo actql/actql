@@ -2319,6 +2319,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   JournalCapacity(@run_publication_host.ClientJournalEncodingIssue)
   PublicationUnavailable
   EffectComputationFailure(@client_host.NativeLocalEffectComputationIssue)
+  AdmissionOutcomeUnknown
 }
 
 pub(all) struct InstalledProjectDirectory {

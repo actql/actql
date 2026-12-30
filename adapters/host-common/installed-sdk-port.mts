@@ -1,5 +1,6 @@
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
+import {markUnadmittedLocalSubmission} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from '../host-node/installed-host-cleanup.mjs';
@@ -161,6 +162,11 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
             const dispatch = requestPorts(pending);
             const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), now, pending,
               dispatch.engine, () => yieldTurn(pending), dispatch.site, dispatch.decide);
+            if (reply.$tag === 0 && reply._0._0 === 'SubmissionNotSent') {
+              const {_0: code, _1: cause} = reply._0;
+              throw markUnadmittedLocalSubmission(request,
+                new ClientError(code, {cause, status: clientErrorHttpStatus(code)}));
+            }
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('submit', undefined, submit) ?? submit();
