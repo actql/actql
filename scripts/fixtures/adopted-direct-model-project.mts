@@ -126,6 +126,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   }
   const declaredPolicies = new Map<string, ReturnType<typeof adoptedSourcePolicy>>();
   const sourceKey = (connector: string, resource: string) => `${connector}/${resource}`;
+  const addDeclaredPolicy = (connector: string, resource: string, version: string, classification: string) => {
+    declaredPolicies.set(sourceKey(connector, resource), adoptedSourcePolicy(connector, resource, version, classification));
+  };
   if (sources !== undefined) {
     assert(caseId === 'direct-project' || (caseId === 'direct-project-https' && sources === 'csv-file-store'),
       `Unsupported Project sources for this fixture: ${caseId}, ${sources}`);
@@ -145,8 +148,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         return canonicalText({...document, connections: {drive: document.connections.drive}});
       };
       for (const {resource, data_classification} of JSON.parse(template['mock/catalog.json']).connections.drive.views) {
-        declaredPolicies.set(sourceKey('drive', resource), adoptedSourcePolicy(
-          'drive', resource, 'declared_file/0.1', data_classification));
+        addDeclaredPolicy('drive', resource, 'declared_file/0.1', data_classification);
       }
       const {drive} = JSON.parse(template['mock/data.json']);
       const [row] = drive.files.rows;
@@ -167,10 +169,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         : sources === 'file-store' ? {files: 'internal'} : {};
     if (selection !== '--omit-resource-classifications') {
       for (const [resource, classification] of Object.entries(resourceClassifications)) {
-        const policyConnector = resource === 'events' ? 'local' : 'files';
-        // Explain names the installed connection; the policy uses the provider identity.
-        declaredPolicies.set(sourceKey('local', resource),
-          adoptedSourcePolicy(policyConnector, resource, 'local/0.1', classification));
+        addDeclaredPolicy('local', resource, 'local/0.1', classification);
       }
     }
     const connections = {local: {connector: 'local', root: '../data',
