@@ -5,23 +5,19 @@
     },
     "portable-2": {
       "receiptPrefixes": [
-        "sequence-source",
-        "lag"
+        "sequence-source"
       ]
     },
     "portable-3": {
       "receiptPrefixes": [
-        "carrier-continuation",
-        "quoted-identifier",
-        "unpivot-row-label",
-        "unpivot-multicolumn"
+        "time-series-primary",
+        "temporal-join",
+        "lag"
       ]
     },
     "portable-4": {
       "receiptPrefixes": [
-        "time-series-primary",
         "carrier-continuation",
-        "temporal-join",
         "ranking-fusion",
         "quoted-identifier",
         "window-group",
@@ -37,7 +33,12 @@
       ]
     },
     "portable-6": {
-      "receiptPrefixes": []
+      "receiptPrefixes": [
+        "carrier-continuation",
+        "quoted-identifier",
+        "unpivot-row-label",
+        "unpivot-multicolumn"
+      ]
     }
   }
 }
