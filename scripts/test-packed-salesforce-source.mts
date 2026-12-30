@@ -5343,8 +5343,27 @@ try {
     const name = 'packed-source-authorization.mjs';
     await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
     for (const transport of ['local', 'https']) {
-      await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: join(root, 'source-authorization-' + transport),
-        cancellation: true});
+      const directory = join(root, 'source-authorization-' + transport);
+      const original = await adoptSalesforceReadSiteForTest({...sourceAdoption, directory, cancellation: true});
+      const account = JSON.parse(original.toString('utf8')) as {
+        entries: readonly {entry_id: string; operation: {any_of: readonly string[]}}[];
+      };
+      const publicationGrant = account.entries.find(entry => entry.entry_id === 'publish');
+      assert.ok(publicationGrant);
+      assert.deepEqual(publicationGrant.operation.any_of, ['publish', 'submit']);
+      const submitOnly = canonicalJson({...account, entries: account.entries.map(entry =>
+        entry === publicationGrant ? {...entry, operation: {...entry.operation, any_of: ['submit']}} : entry)});
+      if (transport === 'local') {
+        const noSubmit = canonicalJson({...account, entries: account.entries.filter(entry =>
+          entry !== publicationGrant && entry.entry_id !== 'source-write')});
+        for (const [suffix, wire] of [['-no-submit', noSubmit], ['-submit-only', submitOnly]]) {
+          await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: directory + suffix,
+            cancellation: true,
+            prepareOperator: source => writeFile(join(source, 'account.json'), wire)});
+        }
+      } else {
+        await writeFile(directory + '-submit-only.json', submitOnly, {flag: 'wx', mode: 0o600});
+      }
       const before = server.seen.length;
       const evidence = JSON.parse((await runChild('packed-source-authorization.mjs',
         {HOME: childEnvironment.HOME, PATH: childEnvironment.PATH, NODE_EXTRA_CA_CERTS: join(root, 'org.crt')},

@@ -8,7 +8,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
-import {observePackedQueryJournal} from './packed-query-journal.mjs';
+import {observePackedQueryJournal, readPackedAcceptedRuns} from './packed-query-journal.mjs';
 
 const journal = observePackedQueryJournal();
 const transport = process.argv[2];
@@ -42,8 +42,22 @@ let connectionPrincipal = principal;
 const submissionStatuses: number[] = [];
 try {
   const {connect} = await import('@actql/node');
+  const openLocal = (installationDirectory: string) => connect({
+    mode: 'local', owner: 'local', durability: 'durable', installation: {directory: installationDirectory},
+  });
   if (transport === 'local') {
-    client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    const unadmittedDirectory = directory + '-no-submit';
+    const writes = journal.writeCount(unadmittedDirectory);
+    // The Host cannot issue a submission epoch for this adopted Account.
+    const opening = openLocal(unadmittedDirectory);
+    try {
+      await assert.rejects(opening, {code: 'ClientConnectionDenied'});
+    } finally {
+      await (await opening.catch(() => undefined))?.close();
+    }
+    assert.equal(journal.writeCount(unadmittedDirectory), writes);
+    assert.equal(readPackedAcceptedRuns(unadmittedDirectory), 0);
+    client = await openLocal(directory);
   } else {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     host = await openInstalledRemoteHttpHost({directory, authorization: {principal, connection, realization,
@@ -83,30 +97,32 @@ try {
   assert.equal(journal.counts(directory).runs, 0);
   if (transport === 'https') assert.deepEqual(submissionStatuses.slice(statusesBeforeDenial), [403]);
 
-  // A durable syntax refusal is a submission write. Keep the adopted submit
-  // and HTTPS realization grants while removing only the publish operation.
-  const publicationGrant = account.entries.find(entry => entry.entry_id === 'publish');
-  assert.ok(publicationGrant);
-  assert.deepEqual(publicationGrant.operation.any_of, ['publish', 'submit']);
-  const entries = account.entries.map(entry => entry === publicationGrant
-    ? {...entry, operation: {...entry.operation, any_of: ['submit']}} : entry);
-  await selectAccount(Buffer.from(canonicalJson({...account, entries})));
-  const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
-  await assert.rejects(client.run('SELECT', {format: 'sql',
-    submissionRef: rejectedSubmission}), error => {
-    assert(error instanceof Error && 'code' in error);
-    const cause = error.cause;
-    const diagnostic = cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
-      ? `Host refused with ${cause.code}` : undefined;
-    assert.equal(error.code, 'SubmissionNotAccepted', diagnostic);
-    assert.equal(getSubmissionAttempt(error)?.kind, 'recorded');
-    const outcome = getSubmissionOutcome(error);
-    assert.equal(outcome?.kind, 'not_accepted');
-    assert.equal(outcome.problem.code, 'ClientProgramInvalidInput');
-    assert.deepEqual(outcome.submissionRef, rejectedSubmission);
-    return true;
-  });
-  assert.equal(journal.counts(directory).runs, 0);
+  // The saved syntax refusal needs submit and its original read authority.
+  // Local opens the Account adopted with those grants. HTTPS supplies them
+  // through the current Account callback on its existing connection.
+  const refusedDirectory = transport === 'local' ? directory + '-submit-only' : directory;
+  if (transport === 'https') await selectAccount(await readFile(directory + '-submit-only.json'));
+  const refusedClient = transport === 'local' ? await openLocal(refusedDirectory) : client;
+  try {
+    const rejectedSubmission = refusedClient.newSubmission({nonce: 'invalid-configured-source'});
+    await assert.rejects(refusedClient.run('SELECT', {format: 'sql',
+      submissionRef: rejectedSubmission}), error => {
+      assert(error instanceof Error && 'code' in error);
+      const cause = error.cause;
+      const diagnostic = cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
+        ? `Host refused with ${cause.code}` : undefined;
+      assert.equal(error.code, 'SubmissionNotAccepted', diagnostic);
+      assert.equal(getSubmissionAttempt(error)?.kind, 'recorded');
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'not_accepted');
+      assert.equal(outcome.problem.code, 'ClientProgramInvalidInput');
+      assert.deepEqual(outcome.submissionRef, rejectedSubmission);
+      return true;
+    });
+    assert.equal(journal.counts(refusedDirectory).runs, 0);
+  } finally {
+    if (refusedClient !== client) await refusedClient.close();
+  }
   await selectAccount(adoptedAccount);
   const run = await client.run(program, {format: 'json', requestId: requestName});
   const outcome = getSubmissionOutcome(run);
@@ -130,7 +146,7 @@ try {
   const cancelRef = observed.cancellation.cancelRef;
   assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
 
-  await selectAccount(withoutGrants('run-read'));
+  if (transport === 'https') await selectAccount(withoutGrants('run-read'));
   assert.deepEqual(await run.lookupCancellation(cancelRef),
     {kind: 'found', cancellation: observed.cancellation});
 
