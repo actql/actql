@@ -723,7 +723,8 @@ fn original_publication_capacity_failure(
     return None
   }
   match primary {
-    Output(_, Preparation(PublicationCapacityExceeded(refusal))) =>
+    Output(_, Preparation(PublicationCapacityExceeded(refusal)))
+    | Assembly(Preparation(PublicationCapacityExceeded(refusal))) =>
       @local.publication_capacity_failure(refusal).map(problem => {
         ValuesCapacityExceeded(problem.1)
       })

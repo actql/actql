@@ -311,12 +311,6 @@ test "Values terminal identifies confirmed physical quota refusals" {
 
 ///|
 test "Pure Result publication keeps the original refusal across Values and acquired inputs" {
-  let refusal : @resources.PublicationByteRefusal = {
-    dimension: RetentionLimit,
-    requested: 31L,
-    available: 30L,
-    limit: 100L,
-  }
   let compare = (
     primary : @native_publication.NativeCapturedRunPublicationPrimaryIssue,
     message : String,
@@ -348,10 +342,22 @@ test "Pure Result publication keeps the original refusal across Values and acqui
       }
     }
   }
-  compare(
-    Output(0, Preparation(PublicationCapacityExceeded(refusal))),
-    "Publication capacity exceeded: retained_bytes limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)",
-  )
+  for
+    (dimension, name) in [
+      (@resources.RetentionLimit, "retained_bytes"),
+      (@resources.ExecutionLimit, "execution_bytes"),
+    ] {
+    let capacity_issue : @local.ClientClosedValuesPreparationIssue = PublicationCapacityExceeded({
+        dimension,
+        requested: 31L,
+        available: 30L,
+        limit: 100L,
+      },
+    )
+    let capacity_message = "Publication capacity exceeded: \{name} limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)"
+    compare(Output(0, Preparation(capacity_issue)), capacity_message)
+    compare(Assembly(Preparation(capacity_issue)), capacity_message)
+  }
   compare(
     Output(0, ResultByteLimit({ requested: 31, available: 30, limit: 100, })),
     "Result publication exceeded its byte limit of 100; requested 31 with 30 available.",
@@ -380,12 +386,21 @@ test "Pure Result publication keeps the original refusal across Values and acqui
     assert_true(issue.cancelled_save())
     assert_true(original_publication_capacity_failure(issue) is None)
   }
-  assert_true(
-    original_publication_capacity_failure(
-      CancelledTerminal(Journal(AuthorizationDenied)),
-    )
-    is None,
-  )
+  let unknown : Array[NativeLocalValuesExecutionPublicationIssue] = [
+    Preparation(
+      Prepare(Publication(Prepare(Assembly(Preparation(ForeignOriginal))))),
+    ),
+    SourceSave(
+      Prepare(
+        CapturedPublication(Prepare(Assembly(Preparation(ForeignOriginal)))),
+      ),
+    ),
+    Commit(Store(Database(CapacityExceeded))),
+    CancelledTerminal(Journal(AuthorizationDenied)),
+  ]
+  for issue in unknown {
+    assert_true(original_publication_capacity_failure(issue) is None)
+  }
 }
 
 ///|
