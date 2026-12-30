@@ -1403,7 +1403,10 @@ async function printEffectCapacityPreview(execution, expected) {
     return status.status === 'waiting_checkpoint' ||
       effectCheckpointTerminalData(status) !== undefined ? status : undefined;
   });
-  assert.equal(state.status, expected);
+  assert.equal(state.status, expected, JSON.stringify({
+    status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
+    terminalCode: state.terminal_error?.code, firstEffectFailure,
+  }));
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, false);
   assert.equal(state.terminal_error?.code, expected === 'failed' ? 'ACTQL_E_EXECUTION_LIMIT' : undefined);
