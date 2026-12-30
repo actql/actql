@@ -328,9 +328,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
       base,
       catalogs,
       catalog => bind(catalog).declaration,
-      _ => "{}",
       mappings,
-      true,
       lookup_policy,
     )
     is Some((environment_inventory, placement_inventory)) &&

@@ -106,9 +106,7 @@ fn[T] project_check_assembly_inventory(
   base : @checked.CheckEnvironment,
   sources : Array[T],
   declaration : (T) -> @row_host.RowDeclaration,
-  entry : (T) -> String,
   write_bodies : (T) -> Iter[String],
-  original_text_only : Bool,
   lookup_policy : Json?,
 ) -> (
   @execution.PreparationRepresentationUnits,
@@ -132,8 +130,7 @@ fn[T] project_check_assembly_inventory(
   }
   for source in sources {
     let original = declaration(source)
-    if !geometry.include_wire(entry(source)) ||
-      !geometry.include_wire(original.catalog) ||
+    if !geometry.include_wire(original.catalog) ||
       !geometry.include_wire(original.manifest_entry) {
       return None
     }
@@ -171,38 +168,53 @@ fn[T] project_check_assembly_inventory(
       )
     }
   }
-  // An assembled JSON body emits actual input strings within their original
-  // escaped size and adds a fixed wrapper. The alias projection includes
-  // fresh keys, three references per entry and any rejected unknown key.
+  // The member decoder and coalescer use the original document forest.
+  // Final emission adds the enclosing Environment and evidence fields.
   let bytes = 6L * geometry.bytes + 128L * geometry.nodes + 1024L
-  let nodes = geometry.nodes * 3L + 128L
-  if bytes > 2147483647L || nodes > 2147483647L {
+  let member_nodes = geometry.nodes + 128L
+  let environment_nodes = 3L * geometry.nodes + 128L
+  if bytes > 2147483647L || environment_nodes > 2147483647L {
     return None
   }
-  // Base emission/parse, individual member canonicalize, environment
-  // preimage/final and publication are separately covered.
-  // Local inserts only original members and fixed evidence fields. Neither
-  // normalization of one scalar nor its transient arrays escape that
-  // constructor. Keep every returned scalar and all forest/writer bounds.
-  let normalization_text = if original_text_only {
-    geometry.largest_original_text
-  } else {
-    bytes.to_int()
-  }
+  let bodies = 3L * geometry.bodies
+  let normalization_text = geometry.largest_original_text
   guard mock_check_codec_inventory(
       bytes.to_int(),
-      nodes.to_int(),
-      geometry.bodies * 3L,
+      member_nodes.to_int(),
+      bodies,
       1L,
       normalization_text~,
     )
-    is Some(pass) &&
-    @execution.compose_preparation_representation([pass, pass, pass])
+    is Some(members) &&
+    mock_check_codec_inventory(
+      bytes.to_int(),
+      environment_nodes.to_int(),
+      bodies,
+      1L,
+      normalization_text~,
+    )
+    is Some(environment) else {
+    return None
+  }
+  // Keep parsed and coalesced members through final emission. The two
+  // client_project_mock_wire calls construct their canonical forest and
+  // writer synchronously. Only the first call's returned preimage and
+  // its digest can reach the second call, with no retained codec state.
+  let preimage : @execution.PreparationRepresentationUnits = {
+    record_headers: 8L,
+    reference_slots: 8L,
+    scalar_words: 8L,
+    owned_utf16_units: bytes + 71L,
+    owned_wire_bytes: bytes,
+  }
+  guard @execution.compose_preparation_representation([
+      members, environment, preimage,
+    ])
     is Some(total) else {
     return None
   }
-  // All codec passes are funded. A single object belongs to one pass.
-  Some((total, pass))
+  // The final encoder's bound dominates the other individual allocations.
+  Some((total, environment))
 }
 
 ///|
