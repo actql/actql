@@ -38,7 +38,6 @@ pub(all) enum EvalIssueKind {
   TextBounds(@text_bounds.Issue)
   NumberConversion(@source.ParseIssue)
   TimestampCanonicalRequired
-  ScalarValueRejected
 }
 
 ///|
@@ -1171,19 +1170,21 @@ fn advance_expression_frame_impl(
               if receiver is Null || value is Null {
                 Null
               } else {
-                guard value is Number(number) &&
-                  receiver is Captured(@admitted.Array(items)) else {
+                guard value is Number(number) && number.trunc() == number else {
                   return Err({ kind: Scalar(InvalidOperand), expression: expr, })
                 }
-                if number.trunc() != number {
-                  return Err({ kind: ScalarValueRejected, expression: expr, })
+                guard receiver is Captured(@admitted.Array(items)) else {
+                  return Err({ kind: Scalar(InvalidOperand), expression: expr, })
                 }
                 // Compare in the admitted Number domain before bounded narrowing.
                 // Huge integral offsets are out of range, never a conversion cap.
                 if number < 0.0 ||
                   number >= @admitted.element_count(items).to_double() {
                   if !safe {
-                    return Err({ kind: ScalarValueRejected, expression: expr, })
+                    return Err({
+                      kind: Scalar(InvalidOperand),
+                      expression: expr,
+                    })
                   }
                   Null
                 } else {

@@ -188,6 +188,18 @@ test "definitive scalar value refusals retain the started Values Run" {
       1000,
       () => true,
     ).unwrap_err()
+    assert_true(
+      failure.issue
+      is Execution(
+        Driver(
+          Configuration(
+            Execution(
+              Rows(_, Evaluation(_, _, { kind: Scalar(InvalidOperand), .. })),
+            ),
+          ),
+        ),
+      ),
+    )
     guard failure.failed_start is Some(start) else {
       fail("The scalar value refusal must retain the original Start")
     }

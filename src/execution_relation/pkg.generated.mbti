@@ -2471,7 +2471,6 @@ pub(all) enum EvalIssueKind {
   TextBounds(@text_time_bounds.Issue)
   NumberConversion(@source_value.ParseIssue)
   TimestampCanonicalRequired
-  ScalarValueRejected
 }
 
 pub struct ExecutionCapacity {

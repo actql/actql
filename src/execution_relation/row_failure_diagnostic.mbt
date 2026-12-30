@@ -6,8 +6,7 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
   match issue {
     Evaluation(_, _, original) =>
       match original.kind {
-        Scalar(InvalidOperand) | ScalarValueRejected =>
-          Some("evaluation.invalid_operand")
+        Scalar(InvalidOperand) => Some("evaluation.invalid_operand")
         Scalar(ArithmeticFailure) => Some("evaluation.arithmetic_failure")
         Scalar(ComparisonDomainNotImplemented) =>
           Some("evaluation.comparison_domain_not_implemented")
@@ -96,15 +95,12 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
 }
 
 ///|
-/// A definite row rejection from an arithmetic, assertion, or key rule.
-/// Resource and custody failures leave the computation outcome unknown.
+/// A checked row evaluation can report an arithmetic or operand rejection.
+/// Keep the original scalar issue and expression as evidence. Resource,
+/// authorization, and custody failures use their own outcomes.
 pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
   match issue {
-    Evaluation(
-      _,
-      _,
-      { kind: Scalar(ArithmeticFailure) | ScalarValueRejected, .. },
-    )
+    Evaluation(_, _, { kind: Scalar(ArithmeticFailure | InvalidOperand), .. })
     | Signed64SumOutOfRange
     | AssertionPredicate(_)
     | AssertionNullKey(_, _)

@@ -294,7 +294,7 @@ fn cast_expression_value(
     None if decimal_failure_null ||
       number_failure_null ||
       timestamp_failure_null => Ok(Null)
-    None => Err({ kind: ScalarValueRejected, expression, })
+    None => Err({ kind: Scalar(InvalidOperand), expression, })
   }
 }
 
