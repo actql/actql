@@ -84,11 +84,126 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  focused-store-13-consumer:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/e-store-13-fixed-2058e' && inputs.diagnostic_job == 'focused-store-13-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    name: Verify fixed 2058e Project File STORE selections
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      STORE_SOURCE: 2058e4408c298db9d0a802f528211039ad5a72b6
+      STORE_PRODUCER: '52675927454'
+      STORE_ATTEMPT: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.STORE_SOURCE }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+      - name: Verify the three original ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$STORE_SOURCE"
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          root="$RUNNER_TEMP/store-13"
+          mkdir -p "$root/official" "$root/evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STORE_PRODUCER" > "$root/evidence/producer.json"
+          jq -e --arg sha "$STORE_SOURCE" --argjson attempt "$STORE_ATTEMPT" \
+            '.head_sha == $sha and .run_attempt == $attempt' "$root/evidence/producer.json" >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$STORE_PRODUCER/artifacts?per_page=100" \
+            | jq -s '[.[].artifacts[]]' > "$root/artifacts.json"
+          suffix="$STORE_PRODUCER-$STORE_ATTEMPT"
+          for item in "native:native-cli-linux-local-$suffix" \
+            "runtime:actql-distribution-runtime-$suffix-$STORE_SOURCE" \
+            "node:actql-client-packages-$suffix-$STORE_SOURCE"; do
+            IFS=: read -r kind name <<< "$item"
+            meta="$root/evidence/$kind.json"
+            jq -e --arg name "$name" --arg sha "$STORE_SOURCE" --argjson run "$STORE_PRODUCER" \
+              '[.[] | select(.name == $name and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $sha)] |
+              if length == 1 then .[0] else error("Expected exactly one original artifact: " + $name) end' \
+              "$root/artifacts.json" > "$meta"
+            id="$(jq -er '.id | numbers' "$meta")"
+            digest="$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$")) | sub("^sha256:"; "")' "$meta")"
+            zip="$root/official/$kind.zip"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$zip"
+            printf '%s  %s\n' "$digest" "$zip" | sha256sum --check
+            unzip -q "$zip" -d "$root/official/$kind"
+          done
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Install and verify the original Linux CLI and SDK
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/store-13"
+          official="$root/official"
+          consumer="$root/consumer"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          jq -e --arg sha "$STORE_SOURCE" '.sourceSha == $sha' "$official/native/release/release.json" >/dev/null
+          jq -e --arg sha "$STORE_SOURCE" '.revision == $sha' "$official/node/packed-client-packages.json" >/dev/null
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$official/node"/*.tgz "$official/native/release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+          cli="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          local_node="$consumer/node_modules/@actql/local-node"
+          abi="_build/js/release/build/client_values_host_abi/client_values_host_abi.js"
+          native_manifest="$official/native/release/release.json"
+          native_binary="$(jq -er '.artifacts[] | select(.platform == "linux-x64-gnu") | .binarySha256' "$native_manifest")"
+          native_runtime="$(jq -er '.artifacts[] | select(.platform == "linux-x64-gnu") | .localRuntime.sha256' "$native_manifest")"
+          sdk_abi="$(jq -er --arg abi "packages/local-node/$abi" '.[$abi]' "$official/runtime/_build/prepack-linked-runtimes.json")"
+          printf '%s  %s\n' \
+            "$native_binary" "$cli/bin/actql-native-client" \
+            "$native_runtime" "$local_node/_build/local-runtime/local-runtime.json" \
+            "$sdk_abi" "$local_node/$abi" | tee "$root/evidence/installed.sha256" | sha256sum --check
+          jq -e --arg sha "$STORE_SOURCE" --arg binary "$native_binary" --arg runtime "$native_runtime" \
+            '.sourceSha == $sha and .binarySha256 == $binary and .localRuntime.sha256 == $runtime' \
+            "$local_node/_build/local-runtime/artifact.json" >/dev/null
+      - name: Exercise the four existing STORE selections in order
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/store-13"
+          consumer="$root/consumer"
+          failed=0
+          for selection in sdk-listing-publication-capacity cli-101 sdk-101 claim-recovery; do
+            work="$root/$selection"
+            output="$root/evidence/$selection"
+            mkdir "$work" "$output"
+            status=0
+            TMPDIR="$work" node scripts/test-installed-local-source-interop.mjs "$consumer" \
+              "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$STORE_SOURCE" \
+              "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" \
+              --project-file-store "$selection" > "$output/test.log" 2>&1 || status=$?
+            printf '%s\t%s\n' "$selection" "$status" | tee -a "$root/evidence/status.tsv"
+            for report in "$work"/actql-installed-source-interop-*/report.json; do
+              if test -f "$report"; then cp "$report" "$output/report.json"; fi
+            done
+            if [ "$status" -ne 0 ]; then failed=1; fi
+          done
+          exit "$failed"
+      - name: Preserve the fixed-version STORE reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: store-13-fixed-2058e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/store-13/evidence
+          if-no-files-found: error
+          retention-days: 7
+
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'focused-store-13-consumer' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
