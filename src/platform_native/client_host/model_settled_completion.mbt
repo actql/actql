@@ -1332,9 +1332,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           outline,
           configured,
           cause => issue(ResumeHttp(cause)),
-          replay_occurrence=occurrence => {
-            settled.replays_occurrence(occurrence)
-          },
+          replay_occurrence=occurrence => settled.replays_occurrence(occurrence),
           registered=registered.map(select => (runtime, select)),
         ) {
         Ok(plan) => plan
@@ -1376,7 +1374,10 @@ fn NativeModelRecoveryInventory::select_completion_http_settings(
     ArrayView[LocalModelHttpInstallationSettings],
     NativeClientModelHttpIssue,
   ],
-) -> Result[ArrayView[LocalModelHttpInstallationSettings], NativeClientModelHttpIssue] {
+) -> Result[
+  ArrayView[LocalModelHttpInstallationSettings],
+  NativeClientModelHttpIssue,
+] {
   if captured == tasks && self.is_complete() {
     return recorded()
   }
