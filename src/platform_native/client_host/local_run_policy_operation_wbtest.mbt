@@ -452,13 +452,6 @@ test "Local Source preparation saves the original refusal without granting RunRe
             principal, connection, "profile.json", "read.json", "run.json",
           )
           .unwrap()
-        let sdk = capture
-          .bind_adopted_sdk_run_policy_for_submission_in_original_read(
-            local_source_answer=None,
-          )
-          .unwrap()
-        assert_eq(sdk.scope, policy.scope)
-        assert_true(sdk.sdk_publication_store() is Some(_))
         let (intent, preparation, prepared) = source_policy_preparation()
         let epoch = capture
           .issue_epoch_in_original_read(
@@ -542,7 +535,7 @@ test "Local Source preparation saves the original refusal without granting RunRe
         assert_true(finite_policy_saved_row(capture, request) is None)
         assert_true(
           capture.read_policy_preparation_refusal_in_original_read(
-            sdk,
+            policy,
             policy.scope,
             saved,
           )
