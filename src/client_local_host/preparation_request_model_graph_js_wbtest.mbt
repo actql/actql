@@ -2991,6 +2991,7 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
         graph_set[0],
         f.contracts,
         None,
+        [],
         whole_sources=[],
       )
       let previous = @execution.generated_sequence_requirements(

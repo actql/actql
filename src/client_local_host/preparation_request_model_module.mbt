@@ -360,6 +360,7 @@ fn[I] construct_request_model_input(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
+  captures : Array[ClientInstalledCaptureCapacity],
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
@@ -377,6 +378,7 @@ fn[I] construct_request_model_input(
     graph,
     contracts,
     query_time,
+    captures,
     whole_sources~,
   )
 }
@@ -400,6 +402,7 @@ fn lower_request_model_component(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
+  captures : Array[ClientInstalledCaptureCapacity],
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity],
 ) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   guard graph.serialization is None else { raise Installed(Unsupported) }
@@ -448,7 +451,7 @@ fn lower_request_model_component(
         infer_suffix=Some((task, step)),
         query_time=query_time.map(original => (original, request)),
         compute_rows=Some(
-          installed_capture_rows(prepared, dag, [], whole_sources),
+          installed_capture_rows(prepared, dag, captures, whole_sources),
         ),
         complete_input_rows=None,
       ) {
@@ -575,6 +578,7 @@ pub fn[I] prepare_request_model_source_free_module(
           compilation.infers[0],
           contracts,
           query_time,
+          [],
           whole_sources=[],
         ) catch {
           issue => return Err(issue)
@@ -592,6 +596,7 @@ pub fn[I] prepare_request_model_source_free_module(
             graph,
             contracts,
             query_time,
+            [],
             whole_sources=[],
           ) catch {
             issue => return Err(issue)
@@ -1018,48 +1023,6 @@ pub fn[I] prepare_request_model_capture_module(
       ) catch {
         issue => return Err(issue)
       }
-      // Lower the actual Model input once before its provider factory. This
-      // pure output coexists with module/configuration and remains on that
-      // same original. Pass the bound invocation, never sample another clock.
-      let mut input_prefix = None
-      let mut input_suffix = None
-      let mut component_inputs = None
-      if components_factory is Some(_) {
-        let inputs = []
-        for graph in compilation.infers {
-          let original = construct_request_model_input(
-            owner,
-            input,
-            prepared,
-            request,
-            graph,
-            contracts,
-            query_time,
-            whole_sources~,
-          ) catch {
-            issue => return Err(issue)
-          }
-          inputs.push(original)
-        }
-        component_inputs = Some(inputs)
-      }
-      if input_calls > 0L {
-        let (prefix, suffix) = lower_request_model_component(
-          prepared,
-          request,
-          model,
-          contracts,
-          query_time,
-          whole_sources~,
-        ) catch {
-          issue => return Err(issue)
-        }
-        input_prefix = Some(prefix)
-        input_suffix = suffix
-      }
-      if component_factory is Some(_) && input_prefix is None {
-        return Err(Installed(Unsupported))
-      }
       let terminal_content = match content {
         None => None
         Some((component, ports, demand)) => {
@@ -1195,6 +1158,50 @@ pub fn[I] prepare_request_model_capture_module(
           Some(value) => value
         }
         captures.push(capacity)
+      }
+      // Lower the actual Model input once before its provider factory. This
+      // pure output borrows the acquisition inventory just selected on the
+      // same Request. Pass the bound invocation without sampling its clock.
+      let mut input_prefix = None
+      let mut input_suffix = None
+      let mut component_inputs = None
+      if components_factory is Some(_) {
+        let inputs = []
+        for graph in compilation.infers {
+          let original = construct_request_model_input(
+            owner,
+            input,
+            prepared,
+            request,
+            graph,
+            contracts,
+            query_time,
+            captures,
+            whole_sources~,
+          ) catch {
+            issue => return Err(issue)
+          }
+          inputs.push(original)
+        }
+        component_inputs = Some(inputs)
+      }
+      if input_calls > 0L {
+        let (prefix, suffix) = lower_request_model_component(
+          prepared,
+          request,
+          model,
+          contracts,
+          query_time,
+          captures,
+          whole_sources~,
+        ) catch {
+          issue => return Err(issue)
+        }
+        input_prefix = Some(prefix)
+        input_suffix = suffix
+      }
+      if component_factory is Some(_) && input_prefix is None {
+        return Err(Installed(Unsupported))
       }
       if registered {
         guard request_local_query_finished_writer_bytes() is Some(writers) &&

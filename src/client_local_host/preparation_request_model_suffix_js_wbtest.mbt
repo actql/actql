@@ -30,6 +30,7 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     f.graph,
     f.contracts,
     None,
+    [],
     whole_sources=[source],
   )
   let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
@@ -52,4 +53,69 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
+test "Query Model suffix keeps the admitted Compute domain and the original Source guard" {
+  let loader = publication_test_loader(publication_test_url())
+  let query = capture_parent_contract(loader, "actql-query-acquisition.json")
+  let evidence = capture_parent_contract(
+    loader, "actql-query-process-evidence.json",
+  )
+  for bound in [101, 32] {
+    let f = request_serialized_model_fixture(
+      single_capture=true,
+      serialized=false,
+      nonterminal=true,
+      authored=Some(whole_model_filter_document()),
+    )
+    let registration = registered_query_source_fixture(
+      f.declaration.unwrap().views[0].source_ref,
+      query,
+      evidence,
+    )
+    let original = prepare_request_model_capture_module(
+      f.parent,
+      f.input,
+      f.request,
+      f.compiled,
+      f.definition,
+      f.compilation,
+      [],
+      query,
+      evidence,
+      [4096L],
+      [2048L],
+      f.contracts,
+      true,
+      0,
+      _ => [],
+      registered_source=Some({
+        ..registration,
+        rows: { ..registration.rows, max_rows: bound, },
+      }),
+    )
+    guard original.captures is [capture] else {
+      fail("expected the original Query capture")
+    }
+    assert_eq(
+      @planning.query_requirement_guards(capture.requirement).max_rows,
+      bound,
+    )
+    let suffix = prepared_request_model_input_suffix(original).unwrap().unwrap()
+    let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
+      f.occurrence,
+    )
+    let requirements = @execution.generated_sequence_requirements(suffix, 100).unwrap()
+    let outcome_filter = @lower.sequence_requirements_fragment_for_step(
+      requirements,
+      infer + 1,
+    ).unwrap()
+    if bound == 101 {
+      assert_eq(Int64::min(outcome_filter.logical.max_input_rows, 101L), 101L)
+    }
+    assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+    abort_request_preparation_after_cleanup(f.parent).unwrap()
+    assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+  }
 }
