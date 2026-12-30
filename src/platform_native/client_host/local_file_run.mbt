@@ -850,7 +850,9 @@ pub fn NativeLocalFileRun::model_recovery(
 
 ///|
 pub fn NativeLocalFileRun::has_work(self : Self) -> Bool {
-  self.work is Some(_) || self.failure is Some(_)
+  self.work is Some(_) ||
+  self.failure is Some(_) ||
+  self.acquisition_failure is Some({ managed_return: None, .. })
 }
 
 ///|
@@ -952,21 +954,19 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
       return false
     }
     self.work = None
-    retire_late_source_acquisition(self.acquisition_failure)
   }
   if self.failure is Some(failure) {
     if !failure.close() {
       return false
     }
     self.failure = None
-    retire_late_source_acquisition(self.acquisition_failure)
   }
   self.sources = None
   self.compute = None
   self.dispatch = None
   self.model_recovery = None
   self.model_content = None
-  true
+  retire_late_source_acquisition(self.acquisition_failure)
 }
 
 ///|

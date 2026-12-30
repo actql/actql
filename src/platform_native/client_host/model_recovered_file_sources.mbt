@@ -1145,6 +1145,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           reference,
           reads.compiled,
           clock,
+          model_reads=if stopped.start is FirstValuesStart(_) {
+            Some(reads)
+          } else {
+            None
+          },
         )
         return if stopped.cancel_only {
           Err(failure.issue())

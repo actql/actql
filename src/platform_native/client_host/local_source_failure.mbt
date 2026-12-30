@@ -474,6 +474,7 @@ priv struct NativeLocalFailedSourceWork {
 ///|
 struct NativeLocalSourceAcquisitionFailure {
   managed : @local.ClientInstalledManagedRun
+  model_reads : NativeLocalModelReadOwnership?
   mut managed_return : Result[Unit, @local.ClientInstalledManagedRunIssue]?
   finish : (Result[Unit, @local.ClientInstalledManagedRunIssue]) -> Bool
 }
@@ -481,12 +482,21 @@ struct NativeLocalSourceAcquisitionFailure {
 ///|
 fn retire_late_source_acquisition(
   pending : NativeLocalSourceAcquisitionFailure?,
-) -> Unit {
-  if pending is Some(failure) {
-    failure.managed_return = Some(
-      @local.retire_installed_managed_run(failure.managed),
-    )
+) -> Bool {
+  guard pending is Some(failure) && failure.managed_return is None else {
+    return true
   }
+  // The Model scopes were admitted before the first Source read. They still
+  // own the preparation census after the File and Model children return.
+  if failure.model_reads is Some(reads) &&
+    !(@local.quiesce_installed_managed_run(failure.managed) is Ok(_) &&
+    reads.close() is Ok(true)) {
+    return false
+  }
+  failure.managed_return = Some(
+    @local.retire_installed_managed_run(failure.managed),
+  )
+  true
 }
 
 ///|
@@ -520,11 +530,18 @@ fn NativeLocalFileRun::retain_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
+  model_reads~ : NativeLocalModelReadOwnership? = None,
 ) -> Unit {
   if failed.failed_acquisition is Some(source) {
     self.acquisition_failure = Some(
       operation.receiver.capture.defer_late_source_failure(
-        operation, source, publisher, reference, compiled, now,
+        operation,
+        source,
+        publisher,
+        reference,
+        compiled,
+        now,
+        model_reads~,
       ),
     )
     failed.failed_acquisition = None
@@ -542,6 +559,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
+  model_reads~ : NativeLocalModelReadOwnership? = None,
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
@@ -587,7 +605,7 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
     }
     recorded is Ok(_)
   }
-  { managed: source.managed, managed_return: None, finish, }
+  { managed: source.managed, model_reads, managed_return: None, finish, }
 }
 
 ///|
