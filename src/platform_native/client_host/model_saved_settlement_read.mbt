@@ -137,12 +137,11 @@ fn NativeLocalJournalCapture::read_saved_failure_scope(
       is Some(location) else {
       return Err(CustodyLost)
     }
-    let receipt : @host.ClientModelCapturedInputReceipt = {
-      owner_id: "model-" + run_id,
+    let receipt = @host.client_model_captured_input_receipt_from_cid(
       run_id,
-      run_definition_cid: definition_cid,
-      cid: location.input_cid,
-    }
+      definition_cid,
+      location.input_cid,
+    )
     current()
     .bind(_ => {
       read

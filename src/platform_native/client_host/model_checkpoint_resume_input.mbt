@@ -205,19 +205,19 @@ fn read_completed_model_scopes(
   }
   let receipt = input.receipt
   let reads = operations.reads
-  let row = match
-    (reads.read_bounded)(
-      "client_model_call_scopes",
+  let (revision, body) = match
+    read_native_model_captured_input_scope_index(
+      reads,
       receipt.run_definition_cid,
-      @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
+    Ok(Some(value)) => value
+    Ok(None) => return Err(Physical(@sqlite.NotFound))
+    Err(issue) => return Err(issue)
   }
   let active_scope = @publication.model_invocation_scope_cid(input.scope)
-  guard @model.read_model_scope_index(row.revision, row.body) is Some(index) &&
+  guard @model.read_model_scope_index(revision, body) is Some(index) &&
     index.length() == preceding.length() + 1 &&
-    fund(row.body.length(), index.length() * 4, 2) else {
+    fund(body.length(), index.length() * 4, 2) else {
     return Err(CustodyLost)
   }
   let previous = with_saved_model_read(store, operations.publication_read, read => {
@@ -233,7 +233,11 @@ fn read_completed_model_scopes(
       if !current() {
         return Err(AuthorizationDenied)
       }
-      let original = { ..receipt, cid: location.input_cid, }
+      let original = @host.client_model_captured_input_receipt_from_cid(
+        receipt.run_id,
+        receipt.run_definition_cid,
+        location.input_cid,
+      )
       let bytes = match
         read.read_model_captured_input(original, crypto, key, bytes => {
           fund_physical(retained + bytes)

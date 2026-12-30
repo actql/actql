@@ -504,6 +504,13 @@ test "a later Model Checkpoint retains the resumed empty predecessor input" {
   assert_eq(after.input_cid, following.input_cid)
   assert_eq(third.scope_cid, delegated.scope_cid)
   assert_eq(third.input_cid, delegated.input_cid)
+  let restored_middle = @host.client_model_captured_input_receipt_from_cid(
+    middle.run_id,
+    middle.run_definition_cid,
+    after.input_cid,
+  )
+  assert_eq(restored_middle.owner_id, middle.owner_id)
+  assert_eq(restored_middle.aad(), middle.aad())
   let empty = empty_model_scope_completion_key(middle, following.scope_cid)
   let retained : @sqlite.NativeJournalValue = {
     revision: 0L,
@@ -517,11 +524,12 @@ test "a later Model Checkpoint retains the resumed empty predecessor input" {
     }
   }
   assert_true(
-    require_empty_model_scope_completion(middle, after.scope_cid, read, (
-      _,
-      _,
-      _,
-    ) => true)
+    require_empty_model_scope_completion(
+      restored_middle,
+      after.scope_cid,
+      read,
+      (_, _, _) => true,
+    )
     is Ok(_),
   )
   assert_true(

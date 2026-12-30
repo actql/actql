@@ -18,12 +18,22 @@ pub fn client_model_captured_input_receipt(
   run_definition_cid : String,
   body : Bytes,
 ) -> ClientModelCapturedInputReceipt {
-  {
-    owner_id: "model-" + run_id,
-    cid: "sha256:" + @sha.hex(body),
+  client_model_captured_input_receipt_from_cid(
     run_id,
     run_definition_cid,
-  }
+    "sha256:" + @sha.hex(body),
+  )
+}
+
+///|
+/// Project the Store address from the admitted Run and its captured-input CID.
+/// The Store Read still authenticates the selected holding and its contents.
+pub fn client_model_captured_input_receipt_from_cid(
+  run_id : String,
+  run_definition_cid : String,
+  cid : String,
+) -> ClientModelCapturedInputReceipt {
+  { owner_id: "model-" + run_id, cid, run_id, run_definition_cid, }
 }
 
 ///|

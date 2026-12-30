@@ -1722,6 +1722,8 @@ pub fn client_model_captured_input_key(String, String) -> String
 
 pub fn client_model_captured_input_receipt(String, String, Bytes) -> ClientModelCapturedInputReceipt
 
+pub fn client_model_captured_input_receipt_from_cid(String, String, String) -> ClientModelCapturedInputReceipt
+
 pub fn client_model_checkpoint_deadline(String, ClientModelCheckpointLimits) -> String?
 
 pub fn client_model_checkpoint_limits(checkpoint_ttl_ms? : Int64, max_review_bytes? : Int32) -> ClientModelCheckpointLimits?

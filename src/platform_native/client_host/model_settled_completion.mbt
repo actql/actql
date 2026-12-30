@@ -455,19 +455,15 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             })
           }
           let index = match
-            (reads.read_bounded)(
-              "client_model_call_scopes",
-              definition_cid,
-              @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
-            ) {
-            Ok(value) => value
-            Err(@sqlite.NotFound) if settled_only => return Ok(None)
-            Err(@sqlite.NotFound) => return recover_without_settlement()
-            Err(issue) => return Err(Physical(issue))
+            read_native_model_captured_input_scope_index(reads, definition_cid) {
+            Ok(Some(value)) => value
+            Ok(None) if settled_only => return Ok(None)
+            Ok(None) => return recover_without_settlement()
+            Err(issue) => return Err(issue)
           }
-          guard @model.read_model_scope_index(index.revision, index.body)
-            is Some(locations) &&
-            fund(index.body.length(), locations.length() * 4, 2) else {
+          let (revision, body) = index
+          guard @model.read_model_scope_index(revision, body) is Some(locations) &&
+            fund(body.length(), locations.length() * 4, 2) else {
             return Ok(None)
           }
           let saved = @host.read_client_settled_model_preparation(
@@ -518,12 +514,11 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           let mut overrun = None
           let at = (request.clock)()
           for location in locations {
-            let receipt : @host.ClientModelCapturedInputReceipt = {
-              owner_id: "model-" + run_id,
+            let receipt = @host.client_model_captured_input_receipt_from_cid(
               run_id,
-              run_definition_cid: definition_cid,
-              cid: location.input_cid,
-            }
+              definition_cid,
+              location.input_cid,
+            )
             let captured = with_saved_model_read(
               request.store,
               operations.publication_read,
