@@ -78,10 +78,30 @@ test "shared original Mock keeps the same larger Run Ledger and typed result wit
 test "shared original Mock retains its wire ceiling without physical transfer uncertainty" {
   let calls = Ref(0)
   let sibling : Ref[@resources.CapacityReservation?] = Ref(None)
+  // Canonical {"text":"…"} has a fixed 11-byte envelope. Each x is one byte.
+  let input_at_ceiling = infer_fixture_program.replace(
+    old="\"text\":\"hello\"",
+    new="\"text\":\"" + "x".repeat(989) + "\"",
+  )
+  // The transfer ledger is one byte below the previous request + response
+  // reservation. The installed Mock has no physical transport to reserve.
+  let purpose = {
+    ..standard_limits().model.ledger,
+    attempts: 4,
+    transfer_bytes: 66535L,
+  }
   let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
     calls,
+    document=input_at_ceiling,
     shared_parent=Some(shared_mock_test_parent()),
     shared_sibling=Some(sibling),
+    purpose_ledger=Some(purpose),
+  )
+  assert_eq(active.limits.model.max_request_bytes, 1000L)
+  assert_eq(active.limits.model.max_response_bytes, 65536L)
+  assert_eq(
+    @model.model_execution_prepared_request_bytes(active.model.unwrap(), 0),
+    Some(1000L),
   )
   let work = match fixture_finish(active, initial_work=active.work) {
     Settling(_, work~) => work
@@ -91,9 +111,7 @@ test "shared original Mock retains its wire ceiling without physical transfer un
   assert_eq(@resources.ledger_usage(ledger).attempts, 1)
   assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).uncertain_transfer_bytes, 0L)
-  // The original request/response ceiling remains reserved until cleanup;
-  // knowing this implementation performs no I/O is not early retirement.
-  assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 66536L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 0L)
   assert_true(
     @model.acknowledge_model_call_settlement(call_settlement(active).unwrap()),
   )
@@ -108,6 +126,33 @@ test "shared original Mock retains its wire ceiling without physical transfer un
   )
   assert_eq(@resources.ledger_usage(ledger).uncertain_transfer_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 0L)
+
+  let input_above_ceiling = infer_fixture_program.replace(
+    old="\"text\":\"hello\"",
+    new="\"text\":\"" + "x".repeat(990) + "\"",
+  )
+  let short_calls = Ref(0)
+  let (short, short_installation, short_profile, short_read, short_ledger, _, _) = original_mock_fixture(
+    short_calls,
+    document=input_above_ceiling,
+    shared_parent=Some(shared_mock_test_parent()),
+    shared_sibling=Some(sibling),
+    purpose_ledger=Some(purpose),
+    expected_prefix_issue=Some(issue => issue is @model.RequestLimit),
+  )
+  assert_eq(short_calls.val, 0)
+  assert_eq(@resources.ledger_usage(short_ledger).attempts, 0)
+  assert_eq(@resources.ledger_usage(short_ledger).reserved_transfer_bytes, 0L)
+  assert_true(short.phase is Terminal)
+  assert_true(capture(short) is None)
+  shared_mock_test_finish(
+    short,
+    short_installation,
+    short_profile,
+    short_read,
+    short_ledger,
+    sibling.val.unwrap(),
+  )
 }
 
 ///|
@@ -144,19 +189,13 @@ test "shared original Mock preserves Unknown entry without inventing physical tr
 }
 
 ///|
-test "shared original Mock preserves Model attempts wire and retention caps despite larger Run capacity" {
+test "shared original Mock preserves Model attempts and retention caps despite larger Run capacity" {
   let base = standard_limits().model.ledger
   for
     (purpose, issue) in [
       (
         { ..base, attempts: 0, transfer_bytes: 133072L, },
         @resources.AttemptLimit,
-      ),
-      (
-        // The unchanged fixture Host caps request bytes at 1000; response
-        // bounds remain 65536. This is one byte below their actual sum.
-        { ..base, attempts: 4, transfer_bytes: 66535L, },
-        @resources.TransferLimit,
       ),
       (
         { ..base, attempts: 4, transfer_bytes: 133072L, retained_bytes: 100L, },
@@ -170,7 +209,9 @@ test "shared original Mock preserves Model attempts wire and retention caps desp
       shared_parent=Some(shared_mock_test_parent()),
       shared_sibling=Some(sibling),
       purpose_ledger=Some(purpose),
-      expected_purpose_issue=Some(issue),
+      expected_prefix_issue=Some(failure => {
+        failure is @model.Ledger(ledger_issue) && ledger_issue == issue
+      }),
     )
     assert_eq(calls.val, 0)
     assert_eq(@resources.ledger_usage(ledger).attempts, 0)

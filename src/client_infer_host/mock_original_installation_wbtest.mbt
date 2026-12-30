@@ -8,7 +8,7 @@ fn original_mock_fixture(
   shared_parent~ : @resources.LedgerLimits? = None,
   shared_sibling~ : Ref[@resources.CapacityReservation?]? = None,
   purpose_ledger~ : @resources.LedgerLimits? = None,
-  expected_purpose_issue~ : @resources.LedgerIssue? = None,
+  expected_prefix_issue~ : ((@model.ModelExecutionIssue) -> Bool)? = None,
   restored_input~ : Bool = false,
   deferred_answers~ : Bool = false,
   restored_custody~ : () -> Bool = () => true,
@@ -292,11 +292,11 @@ fn original_mock_fixture(
   bind_egress_admission(active, egress).unwrap()
   let prefix_work = match fixture_finish(active) {
     Waiting(work~) => {
-      assert_true(expected_purpose_issue is None)
+      assert_true(expected_prefix_issue is None)
       work
     }
-    Failed(Model(@model.Ledger(issue)), ..) if expected_purpose_issue ==
-      Some(issue) =>
+    Failed(Model(issue), ..) if expected_prefix_issue is Some(matches) &&
+      matches(issue) =>
       return (
         active,
         installation,
