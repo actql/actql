@@ -64,7 +64,11 @@ pub fn startup_image_file_specifier(String) -> Bool
 
 pub fn startup_image_module_format(String, (String) -> String) -> String
 
+pub fn startup_package_edge_index(Int32, @startup.StartupPackageEdge, (Int32) -> String) -> Int32
+
 pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
+
+pub fn validate_startup_package_coverage(Int32, (Int32) -> Bool, (Int32) -> String, (Int32) -> FixedArray[@startup.StartupPackageEdge], @startup.StartupPackageEdge?, FixedArray[@startup.StartupPackageEdge]?) -> Bool
 
 pub fn validate_startup_registered_sdk_routes(String, FixedArray[@startup.StartupRegisteredSdkRoute]) -> Bool
 

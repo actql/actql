@@ -27,6 +27,7 @@ const field = (value: unknown, name: PropertyKey): unknown => {
 };
 type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
+type StartupPackageEdge = Readonly<{name: string; index: () => number; local_link: () => boolean}>;
 type ImagePolicy = Readonly<{
   startup_files_platform(os: string, arch: string): string;
   startup_registered_sdk_route_budget(registrations: number, usedRoutes: number): number;
@@ -44,6 +45,10 @@ type ImagePolicy = Readonly<{
   }, hasSlot: (slot: string) => boolean, readSlot: (slot: string) => {
     name: string | undefined; version: () => string;
   }): boolean;
+  startup_package_edge_index(count: number, edge: StartupPackageEdge, packageName: (index: number) => string): number;
+  validate_startup_package_coverage(count: number, captured: (index: number) => boolean,
+    packageName: (index: number) => string, dependencies: (index: number) => readonly StartupPackageEdge[],
+    unloadedSdk?: StartupPackageEdge, publicNode?: readonly StartupPackageEdge[]): boolean;
   concrete_startup_image_path(path: string): boolean;
   startup_image_dependency_name(specifier: string): string;
   startup_image_file_specifier(specifier: string): boolean;

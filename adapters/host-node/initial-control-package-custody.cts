@@ -156,6 +156,17 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
     apply(mapSet, manifests, [directory, manifest]);
     return {manifest, representation};
   }
+  function packageName(entry: unknown) {
+    const name = own(entry, 'name');
+    if (typeof name !== 'string') fail('InvalidInitialControlPackageImage');
+    return name;
+  }
+  function packageEdge(binding: unknown) {
+    return {name: packageName(binding), index() {
+      const index = own(binding, 'package');
+      return integer(index) ? index : -1;
+    }, local_link: () => own(binding, 'local') === true};
+  }
   const local = captureGroup(root, images, '@actql/local-node', optionalField(inventory, 'localVersion'),
     optionalField(inventory, 'localReleaseVersion'));
   function resolvePackage(name: string, from: string): string {
@@ -222,12 +233,12 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
   }
   function captureDependency(binding: unknown, from: string, importer: string | undefined,
     graph = packages, actual = actualPackages, external = false, append = true): string {
-    const name = own(binding, 'name'), index = own(binding, 'package');
-    if (typeof name !== 'string' || !integer(index) || index < 0 || index >= graph.length) {
-      fail('InvalidInitialControlPackageImage');
-    }
+    const edge = packageEdge(binding);
+    const index = initialControlImagePolicy().startup_package_edge_index(graph.length, edge,
+      item => packageName(graph[item]));
+    if (index < 0) fail('InvalidInitialControlPackageImage');
+    const {name} = edge;
     const selected = graph[index];
-    if (own(selected, 'name') !== name) fail('InvalidInitialControlPackageImage');
     const directory = resolvePackage(name, from);
     if (importer !== undefined) bindEdge(importer, name, directory, append);
     const previous = actual[index];
@@ -301,48 +312,23 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
   } else if (optional !== null || optionalCoverage !== 'absent' && optionalCoverage !== 'unprepared') {
     fail('InvalidInitialControlPackageImage');
   }
-  const unselectedPackages = new NativeSet<number>();
-  function markUnselected(binding: unknown) {
-    const name = own(binding, 'name');
-    const index = own(binding, 'package');
-    if (!integer(index) || index < 0 || index >= packages.length ||
-        own(packages[index], 'name') !== name) fail('InvalidInitialControlPackageImage');
-    if (apply(setHas, unselectedPackages, [index])) return;
-    apply(setAdd, unselectedPackages, [index]);
-    const children = own(packages[index], 'dependencies');
-    if (!array(children)) fail('InvalidInitialControlPackageImage');
-    for (let item = 0; item < children.length; item++) {
-      const child = children[item];
-      if (name === sdkPackage && own(child, 'name') === '@actql/local-node') {
-        if (own(child, 'local') !== true) fail('InvalidInitialControlPackageImage');
-      } else markUnselected(child);
-    }
-  }
-  if (!bundled && optionalCoverage === 'prepared') markUnselected({name: sdkPackage, package: optional});
+  let publicDependencies;
   if (publicNodeCoverage === 'prepared') {
     if (own(publicNode, 'name') !== '@actql/node') fail('InvalidInitialControlPackageImage');
     const next = own(publicNode, 'dependencies');
     if (!array(next)) fail('InvalidInitialControlPackageImage');
-    // Validate the unloaded Node facade's graph without acquiring its Sources.
-    let localBound = false;
-    function markPublicDependency(binding: unknown) {
-      if (own(binding, 'name') === '@actql/local-node') {
-        if (own(binding, 'local') !== true) fail('InvalidInitialControlPackageImage');
-        localBound = true;
-      } else markUnselected(binding);
-    }
-    for (let index = 0; index < next.length; index++) {
-      markPublicDependency(next[index]);
-    }
-    if (!localBound) fail('InvalidInitialControlPackageImage');
+    publicDependencies = next.map(packageEdge);
   } else if (publicNode !== null || publicNodeCoverage !== 'absent' && publicNodeCoverage !== 'unprepared') {
     fail('InvalidInitialControlPackageImage');
   }
-  for (let index = 0; index < packages.length; index++) {
-    if (actualPackages[index] === undefined && !apply(setHas, unselectedPackages, [index])) {
-      fail('InvalidInitialControlPackageImage');
-    }
-  }
+  const complete = initialControlImagePolicy().validate_startup_package_coverage(packages.length,
+    index => actualPackages[index] !== undefined, index => packageName(packages[index]), index => {
+      const children = own(packages[index], 'dependencies');
+      if (!array(children)) fail('InvalidInitialControlPackageImage');
+      return children.map(packageEdge);
+    }, !bundled && optionalCoverage === 'prepared' ? packageEdge({name: sdkPackage, package: optional}) : undefined,
+    publicDependencies);
+  if (!complete) fail('InvalidInitialControlPackageImage');
   if (!apply(mapHas, mainSources, [hostModule]) || !apply(mapHas, mainSources, [localPublicModule])) {
     fail('InvalidInitialControlPackageImage');
   }
