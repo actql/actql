@@ -349,25 +349,38 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   let (principal, _) = request.subjects
   let operation = request.operation
   let expected = recovery.project_source_selection
-  let installed = match
-    journal.adopted_model_source_in_original_read(principal) {
-    Ok(value) => value
-    Err(issue) => return Err(WholeModelAdoption(issue))
-  }
-  let files = if installed is Some(sources) {
-    match
-      self.prepare_installed_declarations(journal, sources, principal, (
-        retained,
-        working,
-      ) => journal.fund_saved_result_read_metadata(retained, working)) {
-      Ok(value) => value
-      Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
+  fn retain_refusal(issue : NativeInstalledWholeModelResumeIssue) -> Unit {
+    if issue is WholeModelFile(file) &&
+      recovered_model_capacity_refusal(file) is Some(refusal) {
+      defer_recovered_source_reservation_refusal(
+        request, recovery, publication_original, refusal,
+      )
     }
-  } else {
-    None
   }
-  match
-    self.restore_model_project_in_original_read(
+  fn select() -> Result[
+    (NativeLocalModelSource, NativeLocalRequestSourceReaders),
+    NativeInstalledWholeModelResumeIssue,
+  ] {
+    let installed = match
+      journal.adopted_model_source_in_original_read(principal) {
+      Ok(value) => value
+      Err(issue) => return Err(WholeModelAdoption(issue))
+    }
+    let files = if installed is Some(sources) {
+      match
+        self.prepare_installed_declarations(journal, sources, principal, (
+          retained,
+          working,
+        ) => journal.fund_saved_result_read_metadata(retained, working)) {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(WholeModelFile(RecoveredFilePreparation(issue)))
+      }
+    } else {
+      None
+    }
+    self
+    .restore_model_project_in_original_read(
       journal,
       expected,
       files,
@@ -376,27 +389,31 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       project_files,
       project_workspace,
       () => journal.adopted_operator_environment_in_original_read(),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let selected = self
-    .input_catalog(
-      files,
-      self.recovered_request_sites(
-        site.filter(_ => {
-          installed.bind(sources => sources.https_site()) is Some(_)
-        }),
-      ),
-      installed,
     )
-    .recovered_model_inputs(recovery.plan.compiled.owner)
+    .bind(_ => {
+      self
+      .input_catalog(
+        files,
+        self.recovered_request_sites(
+          site.filter(_ => {
+            installed.bind(sources => sources.https_site()) is Some(_)
+          }),
+        ),
+        installed,
+      )
+      .recovered_model_inputs(recovery.plan.compiled.owner)
+    })
     .bind(input => {
       verify_recovered_project_selection(
         expected,
         self.selected_project_model_source(Some(input.0)),
       ).map(_ => input)
     })
+  }
+  let selected = select().map_err(issue => {
+    retain_refusal(issue)
+    issue
+  })
   selected.bind(source => {
     operation
     .enter_business_from_original_read()
@@ -414,23 +431,16 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       operation.finish_original_business(
         admitted,
         issue => WholeModelStore(issue),
-        on_return=() => {
-          if admitted is Err(WholeModelFile(issue)) &&
-            recovered_model_capacity_refusal(issue) is Some(refusal) {
-            defer_recovered_source_reservation_refusal(
-              request, recovery, publication_original, refusal,
-            )
-          }
-        },
+        on_return=() => if admitted is Err(issue) { retain_refusal(issue) },
       )
     })
   })
 }
 
 ///|
-// The signed claim and publisher still own the same returned Read. A failed
-// preparation reservation has no Model Entry of its own. The terminal
-// writer waits for Request return and rechecks the live claim and no Entry.
+// The recovered owner and publisher still own the same returned Read. A
+// failed Source reservation cannot enter a new Model call. The writer
+// rechecks the live owner, saved call inventory and physical return.
 fn[Input] defer_recovered_source_reservation_refusal(
   request : NativeOriginalModelResumeRequest[Input],
   recovery : NativeWholeModelRecovery,
@@ -443,7 +453,6 @@ fn[Input] defer_recovered_source_reservation_refusal(
   let (installation, sdk_policy) = publication_original
   let (principal, connection) = request.subjects
   guard receiver.run_stop_after_return is None &&
-    recovery.owner is CheckpointOwner(claim) &&
     journal.opening is JournalAcquired(host) &&
     host.bind_original_run_publisher(
       operation,
@@ -465,12 +474,16 @@ fn[Input] defer_recovered_source_reservation_refusal(
     binding: publisher.store_binding,
     clock: request.clock,
   })
+  let reference = match recovery.owner {
+    CheckpointOwner(claim) => claim.selected.reference()
+    SettledOwner(original) => original.submitted.reference
+  }
   if capture_returned_work_model_scopes(start, [], publisher) is Some(scopes) {
     journal.defer_returned_model_work_failure(
       operation,
       start,
       publisher,
-      claim.selected.reference(),
+      reference,
       @host.client_compiled_run_result_names(recovery.plan.compiled),
       scopes,
       SourceRefusal(refusal),

@@ -683,7 +683,9 @@ fn NativeLocalValuesExecutionPublicationIssue::captured_preparation(
 ) -> @native_publication.NativeCapturedRunPublicationPreparationIssue? {
   match self {
     Preparation(Prepare(Publication(original)))
-    | SourceSave(Prepare(CapturedPublication(original))) => Some(original)
+    | SourceSave(Prepare(CapturedPublication(original)))
+    | SourceWork(ModelContent(TerminalContentPublication(original)))
+    | TerminalContent(TerminalContentPublication(original)) => Some(original)
     _ => None
   }
 }
@@ -726,21 +728,41 @@ fn NativeLocalValuesExecutionPublicationIssue::confirmed_constructor_issue(
 fn original_publication_capacity_failure(
   issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
+  let issue : NativeLocalValuesExecutionPublicationIssue = match issue {
+    SourceWork(ModelContent(content)) => TerminalContent(content)
+    _ => issue
+  }
   match issue {
     TerminalContent(TerminalContentWorkspaceRefusal(issue)) =>
       return Some(original_values_terminal_failure(Execution(Driver(issue))))
-    TerminalContent(TerminalContentPlan(Ledger(ExecutionLimit))) =>
+    TerminalContent(
+      TerminalContentPlan(
+        Ledger(ExecutionLimit)
+        | Resource(Resource(ExecutionLimit)),
+      ),
+    ) =>
       return Some(
         ValuesCapacityExceeded(
           "Serializing the completed input exceeded the Run's execution_bytes limit",
         ),
       )
-    TerminalContent(TerminalContentPlan(Ledger(RetentionLimit))) =>
+    TerminalContent(
+      TerminalContentPlan(
+        Ledger(RetentionLimit)
+        | Resource(Resource(RetentionLimit)),
+      ),
+    ) =>
       return Some(
         ValuesCapacityExceeded(
           "Serializing the completed input exceeded the Run's retained_bytes limit",
         ),
       )
+    TerminalContent(
+      TerminalContentStore(
+        Database(CapacityExceeded)
+        | Filesystem(CapacityExceeded),
+      ),
+    ) => return Some(ResultStoreCapacityExceeded)
     SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))) =>
       return Some(
         ValuesCapacityExceeded(

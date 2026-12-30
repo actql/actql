@@ -369,9 +369,10 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     _ => return Ok(NoModelInputRefusal)
   }
   if refused is None {
-    // Only an entered execution/export selects this cleanup. A suspension,
-    // stale fence, or unacknowledged Journal operation is not its failure.
-    match failure.issue {
+    // A suspension, stale fence, or unacknowledged Journal operation is
+    // not a terminal failure. A scheduled Content refusal additionally
+    // needs the original unpublished holding returned before saving.
+    let terminal = match failure.issue {
       Execution(
         ModelApprovalPending(_)
         | Fenced
@@ -384,10 +385,24 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
           ),
         ),
       ) => return Ok(NoModelInputRefusal)
-      Execution(_) | Export(_) => ()
+      Execution(_) | Export(_) =>
+        original_values_terminal_failure(failure.issue)
+      Start(ModelContent(_) as issue) => {
+        guard self.terminal_content is Some(content) &&
+          original_publication_capacity_failure(SourceWork(issue))
+          is Some(reason) &&
+          return_unpublished_model_content(
+            operation,
+            content.custody,
+            retain_stage,
+          ) else {
+          return Ok(NoModelInputRefusal)
+        }
+        content.custody = None
+        reason
+      }
       _ => return Ok(NoModelInputRefusal)
     }
-    let terminal = original_values_terminal_failure(failure.issue)
     if terminal is UnclassifiedValuesFailure &&
       failure.issue is Execution(Driver(_)) {
       return Ok(NoModelInputRefusal)

@@ -219,6 +219,7 @@ test "published Content keeps its original Store available for terminal Journal 
   let authority = "sha256:" + "1".repeat(64)
   let holding = "sha256:" + "a".repeat(64)
   let (candidate, output) = content_component_test_backing(authority)
+  let (unpublished, other_output) = content_component_test_backing(authority)
   let request_limits : @resources.LedgerLimits = {
     planning_work: 32,
     attempts: 8,
@@ -277,7 +278,7 @@ test "published Content keeps its original Store available for terminal Journal 
         execution~,
       ).unwrap()
       defer route.close_checked().unwrap()
-      let (store, bridge, content) = capture
+      let (store, bridge, content, discarded) = capture
         .with_original_read(_ => {
           route.activate().unwrap()
           let bridge = route.sqlite_original().unwrap()
@@ -297,12 +298,49 @@ test "published Content keeps its original Store available for terminal Journal 
             .unwrap()
           content.persist_generated_backing(output).unwrap()
           content.confirm(4).unwrap()
-          (store, bridge, content)
+          let discarded = store
+            .prepare_generated_content_custody(
+              unpublished,
+              "sha256:" + "b".repeat(64),
+            )
+            .unwrap()
+          discarded.persist_generated_backing(other_output).unwrap()
+          discarded.confirm(4).unwrap()
+          (store, bridge, content, discarded)
         })
         .unwrap()
       assert_true(
         route.return_business_journal_route()
         is Err(OriginalResourceScopePending),
+      )
+      let (before_refusal, returned, events, sibling, abandoned, after_refusal) = capture
+        .with_original_read(_ => {
+          let before_refusal = store.capacity_usage().unwrap()
+          let events = []
+          let returned = return_unpublished_model_content(
+            route,
+            Some(discarded),
+            stage => events.push(stage),
+          )
+          (
+            before_refusal,
+            returned,
+            events,
+            content.matches_generated_confirmed(candidate),
+            !discarded.matches_generated_confirmed(unpublished),
+            store.capacity_usage().unwrap(),
+          )
+        })
+        .unwrap()
+      assert_eq(
+        (before_refusal.reserved_bytes, before_refusal.reserved_objects),
+        (36L, 2L),
+      )
+      assert_true(returned && sibling && abandoned)
+      assert_true(events is [AbandonedTerminalContent])
+      assert_eq(
+        (after_refusal.reserved_bytes, after_refusal.reserved_objects),
+        (18L, 1L),
       )
       return_terminal_content_generation(content, true, operation=Some(route)).unwrap()
       assert_true(route.receiver.ready)

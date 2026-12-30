@@ -343,6 +343,8 @@ test "Pure Result publication keeps the original refusal across Values and acqui
       let issues : Array[NativeLocalValuesExecutionPublicationIssue] = [
         Preparation(Prepare(Publication(captured))),
         SourceSave(Prepare(CapturedPublication(captured))),
+        TerminalContent(TerminalContentPublication(captured)),
+        SourceWork(ModelContent(TerminalContentPublication(captured))),
       ]
       for issue in issues {
         let failure = original_publication_capacity_failure(issue)
@@ -454,6 +456,16 @@ test "File Result capacity closes only a confirmed preparation refusal" {
         TerminalContent(TerminalContentPlan(Ledger(dimension))),
       )
       is Some(ValuesCapacityExceeded(_)),
+    )
+    assert_eq(
+      original_publication_capacity_failure(
+        SourceWork(
+          ModelContent(TerminalContentPlan(Resource(Resource(dimension)))),
+        ),
+      ).map(failure => failure.diagnostic()),
+      original_publication_capacity_failure(
+        TerminalContent(TerminalContentPlan(Ledger(dimension))),
+      ).map(failure => failure.diagnostic()),
     )
   }
   for

@@ -901,28 +901,34 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         retain~,
         returned_source_credentials=[],
       )
-    Err(TerminalContentPublication(issue)) =>
-      finish_failure(Preparation(Prepare(Publication(issue))))
     Err(issue) => {
-      let failure = NativeLocalValuesExecutionPublicationIssue::TerminalContent(
-        issue,
-      )
-      if custody is None &&
-        original_publication_capacity_failure(failure) is Some(confirmed) {
-        self.defer_returned_model_result_failure(
-          operation,
-          FirstValuesStart(work.start),
-          publisher,
-          reference,
-          run.compiled,
-          [],
-          confirmed,
-          Some(retain),
-          returned_source_credentials=[],
-        )
-        |> ignore
+      let failure : NativeLocalValuesExecutionPublicationIssue = match issue {
+        TerminalContentPublication(original) =>
+          Preparation(Prepare(Publication(original)))
+        _ => TerminalContent(issue)
       }
-      finish_failure(failure)
+      operation.finish_original_business(
+        Err(failure),
+        issue => BusinessReturn(issue),
+        on_return=() => {
+          retain(BusinessEntered(false))
+          if original_publication_capacity_failure(failure) is Some(confirmed) &&
+            return_unpublished_model_content(operation, custody, retain) {
+            self.defer_returned_model_result_failure(
+              operation,
+              FirstValuesStart(work.start),
+              publisher,
+              reference,
+              run.compiled,
+              [],
+              confirmed,
+              Some(retain),
+              returned_source_credentials=[],
+            )
+            |> ignore
+          }
+        },
+      )
     }
   }
 }

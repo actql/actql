@@ -130,6 +130,11 @@ fn NativeLocalScheduledContent::finish_model_generation(
   // Store construction alongside all currently live Model and Source data.
   match fund(capacity) {
     Ok(_) => ()
+    Err(
+      InstalledRun(
+        Resource(Resource(ExecutionLimit | RetentionLimit)) as limits,
+      ),
+    ) => return Err(ModelContent(TerminalContentPlan(limits)))
     Err(issue) => return Err(issue)
   }
   let (_, reference, available) = match
