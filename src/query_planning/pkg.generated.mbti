@@ -123,6 +123,8 @@ pub fn query_material_request(QueryMaterial) -> @encode_core.EncodedDocument
 
 pub fn query_material_usage(QueryMaterial) -> (Int32, Int32, Int32)
 
+pub fn query_receipt_completed_prefix(@sourceview_resolution.QueryAcquisition) -> CompletedPrefix?
+
 pub fn query_record_artifact_at(QueryRecordArtifacts, Int32) -> (@encode_core.EncodedDocument, String)?
 
 pub fn query_record_artifact_usage(QueryRecordArtifacts) -> (Int32, Int32)
@@ -205,11 +207,17 @@ pub struct CheckedOrderedSourceTake {
   count : Int64
   offset : Int64
 }
+pub fn CheckedOrderedSourceTake::completed_prefix(Self) -> CompletedPrefix
 
 pub struct CheckedSourcePushdown {
   operations : Array[SourcePushdownAssessment]
   required_columns : Array[@relation_schema.FieldName]
   // private fields
+}
+
+pub struct CompletedPrefix {
+  at_source : Int32?
+  at_receipt : Int32
 }
 
 type IssuerCounter

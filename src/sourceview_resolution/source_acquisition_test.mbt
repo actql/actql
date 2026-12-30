@@ -352,9 +352,12 @@ test "Source acquisition captures direct and shared input without changing Query
     "[{\"filter\":{\"literal\":true},\"as\":\"filtered\"},{\"select\":[\"id\"],\"as\":\"selected\"}]",
     "selected", "{\"p\":7}",
   )
-  assert_true(
-    @sourceview_resolution.derive_query_acquisition(query, 0, 1000000) is Ok(_),
-  )
+  let acquisition = @sourceview_resolution.derive_query_acquisition(
+    query, 0, 1000000,
+  ).unwrap()
+  let receipt = @planning.query_receipt_completed_prefix(acquisition).unwrap()
+  assert_eq(receipt.at_source, None)
+  assert_eq(receipt.at_receipt, 1)
   assert_eq(
     @sourceview_resolution.source_acquisition_input(
       @sourceview_resolution.derive_source_acquisition(query, 0, 1000000).unwrap(),

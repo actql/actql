@@ -31,6 +31,63 @@ pub struct CheckedOrderedSourceTake {
 }
 
 ///|
+/// Intended completion of a nonempty original operation prefix. The selected
+/// request and the receiving attempt must still establish its actual output.
+/// `at_source` ends at the last contiguous operation done by the provider.
+/// `at_receipt` ends at the checked result after receiving and validating it.
+pub struct CompletedPrefix {
+  at_source : Int32?
+  at_receipt : Int32
+}
+
+///|
+/// A Query receiver evaluates the original Filter and Select. A provider
+/// prefilter can reduce candidates, but completes neither of those operations.
+pub fn query_receipt_completed_prefix(
+  query : @acquisition.QueryAcquisition,
+) -> CompletedPrefix? {
+  guard @acquisition.query_acquisition_capture(query) is @pipeline.Step(select) else {
+    return None
+  }
+  Some({ at_source: None, at_receipt: select, })
+}
+
+///|
+/// The original ordered validator checks all input columns and projects the
+/// checked output on receipt. This does not credit a preceding or intervening
+/// Select to the provider. The separate ordered receipt proves Sort and Take
+/// for this attempt, including when neither is in the provider-only prefix.
+pub fn CheckedOrderedSourceTake::completed_prefix(
+  self : Self,
+) -> CompletedPrefix {
+  ordered_receipt_completed_prefix(
+    @pipeline.sort_order_step(self.order),
+    self.take_step,
+    self.output_step,
+  )
+}
+
+///|
+fn ordered_receipt_completed_prefix(
+  sort : Int32,
+  take : Int32,
+  output : Int32,
+) -> CompletedPrefix {
+  // ordered_source_steps permits only name-preserving Select besides the
+  // checked Sort and Take. A gap is therefore projection performed on receipt.
+  let at_source = if sort == 0 {
+    if take == sort + 1 {
+      Some(take)
+    } else {
+      Some(sort)
+    }
+  } else {
+    None
+  }
+  { at_source, at_receipt: output, }
+}
+
+///|
 /// The ordered receipt can replace only the exact, exclusive Sort/Take.
 pub fn checked_ordered_source_take(
   assessment : CheckedSourcePushdown,
