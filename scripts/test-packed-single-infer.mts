@@ -52,60 +52,66 @@ async ({root, directory, run, recordTarball}) => {
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   const nativeRuntime = withAcquired
     ? await nativeLocalAdoptionRuntimeForTest((await readPackedLocalRuntime(root)).runtime) : undefined;
-  runPackedSingleInferCases({approvalOnly, cancellationOnly, recoveryOnly}, (transport, mode, ...input) => {
-    console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport, ...input],
-      {cwd: root, env: mode === 'replay-cli' ? {...runtimeEnv, ACTQL_NATIVE_LOCAL_RUNTIME: nativeRuntime}
-        : runtimeEnv, timeout: 120000}).trimEnd());
-  });
-  if (!recoveryOnly) {
-    const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
-      .trim().split('\n').map(line => JSON.parse(line));
-    const expectedCalls = ['local', 'http'].flatMap(transport => {
-      const modes = cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
-        approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
-        ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
-          'capture', 'approval-approve', 'approval-stop-cancel'];
-      if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-partial',
-        'capture-unknown', 'replay-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
-        'replay-unstarted', 'decision-allow', 'decision-permit',
-        'concurrent-capacity', 'concurrent-capacity');
-      if (transport === 'local' && withAcquired) modes.push('capture-cli');
-      if (transport === 'http' && (withAcquired || cancellationOnly)) {
-        modes.push('concurrent-admission', 'concurrent-carrier-return');
-      }
-      if (transport === 'http' && withAcquired) modes.push('model-during-body-receive');
-      const expected = modes.flatMap(mode => mode === 'replay-partial'
-        ? [{mode, transport, input: 'routine'}, {mode, transport, input: 'moderate'}]
-        : mode === 'capture-unknown'
-          ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
-          : mode === 'replay-unknown' ? [{mode, transport, input: 'moderate'}]
-          : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
-            ? {input: 'urgent'} : {})}]);
-      // The DuckDB case records the verified provider input in the ledger.
-      return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
+  const failures: Error[] = [];
+  try {
+    runPackedSingleInferCases({approvalOnly, cancellationOnly, recoveryOnly}, (transport, mode, ...input) => {
+      console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport, ...input],
+        {cwd: root, env: mode === 'replay-cli' ? {...runtimeEnv, ACTQL_NATIVE_LOCAL_RUNTIME: nativeRuntime}
+          : runtimeEnv, timeout: 120000}).trimEnd());
     });
-    if (JSON.stringify(calls.map(({mode, transport, input}) => ({mode, transport, input}))) !==
-        JSON.stringify(expectedCalls)) {
-      throw new Error(`Unexpected provider dispatches: ${JSON.stringify(calls)}`);
-    }
-    for (const transport of ['local', 'http']) {
-      if (approvalOnly || cancellationOnly) continue;
-      for (const [mode, calls, cut] of [['capture', 1, 'infer_model_settlement_committed'],
-        ['capture-multi', 3, 'infer_model_settlement_committed'], ['capture-partial', 1, 'infer_model_settlement_committed'],
-        ['capture-unknown', 2, 'provider_response_lost'],
-        ['capture-first-unknown', 1, 'first_provider_response_lost']] as const) {
-        const boundary = JSON.parse(await readFile(join(root,
-          `${mode}-boundary-${transport}.json`), 'utf8'));
-        if (boundary.calls !== calls || boundary.boundary !== cut) {
-          throw new Error(`${transport} ${mode}: capture process did not stop at its expected boundary`);
+    if (!recoveryOnly) {
+      const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
+        .trim().split('\n').map(line => JSON.parse(line));
+      const expectedCalls = ['local', 'http'].flatMap(transport => {
+        const modes = cancellationOnly ? ['cancel', 'approval-stop-cancel'] :
+          approvalOnly ? ['approval-approve', 'approval-stop-cancel'] :
+          ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
+            'capture', 'approval-approve', 'approval-stop-cancel'];
+        if (!approvalOnly) modes.push('settled-cancel');
+        if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-partial',
+          'capture-unknown', 'replay-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
+          'replay-unstarted', 'decision-allow', 'decision-permit',
+          'concurrent-capacity', 'concurrent-capacity');
+        if (transport === 'local' && withAcquired) modes.push('capture-cli');
+        if (transport === 'http' && (withAcquired || cancellationOnly)) {
+          modes.push('concurrent-admission', 'concurrent-carrier-return');
+        }
+        if (transport === 'http' && withAcquired) modes.push('model-during-body-receive');
+        const expected = modes.flatMap(mode => mode === 'replay-partial'
+          ? [{mode, transport, input: 'routine'}, {mode, transport, input: 'moderate'}]
+          : mode === 'capture-unknown'
+            ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
+            : mode === 'replay-unknown' ? [{mode, transport, input: 'moderate'}]
+            : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
+              ? {input: 'urgent'} : {})}]);
+        // The DuckDB case records the verified provider input in the ledger.
+        return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
+      });
+      if (JSON.stringify(calls.map(({mode, transport, input}) => ({mode, transport, input}))) !==
+          JSON.stringify(expectedCalls)) {
+        throw new Error(`Unexpected provider dispatches: ${JSON.stringify(calls)}`);
+      }
+      for (const transport of ['local', 'http']) {
+        if (approvalOnly || cancellationOnly) continue;
+        for (const [mode, calls, cut] of [['capture', 1, 'infer_model_settlement_committed'],
+          ['capture-multi', 3, 'infer_model_settlement_committed'], ['capture-partial', 1, 'infer_model_settlement_committed'],
+          ['capture-unknown', 2, 'provider_response_lost'],
+          ['capture-first-unknown', 1, 'first_provider_response_lost']] as const) {
+          const boundary = JSON.parse(await readFile(join(root,
+            `${mode}-boundary-${transport}.json`), 'utf8'));
+          if (boundary.calls !== calls || boundary.boundary !== cut) {
+            throw new Error(`${transport} ${mode}: capture process did not stop at its expected boundary`);
+          }
         }
       }
     }
+  } catch (cause) {
+    failures.push(new Error('Packed single INFER modes or provider evidence failed', {cause}));
   }
   {
     // Reuse the source recovery harness unchanged. Every child imports only
     // this fresh installation's public exports; no checkout runtime can help.
+    // Its cases own fresh scratch directories and can run after a mode failure.
     const files = [
       'adapters/host-node/model-resume-public.test.mjs',
       'scripts/fixtures/model-resume-public-process.mjs',
@@ -164,7 +170,6 @@ async ({root, directory, run, recordTarball}) => {
           {name: 'HTTPS other', pattern: https, skip: `^${claims}$|${resume}`},
         ]),
         {name: 'Source and Model', pattern: '^public Source and Model (local|https):'}];
-    const recoveryFailures: Error[] = [];
     for (const {name, pattern, skip} of recoveryGroups) {
       const start = performance.now();
       const elapsed = () => ((performance.now() - start) / 1000).toFixed(3);
@@ -185,13 +190,13 @@ async ({root, directory, run, recordTarball}) => {
         console.log(`Packed Model recovery (${name}): ${passed} passed in ${elapsed()} s`);
       } catch (cause) {
         const failure = new Error(`Packed Model recovery (${name}) failed after ${elapsed()} s`, {cause});
-        recoveryFailures.push(failure);
+        failures.push(failure);
         console.error(failure);
       }
     }
-    if (recoveryFailures.length > 0) {
-      throw new AggregateError(recoveryFailures, 'Packed Model recovery failed');
-    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'Packed single INFER failed');
   }
   if (!recoveryOnly && !cancellationOnly) {
     // Reuse the existing independent approval fixture and the exact producer.
